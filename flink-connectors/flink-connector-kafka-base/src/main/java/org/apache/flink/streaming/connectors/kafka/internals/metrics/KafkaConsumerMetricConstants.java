@@ -35,6 +35,8 @@ public class KafkaConsumerMetricConstants {
 
 	public static final String COMMITS_SUCCEEDED_METRICS_COUNTER = "commitsSucceeded";
 	public static final String COMMITS_FAILED_METRICS_COUNTER = "commitsFailed";
+	public static final String KAFKA_INPUT_TOPIC = "KafkaInputTopic";
+	public static final String FLINK_KAFKA_CONSUMER_VERSION = "FlinkKafkaConsumerVersion";
 
 	// ------------------------------------------------------------------------
 	//  Per-partition metrics

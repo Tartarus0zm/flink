@@ -60,6 +60,7 @@ import org.apache.flink.util.TestLogger;
 import org.apache.flink.util.function.SupplierWithException;
 import org.apache.flink.util.function.ThrowingRunnable;
 
+import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.junit.Assert;
 import org.junit.Test;
 
@@ -75,6 +76,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
@@ -108,27 +110,30 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 	@Test
 	@SuppressWarnings("unchecked")
 	public void testEitherWatermarkExtractor() {
+		Properties properties = new Properties();
+		properties.setProperty(ConsumerConfig.GROUP_ID_CONFIG, "flink-test");
+
 		try {
-			new DummyFlinkKafkaConsumer<String>().assignTimestampsAndWatermarks((AssignerWithPeriodicWatermarks<String>) null);
+			new DummyFlinkKafkaConsumer<String>(properties).assignTimestampsAndWatermarks((AssignerWithPeriodicWatermarks<String>) null);
 			fail();
 		} catch (NullPointerException ignored) {}
 
 		try {
-			new DummyFlinkKafkaConsumer<String>().assignTimestampsAndWatermarks((AssignerWithPunctuatedWatermarks<String>) null);
+			new DummyFlinkKafkaConsumer<String>(properties).assignTimestampsAndWatermarks((AssignerWithPunctuatedWatermarks<String>) null);
 			fail();
 		} catch (NullPointerException ignored) {}
 
 		final AssignerWithPeriodicWatermarks<String> periodicAssigner = mock(AssignerWithPeriodicWatermarks.class);
 		final AssignerWithPunctuatedWatermarks<String> punctuatedAssigner = mock(AssignerWithPunctuatedWatermarks.class);
 
-		DummyFlinkKafkaConsumer<String> c1 = new DummyFlinkKafkaConsumer<>();
+		DummyFlinkKafkaConsumer<String> c1 = new DummyFlinkKafkaConsumer<>(properties);
 		c1.assignTimestampsAndWatermarks(periodicAssigner);
 		try {
 			c1.assignTimestampsAndWatermarks(punctuatedAssigner);
 			fail();
 		} catch (IllegalStateException ignored) {}
 
-		DummyFlinkKafkaConsumer<String> c2 = new DummyFlinkKafkaConsumer<>();
+		DummyFlinkKafkaConsumer<String> c2 = new DummyFlinkKafkaConsumer<>(properties);
 		c2.assignTimestampsAndWatermarks(punctuatedAssigner);
 		try {
 			c2.assignTimestampsAndWatermarks(periodicAssigner);
@@ -142,11 +147,15 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 	@Test
 	public void ignoreCheckpointWhenNotRunning() throws Exception {
 		@SuppressWarnings("unchecked")
+		Properties properties = new Properties();
+		properties.setProperty(ConsumerConfig.GROUP_ID_CONFIG, "flink-test");
+
 		final MockFetcher<String> fetcher = new MockFetcher<>();
 		final FlinkKafkaConsumerBase<String> consumer = new DummyFlinkKafkaConsumer<>(
 				fetcher,
 				mock(AbstractPartitionDiscoverer.class),
-				false);
+				false,
+			properties);
 
 		final TestingListState<Tuple2<KafkaTopicPartition, Long>> listState = new TestingListState<>();
 		setupConsumer(consumer, false, listState, true, 0, 1);
@@ -170,7 +179,10 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 	@Test
 	public void checkRestoredCheckpointWhenFetcherNotReady() throws Exception {
 		@SuppressWarnings("unchecked")
-		final FlinkKafkaConsumerBase<String> consumer = new DummyFlinkKafkaConsumer<>();
+		Properties properties = new Properties();
+		properties.setProperty(ConsumerConfig.GROUP_ID_CONFIG, "flink-test");
+
+		final FlinkKafkaConsumerBase<String> consumer = new DummyFlinkKafkaConsumer<>(properties);
 
 		final TestingListState<Tuple2<KafkaTopicPartition, Long>> restoredListState = new TestingListState<>();
 		setupConsumer(consumer, true, restoredListState, true, 0, 1);
@@ -201,8 +213,11 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 	@Test
 	public void testConfigureOnCheckpointsCommitMode() throws Exception {
 		@SuppressWarnings("unchecked")
+		Properties properties = new Properties();
+		properties.setProperty(ConsumerConfig.GROUP_ID_CONFIG, "flink-test");
+
 		// auto-commit enabled; this should be ignored in this case
-		final DummyFlinkKafkaConsumer<String> consumer = new DummyFlinkKafkaConsumer<>(true);
+		final DummyFlinkKafkaConsumer<String> consumer = new DummyFlinkKafkaConsumer<>(true, properties);
 
 		setupConsumer(
 			consumer,
@@ -218,7 +233,10 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 	@Test
 	public void testConfigureAutoCommitMode() throws Exception {
 		@SuppressWarnings("unchecked")
-		final DummyFlinkKafkaConsumer<String> consumer = new DummyFlinkKafkaConsumer<>(true);
+		Properties properties = new Properties();
+		properties.setProperty(ConsumerConfig.GROUP_ID_CONFIG, "flink-test");
+
+		final DummyFlinkKafkaConsumer<String> consumer = new DummyFlinkKafkaConsumer<>(true, properties);
 
 		setupConsumer(consumer);
 
@@ -228,8 +246,11 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 	@Test
 	public void testConfigureDisableOffsetCommitWithCheckpointing() throws Exception {
 		@SuppressWarnings("unchecked")
+		Properties properties = new Properties();
+		properties.setProperty(ConsumerConfig.GROUP_ID_CONFIG, "flink-test");
+
 		// auto-commit enabled; this should be ignored in this case
-		final DummyFlinkKafkaConsumer<String> consumer = new DummyFlinkKafkaConsumer<>(true);
+		final DummyFlinkKafkaConsumer<String> consumer = new DummyFlinkKafkaConsumer<>(true, properties);
 		consumer.setCommitOffsetsOnCheckpoints(false); // disabling offset committing should override everything
 
 		setupConsumer(
@@ -246,7 +267,10 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 	@Test
 	public void testConfigureDisableOffsetCommitWithoutCheckpointing() throws Exception {
 		@SuppressWarnings("unchecked")
-		final DummyFlinkKafkaConsumer<String> consumer = new DummyFlinkKafkaConsumer<>(false);
+		Properties properties = new Properties();
+		properties.setProperty(ConsumerConfig.GROUP_ID_CONFIG, "flink-test");
+
+		final DummyFlinkKafkaConsumer<String> consumer = new DummyFlinkKafkaConsumer<>(false, properties);
 
 		setupConsumer(consumer);
 
@@ -348,7 +372,10 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 				initKafkaTopics.stream()
 					.map(topic -> new KafkaTopicPartition(topic, 0))
 					.collect(Collectors.toList())));
-		final FlinkKafkaConsumerBase<String> consumer = new DummyFlinkKafkaConsumer<>(initKafkaTopics, discoverer);
+
+		Properties properties = new Properties();
+		properties.setProperty(ConsumerConfig.GROUP_ID_CONFIG, "flink-test");
+		final FlinkKafkaConsumerBase<String> consumer = new DummyFlinkKafkaConsumer<>(initKafkaTopics, discoverer, properties);
 		if (disableFiltering) {
 			consumer.disableFilterRestoredPartitionsWithSubscribedTopics();
 		}
@@ -394,11 +421,14 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 		// --------------------------------------------------------------------
 
 		final MockFetcher<String> fetcher = new MockFetcher<>(state1, state2, state3);
+		Properties properties = new Properties();
+		properties.setProperty(ConsumerConfig.GROUP_ID_CONFIG, "flink-test");
 
 		final FlinkKafkaConsumerBase<String> consumer = new DummyFlinkKafkaConsumer<>(
 				fetcher,
 				mock(AbstractPartitionDiscoverer.class),
-				false);
+				false,
+				properties);
 
 		final TestingListState<Serializable> listState = new TestingListState<>();
 
@@ -503,10 +533,14 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 
 		final MockFetcher<String> fetcher = new MockFetcher<>(state1, state2, state3);
 
+		Properties properties = new Properties();
+		properties.setProperty(ConsumerConfig.GROUP_ID_CONFIG, "flink-test");
+
 		final FlinkKafkaConsumerBase<String> consumer = new DummyFlinkKafkaConsumer<>(
 				fetcher,
 				mock(AbstractPartitionDiscoverer.class),
-				false);
+				false,
+				properties);
 		consumer.setCommitOffsetsOnCheckpoints(false); // disable offset committing
 
 		final TestingListState<Serializable> listState = new TestingListState<>();
@@ -586,8 +620,10 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 	public void testClosePartitionDiscovererWhenOpenThrowException() throws Exception {
 		final RuntimeException failureCause = new RuntimeException(new FlinkException("Test partition discoverer exception"));
 		final FailingPartitionDiscoverer failingPartitionDiscoverer = new FailingPartitionDiscoverer(failureCause);
+		Properties properties = new Properties();
+		properties.setProperty(ConsumerConfig.GROUP_ID_CONFIG, "flink-test");
 
-		final DummyFlinkKafkaConsumer<String> consumer = new DummyFlinkKafkaConsumer<>(failingPartitionDiscoverer);
+		final DummyFlinkKafkaConsumer<String> consumer = new DummyFlinkKafkaConsumer<>(failingPartitionDiscoverer, properties);
 
 		testFailingConsumerLifecycle(consumer, failureCause);
 		assertTrue("partitionDiscoverer should be closed when consumer is closed", failingPartitionDiscoverer.isClosed());
@@ -598,12 +634,16 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 		final FlinkException failureCause = new FlinkException("Create Kafka fetcher failure.");
 
 		final DummyPartitionDiscoverer testPartitionDiscoverer = new DummyPartitionDiscoverer();
+		Properties properties = new Properties();
+		properties.setProperty(ConsumerConfig.GROUP_ID_CONFIG, "flink-test");
+
 		final DummyFlinkKafkaConsumer<String> consumer = new DummyFlinkKafkaConsumer<>(
 			() -> {
 				throw failureCause;
 			},
 			testPartitionDiscoverer,
-			100L);
+			100L,
+			properties);
 
 		testFailingConsumerLifecycle(consumer, failureCause);
 		assertTrue("partitionDiscoverer should be closed when consumer is closed", testPartitionDiscoverer.isClosed());
@@ -621,7 +661,10 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 		final AbstractFetcher<String, ?> mock = (AbstractFetcher<String, ?>) mock(AbstractFetcher.class);
 		doThrow(failureCause).when(mock).runFetchLoop();
 
-		final DummyFlinkKafkaConsumer<String> consumer = new DummyFlinkKafkaConsumer<>(() -> mock, testPartitionDiscoverer, 100L);
+		Properties properties = new Properties();
+		properties.setProperty(ConsumerConfig.GROUP_ID_CONFIG, "flink-test");
+
+		final DummyFlinkKafkaConsumer<String> consumer = new DummyFlinkKafkaConsumer<>(() -> mock, testPartitionDiscoverer, 100L, properties);
 
 		testFailingConsumerLifecycle(consumer, failureCause);
 		assertTrue("partitionDiscoverer should be closed when consumer is closed", testPartitionDiscoverer.isClosed());
@@ -643,7 +686,10 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 	public void testClosePartitionDiscovererWithCancellation() throws Exception {
 		final DummyPartitionDiscoverer testPartitionDiscoverer = new DummyPartitionDiscoverer();
 
-		final TestingFlinkKafkaConsumer<String> consumer = new TestingFlinkKafkaConsumer<>(testPartitionDiscoverer, 100L);
+		Properties properties = new Properties();
+		properties.setProperty(ConsumerConfig.GROUP_ID_CONFIG, "flink-test");
+
+		final TestingFlinkKafkaConsumer<String> consumer = new TestingFlinkKafkaConsumer<>(testPartitionDiscoverer, 100L, properties);
 
 		testNormalConsumerLifecycle(consumer);
 		assertTrue("partitionDiscoverer should be closed when consumer is closed", testPartitionDiscoverer.isClosed());
@@ -715,7 +761,10 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 				TestPartitionDiscoverer.createMockGetAllTopicsSequenceFromFixedReturn(testTopics),
 				TestPartitionDiscoverer.createMockGetAllPartitionsFromTopicsSequenceFromFixedReturn(mockFetchedPartitionsOnStartup));
 
-			consumers[i] = new DummyFlinkKafkaConsumer<>(testTopics, partitionDiscoverer);
+			Properties properties = new Properties();
+			properties.setProperty(ConsumerConfig.GROUP_ID_CONFIG, "flink-test");
+
+			consumers[i] = new DummyFlinkKafkaConsumer<>(testTopics, partitionDiscoverer, properties);
 			testHarnesses[i] = createTestHarness(consumers[i], initialParallelism, i);
 
 			// initializeState() is always called, null signals that we didn't restore
@@ -772,7 +821,10 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 				TestPartitionDiscoverer.createMockGetAllTopicsSequenceFromFixedReturn(testTopics),
 				TestPartitionDiscoverer.createMockGetAllPartitionsFromTopicsSequenceFromFixedReturn(mockFetchedPartitionsAfterRestore));
 
-			restoredConsumers[i] = new DummyFlinkKafkaConsumer<>(testTopics, partitionDiscoverer);
+			Properties properties = new Properties();
+			properties.setProperty(ConsumerConfig.GROUP_ID_CONFIG, "flink-test");
+
+			restoredConsumers[i] = new DummyFlinkKafkaConsumer<>(testTopics, partitionDiscoverer, properties);
 			restoredTestHarnesses[i] = createTestHarness(restoredConsumers[i], restoredParallelism, i);
 
 			// initializeState() is always called, null signals that we didn't restore
@@ -976,45 +1028,34 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 		private boolean isAutoCommitEnabled;
 
 		@SuppressWarnings("unchecked")
-		DummyFlinkKafkaConsumer() {
-			this(false);
+		DummyFlinkKafkaConsumer(Properties properties) {
+			this(false, properties);
 		}
 
 		@SuppressWarnings("unchecked")
-		DummyFlinkKafkaConsumer(boolean isAutoCommitEnabled) {
-			this(mock(AbstractFetcher.class), mock(AbstractPartitionDiscoverer.class), isAutoCommitEnabled);
+		DummyFlinkKafkaConsumer(boolean isAutoCommitEnabled, Properties properties) {
+			this(mock(AbstractFetcher.class), mock(AbstractPartitionDiscoverer.class), isAutoCommitEnabled, properties);
 		}
 
 		@SuppressWarnings("unchecked")
-		DummyFlinkKafkaConsumer(AbstractPartitionDiscoverer abstractPartitionDiscoverer) {
-			this(mock(AbstractFetcher.class), abstractPartitionDiscoverer, false);
+		DummyFlinkKafkaConsumer(AbstractPartitionDiscoverer abstractPartitionDiscoverer, Properties properties) {
+			this(mock(AbstractFetcher.class), abstractPartitionDiscoverer, false, properties);
 		}
 
 		@SuppressWarnings("unchecked")
-		DummyFlinkKafkaConsumer(List<String> topics, AbstractPartitionDiscoverer abstractPartitionDiscoverer) {
+		DummyFlinkKafkaConsumer(List<String> topics, AbstractPartitionDiscoverer abstractPartitionDiscoverer, Properties properties) {
 			this(
 				() -> mock(AbstractFetcher.class),
 				abstractPartitionDiscoverer,
 				false,
 				PARTITION_DISCOVERY_DISABLED,
-				topics);
+				topics,
+				properties);
 		}
 
 		@SuppressWarnings("unchecked")
-		DummyFlinkKafkaConsumer(SupplierWithException<AbstractFetcher<T, ?>, Exception> abstractFetcherSupplier, AbstractPartitionDiscoverer abstractPartitionDiscoverer, long discoveryIntervalMillis) {
-			this(abstractFetcherSupplier, abstractPartitionDiscoverer, false, discoveryIntervalMillis);
-		}
-
-		@SuppressWarnings("unchecked")
-		DummyFlinkKafkaConsumer(
-				AbstractFetcher<T, ?> testFetcher,
-				AbstractPartitionDiscoverer testPartitionDiscoverer,
-				boolean isAutoCommitEnabled) {
-			this(
-				testFetcher,
-				testPartitionDiscoverer,
-				isAutoCommitEnabled,
-				PARTITION_DISCOVERY_DISABLED);
+		DummyFlinkKafkaConsumer(SupplierWithException<AbstractFetcher<T, ?>, Exception> abstractFetcherSupplier, AbstractPartitionDiscoverer abstractPartitionDiscoverer, long discoveryIntervalMillis, Properties properties) {
+			this(abstractFetcherSupplier, abstractPartitionDiscoverer, false, discoveryIntervalMillis, properties);
 		}
 
 		@SuppressWarnings("unchecked")
@@ -1022,12 +1063,28 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 				AbstractFetcher<T, ?> testFetcher,
 				AbstractPartitionDiscoverer testPartitionDiscoverer,
 				boolean isAutoCommitEnabled,
-				long discoveryIntervalMillis) {
+				Properties properties) {
+			this(
+				testFetcher,
+				testPartitionDiscoverer,
+				isAutoCommitEnabled,
+				PARTITION_DISCOVERY_DISABLED,
+				properties);
+		}
+
+		@SuppressWarnings("unchecked")
+		DummyFlinkKafkaConsumer(
+				AbstractFetcher<T, ?> testFetcher,
+				AbstractPartitionDiscoverer testPartitionDiscoverer,
+				boolean isAutoCommitEnabled,
+				long discoveryIntervalMillis,
+				Properties properties) {
 			this(
 				() -> testFetcher,
 				testPartitionDiscoverer,
 				isAutoCommitEnabled,
-				discoveryIntervalMillis);
+				discoveryIntervalMillis,
+				properties);
 		}
 
 		@SuppressWarnings("unchecked")
@@ -1035,13 +1092,15 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 				SupplierWithException<AbstractFetcher<T, ?>, Exception> testFetcherSupplier,
 				AbstractPartitionDiscoverer testPartitionDiscoverer,
 				boolean isAutoCommitEnabled,
-				long discoveryIntervalMillis) {
+				long discoveryIntervalMillis,
+				Properties properties) {
 			this(
 				testFetcherSupplier,
 				testPartitionDiscoverer,
 				isAutoCommitEnabled,
 				discoveryIntervalMillis,
-				Collections.singletonList("dummy-topic")
+				Collections.singletonList("dummy-topic"),
+				properties
 				);
 		}
 
@@ -1051,14 +1110,16 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 			AbstractPartitionDiscoverer testPartitionDiscoverer,
 			boolean isAutoCommitEnabled,
 			long discoveryIntervalMillis,
-			List<String> topics) {
+			List<String> topics,
+			Properties properties) {
 
 			super(
 				topics,
 				null,
 				(KeyedDeserializationSchema< T >) mock(KeyedDeserializationSchema.class),
 				discoveryIntervalMillis,
-				false);
+				false,
+				properties);
 
 			this.testFetcherSupplier = testFetcherSupplier;
 			this.testPartitionDiscoverer = testPartitionDiscoverer;
@@ -1106,12 +1167,13 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 
 		private final AbstractPartitionDiscoverer partitionDiscoverer;
 
-		TestingFlinkKafkaConsumer(final AbstractPartitionDiscoverer partitionDiscoverer, long discoveryIntervalMillis) {
+		TestingFlinkKafkaConsumer(final AbstractPartitionDiscoverer partitionDiscoverer, long discoveryIntervalMillis, Properties properties) {
 			super(Collections.singletonList("dummy-topic"),
 				null,
 				(KafkaDeserializationSchema < T >) mock(KafkaDeserializationSchema.class),
 				discoveryIntervalMillis,
-				false);
+				false,
+				properties);
 			this.partitionDiscoverer = partitionDiscoverer;
 		}
 

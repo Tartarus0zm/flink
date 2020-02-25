@@ -104,6 +104,7 @@ public class KafkaConsumer08Test {
 			props.setProperty("zookeeper.connect", "localhost:56794");
 			props.setProperty("bootstrap.servers", "localhost:11111, localhost:22222");
 			props.setProperty("group.id", "non-existent-group");
+			props.setProperty(ConsumerConfig.GROUP_ID_CONFIG, "flink-test");
 			props.setProperty(FlinkKafkaConsumer08.GET_PARTITIONS_RETRIES_KEY, "1");
 
 			FlinkKafkaConsumer08<String> consumer = new FlinkKafkaConsumer08<>(
@@ -186,6 +187,7 @@ public class KafkaConsumer08Test {
 		props.setProperty("bootstrap.servers", bootstrapServers);
 		props.setProperty("group.id", groupId);
 		props.setProperty("socket.timeout.ms", "100");
+		props.setProperty(ConsumerConfig.GROUP_ID_CONFIG, "flink-test");
 		props.setProperty(FlinkKafkaConsumer08.GET_PARTITIONS_RETRIES_KEY, "1");
 		return props;
 	}

@@ -96,11 +96,6 @@ public class FlinkKafkaConsumer08<T> extends FlinkKafkaConsumerBase<T> {
 
 	// ------------------------------------------------------------------------
 
-	/** The properties to parametrize the Kafka consumer and ZooKeeper client. */
-	private final Properties kafkaProperties;
-
-	// ------------------------------------------------------------------------
-
 	/**
 	 * Creates a new Kafka streaming source consumer for Kafka 0.8.x.
 	 *
@@ -220,9 +215,8 @@ public class FlinkKafkaConsumer08<T> extends FlinkKafkaConsumerBase<T> {
 				getLong(
 					checkNotNull(props, "props"),
 					KEY_PARTITION_DISCOVERY_INTERVAL_MILLIS, PARTITION_DISCOVERY_DISABLED),
-				!getBoolean(props, KEY_DISABLE_METRICS, false));
-
-		this.kafkaProperties = props;
+				!getBoolean(props, KEY_DISABLE_METRICS, false),
+				props);
 
 		// validate the zookeeper properties
 		validateZooKeeperConfig(props);
@@ -243,7 +237,7 @@ public class FlinkKafkaConsumer08<T> extends FlinkKafkaConsumerBase<T> {
 			boolean useMetrics) throws Exception {
 
 		long autoCommitInterval = (offsetCommitMode == OffsetCommitMode.KAFKA_PERIODIC)
-				? PropertiesUtil.getLong(kafkaProperties, "auto.commit.interval.ms", 60000)
+				? PropertiesUtil.getLong(properties, "auto.commit.interval.ms", 60000)
 				: -1; // this disables the periodic offset committer thread in the fetcher
 
 		return new Kafka08Fetcher<>(
@@ -253,7 +247,7 @@ public class FlinkKafkaConsumer08<T> extends FlinkKafkaConsumerBase<T> {
 				watermarksPunctuated,
 				runtimeContext,
 				deserializer,
-				kafkaProperties,
+				properties,
 				autoCommitInterval,
 				consumerMetricGroup,
 				useMetrics);
@@ -265,13 +259,13 @@ public class FlinkKafkaConsumer08<T> extends FlinkKafkaConsumerBase<T> {
 			int indexOfThisSubtask,
 			int numParallelSubtasks) {
 
-		return new Kafka08PartitionDiscoverer(topicsDescriptor, indexOfThisSubtask, numParallelSubtasks, kafkaProperties);
+		return new Kafka08PartitionDiscoverer(topicsDescriptor, indexOfThisSubtask, numParallelSubtasks, properties);
 	}
 
 	@Override
 	protected boolean getIsAutoCommitEnabled() {
-		return PropertiesUtil.getBoolean(kafkaProperties, "auto.commit.enable", true) &&
-				PropertiesUtil.getLong(kafkaProperties, "auto.commit.interval.ms", 60000) > 0;
+		return PropertiesUtil.getBoolean(properties, "auto.commit.enable", true) &&
+				PropertiesUtil.getLong(properties, "auto.commit.interval.ms", 60000) > 0;
 	}
 
 	@Override

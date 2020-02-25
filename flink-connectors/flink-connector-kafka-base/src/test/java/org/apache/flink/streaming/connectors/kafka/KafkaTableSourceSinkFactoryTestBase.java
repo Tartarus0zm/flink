@@ -56,6 +56,7 @@ import org.apache.flink.table.types.DataType;
 import org.apache.flink.types.Row;
 import org.apache.flink.util.TestLogger;
 
+import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.junit.Test;
 
 import java.util.Collection;
@@ -96,6 +97,7 @@ public abstract class KafkaTableSourceSinkFactoryTestBase extends TestLogger {
 		KAFKA_PROPERTIES.setProperty("zookeeper.connect", "dummy");
 		KAFKA_PROPERTIES.setProperty("group.id", "dummy");
 		KAFKA_PROPERTIES.setProperty("bootstrap.servers", "dummy");
+		KAFKA_PROPERTIES.setProperty(ConsumerConfig.GROUP_ID_CONFIG, "flink-test");
 	}
 
 	private static final Map<Integer, Long> OFFSETS = new HashMap<>();
