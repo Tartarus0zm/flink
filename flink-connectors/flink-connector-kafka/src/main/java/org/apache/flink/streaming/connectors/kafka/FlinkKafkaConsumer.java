@@ -189,7 +189,8 @@ public class FlinkKafkaConsumer<T> extends FlinkKafkaConsumerBase<T> {
 			getLong(
 				checkNotNull(props, "props"),
 				KEY_PARTITION_DISCOVERY_INTERVAL_MILLIS, PARTITION_DISCOVERY_DISABLED),
-			!getBoolean(props, KEY_DISABLE_METRICS, false));
+			!getBoolean(props, KEY_DISABLE_METRICS, false),
+			props);
 
 		this.properties = props;
 		setDeserializer(this.properties);
