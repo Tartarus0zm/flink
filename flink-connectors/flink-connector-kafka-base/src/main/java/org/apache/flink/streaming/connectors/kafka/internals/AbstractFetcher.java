@@ -634,6 +634,10 @@ public abstract class AbstractFetcher<T, KPH> {
 		return ktp.getTopic() + "-" + ktp.getPartition();
 	}
 
+	public List<KafkaTopicPartitionState<KPH>> getSubscribedPartitionStates() {
+		return subscribedPartitionStates;
+	}
+
 	/**
 	 * Gauge types.
 	 */

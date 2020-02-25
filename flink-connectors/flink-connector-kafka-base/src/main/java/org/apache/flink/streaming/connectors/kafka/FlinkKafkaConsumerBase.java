@@ -17,6 +17,7 @@
 
 package org.apache.flink.streaming.connectors.kafka;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.ExecutionConfig;
@@ -48,8 +49,11 @@ import org.apache.flink.streaming.connectors.kafka.internals.AbstractPartitionDi
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaCommitCallback;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartition;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartitionAssigner;
+import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartitionState;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartitionStateSentinel;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicsDescriptor;
+import org.apache.flink.streaming.connectors.kafka.internals.KafkaUtils;
+import org.apache.flink.streaming.connectors.kafka.internals.authorization.KafkaClusterResult;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.SerializedValue;
 
@@ -58,19 +62,16 @@ import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Properties;
-import java.util.TreeMap;
+import java.io.InputStream;
+import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.COMMITS_FAILED_METRICS_COUNTER;
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.COMMITS_SUCCEEDED_METRICS_COUNTER;
+import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.FLINK_KAFKA_CONSUMER_VERSION;
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.KAFKA_CONSUMER_METRICS_GROUP;
+import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.KAFKA_INPUT_TOPIC;
 import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
@@ -164,6 +165,13 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 	/** Timestamp to determine startup offsets; only relevant when startup mode is {@link StartupMode#TIMESTAMP}. */
 	private Long startupOffsetsTimestamp;
 
+	/** User-supplied properties for Kafka. **/
+	protected final Properties properties;
+
+	private String version;
+
+	private String topicCluster;
+
 	// ------------------------------------------------------------------------
 	//  runtime state (used individually by each parallel subtask)
 	// ------------------------------------------------------------------------
@@ -243,7 +251,8 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 			Pattern topicPattern,
 			KafkaDeserializationSchema<T> deserializer,
 			long discoveryIntervalMillis,
-			boolean useMetrics) {
+			boolean useMetrics,
+			Properties props) {
 		this.topicsDescriptor = new KafkaTopicsDescriptor(topics, topicPattern);
 		this.deserializer = checkNotNull(deserializer, "valueDeserializer");
 
@@ -253,6 +262,9 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 		this.discoveryIntervalMillis = discoveryIntervalMillis;
 
 		this.useMetrics = useMetrics;
+
+		checkGroupId(props);
+		this.properties = props;
 	}
 
 	/**
@@ -489,8 +501,54 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 	//  Work methods
 	// ------------------------------------------------------------------------
 
+	private void checkGroupId(Properties props) {
+		final String groupId = props.getProperty(ConsumerConfig.GROUP_ID_CONFIG);
+
+		if (groupId == null) {
+			throw new RuntimeException("Don't have kafka group.id.");
+		}
+
+		if (!groupId.startsWith("flink-")) {
+			throw new RuntimeException("Current kafka group.id is '" + groupId + "' but group.id must start with 'flink-'.");
+		}
+	}
+
+	private void setVersionAndTopicCluster() {
+		String brokers = this.properties.getProperty(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG);
+		Properties properties = new Properties();
+
+		try (InputStream in = this.getClass().getResourceAsStream("/META-INF/maven/org.apache.flink/flink-connector-kafka-base_2.11/pom.properties")) {
+			properties.load(in);
+			String pomVersion = properties.getProperty("version");
+			if (StringUtils.isNotEmpty(pomVersion)) {
+				this.version = pomVersion;
+			} else {
+				this.version = KafkaUtils.UNKNOWN;
+			}
+
+		} catch (Exception e) {
+			this.version = KafkaUtils.UNKNOWN;
+			LOG.warn("Set flink kafka consumer version got exception", e);
+		}
+
+		try {
+			KafkaClusterResult kafkaClusterResult = KafkaUtils.getKafkaClusterResult(brokers);
+			if (kafkaClusterResult != null && StringUtils.isNotEmpty(kafkaClusterResult.getCluster())) {
+				this.topicCluster = kafkaClusterResult.getCluster();
+			} else {
+				this.topicCluster = KafkaUtils.UNKNOWN;
+			}
+		} catch (Exception e) {
+			this.topicCluster = KafkaUtils.UNKNOWN;
+			LOG.warn("Set flink kafka topic cluster got exception", e);
+		}
+
+		LOG.info("Flink kafka consumer version: {}, topic cluster: {}", this.version, this.topicCluster);
+	}
+
 	@Override
 	public void open(Configuration configuration) throws Exception {
+		setVersionAndTopicCluster();
 		// determine the offset commit mode
 		this.offsetCommitMode = OffsetCommitModes.fromConfiguration(
 				getIsAutoCommitEnabled(),
@@ -663,6 +721,7 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 		// initialize commit metrics and default offset callback method
 		this.successfulCommits = this.getRuntimeContext().getMetricGroup().counter(COMMITS_SUCCEEDED_METRICS_COUNTER);
 		this.failedCommits =  this.getRuntimeContext().getMetricGroup().counter(COMMITS_FAILED_METRICS_COUNTER);
+		this.getRuntimeContext().getMetricGroup().gauge(FLINK_KAFKA_CONSUMER_VERSION, () -> this.version);
 		final int subtaskIndex = this.getRuntimeContext().getIndexOfThisSubtask();
 
 		this.offsetCommitCallback = new KafkaCommitCallback() {
@@ -701,6 +760,8 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 				offsetCommitMode,
 				getRuntimeContext().getMetricGroup().addGroup(KAFKA_CONSUMER_METRICS_GROUP),
 				useMetrics);
+
+		this.getRuntimeContext().getMetricGroup().gauge(KAFKA_INPUT_TOPIC, () -> getTopicsAllInformation());
 
 		if (!running) {
 			return;
@@ -844,6 +905,27 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 			throw exception;
 		}
 	}
+
+	private String getTopicsAllInformation() {
+		String groupId = this.properties.getProperty(ConsumerConfig.GROUP_ID_CONFIG);
+		StringJoiner joiner = new StringJoiner(",");
+
+		if (topicsDescriptor.isFixedTopics()) {
+			for (String topic : topicsDescriptor.getFixedTopics()) {
+				joiner.add(topicCluster + KafkaUtils.DELIMITER + topic + KafkaUtils.DELIMITER + groupId);
+			}
+		} else {
+			Set<String> topics = new HashSet<>();
+			for (KafkaTopicPartitionState kafkaTopicPartitionState : kafkaFetcher.getSubscribedPartitionStates()) {
+				topics.add(kafkaTopicPartitionState.getTopic());
+			}
+			for (String topic : topics) {
+				joiner.add(topicCluster + KafkaUtils.DELIMITER + topic + KafkaUtils.DELIMITER + groupId);
+			}
+		}
+		return joiner.toString();
+	}
+
 
 	// ------------------------------------------------------------------------
 	//  Checkpoint and restore

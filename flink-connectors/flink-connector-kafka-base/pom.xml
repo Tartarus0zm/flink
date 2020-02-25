@@ -236,6 +236,11 @@ under the License.
 			<scope>test</scope>
 		</dependency>
 
+		<dependency>
+			<groupId>kuaishou.dataarch</groupId>
+			<artifactId>infra-keycenter-shaded</artifactId>
+			<version>1.1</version>
+		</dependency>
 	</dependencies>
 
 	<dependencyManagement>
