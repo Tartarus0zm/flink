@@ -67,6 +67,7 @@ import org.apache.flink.util.FileUtils;
 import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.ShutdownHookUtil;
 
+import org.apache.hadoop.fs.FsUrlStreamHandlerFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -77,6 +78,7 @@ import javax.annotation.concurrent.GuardedBy;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.UndeclaredThrowableException;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.UUID;
@@ -107,6 +109,10 @@ public abstract class ClusterEntrypoint implements AutoCloseableAsync, FatalErro
 	protected static final int RUNTIME_FAILURE_RETURN_CODE = 2;
 
 	private static final Time INITIALIZATION_SHUTDOWN_TIMEOUT = Time.seconds(30L);
+
+	static {
+		setFsUrlStreamHandlerFactoryOnce();
+	}
 
 	/** The lock to guard startup / shutdown / manipulation methods. */
 	private final Object lock = new Object();
@@ -533,6 +539,14 @@ public abstract class ClusterEntrypoint implements AutoCloseableAsync, FatalErro
 			LOG.info("Terminating cluster entrypoint process {} with exit code {}.", clusterEntrypointName, returnCode, throwable);
 			System.exit(returnCode);
 		});
+	}
+
+	public static void setFsUrlStreamHandlerFactoryOnce() {
+		try {
+			URL.setURLStreamHandlerFactory(new FsUrlStreamHandlerFactory());
+		} catch (final Error e) {
+			LOG.warn("set FsUrlStreamHandlerFactory fail", e);
+		}
 	}
 
 	/**
