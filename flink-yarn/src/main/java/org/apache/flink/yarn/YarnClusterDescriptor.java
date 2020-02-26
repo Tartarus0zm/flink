@@ -562,6 +562,7 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 				.setMasterMemoryMB(jobManagerMemoryMb)
 				.setTaskManagerMemoryMB(taskManagerMemoryMb)
 				.setSlotsPerTaskManager(clusterSpecification.getSlotsPerTaskManager())
+				.setTokenAndOwners(clusterSpecification.getTokenAndOwners())
 				.createClusterSpecification();
 
 	}
