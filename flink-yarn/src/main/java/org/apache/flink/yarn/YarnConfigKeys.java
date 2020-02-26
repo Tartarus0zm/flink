@@ -44,6 +44,16 @@ public class YarnConfigKeys {
 	public static final String ENV_KRB5_PATH = "_KRB5_PATH";
 	public static final String ENV_YARN_SITE_XML_PATH = "_YARN_SITE_XML_PATH";
 
+	public static final String ENV_KUAISHOU_CLUSTER_NAME = "KUAISHOU_BIGDATA_CLUSTERNAME";
+	public static final String ENV_KUAISHOU_YARN_QUEUE = "KUAISHOU_BIGDATA_YARN_QUEUE";
+	public static final String ENV_KUAISHOU_APP_ID = "KUAISHOU_BIGDATA_APPID";
+	public static final String ENV_KUAISHOU_APP_NAME = "KUAISHOU_BIGDATA_APPNAME";
+	public static final String ENV_KUAISHOU_USERNAME = "KUAISHOU_BIGDATA_USERNAME";
+	public static final String ENV_KUAISHOU_APPTYPE = "KUAISHOU_BIGDATA_APPTYPE";
+
+	public static final String ENV_KUAISHOU_FLINK_QINGTENG_TOKEN = "kuaishou.bigdata.token.FLINK_QINGTENG";
+	public static final String ENV_KUAISHOU_FLINK_APP_OWNERS = "KUAISHOU_FLINK_APP_OWNERS";
+
 	// ------------------------------------------------------------------------
 
 	/** Private constructor to prevent instantiation. */

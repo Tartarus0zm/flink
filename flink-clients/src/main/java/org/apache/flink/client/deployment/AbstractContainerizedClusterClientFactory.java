@@ -18,9 +18,11 @@
 
 package org.apache.flink.client.deployment;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.ConfigurationUtils;
+import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.runtime.clusterframework.TaskExecutorProcessUtils;
 
@@ -47,11 +49,21 @@ public abstract class AbstractContainerizedClusterClientFactory<ClusterID> imple
 			.getMebiBytes();
 
 		int slotsPerTaskManager = configuration.getInteger(TaskManagerOptions.NUM_TASK_SLOTS);
+		String tokenInfo = configuration.getString(JobManagerOptions.QINGTENG_TOKEN_INFO);
+		String[] tokenAndOwners;
+		if (!StringUtils.isEmpty(tokenInfo)){
+			tokenAndOwners = tokenInfo.split("%");
+		} else {
+			tokenAndOwners = null;
+		}
 
 		return new ClusterSpecification.ClusterSpecificationBuilder()
 			.setMasterMemoryMB(jobManagerMemoryMB)
 			.setTaskManagerMemoryMB(taskManagerMemoryMB)
 			.setSlotsPerTaskManager(slotsPerTaskManager)
+			.setTokenAndOwners(tokenAndOwners)
 			.createClusterSpecification();
+
+
 	}
 }

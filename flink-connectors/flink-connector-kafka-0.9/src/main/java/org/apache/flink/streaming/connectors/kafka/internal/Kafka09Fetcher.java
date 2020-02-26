@@ -18,6 +18,8 @@
 
 package org.apache.flink.streaming.connectors.kafka.internal;
 
+import kuaishou.dataarch.com.kuaishou.keycenter.security.CoderException;
+import kuaishou.dataarch.com.kuaishou.keycenter.security.KeyExchangeEncryptor;
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.api.common.io.ratelimiting.FlinkConnectorRateLimiter;
 import org.apache.flink.metrics.MetricGroup;
@@ -103,6 +105,7 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 
 		this.deserializer = deserializer;
 		this.handover = new Handover();
+		setBrokerList(kafkaProperties.getProperty("bootstrap.servers"));
 
 		this.consumerThread = new KafkaConsumerThread(
 				LOG,
@@ -142,8 +145,14 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 							records.records(partition.getKafkaPartitionHandle());
 
 					for (ConsumerRecord<byte[], byte[]> record : partitionRecords) {
+						ConsumerRecord<byte[], byte[]> recordDecryption;
+						if (enableDataDecryption) {
+							recordDecryption = new ConsumerRecord<byte[], byte[]>(record.topic(), record.partition(), record.offset(), record.key(), decryptRecordValue(record));
+						} else {
+							recordDecryption = record;
+						}
 
-						final T value = deserializer.deserialize(record);
+						final T value = deserializer.deserialize(recordDecryption);
 
 						if (deserializer.isEndOfStream(value)) {
 							// end of stream signaled
@@ -172,6 +181,16 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 			// we ignore this here and only restore the interruption state
 			Thread.currentThread().interrupt();
 		}
+	}
+
+	private byte[] decryptRecordValue(ConsumerRecord<byte[], byte[]> record) throws CoderException {
+		KeyExchangeEncryptor decryptor = decryptors.get(record.topic());
+
+		if (decryptor == null) {
+			throw new RuntimeException("Decryptor for topic: " + record.topic() + " is null.");
+		}
+
+		return decryptor.decrypt(record.value());
 	}
 
 	@Override

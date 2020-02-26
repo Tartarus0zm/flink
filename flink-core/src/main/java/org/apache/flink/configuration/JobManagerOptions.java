@@ -97,6 +97,7 @@ public class JobManagerOptions {
 		.defaultValue(1024)
 		.withDescription("JVM heap size (in megabytes) for the JobManager.");
 
+
 	/**
 	 * The maximum number of prior execution attempts kept in history.
 	 */
@@ -106,6 +107,15 @@ public class JobManagerOptions {
 			.defaultValue(16)
 			.withDeprecatedKeys("job-manager.max-attempts-history-size")
 			.withDescription("The maximum number of prior execution attempts kept in history.");
+
+	/**
+	 * The maximum number of prior execution attempts kept in history.
+	 */
+	@Documentation.Section(Documentation.Sections.ALL_JOB_MANAGER)
+	public static final ConfigOption<String> QINGTENG_TOKEN_INFO =
+		key("jobmanager.qingteng.token-info")
+			.noDefaultValue()
+		.withDescription("Qingteng submit token and owners info for jobmanager.");
 
 	/**
 	 * This option specifies the failover strategy, i.e. how the job computation recovers from task failures.
