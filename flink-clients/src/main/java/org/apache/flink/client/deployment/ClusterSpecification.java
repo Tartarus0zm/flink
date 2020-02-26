@@ -25,11 +25,17 @@ public final class ClusterSpecification {
 	private final int masterMemoryMB;
 	private final int taskManagerMemoryMB;
 	private final int slotsPerTaskManager;
+	private String[] tokenAndOwners;
 
 	private ClusterSpecification(int masterMemoryMB, int taskManagerMemoryMB, int slotsPerTaskManager) {
 		this.masterMemoryMB = masterMemoryMB;
 		this.taskManagerMemoryMB = taskManagerMemoryMB;
 		this.slotsPerTaskManager = slotsPerTaskManager;
+	}
+
+	private ClusterSpecification(int masterMemoryMB, int taskManagerMemoryMB, int slotsPerTaskManager, String[] tokenAndOwners) {
+		this(masterMemoryMB, taskManagerMemoryMB, slotsPerTaskManager);
+		this.tokenAndOwners = tokenAndOwners;
 	}
 
 	public int getMasterMemoryMB() {
@@ -44,12 +50,17 @@ public final class ClusterSpecification {
 		return slotsPerTaskManager;
 	}
 
+	public String[] getTokenAndOwners() {
+		return tokenAndOwners;
+	}
+
 	@Override
 	public String toString() {
 		return "ClusterSpecification{" +
 			"masterMemoryMB=" + masterMemoryMB +
 			", taskManagerMemoryMB=" + taskManagerMemoryMB +
 			", slotsPerTaskManager=" + slotsPerTaskManager +
+			", tokenAndOwners=" + tokenAndOwners +
 			'}';
 	}
 
@@ -60,6 +71,7 @@ public final class ClusterSpecification {
 		private int masterMemoryMB = 768;
 		private int taskManagerMemoryMB = 1024;
 		private int slotsPerTaskManager = 1;
+		private String[] tokenAndOwners;
 
 		public ClusterSpecificationBuilder setMasterMemoryMB(int masterMemoryMB) {
 			this.masterMemoryMB = masterMemoryMB;
@@ -75,12 +87,17 @@ public final class ClusterSpecification {
 			this.slotsPerTaskManager = slotsPerTaskManager;
 			return this;
 		}
+		public ClusterSpecificationBuilder setTokenAndOwners (String[] tokenAndOwners) {
+			this.tokenAndOwners = tokenAndOwners;
+			return this;
+		}
 
 		public ClusterSpecification createClusterSpecification() {
 			return new ClusterSpecification(
 				masterMemoryMB,
 				taskManagerMemoryMB,
-				slotsPerTaskManager);
+				slotsPerTaskManager,
+				tokenAndOwners);
 		}
 	}
 }

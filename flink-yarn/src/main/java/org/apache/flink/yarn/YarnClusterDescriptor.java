@@ -92,6 +92,7 @@ import java.io.UnsupportedEncodingException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.net.URLDecoder;
+import java.net.URLEncoder;
 import java.nio.charset.Charset;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
@@ -939,6 +940,26 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 		}
 		if (remoteKrb5Path != null) {
 			appMasterEnv.put(YarnConfigKeys.ENV_KRB5_PATH, remoteKrb5Path.toString());
+		}
+
+		try {
+			if (this.yarnQueue != null) {
+				appMasterEnv.put(YarnConfigKeys.ENV_KUAISHOU_YARN_QUEUE, URLEncoder.encode(this.yarnQueue, "utf-8"));
+			}
+
+			if (this.customName != null) {
+				appMasterEnv.put(YarnConfigKeys.ENV_KUAISHOU_APP_NAME, URLEncoder.encode(this.customName, "utf-8"));
+			}
+
+			final String[] tokenAndOwners = clusterSpecification.getTokenAndOwners();
+			if (tokenAndOwners != null && tokenAndOwners.length == 2) {
+				appMasterEnv.put(YarnConfigKeys.ENV_KUAISHOU_FLINK_QINGTENG_TOKEN, URLEncoder.encode(tokenAndOwners[0], "utf-8"));
+				appMasterEnv.put(YarnConfigKeys.ENV_KUAISHOU_FLINK_APP_OWNERS, tokenAndOwners[1]);
+			} else {
+				LOG.warn("Don't have a QingTeng Token or application owners.");
+			}
+		} catch (UnsupportedEncodingException ue) {
+			LOG.error("appMasterEnv put, url encode got UnsupportedEncodingException", ue);
 		}
 
 		// set classpath from YARN configuration

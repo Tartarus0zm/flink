@@ -52,8 +52,10 @@ import org.slf4j.LoggerFactory;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.io.UnsupportedEncodingException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.net.URLDecoder;
 import java.nio.ByteBuffer;
 import java.util.Collection;
 import java.util.Collections;
@@ -418,6 +420,16 @@ public final class Utils {
 		String yarnClientUsername = env.get(YarnConfigKeys.ENV_HADOOP_USER_NAME);
 		require(yarnClientUsername != null, "Environment variable %s not set", YarnConfigKeys.ENV_HADOOP_USER_NAME);
 
+		String queue = env.get(YarnConfigKeys.ENV_KUAISHOU_YARN_QUEUE);
+		log.info("queueName:{}", queue);
+
+		String appName = env.get(YarnConfigKeys.ENV_KUAISHOU_APP_NAME);
+		log.info("appName:{}", appName);
+
+		String appOwners = env.get(YarnConfigKeys.ENV_KUAISHOU_FLINK_APP_OWNERS);
+
+		String qingTengToken = env.get(YarnConfigKeys.ENV_KUAISHOU_FLINK_QINGTENG_TOKEN);
+
 		final String remoteKeytabPath = env.get(YarnConfigKeys.KEYTAB_PATH);
 		final String remoteKeytabPrincipal = env.get(YarnConfigKeys.KEYTAB_PRINCIPAL);
 		final String remoteYarnConfPath = env.get(YarnConfigKeys.ENV_YARN_SITE_XML_PATH);
@@ -532,6 +544,9 @@ public final class Utils {
 			containerEnv.put(YarnConfigKeys.KEYTAB_PRINCIPAL, remoteKeytabPrincipal);
 		}
 
+		String clusterNamePath = yarnConfig.get("fs.defaultFS", "");
+
+		containerEnv.putAll(getKuaishouEnv(clusterNamePath, queue, appName, appId, yarnClientUsername, appOwners, qingTengToken, log));
 		ctx.setEnvironment(containerEnv);
 
 		// For TaskManager YARN container context, read the tokens from the jobmanager yarn container local file.
@@ -573,6 +588,38 @@ public final class Utils {
 		}
 
 		return ctx;
+	}
+
+	static Map<String, String> getKuaishouEnv(String clusterNamePath, String queue, String appName, String appId, String yarnClientUserName, String appOwners, String qingTengToken, Logger log) {
+		Map<String, String> newEnv = new HashMap<>();
+
+		try {
+			if (clusterNamePath != null && !clusterNamePath.isEmpty()) {
+				String clusterName = new Path(clusterNamePath).toUri().getAuthority();
+				if (clusterName != null) {
+					newEnv.put(YarnConfigKeys.ENV_KUAISHOU_CLUSTER_NAME, URLDecoder.decode(clusterName, "utf-8"));
+				}
+			}
+			if (queue != null) {
+				newEnv.put(YarnConfigKeys.ENV_KUAISHOU_YARN_QUEUE, URLDecoder.decode(queue, "utf-8"));
+			}
+			if (appName != null) {
+				newEnv.put(YarnConfigKeys.ENV_KUAISHOU_APP_NAME, URLDecoder.decode(appName, "utf-8"));
+			}
+			if (appOwners != null) {
+				newEnv.put(YarnConfigKeys.ENV_KUAISHOU_FLINK_APP_OWNERS, appOwners);
+			}
+			if (qingTengToken != null) {
+				newEnv.put(YarnConfigKeys.ENV_KUAISHOU_FLINK_QINGTENG_TOKEN, qingTengToken);
+			}
+		} catch (UnsupportedEncodingException ue) {
+			log.error("getKuaishouEnv urldecode got UnsupportedEncodingException", ue);
+		}
+		newEnv.put(YarnConfigKeys.ENV_KUAISHOU_APP_ID, appId);
+		newEnv.put(YarnConfigKeys.ENV_KUAISHOU_USERNAME, yarnClientUserName);
+		newEnv.put(YarnConfigKeys.ENV_KUAISHOU_APPTYPE, "FLINK");
+
+		return newEnv;
 	}
 
 	/**

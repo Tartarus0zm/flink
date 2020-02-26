@@ -133,6 +133,7 @@ public class FlinkYarnSessionCli extends AbstractCustomCommandLine {
 	private final Option help;
 	private final Option name;
 	private final Option applicationType;
+	private final Option qingTengTokenAndOwners;
 
 	private final Options allOptions;
 
@@ -207,6 +208,7 @@ public class FlinkYarnSessionCli extends AbstractCustomCommandLine {
 		zookeeperNamespace = new Option(shortPrefix + "z", longPrefix + "zookeeperNamespace", true, "Namespace to create the Zookeeper sub-paths for high availability mode");
 		nodeLabel = new Option(shortPrefix + "nl", longPrefix + "nodeLabel", true, "Specify YARN node label for the YARN application");
 		help = new Option(shortPrefix + "h", longPrefix + "help", false, "Help for the Yarn session CLI.");
+		qingTengTokenAndOwners = new Option(shortPrefix + "qtk", longPrefix + "qingTengTokenAndOwners", true, "Set the QingTeng token and owners with delimiter % for the application on YARN.");
 
 		allOptions = new Options();
 		allOptions.addOption(flinkJar);
@@ -225,6 +227,7 @@ public class FlinkYarnSessionCli extends AbstractCustomCommandLine {
 		allOptions.addOption(zookeeperNamespace);
 		allOptions.addOption(nodeLabel);
 		allOptions.addOption(help);
+		allOptions.addOption(qingTengTokenAndOwners);
 
 		// try loading a potential yarn properties file
 		this.yarnPropertiesFileLocation = configuration.getString(YarnConfigOptions.PROPERTIES_FILE_LOCATION);
@@ -356,6 +359,11 @@ public class FlinkYarnSessionCli extends AbstractCustomCommandLine {
 				jmMemoryVal += "m";
 			}
 			effectiveConfiguration.setString(JobManagerOptions.JOB_MANAGER_HEAP_MEMORY, jmMemoryVal);
+		}
+
+		if (commandLine.hasOption(qingTengTokenAndOwners.getOpt())) {
+			String tokenAndOwners = commandLine.getOptionValue(qingTengTokenAndOwners.getOpt());
+			effectiveConfiguration.setString(JobManagerOptions.QINGTENG_TOKEN_INFO, tokenAndOwners);
 		}
 
 		if (commandLine.hasOption(tmMemory.getOpt())) {

@@ -18,6 +18,10 @@
 
 package org.apache.flink.streaming.connectors.kafka.internals;
 
+import com.google.gson.JsonObject;
+import kuaishou.dataarch.com.kuaishou.keycenter.KeyCenter;
+import kuaishou.dataarch.com.kuaishou.keycenter.security.KeyExchangeEncryptor;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.metrics.Gauge;
 import org.apache.flink.metrics.MetricGroup;
@@ -26,6 +30,10 @@ import org.apache.flink.streaming.api.functions.AssignerWithPunctuatedWatermarks
 import org.apache.flink.streaming.api.functions.source.SourceFunction.SourceContext;
 import org.apache.flink.streaming.api.watermark.Watermark;
 import org.apache.flink.streaming.connectors.kafka.config.OffsetCommitMode;
+import org.apache.flink.streaming.connectors.kafka.internals.authorization.AuthorizationResult;
+import org.apache.flink.streaming.connectors.kafka.internals.authorization.HttpUtil;
+import org.apache.flink.streaming.connectors.kafka.internals.authorization.JsonUtil;
+import org.apache.flink.streaming.connectors.kafka.internals.authorization.KafkaClusterResult;
 import org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants;
 import org.apache.flink.streaming.runtime.tasks.ProcessingTimeCallback;
 import org.apache.flink.streaming.runtime.tasks.ProcessingTimeService;
@@ -34,6 +42,7 @@ import org.apache.flink.util.SerializedValue;
 import javax.annotation.Nonnull;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -111,6 +120,10 @@ public abstract class AbstractFetcher<T, KPH> {
 
 	/** Only relevant for punctuated watermarks: The current cross partition watermark. */
 	private volatile long maxWatermarkSoFar = Long.MIN_VALUE;
+
+	protected boolean enableDataDecryption = false;
+	protected final Map<String, KeyExchangeEncryptor> decryptors;
+	private String brokerList;
 
 	// ------------------------------------------------------------------------
 	//  Metrics
@@ -211,6 +224,8 @@ public abstract class AbstractFetcher<T, KPH> {
 
 			periodicEmitter.start();
 		}
+
+		decryptors = new HashMap<>();
 	}
 
 	/**
@@ -465,6 +480,50 @@ public abstract class AbstractFetcher<T, KPH> {
 		if (newWatermark != null) {
 			updateMinPunctuatedWatermark(newWatermark);
 		}
+	}
+
+	public void enableDataDecryption(String owners, String topics) throws Exception {
+		checkNotNull(owners);
+		checkNotNull(topics);
+
+		this.enableDataDecryption = true;
+
+		KafkaClusterResult kafkaClusterResult = KafkaUtils.getKafkaClusterResult(brokerList);
+		if (kafkaClusterResult == null || StringUtils.isEmpty(kafkaClusterResult.getCluster())) {
+			throw new RuntimeException("Get Kafka cluster from QingTeng failed.");
+		}
+
+		List<AuthorizationResult> authorizationResults = getAuthorizationResult(kafkaClusterResult.getCluster(), topics, owners, "");
+
+		if (authorizationResults.isEmpty()) {
+			throw new RuntimeException("Authorization results are empty.");
+		}
+
+		for (AuthorizationResult authorizationResult : authorizationResults) {
+			KeyExchangeEncryptor encryptor = KeyExchangeEncryptor.newBuilder()
+				.setGatewayUrl(HttpUtil.KEY_CENTER_URL)
+				.setKeyName(authorizationResult.getKeyName())
+				.setSecurityToken(authorizationResult.getToken())
+				.setEnv(KeyCenter.SecretData.Env.ONLINE)
+				.build();
+			decryptors.put(authorizationResult.getTopic(), encryptor);
+		}
+	}
+
+	private List<AuthorizationResult> getAuthorizationResult(String cluster, String topics, String owners, String secretKey) throws Exception {
+		List<JsonObject> resourcesArray = new ArrayList<>();
+		for (String topic : topics.split(",")) {
+			resourcesArray.add(JsonUtil.createResourceUrnJson(cluster, topic));
+		}
+
+		String payload = JsonUtil.createPayloadJson(owners, secretKey, resourcesArray);
+		String response = HttpUtil.sendPost(HttpUtil.AUTHORIZATION_CENTER_URL, payload);
+
+		return JsonUtil.parseAuthorizationResult(response);
+	}
+
+	public void setBrokerList(String brokerList) {
+		this.brokerList = brokerList;
 	}
 
 	/**

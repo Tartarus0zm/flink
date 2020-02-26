@@ -121,6 +121,10 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 	/** State name of the consumer's partition offset states. */
 	private static final String OFFSETS_STATE_NAME = "topic-partition-offset-states";
 
+	public static final String ENV_KUAISHOU_FLINK_APP_OWNERS = "KUAISHOU_FLINK_APP_OWNERS";
+
+	public static final String ENV_KUAISHOU_FLINK_QINGTENG_TOKEN = "kuaishou.bigdata.token.FLINK_QINGTENG";
+
 	// ------------------------------------------------------------------------
 	//  configuration state, set on the client relevant for all subtasks
 	// ------------------------------------------------------------------------
@@ -218,6 +222,9 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 
 	/** Flag indicating whether the consumer is still running. */
 	private volatile boolean running = true;
+
+	/** Flag indicating whether the consumer needs to decrypt received records. */
+	private boolean enableDataDecryption = false;
 
 	// ------------------------------------------------------------------------
 	//  internal metrics
@@ -486,6 +493,11 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 		this.startupMode = StartupMode.SPECIFIC_OFFSETS;
 		this.startupOffsetsTimestamp = null;
 		this.specificStartupOffsets = checkNotNull(specificStartupOffsets);
+		return this;
+	}
+
+	public FlinkKafkaConsumerBase<T> enableDataDecryption() {
+		this.enableDataDecryption = true;
 		return this;
 	}
 
@@ -776,6 +788,13 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 			return;
 		}
 
+		if (enableDataDecryption) {
+			String owners = checkAppAuthorizationAndOwners();
+			checkTopicsDescriptor();
+			kafkaFetcher.enableDataDecryption(owners, getTopics());
+			LOG.info("Init kafka data decryption environment success.");
+		}
+
 		// depending on whether we were restored with the current state version (1.3),
 		// remaining logic branches off into 2 paths:
 		//  1) New state - partition discovery loop executed as separate thread, with this
@@ -915,6 +934,18 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 		}
 	}
 
+	private String getTopics() {
+		if (topicsDescriptor.isFixedTopics()) {
+			return String.join(",", topicsDescriptor.getFixedTopics());
+		} else {
+			Set<String> topics = new HashSet<>();
+			for (KafkaTopicPartitionState kafkaTopicPartitionState : kafkaFetcher.getSubscribedPartitionStates()) {
+				topics.add(kafkaTopicPartitionState.getTopic());
+			}
+			return String.join(",", topics);
+		}
+	}
+
 	private String getTopicsAllInformation() {
 		String groupId = this.properties.getProperty(ConsumerConfig.GROUP_ID_CONFIG);
 		StringJoiner joiner = new StringJoiner(",");
@@ -935,6 +966,26 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 		return joiner.toString();
 	}
 
+	private String checkAppAuthorizationAndOwners() {
+		String appAuthorization = System.getenv(ENV_KUAISHOU_FLINK_QINGTENG_TOKEN);
+		if (!Boolean.parseBoolean(appAuthorization)) {
+			throw new RuntimeException("Yarn didn't give the authorization to the Flink App. " +
+				"Please go to check whether has a correct QingTeng Token.");
+		}
+
+		String owners = System.getenv(ENV_KUAISHOU_FLINK_APP_OWNERS);
+		if (owners == null || owners.isEmpty()) {
+			throw new RuntimeException("Don't have Flink App owners.");
+		}
+
+		return owners;
+	}
+
+	private void checkTopicsDescriptor() {
+		if (!topicsDescriptor.isFixedTopics()) {
+			throw new RuntimeException("Kafka data decryption only supports fixed topics.");
+		}
+	}
 
 	// ------------------------------------------------------------------------
 	//  Checkpoint and restore
