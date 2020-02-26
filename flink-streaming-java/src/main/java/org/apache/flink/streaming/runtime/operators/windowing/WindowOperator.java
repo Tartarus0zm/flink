@@ -176,6 +176,9 @@ public class WindowOperator<K, IN, ACC, OUT, W extends Window>
 
 	protected transient InternalTimerService<W> internalTimerService;
 
+	protected long start = 0;
+	protected boolean emitted = false;
+
 	/**
 	 * Creates a new {@code WindowOperator} based on the given policies and user functions.
 	 */
@@ -544,9 +547,28 @@ public class WindowOperator<K, IN, ACC, OUT, W extends Window>
 	 */
 	@SuppressWarnings("unchecked")
 	private void emitWindowContents(W window, ACC contents) throws Exception {
+		if (recordProcessSamplingInterval > 0) {
+			start = System.currentTimeMillis();
+		}
 		timestampedCollector.setAbsoluteTimestamp(window.maxTimestamp());
 		processContext.window = window;
 		userFunction.process(triggerContext.key, window, processContext, contents, timestampedCollector);
+		if (recordProcessSamplingInterval > 0) {
+			emitted = true;
+			recordProcessLatencyGauge = System.currentTimeMillis() - start;
+		}
+	}
+
+	public long getRecordProcessLatency() {
+		return recordProcessLatencyGauge;
+	}
+
+	public boolean isEmitted() {
+		return emitted;
+	}
+
+	public void setEmitted(boolean emitted) {
+		this.emitted = emitted;
 	}
 
 	/**

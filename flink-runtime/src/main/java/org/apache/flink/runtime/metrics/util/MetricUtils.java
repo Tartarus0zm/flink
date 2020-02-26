@@ -29,6 +29,7 @@ import org.apache.flink.runtime.clusterframework.BootstrapTools;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.metrics.MetricNames;
 import org.apache.flink.runtime.metrics.MetricRegistry;
+import org.apache.flink.runtime.metrics.RecordLatency;
 import org.apache.flink.runtime.metrics.groups.AbstractMetricGroup;
 import org.apache.flink.runtime.metrics.groups.JobManagerMetricGroup;
 import org.apache.flink.runtime.metrics.groups.ProcessMetricGroup;
@@ -253,5 +254,12 @@ public class MetricUtils {
 				return errorValue;
 			}
 		}
+	}
+
+	public static long updateRecordLatency(RecordLatency recordLatency, int recordProcessSamplingInterval, long emitCounter, long currentWatermark) {
+		if (recordProcessSamplingInterval > 0 && (emitCounter++ % recordProcessSamplingInterval == 0)) {
+			recordLatency.update(System.currentTimeMillis() - currentWatermark);
+		}
+		return emitCounter;
 	}
 }

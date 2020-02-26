@@ -153,6 +153,9 @@ public abstract class AbstractStreamOperator<OUT>
 
 	protected transient LatencyStats latencyStats;
 
+	protected long recordProcessLatencyGauge = 0;
+	protected int recordProcessSamplingInterval = 100;
+
 	// ---------------- time handler ------------------
 
 	private transient ProcessingTimeService processingTimeService;
@@ -218,6 +221,7 @@ public abstract class AbstractStreamOperator<OUT>
 				container.getIndexInSubtaskGroup(),
 				getOperatorID(),
 				granularity);
+			this.recordProcessSamplingInterval = taskManagerConfig.getInteger(MetricOptions.RECORD_PROCESS_TIME_SAMPLING_INTERVAL);
 		} catch (Exception e) {
 			LOG.warn("An error occurred while instantiating latency metrics.", e);
 			this.latencyStats = new LatencyStats(

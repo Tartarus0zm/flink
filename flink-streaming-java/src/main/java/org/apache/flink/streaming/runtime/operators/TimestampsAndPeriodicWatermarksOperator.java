@@ -17,6 +17,8 @@
 
 package org.apache.flink.streaming.runtime.operators;
 
+import org.apache.flink.runtime.metrics.RecordLatency;
+import org.apache.flink.runtime.metrics.util.MetricUtils;
 import org.apache.flink.streaming.api.functions.AssignerWithPeriodicWatermarks;
 import org.apache.flink.streaming.api.operators.AbstractUdfStreamOperator;
 import org.apache.flink.streaming.api.operators.ChainingStrategy;
@@ -41,6 +43,10 @@ public class TimestampsAndPeriodicWatermarksOperator<T>
 
 	private transient long currentWatermark;
 
+	private RecordLatency recordLatency;
+
+	private long emitCounter = 0;
+
 	public TimestampsAndPeriodicWatermarksOperator(AssignerWithPeriodicWatermarks<T> assigner) {
 		super(assigner);
 		this.chainingStrategy = ChainingStrategy.ALWAYS;
@@ -56,6 +62,10 @@ public class TimestampsAndPeriodicWatermarksOperator<T>
 		if (watermarkInterval > 0) {
 			long now = getProcessingTimeService().getCurrentProcessingTime();
 			getProcessingTimeService().registerTimer(now + watermarkInterval, this);
+		}
+
+		if (recordProcessSamplingInterval > 0) {
+			recordLatency = this.getContainingTask().getEnvironment().getMetricGroup().getIOMetricGroup().gauge("recordLatency", new RecordLatency(128));
 		}
 	}
 
@@ -75,6 +85,7 @@ public class TimestampsAndPeriodicWatermarksOperator<T>
 			currentWatermark = newWatermark.getTimestamp();
 			// emit watermark
 			output.emitWatermark(newWatermark);
+			emitCounter = MetricUtils.updateRecordLatency(recordLatency, recordProcessSamplingInterval, emitCounter, currentWatermark);
 		}
 
 		long now = getProcessingTimeService().getCurrentProcessingTime();
@@ -106,6 +117,7 @@ public class TimestampsAndPeriodicWatermarksOperator<T>
 			currentWatermark = newWatermark.getTimestamp();
 			// emit watermark
 			output.emitWatermark(newWatermark);
+			emitCounter = MetricUtils.updateRecordLatency(recordLatency, recordProcessSamplingInterval, emitCounter, currentWatermark);
 		}
 	}
 }

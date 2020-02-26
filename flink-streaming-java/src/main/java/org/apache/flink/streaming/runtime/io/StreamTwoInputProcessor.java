@@ -20,8 +20,12 @@ package org.apache.flink.streaming.runtime.io;
 
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.api.common.typeutils.TypeSerializer;
+import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.MetricOptions;
 import org.apache.flink.metrics.Counter;
 import org.apache.flink.runtime.io.disk.iomanager.IOManager;
+import org.apache.flink.runtime.metrics.RecordLatency;
+import org.apache.flink.runtime.metrics.groups.TaskIOMetricGroup;
 import org.apache.flink.streaming.api.operators.TwoInputStreamOperator;
 import org.apache.flink.streaming.api.watermark.Watermark;
 import org.apache.flink.streaming.runtime.io.PushingAsyncDataInput.DataOutput;
@@ -78,6 +82,9 @@ public final class StreamTwoInputProcessor<IN1, IN2> implements StreamInputProce
 
 	private boolean isPrepared;
 
+	private int recordProcessSamplingInterval;
+	private RecordLatency recordProcessLatency;
+
 	public StreamTwoInputProcessor(
 			CheckpointedInputGate[] checkpointedInputGates,
 			TypeSerializer<IN1> inputSerializer1,
@@ -90,10 +97,17 @@ public final class StreamTwoInputProcessor<IN1, IN2> implements StreamInputProce
 			WatermarkGauge input1WatermarkGauge,
 			WatermarkGauge input2WatermarkGauge,
 			OperatorChain<?, ?> operatorChain,
-			Counter numRecordsIn) {
+			Counter numRecordsIn,
+			TaskIOMetricGroup metrics,
+			Configuration taskManagerConfig) {
 
 		this.lock = checkNotNull(lock);
 		this.inputSelectionHandler = checkNotNull(inputSelectionHandler);
+
+		this.recordProcessSamplingInterval = taskManagerConfig.getInteger(MetricOptions.RECORD_PROCESS_TIME_SAMPLING_INTERVAL);
+		if (recordProcessSamplingInterval > 0) {
+			this.recordProcessLatency = metrics.gauge("recordProcessLatency", new RecordLatency(128));
+		}
 
 		this.output1 = new StreamTaskNetworkOutput<>(
 			streamOperator,
@@ -131,8 +145,12 @@ public final class StreamTwoInputProcessor<IN1, IN2> implements StreamInputProce
 			TwoInputStreamOperator<IN1, IN2, ?> streamOperator,
 			Counter numRecordsIn) throws Exception {
 
+		long start = System.currentTimeMillis();
 		streamOperator.setKeyContextElement1(record);
 		streamOperator.processElement1(record);
+		if (recordProcessSamplingInterval > 0 && numRecordsIn.getCount() % recordProcessSamplingInterval == 0) {
+			recordProcessLatency.update(System.currentTimeMillis() - start);
+		}
 		postProcessRecord(numRecordsIn);
 	}
 
@@ -141,8 +159,12 @@ public final class StreamTwoInputProcessor<IN1, IN2> implements StreamInputProce
 			TwoInputStreamOperator<IN1, IN2, ?> streamOperator,
 			Counter numRecordsIn) throws Exception {
 
+		long start = System.currentTimeMillis();
 		streamOperator.setKeyContextElement2(record);
 		streamOperator.processElement2(record);
+		if (recordProcessSamplingInterval > 0 && numRecordsIn.getCount() % recordProcessSamplingInterval == 0) {
+			recordProcessLatency.update(System.currentTimeMillis() - start);
+		}
 		postProcessRecord(numRecordsIn);
 	}
 

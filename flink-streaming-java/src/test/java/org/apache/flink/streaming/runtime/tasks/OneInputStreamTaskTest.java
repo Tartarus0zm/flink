@@ -39,6 +39,7 @@ import org.apache.flink.runtime.io.network.api.CheckpointBarrier;
 import org.apache.flink.runtime.jobgraph.OperatorID;
 import org.apache.flink.runtime.metrics.MetricNames;
 import org.apache.flink.runtime.metrics.NoOpMetricRegistry;
+import org.apache.flink.runtime.metrics.RecordLatency;
 import org.apache.flink.runtime.metrics.groups.OperatorMetricGroup;
 import org.apache.flink.runtime.metrics.groups.TaskMetricGroup;
 import org.apache.flink.runtime.metrics.groups.UnregisteredMetricGroups;
@@ -799,6 +800,49 @@ public class OneInputStreamTaskTest extends TestLogger {
 		@Override
 		public void processWatermark(Watermark mark) {
 			output.emitWatermark(new Watermark(mark.getTimestamp() * 2));
+		}
+	}
+
+	@Test
+	public void testRecordProcessTimeMetrics() throws Exception {
+		final OneInputStreamTaskTestHarness<String, String> testHarness = new OneInputStreamTaskTestHarness<>(OneInputStreamTask::new, BasicTypeInfo.STRING_TYPE_INFO, BasicTypeInfo.STRING_TYPE_INFO);
+		testHarness.setupOperatorChain(new OperatorID(), new RecordProcessTimeOperator())
+			.chain(new OperatorID(), new RecordProcessTimeOperator(), BasicTypeInfo.STRING_TYPE_INFO.createSerializer(new ExecutionConfig()))
+			.chain(new OperatorID(), new RecordProcessTimeOperator(), BasicTypeInfo.STRING_TYPE_INFO.createSerializer(new ExecutionConfig()))
+			.finish();
+
+		InterceptingTaskMetricGroup taskMetricGroup = new InterceptingTaskMetricGroup() {
+			@Override
+			public OperatorMetricGroup getOrAddOperator(OperatorID id, String name) {
+				return super.getOrAddOperator(id, name);
+			}
+		};
+
+		final StreamMockEnvironment env = new StreamMockEnvironment(
+			testHarness.jobConfig, testHarness.taskConfig, testHarness.memorySize, new MockInputSplitProvider(), testHarness.bufferSize, new TestTaskStateManager()) {
+			@Override
+			public TaskMetricGroup getMetricGroup() {
+				return taskMetricGroup;
+			}
+		};
+
+		testHarness.invoke(env);
+		testHarness.waitForTaskRunning();
+
+		RecordLatency recordProcessLatency = (RecordLatency) taskMetricGroup.get("recordProcessLatency");
+
+		testHarness.processElement(new StreamRecord<>("hello"));
+		testHarness.waitForInputProcessing();
+
+		assertTrue(recordProcessLatency.getValue().get("max") >= 0.0);
+		assertTrue(recordProcessLatency.getValue().get("min") >= 0.0);
+		assertTrue(recordProcessLatency.getValue().get("p99") >= 0.0);
+	}
+
+	static class RecordProcessTimeOperator extends AbstractStreamOperator<String> implements OneInputStreamOperator<String, String> {
+		@Override
+		public void processElement(StreamRecord<String> element) throws Exception {
+			output.collect(element);
 		}
 	}
 

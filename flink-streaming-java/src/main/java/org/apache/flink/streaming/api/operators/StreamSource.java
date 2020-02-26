@@ -18,9 +18,11 @@
 package org.apache.flink.streaming.api.operators;
 
 import org.apache.flink.annotation.Internal;
+import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.MetricOptions;
 import org.apache.flink.runtime.jobgraph.OperatorID;
+import org.apache.flink.runtime.metrics.RecordLatency;
 import org.apache.flink.streaming.api.TimeCharacteristic;
 import org.apache.flink.streaming.api.functions.source.SourceFunction;
 import org.apache.flink.streaming.api.watermark.Watermark;
@@ -30,6 +32,7 @@ import org.apache.flink.streaming.runtime.streamstatus.StreamStatusMaintainer;
 import org.apache.flink.streaming.runtime.tasks.OperatorChain;
 import org.apache.flink.streaming.runtime.tasks.ProcessingTimeCallback;
 import org.apache.flink.streaming.runtime.tasks.ProcessingTimeService;
+import org.apache.flink.util.OutputTag;
 
 import java.util.concurrent.ScheduledFuture;
 
@@ -49,6 +52,8 @@ public class StreamSource<OUT, SRC extends SourceFunction<OUT>> extends Abstract
 	private transient volatile boolean canceledOrStopped = false;
 
 	private transient volatile boolean hasSentMaxWatermark = false;
+
+	private RecordLatency recordProcessLatency;
 
 	public StreamSource(SRC sourceFunction) {
 		super(sourceFunction);
@@ -71,6 +76,13 @@ public class StreamSource<OUT, SRC extends SourceFunction<OUT>> extends Abstract
 		final TimeCharacteristic timeCharacteristic = getOperatorConfig().getTimeCharacteristic();
 
 		final Configuration configuration = this.getContainingTask().getEnvironment().getTaskManagerInfo().getConfiguration();
+
+		if (recordProcessSamplingInterval > 0) {
+			if (recordProcessLatency == null) {
+				recordProcessLatency = this.getContainingTask().getEnvironment().getMetricGroup().getIOMetricGroup()
+					.gauge("recordProcessLatency", new RecordLatency(128));
+			}
+		}
 		final long latencyTrackingInterval = getExecutionConfig().isLatencyTrackingConfigured()
 			? getExecutionConfig().getLatencyTrackingInterval()
 			: configuration.getLong(MetricOptions.LATENCY_INTERVAL);
@@ -87,14 +99,13 @@ public class StreamSource<OUT, SRC extends SourceFunction<OUT>> extends Abstract
 
 		final long watermarkInterval = getRuntimeContext().getExecutionConfig().getAutoWatermarkInterval();
 
-		this.ctx = StreamSourceContexts.getSourceContext(
+		this.ctx = getSourceContext(
 			timeCharacteristic,
 			getProcessingTimeService(),
 			lockingObject,
 			streamStatusMaintainer,
 			collector,
-			watermarkInterval,
-			-1);
+			watermarkInterval);
 
 		try {
 			userFunction.run(ctx);
@@ -115,6 +126,105 @@ public class StreamSource<OUT, SRC extends SourceFunction<OUT>> extends Abstract
 				latencyEmitter.close();
 			}
 		}
+	}
+
+	/* For testing only */
+	@VisibleForTesting
+	protected SourceFunction.SourceContext<OUT> getSourceContext(
+		TimeCharacteristic timeCharacteristic,
+		ProcessingTimeService processingTimeService,
+		Object lockingObject,
+		StreamStatusMaintainer streamStatusMaintainer,
+		Output<StreamRecord<OUT>> collector,
+		int recordProcessSamplingInterval,
+		RecordLatency recordProcessLatency,
+		long watermarkInterval) {
+
+		this.recordProcessSamplingInterval = recordProcessSamplingInterval;
+		this.recordProcessLatency = recordProcessLatency;
+		return getSourceContext(
+			timeCharacteristic,
+			processingTimeService,
+			lockingObject,
+			streamStatusMaintainer,
+			getOutputWithTaskLatency(collector, recordProcessSamplingInterval, recordProcessLatency),
+			watermarkInterval);
+	}
+
+	private SourceFunction.SourceContext<OUT> getSourceContext(
+		TimeCharacteristic timeCharacteristic,
+		ProcessingTimeService processingTimeService,
+		Object lockingObject,
+		StreamStatusMaintainer streamStatusMaintainer,
+		Output<StreamRecord<OUT>> collector,
+		long watermarkInterval) {
+
+		return StreamSourceContexts.getSourceContext(
+			timeCharacteristic,
+			processingTimeService,
+			lockingObject,
+			streamStatusMaintainer,
+			getOutputWithTaskLatency(collector, recordProcessSamplingInterval, recordProcessLatency),
+			watermarkInterval,
+			-1);
+	}
+
+	private Output<StreamRecord<OUT>> getOutputWithTaskLatency(
+		Output<StreamRecord<OUT>> collector,
+		int recordProcessSamplingInterval,
+		RecordLatency recordProcessLatency) {
+		return new Output<StreamRecord<OUT>>() {
+			private long emitCounter = 0;
+
+			@Override
+			public void emitWatermark(Watermark mark) {
+				collector.emitWatermark(mark);
+			}
+
+			@Override
+			public void emitLatencyMarker(LatencyMarker latencyMarker) {
+				collector.emitLatencyMarker(latencyMarker);
+			}
+
+			@Override
+			public void collect(StreamRecord<OUT> record) {
+				if (recordProcessSamplingInterval > 0 && (emitCounter++ % recordProcessSamplingInterval == 0)) {
+					collectWithMetrics(record);
+				} else {
+					collector.collect(record);
+				}
+			}
+
+			public void collectWithMetrics(StreamRecord<OUT> record) {
+				long start = System.currentTimeMillis();
+
+				collector.collect(record);
+
+				recordProcessLatency.update(System.currentTimeMillis() - start);
+			}
+
+			@Override
+			public <X> void collect(OutputTag<X> outputTag, StreamRecord<X> record) {
+				if (recordProcessSamplingInterval > 0 && (emitCounter++ % recordProcessSamplingInterval == 0)) {
+					collectWithMetrics(outputTag, record);
+				} else {
+					collector.collect(outputTag, record);
+				}
+			}
+
+			public <X> void collectWithMetrics(OutputTag<X> outputTag, StreamRecord<X> record) {
+				long start = System.currentTimeMillis();
+
+				collector.collect(outputTag, record);
+
+				recordProcessLatency.update(System.currentTimeMillis() - start);
+			}
+
+			@Override
+			public void close() {
+				collector.close();
+			}
+		};
 	}
 
 	public void advanceToEndOfEventTime() {

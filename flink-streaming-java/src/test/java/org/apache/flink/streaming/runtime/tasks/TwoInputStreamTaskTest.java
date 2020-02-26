@@ -29,6 +29,7 @@ import org.apache.flink.runtime.io.network.api.CheckpointBarrier;
 import org.apache.flink.runtime.jobgraph.OperatorID;
 import org.apache.flink.runtime.metrics.MetricNames;
 import org.apache.flink.runtime.metrics.NoOpMetricRegistry;
+import org.apache.flink.runtime.metrics.RecordLatency;
 import org.apache.flink.runtime.metrics.groups.OperatorMetricGroup;
 import org.apache.flink.runtime.metrics.groups.TaskMetricGroup;
 import org.apache.flink.runtime.metrics.groups.UnregisteredMetricGroups;
@@ -60,6 +61,7 @@ import java.util.List;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 /**
  * Tests for {@link TwoInputStreamTask}. Theses tests implicitly also test the
@@ -112,7 +114,7 @@ public class TwoInputStreamTaskTest {
 
 		testHarness.waitForTaskCompletion();
 
-		Assert.assertTrue("RichFunction methods were not called.", TestOpenCloseMapFunction.closeCalled);
+		assertTrue("RichFunction methods were not called.", TestOpenCloseMapFunction.closeCalled);
 
 		TestHarnessUtil.assertOutputEquals("Output was not correct.", expectedOutput, testHarness.getOutput());
 	}
@@ -616,6 +618,57 @@ public class TwoInputStreamTaskTest {
 		TestHarnessUtil.assertOutputEquals("Output was not correct.",
 			expectedOutput,
 			testHarness.getOutput());
+	}
+
+	@Test
+	public void testRecordProcessTimeMetrics() throws Exception {
+		final TwoInputStreamTaskTestHarness<String, String, String> testHarness = new TwoInputStreamTaskTestHarness<>(TwoInputStreamTask::new, BasicTypeInfo.STRING_TYPE_INFO, BasicTypeInfo.STRING_TYPE_INFO, BasicTypeInfo.STRING_TYPE_INFO);
+
+		testHarness.setupOperatorChain(new OperatorID(), new RecordProcessTimeOperator())
+			.chain(new OperatorID(), new OneInputStreamTaskTest.RecordProcessTimeOperator(), BasicTypeInfo.STRING_TYPE_INFO.createSerializer(new ExecutionConfig()))
+			.chain(new OperatorID(), new OneInputStreamTaskTest.RecordProcessTimeOperator(), BasicTypeInfo.STRING_TYPE_INFO.createSerializer(new ExecutionConfig()))
+			.finish();
+
+		InterceptingTaskMetricGroup taskMetricGroup = new InterceptingTaskMetricGroup() {
+			@Override
+			public OperatorMetricGroup getOrAddOperator(OperatorID id, String name) {
+				return super.getOrAddOperator(id, name);
+			}
+		};
+
+		final StreamMockEnvironment env = new StreamMockEnvironment(
+			testHarness.jobConfig, testHarness.taskConfig, testHarness.memorySize, new MockInputSplitProvider(), testHarness.bufferSize, new TestTaskStateManager()) {
+			@Override
+			public TaskMetricGroup getMetricGroup() {
+				return taskMetricGroup;
+			}
+		};
+
+		testHarness.invoke(env);
+		testHarness.waitForTaskRunning();
+
+		RecordLatency recordProcessLatency = (RecordLatency) taskMetricGroup.get("recordProcessLatency");
+
+		testHarness.processElement(new StreamRecord<>("hello"), 0, 0);
+		testHarness.processElement(new StreamRecord<>("hello"), 1, 0);
+		testHarness.waitForInputProcessing();
+
+		assertTrue(recordProcessLatency.getValue().get("max") >= 0.0);
+		assertTrue(recordProcessLatency.getValue().get("min") >= 0.0);
+		assertTrue(recordProcessLatency.getValue().get("p99") >= 0.0);
+	}
+
+	static class RecordProcessTimeOperator extends AbstractStreamOperator<String> implements TwoInputStreamOperator<String, String, String> {
+
+		@Override
+		public void processElement1(StreamRecord<String> element) {
+			output.collect(element);
+		}
+
+		@Override
+		public void processElement2(StreamRecord<String> element) {
+			output.collect(element);
+		}
 	}
 
 	// This must only be used in one test, otherwise the static fields will be changed
