@@ -18,7 +18,6 @@
 
 package org.apache.flink.client.deployment;
 
-import org.apache.commons.lang3.StringUtils;
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.ConfigurationUtils;
@@ -26,11 +25,13 @@ import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.runtime.clusterframework.TaskExecutorProcessUtils;
 
-import static org.apache.flink.util.Preconditions.checkNotNull;
+import org.apache.commons.lang3.StringUtils;
 
+import static org.apache.flink.util.Preconditions.checkNotNull;
 /**
  * An abstract {@link ClusterClientFactory} containing some common implementations for different containerized deployment clusters.
  */
+
 @Internal
 public abstract class AbstractContainerizedClusterClientFactory<ClusterID> implements ClusterClientFactory<ClusterID> {
 
@@ -63,7 +64,5 @@ public abstract class AbstractContainerizedClusterClientFactory<ClusterID> imple
 			.setSlotsPerTaskManager(slotsPerTaskManager)
 			.setTokenAndOwners(tokenAndOwners)
 			.createClusterSpecification();
-
-
 	}
 }

@@ -18,10 +18,6 @@
 
 package org.apache.flink.streaming.connectors.kafka.internals;
 
-import com.google.gson.JsonObject;
-import kuaishou.dataarch.com.kuaishou.keycenter.KeyCenter;
-import kuaishou.dataarch.com.kuaishou.keycenter.security.KeyExchangeEncryptor;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.metrics.Gauge;
 import org.apache.flink.metrics.MetricGroup;
@@ -38,6 +34,11 @@ import org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsum
 import org.apache.flink.streaming.runtime.tasks.ProcessingTimeCallback;
 import org.apache.flink.streaming.runtime.tasks.ProcessingTimeService;
 import org.apache.flink.util.SerializedValue;
+
+import com.google.gson.JsonObject;
+import kuaishou.dataarch.com.kuaishou.keycenter.KeyCenter;
+import kuaishou.dataarch.com.kuaishou.keycenter.security.KeyExchangeEncryptor;
+import org.apache.commons.lang3.StringUtils;
 
 import javax.annotation.Nonnull;
 
