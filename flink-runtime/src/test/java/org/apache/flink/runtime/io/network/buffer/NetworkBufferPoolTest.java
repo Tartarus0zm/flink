@@ -572,7 +572,7 @@ public class NetworkBufferPoolTest extends TestLogger {
 	 * maintained after memory segments are requested by {@link NetworkBufferPool#requestMemorySegments()}
 	 * and recycled by {@link NetworkBufferPool#recycleMemorySegments(Collection)}.
 	 */
-	@Test(timeout = 10000L)
+	@Test(timeout = 30000L)
 	public void testIsAvailableOrNotAfterRequestAndRecycleMultiSegments() throws Exception {
 		final int numberOfSegmentsToRequest = 5;
 		final int numBuffers = 2 * numberOfSegmentsToRequest;

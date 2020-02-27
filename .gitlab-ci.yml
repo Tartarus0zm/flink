@@ -1,0 +1,12 @@
+image: registry.corp.kuaishou.com/kks/cicd/kuaishou-build:latest
+
+stages:
+  - unittest
+
+build:
+ image: registry.corp.kuaishou.com/kks/cicd/java1.8.0.102:latest
+ tags:
+   - docker
+ stage: unittest
+ script:
+   - 'su-exec op mvn test -pl \!flink-runtime-web,\!flink-end-to-end-tests/flink-end-to-end-tests-common-kafka -nsu -Dflink.convergence.phase=test -Dflink.forkCount=4 -Dflink.forkCountTestPackage=4 -B -Dscala-2.11 -Dorg.slf4j.simpleLogger.log.org.apache.maven.cli.transfer.Slf4jMavenTransferListener=warn'
