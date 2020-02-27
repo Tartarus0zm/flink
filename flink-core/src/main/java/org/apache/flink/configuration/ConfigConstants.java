@@ -1330,6 +1330,12 @@ public final class ConfigConstants {
 	// ------------------------------ Runtime ---------------------------------
 
 	/**
+	 * The config parameter defining the hdfs path to upload flink lib jars.
+	 */
+	public static final String FLINK_CLIENT_STAGING_BASE_DIR = "flink.client.staging.base.dir";
+	public static final String DEFAULT_FLINK_CLIENT_STAGING_BASE_DIR = "/home/flink/user/";
+
+	/**
 	 * The default library cache manager cleanup interval in seconds.
 	 *
 	 * @deprecated use {@link BlobServerOptions#CLEANUP_INTERVAL} instead

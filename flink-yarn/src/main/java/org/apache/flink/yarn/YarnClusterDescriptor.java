@@ -618,6 +618,10 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 		final FileSystem fs = FileSystem.get(yarnConfiguration);
 		final Path homeDir = fs.getHomeDirectory();
 
+		String stagingBaseDir = flinkConfiguration.getString(ConfigConstants.FLINK_CLIENT_STAGING_BASE_DIR, ConfigConstants.DEFAULT_FLINK_CLIENT_STAGING_BASE_DIR);
+		Path stagingBasePath = fs.makeQualified(new Path(stagingBaseDir + "/" + UserGroupInformation.getCurrentUser().getUserName()));
+		LOG.info("stagingBasePath:" + stagingBasePath.toUri().toString());
+
 		// hard coded check for the GoogleHDFS client because its not overriding the getScheme() method.
 		if (!fs.getClass().getSimpleName().equals("GoogleHadoopFileSystem") &&
 				fs.getScheme().startsWith("file")) {
@@ -690,7 +694,7 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 				if (!path.getFileSystem().isDistributedFS()) {
 					Path localPath = new Path(path.getPath());
 					Tuple2<Path, Long> remoteFileInfo =
-						Utils.uploadLocalFileToRemote(fs, appId.toString(), localPath, homeDir, entry.getKey());
+						Utils.uploadLocalFileToRemote(fs, appId.toString(), localPath, stagingBasePath, entry.getKey());
 					jobGraph.setUserArtifactRemotePath(entry.getKey(), remoteFileInfo.f0.toString());
 				}
 			}
@@ -709,7 +713,7 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 		List<String> systemClassPaths = uploadAndRegisterFiles(
 			systemShipFiles,
 			fs,
-			homeDir,
+			stagingBasePath,
 			appId,
 			paths,
 			localResources,
@@ -720,7 +724,7 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 		uploadAndRegisterFiles(
 			shipOnlyFiles,
 			fs,
-			homeDir,
+			stagingBasePath,
 			appId,
 			paths,
 			localResources,
@@ -730,7 +734,7 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 		final List<String> userClassPaths = uploadAndRegisterFiles(
 			userJarFiles,
 			fs,
-			homeDir,
+			stagingBasePath,
 			appId,
 			paths,
 			localResources,
@@ -764,7 +768,7 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 				appId,
 				flinkJarPath,
 				localResources,
-				homeDir,
+				stagingBasePath,
 				"");
 
 		paths.add(remotePathJar);
@@ -784,7 +788,7 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 				appId,
 				new Path(tmpConfigurationFile.getAbsolutePath()),
 				localResources,
-				homeDir,
+				stagingBasePath,
 				"");
 			envShipFileList.append(flinkConfigKey).append("=").append(remotePathConf).append(",");
 			paths.add(remotePathConf);
@@ -821,7 +825,7 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 						appId,
 						new Path(tmpJobGraphFile.toURI()),
 						localResources,
-						homeDir,
+						stagingBasePath,
 						"");
 				paths.add(pathFromYarnURL);
 				classPathBuilder.append(jobGraphFilename).append(File.pathSeparator);
@@ -856,7 +860,7 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 					appId,
 					yarnSitePath,
 					localResources,
-					homeDir,
+					stagingBasePath,
 					"");
 
 			String krb5Config = System.getProperty("java.security.krb5.conf");
@@ -870,7 +874,7 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 						appId,
 						krb5ConfPath,
 						localResources,
-						homeDir,
+						stagingBasePath,
 						"");
 				hasKrb5 = true;
 			}
@@ -887,7 +891,7 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 					appId,
 					new Path(keytab),
 					localResources,
-					homeDir,
+					stagingBasePath,
 					"");
 		}
 
@@ -922,6 +926,7 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 		appMasterEnv.put(YarnConfigKeys.FLINK_JAR_PATH, remotePathJar.toString());
 		appMasterEnv.put(YarnConfigKeys.ENV_APP_ID, appId.toString());
 		appMasterEnv.put(YarnConfigKeys.ENV_CLIENT_HOME_DIR, homeDir.toString());
+		appMasterEnv.put(YarnConfigKeys.ENV_CLIENT_STAGING_DIR, stagingBasePath.toString());
 		appMasterEnv.put(YarnConfigKeys.ENV_CLIENT_SHIP_FILES, envShipFileList.toString());
 		appMasterEnv.put(YarnConfigKeys.ENV_ZOOKEEPER_NAMESPACE, getZookeeperNamespace());
 		appMasterEnv.put(YarnConfigKeys.FLINK_YARN_FILES, yarnFilesDir.toUri().toString());
@@ -1053,8 +1058,9 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 	 */
 	private Path getYarnFilesDir(final ApplicationId appId) throws IOException {
 		final FileSystem fileSystem = FileSystem.get(yarnConfiguration);
-		final Path homeDir = fileSystem.getHomeDirectory();
-		return new Path(homeDir, ".flink/" + appId + '/');
+		String stagingBaseDir = flinkConfiguration.getString(ConfigConstants.FLINK_CLIENT_STAGING_BASE_DIR, ConfigConstants.DEFAULT_FLINK_CLIENT_STAGING_BASE_DIR);
+		final Path stagingBasePath = fileSystem.makeQualified(new Path(stagingBaseDir + "/" + UserGroupInformation.getCurrentUser().getUserName()));
+		return new Path(stagingBasePath, ".flink/" + appId + '/');
 	}
 
 	/**

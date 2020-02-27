@@ -95,6 +95,7 @@ public class UtilsTest extends TestLogger {
 		Map<String, String> env = new HashMap<>();
 		env.put(YarnConfigKeys.ENV_APP_ID, "foo");
 		env.put(YarnConfigKeys.ENV_CLIENT_HOME_DIR, home.getAbsolutePath());
+		env.put(YarnConfigKeys.ENV_CLIENT_STAGING_DIR, home.getAbsolutePath());
 		env.put(YarnConfigKeys.ENV_CLIENT_SHIP_FILES, "");
 		env.put(YarnConfigKeys.ENV_FLINK_CLASSPATH, "");
 		env.put(YarnConfigKeys.ENV_HADOOP_USER_NAME, "foo");

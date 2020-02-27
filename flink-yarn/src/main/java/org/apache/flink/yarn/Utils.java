@@ -414,6 +414,9 @@ public final class Utils {
 		String clientHomeDir = env.get(YarnConfigKeys.ENV_CLIENT_HOME_DIR);
 		require(clientHomeDir != null, "Environment variable %s not set", YarnConfigKeys.ENV_CLIENT_HOME_DIR);
 
+		String stagingBaseDir = env.get(YarnConfigKeys.ENV_CLIENT_STAGING_DIR);
+		require(stagingBaseDir != null, "Environment variable %s not set", YarnConfigKeys.ENV_CLIENT_STAGING_DIR);
+
 		String shipListString = env.get(YarnConfigKeys.ENV_CLIENT_SHIP_FILES);
 		require(shipListString != null, "Environment variable %s not set", YarnConfigKeys.ENV_CLIENT_SHIP_FILES);
 
