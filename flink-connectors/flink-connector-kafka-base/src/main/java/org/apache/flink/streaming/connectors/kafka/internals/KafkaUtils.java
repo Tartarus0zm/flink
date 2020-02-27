@@ -6,6 +6,7 @@ import org.apache.flink.streaming.connectors.kafka.internals.authorization.Kafka
 
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
+//CHECKSTYLE:OFF: JavadocType
 public class KafkaUtils {
 
 	public static final String UNKNOWN = "unknown";
@@ -20,3 +21,4 @@ public class KafkaUtils {
 
 	private KafkaUtils() {}
 }
+//CHECKSTYLE:ON: JavadocType

@@ -87,6 +87,7 @@ public final class ClusterSpecification {
 			this.slotsPerTaskManager = slotsPerTaskManager;
 			return this;
 		}
+
 		public ClusterSpecificationBuilder setTokenAndOwners (String[] tokenAndOwners) {
 			this.tokenAndOwners = tokenAndOwners;
 			return this;
