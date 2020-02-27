@@ -56,7 +56,6 @@ import org.apache.flink.table.types.DataType;
 import org.apache.flink.types.Row;
 import org.apache.flink.util.TestLogger;
 
-import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.junit.Test;
 
 import java.util.Collection;
@@ -95,9 +94,8 @@ public abstract class KafkaTableSourceSinkFactoryTestBase extends TestLogger {
 	private static final Properties KAFKA_PROPERTIES = new Properties();
 	static {
 		KAFKA_PROPERTIES.setProperty("zookeeper.connect", "dummy");
-		KAFKA_PROPERTIES.setProperty("group.id", "dummy");
+		KAFKA_PROPERTIES.setProperty("group.id", "flink-dummy");
 		KAFKA_PROPERTIES.setProperty("bootstrap.servers", "dummy");
-		KAFKA_PROPERTIES.setProperty(ConsumerConfig.GROUP_ID_CONFIG, "flink-test");
 	}
 
 	private static final Map<Integer, Long> OFFSETS = new HashMap<>();
@@ -241,7 +239,7 @@ public abstract class KafkaTableSourceSinkFactoryTestBase extends TestLogger {
 		legacyPropertiesMap.put("connector.properties.1.key", "bootstrap.servers");
 		legacyPropertiesMap.put("connector.properties.1.value", "dummy");
 		legacyPropertiesMap.put("connector.properties.2.key", "group.id");
-		legacyPropertiesMap.put("connector.properties.2.value", "dummy");
+		legacyPropertiesMap.put("connector.properties.2.value", "flink-dummy");
 
 		final TableSource<?> actualSource = TableFactoryService.find(StreamTableSourceFactory.class, legacyPropertiesMap)
 			.createStreamTableSource(legacyPropertiesMap);
@@ -347,7 +345,7 @@ public abstract class KafkaTableSourceSinkFactoryTestBase extends TestLogger {
 		legacyPropertiesMap.put("connector.properties.1.key", "bootstrap.servers");
 		legacyPropertiesMap.put("connector.properties.1.value", "dummy");
 		legacyPropertiesMap.put("connector.properties.2.key", "group.id");
-		legacyPropertiesMap.put("connector.properties.2.value", "dummy");
+		legacyPropertiesMap.put("connector.properties.2.value", "flink-dummy");
 
 		final TableSink<?> actualSink = TableFactoryService.find(StreamTableSinkFactory.class, legacyPropertiesMap)
 			.createStreamTableSink(legacyPropertiesMap);
