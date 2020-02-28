@@ -36,6 +36,7 @@ import org.apache.flink.runtime.util.SignalHandler;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.Preconditions;
 
+import org.apache.hadoop.fs.FsUrlStreamHandlerFactory;
 import org.apache.hadoop.security.UserGroupInformation;
 import org.apache.hadoop.yarn.api.ApplicationConstants.Environment;
 import org.slf4j.Logger;
@@ -44,6 +45,7 @@ import org.slf4j.LoggerFactory;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.UndeclaredThrowableException;
+import java.net.URL;
 import java.util.Map;
 import java.util.concurrent.Callable;
 
@@ -59,6 +61,11 @@ public class YarnTaskExecutorRunner {
 
 	/** The exit code returned if the initialization of the yarn task executor runner failed. */
 	private static final int INIT_ERROR_EXIT_CODE = 31;
+
+	static {
+		// This method can be called at most once in a given JVM.
+		URL.setURLStreamHandlerFactory(new FsUrlStreamHandlerFactory());
+	}
 
 	// ------------------------------------------------------------------------
 	//  Program entry point
