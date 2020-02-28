@@ -110,7 +110,7 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 	 * The default interval to execute partition discovery,
 	 * in milliseconds ({@code Long.MIN_VALUE}, i.e. disabled by default).
 	 */
-	public static final long PARTITION_DISCOVERY_DISABLED = Long.MIN_VALUE;
+	public static final long PARTITION_DISCOVERY_DISABLED = -1;
 
 	/** Boolean configuration key to disable metrics tracking. **/
 	public static final String KEY_DISABLE_METRICS = "flink.disable-metrics";
@@ -845,17 +845,22 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 						LOG.debug("Consumer subtask {} is trying to discover new partitions ...", getRuntimeContext().getIndexOfThisSubtask());
 					}
 
-					final List<KafkaTopicPartition> discoveredPartitions;
+					List<KafkaTopicPartition> discoveredPartitions;
 					try {
 						discoveredPartitions = partitionDiscoverer.discoverPartitions();
 					} catch (AbstractPartitionDiscoverer.WakeupException | AbstractPartitionDiscoverer.ClosedException e) {
 						// the partition discoverer may have been closed or woken up before or during the discovery;
 						// this would only happen if the consumer was canceled; simply escape the loop
 						break;
+					} catch (Exception exception) {
+						LOG.warn("FlinkKafkaConsumer's partitionDiscoverer failed when discovery partition, " +
+							"skip this time and reopen partitionDiscover, exception = {}", exception);
+						partitionDiscoverer.reopen();
+						discoveredPartitions = null;
 					}
 
 					// no need to add the discovered partitions if we were closed during the meantime
-					if (running && !discoveredPartitions.isEmpty()) {
+					if (running && discoveredPartitions != null && !discoveredPartitions.isEmpty()) {
 						kafkaFetcher.addDiscoveredPartitions(discoveredPartitions);
 					}
 

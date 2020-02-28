@@ -48,13 +48,19 @@ import org.mockito.invocation.InvocationOnMock;
 import org.mockito.stubbing.Answer;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Matchers.anyObject;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.anyString;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -272,7 +278,7 @@ public class FlinkKafkaProducerBaseTest {
 		testHarness.processElement(new StreamRecord<>("msg-3"));
 
 		verify(mockProducer, times(3)).send(any(ProducerRecord.class), any(Callback.class));
-		Assert.assertEquals(3, producer.getPendingSize());
+		assertEquals(3, producer.getPendingSize());
 
 		// start a thread to perform checkpointing
 		CheckedThread snapshotThread = new CheckedThread() {
@@ -336,6 +342,158 @@ public class FlinkKafkaProducerBaseTest {
 		testHarness.snapshot(123L, 123L);
 
 		testHarness.close();
+	}
+
+	@Test
+	public void testProducerPartitionDiscovery() throws Exception {
+		FlinkKafkaPartitioner<String> mockPartitioner = mock(FlinkKafkaPartitioner.class);
+
+		RuntimeContext mockRuntimeContext = mock(StreamingRuntimeContext.class);
+		when(mockRuntimeContext.getIndexOfThisSubtask()).thenReturn(0);
+		when(mockRuntimeContext.getNumberOfParallelSubtasks()).thenReturn(1);
+
+		MetricGroup mockMetricGroup = mock(MetricGroup.class);
+		when(mockMetricGroup.gauge(anyString(), anyObject())).thenReturn(null);
+		when(mockRuntimeContext.getMetricGroup()).thenReturn(mockMetricGroup);
+
+		final int fakePatitionCnt = 6;
+		// order list of 6 partitions
+		List<PartitionInfo> mockPartitionsList = new ArrayList<>(fakePatitionCnt);
+		for (int idx = 0; idx < fakePatitionCnt; idx++) {
+			mockPartitionsList.add(
+				new PartitionInfo(DummyFlinkKafkaProducer.DUMMY_TOPIC,
+					idx, null, null, null));
+		}
+
+		Properties fakeProperties = FakeStandardProducerConfig.get();
+		fakeProperties.setProperty(FlinkKafkaProducerBase.KEY_PARTITION_DISCOVERY_INTERVAL_MILLIS, "500");
+
+		final DummyFlinkKafkaProducer<String> kafkaProducer = new DummyFlinkKafkaProducer<>(
+			fakeProperties, new KeyedSerializationSchemaWrapper<>(new SimpleStringSchema()), mockPartitioner);
+		kafkaProducer.setRuntimeContext(mockRuntimeContext);
+		// init, empty partition for DUMMY_TOPIC
+		kafkaProducer.addTopicPartitions(DummyFlinkKafkaProducer.DUMMY_TOPIC, new int[]{});
+
+		final KafkaProducer mockProducer = kafkaProducer.getMockKafkaProducer();
+		when(mockProducer.partitionsFor(anyString())).thenAnswer(new Answer<List<PartitionInfo>>() {
+			@Override
+			public List<PartitionInfo> answer(InvocationOnMock invocation) throws Throwable {
+				return mockPartitionsList;
+			}
+		});
+		when(mockProducer.metrics()).thenReturn(null);
+
+		kafkaProducer.open(new Configuration());
+
+		// sleep 1000ms to wait partitionDiscoveryThread update partition
+		Thread.sleep(1000);
+		int[] newPartitions = kafkaProducer.getTopicPartitions(DummyFlinkKafkaProducer.DUMMY_TOPIC);
+		kafkaProducer.close();
+
+		assertEquals(newPartitions.length, fakePatitionCnt);
+		for (int idx = 0; idx < fakePatitionCnt; idx++) {
+			assertEquals(newPartitions[idx], idx);
+		}
+		// mockproducer.close() function only call two times
+		//	1, for kafkaProducer.close()
+		//	2, partitionDiscoverer.close()
+		verify(mockProducer, times(2)).close();
+	}
+
+	@Test
+	public void testProducerPartitionDiscoveryWithException() throws Exception {
+		FlinkKafkaPartitioner<String> mockPartitioner = mock(FlinkKafkaPartitioner.class);
+
+		RuntimeContext mockRuntimeContext = mock(StreamingRuntimeContext.class);
+		when(mockRuntimeContext.getIndexOfThisSubtask()).thenReturn(0);
+		when(mockRuntimeContext.getNumberOfParallelSubtasks()).thenReturn(1);
+
+		MetricGroup mockMetricGroup = mock(MetricGroup.class);
+		when(mockMetricGroup.gauge(anyString(), anyObject())).thenReturn(null);
+		when(mockRuntimeContext.getMetricGroup()).thenReturn(mockMetricGroup);
+
+		Properties fakeProperties = FakeStandardProducerConfig.get();
+		fakeProperties.setProperty(FlinkKafkaProducerBase.KEY_PARTITION_DISCOVERY_INTERVAL_MILLIS, "500");
+
+		final DummyFlinkKafkaProducer<String> kafkaProducer = new DummyFlinkKafkaProducer<>(
+			fakeProperties, new KeyedSerializationSchemaWrapper<>(new SimpleStringSchema()), mockPartitioner);
+		kafkaProducer.setRuntimeContext(mockRuntimeContext);
+		final int[] initPartitions = new int[]{0, 1, 2, 3};
+		kafkaProducer.addTopicPartitions(DummyFlinkKafkaProducer.DUMMY_TOPIC, initPartitions);
+
+		final KafkaProducer mockProducer = kafkaProducer.getMockKafkaProducer();
+		when(mockProducer.partitionsFor(anyString())).thenAnswer(new Answer<List<PartitionInfo>>() {
+			@Override
+			public List<PartitionInfo> answer(InvocationOnMock invocation) throws Throwable {
+				throw new Exception("mock partition exeception");
+			}
+		});
+		when(mockProducer.metrics()).thenReturn(null);
+
+		kafkaProducer.open(new Configuration());
+
+		// sleep 2200ms to simulate partitionDiscovery encounter exception,
+		Thread.sleep(2200);
+		int[] newPartitions = kafkaProducer.getTopicPartitions(DummyFlinkKafkaProducer.DUMMY_TOPIC);
+		kafkaProducer.close();
+
+		// DUMMY_TOPIC partition must be not changed
+		assertEquals(newPartitions.length, initPartitions.length);
+		for (int idx = 0; idx < initPartitions.length; idx++) {
+			assertEquals(newPartitions[idx], initPartitions[idx]);
+		}
+		// mockProducer.close must call at least three times:
+		//	1, for kafkaProducer.close()
+		//	2, partitionDiscoverer.close()
+		//	3, partitionDiscoverer encounter exception and close producer
+		//
+		// Attention:
+		//	testProducerPartitionDiscovery() only call moockProducer.close() twice
+		verify(mockProducer, atLeast(3)).close();
+	}
+
+	@Test
+	public void testAddAndGetTopicPartitions() throws Exception {
+		final String topic1 = "topic1";
+		final String topic2 = "topic2";
+		final String topic3 = "topic3";
+
+		final int[] topic1Partitions = new int[]{0, 1};
+		final int[] topic2Partitions = new int[]{0, 1, 2, 3};
+		final int[] topic3Partitions = new int[]{0, 1, 2, 3, 5, 6};
+
+		final Map<String, int[]> topics = new HashMap<>();
+		topics.put(topic2, topic2Partitions);
+		topics.put(topic3, topic3Partitions);
+
+		final DummyFlinkKafkaProducer<String> kafkaProducer = new DummyFlinkKafkaProducer<>(
+			FakeStandardProducerConfig.get(), new KeyedSerializationSchemaWrapper<>(new SimpleStringSchema()), null);
+
+		// test add one topic
+		kafkaProducer.addTopicPartitions(topic1, topic1Partitions);
+		assertEquals(kafkaProducer.topicPartitionsMap.size(), 1);
+		assertTrue(Arrays.equals(topic1Partitions, kafkaProducer.getTopicPartitions(topic1)));
+
+		// test add multi-topics
+		kafkaProducer.addTopicPartitions(topics);
+		assertEquals(kafkaProducer.topicPartitionsMap.size(), 3);
+		assertTrue(Arrays.equals(topic1Partitions, kafkaProducer.getTopicPartitions(topic1)));
+		assertTrue(Arrays.equals(topic2Partitions, kafkaProducer.getTopicPartitions(topic2)));
+		assertTrue(Arrays.equals(topic3Partitions, kafkaProducer.getTopicPartitions(topic3)));
+
+		Set<String> topicNames = kafkaProducer.getTopicNames();
+		assertEquals(topicNames.size(), 3);
+		assertTrue(topicNames.contains(topic1));
+		assertTrue(topicNames.contains(topic2));
+		assertTrue(topicNames.contains(topic3));
+
+		// test update
+		final int[] topic1PartitionsNew = new int[]{0, 1, 2, 3, 5, 6, 7, 8};
+		kafkaProducer.addTopicPartitions(topic1, topic1PartitionsNew);
+		assertEquals(kafkaProducer.topicPartitionsMap.size(), 3);
+		assertTrue(Arrays.equals(topic1PartitionsNew, kafkaProducer.getTopicPartitions(topic1)));
+		assertTrue(Arrays.equals(topic2Partitions, kafkaProducer.getTopicPartitions(topic2)));
+		assertTrue(Arrays.equals(topic3Partitions, kafkaProducer.getTopicPartitions(topic3)));
 	}
 
 	// ------------------------------------------------------------------------
