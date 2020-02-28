@@ -117,7 +117,7 @@ public class YarnConfigOptions {
 	 */
 	public static final ConfigOption<Long> APPLICATION_ATTEMPT_FAILURE_VALIDITY_INTERVAL =
 		key("yarn.application-attempt-failures-validity-interval")
-		.defaultValue(10000L)
+		.defaultValue(300000L)
 		.withDescription(Description.builder()
 			.text("Time window in milliseconds which defines the number of application attempt failures when restarting the AM. " +
 				"Failures which fall outside of this window are not being considered. " +
