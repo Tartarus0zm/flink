@@ -53,6 +53,7 @@ import org.apache.commons.cli.CommandLine;
 import org.apache.commons.cli.Option;
 import org.apache.commons.cli.Options;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.hadoop.fs.FsUrlStreamHandlerFactory;
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.yarn.api.records.ApplicationId;
 import org.apache.hadoop.yarn.api.records.ApplicationReport;
@@ -74,6 +75,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.lang.reflect.UndeclaredThrowableException;
+import java.net.URL;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
@@ -94,6 +96,11 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
  */
 public class FlinkYarnSessionCli extends AbstractCustomCommandLine {
 	private static final Logger LOG = LoggerFactory.getLogger(FlinkYarnSessionCli.class);
+
+	static {
+		// This method can be called at most once in a given JVM.
+		URL.setURLStreamHandlerFactory(new FsUrlStreamHandlerFactory());
+	}
 
 	//------------------------------------ Constants   -------------------------
 
