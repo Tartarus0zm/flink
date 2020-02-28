@@ -55,7 +55,6 @@ import org.apache.flink.util.FlinkException;
 
 import org.apache.commons.cli.CommandLine;
 import org.apache.commons.cli.Options;
-import org.apache.hadoop.fs.FsUrlStreamHandlerFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -87,11 +86,6 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
 public class CliFrontend {
 
 	private static final Logger LOG = LoggerFactory.getLogger(CliFrontend.class);
-
-	static {
-		// This method can be called at most once in a given JVM.
-		URL.setURLStreamHandlerFactory(new FsUrlStreamHandlerFactory());
-	}
 
 	// actions
 	private static final String ACTION_RUN = "run";
