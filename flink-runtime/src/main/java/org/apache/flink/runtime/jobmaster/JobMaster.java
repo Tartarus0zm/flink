@@ -29,9 +29,11 @@ import org.apache.flink.runtime.blob.BlobWriter;
 import org.apache.flink.runtime.checkpoint.CheckpointMetrics;
 import org.apache.flink.runtime.checkpoint.TaskStateSnapshot;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
+import org.apache.flink.runtime.clusterframework.types.BlackNode;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.concurrent.FutureUtils;
 import org.apache.flink.runtime.execution.ExecutionState;
+import org.apache.flink.runtime.executiongraph.AccessExecutionVertex;
 import org.apache.flink.runtime.executiongraph.ArchivedExecutionGraph;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.executiongraph.JobStatusListener;
@@ -41,6 +43,7 @@ import org.apache.flink.runtime.heartbeat.HeartbeatServices;
 import org.apache.flink.runtime.heartbeat.HeartbeatTarget;
 import org.apache.flink.runtime.heartbeat.NoOpHeartbeatManager;
 import org.apache.flink.runtime.highavailability.HighAvailabilityServices;
+import org.apache.flink.runtime.io.network.netty.exception.TransportException;
 import org.apache.flink.runtime.io.network.partition.JobMasterPartitionTracker;
 import org.apache.flink.runtime.io.network.partition.PartitionTrackerFactory;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
@@ -84,6 +87,7 @@ import org.apache.flink.runtime.taskexecutor.AccumulatorReport;
 import org.apache.flink.runtime.taskexecutor.TaskExecutorGateway;
 import org.apache.flink.runtime.taskexecutor.slot.SlotOffer;
 import org.apache.flink.runtime.taskmanager.TaskExecutionState;
+import org.apache.flink.runtime.taskmanager.TaskManagerExceptionMessages;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
@@ -377,12 +381,81 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 			final TaskExecutionState taskExecutionState) {
 		checkNotNull(taskExecutionState, "taskExecutionState");
 
+		checkBlackNode(taskExecutionState);
+
 		if (schedulerNG.updateTaskExecutionState(taskExecutionState)) {
 			return CompletableFuture.completedFuture(Acknowledge.get());
 		} else {
 			return FutureUtils.completedExceptionally(
 				new ExecutionGraphException("The execution attempt " +
 					taskExecutionState.getID() + " was not found."));
+		}
+	}
+
+	private void checkBlackNode(final TaskExecutionState taskExecutionState) {
+		if (taskExecutionState != null
+			&& taskExecutionState.getExecutionState() == ExecutionState.FAILED
+			&& taskExecutionState.getError(userCodeLoader) != null) {
+			log.info("Check blackNode for {}", taskExecutionState);
+
+			BlackNode blackNode = extractBlackNode(taskExecutionState);
+			reportBlackNode(blackNode);
+		}
+	}
+
+	private BlackNode extractBlackNode(TaskExecutionState taskExecutionState) {
+		Throwable throwable = taskExecutionState.getError(userCodeLoader);
+
+		if (isConnectionError(throwable)) {
+			// TaskManager may be lost.
+			return getConnectNode(throwable.getMessage());
+		} else {
+			// TaskManager's task fails.
+			return getCurrentNode(taskExecutionState.getID());
+		}
+	}
+
+	private boolean isConnectionError(Throwable throwable) {
+		return (throwable instanceof TransportException
+			|| throwable.getMessage().contains(TaskManagerExceptionMessages.TASKMANAGER_LOST_MESSAGE2)
+			|| throwable.getMessage().contains(TaskManagerExceptionMessages.TASKMANAGER_CLOSED_MESSAGE));
+	}
+
+	private BlackNode getConnectNode(String message) {
+		String hostname = TaskManagerExceptionMessages.getHostnameFromExecptionMessage(message);
+		return new BlackNode(hostname, null);
+	}
+
+	private BlackNode getCurrentNode(ExecutionAttemptID executionAttemptID) {
+		ArchivedExecutionGraph executionGraph = schedulerNG.requestJob();
+		AccessExecutionVertex task = findAccessExecutionVertex(executionAttemptID, executionGraph);
+
+		if (task != null && task.getCurrentAssignedResourceLocation() != null) {
+			return new BlackNode(task.getCurrentAssignedResourceLocation().getFQDNHostname(),
+				task.getCurrentAssignedResourceLocation().getResourceID());
+		} else {
+			return null;
+		}
+	}
+
+	private AccessExecutionVertex findAccessExecutionVertex(ExecutionAttemptID executionId,
+															ArchivedExecutionGraph executionGraph) {
+		for (AccessExecutionVertex task: executionGraph.getAllExecutionVertices()) {
+			if (executionId.equals(task.getCurrentExecutionAttempt().getAttemptId())) {
+				return task;
+			}
+		}
+		return null;
+	}
+
+	private void reportBlackNode(BlackNode blackNode) {
+		if (blackNode == null) {
+			log.warn("Can not extract hostName");
+		} else if (resourceManagerConnection != null) {
+			log.info("Get blackNode {}", blackNode);
+			resourceManagerConnection.getTargetGateway().reportBlackNode(blackNode);
+		} else {
+			log.warn("Ignore blackNode when resourceManagerConnection is null");
 		}
 	}
 
@@ -433,6 +506,10 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 
 		if (taskManagerConnection != null) {
 			taskManagerConnection.f1.disconnectJobManager(jobGraph.getJobID(), cause);
+			if (cause.getMessage() != null
+				&& cause.getMessage().contains(TaskManagerExceptionMessages.HEARTBEAT_TIMEOUT_MESSAGE)) {
+				reportBlackNode(new BlackNode(taskManagerConnection.f0.getFQDNHostname(), null));
+			}
 		}
 
 		return CompletableFuture.completedFuture(Acknowledge.get());

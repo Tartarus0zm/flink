@@ -21,6 +21,8 @@ package org.apache.flink.configuration;
 import org.apache.flink.annotation.PublicEvolving;
 import org.apache.flink.configuration.description.Description;
 
+import static org.apache.flink.configuration.ConfigOptions.key;
+
 /**
  * The set of configuration options relating to the ResourceManager.
  */
@@ -145,6 +147,35 @@ public class ResourceManagerOptions {
 				"Setting this option to 'false' can speed up task executor release but can lead to unexpected failures " +
 				"if end of consumption is slower than 'resourcemanager.taskmanager-timeout'.")
 			.build());
+
+	public static final ConfigOption<Integer> BLACKLIST_EXPIRATION_TIME_MIN = ConfigOptions
+		.key("resourcemanager.blacklist-expiration-time.minutes")
+		.defaultValue(3)
+		.withDescription(Description.builder()
+			.text("The timeout in minutes for an expired blacknode to be removed by resourcemanager.")
+			.build());
+
+	public static final ConfigOption<Integer> YARN_BLACKLIST_NUM =
+		key("resourcemanager.yarn-blacklist-num")
+			.defaultValue(1);
+
+	// Compatible with flink 1.6.2
+	public static final ConfigOption<Integer> PENDING_BLACKLIST_EXPIRATION_TIME_MIN = ConfigOptions
+		.key("jobmanager.blacklist-expiration-time.minutes")
+		.defaultValue(10)
+		.withDescription(Description.builder()
+			.text("The timeout in minutes for an expired blacknode to be removed by resourcemanager.")
+			.build());
+
+	// Compatible with flink 1.6.2
+	public static final ConfigOption<Integer> CONTAINER_FAILED_TIMES =
+		key("jobmanager.container-failed-times")
+			.defaultValue(2);
+
+	// Compatible with flink 1.6.2
+	public static final ConfigOption<Double> CONTAINER_FAILED_TIMES_FACTOR =
+		key("jobmanager.container-failed-times.factor")
+			.defaultValue(1.5);
 
 	/**
 	 * Prefix for passing custom environment variables to Flink's master process.

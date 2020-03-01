@@ -27,6 +27,7 @@ import org.apache.flink.runtime.clusterframework.ApplicationStatus;
 import org.apache.flink.runtime.clusterframework.BootstrapTools;
 import org.apache.flink.runtime.clusterframework.ContaineredTaskManagerParameters;
 import org.apache.flink.runtime.clusterframework.TaskExecutorProcessUtils;
+import org.apache.flink.runtime.clusterframework.types.BlackNode;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.entrypoint.ClusterInformation;
@@ -41,6 +42,7 @@ import org.apache.flink.runtime.rpc.FatalErrorHandler;
 import org.apache.flink.runtime.rpc.RpcService;
 import org.apache.flink.runtime.webmonitor.history.HistoryServerUtils;
 import org.apache.flink.util.ExceptionUtils;
+import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.Preconditions;
 import org.apache.flink.yarn.configuration.YarnConfigOptions;
 
@@ -68,6 +70,7 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -75,6 +78,8 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+
+import static org.apache.flink.util.Preconditions.checkArgument;
 
 /**
  * The yarn implementation of the resource manager. Used when the system is started
@@ -118,6 +123,8 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 	private int numPendingContainerRequests;
 
 	private final Resource resource;
+
+	private Blacklist blacklist;
 
 	public YarnResourceManager(
 			RpcService rpcService,
@@ -166,6 +173,8 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 
 		this.webInterfaceUrl = webInterfaceUrl;
 		this.resource = Resource.newInstance(defaultMemoryMB, taskExecutorProcessSpec.getCpuCores().getValue().intValue());
+
+		this.blacklist = new Blacklist(flinkConfig);
 	}
 
 	protected AMRMClientAsync<AMRMClient.ContainerRequest> createAndStartResourceManagerClient(
@@ -335,6 +344,8 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 					final ResourceID resourceId = new ResourceID(containerStatus.getContainerId().toString());
 					final YarnWorkerNode yarnWorkerNode = workerNodeMap.remove(resourceId);
 
+					reportBlackNode(resourceId);
+
 					if (yarnWorkerNode != null) {
 						// Container completed unexpectedly ~> start a new one
 						requestYarnContainerIfRequired();
@@ -397,6 +408,7 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 		log.error("Could not start TaskManager in container {}.", containerId, throwable);
 
 		final ResourceID resourceId = new ResourceID(containerId.toString());
+		reportBlackNode(new BlackNode(workerNodeMap.get(resourceId).getContainer().getNodeId().getHost(), null));
 		// release the failed container
 		workerNodeMap.remove(resourceId);
 		resourceManagerClient.releaseAssignedContainer(containerId);
@@ -536,6 +548,7 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 	}
 
 	private void requestYarnContainer() {
+		blacklist.updateYarnBlackList(resourceManagerClient);
 		resourceManagerClient.addContainerRequest(getContainerRequest());
 
 		// make sure we transmit the request fast and receive fast news of granted allocations
@@ -618,5 +631,31 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 		}
 		//noinspection NumericCastThatLosesPrecision
 		return cpuCoresLong;
+	}
+
+	private void reportBlackNode(ResourceID resourceId) {
+		if (taskExecutors != null
+			&& taskExecutors.get(resourceId) != null
+			&& taskExecutors.get(resourceId).getTaskExecutorGateway() != null) {
+			reportBlackNode(
+				new BlackNode(taskExecutors.get(resourceId).getTaskExecutorGateway().getHostname(), null));
+		}
+	}
+
+	@Override
+	public void reportBlackNode(@Nullable BlackNode node) {
+		log.info("Received blackNode {}", node);
+		blacklist.reportAndUpdatePendingBlacklist(node);
+		// Bad container should be killed at once.
+		checkBadContainer(node.getHostName(), node.getContainerId());
+	}
+
+	private void checkBadContainer(String hostName, ResourceID containerId) {
+		if (blacklist.isBadContainer(hostName, containerId) && workerNodeMap.get(containerId) != null) {
+			stopWorker(workerNodeMap.get(containerId));
+			closeTaskManagerConnection(containerId,
+				new FlinkException("Need to add host " + hostName + "(" + containerId + ") to the blacklist."));
+			blacklist.cleanBadContainer(hostName, containerId);
+		}
 	}
 }
