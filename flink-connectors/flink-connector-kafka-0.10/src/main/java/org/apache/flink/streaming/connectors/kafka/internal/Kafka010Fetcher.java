@@ -21,6 +21,7 @@ package org.apache.flink.streaming.connectors.kafka.internal;
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.api.common.io.ratelimiting.FlinkConnectorRateLimiter;
 import org.apache.flink.metrics.MetricGroup;
+import org.apache.flink.runtime.metrics.RecordLatency;
 import org.apache.flink.streaming.api.functions.AssignerWithPeriodicWatermarks;
 import org.apache.flink.streaming.api.functions.AssignerWithPunctuatedWatermarks;
 import org.apache.flink.streaming.api.functions.source.SourceFunction.SourceContext;
@@ -28,6 +29,7 @@ import org.apache.flink.streaming.connectors.kafka.KafkaDeserializationSchema;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartition;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartitionState;
 import org.apache.flink.streaming.runtime.tasks.ProcessingTimeService;
+import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.SerializedValue;
 
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -46,6 +48,9 @@ import java.util.Properties;
  */
 @Internal
 public class Kafka010Fetcher<T> extends Kafka09Fetcher<T> {
+
+	private RecordLatency recordLatency;
+	private long emitCounter = 0;
 
 	public Kafka010Fetcher(
 			SourceContext<T> sourceContext,
@@ -78,6 +83,8 @@ public class Kafka010Fetcher<T> extends Kafka09Fetcher<T> {
 				subtaskMetricGroup,
 				consumerMetricGroup,
 				useMetrics, rateLimiter);
+		Preconditions.checkNotNull(subtaskMetricGroup);
+		this.recordLatency = subtaskMetricGroup.gauge("kafkaToFlinkRecordLatency", new RecordLatency(128));
 	}
 
 	@Override
@@ -86,6 +93,12 @@ public class Kafka010Fetcher<T> extends Kafka09Fetcher<T> {
 			KafkaTopicPartitionState<TopicPartition> partition,
 			long offset,
 			ConsumerRecord<?, ?> consumerRecord) throws Exception {
+
+		if (emitCounter++ % 100 == 0) {
+			if (consumerRecord.timestamp() != 0) {
+				recordLatency.update(System.currentTimeMillis() - consumerRecord.timestamp());
+			}
+		}
 
 		// we attach the Kafka 0.10 timestamp here
 		emitRecordWithTimestamp(record, partition, offset, consumerRecord.timestamp());

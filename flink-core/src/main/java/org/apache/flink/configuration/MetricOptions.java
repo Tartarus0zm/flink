@@ -185,6 +185,10 @@ public class MetricOptions {
 				"faster updating metrics. Increase this value if the metric fetcher causes too much load. Setting this value to 0 " +
 				"disables the metric fetching completely.");
 
+	public static final ConfigOption<Integer> RECORD_PROCESS_TIME_SAMPLING_INTERVAL =
+		key("metrics.record.process-time.sampling.interval")
+			.defaultValue(100);
+
 	private MetricOptions() {
 	}
 }

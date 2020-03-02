@@ -17,6 +17,8 @@
 
 package org.apache.flink.streaming.runtime.operators;
 
+import org.apache.flink.runtime.metrics.RecordLatency;
+import org.apache.flink.runtime.metrics.util.MetricUtils;
 import org.apache.flink.streaming.api.functions.AssignerWithPunctuatedWatermarks;
 import org.apache.flink.streaming.api.operators.AbstractUdfStreamOperator;
 import org.apache.flink.streaming.api.operators.ChainingStrategy;
@@ -38,9 +40,22 @@ public class TimestampsAndPunctuatedWatermarksOperator<T>
 
 	private long currentWatermark = Long.MIN_VALUE;
 
+	private RecordLatency recordLatency;
+
+	private long emitCounter = 0;
+
 	public TimestampsAndPunctuatedWatermarksOperator(AssignerWithPunctuatedWatermarks<T> assigner) {
 		super(assigner);
 		this.chainingStrategy = ChainingStrategy.ALWAYS;
+	}
+
+	@Override
+	public void open() throws Exception {
+		super.open();
+
+		if (recordProcessSamplingInterval > 0) {
+			recordLatency = this.getContainingTask().getEnvironment().getMetricGroup().getIOMetricGroup().gauge("recordLatency", new RecordLatency(128));
+		}
 	}
 
 	@Override
@@ -55,6 +70,7 @@ public class TimestampsAndPunctuatedWatermarksOperator<T>
 		if (nextWatermark != null && nextWatermark.getTimestamp() > currentWatermark) {
 			currentWatermark = nextWatermark.getTimestamp();
 			output.emitWatermark(nextWatermark);
+			emitCounter = MetricUtils.updateRecordLatency(recordLatency, recordProcessSamplingInterval, emitCounter, currentWatermark);
 		}
 	}
 
@@ -70,6 +86,7 @@ public class TimestampsAndPunctuatedWatermarksOperator<T>
 		if (mark.getTimestamp() == Long.MAX_VALUE && currentWatermark != Long.MAX_VALUE) {
 			currentWatermark = Long.MAX_VALUE;
 			output.emitWatermark(mark);
+			emitCounter = MetricUtils.updateRecordLatency(recordLatency, recordProcessSamplingInterval, emitCounter, currentWatermark);
 		}
 	}
 }

@@ -21,10 +21,13 @@ package org.apache.flink.streaming.runtime.tasks;
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.typeutils.TypeSerializer;
+import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.MetricOptions;
 import org.apache.flink.metrics.Counter;
 import org.apache.flink.runtime.execution.Environment;
 import org.apache.flink.runtime.io.network.partition.consumer.InputGate;
 import org.apache.flink.runtime.metrics.MetricNames;
+import org.apache.flink.runtime.metrics.RecordLatency;
 import org.apache.flink.runtime.metrics.groups.TaskIOMetricGroup;
 import org.apache.flink.streaming.api.graph.StreamConfig;
 import org.apache.flink.streaming.api.operators.OneInputStreamOperator;
@@ -38,6 +41,7 @@ import org.apache.flink.streaming.runtime.io.StreamOneInputProcessor;
 import org.apache.flink.streaming.runtime.io.StreamTaskInput;
 import org.apache.flink.streaming.runtime.io.StreamTaskNetworkInput;
 import org.apache.flink.streaming.runtime.metrics.WatermarkGauge;
+import org.apache.flink.streaming.runtime.operators.windowing.WindowOperator;
 import org.apache.flink.streaming.runtime.streamrecord.LatencyMarker;
 import org.apache.flink.streaming.runtime.streamrecord.StreamRecord;
 import org.apache.flink.streaming.runtime.streamstatus.StatusWatermarkValve;
@@ -125,7 +129,9 @@ public class OneInputStreamTask<IN, OUT> extends StreamTask<OUT, OneInputStreamO
 			getStreamStatusMaintainer(),
 			getCheckpointLock(),
 			inputWatermarkGauge,
-			setupNumRecordsInCounter(headOperator));
+			setupNumRecordsInCounter(headOperator),
+			getEnvironment().getMetricGroup().getIOMetricGroup(),
+			getEnvironment().getTaskManagerInfo().getConfiguration());
 	}
 
 	private StreamTaskInput<IN> createTaskInput(CheckpointedInputGate inputGate, DataOutput<IN> output) {
@@ -152,26 +158,61 @@ public class OneInputStreamTask<IN, OUT> extends StreamTask<OUT, OneInputStreamO
 		private final WatermarkGauge watermarkGauge;
 		private final Counter numRecordsIn;
 
+		private int recordProcessSamplingInterval;
+		private long recordProcessLatencyGauge;
+		private RecordLatency recordProcessLatency;
+
 		private StreamTaskNetworkOutput(
 				OneInputStreamOperator<IN, ?> operator,
 				StreamStatusMaintainer streamStatusMaintainer,
 				Object lock,
 				WatermarkGauge watermarkGauge,
-				Counter numRecordsIn) {
+				Counter numRecordsIn,
+				TaskIOMetricGroup metrics,
+				Configuration taskManagerConfig) {
 			super(streamStatusMaintainer, lock);
 
 			this.operator = checkNotNull(operator);
 			this.watermarkGauge = checkNotNull(watermarkGauge);
 			this.numRecordsIn = checkNotNull(numRecordsIn);
+			this.recordProcessSamplingInterval = taskManagerConfig.getInteger(MetricOptions.RECORD_PROCESS_TIME_SAMPLING_INTERVAL);
+			if (recordProcessSamplingInterval > 0) {
+				this.recordProcessLatency = metrics.gauge("recordProcessLatency", new RecordLatency(128));
+			}
 		}
 
 		@Override
 		public void emitRecord(StreamRecord<IN> record) throws Exception {
-			synchronized (lock) {
-				numRecordsIn.inc();
-				operator.setKeyContextElement1(record);
-				operator.processElement(record);
+			if (recordProcessSamplingInterval > 0 && numRecordsIn.getCount() % recordProcessSamplingInterval == 0) {
+				long start = System.currentTimeMillis();
+				// now we can do the actual processing
+				synchronized (lock) {
+					processRecord(record);
+					updateRecordProcessLatency(start);
+				}
+			} else {
+				// now we can do the actual processing
+				synchronized (lock) {
+					processRecord(record);
+				}
 			}
+		}
+
+		private void processRecord(StreamRecord<IN> record) throws Exception {
+			numRecordsIn.inc();
+			operator.setKeyContextElement1(record);
+			operator.processElement(record);
+		}
+
+		private void updateRecordProcessLatency(long start) {
+			if (operator instanceof WindowOperator &&
+				((WindowOperator) operator).isEmitted()) {
+				((WindowOperator) operator).setEmitted(false);
+				recordProcessLatencyGauge = ((WindowOperator) operator).getRecordProcessLatency();
+			} else {
+				recordProcessLatencyGauge = System.currentTimeMillis() - start;
+			}
+			recordProcessLatency.update(recordProcessLatencyGauge);
 		}
 
 		@Override
