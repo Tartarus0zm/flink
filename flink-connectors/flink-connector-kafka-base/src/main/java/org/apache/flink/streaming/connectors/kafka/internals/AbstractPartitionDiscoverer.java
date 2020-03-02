@@ -178,6 +178,11 @@ public abstract class AbstractPartitionDiscoverer {
 		}
 	}
 
+	public void reopen() throws Exception {
+		this.close();
+		open();
+	}
+
 	/**
 	 * Sets a partition as discovered. Partitions are considered as new
 	 * if its partition id is larger than all partition ids previously

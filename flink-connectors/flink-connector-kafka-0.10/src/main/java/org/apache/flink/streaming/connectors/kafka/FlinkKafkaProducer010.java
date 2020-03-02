@@ -364,10 +364,10 @@ public class FlinkKafkaProducer010<T> extends FlinkKafkaProducer09<T> {
 		}
 
 		ProducerRecord<byte[], byte[]> record;
-		int[] partitions = topicPartitionsMap.get(targetTopic);
+		int[] partitions = getTopicPartitions(targetTopic);
 		if (null == partitions) {
 			partitions = getPartitionsByTopic(targetTopic, producer);
-			topicPartitionsMap.put(targetTopic, partitions);
+			addTopicPartitions(targetTopic, partitions);
 		}
 		if (flinkKafkaPartitioner == null) {
 			record = new ProducerRecord<>(targetTopic, null, timestamp, serializedKey, serializedValue);

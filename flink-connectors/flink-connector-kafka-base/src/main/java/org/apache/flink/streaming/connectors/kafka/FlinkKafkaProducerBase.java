@@ -53,11 +53,18 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
+import java.util.concurrent.locks.ReadWriteLock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 import static java.util.Objects.requireNonNull;
+import static org.apache.flink.util.Preconditions.checkArgument;
+import static org.apache.flink.util.Preconditions.checkNotNull;
+import static org.apache.flink.util.PropertiesUtil.getLong;
 
 /**
  * Flink Sink to produce data into a Kafka topic.
@@ -102,6 +109,12 @@ public abstract class FlinkKafkaProducerBase<IN> extends RichSinkFunction<IN> im
 	protected final FlinkKafkaPartitioner<IN> flinkKafkaPartitioner;
 
 	/**
+	 * ReadWrite lock to protect topicPartitionsMap.
+	 */
+	// TODO: rwlock may be a potential performance bottleneck
+	protected final ReadWriteLock rwLock = new ReentrantReadWriteLock();
+
+	/**
 	 * Partitions of each topic.
 	 */
 	protected final Map<String, int[]> topicPartitionsMap;
@@ -132,6 +145,31 @@ public abstract class FlinkKafkaProducerBase<IN> extends RichSinkFunction<IN> im
 
 	/** Number of unacknowledged records. */
 	protected long pendingRecords;
+
+	/**
+	 * interval to discover kafka topic partition change.
+	 */
+	protected long partitionDiscoveryIntervalMillis;
+
+	/**
+	 * Configuration key to define the producer's partition discovery interval, in milliseconds.
+	 * The default interval to execute partition discovery is 60s.
+	 *  ({@code Long.MIN_VALUE} is disabled ).
+	 */
+	public static final String KEY_PARTITION_DISCOVERY_INTERVAL_MILLIS = "flink.partition-discovery.interval-millis";
+
+	public static final long PARTITION_DISCOVERY_DISABLED = -1L;
+
+	public static final long PARTITION_DISCOVERY_DEFAULT = 5 * 60 * 1000;
+
+	/** Discovery thread to probe whether the number of topic's partition has changed. */
+	private transient volatile Thread discoveryLoopThread;
+	/** Flag indicating whether the producer is still running. */
+	private volatile boolean running = true;
+
+	/** Default value for kafka producer. */
+	protected static final String RETRIES_DEFAULT_VALUE = "100";
+	protected static final String RETRY_BACKOFF_MS_DEFAULT_VALUE = "500";
 
 	/**
 	 * The main constructor for creating a FlinkKafkaProducer.
@@ -166,12 +204,28 @@ public abstract class FlinkKafkaProducerBase<IN> extends RichSinkFunction<IN> im
 			LOG.warn("Overwriting the '{}' is not recommended", ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG);
 		}
 
+		if (!producerConfig.containsKey(ProducerConfig.RETRIES_CONFIG)) {
+			LOG.warn("Kafka Producer use default {} = {}", ProducerConfig.RETRIES_CONFIG, RETRIES_DEFAULT_VALUE);
+			this.producerConfig.setProperty(ProducerConfig.RETRIES_CONFIG, RETRIES_DEFAULT_VALUE);
+		}
+		if (!producerConfig.containsKey(ProducerConfig.RETRY_BACKOFF_MS_CONFIG)) {
+			LOG.warn("Kafka Producer use default {} = {}", ProducerConfig.RETRY_BACKOFF_MS_CONFIG,
+				RETRY_BACKOFF_MS_DEFAULT_VALUE);
+			this.producerConfig.setProperty(ProducerConfig.RETRY_BACKOFF_MS_CONFIG, RETRY_BACKOFF_MS_DEFAULT_VALUE);
+		}
+
 		// eagerly ensure that bootstrap servers are set.
 		if (!this.producerConfig.containsKey(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG)) {
 			throw new IllegalArgumentException(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG + " must be supplied in the producer config properties.");
 		}
 
 		this.topicPartitionsMap = new HashMap<>();
+		this.partitionDiscoveryIntervalMillis = getLong(checkNotNull(producerConfig, "producerConfig"),
+			KEY_PARTITION_DISCOVERY_INTERVAL_MILLIS, PARTITION_DISCOVERY_DEFAULT);
+		checkArgument(
+			partitionDiscoveryIntervalMillis == PARTITION_DISCOVERY_DISABLED || partitionDiscoveryIntervalMillis > 0,
+			"Cannot define a negative or zero value for the topic / partition discovery interval.");
+		LOG.info("FlinkKafkaProducerBase partitionDiscoveryIntervalMillis: {}", partitionDiscoveryIntervalMillis);
 	}
 
 	// ---------------------------------- Properties --------------------------
@@ -277,6 +331,54 @@ public abstract class FlinkKafkaProducerBase<IN> extends RichSinkFunction<IN> im
 				}
 			};
 		}
+
+		if (partitionDiscoveryIntervalMillis != PARTITION_DISCOVERY_DISABLED) {
+			int subtaskIndex = getRuntimeContext().getIndexOfThisSubtask();
+			LOG.info("FlinkKafkaProducer subtask {} enable partitionDiscovery, discovery interval = {}ms",
+				subtaskIndex, partitionDiscoveryIntervalMillis);
+
+			discoveryLoopThread = new Thread(new Runnable() {
+				@Override
+				public void run() {
+					LOG.info("FlinkKafkaProducer subtask {} partitionDiscovery thread is started", subtaskIndex);
+					ProducerPartitionDiscoverer discoverer = new ProducerPartitionDiscoverer();
+					discoverer.initialize();
+					Map<String, int[]> topics;
+					while (running) {
+						try {
+							Thread.sleep(partitionDiscoveryIntervalMillis);
+						}
+						catch (InterruptedException e) {
+							LOG.warn("FlinkKafkaProducer subtask {} partitionDiscovery is " +
+								"interrupted, this mean producer is stopped", subtaskIndex);
+							break;
+						}
+
+						try {
+							LOG.debug("FlinkKafkaProducer subtask {} partitionDiscovery start to " +
+								"discover new partition", subtaskIndex);
+							topics = discoverer.discoverPartition();
+							if (running && topics != null && !topics.isEmpty()) {
+								addTopicPartitions(topics);
+								LOG.debug("FlinkKafkaProducer subtask {} partitionDiscovery update topic succeed",
+									subtaskIndex);
+							}
+							topics = null;
+						}
+						catch (Exception e) {
+							LOG.warn("FlinkKafkaProducer subtask {} partitionDiscovery " +
+								"discoverPartition failed, re-initialize discoverer and skip this time, " +
+								"exception = {}", subtaskIndex, e);
+							discoverer.close();
+							discoverer.initialize();
+						}
+					}
+					LOG.info("FlinkKafkaProducer subtask {} partitionDiscovery exit, close discoverer", subtaskIndex);
+					discoverer.close();
+				}
+			});
+			discoveryLoopThread.start();
+		}
 	}
 
 	/**
@@ -297,10 +399,10 @@ public abstract class FlinkKafkaProducerBase<IN> extends RichSinkFunction<IN> im
 			targetTopic = defaultTopicId;
 		}
 
-		int[] partitions = this.topicPartitionsMap.get(targetTopic);
+		int[] partitions = getTopicPartitions(targetTopic);
 		if (null == partitions) {
 			partitions = getPartitionsByTopic(targetTopic, producer);
-			this.topicPartitionsMap.put(targetTopic, partitions);
+			addTopicPartitions(targetTopic, partitions);
 		}
 
 		ProducerRecord<byte[], byte[]> record;
@@ -323,8 +425,16 @@ public abstract class FlinkKafkaProducerBase<IN> extends RichSinkFunction<IN> im
 
 	@Override
 	public void close() throws Exception {
+		running = false;
 		if (producer != null) {
 			producer.close();
+		}
+
+		if (discoveryLoopThread != null) {
+			discoveryLoopThread.interrupt();
+			// TODO: should call join with timeout?
+			discoveryLoopThread.join();
+			discoveryLoopThread = null;
 		}
 
 		// make sure we propagate pending errors
@@ -417,10 +527,67 @@ public abstract class FlinkKafkaProducerBase<IN> extends RichSinkFunction<IN> im
 		return partitions;
 	}
 
+	public void addTopicPartitions(String topicName, int[] partitions) {
+		rwLock.writeLock().lock();
+		topicPartitionsMap.put(topicName, partitions);
+		rwLock.writeLock().unlock();
+	}
+
+	public void addTopicPartitions(Map<String, int[]> topics) {
+		rwLock.writeLock().lock();
+		for (Map.Entry<String, int[]> entry : topics.entrySet()) {
+			topicPartitionsMap.put(entry.getKey(), entry.getValue());
+		}
+		rwLock.writeLock().unlock();
+	}
+
+	public int[] getTopicPartitions(String topicName) {
+		rwLock.readLock().lock();
+		int[] partitions = topicPartitionsMap.get(topicName);
+		rwLock.readLock().unlock();
+		return partitions;
+	}
+
+	public Set<String> getTopicNames() {
+		rwLock.readLock().lock();
+		Set<String> topics = this.topicPartitionsMap.keySet();
+		rwLock.readLock().unlock();
+		return topics;
+	}
+
 	@VisibleForTesting
 	protected long numPendingRecords() {
 		synchronized (pendingRecordsLock) {
 			return pendingRecords;
+		}
+	}
+
+	/** simple producer discovery, only use by FlinkKafkaProducerBase. */
+	private class ProducerPartitionDiscoverer {
+		private KafkaProducer<byte[], byte[]> kafkaProducer;
+
+		public void initialize() {
+			kafkaProducer = getKafkaProducer(producerConfig);
+		}
+
+		public Map<String, int[]> discoverPartition() {
+			Set<String> topics = getTopicNames();
+			Iterator<String> iter = topics.iterator();
+			Map<String, int[]> partitions = new HashMap<>();
+			while (iter.hasNext()) {
+				String topic = iter.next();
+				LOG.info("ProducerPartitionDiscoverer start to probe topic = {}", topic);
+				partitions.put(topic, getPartitionsByTopic(topic, kafkaProducer));
+			}
+			return partitions;
+		}
+
+		public void close() {
+			// TODO: should we call close with timeout?
+			if (kafkaProducer != null) {
+				kafkaProducer.close();
+				kafkaProducer = null;
+			}
 		}
 	}
 }
