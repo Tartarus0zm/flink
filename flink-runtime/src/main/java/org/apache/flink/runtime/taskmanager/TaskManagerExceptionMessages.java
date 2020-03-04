@@ -14,7 +14,7 @@ public class TaskManagerExceptionMessages {
 	public static final String TASKMANAGER_LOST_MESSAGE2 = "Lost connection to task manager";
 	public static final String TASKMANAGER_CLOSED_MESSAGE = "Connection unexpectedly closed by remote task manager";
 
-	public static final String HEARTBEAT_TIMEOUT_MESSAGE = "Heartbeat of TaskManager with id"; //both
+	public static final String HEARTBEAT_TIMEOUT_MESSAGE = "Heartbeat of TaskManager with id";
 
 	// No use in both 1.6.2 and 1.10.0
 	public static final String TASKMANAGER_LOST_MESSAGE3 = "Connection timed out";

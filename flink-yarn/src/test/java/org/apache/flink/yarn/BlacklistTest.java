@@ -4,6 +4,7 @@ import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.ResourceManagerOptions;
 import org.apache.flink.runtime.clusterframework.types.BlackNode;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
+
 import org.apache.hadoop.yarn.client.api.async.AMRMClientAsync;
 import org.junit.Before;
 import org.junit.Test;
@@ -22,6 +23,9 @@ import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
 
+/**
+ * test Blacklist.
+ */
 public class BlacklistTest {
 	private Configuration flinkConfig;
 

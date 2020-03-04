@@ -70,7 +70,6 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -78,8 +77,6 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
-
-import static org.apache.flink.util.Preconditions.checkArgument;
 
 /**
  * The yarn implementation of the resource manager. Used when the system is started
@@ -343,8 +340,6 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 
 					final ResourceID resourceId = new ResourceID(containerStatus.getContainerId().toString());
 					final YarnWorkerNode yarnWorkerNode = workerNodeMap.remove(resourceId);
-
-					reportBlackNode(resourceId);
 
 					if (yarnWorkerNode != null) {
 						// Container completed unexpectedly ~> start a new one
@@ -633,25 +628,16 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 		return cpuCoresLong;
 	}
 
-	private void reportBlackNode(ResourceID resourceId) {
-		if (taskExecutors != null
-			&& taskExecutors.get(resourceId) != null
-			&& taskExecutors.get(resourceId).getTaskExecutorGateway() != null) {
-			reportBlackNode(
-				new BlackNode(taskExecutors.get(resourceId).getTaskExecutorGateway().getHostname(), null));
-		}
-	}
-
 	@Override
 	public void reportBlackNode(@Nullable BlackNode node) {
 		log.info("Received blackNode {}", node);
 		blacklist.reportAndUpdatePendingBlacklist(node);
-		// Bad container should be killed at once.
 		checkBadContainer(node.getHostName(), node.getContainerId());
 	}
 
 	private void checkBadContainer(String hostName, ResourceID containerId) {
 		if (blacklist.isBadContainer(hostName, containerId) && workerNodeMap.get(containerId) != null) {
+			log.warn("{}'s {} is bad. Kill it at once.", hostName, containerId);
 			stopWorker(workerNodeMap.get(containerId));
 			closeTaskManagerConnection(containerId,
 				new FlinkException("Need to add host " + hostName + "(" + containerId + ") to the blacklist."));

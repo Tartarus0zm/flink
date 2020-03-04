@@ -201,6 +201,8 @@ public class ExecutionGraph implements AccessExecutionGraph {
 	 * (such as from RUNNING to FINISHED). */
 	private final List<JobStatusListener> jobStatusListeners;
 
+	private final List<TaskFailureListener> taskFailureListeners;
+
 	/** The implementation that decides how to recover the failures of tasks. */
 	private final FailoverStrategy failoverStrategy;
 
@@ -358,6 +360,7 @@ public class ExecutionGraph implements AccessExecutionGraph {
 		this.currentExecutions = new HashMap<>(16);
 
 		this.jobStatusListeners  = new CopyOnWriteArrayList<>();
+		this.taskFailureListeners = new CopyOnWriteArrayList<>();
 
 		this.stateTimestamps = new long[JobStatus.values().length];
 		this.stateTimestamps[JobStatus.CREATED.ordinal()] = System.currentTimeMillis();
@@ -1659,10 +1662,31 @@ public class ExecutionGraph implements AccessExecutionGraph {
 		}
 	}
 
+	public void registerTaskFailureListener(TaskFailureListener listener) {
+		if (listener != null) {
+			taskFailureListeners.add(listener);
+		}
+	}
+
+	private void notifyTaskFailureListener(final Execution execution, final Throwable error) {
+		for (TaskFailureListener listener: taskFailureListeners) {
+			try {
+				listener.taskFails(execution, error);
+			} catch (Throwable t) {
+				LOG.warn("Error while notifying TaskFailureListener", t);
+			}
+		}
+	}
+
 	void notifyExecutionChange(
 			final Execution execution,
 			final ExecutionState newExecutionState,
 			final Throwable error) {
+
+		if (newExecutionState == ExecutionState.FAILED && error != null) {
+			LOG.info("Detect task failure and notify listeners");
+			notifyTaskFailureListener(execution, error);
+		}
 
 		if (!isLegacyScheduling()) {
 			return;

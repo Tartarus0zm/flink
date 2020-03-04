@@ -30,6 +30,7 @@ import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.executiongraph.ArchivedExecutionGraph;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.executiongraph.JobStatusListener;
+import org.apache.flink.runtime.executiongraph.TaskFailureListener;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
 import org.apache.flink.runtime.jobgraph.JobGraph;
@@ -68,6 +69,8 @@ public interface SchedulerNG {
 	void setMainThreadExecutor(ComponentMainThreadExecutor mainThreadExecutor);
 
 	void registerJobStatusListener(JobStatusListener jobStatusListener);
+
+	void registerTaskFailureListener(TaskFailureListener taskFailureListener);
 
 	void startScheduling();
 

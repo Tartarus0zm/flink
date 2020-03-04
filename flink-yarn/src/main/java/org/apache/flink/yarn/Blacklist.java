@@ -5,12 +5,14 @@ import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.ResourceManagerOptions;
 import org.apache.flink.runtime.clusterframework.types.BlackNode;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
+
 import org.apache.hadoop.yarn.client.api.AMRMClient;
 import org.apache.hadoop.yarn.client.api.async.AMRMClientAsync;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.annotation.Nullable;
+
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -23,10 +25,10 @@ import static org.apache.flink.util.Preconditions.checkArgument;
  * Blacklist is based on flink 1.6.2 and do some optimization.
  */
 public class Blacklist {
-	public static long REPORT_MIN_INTERVAL = 3 * 1000;
+	public static final long REPORT_MIN_INTERVAL = 3 * 1000;
 
 	private final Logger log = LoggerFactory.getLogger(Blacklist.class);
-	private static long MIN_TO_MILL = 60 * 1000;
+	private static final long MIN_TO_MILL = 60 * 1000;
 
 	private final long pendingBlackNodeExpirationTime;
 	private final long blackNodeExpirationTime;
@@ -94,6 +96,7 @@ public class Blacklist {
 
 			removePendingBlacklist(blacklistAdditions);
 			updateAddedBlacklist(blacklistAdditions, blacklistRemovals, currentTime);
+			log.info("Final addedBlacklist is {}, pendingBlacklist is {}", addedBlacklist, pendingBlacklist);
 		}
 	}
 
@@ -135,14 +138,13 @@ public class Blacklist {
 	}
 
 	private void updateAddedBlacklist(List<String> blacklistAdditions, List<String> blacklistRemovals,
-									  long currentTime) {
+									long currentTime) {
 		for (String blackNode: blacklistAdditions) {
 			addedBlacklist.put(blackNode, currentTime);
 		}
 		for (String blackNode: blacklistRemovals) {
 			addedBlacklist.remove(blackNode);
 		}
-		log.info("Updated addedBlacklist is {}", addedBlacklist);
 	}
 
 	private void updatePendingBlacklist(long currentTime) {
@@ -159,7 +161,7 @@ public class Blacklist {
 		List<BlackNode> blackNodeList = entry.getValue();
 		Iterator<BlackNode> timeIter = blackNodeList.iterator();
 		while (timeIter.hasNext()) {
-			if (currentTime - timeIter.next().getTimestamp() > pendingBlackNodeExpirationTime) {
+			if (currentTime - timeIter.next().getTimestamp() >= pendingBlackNodeExpirationTime) {
 				timeIter.remove();
 			} else {
 				break;

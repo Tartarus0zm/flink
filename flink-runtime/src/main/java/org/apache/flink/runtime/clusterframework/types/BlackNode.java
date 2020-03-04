@@ -1,5 +1,9 @@
 package org.apache.flink.runtime.clusterframework.types;
 
+import org.apache.flink.runtime.executiongraph.Execution;
+import org.apache.flink.runtime.io.network.netty.exception.TransportException;
+import org.apache.flink.runtime.taskmanager.TaskManagerExceptionMessages;
+
 import javax.annotation.Nonnull;
 import java.io.Serializable;
 import java.util.Objects;
@@ -25,6 +29,32 @@ public class BlackNode implements Serializable {
 		this.hostName = hostName;
 		this.containerId = containerId;
 		this.timestamp = timestamp;
+	}
+
+	public static BlackNode extract(Execution execution, Throwable throwable) {
+		if (isConnectionError(throwable)) {
+			// TaskManager may be lost.
+			return getConnectNode(throwable.getMessage());
+		} else {
+			// TaskManager's task fails.
+			return getCurrentNode(execution);
+		}
+	}
+
+	private static boolean isConnectionError(Throwable throwable) {
+		return (throwable instanceof TransportException
+			|| throwable.getMessage().contains(TaskManagerExceptionMessages.TASKMANAGER_LOST_MESSAGE2)
+			|| throwable.getMessage().contains(TaskManagerExceptionMessages.TASKMANAGER_CLOSED_MESSAGE));
+	}
+
+	private static BlackNode getConnectNode(String message) {
+		String hostname = TaskManagerExceptionMessages.getHostnameFromExecptionMessage(message);
+		return new BlackNode(hostname, null);
+	}
+
+	private static BlackNode getCurrentNode(Execution execution) {
+		return new BlackNode(execution.getAssignedResourceLocation().getFQDNHostname(),
+			execution.getAssignedResourceLocation().getResourceID());
 	}
 
 	public String getHostName() {
