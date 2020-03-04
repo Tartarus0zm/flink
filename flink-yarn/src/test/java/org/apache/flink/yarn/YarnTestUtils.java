@@ -25,8 +25,6 @@ import org.apache.hadoop.util.VersionInfo;
 import org.apache.hadoop.yarn.client.api.YarnClient;
 import org.apache.hadoop.yarn.conf.YarnConfiguration;
 
-import java.util.Arrays;
-
 /**
  * Utility class for Yarn tests.
  */
@@ -34,8 +32,7 @@ public class YarnTestUtils {
 
 	static boolean isHadoopVersionGreaterThanOrEquals(final int major, final int minor) {
 		final String[] splitVersion = VersionInfo.getVersion().split("\\.");
-		final int[] versions = Arrays.stream(splitVersion).mapToInt(Integer::parseInt).toArray();
-		return versions[0] >= major && versions[1] >= minor;
+		return Integer.parseInt(splitVersion[0]) >= major && Integer.parseInt(splitVersion[1]) >= minor;
 	}
 
 	private YarnTestUtils() {
