@@ -25,6 +25,7 @@ import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.runtime.blob.TransientBlobKey;
 import org.apache.flink.runtime.clusterframework.ApplicationStatus;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
+import org.apache.flink.runtime.clusterframework.types.BlackNode;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.clusterframework.types.ResourceIDRetrievable;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
@@ -110,7 +111,7 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 	private final JobLeaderIdService jobLeaderIdService;
 
 	/** All currently registered TaskExecutors with there framework specific worker information. */
-	private final Map<ResourceID, WorkerRegistration<WorkerType>> taskExecutors;
+	protected final Map<ResourceID, WorkerRegistration<WorkerType>> taskExecutors;
 
 	/** Ongoing registration of TaskExecutors per resource ID. */
 	private final Map<ResourceID, CompletableFuture<TaskExecutorGateway>> taskExecutorGatewayFutures;
@@ -593,6 +594,11 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 		} else {
 			return taskExecutor.getTaskExecutorGateway().requestFileUpload(fileType, timeout);
 		}
+	}
+
+	@Override
+	public void reportBlackNode(@Nullable BlackNode node) {
+		throw new UnsupportedOperationException();
 	}
 
 	// ------------------------------------------------------------------------

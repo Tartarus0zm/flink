@@ -29,12 +29,15 @@ import org.apache.flink.runtime.blob.BlobWriter;
 import org.apache.flink.runtime.checkpoint.CheckpointMetrics;
 import org.apache.flink.runtime.checkpoint.TaskStateSnapshot;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
+import org.apache.flink.runtime.clusterframework.types.BlackNode;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.concurrent.FutureUtils;
 import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.executiongraph.ArchivedExecutionGraph;
+import org.apache.flink.runtime.executiongraph.Execution;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.executiongraph.JobStatusListener;
+import org.apache.flink.runtime.executiongraph.TaskFailureListener;
 import org.apache.flink.runtime.heartbeat.HeartbeatListener;
 import org.apache.flink.runtime.heartbeat.HeartbeatManager;
 import org.apache.flink.runtime.heartbeat.HeartbeatServices;
@@ -847,6 +850,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 		// register self as job status change listener
 		jobStatusListener = new JobManagerJobStatusListener();
 		schedulerNG.registerJobStatusListener(jobStatusListener);
+		schedulerNG.registerTaskFailureListener(new JobManagerTaskFailureListener());
 
 		schedulerNG.startScheduling();
 	}
@@ -1015,6 +1019,17 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 		slotPool.disconnectResourceManager();
 	}
 
+	private void reportBlackNode(BlackNode blackNode) {
+		if (blackNode == null) {
+			log.warn("Can not extract hostName");
+		} else if (resourceManagerConnection != null) {
+			log.info("Report blackNode {}", blackNode);
+			resourceManagerConnection.getTargetGateway().reportBlackNode(blackNode);
+		} else {
+			log.warn("Ignore blackNode when resourceManagerConnection is null");
+		}
+	}
+
 	//----------------------------------------------------------------------------------------------
 	// Service methods
 	//----------------------------------------------------------------------------------------------
@@ -1147,6 +1162,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 			disconnectTaskManager(
 				resourceID,
 				new TimeoutException("Heartbeat of TaskManager with id " + resourceID + " timed out."));
+			reportBlackNode(new BlackNode(registeredTaskManagers.get(resourceID).f0.getFQDNHostname(), null));
 		}
 
 		@Override
@@ -1186,6 +1202,15 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 		@Override
 		public Void retrievePayload(ResourceID resourceID) {
 			return null;
+		}
+	}
+
+	private class JobManagerTaskFailureListener implements TaskFailureListener {
+		@Override
+		public void taskFails(Execution execution, Throwable error) {
+			log.info("TaskFailure is notified to JobMaster.");
+			BlackNode blackNode = BlackNode.extract(execution, error);
+			reportBlackNode(blackNode);
 		}
 	}
 }
