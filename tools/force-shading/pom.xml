@@ -38,22 +38,22 @@ under the License.
 
 	<groupId>org.apache.flink</groupId>
 	<artifactId>force-shading</artifactId>
-	<version>1.10.0-SNAPSHOT</version>
+	<version>1.10.0U2</version>
 
 	<packaging>jar</packaging>
 
-	<distributionManagement>
-		<repository>
-			<id>kuaishou.releases</id>
-			<name>Repositories Group</name>
-			<url>http://nexus.corp.kuaishou.com:88/nexus/content/repositories/releases</url>
-		</repository>
-		<snapshotRepository>
-			<id>kuaishou.snapshots</id>
-			<name>epositories Group</name>
-			<url>http://nexus.corp.kuaishou.com:88/nexus/content/repositories/snapshots</url>
-		</snapshotRepository>
-	</distributionManagement>
+<!--	<distributionManagement>-->
+<!--		<repository>-->
+<!--			<id>kuaishou.releases</id>-->
+<!--			<name>Repositories Group</name>-->
+<!--			<url>http://nexus.corp.kuaishou.com:88/nexus/content/repositories/releases</url>-->
+<!--		</repository>-->
+<!--		<snapshotRepository>-->
+<!--			<id>kuaishou.snapshots</id>-->
+<!--			<name>epositories Group</name>-->
+<!--			<url>http://nexus.corp.kuaishou.com:88/nexus/content/repositories/snapshots</url>-->
+<!--		</snapshotRepository>-->
+<!--	</distributionManagement>-->
 
 	<profiles>
 		<profile>
