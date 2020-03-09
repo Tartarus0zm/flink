@@ -28,7 +28,7 @@ under the License.
 
 	<groupId>org.apache.flink</groupId>
 	<artifactId>flink-parent</artifactId>
-	<version>1.10.0T2</version>
+	<version>${revision}</version>
 
 	<name>flink</name>
 	<packaging>pom</packaging>
@@ -104,6 +104,7 @@ under the License.
 	</modules>
 
 	<properties>
+    <revision>1.10.0T2.1-kwai-SNAPSHOT</revision>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 		<project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
 		<hadoop.version>2.6.0U114-cdh5.4.4</hadoop.version>
@@ -176,7 +177,7 @@ under the License.
 		<dependency>
 			<groupId>org.apache.flink</groupId>
 			<artifactId>force-shading</artifactId>
-			<version>1.10.0T2</version>
+			<version>${revision}</version>
 		</dependency>
 
 		<!-- Root dependencies for all projects -->
