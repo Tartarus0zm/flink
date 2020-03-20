@@ -112,6 +112,9 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 	 */
 	public static final long PARTITION_DISCOVERY_DISABLED = -1;
 
+	/** The default interval to execute partition discovery, change to 5 * 60 * 1000 ms. **/
+	public static final long PARTITION_DISCOVERY_DEFAULT = 5 * 60 * 1000L;
+
 	/** Boolean configuration key to disable metrics tracking. **/
 	public static final String KEY_DISABLE_METRICS = "flink.disable-metrics";
 
