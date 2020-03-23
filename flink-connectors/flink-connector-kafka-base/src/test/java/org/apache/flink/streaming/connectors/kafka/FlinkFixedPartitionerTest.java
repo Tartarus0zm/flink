@@ -76,12 +76,42 @@ public class FlinkFixedPartitionerTest {
 
 		int[] partitions = new int[]{0, 1, 2, 3, 4};
 		part.open(0, 2);
-		Assert.assertEquals(0, part.partition("abc1", null, null, null, partitions));
-		Assert.assertEquals(0, part.partition("abc1", null, null, null, partitions));
+		Assert.assertTrue(part.getCandidatePartitions(partitions).contains(0));
+		Assert.assertTrue(part.getCandidatePartitions(partitions).contains(2));
+		Assert.assertTrue(part.getCandidatePartitions(partitions).contains(4));
 
 		part.open(1, 2);
-		Assert.assertEquals(1, part.partition("abc1", null, null, null, partitions));
-		Assert.assertEquals(1, part.partition("abc1", null, null, null, partitions));
+		Assert.assertTrue(part.getCandidatePartitions(partitions).contains(1));
+		Assert.assertTrue(part.getCandidatePartitions(partitions).contains(3));
+
+		partitions = new int[] {0, 1, 2, 3};
+		part.open(0, 2);
+		Assert.assertTrue(part.getCandidatePartitions(partitions).contains(0));
+		Assert.assertTrue(part.getCandidatePartitions(partitions).contains(2));
+
+		part.open(1, 2);
+		Assert.assertTrue(part.getCandidatePartitions(partitions).contains(1));
+		Assert.assertTrue(part.getCandidatePartitions(partitions).contains(3));
+
+		partitions = new int[]{4, 0, 1, 2, 3};
+		part.open(0, 2);
+		Assert.assertTrue(part.getCandidatePartitions(partitions).contains(4));
+		Assert.assertTrue(part.getCandidatePartitions(partitions).contains(1));
+		Assert.assertTrue(part.getCandidatePartitions(partitions).contains(3));
+
+		part.open(1, 2);
+		Assert.assertTrue(part.getCandidatePartitions(partitions).contains(0));
+		Assert.assertTrue(part.getCandidatePartitions(partitions).contains(2));
+
+		partitions = new int[] {1, 0, 3, 2};
+		part.open(0, 2);
+		Assert.assertTrue(part.getCandidatePartitions(partitions).contains(1));
+		Assert.assertTrue(part.getCandidatePartitions(partitions).contains(3));
+
+		part.open(1, 2);
+		Assert.assertTrue(part.getCandidatePartitions(partitions).contains(0));
+		Assert.assertTrue(part.getCandidatePartitions(partitions).contains(2));
+
 	}
 
 	/*

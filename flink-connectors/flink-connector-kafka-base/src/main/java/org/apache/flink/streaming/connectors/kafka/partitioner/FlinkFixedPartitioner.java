@@ -19,7 +19,13 @@
 package org.apache.flink.streaming.connectors.kafka.partitioner;
 
 import org.apache.flink.annotation.PublicEvolving;
+import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.util.Preconditions;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.ArrayList;
 
 /**
  * A partitioner ensuring that each internal Flink partition ends up in one Kafka partition.
@@ -53,10 +59,12 @@ import org.apache.flink.util.Preconditions;
  */
 @PublicEvolving
 public class FlinkFixedPartitioner<T> extends FlinkKafkaPartitioner<T> {
+	private static final Logger LOG = LoggerFactory.getLogger(FlinkFixedPartitioner.class);
 
 	private static final long serialVersionUID = -3785320239953858777L;
 
 	private int parallelInstanceId;
+	private int parallelInstances;
 
 	@Override
 	public void open(int parallelInstanceId, int parallelInstances) {
@@ -64,6 +72,8 @@ public class FlinkFixedPartitioner<T> extends FlinkKafkaPartitioner<T> {
 		Preconditions.checkArgument(parallelInstances > 0, "Number of subtasks must be larger than 0.");
 
 		this.parallelInstanceId = parallelInstanceId;
+		this.parallelInstances = parallelInstances;
+		LOG.info("FlinkFixedPartitioner, parallelInstanceId:{}, parallelInstances:{}.", parallelInstanceId, parallelInstances);
 	}
 
 	@Override
@@ -72,7 +82,25 @@ public class FlinkFixedPartitioner<T> extends FlinkKafkaPartitioner<T> {
 			partitions != null && partitions.length > 0,
 			"Partitions of the target topic is empty.");
 
-		return partitions[parallelInstanceId % partitions.length];
+		if (parallelInstances >= partitions.length) {
+			return partitions[parallelInstanceId % partitions.length];
+		} else {
+			ArrayList<Integer> partitionIndexs = getCandidatePartitions(partitions);
+			return partitionIndexs.get((int) (Math.random() * partitionIndexs.size()));
+		}
+	}
+
+	@VisibleForTesting
+	public ArrayList<Integer> getCandidatePartitions(int[] partitions) {
+		int numRound = (int) Math.ceil((double) partitions.length / parallelInstances);
+		ArrayList<Integer> partitionIndexs = new ArrayList<>();
+		for (int i = 0; i < numRound; i++) {
+			int partitionIndex = parallelInstances * i + parallelInstanceId;
+			if (partitionIndex < partitions.length) {
+				partitionIndexs.add(partitions[partitionIndex]);
+			}
+		}
+		return partitionIndexs;
 	}
 
 	@Override
