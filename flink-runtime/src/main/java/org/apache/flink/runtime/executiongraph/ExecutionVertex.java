@@ -146,7 +146,7 @@ public class ExecutionVertex implements AccessExecutionVertex, Archiveable<Archi
 		this.subTaskIndex = subTaskIndex;
 		this.executionVertexId = new ExecutionVertexID(jobVertex.getJobVertexId(), subTaskIndex);
 		this.taskNameWithSubtask = String.format("%s (%d/%d)",
-				jobVertex.getJobVertex().getName(), subTaskIndex + 1, jobVertex.getParallelism());
+				jobVertex.getJobVertex().getName(), subTaskIndex, jobVertex.getParallelism());
 
 		this.resultPartitions = new LinkedHashMap<>(producedDataSets.length, 1);
 

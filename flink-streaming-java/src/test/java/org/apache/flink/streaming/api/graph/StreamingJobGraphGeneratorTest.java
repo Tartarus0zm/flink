@@ -393,13 +393,13 @@ public class StreamingJobGraphGeneratorTest extends TestLogger {
 			nameToOperatorIds.put(config.getOperatorName(), config.getOperatorID());
 		}
 
-		InputFormat<?, ?> sourceFormat = inputFormats.get(nameToOperatorIds.get("Source: source")).getUserCodeObject();
+		InputFormat<?, ?> sourceFormat = inputFormats.get(nameToOperatorIds.get("1.3_Source: source")).getUserCodeObject();
 		assertTrue(sourceFormat instanceof TypeSerializerInputFormat);
 
-		OutputFormat<?> sinkFormat1 = outputFormats.get(nameToOperatorIds.get("Sink: sink1")).getUserCodeObject();
+		OutputFormat<?> sinkFormat1 = outputFormats.get(nameToOperatorIds.get("1.1_Sink: sink1")).getUserCodeObject();
 		assertTrue(sinkFormat1 instanceof DiscardingOutputFormat);
 
-		OutputFormat<?> sinkFormat2 = outputFormats.get(nameToOperatorIds.get("Sink: sink2")).getUserCodeObject();
+		OutputFormat<?> sinkFormat2 = outputFormats.get(nameToOperatorIds.get("1.2_Sink: sink2")).getUserCodeObject();
 		assertTrue(sinkFormat2 instanceof DiscardingOutputFormat);
 	}
 
@@ -524,10 +524,10 @@ public class StreamingJobGraphGeneratorTest extends TestLogger {
 
 			// all iteration vertices have same co-location group,
 			// others have no co-location group by default
-			if (jobVertex.getName().startsWith(StreamGraph.ITERATION_SOURCE_NAME_PREFIX)) {
+			if (jobVertex.getName().startsWith("4-4.1_" + StreamGraph.ITERATION_SOURCE_NAME_PREFIX)) {
 				iterationSourceCoLocationGroup = jobVertex.getCoLocationGroup();
 				assertTrue(iterationSourceCoLocationGroup.getVertices().contains(jobVertex));
-			} else if (jobVertex.getName().startsWith(StreamGraph.ITERATION_SINK_NAME_PREFIX)) {
+			} else if (jobVertex.getName().startsWith("1-1.1_" + StreamGraph.ITERATION_SINK_NAME_PREFIX)) {
 				iterationSinkCoLocationGroup = jobVertex.getCoLocationGroup();
 				assertTrue(iterationSinkCoLocationGroup.getVertices().contains(jobVertex));
 			} else {

@@ -127,6 +127,9 @@ public class StreamingJobGraphGenerator {
 	private final StreamGraphHasher defaultStreamGraphHasher;
 	private final List<StreamGraphHasher> legacyStreamGraphHashers;
 
+	private int jobVertexPrefixID = 1;
+	private int operatorPrefixID = 1;
+
 	private StreamingJobGraphGenerator(StreamGraph streamGraph, @Nullable JobID jobID) {
 		this.streamGraph = streamGraph;
 		this.defaultStreamGraphHasher = new StreamGraphHasherV2();
@@ -357,7 +360,9 @@ public class StreamingJobGraphGenerator {
 	}
 
 	private String createChainedName(Integer vertexID, List<StreamEdge> chainedOutputs) {
-		String operatorName = streamGraph.getStreamNode(vertexID).getOperatorName();
+		String operatorName = jobVertexPrefixID + "." + operatorPrefixID + "_" + streamGraph.getStreamNode(vertexID).getOperatorName();
+		operatorPrefixID++;
+		streamGraph.getStreamNode(vertexID).setOperatorName(operatorName);
 		if (chainedOutputs.size() > 1) {
 			List<String> outputChainedNames = new ArrayList<>();
 			for (StreamEdge chainable : chainedOutputs) {
@@ -425,7 +430,7 @@ public class StreamingJobGraphGenerator {
 
 		if (chainedInputOutputFormats.containsKey(streamNodeId)) {
 			jobVertex = new InputOutputFormatVertex(
-					chainedNames.get(streamNodeId),
+					jobVertexPrefixID + "-" + chainedNames.get(streamNodeId),
 					jobVertexId,
 					legacyJobVertexIds,
 					chainedOperatorVertexIds,
@@ -436,12 +441,14 @@ public class StreamingJobGraphGenerator {
 				.write(new TaskConfig(jobVertex.getConfiguration()));
 		} else {
 			jobVertex = new JobVertex(
-					chainedNames.get(streamNodeId),
+					jobVertexPrefixID + "-" + chainedNames.get(streamNodeId),
 					jobVertexId,
 					legacyJobVertexIds,
 					chainedOperatorVertexIds,
 					userDefinedChainedOperatorVertexIds);
 		}
+		jobVertexPrefixID++;
+		operatorPrefixID = 1;
 
 		jobVertex.setResources(chainedMinResources.get(streamNodeId), chainedPreferredResources.get(streamNodeId));
 
