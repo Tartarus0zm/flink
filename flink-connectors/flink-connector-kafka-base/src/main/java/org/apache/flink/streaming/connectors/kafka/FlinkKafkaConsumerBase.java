@@ -570,8 +570,11 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 		LOG.info("Flink kafka consumer version: {}, topic cluster: {}", this.version, this.topicCluster);
 	}
 
+	protected abstract void checkAndAddDefaultClientID();
+
 	@Override
 	public void open(Configuration configuration) throws Exception {
+		checkAndAddDefaultClientID();
 		setVersionAndTopicCluster();
 		// determine the offset commit mode
 		this.offsetCommitMode = OffsetCommitModes.fromConfiguration(

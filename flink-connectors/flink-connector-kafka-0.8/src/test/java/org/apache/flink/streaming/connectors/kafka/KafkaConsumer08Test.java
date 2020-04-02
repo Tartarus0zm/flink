@@ -20,7 +20,10 @@ package org.apache.flink.streaming.connectors.kafka;
 
 import org.apache.flink.api.common.functions.RuntimeContext;
 import org.apache.flink.api.common.serialization.DeserializationSchema;
+import org.apache.flink.api.common.serialization.SerializationSchema;
 import org.apache.flink.api.common.serialization.SimpleStringSchema;
+import org.apache.flink.api.common.typeinfo.BasicTypeInfo;
+import org.apache.flink.api.common.typeinfo.TypeInformation;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.streaming.api.operators.StreamingRuntimeContext;
 import org.apache.flink.streaming.connectors.kafka.internals.Kafka08PartitionDiscoverer;
@@ -36,13 +39,17 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 
+import java.io.IOException;
 import java.net.InetAddress;
 import java.net.URL;
 import java.net.UnknownHostException;
 import java.util.Collections;
 import java.util.Properties;
 
+import static junit.framework.TestCase.assertNull;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.Mockito.mock;
@@ -178,6 +185,92 @@ public class KafkaConsumer08Test {
 			assertFalse("No exception should be thrown containing 'all bootstrap servers invalid' message!",
 				e.getMessage().contains("All the servers provided in: '" + ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG
 					+ "' config are invalid"));
+		}
+	}
+
+	@Test
+	public void testCheckAndAddDefaultClientID() throws Throwable {
+		final String fakeBootstrapServer = "localhost:9092";
+		final String fakeZkAddr = "localhost:2181";
+		final String fakeGroupID = "flink-test";
+		final String fakeTopicName = "fakeTopic";
+		// null client.id
+		{
+			Properties properties = new Properties();
+			properties.setProperty(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, fakeBootstrapServer);
+			properties.setProperty("zookeeper.connect", fakeZkAddr);
+			properties.setProperty(ConsumerConfig.GROUP_ID_CONFIG, fakeGroupID);
+			FlinkKafkaConsumer08<String> consumer08 =
+				new FlinkKafkaConsumer08<String>(fakeTopicName, new FakeDeserializationSchema(), properties);
+
+			assertNull(properties.getProperty(ConsumerConfig.CLIENT_ID_CONFIG));
+
+			consumer08.checkAndAddDefaultClientID();
+
+			assertNotNull(properties.getProperty(ConsumerConfig.CLIENT_ID_CONFIG));
+			assertTrue(properties.getProperty(ConsumerConfig.CLIENT_ID_CONFIG).length() > 0);
+		}
+
+		// empty client.id
+		{
+			Properties properties = new Properties();
+			properties.setProperty(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, fakeBootstrapServer);
+			properties.setProperty("zookeeper.connect", fakeZkAddr);
+			properties.setProperty(ConsumerConfig.GROUP_ID_CONFIG, fakeGroupID);
+			properties.setProperty(ConsumerConfig.CLIENT_ID_CONFIG, "");
+			FlinkKafkaConsumer08<String> consumer08 =
+				new FlinkKafkaConsumer08<String>(fakeTopicName, new FakeDeserializationSchema(), properties);
+
+			assertNotNull(properties.getProperty(ConsumerConfig.CLIENT_ID_CONFIG));
+			assertEquals(properties.getProperty(ConsumerConfig.CLIENT_ID_CONFIG).length(), 0);
+
+			consumer08.checkAndAddDefaultClientID();
+
+			assertNotNull(properties.getProperty(ConsumerConfig.CLIENT_ID_CONFIG));
+			assertTrue(properties.getProperty(ConsumerConfig.CLIENT_ID_CONFIG).length() > 0);
+		}
+
+		// non-empty client.id
+		{
+			final String clientID = "test.client.id";
+			Properties properties = new Properties();
+			properties.setProperty(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, fakeBootstrapServer);
+			properties.setProperty("zookeeper.connect", fakeZkAddr);
+			properties.setProperty(ConsumerConfig.GROUP_ID_CONFIG, fakeGroupID);
+			properties.setProperty(ConsumerConfig.CLIENT_ID_CONFIG, clientID);
+			FlinkKafkaConsumer08<String> consumer08 =
+				new FlinkKafkaConsumer08<String>(fakeTopicName, new FakeDeserializationSchema(), properties);
+
+			assertNotNull(properties.getProperty(ConsumerConfig.CLIENT_ID_CONFIG));
+			assertEquals(properties.getProperty(ConsumerConfig.CLIENT_ID_CONFIG), clientID);
+
+			consumer08.checkAndAddDefaultClientID();
+
+			assertNotNull(properties.getProperty(ConsumerConfig.CLIENT_ID_CONFIG));
+			assertEquals(properties.getProperty(ConsumerConfig.CLIENT_ID_CONFIG), clientID);
+		}
+	}
+
+	private static final class FakeDeserializationSchema implements DeserializationSchema<String>, SerializationSchema<String> {
+		// DeserializationSchema functions
+		@Override
+		public String deserialize(byte[] message) throws IOException {
+			return "fakeString";
+		}
+
+		@Override
+		public boolean isEndOfStream(String nextElement) {
+			return true;
+		}
+
+		@Override
+		public TypeInformation<String> getProducedType() {
+			return BasicTypeInfo.STRING_TYPE_INFO;
+		}
+
+		// SerializationSchema functions
+		public byte[] serialize(String element) {
+			return element.getBytes();
 		}
 	}
 

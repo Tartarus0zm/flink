@@ -496,6 +496,52 @@ public class FlinkKafkaProducerBaseTest {
 		assertTrue(Arrays.equals(topic3Partitions, kafkaProducer.getTopicPartitions(topic3)));
 	}
 
+	@Test
+	public void testCheckAndAddDefaultClientID() throws Throwable {
+		final String fakeBootstrapServer = "localhost:9092";
+		// null client.id
+		{
+			Properties properties = new Properties();
+			properties.setProperty(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, fakeBootstrapServer);
+			DummyFlinkKafkaProducer<String> dummyFlinkKafkaProducer =
+				new DummyFlinkKafkaProducer<>(properties,
+					new KeyedSerializationSchemaWrapper<>(new SimpleStringSchema()),
+					null);
+			dummyFlinkKafkaProducer.checkAndAddDefaultClientID();
+			Assert.assertTrue(properties.getProperty(ProducerConfig.CLIENT_ID_CONFIG) != null);
+			Assert.assertTrue(properties.getProperty(ProducerConfig.CLIENT_ID_CONFIG).length() > 0);
+		}
+
+		// empty client.id
+		{
+			Properties properties = new Properties();
+			properties.setProperty(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, fakeBootstrapServer);
+			properties.setProperty(ProducerConfig.CLIENT_ID_CONFIG, "");
+			DummyFlinkKafkaProducer<String> dummyFlinkKafkaProducer =
+				new DummyFlinkKafkaProducer<>(properties,
+					new KeyedSerializationSchemaWrapper<>(new SimpleStringSchema()),
+					null);
+			dummyFlinkKafkaProducer.checkAndAddDefaultClientID();
+			Assert.assertTrue(properties.getProperty(ProducerConfig.CLIENT_ID_CONFIG) != null);
+			Assert.assertTrue(properties.getProperty(ProducerConfig.CLIENT_ID_CONFIG).length() > 0);
+		}
+
+		// non-empty client.id
+		{
+			final String clientID = "test.client.id";
+			Properties properties = new Properties();
+			properties.setProperty(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, fakeBootstrapServer);
+			properties.setProperty(ProducerConfig.CLIENT_ID_CONFIG, clientID);
+			DummyFlinkKafkaProducer<String> dummyFlinkKafkaProducer =
+				new DummyFlinkKafkaProducer<>(properties,
+					new KeyedSerializationSchemaWrapper<>(new SimpleStringSchema()),
+					null);
+			dummyFlinkKafkaProducer.checkAndAddDefaultClientID();
+			Assert.assertTrue(properties.getProperty(ProducerConfig.CLIENT_ID_CONFIG) != null);
+			Assert.assertTrue(properties.getProperty(ProducerConfig.CLIENT_ID_CONFIG).equals(clientID));
+		}
+	}
+
 	// ------------------------------------------------------------------------
 
 	private static class DummyFlinkKafkaProducer<T> extends FlinkKafkaProducerBase<T> {
