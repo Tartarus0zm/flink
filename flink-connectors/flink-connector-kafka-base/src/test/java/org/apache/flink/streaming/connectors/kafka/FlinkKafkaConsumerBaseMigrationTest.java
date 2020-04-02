@@ -414,6 +414,11 @@ public class FlinkKafkaConsumerBaseMigrationTest {
 		}
 
 		@Override
+		protected void checkAndAddDefaultClientID() {
+
+		}
+
+		@Override
 		protected AbstractFetcher<T, ?> createFetcher(
 				SourceContext<T> sourceContext,
 				Map<KafkaTopicPartition, Long> thisSubtaskPartitionsWithStartOffsets,

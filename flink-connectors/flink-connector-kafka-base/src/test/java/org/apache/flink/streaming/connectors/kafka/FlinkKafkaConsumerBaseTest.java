@@ -1127,6 +1127,11 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 		}
 
 		@Override
+		protected void checkAndAddDefaultClientID() {
+
+		}
+
+		@Override
 		@SuppressWarnings("unchecked")
 		protected AbstractFetcher<T, ?> createFetcher(
 				SourceContext<T> sourceContext,
@@ -1175,6 +1180,11 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 				false,
 				properties);
 			this.partitionDiscoverer = partitionDiscoverer;
+		}
+
+		@Override
+		protected void checkAndAddDefaultClientID() {
+
 		}
 
 		@Override

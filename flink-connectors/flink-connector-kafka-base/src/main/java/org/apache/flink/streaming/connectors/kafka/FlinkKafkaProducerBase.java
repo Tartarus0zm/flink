@@ -268,6 +268,7 @@ public abstract class FlinkKafkaProducerBase<IN> extends RichSinkFunction<IN> im
 	 */
 	@Override
 	public void open(Configuration configuration) {
+		checkAndAddDefaultClientID();
 		producer = getKafkaProducer(this.producerConfig);
 
 		RuntimeContext ctx = getRuntimeContext();
@@ -378,6 +379,15 @@ public abstract class FlinkKafkaProducerBase<IN> extends RichSinkFunction<IN> im
 				}
 			});
 			discoveryLoopThread.start();
+		}
+	}
+
+	public void checkAndAddDefaultClientID() {
+		if (!this.producerConfig.containsKey(ProducerConfig.CLIENT_ID_CONFIG) ||
+			this.producerConfig.getProperty(ProducerConfig.CLIENT_ID_CONFIG).length() <= 0) {
+			String defaultClientID = "producer-" + Thread.currentThread().getId() + "_" + System.currentTimeMillis();
+			LOG.warn("User doesn't specify client.id for producer, use defaultClientID = {}", defaultClientID);
+			this.producerConfig.setProperty(ProducerConfig.CLIENT_ID_CONFIG, defaultClientID);
 		}
 	}
 

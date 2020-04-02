@@ -254,6 +254,16 @@ public class FlinkKafkaConsumer08<T> extends FlinkKafkaConsumerBase<T> {
 	}
 
 	@Override
+	protected void checkAndAddDefaultClientID() {
+		if (!this.properties.containsKey(ConsumerConfig.CLIENT_ID_CONFIG) ||
+			this.properties.getProperty(ConsumerConfig.CLIENT_ID_CONFIG).length() <= 0) {
+			String defaultClientID = "consumer-" + Thread.currentThread().getId() + "_" + System.currentTimeMillis();
+			LOG.warn("User doesn't specify client.id for consumer, use defaultClientID = {}", defaultClientID);
+			this.properties.setProperty(ConsumerConfig.CLIENT_ID_CONFIG, defaultClientID);
+		}
+	}
+
+	@Override
 	protected AbstractPartitionDiscoverer createPartitionDiscoverer(
 			KafkaTopicsDescriptor topicsDescriptor,
 			int indexOfThisSubtask,
