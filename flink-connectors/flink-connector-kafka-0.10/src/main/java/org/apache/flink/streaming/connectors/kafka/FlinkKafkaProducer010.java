@@ -50,6 +50,11 @@ public class FlinkKafkaProducer010<T> extends FlinkKafkaProducer09<T> {
 	 */
 	private boolean writeTimestampToKafka = false;
 
+	/**
+	 * Flag indicating whether the producer will use the new send interface with unlimited retry.
+	 */
+	protected boolean enableSendWithUnlimitedRetry = true;
+
 	// ---------------------- Regular constructors------------------
 
 	/**
@@ -207,6 +212,11 @@ public class FlinkKafkaProducer010<T> extends FlinkKafkaProducer09<T> {
 	 */
 	public void setWriteTimestampToKafka(boolean writeTimestampToKafka) {
 		this.writeTimestampToKafka = writeTimestampToKafka;
+	}
+
+	public FlinkKafkaProducer010<T> disableSendWithUnlimitedRetry() {
+		this.enableSendWithUnlimitedRetry = false;
+		return this;
 	}
 
 	// ----------------------------- Deprecated constructors / factory methods  ---------------------------
@@ -379,7 +389,12 @@ public class FlinkKafkaProducer010<T> extends FlinkKafkaProducer09<T> {
 				pendingRecords++;
 			}
 		}
-		producer.send(record, callback);
+
+		if (enableSendWithUnlimitedRetry) {
+			producer.sendWithUnlimitedRetry(record, callback);
+		} else {
+			producer.send(record, callback);
+		}
 	}
 
 	/**
