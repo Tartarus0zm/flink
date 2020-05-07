@@ -20,6 +20,8 @@ package org.apache.flink.runtime.util;
 
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.configuration.ConfigConstants;
+import org.apache.flink.configuration.ResourceManagerOptions;
+import org.apache.flink.util.FileUtils;
 import org.apache.flink.util.FlinkRuntimeException;
 
 import org.apache.hadoop.conf.Configuration;
@@ -34,6 +36,8 @@ import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.util.Collection;
+
+import static org.apache.flink.configuration.ConfigConstants.KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME;
 
 /**
  * Utility class for working with Hadoop-related classes. This should only be used if Hadoop
@@ -109,6 +113,11 @@ public class HadoopUtils {
 				"(Flink configuration, environment variables).");
 		}
 
+		if (flinkConfiguration.getBoolean(ResourceManagerOptions.KWAI_FLINK_CLIENT_UPLOAD_HADOOP_CONF)
+			&& FileUtils.fileExistInClassPath(KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME, HadoopUtils.class)) {
+			result.addResource(KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME);
+			LOG.info("Kwai Flink: filesystems add resource {}", KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME);
+		}
 		return result;
 	}
 

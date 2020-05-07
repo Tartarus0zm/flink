@@ -96,6 +96,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
 import static org.apache.flink.configuration.GlobalConfiguration.FLINK_CONF_FILENAME;
+import static org.apache.flink.configuration.ResourceManagerOptions.KWAI_FLINK_CLIENT_UPLOAD_HADOOP_CONF;
 import static org.apache.flink.yarn.YarnConfigKeys.ENV_APP_ID;
 import static org.apache.flink.yarn.YarnConfigKeys.ENV_CLIENT_HOME_DIR;
 import static org.apache.flink.yarn.YarnConfigKeys.ENV_CLIENT_SHIP_FILES;
@@ -146,6 +147,8 @@ public class YarnResourceManagerTest extends TestLogger {
 		flinkConfig = new Configuration();
 		flinkConfig.setInteger(ResourceManagerOptions.CONTAINERIZED_HEAP_CUTOFF_MIN, 100);
 		flinkConfig.set(TaskManagerOptions.TOTAL_FLINK_MEMORY, MemorySize.parse("1g"));
+		// not upload flink-hadoop.xml
+		flinkConfig.setBoolean(KWAI_FLINK_CLIENT_UPLOAD_HADOOP_CONF, false);
 
 		File root = folder.getRoot();
 		File home = new File(root, "home");

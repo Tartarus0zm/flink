@@ -2027,6 +2027,10 @@ public final class ConfigConstants {
 
 	public static final Charset DEFAULT_CHARSET = StandardCharsets.UTF_8;
 
+	// ---------------------------- Kwai Config ------------------------------
+
+	public static final String KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME = "flink-hadoop.xml";
+
 	/**
 	 * Not instantiable.
 	 */

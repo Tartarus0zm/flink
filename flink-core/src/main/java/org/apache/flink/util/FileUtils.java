@@ -695,6 +695,16 @@ public final class FileUtils {
 
 	// ------------------------------------------------------------------------
 
+	public static boolean fileExistInClassPath(String fileName, Class clazz) {
+		URL filePathURL = clazz.getClassLoader().getResource(fileName);
+		if (filePathURL != null) {
+			if (new File(filePathURL.getFile()).exists()) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/**
 	 * Private default constructor to avoid instantiation.
 	 */

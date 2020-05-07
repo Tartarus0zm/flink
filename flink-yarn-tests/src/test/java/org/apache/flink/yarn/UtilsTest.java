@@ -55,6 +55,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static org.apache.flink.configuration.ResourceManagerOptions.KWAI_FLINK_CLIENT_UPLOAD_HADOOP_CONF;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -90,6 +91,8 @@ public class UtilsTest extends TestLogger {
 		assertTrue(created);
 
 		Configuration flinkConf = new Configuration();
+		// not upload flink-hadoop.xml
+		flinkConf.setBoolean(KWAI_FLINK_CLIENT_UPLOAD_HADOOP_CONF, false);
 		YarnConfiguration yarnConf = new YarnConfiguration();
 
 		Map<String, String> env = new HashMap<>();
