@@ -23,6 +23,7 @@ import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.common.functions.AggregateFunction;
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.api.java.tuple.Tuple2;
+import org.apache.flink.api.java.tuple.Tuple3;
 import org.apache.flink.queryablestate.KvStateID;
 import org.apache.flink.runtime.accumulators.AccumulatorSnapshot;
 import org.apache.flink.runtime.blob.BlobWriter;
@@ -89,6 +90,7 @@ import org.apache.flink.runtime.taskexecutor.TaskExecutorGateway;
 import org.apache.flink.runtime.taskexecutor.slot.SlotOffer;
 import org.apache.flink.runtime.taskmanager.TaskExecutionState;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
+import org.apache.flink.runtime.util.ReservedGlobalAggregateName;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.InstantiationUtil;
@@ -205,6 +207,8 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 	private Map<String, Object> accumulators;
 
 	private final JobMasterPartitionTracker partitionTracker;
+
+	private FlinkKafkaTwoClustersConsumerInfo flinkKafkaTwoClustersConsumerInfo = new FlinkKafkaTwoClustersConsumerInfo();
 
 	// ------------------------------------------------------------------------
 
@@ -721,11 +725,20 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 	}
 
 	@Override
-	public CompletableFuture<Object> updateGlobalAggregate(String aggregateName, Object aggregand, byte[] serializedAggregateFunction) {
+	public CompletableFuture<Object> updateGlobalAggregate(String aggregateName, Object aggregand,
+														   byte[] serilizedAggregationFunction) {
+		if (ReservedGlobalAggregateName.get(aggregateName) != null) {
+			return handleReservedAgregate(ReservedGlobalAggregateName.get(aggregateName), aggregand);
+		} else {
+			return handleNormalAgregate(aggregateName, aggregand, serilizedAggregationFunction);
+		}
+	}
 
-		AggregateFunction aggregateFunction = null;
+	public CompletableFuture<Object> handleNormalAgregate(String aggregateName, Object aggregand,
+														  byte[] serilizedAggregationFunction) {
+		AggregateFunction aggregateFunction;
 		try {
-			aggregateFunction = InstantiationUtil.deserializeObject(serializedAggregateFunction, userCodeLoader);
+			aggregateFunction = InstantiationUtil.deserializeObject(serilizedAggregationFunction, userCodeLoader);
 		} catch (Exception e) {
 			log.error("Error while attempting to deserialize user AggregateFunction.");
 			return FutureUtils.completedExceptionally(e);
@@ -737,6 +750,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 		}
 		accumulator = aggregateFunction.add(aggregand, accumulator);
 		accumulators.put(aggregateName, accumulator);
+
 		return CompletableFuture.completedFuture(aggregateFunction.getResult(accumulator));
 	}
 
@@ -750,10 +764,24 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 		} catch (Exception e) {
 			return FutureUtils.completedExceptionally(e);
 		}
-		for (Execution sourceExecution: sourceExecutions) {
+		for (Execution sourceExecution : sourceExecutions) {
 			sourceExecution.triggerSourceControl(sourceControlInfo);
 		}
 		return CompletableFuture.completedFuture(Acknowledge.get());
+	}
+
+	public CompletableFuture<Object> handleReservedAgregate(ReservedGlobalAggregateName aggregateName, Object aggregand) {
+		switch (aggregateName) {
+			case TWO_CLUSTERS_CONSUMER_TASK_NUM:
+				return CompletableFuture.completedFuture(
+					flinkKafkaTwoClustersConsumerInfo.updateTopicConsumers((Tuple3<String, String, Integer>) aggregand));
+			case FAILED_KAFKA_CONSUMER:
+				return CompletableFuture.completedFuture(
+					flinkKafkaTwoClustersConsumerInfo.updateFailedConsumers((Tuple2<String, Long>) aggregand));
+			default:
+				// TODO This should not happen
+				return CompletableFuture.completedFuture(new Object());
+		}
 	}
 
 	//----------------------------------------------------------------------------------------------

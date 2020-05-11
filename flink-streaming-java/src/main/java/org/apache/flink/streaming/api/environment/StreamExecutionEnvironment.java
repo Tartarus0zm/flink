@@ -78,6 +78,7 @@ import org.apache.flink.streaming.api.functions.source.FromElementsFunction;
 import org.apache.flink.streaming.api.functions.source.FromIteratorFunction;
 import org.apache.flink.streaming.api.functions.source.FromSplittableIteratorFunction;
 import org.apache.flink.streaming.api.functions.source.InputFormatSourceFunction;
+import org.apache.flink.streaming.api.functions.source.MultipleSourceFunctions;
 import org.apache.flink.streaming.api.functions.source.ParallelSourceFunction;
 import org.apache.flink.streaming.api.functions.source.SocketTextStreamFunction;
 import org.apache.flink.streaming.api.functions.source.SourceFunction;
@@ -1509,6 +1510,28 @@ public class StreamExecutionEnvironment {
 	 */
 	public <OUT> DataStreamSource<OUT> addSource(SourceFunction<OUT> function) {
 		return addSource(function, "Custom Source");
+	}
+
+	public <OUT> DataStream<OUT> addSource(MultipleSourceFunctions<OUT> sourceFunctions) {
+		DataStream<OUT> result = null;
+		int parallelism = sourceFunctions.getParallelism();
+
+		for (SourceFunction<OUT> sourceFunction: sourceFunctions.getSourceFunctions()) {
+			DataStream<OUT> dataStream;
+
+			if (parallelism != -1) {
+				dataStream = addSource(sourceFunction).setParallelism(parallelism);
+			} else {
+				dataStream = addSource(sourceFunction);
+			}
+
+			if (result == null) {
+				result = dataStream;
+			} else {
+				result = result.union(dataStream);
+			}
+		}
+		return result;
 	}
 
 	/**

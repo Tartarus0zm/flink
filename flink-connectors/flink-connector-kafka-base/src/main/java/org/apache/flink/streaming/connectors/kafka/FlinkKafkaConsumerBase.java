@@ -27,6 +27,7 @@ import org.apache.flink.api.common.typeinfo.TypeHint;
 import org.apache.flink.api.common.typeinfo.TypeInformation;
 import org.apache.flink.api.java.ClosureCleaner;
 import org.apache.flink.api.java.tuple.Tuple2;
+import org.apache.flink.api.java.tuple.Tuple3;
 import org.apache.flink.api.java.typeutils.ResultTypeQueryable;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.metrics.Counter;
@@ -36,6 +37,8 @@ import org.apache.flink.runtime.state.CheckpointListener;
 import org.apache.flink.runtime.state.DefaultOperatorStateBackend;
 import org.apache.flink.runtime.state.FunctionInitializationContext;
 import org.apache.flink.runtime.state.FunctionSnapshotContext;
+import org.apache.flink.runtime.taskexecutor.GlobalAggregateManager;
+import org.apache.flink.runtime.util.ReservedGlobalAggregateName;
 import org.apache.flink.streaming.api.checkpoint.CheckpointedFunction;
 import org.apache.flink.streaming.api.functions.AssignerWithPeriodicWatermarks;
 import org.apache.flink.streaming.api.functions.AssignerWithPunctuatedWatermarks;
@@ -134,6 +137,12 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 
 	public static final String ENV_KUAISHOU_FLINK_QINGTENG_TOKEN = "kuaishou.bigdata.token.FLINK_QINGTENG";
 
+	public static final String TWO_CLUSTERS_CONSUMER = "two.clusters.consumer";
+
+	public static final long PARTITION_IDLE_DISABLED = Long.MIN_VALUE;
+
+	public static final String TWO_CLUSTERS_CONSUMER_TOPIC = "two.clusters.consumer.topic";
+
 	// ------------------------------------------------------------------------
 	//  configuration state, set on the client relevant for all subtasks
 	// ------------------------------------------------------------------------
@@ -157,6 +166,7 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 	 * The assigner is kept in serialized form, to deserialize it into multiple copies. */
 	private SerializedValue<AssignerWithPunctuatedWatermarks<T>> punctuatedWatermarkAssigner;
 
+	private long partitionIdleTimeout = PARTITION_IDLE_DISABLED;
 	/**
 	 * User-set flag determining whether or not to commit on checkpoints.
 	 * Note: this flag does not represent the final offset commit mode.
@@ -395,6 +405,14 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 	public FlinkKafkaConsumerBase<T> setCommitOffsetsOnCheckpoints(boolean commitOnCheckpoints) {
 		this.enableCommitOnCheckpoints = commitOnCheckpoints;
 		return this;
+	}
+
+	public long getPartitionIdleTimeout() {
+		return partitionIdleTimeout;
+	}
+
+	public void setPartitionIdleTimeout(long partitionIdleTimeout) {
+		this.partitionIdleTimeout = partitionIdleTimeout;
 	}
 
 	/**
@@ -653,6 +671,14 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 
 		subscribedPartitionsToStartOffsets = new HashMap<>();
 		final List<KafkaTopicPartition> allPartitions = partitionDiscoverer.discoverPartitions();
+
+		if ("true".equals(properties.getProperty(TWO_CLUSTERS_CONSUMER))) {
+			String twoClustersConsumerTopic = getTwoClustersConsumerTopic(allPartitions);
+			properties.setProperty(TWO_CLUSTERS_CONSUMER_TOPIC, twoClustersConsumerTopic);
+
+			reportParallelToJobMaster(twoClustersConsumerTopic);
+		}
+
 		if (restoredState != null) {
 			for (KafkaTopicPartition partition : allPartitions) {
 				if (!restoredState.containsKey(partition)) {
@@ -801,6 +827,30 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 		}
 	}
 
+	private String getTwoClustersConsumerTopic(List<KafkaTopicPartition> allPartitions) {
+		Set<String> topicSet = new HashSet<>();
+		allPartitions.forEach(kafkaTopicPartition -> topicSet.add(kafkaTopicPartition.getTopic()));
+		if (topicSet.size() > 1) {
+			throw new RuntimeException("FlinkKafkaTwoClustersConsumer010 only supports single topic. " +
+				"Current topics are" + topicSet);
+		}
+		return topicSet.iterator().next();
+	}
+
+	// Each kafka source only need to report the parallel once.
+	private void reportParallelToJobMaster(String doubleKafkaTopic) throws Exception {
+		if (getRuntimeContext().getIndexOfThisSubtask() == 0) {
+			String operatorUniqueID = ((StreamingRuntimeContext) getRuntimeContext()).getOperatorUniqueID();
+			int parallel = getRuntimeContext().getNumberOfParallelSubtasks();
+			GlobalAggregateManager globalAggregateManager = ((StreamingRuntimeContext) getRuntimeContext())
+				.getGlobalAggregateManager();
+
+			globalAggregateManager.updateGlobalAggregate(
+				ReservedGlobalAggregateName.TWO_CLUSTERS_CONSUMER_TASK_NUM.toString(),
+				Tuple3.of(doubleKafkaTopic, operatorUniqueID, parallel), null);
+		}
+	}
+
 	@Override
 	public void run(SourceContext<T> sourceContext) throws Exception {
 		if (subscribedPartitionsToStartOffsets == null) {
@@ -845,6 +895,7 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 				subscribedPartitionsToStartOffsets,
 				periodicWatermarkAssigner,
 				punctuatedWatermarkAssigner,
+				partitionIdleTimeout,
 				(StreamingRuntimeContext) getRuntimeContext(),
 				offsetCommitMode,
 				getRuntimeContext().getMetricGroup().addGroup(KAFKA_CONSUMER_METRICS_GROUP),
@@ -1296,14 +1347,15 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 	 * @throws Exception The method should forward exceptions
 	 */
 	protected abstract AbstractFetcher<T, ?> createFetcher(
-			SourceContext<T> sourceContext,
-			Map<KafkaTopicPartition, Long> subscribedPartitionsToStartOffsets,
-			SerializedValue<AssignerWithPeriodicWatermarks<T>> watermarksPeriodic,
-			SerializedValue<AssignerWithPunctuatedWatermarks<T>> watermarksPunctuated,
-			StreamingRuntimeContext runtimeContext,
-			OffsetCommitMode offsetCommitMode,
-			MetricGroup kafkaMetricGroup,
-			boolean useMetrics) throws Exception;
+		SourceContext<T> sourceContext,
+		Map<KafkaTopicPartition, Long> subscribedPartitionsToStartOffsets,
+		SerializedValue<AssignerWithPeriodicWatermarks<T>> watermarksPeriodic,
+		SerializedValue<AssignerWithPunctuatedWatermarks<T>> watermarksPunctuated,
+		long partitionIdleTimeout,
+		StreamingRuntimeContext runtimeContext,
+		OffsetCommitMode offsetCommitMode,
+		MetricGroup kafkaMetricGroup,
+		boolean useMetrics) throws Exception;
 
 	/**
 	 * Creates the partition discoverer that is used to find new partitions for this subtask.

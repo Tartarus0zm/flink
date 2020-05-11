@@ -824,6 +824,7 @@ public class KafkaConsumerThreadTest {
 					unassignedPartitionsQueue,
 					new KafkaConsumerCallBridge09(),
 					"test-kafka-consumer-thread",
+					null,
 					0,
 					false,
 					new UnregisteredMetricsGroup(),
@@ -998,7 +999,7 @@ public class KafkaConsumerThreadTest {
 				KafkaConsumer mockConsumer,
 				FlinkConnectorRateLimiter rateLimiter) {
 			super(log, handover, kafkaProperties, unassignedPartitionsQueue, consumerCallBridge,
-					threadName,
+					threadName, null,
 					pollTimeout, useMetrics, consumerMetricGroup, subtaskMetricGroup,
 				rateLimiter);
 			this.mockConsumer = mockConsumer;
