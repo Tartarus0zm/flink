@@ -27,6 +27,7 @@ import org.apache.flink.configuration.Configuration;
 import org.apache.flink.types.Row;
 
 import org.apache.hadoop.hbase.HBaseConfiguration;
+import org.apache.hadoop.hbase.HConstants;
 import org.apache.hadoop.hbase.TableName;
 import org.apache.hadoop.hbase.TableNotFoundException;
 import org.apache.hadoop.hbase.client.Connection;
@@ -50,6 +51,8 @@ public class HBaseRowInputFormat extends AbstractTableInputFormat<Row> implement
 
 	private final String tableName;
 	private final HBaseTableSchema schema;
+	private final String zkQuorum;
+	private final String zkNodeParent;
 
 	private transient org.apache.hadoop.conf.Configuration conf;
 	private transient HBaseReadWriteHelper readHelper;
@@ -57,6 +60,8 @@ public class HBaseRowInputFormat extends AbstractTableInputFormat<Row> implement
 	public HBaseRowInputFormat(org.apache.hadoop.conf.Configuration conf, String tableName, HBaseTableSchema schema) {
 		this.tableName = tableName;
 		this.conf = conf;
+		this.zkQuorum = conf.get(HConstants.ZOOKEEPER_QUORUM, HConstants.LOCALHOST);
+		this.zkNodeParent = conf.get(HConstants.ZOOKEEPER_ZNODE_PARENT, HConstants.DEFAULT_ZOOKEEPER_ZNODE_PARENT);
 		this.schema = schema;
 	}
 
@@ -90,6 +95,8 @@ public class HBaseRowInputFormat extends AbstractTableInputFormat<Row> implement
 
 		if (this.conf == null) {
 			this.conf = HBaseConfiguration.create();
+			this.conf.set(HConstants.ZOOKEEPER_QUORUM, zkQuorum);
+			this.conf.set(HConstants.ZOOKEEPER_ZNODE_PARENT, zkNodeParent);
 		}
 
 		try {
