@@ -23,6 +23,7 @@ import org.junit.Test;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.HashSet;
 import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
@@ -35,13 +36,17 @@ public class DelegatingConfigurationTest {
 
 	@Test
 	public void testIfDelegatesImplementAllMethods() throws IllegalAccessException, IllegalArgumentException, InvocationTargetException {
+		// Skip methods that don't need to be implemented
+		Set<String> skipMethods = new HashSet<String>();
+		skipMethods.add("loadFlinkConfYAML");
 
 		// For each method in the Configuration class...
 		Method[] confMethods = Configuration.class.getDeclaredMethods();
 		Method[] delegateMethods = DelegatingConfiguration.class.getDeclaredMethods();
 
 		for (Method configurationMethod : confMethods) {
-			if (!Modifier.isPublic(configurationMethod.getModifiers())) {
+			if (!Modifier.isPublic(configurationMethod.getModifiers())
+				|| skipMethods.contains(configurationMethod.getName())) {
 				continue;
 			}
 
