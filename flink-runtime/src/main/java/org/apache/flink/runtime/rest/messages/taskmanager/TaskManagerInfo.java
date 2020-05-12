@@ -32,6 +32,8 @@ import org.apache.flink.shaded.jackson2.com.fasterxml.jackson.databind.annotatio
 import org.apache.flink.shaded.jackson2.com.fasterxml.jackson.databind.annotation.JsonSerialize;
 
 import java.io.Serializable;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.Objects;
 
 /**
@@ -46,6 +48,8 @@ public class TaskManagerInfo implements ResponseBody, Serializable {
 	public static final String FIELD_NAME_DATA_PORT = "dataPort";
 
 	public static final String FIELD_NAME_LAST_HEARTBEAT = "timeSinceLastHeartbeat";
+
+	public static final String FIELD_NAME_TASK_MANAGER_LOGS = "taskManagerLogs";
 
 	public static final String FIELD_NAME_NUMBER_SLOTS = "slotsNumber";
 
@@ -67,6 +71,9 @@ public class TaskManagerInfo implements ResponseBody, Serializable {
 
 	@JsonProperty(FIELD_NAME_LAST_HEARTBEAT)
 	private final long lastHeartbeat;
+
+	@JsonProperty(FIELD_NAME_TASK_MANAGER_LOGS)
+	private final String taskManagerLogs;
 
 	@JsonProperty(FIELD_NAME_NUMBER_SLOTS)
 	private final int numberSlots;
@@ -90,6 +97,8 @@ public class TaskManagerInfo implements ResponseBody, Serializable {
 		this.address = Preconditions.checkNotNull(address);
 		this.dataPort = dataPort;
 		this.lastHeartbeat = lastHeartbeat;
+		this.taskManagerLogs = "http://" + getHostPortByFlinkAddress()
+			+ "/node/containerlogs/" + resourceId.getResourceIdString() + "/" + System.getenv("HADOOP_USER_NAME");
 		this.numberSlots = numberSlots;
 		this.numberAvailableSlots = numberAvailableSlots;
 		this.hardwareDescription = Preconditions.checkNotNull(hardwareDescription);
@@ -121,6 +130,19 @@ public class TaskManagerInfo implements ResponseBody, Serializable {
 
 	public HardwareDescription getHardwareDescription() {
 		return hardwareDescription;
+	}
+
+	/**
+	 * Assuming all NM's HTTP ports are the same.
+	 */
+	private String getHostPortByFlinkAddress() {
+		try {
+			URI uri = new URI(this.address);
+			return uri.getHost() + ":" + System.getenv("NM_HTTP_PORT");
+		} catch (URISyntaxException e) {
+//			ignore
+		}
+		return "NMHOST:8042";
 	}
 
 	@Override
