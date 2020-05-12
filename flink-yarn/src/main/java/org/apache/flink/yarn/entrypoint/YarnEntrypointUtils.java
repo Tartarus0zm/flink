@@ -32,15 +32,22 @@ import org.apache.flink.runtime.security.SecurityConfiguration;
 import org.apache.flink.runtime.security.SecurityContext;
 import org.apache.flink.runtime.security.SecurityUtils;
 import org.apache.flink.util.Preconditions;
+import org.apache.flink.yarn.LogFormatNames;
 import org.apache.flink.yarn.Utils;
 import org.apache.flink.yarn.YarnConfigKeys;
 
+import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.security.UserGroupInformation;
 import org.apache.hadoop.yarn.api.ApplicationConstants;
+import org.apache.hadoop.yarn.conf.YarnConfiguration;
 import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
+import java.io.BufferedWriter;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.OutputStreamWriter;
 import java.util.Map;
 
 /**
@@ -48,6 +55,8 @@ import java.util.Map;
  * {@link YarnJobClusterEntrypoint}.
  */
 public class YarnEntrypointUtils {
+
+	private static final Logger LOG = LoggerFactory.getLogger(YarnEntrypointUtils.class);
 
 	public static SecurityContext installSecurityContext(
 			Configuration configuration) throws Exception {
@@ -137,5 +146,72 @@ public class YarnEntrypointUtils {
 
 		log.info("YARN daemon is running as: {} Yarn client user obtainer: {}",
 			currentUser.getShortUserName(), yarnClientUsername);
+	}
+
+	public static void writeLogHeaderFile(String headerDir, String content, Logger log) {
+		if (headerDir == null) {
+			log.warn("Log header dir is null.");
+			return;
+		}
+
+		try (BufferedWriter bw = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(headerDir + "/header.log")))) {
+			bw.write(content);
+		} catch (Exception e) {
+			log.warn("Could not write log header file.", e);
+		}
+	}
+
+	public static void logFormatInit(Map<String, String> env, Logger log, boolean isJobManager) {
+		StringBuilder meta = new StringBuilder();
+
+		if (isJobManager) {
+			String clusterNamePath = new YarnConfiguration().get("fs.defaultFS", "");
+			if (clusterNamePath != null && !clusterNamePath.isEmpty()) {
+				String clusterName = new Path(clusterNamePath).toUri().getAuthority();
+				putLogMeta(LogFormatNames.CLUSTER_NAME, clusterName, meta, true);
+			}
+		} else {
+			String clusterName = env.get(YarnConfigKeys.ENV_KUAISHOU_CLUSTER_NAME);
+			putLogMeta(LogFormatNames.CLUSTER_NAME, clusterName, meta, true);
+		}
+
+		String hostName = env.get(ApplicationConstants.Environment.NM_HOST.key());
+		putLogMeta(LogFormatNames.HOST_NAME, hostName, meta, false);
+
+		String appId;
+		if (isJobManager) {
+			appId = env.get(YarnConfigKeys.ENV_APP_ID);
+		} else {
+			appId = env.get(YarnConfigKeys.ENV_KUAISHOU_APP_ID);
+		}
+		putLogMeta(LogFormatNames.APP_ID, appId, meta, false);
+
+		String appName = env.get(YarnConfigKeys.ENV_KUAISHOU_APP_NAME);
+		putLogMeta(LogFormatNames.APP_NAME, appName, meta, false);
+
+		String containerId = env.get(ApplicationConstants.Environment.CONTAINER_ID.key());
+		putLogMeta(LogFormatNames.CONTAINER_ID, containerId, meta, false);
+
+		if (isJobManager) {
+			putLogMeta(LogFormatNames.ROLE, LogFormatNames.JOBMANAGER, meta, false);
+		} else {
+			putLogMeta(LogFormatNames.ROLE, LogFormatNames.TASKMANAGER, meta, false);
+		}
+
+		meta.append("||");
+		String headerDir = env.get(YarnConfigKeys.ENV_KUAISHOU_YARN_LOG_DIR);
+		writeLogHeaderFile(headerDir, meta.toString(), log);
+	}
+
+	private static void putLogMeta(String key, String value, StringBuilder meta, boolean firstElement) {
+		if (value != null && !value.isEmpty()) {
+			if (firstElement) {
+				meta.append(value);
+			} else {
+				meta.append(LogFormatNames.DELIMITER).append(value);
+			}
+		} else {
+			LOG.warn(key + "'s is null or empty.");
+		}
 	}
 }

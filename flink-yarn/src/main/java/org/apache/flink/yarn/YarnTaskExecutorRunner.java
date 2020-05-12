@@ -35,6 +35,7 @@ import org.apache.flink.runtime.util.JvmShutdownSafeguard;
 import org.apache.flink.runtime.util.SignalHandler;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.Preconditions;
+import org.apache.flink.yarn.entrypoint.YarnEntrypointUtils;
 
 import org.apache.hadoop.fs.FsUrlStreamHandlerFactory;
 import org.apache.hadoop.security.UserGroupInformation;
@@ -77,6 +78,8 @@ public class YarnTaskExecutorRunner {
 	 * @param args The command line arguments.
 	 */
 	public static void main(String[] args) {
+		// write header.log for klog
+		YarnEntrypointUtils.logFormatInit(ENV, LOG, false);
 		EnvironmentInformation.logEnvironmentInfo(LOG, "YARN TaskExecutor runner", args);
 		SignalHandler.register(LOG);
 		JvmShutdownSafeguard.installAsShutdownHook(LOG);
