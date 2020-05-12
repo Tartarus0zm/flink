@@ -51,6 +51,7 @@ public class YarnConfigKeys {
 	public static final String ENV_KUAISHOU_APP_NAME = "KUAISHOU_BIGDATA_APPNAME";
 	public static final String ENV_KUAISHOU_USERNAME = "KUAISHOU_BIGDATA_USERNAME";
 	public static final String ENV_KUAISHOU_APPTYPE = "KUAISHOU_BIGDATA_APPTYPE";
+	public static final String ENV_KUAISHOU_YARN_LOG_DIR = "KUAISHOU_YARN_LOG_DIR";
 
 	public static final String ENV_KUAISHOU_FLINK_QINGTENG_TOKEN = "kuaishou.bigdata.token.FLINK_QINGTENG";
 	public static final String ENV_KUAISHOU_FLINK_APP_OWNERS = "KUAISHOU_FLINK_APP_OWNERS";

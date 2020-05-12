@@ -67,6 +67,8 @@ public class YarnSessionClusterEntrypoint extends SessionClusterEntrypoint {
 		JvmShutdownSafeguard.installAsShutdownHook(LOG);
 
 		Map<String, String> env = System.getenv();
+		// write header.log for klog
+		YarnEntrypointUtils.logFormatInit(env, LOG, true);
 
 		final String workingDirectory = env.get(ApplicationConstants.Environment.PWD.key());
 		Preconditions.checkArgument(
