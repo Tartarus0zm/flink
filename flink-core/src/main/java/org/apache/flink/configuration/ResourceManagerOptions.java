@@ -193,6 +193,13 @@ public class ResourceManagerOptions {
 
 	// ---------------------------------------------------------------------------------------------
 
+	public static final ConfigOption<Boolean> KWAI_FLINK_CLIENT_UPLOAD_HADOOP_CONF = ConfigOptions
+		.key("kwai.flink.client.upload.hadoop.conf")
+		.defaultValue(true)
+		.withDescription(Description.builder()
+			.text("Whether flink client upload hadoop conf")
+			.build());
+
 	/** Not intended to be instantiated. */
 	private ResourceManagerOptions() {}
 }

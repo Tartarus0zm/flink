@@ -23,6 +23,7 @@ import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.GlobalConfiguration;
 import org.apache.flink.configuration.IllegalConfigurationException;
+import org.apache.flink.configuration.ResourceManagerOptions;
 import org.apache.flink.runtime.clusterframework.ApplicationStatus;
 import org.apache.flink.runtime.clusterframework.BootstrapTools;
 import org.apache.flink.runtime.clusterframework.ContaineredTaskManagerParameters;
@@ -42,9 +43,11 @@ import org.apache.flink.runtime.rpc.FatalErrorHandler;
 import org.apache.flink.runtime.rpc.RpcService;
 import org.apache.flink.runtime.webmonitor.history.HistoryServerUtils;
 import org.apache.flink.util.ExceptionUtils;
+import org.apache.flink.util.FileUtils;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.Preconditions;
 import org.apache.flink.yarn.configuration.YarnConfigOptions;
+import org.apache.flink.yarn.entrypoint.YarnJobClusterEntrypoint;
 
 import org.apache.hadoop.yarn.api.ApplicationConstants;
 import org.apache.hadoop.yarn.api.protocolrecords.RegisterApplicationMasterResponse;
@@ -77,6 +80,8 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+
+import static org.apache.flink.configuration.ConfigConstants.KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME;
 
 /**
  * The yarn implementation of the resource manager. Used when the system is started
@@ -151,6 +156,12 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 			fatalErrorHandler,
 			resourceManagerMetricGroup);
 		this.yarnConfig = new YarnConfiguration();
+		if (flinkConfig.getBoolean(ResourceManagerOptions.KWAI_FLINK_CLIENT_UPLOAD_HADOOP_CONF)
+			&& FileUtils.fileExistInClassPath(KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME,
+			YarnJobClusterEntrypoint.class)) {
+			yarnConfig.addResource(KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME);
+			log.info("Kwai Flink: AM add resource {}", KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME);
+		}
 		this.workerNodeMap = new ConcurrentHashMap<>();
 		final int yarnHeartbeatIntervalMS = flinkConfig.getInteger(
 				YarnConfigOptions.HEARTBEAT_DELAY_SECONDS) * 1000;

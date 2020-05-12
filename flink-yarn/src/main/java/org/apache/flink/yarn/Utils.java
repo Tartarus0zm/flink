@@ -19,6 +19,7 @@
 package org.apache.flink.yarn;
 
 import org.apache.flink.api.java.tuple.Tuple2;
+import org.apache.flink.configuration.ResourceManagerOptions;
 import org.apache.flink.runtime.clusterframework.BootstrapTools;
 import org.apache.flink.runtime.clusterframework.ContaineredTaskManagerParameters;
 import org.apache.flink.runtime.util.HadoopUtils;
@@ -64,6 +65,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
+import static org.apache.flink.configuration.ConfigConstants.KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME;
 import static org.apache.flink.yarn.YarnConfigKeys.ENV_FLINK_CLASSPATH;
 
 /**
@@ -252,7 +254,7 @@ public final class Utils {
 		return localResource;
 	}
 
-	private static LocalResource registerLocalResource(FileSystem fs, Path remoteRsrcPath) throws IOException {
+	public static LocalResource registerLocalResource(FileSystem fs, Path remoteRsrcPath) throws IOException {
 		LocalResource localResource = Records.newRecord(LocalResource.class);
 		FileStatus jarStat = fs.getFileStatus(remoteRsrcPath);
 		localResource.setResource(ConverterUtils.getYarnUrlFromURI(remoteRsrcPath.toUri()));
@@ -489,6 +491,20 @@ public final class Utils {
 		Map<String, LocalResource> taskManagerLocalResources = new HashMap<>();
 
 		taskManagerLocalResources.put(flinkJarPath, flinkJar);
+
+		Path stagingBasePath = new Path(stagingBaseDir);
+		if (flinkConfig.getBoolean(ResourceManagerOptions.KWAI_FLINK_CLIENT_UPLOAD_HADOOP_CONF)) {
+			// add flink client hadoop config for TM
+			final LocalResource hadoopConf;
+			{
+				String hadoopSuffix = ".flink/" + appId + "/" + KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME;
+				Path preUploadedHadoopPublicPath = new Path(stagingBasePath, hadoopSuffix);
+				FileSystem fs = preUploadedHadoopPublicPath.getFileSystem(yarnConfig);
+				hadoopConf = registerLocalResource(fs, preUploadedHadoopPublicPath);
+				LOG.info("Kwai Flink: add {} for TM", preUploadedHadoopPublicPath);
+			}
+			taskManagerLocalResources.put(KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME, hadoopConf);
+		}
 
 		//To support Yarn Secure Integration Test Scenario
 		if (yarnConfResource != null) {

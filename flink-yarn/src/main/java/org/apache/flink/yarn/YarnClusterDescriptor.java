@@ -87,6 +87,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.ObjectOutputStream;
+import java.io.OutputStream;
 import java.io.PrintStream;
 import java.io.UnsupportedEncodingException;
 import java.lang.reflect.InvocationTargetException;
@@ -112,6 +113,7 @@ import java.util.stream.Collectors;
 
 import static org.apache.flink.configuration.ConfigConstants.DEFAULT_FLINK_USR_LIB_DIR;
 import static org.apache.flink.configuration.ConfigConstants.ENV_FLINK_LIB_DIR;
+import static org.apache.flink.configuration.ConfigConstants.KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME;
 import static org.apache.flink.runtime.entrypoint.component.FileJobGraphRetriever.JOB_GRAPH_FILE_PATH;
 import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
@@ -799,6 +801,17 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 			}
 		}
 
+		if (configuration.getBoolean(ResourceManagerOptions.KWAI_FLINK_CLIENT_UPLOAD_HADOOP_CONF)) {
+			Path hadoopConfPath = uploadAndRegisterHadoopConf(
+				KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME,
+				fs,
+				appId,
+				localResources,
+				stagingBasePath);
+			paths.add(hadoopConfPath);
+			classPathBuilder.append(KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME).append(File.pathSeparator);
+		}
+
 		if (userJarInclusion == YarnConfigOptions.UserJarInclusion.LAST) {
 			for (String userClassPath : userClassPaths) {
 				classPathBuilder.append(userClassPath).append(File.pathSeparator);
@@ -1320,6 +1333,28 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 		if (nodeLabel != null) {
 			final ApplicationSubmissionContextReflector reflector = ApplicationSubmissionContextReflector.getInstance();
 			reflector.setApplicationNodeLabel(appContext, nodeLabel);
+		}
+	}
+
+	private Path uploadAndRegisterHadoopConf(
+		String key,
+		FileSystem fs,
+		ApplicationId appId,
+		Map<String, LocalResource> localResources,
+		Path targetHomeDir) throws IOException {
+		String suffix = ".flink/" + appId + "/" + key;
+		Path dst = new Path(targetHomeDir, suffix);
+		try {
+			try (OutputStream os = fs.create(dst)) {
+				yarnConfiguration.writeXml(os);
+			}
+			LocalResource resource = Utils.registerLocalResource(fs, dst);
+			localResources.put(key, resource);
+			LOG.info("Kwai Flink: wrote hadoop conf to {}", dst);
+			return dst;
+		} catch (IOException e) {
+			LOG.error("Kwai Flink: write hadoop conf to {} failed!", dst, e);
+			throw e;
 		}
 	}
 
