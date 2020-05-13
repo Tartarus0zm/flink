@@ -30,7 +30,11 @@ import org.apache.flink.util.TimeUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -43,6 +47,8 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import static org.apache.flink.configuration.ConfigConstants.ENV_FLINK_CONF_DIR;
+import static org.apache.flink.configuration.ConfigConstants.ENV_FLINK_HOME_DIR;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
 /**
@@ -68,14 +74,34 @@ public class Configuration extends ExecutionConfig.GlobalJobParameters
 
 	/** Stores the concrete key/value pairs of this configuration object. */
 	protected final HashMap<String, Object> confData;
+	private final Set<String> defaultFinalKeys;
+
+	private static final String DEFAULT_FINAL_PREFIX = "kwai.flink.final.";
+	private static final String DEFAULT_USER_FINAL_PREFIX = "kwai.flink.user.final.";
+	private static final String FLINK_DEFAULT_CONF_FILENAME = "flink-default.yaml";
+	private static final String ENV_KWAI_FLINK_CLUSTER_NAME = "KWAI_FLINK_CLUSTER_NAME";
 
 	// --------------------------------------------------------------------------------------------
 
 	/**
-	 * Creates a new empty configuration.
+	 * Creates a new configuration with flink-default.yaml.
 	 */
 	public Configuration() {
+		this(true);
+	}
+
+	/**
+	 * Creates a new configuration.
+	 *
+	 * @param loadDefault Whether to load the flink-default.yaml file.
+	 *                    default ture is load the flink-default.yaml file.
+	 */
+	public Configuration(boolean loadDefault) {
 		this.confData = new HashMap<>();
+		this.defaultFinalKeys = new HashSet<String>();
+		if (loadDefault) {
+			loadDefaultYAML();
+		}
 	}
 
 	/**
@@ -84,7 +110,78 @@ public class Configuration extends ExecutionConfig.GlobalJobParameters
 	 * @param other The configuration to copy the entries from.
 	 */
 	public Configuration(Configuration other) {
+		//由于是传入的Configuration对象,那么该对象初始化的时候必然已经加载过flink-default.yaml了,所以直接复制map
 		this.confData = new HashMap<>(other.confData);
+		this.defaultFinalKeys = other.defaultFinalKeys;
+	}
+
+	private void loadDefaultYAML() {
+		File defaultFile = new File(System.getenv(ENV_FLINK_CONF_DIR), FLINK_DEFAULT_CONF_FILENAME);
+		if (!defaultFile.exists()) {
+			defaultFile = new File(System.getenv(ENV_FLINK_HOME_DIR) + "/conf/"
+				+ System.getenv(ENV_KWAI_FLINK_CLUSTER_NAME), FLINK_DEFAULT_CONF_FILENAME);
+			if (!defaultFile.exists()) {
+				LOG.warn("Kwai Flink: flink-default.yaml not found!");
+				return;
+			}
+		}
+		loadFlinkConfYAML(defaultFile, true);
+	}
+
+	public void loadFlinkConfYAML(File confFile, boolean loadDefault) {
+		if (loadDefault) {
+			LOG.warn("Kwai Flink: Found flink-default.yaml in {} ", confFile.getAbsolutePath());
+		} else {
+			LOG.warn("Kwai Flink: Found flink-conf.yaml in {} ", confFile.getAbsolutePath());
+		}
+		try (BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(confFile)))) {
+			String line;
+			int lineNo = 0;
+			while ((line = reader.readLine()) != null) {
+				lineNo++;
+				// 1. check for comments
+				String[] comments = line.split("#", 2);
+				String conf = comments[0].trim();
+
+				// 2. get key and value
+				if (conf.length() > 0) {
+					String[] kv = conf.split(": ", 2);
+
+					// skip line with no valid key-value pair
+					if (kv.length == 1) {
+						LOG.warn("Kwai Flink: Error while trying to split key and value in configuration file "
+							+ "{} :{}: \"{}\"", confFile, lineNo, line);
+						continue;
+					}
+
+					String key = kv[0].trim();
+					String value = kv[1].trim();
+
+					// sanity check
+					if (key.length() == 0 || value.length() == 0) {
+						LOG.warn("Kwai Flink: Error after splitting key and value in configuration file "
+							+ "{} :{}: \"{}\"", confFile, lineNo, line);
+						continue;
+					}
+
+					LOG.info("Kwai Flink: Loading configuration property: {}, {}", key,
+						GlobalConfiguration.isSensitive(key) ? GlobalConfiguration.HIDDEN_CONTENT : value);
+					if (loadDefault && key.startsWith(DEFAULT_FINAL_PREFIX)) {
+						String flinkKey = key.replace(DEFAULT_FINAL_PREFIX, "");
+						LOG.info("Kwai Flink: Convert {} to {} and set to {}", key, flinkKey, value);
+						this.confData.put(flinkKey, value);
+						this.defaultFinalKeys.add(flinkKey);
+					} else {
+						setString(key, value);
+					}
+				}
+			}
+		} catch (IOException e) {
+			LOG.error("Kwai Flink: Error parsing YAML configuration {}. skip it!", confFile, e);
+			if (!loadDefault) {
+				throw new RuntimeException("Error parsing YAML configuration.", e);
+			}
+		}
 	}
 
 	// --------------------------------------------------------------------------------------------
@@ -812,7 +909,17 @@ public class Configuration extends ExecutionConfig.GlobalJobParameters
 		}
 
 		synchronized (this.confData) {
-			this.confData.put(key, value);
+			if (key.startsWith(DEFAULT_USER_FINAL_PREFIX)) {
+				String flinkKey = key.replace(DEFAULT_USER_FINAL_PREFIX, "");
+				LOG.info("Kwai Flink: Convert {} to {} and set to {}", key, flinkKey, value);
+				this.confData.put(flinkKey, value);
+			} else {
+				if (defaultFinalKeys.contains(key)) {
+					LOG.warn("Kwai Flink: {} has been final by flink-default.yaml, skip it!", key);
+				} else {
+					this.confData.put(key, value);
+				}
+			}
 		}
 	}
 
