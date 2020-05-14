@@ -21,6 +21,7 @@ package org.apache.flink.yarn;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.cache.DistributedCache;
 import org.apache.flink.api.java.tuple.Tuple2;
+import org.apache.flink.client.cli.CliFrontend;
 import org.apache.flink.client.deployment.ClusterDeploymentException;
 import org.apache.flink.client.deployment.ClusterDescriptor;
 import org.apache.flink.client.deployment.ClusterRetrieveException;
@@ -47,7 +48,6 @@ import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.ShutdownHookUtil;
 import org.apache.flink.yarn.configuration.YarnConfigOptions;
-import org.apache.flink.yarn.configuration.YarnConfigOptionsInternal;
 import org.apache.flink.yarn.entrypoint.YarnJobClusterEntrypoint;
 import org.apache.flink.yarn.entrypoint.YarnSessionClusterEntrypoint;
 
@@ -641,9 +641,23 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 			systemShipFiles.add(file.getAbsoluteFile());
 		}
 
-		final String logConfigFilePath = configuration.getString(YarnConfigOptionsInternal.APPLICATION_LOG_CONFIG_FILE);
-		if (logConfigFilePath != null) {
-			systemShipFiles.add(new File(logConfigFilePath));
+		//check if there is a logback or log4j file
+		String configurationDirectory = CliFrontend.getConfigurationDirectoryFromEnv();
+		File logbackFile = new File(configurationDirectory + File.separator + CONFIG_FILE_LOGBACK_NAME);
+		final boolean hasLogback = logbackFile.exists();
+		if (hasLogback) {
+			systemShipFiles.add(logbackFile);
+		}
+
+		File log4jFile = new File(configurationDirectory + File.separator + CONFIG_FILE_LOG4J_NAME);
+		final boolean hasLog4j = log4jFile.exists();
+		if (hasLog4j) {
+			systemShipFiles.add(log4jFile);
+			if (hasLogback) {
+				// this means there is already a logback configuration file --> fail
+				LOG.warn("The configuration directory ('" + configurationDirectory + "') contains both LOG4J and " +
+					"Logback configuration files. Please delete or rename one of them.");
+			}
 		}
 
 		addLibFoldersToShipFiles(systemShipFiles);
@@ -892,7 +906,6 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 				hasKrb5 = true;
 			}
 		}
-
 		// setup security tokens
 		Path remotePathKeytab = null;
 		String keytab = configuration.getString(SecurityOptions.KERBEROS_LOGIN_KEYTAB);
@@ -907,9 +920,6 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 					stagingBasePath,
 					"");
 		}
-
-		final boolean hasLogback = logConfigFilePath != null && logConfigFilePath.endsWith(CONFIG_FILE_LOGBACK_NAME);
-		final boolean hasLog4j = logConfigFilePath != null && logConfigFilePath.endsWith(CONFIG_FILE_LOG4J_NAME);
 
 		final ContainerLaunchContext amContainer = setupApplicationMasterContainer(
 				yarnClusterEntrypoint,
