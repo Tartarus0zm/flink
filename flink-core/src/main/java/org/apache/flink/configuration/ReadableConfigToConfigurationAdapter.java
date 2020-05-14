@@ -40,6 +40,7 @@ public class ReadableConfigToConfigurationAdapter extends Configuration {
 	private final ReadableConfig backingConfig;
 
 	public ReadableConfigToConfigurationAdapter(ReadableConfig backingConfig) {
+		super(false);
 		this.backingConfig = checkNotNull(backingConfig);
 	}
 
