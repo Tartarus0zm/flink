@@ -570,7 +570,7 @@ class RocksDBMapState<K, N, UK, UV>
 			this.lowerBoundBytes = lowerBoundBytes;
 			this.upperBoundBytesSlice = new Slice(upperBoundBytes);
 		}
-		
+
 		@Override
 		public boolean hasNext() {
 			loadCache();

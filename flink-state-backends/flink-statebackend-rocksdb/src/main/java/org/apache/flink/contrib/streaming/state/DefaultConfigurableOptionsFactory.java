@@ -25,6 +25,7 @@ import org.apache.flink.util.Preconditions;
 
 import org.rocksdb.BlockBasedTableConfig;
 import org.rocksdb.ColumnFamilyOptions;
+import org.rocksdb.CompactionOptionsUniversal;
 import org.rocksdb.CompactionStyle;
 import org.rocksdb.DBOptions;
 import org.rocksdb.PlainTableConfig;
@@ -42,12 +43,19 @@ import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOption
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.BLOCK_CACHE_SIZE;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.BLOCK_SIZE;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.COMPACTION_STYLE;
+import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.LEVEL0_FILE_NUM_COMPACTION_TRIGGER;
+import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.LEVEL0_SLOWDOWN_WRITES_TRIGGER;
+import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.LEVEL0_STOP_WRITES_TRIGGER;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.MAX_BACKGROUND_THREADS;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.MAX_OPEN_FILES;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.MAX_SIZE_LEVEL_BASE;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.MAX_WRITE_BUFFER_NUMBER;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.MIN_WRITE_BUFFER_NUMBER_TO_MERGE;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.TARGET_FILE_SIZE_BASE;
+import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.TARGET_FILE_SIZE_MULTIPLIER;
+import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.UNIVERSAL_MERGE_WINDOW_MAX;
+import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.UNIVERSAL_MERGE_WINDOW_MIN;
+import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.UNIVERSAL_SIZE_RATIO;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.USE_DYNAMIC_LEVEL_SIZE;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.WRITE_BUFFER_SIZE;
 
@@ -80,6 +88,29 @@ public class DefaultConfigurableOptionsFactory implements ConfigurableRocksDBOpt
 			currentOptions.setCompactionStyle(getCompactionStyle());
 		}
 
+		if (isOptionConfigured(COMPACTION_STYLE) && getCompactionStyle().equals(CompactionStyle.UNIVERSAL)) {
+			CompactionOptionsUniversal universal = new CompactionOptionsUniversal();
+			boolean haveConfigForUniversalCompaction = false;
+			if (isOptionConfigured(UNIVERSAL_SIZE_RATIO)) {
+				universal.setSizeRatio(getUniversalSizeRatio());
+				haveConfigForUniversalCompaction = true;
+			}
+
+			if (isOptionConfigured(UNIVERSAL_MERGE_WINDOW_MIN)) {
+				universal.setMinMergeWidth(getUniversalMergeWindowMin());
+				haveConfigForUniversalCompaction = true;
+			}
+
+			if (isOptionConfigured(UNIVERSAL_MERGE_WINDOW_MAX)) {
+				universal.setMaxMergeWidth(getUniversalMergeWindowMax());
+				haveConfigForUniversalCompaction = true;
+			}
+
+			if (haveConfigForUniversalCompaction) {
+				currentOptions.setCompactionOptionsUniversal(universal);
+			}
+		}
+
 		if (isOptionConfigured(USE_DYNAMIC_LEVEL_SIZE)) {
 			currentOptions.setLevelCompactionDynamicLevelBytes(getUseDynamicLevelSize());
 		}
@@ -102,6 +133,22 @@ public class DefaultConfigurableOptionsFactory implements ConfigurableRocksDBOpt
 
 		if (isOptionConfigured(MIN_WRITE_BUFFER_NUMBER_TO_MERGE)) {
 			currentOptions.setMinWriteBufferNumberToMerge(getMinWriteBufferNumberToMerge());
+		}
+
+		if (isOptionConfigured(LEVEL0_FILE_NUM_COMPACTION_TRIGGER)) {
+			currentOptions.setLevel0FileNumCompactionTrigger(getLevel0FileNumTriggerCompaction());
+		}
+
+		if (isOptionConfigured(LEVEL0_SLOWDOWN_WRITES_TRIGGER)) {
+			currentOptions.setLevel0SlowdownWritesTrigger(getLevel0FileNumTriggerSlowDown());
+		}
+
+		if (isOptionConfigured(LEVEL0_STOP_WRITES_TRIGGER)) {
+			currentOptions.setLevel0StopWritesTrigger(getLevel0FileNumTriggerStop());
+		}
+
+		if (isOptionConfigured(TARGET_FILE_SIZE_MULTIPLIER)) {
+			currentOptions.setTargetFileSizeMultiplier(getTargetFileSizeMultiplier());
 		}
 
 		TableFormatConfig tableFormatConfig = currentOptions.tableFormatConfig();
@@ -321,6 +368,120 @@ public class DefaultConfigurableOptionsFactory implements ConfigurableRocksDBOpt
 		return this;
 	}
 
+	// Level0 file number to trigger compaction
+	//--------------------------------------------------------------------------
+
+	private int getLevel0FileNumTriggerCompaction() {
+		return Integer.parseInt(getInternal(LEVEL0_FILE_NUM_COMPACTION_TRIGGER.key()));
+	}
+
+	public DefaultConfigurableOptionsFactory setLevel0FileNumCompactionTrigger(int level0FileNumCompactionTrigger) {
+		Preconditions.checkState(level0FileNumCompactionTrigger > 0,
+			"Invalid configuration " + level0FileNumCompactionTrigger + " for level0 file number to " +
+				"trigger compaction.");
+		setInternal(LEVEL0_FILE_NUM_COMPACTION_TRIGGER.key(), String.valueOf(level0FileNumCompactionTrigger));
+
+		return this;
+	}
+
+	//--------------------------------------------------------------------------
+	// Level0 file number to trigger write slow down
+	//--------------------------------------------------------------------------
+
+	private int getLevel0FileNumTriggerSlowDown() {
+		return Integer.parseInt(getInternal(LEVEL0_SLOWDOWN_WRITES_TRIGGER.key()));
+	}
+
+	public DefaultConfigurableOptionsFactory setLevel0FileNumTriggerSlowDown(int level0FileNumTriggerSlowDown) {
+		Preconditions.checkState(level0FileNumTriggerSlowDown > 0,
+			"Invalid configuration " + level0FileNumTriggerSlowDown + " for level0 file number to " +
+				"trigger write slow down.");
+		setInternal(LEVEL0_SLOWDOWN_WRITES_TRIGGER.key(), String.valueOf(level0FileNumTriggerSlowDown));
+
+		return this;
+	}
+
+	//--------------------------------------------------------------------------
+	// Level0 file number to trigger compaction
+	//--------------------------------------------------------------------------
+
+	private int getLevel0FileNumTriggerStop() {
+		return Integer.parseInt(getInternal(LEVEL0_STOP_WRITES_TRIGGER.key()));
+	}
+
+	public DefaultConfigurableOptionsFactory setLevel0FileNumTriggerStop(int level0FileNumTriggerStop) {
+		Preconditions.checkState(level0FileNumTriggerStop > 0,
+			"Invalid configuration " + level0FileNumTriggerStop + " for level0 file number to " +
+				"trigger write stop.");
+		setInternal(LEVEL0_STOP_WRITES_TRIGGER.key(), String.valueOf(level0FileNumTriggerStop));
+
+		return this;
+	}
+
+	//--------------------------------------------------------------------------
+	// File size multiplier for level compaction in RocksDB
+	//--------------------------------------------------------------------------
+
+	private int getTargetFileSizeMultiplier() {
+		return Integer.parseInt(getInternal(TARGET_FILE_SIZE_MULTIPLIER.key()));
+	}
+
+	public DefaultConfigurableOptionsFactory setTargetFileSizeMultiplier(int targetFileSizeMultiplier) {
+		Preconditions.checkState(targetFileSizeMultiplier > 0,
+			"Invalid configuration " + targetFileSizeMultiplier + " for target file size multiplier.");
+		setInternal(TARGET_FILE_SIZE_MULTIPLIER.key(), String.valueOf(targetFileSizeMultiplier));
+
+		return this;
+	}
+
+	//--------------------------------------------------------------------------
+	// Size ratio for Universal compaction in RocksDB
+	//--------------------------------------------------------------------------
+
+	private int getUniversalSizeRatio() {
+		return Integer.parseInt(getInternal(UNIVERSAL_SIZE_RATIO.key()));
+	}
+
+	public DefaultConfigurableOptionsFactory setUniversalSizeRatio(int sizeRatio) {
+		Preconditions.checkState(sizeRatio > 0,
+			"Invalid configuration " + sizeRatio + " for universal size ratio.");
+		setInternal(UNIVERSAL_SIZE_RATIO.key(), String.valueOf(sizeRatio));
+
+		return this;
+	}
+
+	//--------------------------------------------------------------------------
+	// Merge window min for Universal compaction in RocksDB
+	//--------------------------------------------------------------------------
+
+	private int getUniversalMergeWindowMin() {
+		return Integer.parseInt(getInternal(UNIVERSAL_MERGE_WINDOW_MIN.key()));
+	}
+
+	public DefaultConfigurableOptionsFactory setUniversalMergeWindowMin(int universalMergeWindowMin) {
+		Preconditions.checkState(universalMergeWindowMin > 0,
+			"Invalid configuration " + universalMergeWindowMin + " for universal merge window min.");
+		setInternal(UNIVERSAL_MERGE_WINDOW_MIN.key(), String.valueOf(universalMergeWindowMin));
+
+		return this;
+	}
+
+	//--------------------------------------------------------------------------
+	// Merge window max for Universal compaction in RocksDB
+	//--------------------------------------------------------------------------
+
+	private int getUniversalMergeWindowMax() {
+		return Integer.parseInt(getInternal(UNIVERSAL_MERGE_WINDOW_MAX.key()));
+	}
+
+	public DefaultConfigurableOptionsFactory setUniversalMergeWindowMax(int universalMergeWindowMax) {
+		Preconditions.checkState(universalMergeWindowMax > 0,
+			"Invalid configuration " + universalMergeWindowMax + " for universal merge window max.");
+		setInternal(UNIVERSAL_MERGE_WINDOW_MAX.key(), String.valueOf(universalMergeWindowMax));
+
+		return this;
+	}
+
 	private static final ConfigOption<?>[] CANDIDATE_CONFIGS = new ConfigOption<?>[] {
 		// configurable DBOptions
 		MAX_BACKGROUND_THREADS,
@@ -336,13 +497,29 @@ public class DefaultConfigurableOptionsFactory implements ConfigurableRocksDBOpt
 		MIN_WRITE_BUFFER_NUMBER_TO_MERGE,
 		BLOCK_SIZE,
 		BLOCK_CACHE_SIZE,
-		BLOCK_CACHE_INDEX
+		BLOCK_CACHE_INDEX,
+		LEVEL0_FILE_NUM_COMPACTION_TRIGGER,
+		LEVEL0_SLOWDOWN_WRITES_TRIGGER,
+		LEVEL0_STOP_WRITES_TRIGGER,
+		TARGET_FILE_SIZE_MULTIPLIER,
+		UNIVERSAL_SIZE_RATIO,
+		UNIVERSAL_MERGE_WINDOW_MIN,
+		UNIVERSAL_MERGE_WINDOW_MAX
 	};
 
 	private static final Set<ConfigOption<?>> POSITIVE_INT_CONFIG_SET = new HashSet<>(Arrays.asList(
 		MAX_BACKGROUND_THREADS,
 		MAX_WRITE_BUFFER_NUMBER,
-		MIN_WRITE_BUFFER_NUMBER_TO_MERGE
+		MIN_WRITE_BUFFER_NUMBER_TO_MERGE,
+
+		LEVEL0_FILE_NUM_COMPACTION_TRIGGER,
+		LEVEL0_SLOWDOWN_WRITES_TRIGGER,
+		LEVEL0_STOP_WRITES_TRIGGER,
+		TARGET_FILE_SIZE_MULTIPLIER,
+
+		UNIVERSAL_SIZE_RATIO,
+		UNIVERSAL_MERGE_WINDOW_MIN,
+		UNIVERSAL_MERGE_WINDOW_MAX
 	));
 
 	private static final Set<ConfigOption<?>> SIZE_CONFIG_SET = new HashSet<>(Arrays.asList(
