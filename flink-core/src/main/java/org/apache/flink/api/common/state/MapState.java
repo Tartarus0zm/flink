@@ -99,6 +99,21 @@ public interface MapState<UK, UV> extends State {
 	Iterable<Map.Entry<UK, UV>> entries() throws Exception;
 
 	/**
+	 * Returns all the mappings between lowerBound and upperBound in the state.
+	 * <p>
+	 *     Note: Only implement in subclass RocksDBMapState when key is comparable in byte-lexicographical currently.
+	 *     Same as entries() in other subclass.
+	 * </p>
+	 * @param lowerBound The lowerBound of the range. The lowerBound is included.
+	 * @param upperBound The upperBound of the range. The upperBound is excluded.
+	 * @return An iterable view of all the key-value pairs between lowerBound and upperBound in the state.
+	 * @throws Exception
+	 */
+	// TODO: Current implement is limited and not code-clean. Future refactoring is needed.
+	// TODO: Only RocksdbMapState impl this function really, other MapState's impl is the same with entries().
+	Iterable<Map.Entry<UK, UV>> orderedEntries(UK lowerBound, UK upperBound) throws Exception;
+
+	/**
 	 * Returns all the keys in the state.
 	 *
 	 * @return An iterable view of all the keys in the state.

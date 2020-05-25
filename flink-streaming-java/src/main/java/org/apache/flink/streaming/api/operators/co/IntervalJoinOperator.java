@@ -225,7 +225,8 @@ public class IntervalJoinOperator<K, T1, T2, OUT>
 
 		addToBuffer(ourBuffer, ourValue, ourTimestamp);
 
-		for (Map.Entry<Long, List<BufferEntry<OTHER>>> bucket: otherBuffer.entries()) {
+		for (Map.Entry<Long, List<BufferEntry<OTHER>>> bucket:
+			otherBuffer.orderedEntries(ourTimestamp + relativeLowerBound, ourTimestamp + relativeUpperBound + 1)) {
 			final long timestamp  = bucket.getKey();
 
 			if (timestamp < ourTimestamp + relativeLowerBound ||
