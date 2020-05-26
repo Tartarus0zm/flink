@@ -89,7 +89,9 @@ public enum PredefinedOptions {
 			return new DBOptions()
 				.setIncreaseParallelism(4)
 				.setUseFsync(false)
-				.setMaxOpenFiles(-1);
+				.setMaxOpenFiles(-1)
+				.setInfoLogLevel(InfoLogLevel.HEADER_LEVEL)
+				.setStatsDumpPeriodSec(0);
 		}
 
 		@Override

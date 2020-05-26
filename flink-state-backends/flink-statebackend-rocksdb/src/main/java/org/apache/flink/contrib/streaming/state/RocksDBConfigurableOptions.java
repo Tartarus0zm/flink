@@ -141,7 +141,6 @@ public class RocksDBConfigurableOptions implements Serializable {
 		.withDescription("The max size of the consumed memory for RocksDB batch write, " +
 			"will flush just based on item count if this config set to 0.");
 
-<<<<<<< HEAD
 	public static final ConfigOption<Boolean> BLOCK_CACHE_INDEX =
 		key("state.backend.rocksdb.block.cache.index")
 			.booleanType()
@@ -152,7 +151,7 @@ public class RocksDBConfigurableOptions implements Serializable {
 				"If true, cache index and filter blocks with high priority, and pin L0 index/filter blocks to the block cache." +
 				"If false, index/filter will take up extra off-heap memory. " +
 				"Please increase `taskmanager.memory.jvm-overhead.fraction` to prevent OOM. ");
-=======
+
 	public static final ConfigOption<Integer> LEVEL0_FILE_NUM_COMPACTION_TRIGGER =
 		key("state.backend.rocksdb.level0FileNumCompactionTrigger")
 		.intType()
@@ -195,5 +194,4 @@ public class RocksDBConfigurableOptions implements Serializable {
 		.intType()
 		.noDefaultValue()
 		.withDescription("The maximum number of files in a single compaction run for universal compaction.");
->>>>>>> add large-state-optimized predefinedOptions
 }
