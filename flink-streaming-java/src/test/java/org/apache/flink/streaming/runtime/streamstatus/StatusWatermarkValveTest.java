@@ -406,6 +406,28 @@ public class StatusWatermarkValveTest {
 		assertEquals(null, valveOutput.popLastSeenOutput());
 	}
 
+	/**
+	 * Test functions: {@link StatusWatermarkValve#getMaxWatermark()}, {@link StatusWatermarkValve#getMaxWatermark()} and
+	 * {@link StatusWatermarkValve#getWatermarkDifference()}.
+	 */
+	@Test
+	public void testGetWatermark() throws Exception {
+		StatusWatermarkOutput valveOutput = new StatusWatermarkOutput();
+		StatusWatermarkValve valve = new StatusWatermarkValve(2, valveOutput);
+
+		assertEquals(-1L, valve.getWatermarkDifference());
+
+		valve.inputWatermark(new Watermark(5), 0);
+		assertEquals(-1L, valve.getWatermarkDifference());
+		assertEquals(5L, valve.getMaxWatermark());
+
+		valve.inputWatermark(new Watermark(10), 0);
+		valve.inputWatermark(new Watermark(2), 1);
+		assertEquals(8L, valve.getWatermarkDifference());
+		assertEquals(10L, valve.getMaxWatermark());
+		assertEquals(2L, valve.getMinWatermark());
+	}
+
 	private static class StatusWatermarkOutput implements PushingAsyncDataInput.DataOutput {
 
 		private BlockingQueue<StreamElement> allOutputs = new LinkedBlockingQueue<>();

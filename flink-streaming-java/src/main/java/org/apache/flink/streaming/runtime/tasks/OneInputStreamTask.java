@@ -61,6 +61,8 @@ public class OneInputStreamTask<IN, OUT> extends StreamTask<OUT, OneInputStreamO
 
 	private final WatermarkGauge inputWatermarkGauge = new WatermarkGauge();
 
+	private StatusWatermarkValve statusWatermarkValve;
+
 	/**
 	 * Constructor for initialization, possibly with initial state (recovery / savepoint / etc).
 	 *
@@ -98,7 +100,9 @@ public class OneInputStreamTask<IN, OUT> extends StreamTask<OUT, OneInputStreamO
 			taskIOMetricGroup.gauge("checkpointAlignmentTime", inputGate::getAlignmentDurationNanos);
 
 			DataOutput<IN> output = createDataOutput();
-			StreamTaskInput<IN> input = createTaskInput(inputGate, output);
+			statusWatermarkValve = new StatusWatermarkValve(inputGate.getNumberOfInputChannels(), output);
+			StreamTaskInput<IN> input = createTaskInput(inputGate, output, statusWatermarkValve);
+			taskIOMetricGroup.gauge("watermarkMaxDiffTime", () -> statusWatermarkValve.getWatermarkDifference());
 			inputProcessor = new StreamOneInputProcessor<>(
 				input,
 				output,
@@ -134,10 +138,8 @@ public class OneInputStreamTask<IN, OUT> extends StreamTask<OUT, OneInputStreamO
 			getEnvironment().getTaskManagerInfo().getConfiguration());
 	}
 
-	private StreamTaskInput<IN> createTaskInput(CheckpointedInputGate inputGate, DataOutput<IN> output) {
-		int numberOfInputChannels = inputGate.getNumberOfInputChannels();
-		StatusWatermarkValve statusWatermarkValve = new StatusWatermarkValve(numberOfInputChannels, output);
-
+	private StreamTaskInput<IN> createTaskInput(CheckpointedInputGate inputGate,
+												DataOutput<IN> output, StatusWatermarkValve statusWatermarkValve) {
 		TypeSerializer<IN> inSerializer = configuration.getTypeSerializerIn1(getUserCodeClassLoader());
 		return new StreamTaskNetworkInput<>(
 			inputGate,
