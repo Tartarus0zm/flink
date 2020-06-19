@@ -480,7 +480,7 @@ public class MesosResourceManagerTest extends TestLogger {
 
 			CompletableFuture<Void> allocateResourceFuture = resourceManager.callAsync(
 				() -> {
-					rmServices.rmActions.allocateResource(resourceProfile);
+					rmServices.rmActions.allocateResource(resourceProfile, null);
 					return null;
 				},
 				timeout);
@@ -566,7 +566,7 @@ public class MesosResourceManagerTest extends TestLogger {
 
 			CompletableFuture<Void> allocateResourceFuture = resourceManager.callAsync(
 				() -> {
-					rmServices.rmActions.allocateResource(resourceProfile1);
+					rmServices.rmActions.allocateResource(resourceProfile1, null);
 					return null;
 				},
 				timeout);

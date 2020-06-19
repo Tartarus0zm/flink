@@ -41,6 +41,8 @@ public class SlotManagerConfiguration {
 	private final Time taskManagerRequestTimeout;
 	private final Time slotRequestTimeout;
 	private final Time taskManagerTimeout;
+	private final int redundantTaskManagerNum;
+	private final boolean enableHostRedundantTaskManagers;
 	private final boolean waitResultConsumedBeforeRelease;
 	private final boolean evenlySpreadOutSlots;
 
@@ -48,12 +50,16 @@ public class SlotManagerConfiguration {
 			Time taskManagerRequestTimeout,
 			Time slotRequestTimeout,
 			Time taskManagerTimeout,
+			int redundantTaskManagerNum,
+			boolean enableHostRedundantTaskManagers,
 			boolean waitResultConsumedBeforeRelease,
 			boolean evenlySpreadOutSlots) {
 
 		this.taskManagerRequestTimeout = Preconditions.checkNotNull(taskManagerRequestTimeout);
 		this.slotRequestTimeout = Preconditions.checkNotNull(slotRequestTimeout);
 		this.taskManagerTimeout = Preconditions.checkNotNull(taskManagerTimeout);
+		this.redundantTaskManagerNum = redundantTaskManagerNum;
+		this.enableHostRedundantTaskManagers = enableHostRedundantTaskManagers;
 		this.waitResultConsumedBeforeRelease = waitResultConsumedBeforeRelease;
 		this.evenlySpreadOutSlots = evenlySpreadOutSlots;
 	}
@@ -68,6 +74,14 @@ public class SlotManagerConfiguration {
 
 	public Time getTaskManagerTimeout() {
 		return taskManagerTimeout;
+	}
+
+	public int getRedundantTaskManagerNum() {
+		return redundantTaskManagerNum;
+	}
+
+	public boolean isEnableHostRedundantTaskManagers() {
+		return enableHostRedundantTaskManagers;
 	}
 
 	public boolean isWaitResultConsumedBeforeRelease() {
@@ -91,6 +105,11 @@ public class SlotManagerConfiguration {
 		final Time taskManagerTimeout = Time.milliseconds(
 				configuration.getLong(ResourceManagerOptions.TASK_MANAGER_TIMEOUT));
 
+		Preconditions.checkArgument(configuration.getInteger(ResourceManagerOptions.REDUNDANT_TASK_MANAGER_NUM) >= 0);
+		final int redundantTaskManagerNum = configuration.getInteger(ResourceManagerOptions.REDUNDANT_TASK_MANAGER_NUM);
+
+		final boolean enableHostRedundantTaskManagers = configuration.getBoolean(ResourceManagerOptions.ENABLE_HOST_REDUNDANT_TASKMANAGERS);
+
 		boolean waitResultConsumedBeforeRelease =
 			configuration.getBoolean(ResourceManagerOptions.TASK_MANAGER_RELEASE_WHEN_RESULT_CONSUMED);
 
@@ -100,6 +119,8 @@ public class SlotManagerConfiguration {
 			rpcTimeout,
 			slotRequestTimeout,
 			taskManagerTimeout,
+			redundantTaskManagerNum,
+			enableHostRedundantTaskManagers,
 			waitResultConsumedBeforeRelease,
 			evenlySpreadOutSlots);
 	}

@@ -18,6 +18,7 @@
 
 package org.apache.flink.runtime.resourcemanager.slotmanager;
 
+import org.apache.flink.api.common.JobID;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.clusterframework.types.SlotID;
 import org.apache.flink.runtime.instance.InstanceID;
@@ -26,6 +27,8 @@ import org.apache.flink.runtime.resourcemanager.SlotRequest;
 import org.apache.flink.runtime.resourcemanager.registration.TaskExecutorConnection;
 import org.apache.flink.runtime.taskexecutor.SlotReport;
 
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 
@@ -118,6 +121,11 @@ public class TestingSlotManager implements SlotManager {
 	@Override
 	public void unregisterTaskManagersAndReleaseResources() {
 
+	}
+
+	@Override
+	public Set<JobID> getJobIDSet(InstanceID instanceId) {
+		return new HashSet<>();
 	}
 
 	@Override

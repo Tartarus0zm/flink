@@ -29,6 +29,7 @@ public class SlotManagerBuilder {
 	private Time taskManagerRequestTimeout;
 	private Time slotRequestTimeout;
 	private Time taskManagerTimeout;
+	private int bakContainers;
 	private boolean waitResultConsumedBeforeRelease;
 
 	private SlotManagerBuilder() {
@@ -37,6 +38,7 @@ public class SlotManagerBuilder {
 		this.taskManagerRequestTimeout = TestingUtils.infiniteTime();
 		this.slotRequestTimeout = TestingUtils.infiniteTime();
 		this.taskManagerTimeout = TestingUtils.infiniteTime();
+		this.bakContainers = 0;
 		this.waitResultConsumedBeforeRelease = true;
 	}
 
@@ -81,6 +83,8 @@ public class SlotManagerBuilder {
 			taskManagerRequestTimeout,
 			slotRequestTimeout,
 			taskManagerTimeout,
+			bakContainers,
+			false,
 			waitResultConsumedBeforeRelease);
 	}
 }

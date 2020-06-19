@@ -965,6 +965,10 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 			@Nullable final Throwable error) {
 		validateRunsInMainThread();
 
+		if (resourceManagerConnection != null && resourceManagerConnection.getTargetGateway() != null) {
+			resourceManagerConnection.getTargetGateway().jobStatusChanged(jobGraph.getJobID(), newJobStatus);
+		}
+
 		if (newJobStatus.isGloballyTerminalState()) {
 			runAsync(() -> registeredTaskManagers.keySet()
 				.forEach(newJobStatus == JobStatus.FINISHED

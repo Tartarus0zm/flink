@@ -39,6 +39,9 @@ public class Blacklist {
 	private ConcurrentHashMap<String, List<BlackNode>> pendingBlacklist = new ConcurrentHashMap<>();
 	private ConcurrentHashMap<String, Long> addedBlacklist = new ConcurrentHashMap<>();
 
+	private List<String> tmpBlacklistRemovals = new ArrayList<>();
+	private List<String> tmpBlacklistAdditions = new ArrayList<>();
+
 	public Blacklist(Configuration flinkConfig) {
 		checkArgument(flinkConfig.getInteger(ResourceManagerOptions.BLACKLIST_EXPIRATION_TIME_MIN) > 0);
 		checkArgument(flinkConfig.getInteger(ResourceManagerOptions.PENDING_BLACKLIST_EXPIRATION_TIME_MIN) > 0);
@@ -90,14 +93,24 @@ public class Blacklist {
 		List<String> blacklistRemovals = getBlacklistRemovals(normalBlacklist, currentTime);
 		List<String> blacklistAdditions = getBlacklistAdditions(normalBlacklist, blacklistRemovals.size());
 
+		handleTmpBlacklist(blacklistAdditions, blacklistRemovals);
+
 		if (blacklistAdditions.size() != 0 || blacklistRemovals.size() != 0) {
-			log.info("Blacklist additions are {}. removals are {}", blacklistAdditions, blacklistRemovals);
+			log.debug("Blacklist additions are {}. removals are {}", blacklistAdditions, blacklistRemovals);
 			resourceManagerClient.updateBlacklist(blacklistAdditions, blacklistRemovals);
 
 			removePendingBlacklist(blacklistAdditions);
 			updateAddedBlacklist(blacklistAdditions, blacklistRemovals, currentTime);
-			log.info("Final addedBlacklist is {}, pendingBlacklist is {}", addedBlacklist, pendingBlacklist);
+			log.debug("Final addedBlacklist is {}, pendingBlacklist is {}", addedBlacklist, pendingBlacklist);
 		}
+	}
+
+	private void handleTmpBlacklist(List<String> blacklistAdditions, List<String> blacklistRemovals) {
+		tmpBlacklistRemovals.removeAll(blacklistAdditions);
+		blacklistRemovals.removeAll(tmpBlacklistAdditions);
+
+		blacklistAdditions.addAll(tmpBlacklistAdditions);
+		blacklistRemovals.addAll(tmpBlacklistRemovals);
 	}
 
 	private List<String> getNormalBlacklist() {
@@ -227,5 +240,10 @@ public class Blacklist {
 	@VisibleForTesting
 	public void setAddedBlacklist(ConcurrentHashMap<String, Long> addedBlacklist) {
 		this.addedBlacklist = addedBlacklist;
+	}
+
+	public void updateTmpBlacklist(List<String> tmpBlacklistAdditions, List<String> tmpBlacklistRemovals) {
+		this.tmpBlacklistAdditions = tmpBlacklistAdditions != null ? tmpBlacklistAdditions : new ArrayList<>();
+		this.tmpBlacklistRemovals = tmpBlacklistRemovals != null ? tmpBlacklistRemovals : new ArrayList<>();
 	}
 }

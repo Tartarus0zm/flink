@@ -432,7 +432,7 @@ public class MesosResourceManager extends ResourceManager<RegisteredMesosWorkerN
 	}
 
 	@Override
-	public Collection<ResourceProfile> startNewWorker(ResourceProfile resourceProfile) {
+	public Collection<ResourceProfile> startNewWorker(ResourceProfile resourceProfile, Map<String, Object> extraInfo) {
 		if (!slotsPerWorker.iterator().next().isMatching(resourceProfile)) {
 			return Collections.emptyList();
 		}
@@ -665,7 +665,7 @@ public class MesosResourceManager extends ResourceManager<RegisteredMesosWorkerN
 			assert(launched != null);
 			LOG.info("Worker {} failed with status: {}, reason: {}, message: {}.",
 				id, status.getState(), status.getReason(), status.getMessage());
-			startNewWorker(launched.profile());
+			startNewWorker(launched.profile(), null);
 		}
 
 		closeTaskManagerConnection(id, new Exception(status.getMessage()));
