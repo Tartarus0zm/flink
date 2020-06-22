@@ -10,13 +10,19 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
 public class KafkaUtils {
 
 	public static final String UNKNOWN = "unknown";
-
+	public static final String KWAI_KAFKA_TOPIC_CLUSTER = "kwai.kafka.topic.cluster";
 	public static final String DELIMITER = ":";
 
 	public static KafkaClusterResult getKafkaClusterResult(String brokerList) throws Exception {
 		checkNotNull(brokerList);
-		String response  = HttpUtil.sendGet(HttpUtil.QINGTENG_KAFKA_CLUSTER_URL, "/cluster?brokers=" + brokerList);
+		String response  = HttpUtil.sendGet(HttpUtil.QINGTENG_KAFKA_CLUSTER_URL, "/broker/cluster?brokers=" + brokerList);
 		return JsonUtil.parseKafkaClusterResult(response);
+	}
+
+	public static String getKafkaClusterBrokers(String cluster) throws Exception {
+		checkNotNull(cluster);
+		String response = HttpUtil.sendGet(HttpUtil.QINGTENG_KAFKA_CLUSTER_URL, "/brokers_c?clusterName=" + cluster);
+		return JsonUtil.parseKafkaClusterBrokers(response);
 	}
 
 	private KafkaUtils() {}
