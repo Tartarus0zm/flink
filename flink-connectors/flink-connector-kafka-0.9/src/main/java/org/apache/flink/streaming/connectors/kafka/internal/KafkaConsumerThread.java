@@ -23,6 +23,7 @@ import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.io.ratelimiting.FlinkConnectorRateLimiter;
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.metrics.MetricGroup;
+import org.apache.flink.runtime.metrics.RecordLatency;
 import org.apache.flink.streaming.connectors.kafka.internals.ClosableBlockingQueue;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaCommitCallback;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartitionState;
@@ -125,6 +126,9 @@ public class KafkaConsumerThread extends Thread {
 	/** Ratelimiter. */
 	private FlinkConnectorRateLimiter rateLimiter;
 
+	/**Metric to calculate kafka poll latency. */
+	private RecordLatency kafkaPollLatency;
+
 	public KafkaConsumerThread(
 			Logger log,
 			Handover handover,
@@ -160,6 +164,7 @@ public class KafkaConsumerThread extends Thread {
 		if (rateLimiter != null) {
 			this.rateLimiter = rateLimiter;
 		}
+		kafkaPollLatency = subtaskMetricGroup.gauge("kafkaPollLatency", new RecordLatency(128));
 	}
 
 	// ------------------------------------------------------------------------
@@ -536,7 +541,9 @@ public class KafkaConsumerThread extends Thread {
 	 */
 	@VisibleForTesting
 	protected ConsumerRecords<byte[], byte[]> getRecordsFromKafka() {
+		long start = System.currentTimeMillis();
 		ConsumerRecords<byte[], byte[]> records = consumer.poll(pollTimeout);
+		kafkaPollLatency.update(System.currentTimeMillis() - start);
 		if (rateLimiter != null) {
 			int bytesRead = getRecordBatchSize(records);
 			rateLimiter.acquire(bytesRead);
