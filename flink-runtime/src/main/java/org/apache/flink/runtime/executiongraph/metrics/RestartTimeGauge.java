@@ -27,8 +27,8 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
 /**
  * Gauge which returns the last restarting time.
  * 
- * <p>Restarting time is the time between {@link JobStatus#RESTARTING} and {@link JobStatus#RUNNING},
- * or a terminal state if {@link JobStatus#RUNNING} was not reached.
+ * <p>Restarting time is the time between {@link JobStatus#RESTARTING} and totalRunning,
+ * or a terminal state if totalRunning was not reached.
  * 
  * <p>If the job has not yet reached either of these states, then the time is measured since reaching
  * {@link JobStatus#RESTARTING}. If it is still the initial job execution, then the gauge will return 0.
@@ -53,24 +53,24 @@ public class RestartTimeGauge implements Gauge<Long> {
 
 		final long restartingTimestamp = eg.getStatusTimestamp(JobStatus.RESTARTING);
 
-		final long switchToRunningTimestamp;
+		final long totalRunningTimestamp;
 		final long lastRestartTime;
 
 		if (restartingTimestamp <= 0) {
 			// we haven't yet restarted our job
 			return 0L;
 		}
-		else if ((switchToRunningTimestamp = eg.getStatusTimestamp(JobStatus.RUNNING)) >= restartingTimestamp) {
-			// we have transitioned to RUNNING since the last restart
-			lastRestartTime = switchToRunningTimestamp - restartingTimestamp;
+		else if ((totalRunningTimestamp = eg.getTotalRunningTimestamp()) >= restartingTimestamp) {
+			// we have transitioned to total RUNNING since the last restart
+			lastRestartTime = totalRunningTimestamp - restartingTimestamp;
 		}
 		else if (status.isTerminalState()) {
 			// since the last restart we've switched to a terminal state without touching
-			// the RUNNING state (e.g. failing from RESTARTING)
+			// total RUNNING (e.g. failing from RESTARTING)
 			lastRestartTime = eg.getStatusTimestamp(status) - restartingTimestamp;
 		}
 		else {
-			// we're still somewhere between RESTARTING and RUNNING
+			// we're still somewhere between RESTARTING and total RUNNING
 			lastRestartTime  = System.currentTimeMillis() - restartingTimestamp;
 		}
 

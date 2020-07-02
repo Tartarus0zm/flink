@@ -451,7 +451,13 @@ public abstract class StreamTask<OUT, OP extends StreamOperator<OUT>>
 			// so that we avoid race conditions in the case that initializeState()
 			// registers a timer, that fires before the open() is called.
 
+			long start = System.currentTimeMillis();
+
 			initializeStateAndOpen();
+
+			long interval = System.currentTimeMillis() - start;
+			LOG.info("State init took {} seconds", interval / 1000);
+			getEnvironment().getMetricGroup().getIOMetricGroup().gauge("stateInitTime", () -> interval);
 		});
 	}
 

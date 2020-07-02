@@ -317,6 +317,7 @@ public class ExecutionGraph implements AccessExecutionGraph {
 	private final ShuffleMaster<?> shuffleMaster;
 
 	private ExecutionVertex[] sourceVertices;
+	private volatile long totalRunningTimestamp = -1;
 
 	// --------------------------------------------------------------------------------------------
 	//   Constructors
@@ -1504,7 +1505,11 @@ public class ExecutionGraph implements AccessExecutionGraph {
 
 		switch (state.getExecutionState()) {
 			case RUNNING:
-				return attempt.switchToRunning();
+				boolean success = attempt.switchToRunning();
+				if (success) {
+					updateTotalRunningTimestamp();
+				}
+				return success;
 
 			case FINISHED:
 				// this deserialization is exception-free
@@ -1530,6 +1535,20 @@ public class ExecutionGraph implements AccessExecutionGraph {
 				attempt.fail(new Exception("TaskManager sent illegal state update: " + state.getExecutionState()));
 				return false;
 		}
+	}
+
+	private void updateTotalRunningTimestamp() {
+		for (Execution execution: currentExecutions.values()) {
+			if (!execution.getState().equals(ExecutionState.RUNNING)) {
+				return;
+			}
+		}
+		totalRunningTimestamp = System.currentTimeMillis();
+		LOG.info("Job {} ({}) switched to total RUNNING.", getJobName(), getJobID());
+	}
+
+	public long getTotalRunningTimestamp() {
+		return totalRunningTimestamp;
 	}
 
 	private void maybeReleasePartitions(final Execution attempt) {
