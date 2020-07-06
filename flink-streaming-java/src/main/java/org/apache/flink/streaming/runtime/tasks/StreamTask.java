@@ -456,7 +456,7 @@ public abstract class StreamTask<OUT, OP extends StreamOperator<OUT>>
 			initializeStateAndOpen();
 
 			long interval = System.currentTimeMillis() - start;
-			LOG.info("State init took {} seconds", interval / 1000);
+			LOG.info("State init took {} milliseconds", interval);
 			getEnvironment().getMetricGroup().getIOMetricGroup().gauge("stateInitTime", () -> interval);
 		});
 	}

@@ -30,7 +30,7 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
  */
 public class RestartTimeGauge0 implements Gauge<Long> {
 
-	public static final String METRIC_NAME = "restartingTime";
+	public static final String METRIC_NAME = "restartingTime0";
 
 	// ------------------------------------------------------------------------
 
