@@ -165,10 +165,11 @@ public class CheckpointStateOutputStreamTest extends TestLogger {
 			for (int i = 0; i < rnd.nextInt(1000); i++) {
 				stream.write(rnd.nextInt(100));
 			}
-			assertTrue(fs.exists(path));
+			// Check the number of child paths in the parent directory
+			assertEquals(1, fs.listStatus(path.getParent()).length);
 		}
 
-		assertFalse(fs.exists(path));
+		assertEquals(0, fs.listStatus(path.getParent()).length);
 	}
 
 	/**

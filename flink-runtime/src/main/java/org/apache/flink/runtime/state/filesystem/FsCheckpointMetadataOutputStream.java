@@ -30,6 +30,7 @@ import org.slf4j.LoggerFactory;
 import javax.annotation.Nonnull;
 
 import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
 
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
@@ -43,9 +44,13 @@ public final class FsCheckpointMetadataOutputStream extends CheckpointMetadataOu
 
 	// ------------------------------------------------------------------------
 
+	private final static String TMP_PREFIX = ".tmp";
+
 	private final FSDataOutputStream out;
 
 	private final Path metadataFilePath;
+
+	private final Path tmpMetadataFilePath;
 
 	private final Path exclusiveCheckpointDir;
 
@@ -62,7 +67,13 @@ public final class FsCheckpointMetadataOutputStream extends CheckpointMetadataOu
 		this.metadataFilePath = checkNotNull(metadataFilePath);
 		this.exclusiveCheckpointDir = checkNotNull(exclusiveCheckpointDir);
 
-		this.out = fileSystem.create(metadataFilePath, WriteMode.NO_OVERWRITE);
+		if (fileSystem.exists(metadataFilePath)) {
+			throw new FileAlreadyExistsException("File already exists: " + metadataFilePath);
+		}
+
+		tmpMetadataFilePath = metadataFilePath.prefix(TMP_PREFIX);
+		this.out = fileSystem.create(tmpMetadataFilePath, WriteMode.OVERWRITE);
+		LOG.debug("Checkpoint tmp metadataFile : {}, create success!", tmpMetadataFilePath);
 	}
 
 	// ------------------------------------------------------------------------
@@ -109,10 +120,10 @@ public final class FsCheckpointMetadataOutputStream extends CheckpointMetadataOu
 
 			try {
 				out.close();
-				fileSystem.delete(metadataFilePath, false);
+				fileSystem.delete(tmpMetadataFilePath, false);
 			}
 			catch (Throwable t) {
-				LOG.warn("Could not close the state stream for {}.", metadataFilePath, t);
+				LOG.warn("Could not close the state stream for {}.", tmpMetadataFilePath, t);
 			}
 		}
 	}
@@ -129,6 +140,14 @@ public final class FsCheckpointMetadataOutputStream extends CheckpointMetadataOu
 					} catch (Exception ignored) {}
 
 					out.close();
+					boolean renameResult = fileSystem.rename(tmpMetadataFilePath, metadataFilePath);
+					if (!renameResult) {
+						LOG.warn("from {} to  {}, rename failed !", tmpMetadataFilePath, metadataFilePath);
+
+						throw new IOException("Could not rename " + tmpMetadataFilePath +
+							" to " + metadataFilePath);
+					}
+					LOG.debug("from {} to  {}, rename complete !", tmpMetadataFilePath, metadataFilePath);
 
 					FileStateHandle metaDataHandle = new FileStateHandle(metadataFilePath, size);
 

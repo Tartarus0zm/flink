@@ -352,6 +352,16 @@ public class Path implements IOReadableWritable, Serializable {
 	}
 
 	/**
+	 * Adds a prefix to the final name in the path.
+	 *
+	 * @param prefix The prefix to be added
+	 * @return the new path including the prefix
+	 */
+	public Path prefix(String prefix) {
+		return new Path(getParent(), prefix + getName());
+	}
+
+	/**
 	 * Adds a suffix to the final name in the path.
 	 *
 	 * @param suffix The suffix to be added
