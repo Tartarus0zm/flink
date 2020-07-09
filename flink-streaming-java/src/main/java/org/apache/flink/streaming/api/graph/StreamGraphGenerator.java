@@ -24,6 +24,7 @@ import org.apache.flink.api.common.cache.DistributedCache;
 import org.apache.flink.api.common.typeutils.TypeSerializer;
 import org.apache.flink.api.dag.Transformation;
 import org.apache.flink.api.java.tuple.Tuple2;
+import org.apache.flink.configuration.Configuration;
 import org.apache.flink.runtime.jobgraph.SavepointRestoreSettings;
 import org.apache.flink.runtime.jobgraph.ScheduleMode;
 import org.apache.flink.runtime.state.KeyGroupRangeAssignment;
@@ -102,6 +103,8 @@ public class StreamGraphGenerator {
 	public static final long DEFAULT_NETWORK_BUFFER_TIMEOUT = 100L;
 
 	public static final String DEFAULT_SLOT_SHARING_GROUP = "default";
+
+	public static final String KWAI_FLINK_SQL_PARALLELISM_OPERATOR_PREFIX = "kwai.flink.sql.parallelism.operator.";
 
 	private final List<Transformation<?>> transformations;
 
@@ -587,7 +590,7 @@ public class StreamGraphGenerator {
 		}
 		int parallelism = source.getParallelism() != ExecutionConfig.PARALLELISM_DEFAULT ?
 			source.getParallelism() : executionConfig.getParallelism();
-		streamGraph.setParallelism(source.getId(), parallelism);
+		streamGraph.setParallelism(source.getId(), getParallelismByOperatorId(source.getId(), executionConfig.getGlobalJobParameters(), parallelism));
 		streamGraph.setMaxParallelism(source.getId(), source.getMaxParallelism());
 		return Collections.singleton(source.getId());
 	}
@@ -616,7 +619,7 @@ public class StreamGraphGenerator {
 
 		int parallelism = sink.getParallelism() != ExecutionConfig.PARALLELISM_DEFAULT ?
 			sink.getParallelism() : executionConfig.getParallelism();
-		streamGraph.setParallelism(sink.getId(), parallelism);
+		streamGraph.setParallelism(sink.getId(), getParallelismByOperatorId(sink.getId(), executionConfig.getGlobalJobParameters(), parallelism));
 		streamGraph.setMaxParallelism(sink.getId(), sink.getMaxParallelism());
 
 		for (Integer inputId: inputIds) {
@@ -666,7 +669,7 @@ public class StreamGraphGenerator {
 
 		int parallelism = transform.getParallelism() != ExecutionConfig.PARALLELISM_DEFAULT ?
 			transform.getParallelism() : executionConfig.getParallelism();
-		streamGraph.setParallelism(transform.getId(), parallelism);
+		streamGraph.setParallelism(transform.getId(), getParallelismByOperatorId(transform.getId(), executionConfig.getGlobalJobParameters(), parallelism));
 		streamGraph.setMaxParallelism(transform.getId(), transform.getMaxParallelism());
 
 		for (Integer inputId: inputIds) {
@@ -715,7 +718,7 @@ public class StreamGraphGenerator {
 
 		int parallelism = transform.getParallelism() != ExecutionConfig.PARALLELISM_DEFAULT ?
 			transform.getParallelism() : executionConfig.getParallelism();
-		streamGraph.setParallelism(transform.getId(), parallelism);
+		streamGraph.setParallelism(transform.getId(), getParallelismByOperatorId(transform.getId(), executionConfig.getGlobalJobParameters(), parallelism));
 		streamGraph.setMaxParallelism(transform.getId(), transform.getMaxParallelism());
 
 		for (Integer inputId: inputIds1) {
@@ -776,6 +779,27 @@ public class StreamGraphGenerator {
 			validateSplitTransformation(((PartitionTransformation) input).getInput());
 		} else {
 			return;
+		}
+	}
+
+	private int getParallelismByOperatorId(int operatorId, ExecutionConfig.GlobalJobParameters configuration, int parallelism) {
+		if (configuration instanceof Configuration) {
+			Configuration tmpConfig = (Configuration) configuration;
+			int returnParallelism = tmpConfig.getInteger(KWAI_FLINK_SQL_PARALLELISM_OPERATOR_PREFIX + operatorId, parallelism);
+			if (returnParallelism != parallelism) {
+				LOG.warn("Kwai Flink SQL: change operatorId({}) parallelism from {} to {}", operatorId, parallelism, returnParallelism);
+			}
+			return returnParallelism;
+		} else {
+			String userSetParallelism = configuration.toMap().get(KWAI_FLINK_SQL_PARALLELISM_OPERATOR_PREFIX + operatorId);
+			if (userSetParallelism != null) {
+				int returnParallelism = Integer.parseInt(userSetParallelism);
+				if (returnParallelism != parallelism) {
+					LOG.warn("Kwai Flink SQL: change operatorId({}) parallelism from {} to {}", operatorId, parallelism, returnParallelism);
+				}
+				return returnParallelism;
+			}
+			return parallelism;
 		}
 	}
 }
