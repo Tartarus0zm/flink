@@ -111,6 +111,8 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeoutException;
 
+import static org.apache.flink.configuration.ConfigConstants.ENV_KWAI_FLINK_SQL_FLAG;
+import static org.apache.flink.metrics.MetricConstants.KWAI_FLINK_SQL_FLAG;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 import static org.apache.flink.util.Preconditions.checkState;
 
@@ -275,6 +277,11 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 		this.accumulators = new HashMap<>();
 		this.taskManagerHeartbeatManager = NoOpHeartbeatManager.getInstance();
 		this.resourceManagerHeartbeatManager = NoOpHeartbeatManager.getInstance();
+
+		if ("true".equalsIgnoreCase(System.getenv(ENV_KWAI_FLINK_SQL_FLAG))) {
+			log.info("Kwai Flink SQL: this job is flink sql/table api add metric ");
+			jobManagerJobMetricGroup.counter(KWAI_FLINK_SQL_FLAG).inc();
+		}
 	}
 
 	private SchedulerNG createScheduler(final JobManagerJobMetricGroup jobManagerJobMetricGroup) throws Exception {

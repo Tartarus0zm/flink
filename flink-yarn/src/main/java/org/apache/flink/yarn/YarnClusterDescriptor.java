@@ -113,6 +113,7 @@ import java.util.stream.Collectors;
 
 import static org.apache.flink.configuration.ConfigConstants.DEFAULT_FLINK_USR_LIB_DIR;
 import static org.apache.flink.configuration.ConfigConstants.ENV_FLINK_LIB_DIR;
+import static org.apache.flink.configuration.ConfigConstants.ENV_KWAI_FLINK_SQL_FLAG;
 import static org.apache.flink.configuration.ConfigConstants.KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME;
 import static org.apache.flink.runtime.entrypoint.component.FileJobGraphRetriever.JOB_GRAPH_FILE_PATH;
 import static org.apache.flink.util.Preconditions.checkArgument;
@@ -989,6 +990,11 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 			}
 		} catch (UnsupportedEncodingException ue) {
 			LOG.error("appMasterEnv put, url encode got UnsupportedEncodingException", ue);
+		}
+
+		// add flink sql flag to am env
+		if ("true".equalsIgnoreCase(System.getProperty(ENV_KWAI_FLINK_SQL_FLAG))) {
+			appMasterEnv.put(ENV_KWAI_FLINK_SQL_FLAG, "true");
 		}
 
 		// set classpath from YARN configuration
