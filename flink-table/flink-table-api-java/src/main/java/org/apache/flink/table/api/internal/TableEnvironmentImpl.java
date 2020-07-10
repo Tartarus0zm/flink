@@ -102,6 +102,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+import static org.apache.flink.configuration.ConfigConstants.ENV_KWAI_FLINK_SQL_FLAG;
+
 /**
  * Implementation of {@link TableEnvironment} that works exclusively with Table API interfaces.
  * Only {@link TableSource} is supported as an input and {@link TableSink} as an output. It also does
@@ -186,6 +188,7 @@ public class TableEnvironmentImpl implements TableEnvironment {
 			},
 			isStreamingMode
 		);
+		System.setProperty(ENV_KWAI_FLINK_SQL_FLAG, "true");
 	}
 
 	public static TableEnvironmentImpl create(EnvironmentSettings settings) {

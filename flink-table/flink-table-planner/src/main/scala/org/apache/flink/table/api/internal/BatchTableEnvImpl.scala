@@ -45,9 +45,9 @@ import org.apache.flink.table.types.utils.TypeConversions.fromDataTypeToLegacyIn
 import org.apache.flink.table.typeutils.FieldInfoUtils.{getFieldsInfo, validateInputTypeInfo}
 import org.apache.flink.table.utils.TableConnectorUtils
 import org.apache.flink.types.Row
-
 import org.apache.calcite.plan.RelOptUtil
 import org.apache.calcite.rel.RelNode
+import org.apache.flink.configuration.ConfigConstants.ENV_KWAI_FLINK_SQL_FLAG
 
 import _root_.scala.collection.JavaConverters._
 
@@ -63,6 +63,8 @@ abstract class BatchTableEnvImpl(
     catalogManager: CatalogManager,
     moduleManager: ModuleManager)
   extends TableEnvImpl(config, catalogManager, moduleManager) {
+
+  System.setProperty(ENV_KWAI_FLINK_SQL_FLAG, "true")
 
   private[flink] val optimizer = new BatchOptimizer(
     () => config.getPlannerConfig.unwrap(classOf[CalciteConfig]).orElse(CalciteConfig.DEFAULT),
