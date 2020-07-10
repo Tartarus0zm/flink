@@ -232,4 +232,42 @@ public class StatusWatermarkValve {
 
 		return channelStatuses[channelIndex];
 	}
+
+	public long getWatermarkDifference() {
+		long maxWatermark = Long.MIN_VALUE;
+		long minWatermark = Long.MAX_VALUE;
+
+		for (InputChannelStatus channelStatus : channelStatuses) {
+			maxWatermark = Math.max(channelStatus.watermark, maxWatermark);
+			minWatermark = Math.min(channelStatus.watermark, minWatermark);
+		}
+
+		if (minWatermark == Long.MIN_VALUE) {
+			return -1;
+		}
+
+		return maxWatermark - minWatermark;
+	}
+
+	public long getMaxWatermark() {
+		long maxWatermark = Long.MIN_VALUE;
+
+		for (InputChannelStatus channelStatus : channelStatuses) {
+			maxWatermark = Math.max(channelStatus.watermark, maxWatermark);
+		}
+
+		return maxWatermark;
+	}
+
+	public long getMinWatermark() {
+		long minWatermark = Long.MAX_VALUE;
+
+		for (InputChannelStatus channelStatus : channelStatuses) {
+			if (channelStatus.watermark < minWatermark) {
+				minWatermark = channelStatus.watermark;
+			}
+		}
+
+		return minWatermark;
+	}
 }
