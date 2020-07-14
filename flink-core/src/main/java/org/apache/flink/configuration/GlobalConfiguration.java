@@ -129,6 +129,17 @@ public final class GlobalConfiguration {
 		return configuration;
 	}
 
+	public static Configuration loadConfigurationByEnv(@Nullable final Configuration dynamicProperties) {
+		final Configuration config = new Configuration();
+		config.loadYamlByEnv();
+
+		if (dynamicProperties != null) {
+			config.addAll(dynamicProperties);
+		}
+
+		return config;
+	}
+
 	/**
 	 * Loads a YAML-file of key-value pairs.
 	 *

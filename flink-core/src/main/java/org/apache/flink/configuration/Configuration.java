@@ -115,6 +115,10 @@ public class Configuration extends ExecutionConfig.GlobalJobParameters
 		this.defaultFinalKeys = other.defaultFinalKeys;
 	}
 
+	public void loadYamlByEnv() {
+		this.confData.putAll(System.getenv());
+	}
+
 	private void loadDefaultYAML() {
 		File defaultFile = new File(System.getenv(ENV_FLINK_CONF_DIR), FLINK_DEFAULT_CONF_FILENAME);
 		if (!defaultFile.exists()) {

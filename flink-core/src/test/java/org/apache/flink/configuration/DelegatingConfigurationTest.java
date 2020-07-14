@@ -39,6 +39,7 @@ public class DelegatingConfigurationTest {
 		// Skip methods that don't need to be implemented
 		Set<String> skipMethods = new HashSet<String>();
 		skipMethods.add("loadFlinkConfYAML");
+		skipMethods.add("loadYamlByEnv");
 
 		// For each method in the Configuration class...
 		Method[] confMethods = Configuration.class.getDeclaredMethods();

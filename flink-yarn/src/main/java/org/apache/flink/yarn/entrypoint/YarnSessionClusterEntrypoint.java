@@ -61,12 +61,14 @@ public class YarnSessionClusterEntrypoint extends SessionClusterEntrypoint {
 	}
 
 	public static void main(String[] args) {
+		Map<String, String> env = System.getenv();
+		LOG.debug("All environment variables: {}", env);
+
 		// startup checks and logging
 		EnvironmentInformation.logEnvironmentInfo(LOG, YarnSessionClusterEntrypoint.class.getSimpleName(), args);
 		SignalHandler.register(LOG);
 		JvmShutdownSafeguard.installAsShutdownHook(LOG);
 
-		Map<String, String> env = System.getenv();
 		// write header.log for klog
 		YarnEntrypointUtils.logFormatInit(env, LOG, true);
 

@@ -288,6 +288,18 @@ public class TaskManagerRunner implements FatalErrorHandler, AutoCloseableAsync 
 	}
 
 	public static Configuration loadConfiguration(String[] args) throws FlinkParseException {
+		final ClusterConfiguration clusterConfiguration = getClusterConfiguration(args);
+		final Configuration dynamicProperties = ConfigurationUtils.createConfiguration(clusterConfiguration.getDynamicProperties());
+		return GlobalConfiguration.loadConfiguration(clusterConfiguration.getConfigDir(), dynamicProperties);
+	}
+
+	public static Configuration loadConfigurationByEnv(String[] args) throws FlinkParseException {
+		final ClusterConfiguration clusterConfiguration = getClusterConfiguration(args);
+		final Configuration dynamicProperties = ConfigurationUtils.createConfiguration(clusterConfiguration.getDynamicProperties());
+		return GlobalConfiguration.loadConfigurationByEnv(dynamicProperties);
+	}
+
+	private static ClusterConfiguration getClusterConfiguration(String[] args) throws FlinkParseException {
 		final CommandLineParser<ClusterConfiguration> commandLineParser = new CommandLineParser<>(new ClusterConfigurationParserFactory());
 
 		final ClusterConfiguration clusterConfiguration;
@@ -300,8 +312,7 @@ public class TaskManagerRunner implements FatalErrorHandler, AutoCloseableAsync 
 			throw e;
 		}
 
-		final Configuration dynamicProperties = ConfigurationUtils.createConfiguration(clusterConfiguration.getDynamicProperties());
-		return GlobalConfiguration.loadConfiguration(clusterConfiguration.getConfigDir(), dynamicProperties);
+		return clusterConfiguration;
 	}
 
 	public static void runTaskManager(Configuration configuration, ResourceID resourceId) throws Exception {
