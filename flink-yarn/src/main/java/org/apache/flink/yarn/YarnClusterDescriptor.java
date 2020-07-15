@@ -35,6 +35,7 @@ import org.apache.flink.configuration.CoreOptions;
 import org.apache.flink.configuration.HighAvailabilityOptions;
 import org.apache.flink.configuration.IllegalConfigurationException;
 import org.apache.flink.configuration.JobManagerOptions;
+import org.apache.flink.configuration.PipelineOptions;
 import org.apache.flink.configuration.ResourceManagerOptions;
 import org.apache.flink.configuration.RestOptions;
 import org.apache.flink.configuration.SecurityOptions;
@@ -51,6 +52,7 @@ import org.apache.flink.yarn.configuration.YarnConfigOptions;
 import org.apache.flink.yarn.entrypoint.YarnJobClusterEntrypoint;
 import org.apache.flink.yarn.entrypoint.YarnSessionClusterEntrypoint;
 
+import org.apache.hadoop.fs.FileStatus;
 import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.fs.permission.FsAction;
@@ -155,6 +157,12 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 
 	private YarnConfigOptions.UserJarInclusion userJarInclusion;
 
+	/**
+	 * Pre-uploaded files, key is file name(for example, flink-dist_{version}.jar),
+	 * and value is remote file status.
+	 */
+	private final Map<String, FileStatus> preUploadedFiles;
+
 	public YarnClusterDescriptor(
 			Configuration flinkConfiguration,
 			YarnConfiguration yarnConfiguration,
@@ -180,6 +188,8 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 
 		// we want to ignore the default value at this point.
 		this.zookeeperNamespace = flinkConfiguration.getString(HighAvailabilityOptions.HA_CLUSTER_ID, null);
+
+		this.preUploadedFiles = new HashMap<>();
 	}
 
 	private Optional<List<File>> decodeDirsToShipToCluster(final Configuration configuration) {
@@ -254,7 +264,7 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 	 * Adds the given files to the list of files to ship.
 	 *
 	 * <p>Note that any file matching "<tt>flink-dist*.jar</tt>" will be excluded from the upload by
-	 * {@link #uploadAndRegisterFiles(Collection, FileSystem, Path, ApplicationId, List, Map, String, StringBuilder)}
+	 * {@link #uploadAndRegisterFiles(Collection, FileSystem, Path, ApplicationId, List, Map, String, List, Map)}
 	 * since we upload the Flink uber jar ourselves and do not need to deploy it multiple times.
 	 *
 	 * @param shipFiles files to ship
@@ -634,6 +644,9 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 		}
 
 		ApplicationSubmissionContext appContext = yarnApplication.getApplicationSubmissionContext();
+
+		preUploadedFiles.putAll(Utils.getAllFilesInProvidedLibDirs(getRemoteSharedPaths(configuration), fs));
+
 		// The files need to be shipped and added to classpath.
 		Set<File> systemShipFiles = new HashSet<>(shipFiles.size());
 		// The files only need to be shipped.
@@ -724,7 +737,7 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 		// list of remote paths (after upload)
 		final List<Path> paths = new ArrayList<>(2 + systemShipFiles.size() + userJarFiles.size());
 		// ship list that enables reuse of resources for task manager containers
-		StringBuilder envShipFileList = new StringBuilder();
+		List<YarnLocalResourceDescriptor> envShipResourceList = new ArrayList<>();
 
 		// upload and register ship files, these files will be added to classpath.
 		List<String> systemClassPaths = uploadAndRegisterFiles(
@@ -735,7 +748,8 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 			paths,
 			localResources,
 			Path.CUR_DIR,
-			envShipFileList);
+			envShipResourceList,
+			preUploadedFiles);
 
 		// upload and register ship-only files
 		uploadAndRegisterFiles(
@@ -746,7 +760,8 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 			paths,
 			localResources,
 			Path.CUR_DIR,
-			envShipFileList);
+			envShipResourceList,
+			preUploadedFiles);
 
 		final List<String> userClassPaths = uploadAndRegisterFiles(
 			userJarFiles,
@@ -757,7 +772,8 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 			localResources,
 			userJarInclusion == YarnConfigOptions.UserJarInclusion.DISABLED ?
 				ConfigConstants.DEFAULT_FLINK_USR_LIB_DIR : Path.CUR_DIR,
-			envShipFileList);
+			envShipResourceList,
+			preUploadedFiles);
 
 		if (userJarInclusion == YarnConfigOptions.UserJarInclusion.ORDER) {
 			systemClassPaths.addAll(userClassPaths);
@@ -779,7 +795,17 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 		}
 
 		// Setup jar for ApplicationMaster
-		Path remotePathJar = setupSingleLocalResource(
+		YarnLocalResourceDescriptor localResourceDescFlinkJar;
+		// Flink dist jar is not customized, try to get the corresponding remote uploaded path by relative local path.
+		FileStatus remoteFlinkJarFileStatus = preUploadedFiles.get(flinkJarPath.getName());
+		if (remoteFlinkJarFileStatus != null) {
+			localResourceDescFlinkJar = setupSinglePreUploadedResource(
+				flinkJarPath.getName(),
+				flinkJarPath,
+				localResources,
+				remoteFlinkJarFileStatus);
+		} else {
+			localResourceDescFlinkJar = setupSingleLocalResource(
 				flinkJarPath.getName(),
 				fs,
 				appId,
@@ -787,8 +813,9 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 				localResources,
 				stagingBasePath,
 				"");
+		}
 
-		paths.add(remotePathJar);
+		paths.add(localResourceDescFlinkJar.getPath());
 		classPathBuilder.append(flinkJarPath.getName()).append(File.pathSeparator);
 
 		// Upload the flink configuration
@@ -799,7 +826,7 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 			BootstrapTools.writeConfiguration(configuration, tmpConfigurationFile);
 
 			String flinkConfigKey = "flink-conf.yaml";
-			Path remotePathConf = setupSingleLocalResource(
+			YarnLocalResourceDescriptor remotePathConf = setupSingleLocalResource(
 				flinkConfigKey,
 				fs,
 				appId,
@@ -807,7 +834,7 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 				localResources,
 				stagingBasePath,
 				"");
-			paths.add(remotePathConf);
+			paths.add(remotePathConf.getPath());
 			classPathBuilder.append("flink-conf.yaml").append(File.pathSeparator);
 		} finally {
 			if (tmpConfigurationFile != null && !tmpConfigurationFile.delete()) {
@@ -846,7 +873,7 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 				final String jobGraphFilename = "job.graph";
 				flinkConfiguration.setString(JOB_GRAPH_FILE_PATH, jobGraphFilename);
 
-				Path pathFromYarnURL = setupSingleLocalResource(
+				YarnLocalResourceDescriptor pathFromYarnURL = setupSingleLocalResource(
 						jobGraphFilename,
 						fs,
 						appId,
@@ -854,7 +881,7 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 						localResources,
 						stagingBasePath,
 						"");
-				paths.add(pathFromYarnURL);
+				paths.add(pathFromYarnURL.getPath());
 				classPathBuilder.append(jobGraphFilename).append(File.pathSeparator);
 			} catch (Exception e) {
 				LOG.warn("Add job graph to local resource fail");
@@ -881,7 +908,7 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 			File f = new File(System.getenv("YARN_CONF_DIR"), Utils.YARN_SITE_FILE_NAME);
 			LOG.info("Adding Yarn configuration {} to the AM container local resource bucket", f.getAbsolutePath());
 			Path yarnSitePath = new Path(f.getAbsolutePath());
-			remoteYarnSiteXmlPath = setupSingleLocalResource(
+			YarnLocalResourceDescriptor resourceDesc = setupSingleLocalResource(
 					Utils.YARN_SITE_FILE_NAME,
 					fs,
 					appId,
@@ -889,13 +916,14 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 					localResources,
 					stagingBasePath,
 					"");
+			remoteYarnSiteXmlPath = resourceDesc.getPath();
 
 			String krb5Config = System.getProperty("java.security.krb5.conf");
 			if (krb5Config != null && krb5Config.length() != 0) {
 				File krb5 = new File(krb5Config);
 				LOG.info("Adding KRB5 configuration {} to the AM container local resource bucket", krb5.getAbsolutePath());
 				Path krb5ConfPath = new Path(krb5.getAbsolutePath());
-				remoteKrb5Path = setupSingleLocalResource(
+				resourceDesc = setupSingleLocalResource(
 						Utils.KRB5_FILE_NAME,
 						fs,
 						appId,
@@ -903,6 +931,7 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 						localResources,
 						stagingBasePath,
 						"");
+				remoteKrb5Path = resourceDesc.getPath();
 				hasKrb5 = true;
 			}
 		}
@@ -911,7 +940,7 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 		String keytab = configuration.getString(SecurityOptions.KERBEROS_LOGIN_KEYTAB);
 		if (keytab != null) {
 			LOG.info("Adding keytab {} to the AM container local resource bucket", keytab);
-			remotePathKeytab = setupSingleLocalResource(
+			YarnLocalResourceDescriptor resourceDesc = setupSingleLocalResource(
 					Utils.KEYTAB_FILE_NAME,
 					fs,
 					appId,
@@ -919,6 +948,7 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 					localResources,
 					stagingBasePath,
 					"");
+			remotePathKeytab = resourceDesc.getPath();
 		}
 
 		final ContainerLaunchContext amContainer = setupApplicationMasterContainer(
@@ -946,11 +976,12 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 		appMasterEnv.put(YarnConfigKeys.ENV_FLINK_CLASSPATH, classPathBuilder.toString());
 
 		// set Flink on YARN internal configuration values
-		appMasterEnv.put(YarnConfigKeys.FLINK_JAR_PATH, remotePathJar.toString());
+		appMasterEnv.put(YarnConfigKeys.FLINK_JAR_PATH, localResourceDescFlinkJar.toString());
 		appMasterEnv.put(YarnConfigKeys.ENV_APP_ID, appId.toString());
 		appMasterEnv.put(YarnConfigKeys.ENV_CLIENT_HOME_DIR, homeDir.toString());
 		appMasterEnv.put(YarnConfigKeys.ENV_CLIENT_STAGING_DIR, stagingBasePath.toString());
-		appMasterEnv.put(YarnConfigKeys.ENV_CLIENT_SHIP_FILES, envShipFileList.toString());
+		appMasterEnv.put(YarnConfigKeys.ENV_CLIENT_SHIP_FILES, String.join(";",
+			envShipResourceList.stream().map(YarnLocalResourceDescriptor::toString).collect(Collectors.toList())));
 		appMasterEnv.put(YarnConfigKeys.ENV_ZOOKEEPER_NAMESPACE, getZookeeperNamespace());
 		appMasterEnv.put(YarnConfigKeys.FLINK_YARN_FILES, yarnFilesDir.toUri().toString());
 
@@ -1079,6 +1110,25 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 		return report;
 	}
 
+	private List<Path> getRemoteSharedPaths(Configuration configuration) throws IOException, FlinkException {
+		final List<Path> providedLibDirs = new ArrayList<>();
+
+		providedLibDirs.addAll(ConfigUtils.decodeListFromConfig(
+			configuration, YarnConfigOptions.PROVIDED_LIB_DIRS, Path::new));
+
+		providedLibDirs.addAll(ConfigUtils.decodeListFromConfig(
+			configuration, PipelineOptions.REMOTE_JARS, Path::new));
+
+		for (Path path : providedLibDirs) {
+			if (!Utils.isRemotePath(path.toString())) {
+				throw new FlinkException(
+					"The \"" + YarnConfigOptions.PROVIDED_LIB_DIRS.key() + "\" and the \"" + PipelineOptions.REMOTE_JARS.key() +
+						"\" should only contain dirs accessible from all worker nodes, while the \"" + path + "\" is local.");
+			}
+		}
+		return providedLibDirs;
+	}
+
 	/**
 	 * Returns the Path where the YARN application files should be uploaded to.
 	 *
@@ -1105,9 +1155,9 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 	 * @param localResources
 	 * 		map of resources
 	 *
-	 * @return the remote path to the uploaded resource
+	 * @return uploaded resource descriptor
 	 */
-	private static Path setupSingleLocalResource(
+	private static YarnLocalResourceDescriptor setupSingleLocalResource(
 			String key,
 			FileSystem fs,
 			ApplicationId appId,
@@ -1124,7 +1174,46 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 
 		localResources.put(key, resource.f1);
 
-		return resource.f0;
+		return new YarnLocalResourceDescriptor(
+			key,
+			resource.f0,
+			resource.f1.getSize(),
+			resource.f1.getTimestamp(),
+			resource.f1.getVisibility());
+
+	}
+
+	/**
+	 * Registers a single pre-uploaded resource and adds it to <tt>localResources</tt>.
+	 *
+	 * @param key
+	 * 		the key to add the resource under
+	 * @param localSrcPath
+	 * 		local path to the file
+	 * @param localResources
+	 * 		map of resources
+	 * @param preUploadedFileStatus
+	 *      pre-uploaded file status of localSrcPath
+	 *
+	 * @return the uploaded resource descriptor
+	 */
+	private static YarnLocalResourceDescriptor setupSinglePreUploadedResource(
+		String key,
+		Path localSrcPath,
+		Map<String, LocalResource> localResources,
+		FileStatus preUploadedFileStatus) {
+
+		Tuple2<Path, LocalResource> resource = Utils.setupPreUploadedResource(
+			localSrcPath,
+			preUploadedFileStatus);
+		localResources.put(key, resource.f1);
+
+		return new YarnLocalResourceDescriptor(
+			key,
+			resource.f0,
+			resource.f1.getSize(),
+			resource.f1.getTimestamp(),
+			resource.f1.getVisibility());
 	}
 
 	/**
@@ -1155,8 +1244,10 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 	 * 		map of resources (uploaded resources will be added)
 	 * @param localResourcesDirectory
 	 *		the directory the localResources are uploaded to
-	 * @param envShipFileList
-	 * 		list of shipped files in a format understood by {@link Utils#createTaskExecutorContext}
+	 * @param envShipResourceList
+	 *      list of shipped resources in {@link YarnLocalResourceDescriptor} format understood by {@link Utils#createTaskExecutorContext}
+	 * @param preUploadedFlinkFiles
+	 *      map of pre-uploaded flink files, key is relative path and value is file status
 	 *
 	 * @return list of class paths with the the proper resource keys from the registration
 	 */
@@ -1168,7 +1259,8 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 			List<Path> remotePaths,
 			Map<String, LocalResource> localResources,
 			String localResourcesDirectory,
-			StringBuilder envShipFileList) throws IOException {
+			List<YarnLocalResourceDescriptor> envShipResourceList,
+			Map<String, FileStatus> preUploadedFlinkFiles) throws IOException {
 		final List<Path> localPaths = new ArrayList<>();
 		final List<Path> relativePaths = new ArrayList<>();
 		for (File shipFile : shipFiles) {
@@ -1197,7 +1289,10 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 			final Path relativePath = relativePaths.get(i);
 			if (!isDistJar(relativePath.getName())) {
 				final String key = relativePath.toString();
-				final Path remotePath = setupSingleLocalResource(
+				final FileStatus preUploadedFileStatus = preUploadedFlinkFiles.get(relativePath.getName());
+				final YarnLocalResourceDescriptor localResourceDesc;
+				if (preUploadedFileStatus == null) {
+					localResourceDesc = setupSingleLocalResource(
 						key,
 						fs,
 						appId,
@@ -1205,8 +1300,15 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 						localResources,
 						targetHomeDir,
 						relativePath.getParent().toString());
-				remotePaths.add(remotePath);
-				envShipFileList.append(key).append("=").append(remotePath).append(",");
+				} else {
+					localResourceDesc = setupSinglePreUploadedResource(
+						key,
+						localPath,
+						localResources,
+						preUploadedFileStatus);
+				}
+				remotePaths.add(localResourceDesc.getPath());
+				envShipResourceList.add(localResourceDesc);
 				// add files to the classpath
 				if (key.endsWith("jar")) {
 					archives.add(relativePath.toString());
