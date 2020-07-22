@@ -180,6 +180,9 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 						limitSpeed();
 						// emit the actual record. this also updates offset state atomically
 						// and deals with timestamps and watermark generation
+						if (!running) {
+							break;
+						}
 						emitRecord(value, partition, record.offset(), record);
 						if (isSeekToEnd()) {
 							consumerThread.setSeekToEnd(true);
