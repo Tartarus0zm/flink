@@ -40,6 +40,7 @@ import org.apache.flink.runtime.executiongraph.failover.FailoverStrategy;
 import org.apache.flink.runtime.executiongraph.failover.FailoverStrategyLoader;
 import org.apache.flink.runtime.executiongraph.failover.flip1.partitionrelease.PartitionReleaseStrategy;
 import org.apache.flink.runtime.executiongraph.failover.flip1.partitionrelease.PartitionReleaseStrategyFactoryLoader;
+import org.apache.flink.runtime.executiongraph.metrics.DeployTimeGauge;
 import org.apache.flink.runtime.executiongraph.metrics.DownTimeGauge;
 import org.apache.flink.runtime.executiongraph.metrics.RestartTimeGauge;
 import org.apache.flink.runtime.executiongraph.metrics.RestartTimeGauge0;
@@ -352,6 +353,7 @@ public class ExecutionGraphBuilder {
 		executionGraph.setSourceVertices(sourceVertices);
 		// create all the metrics for the Execution Graph
 
+		metrics.gauge(DeployTimeGauge.METRIC_NAME, new DeployTimeGauge(executionGraph));
 		metrics.gauge(RestartTimeGauge.METRIC_NAME, new RestartTimeGauge(executionGraph));
 		metrics.gauge(RestartTimeGauge0.METRIC_NAME, new RestartTimeGauge0(executionGraph));
 		metrics.gauge(RestartTimeGauge1.METRIC_NAME, new RestartTimeGauge1(executionGraph));

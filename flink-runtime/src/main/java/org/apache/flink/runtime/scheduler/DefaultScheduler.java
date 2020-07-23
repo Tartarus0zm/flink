@@ -392,6 +392,9 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 	private BiFunction<Void, Throwable, Void> deployAll(final List<DeploymentHandle> deploymentHandles) {
 		return (ignored, throwable) -> {
 			propagateIfNonNull(throwable);
+			getExecutionGraph().setJobDeployStart(System.currentTimeMillis());
+			getExecutionGraph().getDeployedTaskNum().getAndSet(0);
+			log.info("Begin to deploy {} tasks.", deploymentHandles.size());
 			for (final DeploymentHandle deploymentHandle : deploymentHandles) {
 				final SlotExecutionVertexAssignment slotExecutionVertexAssignment = deploymentHandle.getSlotExecutionVertexAssignment();
 				final CompletableFuture<LogicalSlot> slotAssigned = slotExecutionVertexAssignment.getLogicalSlotFuture();

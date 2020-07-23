@@ -110,6 +110,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 import static org.apache.flink.util.Preconditions.checkNotNull;
@@ -318,6 +319,9 @@ public class ExecutionGraph implements AccessExecutionGraph {
 
 	private ExecutionVertex[] sourceVertices;
 	private volatile long totalRunningTimestamp = -1;
+	private volatile AtomicInteger deployedTaskNum = new AtomicInteger(0);
+	private volatile long jobDeployStart = -1;
+	private volatile long jobDeployEnd = -1;
 
 	// --------------------------------------------------------------------------------------------
 	//   Constructors
@@ -1786,5 +1790,25 @@ public class ExecutionGraph implements AccessExecutionGraph {
 
 	PartitionReleaseStrategy getPartitionReleaseStrategy() {
 		return partitionReleaseStrategy;
+	}
+
+	public AtomicInteger getDeployedTaskNum() {
+		return deployedTaskNum;
+	}
+
+	public long getJobDeployStart() {
+		return jobDeployStart;
+	}
+
+	public void setJobDeployStart(long jobDeployStart) {
+		this.jobDeployStart = jobDeployStart;
+	}
+
+	public long getJobDeployEnd() {
+		return jobDeployEnd;
+	}
+
+	public void setJobDeployEnd(long jobDeployEnd) {
+		this.jobDeployEnd = jobDeployEnd;
 	}
 }
