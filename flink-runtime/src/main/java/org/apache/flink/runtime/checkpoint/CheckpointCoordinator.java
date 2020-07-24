@@ -426,7 +426,6 @@ public class CheckpointCoordinator {
 		return triggerSavepointInternal(timestamp, properties, advanceToEndOfEventTime, targetLocation).handle(
 				(completedCheckpoint, throwable) -> {
 					if (throwable != null) {
-						failureManager.handleSynchronousSavepointFailure(throwable);
 						throw new CompletionException(throwable);
 					}
 					return completedCheckpoint;
@@ -995,6 +994,18 @@ public class CheckpointCoordinator {
 		}
 	}
 
+	private void discardSynchronousSavepointIfRequired(PendingCheckpoint p) {
+		if (p.getProps().isSynchronous() && p.getProps().isSavepoint()) {
+			LOG.info("Discard sync-savepoint (checkpoint {})", p.getCheckpointId());
+			for (ExecutionVertex ev : tasksToCommitTo) {
+				Execution ee = ev.getCurrentExecutionAttempt();
+				if (ee != null) {
+					ee.notifyCheckpointDiscarded(p.getCheckpointId(), checkpointTimeout);
+				}
+			}
+		}
+	}
+
 	// --------------------------------------------------------------------------------------------
 	//  Checkpoint State Restoring
 	// --------------------------------------------------------------------------------------------
@@ -1479,6 +1490,7 @@ public class CheckpointCoordinator {
 			final PendingCheckpoint pendingCheckpoint,
 			final CheckpointFailureReason reason) {
 
+		discardSynchronousSavepointIfRequired(pendingCheckpoint);
 		failPendingCheckpoint(pendingCheckpoint, reason, null);
 	}
 
@@ -1499,6 +1511,7 @@ public class CheckpointCoordinator {
 		final CheckpointFailureReason reason,
 		final ExecutionAttemptID executionAttemptID) {
 
+		discardSynchronousSavepointIfRequired(pendingCheckpoint);
 		failPendingCheckpointDueToTaskFailure(pendingCheckpoint, reason, null, executionAttemptID);
 	}
 

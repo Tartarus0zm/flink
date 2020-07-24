@@ -219,6 +219,7 @@ public abstract class StreamTask<OUT, OP extends StreamOperator<OUT>>
 	protected final MailboxProcessor mailboxProcessor;
 
 	private Long syncSavepointId = null;
+	private long lastExpiredCheckpointId = -1;
 
 	// ------------------------------------------------------------------------
 
@@ -343,10 +344,27 @@ public abstract class StreamTask<OUT, OP extends StreamOperator<OUT>>
 		syncSavepointId = null;
 	}
 
+	private void expireSynchronousSavepointId(long checkpointId) {
+		LOG.info("syncSavepointId {} has expired", checkpointId);
+
+		if (checkpointId >= lastExpiredCheckpointId) {
+			lastExpiredCheckpointId = checkpointId;
+		}
+
+		if (isSynchronousSavepointId(checkpointId)) {
+			syncSavepointId = null;
+			LOG.info("reset syncSavepointId from {} to null", checkpointId);
+		}
+	}
+
 	private void setSynchronousSavepointId(long checkpointId) {
 		Preconditions.checkState(
 			syncSavepointId == null, "at most one stop-with-savepoint checkpoint at a time is allowed");
-		syncSavepointId = checkpointId;
+		if (checkpointId > lastExpiredCheckpointId) {
+			syncSavepointId = checkpointId;
+		} else {
+			LOG.warn("Try to set syncSavepointId to {}, but it has expired", checkpointId);
+		}
 	}
 
 	@VisibleForTesting
@@ -965,6 +983,13 @@ public abstract class StreamTask<OUT, OP extends StreamOperator<OUT>>
 		} catch (Exception e) {
 			handleException(new RuntimeException("Error while confirming checkpoint", e));
 		}
+	}
+
+	@Override
+	public Future<Void> notifyCheckpointDiscardedAsync(long checkpointId) {
+		return mailboxProcessor.getMailboxExecutor(TaskMailbox.MAX_PRIORITY).submit(
+			() -> expireSynchronousSavepointId(checkpointId),
+			"checkpoint %d discard", checkpointId);
 	}
 
 	private void tryShutdownTimerService() {

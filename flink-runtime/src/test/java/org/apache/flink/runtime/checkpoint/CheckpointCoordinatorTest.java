@@ -88,6 +88,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.Matchers.any;
@@ -2438,7 +2439,7 @@ public class CheckpointCoordinatorTest extends TestLogger {
 	}
 
 	@Test
-	public void jobFailsIfInFlightSynchronousSavepointIsDiscarded() throws Exception {
+	public void jobNotFailsIfInFlightSynchronousSavepointIsDiscarded() throws Exception {
 		final Tuple2<Integer, Throwable> invocationCounterAndException = Tuple2.of(0, null);
 		final Throwable expectedRootCause = new IOException("Custom-Exception");
 
@@ -2484,10 +2485,8 @@ public class CheckpointCoordinatorTest extends TestLogger {
 			assertEquals(expectedRootCause.getMessage(), cause.getCause().getMessage());
 		}
 
-		assertEquals(1L, invocationCounterAndException.f0.intValue());
-		assertTrue(
-				invocationCounterAndException.f1 instanceof CheckpointException &&
-				invocationCounterAndException.f1.getCause().getMessage().equals(expectedRootCause.getMessage()));
+		assertEquals(0L, invocationCounterAndException.f0.intValue());
+		assertNull(invocationCounterAndException.f1);
 
 		coordinator.shutdown(JobStatus.FAILING);
 	}

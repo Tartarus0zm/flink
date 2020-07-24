@@ -265,4 +265,14 @@ public abstract class AbstractInvokable {
 	public void triggerSourceControl(SourceControlInfo sourceControlInfo) {
 		throw new UnsupportedOperationException(String.format("SourceControl not supported by %s", this.getClass().getName()));
 	}
+
+	/**
+	 * Invoked when a checkpoint has been discarded, i.e., when the checkpoint has been timeout.
+	 *
+	 * @param checkpointId The ID of the checkpoint that is discarded.
+	 * @throws Exception The notification method may forward its exceptions.
+	 */
+	public Future<Void> notifyCheckpointDiscardedAsync(long checkpointId) throws Exception {
+		throw new UnsupportedOperationException(String.format("notifyCheckpointComplete not supported by %s", this.getClass().getName()));
+	}
 }

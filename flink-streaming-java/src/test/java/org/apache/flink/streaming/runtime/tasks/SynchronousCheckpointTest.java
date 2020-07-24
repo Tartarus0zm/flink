@@ -106,6 +106,45 @@ public class SynchronousCheckpointTest {
 		assertTrue(streamTaskUnderTest.isCanceled());
 	}
 
+	@Test(timeout = 20_000)
+	public void testDiscardSynchronousCheckpointWillResetSyncSavepointId() throws Throwable {
+		launchSynchronousSavepointAndWaitForSyncSavepointIdToBeSet();
+		assertTrue(streamTaskUnderTest.getSynchronousSavepointId().isPresent());
+
+		streamTaskUnderTest.notifyCheckpointDiscardedAsync(42);
+		waitForSyncSavepointIdToBeReset(streamTaskUnderTest);
+		assertFalse(streamTaskUnderTest.getSynchronousSavepointId().isPresent());
+
+		streamTaskUnderTest.cancel();
+
+		waitUntilMainExecutionThreadIsFinished();
+
+		assertTrue(streamTaskUnderTest.isCanceled());
+	}
+
+	@Test(timeout = 20_000)
+	public void testIgnoreDiscardedSyncSavepointId() throws Throwable {
+		launchSynchronousSavepointAndWaitForSyncSavepointIdToBeSet();
+		assertTrue(streamTaskUnderTest.getSynchronousSavepointId().isPresent());
+
+		streamTaskUnderTest.notifyCheckpointDiscardedAsync(42);
+		waitForSyncSavepointIdToBeReset(streamTaskUnderTest);
+		assertFalse(streamTaskUnderTest.getSynchronousSavepointId().isPresent());
+
+		streamTaskUnderTest.triggerCheckpointAsync(
+			new CheckpointMetaData(42, System.currentTimeMillis()),
+			new CheckpointOptions(CheckpointType.SYNC_SAVEPOINT, CheckpointStorageLocationReference.getDefault()),
+			false);
+		waitForSyncSavepointIdToBeReset(streamTaskUnderTest);
+		assertFalse(streamTaskUnderTest.getSynchronousSavepointId().isPresent());
+
+		streamTaskUnderTest.cancel();
+
+		waitUntilMainExecutionThreadIsFinished();
+
+		assertTrue(streamTaskUnderTest.isCanceled());
+	}
+
 	private void launchSynchronousSavepointAndWaitForSyncSavepointIdToBeSet() throws InterruptedException {
 		streamTaskUnderTest.triggerCheckpointAsync(
 			new CheckpointMetaData(42, System.currentTimeMillis()),
@@ -125,6 +164,17 @@ public class SynchronousCheckpointTest {
 	private void waitForSyncSavepointIdToBeSet(final StreamTask streamTaskUnderTest) throws InterruptedException {
 
 		while (!streamTaskUnderTest.getSynchronousSavepointId().isPresent()) {
+			Thread.sleep(10L);
+
+			if (taskInvocation.isDone()) {
+				fail("Task has been terminated too early");
+			}
+		}
+	}
+
+	private void waitForSyncSavepointIdToBeReset(final StreamTask streamTaskUnderTest) throws InterruptedException {
+
+		while (streamTaskUnderTest.getSynchronousSavepointId().isPresent()) {
 			Thread.sleep(10L);
 
 			if (taskInvocation.isDone()) {

@@ -117,6 +117,20 @@ public interface TaskManagerGateway {
 		long timestamp);
 
 	/**
+	 * Notify the given task about a discarded checkpoint if the checkpoint type is sync-savepoint.
+	 *
+	 * @param executionAttemptID identifying the task
+	 * @param jobId identifying the job to which the task belongs
+	 * @param checkpointId of the discarded checkpoint
+	 * @param timestamp of the discarded checkpoint
+	 */
+	void notifyCheckpointDiscarded(
+		ExecutionAttemptID executionAttemptID,
+		JobID jobId,
+		long checkpointId,
+		long timestamp);
+
+	/**
 	 * Trigger for the given task a checkpoint.
 	 *
 	 * @param executionAttemptID identifying the task
