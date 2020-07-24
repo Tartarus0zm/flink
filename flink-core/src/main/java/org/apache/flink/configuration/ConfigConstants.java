@@ -2031,6 +2031,8 @@ public final class ConfigConstants {
 
 	public static final String KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME = "flink-hadoop.xml";
 
+	public static final String ENV_KWAI_FLINK_SQL_FLAG = "KWAI_FLINK_SQL_FLAG";
+
 	/**
 	 * Not instantiable.
 	 */

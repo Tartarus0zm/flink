@@ -337,4 +337,11 @@ public class LambdaExtractionTest {
 	public void testSingleAbstractMethodNotAnInterface() {
 		TypeExtractionUtils.getSingleAbstractMethod(AbstractClassWithSingleAbstractMethod.class);
 	}
+
+	@Test
+	public void testLambdaWithoutTypeErasure() {
+		TypeInformation typeInformation = TypeExtractor.getMapReturnTypes(Tuple1::of, BasicTypeInfo.STRING_TYPE_INFO,
+			null, true);
+		assertTrue(typeInformation instanceof MissingTypeInfo);
+	}
 }

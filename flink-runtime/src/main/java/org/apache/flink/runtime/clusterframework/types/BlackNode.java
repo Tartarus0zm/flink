@@ -43,8 +43,9 @@ public class BlackNode implements Serializable {
 
 	private static boolean isConnectionError(Throwable throwable) {
 		return (throwable instanceof TransportException
-			|| throwable.getMessage().contains(TaskManagerExceptionMessages.TASKMANAGER_LOST_MESSAGE2)
-			|| throwable.getMessage().contains(TaskManagerExceptionMessages.TASKMANAGER_CLOSED_MESSAGE));
+			|| (throwable.getMessage() != null
+				&& (throwable.getMessage().contains(TaskManagerExceptionMessages.TASKMANAGER_LOST_MESSAGE2)
+					|| throwable.getMessage().contains(TaskManagerExceptionMessages.TASKMANAGER_CLOSED_MESSAGE))));
 	}
 
 	private static BlackNode getConnectNode(String message) {
@@ -53,8 +54,14 @@ public class BlackNode implements Serializable {
 	}
 
 	private static BlackNode getCurrentNode(Execution execution) {
-		return new BlackNode(execution.getAssignedResourceLocation().getFQDNHostname(),
-			execution.getAssignedResourceLocation().getResourceID());
+		if (execution == null
+			|| execution.getAssignedResourceLocation() == null
+			|| execution.getAssignedResourceLocation().getFQDNHostname() == null) {
+			return null;
+		} else {
+			return new BlackNode(execution.getAssignedResourceLocation().getFQDNHostname(),
+				execution.getAssignedResourceLocation().getResourceID());
+		}
 	}
 
 	public String getHostName() {

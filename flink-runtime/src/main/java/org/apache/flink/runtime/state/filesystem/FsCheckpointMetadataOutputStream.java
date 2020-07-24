@@ -18,6 +18,7 @@
 
 package org.apache.flink.runtime.state.filesystem;
 
+import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.core.fs.FSDataOutputStream;
 import org.apache.flink.core.fs.FileSystem;
 import org.apache.flink.core.fs.FileSystem.WriteMode;
@@ -71,9 +72,14 @@ public final class FsCheckpointMetadataOutputStream extends CheckpointMetadataOu
 			throw new FileAlreadyExistsException("File already exists: " + metadataFilePath);
 		}
 
-		tmpMetadataFilePath = metadataFilePath.prefix(TMP_PREFIX);
+		tmpMetadataFilePath = getInProcessFilePath(metadataFilePath);
 		this.out = fileSystem.create(tmpMetadataFilePath, WriteMode.OVERWRITE);
 		LOG.debug("Checkpoint tmp metadataFile : {}, create success!", tmpMetadataFilePath);
+	}
+
+	@VisibleForTesting
+	static Path getInProcessFilePath(Path filePath) {
+		return filePath.prefix(FsCheckpointMetadataOutputStream.TMP_PREFIX);
 	}
 
 	// ------------------------------------------------------------------------
@@ -157,14 +163,14 @@ public final class FsCheckpointMetadataOutputStream extends CheckpointMetadataOu
 				}
 				catch (Exception e) {
 					try {
-						fileSystem.delete(metadataFilePath, false);
+						fileSystem.delete(tmpMetadataFilePath, false);
 					}
 					catch (Exception deleteException) {
-						LOG.warn("Could not delete the checkpoint stream file {}.", metadataFilePath, deleteException);
+						LOG.warn("Could not delete the checkpoint stream file {}.", tmpMetadataFilePath, deleteException);
 					}
 
 					throw new IOException("Could not flush and close the file system " +
-							"output stream to " + metadataFilePath + " in order to obtain the " +
+							"output stream to " + tmpMetadataFilePath + " in order to obtain the " +
 							"stream state handle", e);
 				}
 				finally {

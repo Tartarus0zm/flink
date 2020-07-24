@@ -85,6 +85,9 @@ public final class StreamTwoInputProcessor<IN1, IN2> implements StreamInputProce
 	private int recordProcessSamplingInterval;
 	private RecordLatency recordProcessLatency;
 
+	private StatusWatermarkValve statusWatermarkValve1;
+	private StatusWatermarkValve statusWatermarkValve2;
+
 	public StreamTwoInputProcessor(
 			CheckpointedInputGate[] checkpointedInputGates,
 			TypeSerializer<IN1> inputSerializer1,
@@ -124,18 +127,22 @@ public final class StreamTwoInputProcessor<IN1, IN2> implements StreamInputProce
 			input2WatermarkGauge,
 			1);
 
+		statusWatermarkValve1 = new StatusWatermarkValve(checkpointedInputGates[0].getNumberOfInputChannels(), output1);
 		this.input1 = new StreamTaskNetworkInput<>(
 			checkpointedInputGates[0],
 			inputSerializer1,
 			ioManager,
-			new StatusWatermarkValve(checkpointedInputGates[0].getNumberOfInputChannels(), output1),
+			statusWatermarkValve1,
 			0);
+		statusWatermarkValve2 = new StatusWatermarkValve(checkpointedInputGates[1].getNumberOfInputChannels(), output2);
 		this.input2 = new StreamTaskNetworkInput<>(
 			checkpointedInputGates[1],
 			inputSerializer2,
 			ioManager,
-			new StatusWatermarkValve(checkpointedInputGates[1].getNumberOfInputChannels(), output2),
+			statusWatermarkValve2,
 			1);
+
+		metrics.gauge("watermarkMaxDiffTime", () -> getWatermarkDifference());
 
 		this.operatorChain = checkNotNull(operatorChain);
 	}
@@ -345,6 +352,17 @@ public final class StreamTwoInputProcessor<IN1, IN2> implements StreamInputProce
 
 	private int getInputId(int inputIndex) {
 		return inputIndex + 1;
+	}
+
+	private long getWatermarkDifference() {
+		long maxWatermark = Math.max(statusWatermarkValve1.getMaxWatermark(), statusWatermarkValve2.getMaxWatermark());
+		long minWatermark = Math.min(statusWatermarkValve1.getMinWatermark(), statusWatermarkValve2.getMinWatermark());
+
+		if (minWatermark == Long.MIN_VALUE) {
+			return -1;
+		}
+
+		return (maxWatermark - minWatermark);
 	}
 
 	/**

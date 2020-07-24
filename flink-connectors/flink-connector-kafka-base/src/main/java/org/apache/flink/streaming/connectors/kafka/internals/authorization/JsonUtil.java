@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -127,6 +128,21 @@ public class JsonUtil {
 		}
 
 		return kafkaClusterResult;
+	}
+
+	public static String parseKafkaClusterBrokers(String response) {
+		if (response == null || response.isEmpty()) {
+			throw new RuntimeException("kafka cluster brokers is null or empty.");
+		}
+
+		JsonObject rawJsonObject = new JsonParser().parse(response).getAsJsonObject();
+		JsonArray list = rawJsonObject.get("data").getAsJsonObject().get("list").getAsJsonArray();
+		List<String> brokers = new ArrayList<>();
+		for (int i = 0; i < Math.min(5, list.size()); i++) {
+			String broker = list.get(i).getAsJsonObject().get("broker").getAsString();
+			brokers.add(broker);
+		}
+		return StringUtils.join(brokers, ",");
 	}
 
 	private static class AuthorizationPayload {
