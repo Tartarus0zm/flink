@@ -237,7 +237,7 @@ public class StatusWatermarkValve {
 		long maxWatermark = this.getMaxWatermark();
 		long minWatermark = this.getMinWatermark();
 
-		if (minWatermark == Long.MIN_VALUE) {
+		if (minWatermark == Long.MIN_VALUE || minWatermark == Long.MAX_VALUE) {
 			return -1;
 		}
 
