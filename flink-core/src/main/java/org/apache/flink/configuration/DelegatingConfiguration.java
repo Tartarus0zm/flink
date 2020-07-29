@@ -52,6 +52,7 @@ public final class DelegatingConfiguration extends Configuration {
 	 * Default constructor for serialization. Creates an empty delegating configuration.
 	 */
 	public DelegatingConfiguration() {
+		super(false);
 		this.backingConfig = new Configuration();
 		this.prefix = "";
 	}
@@ -64,6 +65,7 @@ public final class DelegatingConfiguration extends Configuration {
 	 * @param prefix The prefix prepended to all config keys.
 	 */
 	public DelegatingConfiguration(Configuration backingConfig, String prefix) {
+		super(false);
 		this.backingConfig = Preconditions.checkNotNull(backingConfig);
 		this.prefix = prefix;
 	}
