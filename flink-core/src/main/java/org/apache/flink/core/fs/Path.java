@@ -26,6 +26,7 @@ import org.apache.flink.annotation.Public;
 import org.apache.flink.core.io.IOReadableWritable;
 import org.apache.flink.core.memory.DataInputView;
 import org.apache.flink.core.memory.DataOutputView;
+import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.StringUtils;
 
 import java.io.File;
@@ -358,6 +359,7 @@ public class Path implements IOReadableWritable, Serializable {
 	 * @return the new path including the prefix
 	 */
 	public Path prefix(String prefix) {
+		Preconditions.checkNotNull(prefix);
 		return new Path(getParent(), prefix + getName());
 	}
 
@@ -368,6 +370,7 @@ public class Path implements IOReadableWritable, Serializable {
 	 * @return the new path including the suffix
 	 */
 	public Path suffix(String suffix) {
+		Preconditions.checkNotNull(suffix);
 		return new Path(getParent(), getName() + suffix);
 	}
 
