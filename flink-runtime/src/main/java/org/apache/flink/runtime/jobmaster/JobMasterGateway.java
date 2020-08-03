@@ -270,4 +270,6 @@ public interface JobMasterGateway extends
 	 * @return The updated aggregate
 	 */
 	CompletableFuture<Object> updateGlobalAggregate(String aggregateName, Object aggregand, byte[] serializedAggregationFunction);
+
+	CompletableFuture<Acknowledge> configureCheckpointScheduler(boolean enableCheckpointScheduler, Time timeout);
 }

@@ -186,6 +186,8 @@ public class CheckpointCoordinator {
 	private final CheckpointFailureManager failureManager;
 
 	private final Clock clock;
+
+	private volatile boolean isCheckpointSchedulerEnabled = true;
 	// --------------------------------------------------------------------------------------------
 
 	public CheckpointCoordinator(
@@ -1079,7 +1081,7 @@ public class CheckpointCoordinator {
 			// Restore from the latest checkpoint
 			CompletedCheckpoint latest = completedCheckpointStore.getLatestCheckpoint(isPreferCheckpointForRecovery);
 
-			if (latest == null) {
+			if (latest == null || !isCheckpointSchedulerEnabled) {
 				if (errorIfNoCheckpoint) {
 					throw new IllegalStateException("No completed checkpoint available");
 				} else {
@@ -1222,6 +1224,20 @@ public class CheckpointCoordinator {
 		return baseInterval != Long.MAX_VALUE;
 	}
 
+	public boolean isCheckpointSchedulerEnabled() {
+		if (jobStatusListener == null) {
+			return false;
+		}
+		return isCheckpointSchedulerEnabled;
+	}
+
+	public void configureCheckpointScheduler(boolean enable) {
+		if (jobStatusListener != null) {
+			this.isCheckpointSchedulerEnabled = enable;
+			((CheckpointCoordinatorDeActivator) jobStatusListener).setCheckpointSchedulerEnabled(enable);
+		}
+	}
+
 	// --------------------------------------------------------------------------------------------
 	//  Periodic scheduling of checkpoints
 	// --------------------------------------------------------------------------------------------
@@ -1317,6 +1333,36 @@ public class CheckpointCoordinator {
 		return timer.scheduleAtFixedRate(
 			new ScheduledTrigger(),
 			initDelay, baseInterval, TimeUnit.MILLISECONDS);
+	}
+
+	public void enableCheckpointScheduler() {
+		synchronized (lock) {
+			if (isPeriodicCheckpointingConfigured() && !isCheckpointSchedulerEnabled) {
+				isCheckpointSchedulerEnabled = true;
+				if (jobStatusListener != null) {
+					((CheckpointCoordinatorDeActivator) jobStatusListener).setCheckpointSchedulerEnabled(true);
+				}
+				startCheckpointScheduler();
+			} else {
+				throw new RuntimeException("Can't start the checkpoint scheduler. " +
+					"It indicates you should enable checkpoint in your code first or the checkpoint scheduler has been started.");
+			}
+		}
+	}
+
+	public void disableCheckpointScheduler() {
+		synchronized (lock) {
+			if (isPeriodicCheckpointingConfigured() && isCheckpointSchedulerEnabled) {
+				isCheckpointSchedulerEnabled = false;
+				if (jobStatusListener != null) {
+					((CheckpointCoordinatorDeActivator) jobStatusListener).setCheckpointSchedulerEnabled(false);
+				}
+				stopCheckpointScheduler();
+			} else {
+				throw new RuntimeException("Can't stop the checkpoint scheduler. " +
+					"It indicates you should enable checkpoint in your code first or the checkpoint scheduler has been stopped.");
+			}
+		}
 	}
 
 	// ------------------------------------------------------------------------

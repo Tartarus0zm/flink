@@ -268,6 +268,7 @@ public class SynchronousCheckpointITCase {
 				taskMetricGroup,
 				consumableNotifier,
 				partitionProducerStateChecker,
+				true,
 				executor);
 	}
 

@@ -154,6 +154,11 @@ public class SimpleAckingTaskManagerGateway implements TaskManagerGateway {
 		}
 	}
 
+	@Override
+	public CompletableFuture<Acknowledge> configureCommitOffsetsHandler(ExecutionAttemptID executionAttemptID, boolean enable, Time timeout) {
+		return CompletableFuture.completedFuture(Acknowledge.get());
+	}
+
 	/**
 	 * Consumer that accepts checkpoint trigger information.
 	 */

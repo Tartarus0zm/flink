@@ -818,7 +818,8 @@ public class TaskExecutorSubmissionTest extends TestLogger {
 			targetSlotNumber,
 			null,
 			producedPartitions,
-			inputGates);
+			inputGates,
+			true);
 	}
 
 	/**

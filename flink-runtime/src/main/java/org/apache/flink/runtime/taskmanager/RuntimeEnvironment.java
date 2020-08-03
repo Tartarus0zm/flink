@@ -289,4 +289,9 @@ public class RuntimeEnvironment implements Environment {
 	public void failExternally(Throwable cause) {
 		this.containingTask.failExternally(cause);
 	}
+
+	@Override
+	public boolean isCheckpointSchedulerEnabled() {
+		return containingTask.isCheckpointSchedulerEnabled();
+	}
 }

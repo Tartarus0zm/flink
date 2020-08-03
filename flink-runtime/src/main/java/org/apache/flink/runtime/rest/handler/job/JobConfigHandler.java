@@ -80,7 +80,7 @@ public class JobConfigHandler extends AbstractExecutionGraphHandler<JobConfigInf
 		final JobConfigInfo.ExecutionConfigInfo executionConfigInfo;
 
 		if (executionConfig != null) {
-			executionConfigInfo = JobConfigInfo.ExecutionConfigInfo.from(executionConfig);
+			executionConfigInfo = JobConfigInfo.ExecutionConfigInfo.from(executionConfig, executionGraph.isCheckpointSchedulerEnabled());
 		} else {
 			executionConfigInfo = null;
 		}

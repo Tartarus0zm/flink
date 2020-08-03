@@ -239,6 +239,8 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 	/** Future that is completed once {@link #run()} exits. */
 	private final CompletableFuture<ExecutionState> terminationFuture = new CompletableFuture<>();
 
+	private final boolean isCheckpointSchedulerEnabled;
+
 	// ------------------------------------------------------------------------
 	//  Fields that control the task execution. All these fields are volatile
 	//  (which means that they introduce memory barriers), to establish
@@ -300,6 +302,7 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 		@Nonnull TaskMetricGroup metricGroup,
 		ResultPartitionConsumableNotifier resultPartitionConsumableNotifier,
 		PartitionProducerStateChecker partitionProducerStateChecker,
+		boolean isCheckpointSchedulerEnabled,
 		Executor executor) {
 
 		Preconditions.checkNotNull(jobInformation);
@@ -354,6 +357,7 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 		this.metrics = metricGroup;
 
 		this.partitionProducerStateChecker = Preconditions.checkNotNull(partitionProducerStateChecker);
+		this.isCheckpointSchedulerEnabled = isCheckpointSchedulerEnabled;
 		this.executor = Preconditions.checkNotNull(executor);
 
 		// create the reader and writer structures
@@ -504,6 +508,10 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 	@Override
 	public boolean isRunning() {
 		return executionState == ExecutionState.RUNNING;
+	}
+
+	public boolean isCheckpointSchedulerEnabled() {
+		return isCheckpointSchedulerEnabled;
 	}
 
 	/**
@@ -1202,6 +1210,27 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 		}
 		else {
 			LOG.debug("Ignoring checkpoint commit notification for non-running task {}.", taskNameWithSubtask);
+		}
+	}
+
+	public void configureCommitOffsetsHandler(boolean enable) {
+		final AbstractInvokable invokable = this.invokable;
+
+		if (executionState == ExecutionState.RUNNING && invokable != null) {
+			try {
+				invokable.configureCommitOffsetsHandler(enable);
+			}
+			catch (RejectedExecutionException ex) {
+				// This may happen if the mailbox is closed. It means that the task is shutting down, so we just ignore it.
+				LOG.debug(
+					"configure Commit Offsets Handler to {} for task {} ({}) was rejected by the mailbox", enable, taskNameWithSubtask, executionId);
+			}
+			catch (Throwable t) {
+				LOG.warn("Ignoring failed configure Commit Offsets Handler to {} for task {} ({})", enable,
+					taskNameWithSubtask, executionId, t);
+			}
+		} else {
+			LOG.debug("Ignoring configureCommitOffsetsHandler for non-running task {}.", taskNameWithSubtask);
 		}
 	}
 

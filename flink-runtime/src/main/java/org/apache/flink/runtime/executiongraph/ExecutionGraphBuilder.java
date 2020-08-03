@@ -346,7 +346,8 @@ public class ExecutionGraphBuilder {
 				rootBackend,
 				checkpointStatsTracker);
 		}
-
+		List<ExecutionJobVertex> sourceVertices = getSourceVertices(jobGraph, executionGraph);
+		executionGraph.setSourceVertices(sourceVertices);
 		// create all the metrics for the Execution Graph
 
 		metrics.gauge(RestartTimeGauge.METRIC_NAME, new RestartTimeGauge(executionGraph));
@@ -356,6 +357,17 @@ public class ExecutionGraphBuilder {
 		executionGraph.getFailoverStrategy().registerMetrics(metrics);
 
 		return executionGraph;
+	}
+
+	private static List<ExecutionJobVertex> getSourceVertices(JobGraph jobGraph, ExecutionGraph executionGraph) {
+		List<JobVertexID> sourceJobVertexIDs = new ArrayList<>();
+
+		for (JobVertex vertex : jobGraph.getVertices()) {
+			if (vertex.isInputVertex()) {
+				sourceJobVertexIDs.add(vertex.getID());
+			}
+		}
+		return idToVertex(sourceJobVertexIDs, executionGraph);
 	}
 
 	private static List<ExecutionJobVertex> idToVertex(

@@ -262,6 +262,10 @@ public class StreamSource<OUT, SRC extends SourceFunction<OUT>> extends Abstract
 		}
 	}
 
+	public void configureCommitOffsetsHandler(boolean enable) throws Exception {
+		userFunction.configureCommitOffsetsHandler(enable);
+	}
+
 	/**
 	 * Marks this source as canceled or stopped.
 	 *

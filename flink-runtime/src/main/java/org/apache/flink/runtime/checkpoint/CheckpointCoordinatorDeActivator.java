@@ -31,6 +31,7 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
 public class CheckpointCoordinatorDeActivator implements JobStatusListener {
 
 	private final CheckpointCoordinator coordinator;
+	private volatile boolean isCheckpointSchedulerEnabled = true;
 
 	public CheckpointCoordinatorDeActivator(CheckpointCoordinator coordinator) {
 		this.coordinator = checkNotNull(coordinator);
@@ -38,12 +39,16 @@ public class CheckpointCoordinatorDeActivator implements JobStatusListener {
 
 	@Override
 	public void jobStatusChanges(JobID jobId, JobStatus newJobStatus, long timestamp, Throwable error) {
-		if (newJobStatus == JobStatus.RUNNING) {
+		if (newJobStatus == JobStatus.RUNNING && isCheckpointSchedulerEnabled) {
 			// start the checkpoint scheduler
 			coordinator.startCheckpointScheduler();
 		} else {
 			// anything else should stop the trigger for now
 			coordinator.stopCheckpointScheduler();
 		}
+	}
+
+	public void setCheckpointSchedulerEnabled(boolean isCheckpointSchedulerEnabled) {
+		this.isCheckpointSchedulerEnabled = isCheckpointSchedulerEnabled;
 	}
 }

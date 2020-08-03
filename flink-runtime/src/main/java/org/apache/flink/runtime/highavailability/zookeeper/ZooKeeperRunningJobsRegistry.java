@@ -48,9 +48,13 @@ public class ZooKeeperRunningJobsRegistry implements RunningJobsRegistry {
 
 	private final String runningJobPath;
 
+	private final String runningJobCheckpointSchedulerPath;
+
 	public ZooKeeperRunningJobsRegistry(final CuratorFramework client, final Configuration configuration) {
 		this.client = checkNotNull(client, "client");
 		this.runningJobPath = configuration.getString(HighAvailabilityOptions.ZOOKEEPER_RUNNING_JOB_REGISTRY_PATH);
+		this.runningJobCheckpointSchedulerPath = configuration.getString(
+			HighAvailabilityOptions.ZOOKEEPER_RUNNING_JOB_CHECKPOINT_SCHEDULER_PATH);
 	}
 
 	@Override
@@ -58,7 +62,7 @@ public class ZooKeeperRunningJobsRegistry implements RunningJobsRegistry {
 		checkNotNull(jobID);
 
 		try {
-			writeEnumToZooKeeper(jobID, JobSchedulingStatus.RUNNING);
+			writeStringToZooKeeper(jobID, runningJobPath, JobSchedulingStatus.RUNNING.name());
 		}
 		catch (Exception e) {
 			throw new IOException("Failed to set RUNNING state in ZooKeeper for job " + jobID, e);
@@ -70,7 +74,7 @@ public class ZooKeeperRunningJobsRegistry implements RunningJobsRegistry {
 		checkNotNull(jobID);
 
 		try {
-			writeEnumToZooKeeper(jobID, JobSchedulingStatus.DONE);
+			writeStringToZooKeeper(jobID, runningJobPath, JobSchedulingStatus.DONE.name());
 		}
 		catch (Exception e) {
 			throw new IOException("Failed to set DONE state in ZooKeeper for job " + jobID, e);
@@ -82,7 +86,7 @@ public class ZooKeeperRunningJobsRegistry implements RunningJobsRegistry {
 		checkNotNull(jobID);
 
 		try {
-			final String zkPath = createZkPath(jobID);
+			final String zkPath = createZkPath(runningJobPath, jobID);
 			final Stat stat = client.checkExists().forPath(zkPath);
 			if (stat != null) {
 				// found some data, try to parse it
@@ -108,27 +112,70 @@ public class ZooKeeperRunningJobsRegistry implements RunningJobsRegistry {
 	}
 
 	@Override
+	public void configureJobCheckpointScheduler(JobID jobID, boolean enable) throws IOException {
+		checkNotNull(jobID);
+
+		try {
+			writeStringToZooKeeper(jobID, runningJobCheckpointSchedulerPath, String.valueOf(enable));
+		}
+		catch (Exception e) {
+			throw new IOException("Failed to set checkpoint scheduler status in ZooKeeper for job " + jobID, e);
+		}
+	}
+
+	@Override
+	public boolean isJobCheckpointSchedulerEnabled(JobID jobID) {
+		checkNotNull(jobID);
+
+		try {
+			final String zkPath = createZkPath(runningJobCheckpointSchedulerPath, jobID);
+			final Stat stat = client.checkExists().forPath(zkPath);
+			if (stat != null) {
+				// found some data, try to parse it
+				final byte[] data = client.getData().forPath(zkPath);
+				if (data != null) {
+					return Boolean.valueOf(new String(data, ENCODING));
+				}
+			}
+
+			// nothing found, assume checkpoint scheduler is enabled
+			return true;
+		}
+		catch (Exception e) {
+			// assume checkpoint scheduler is disabled in case the job recovers from a very early state
+			LOG.warn("Get checkpoint scheduler status from zk failed for job {}", jobID.toString(), e);
+			return false;
+		}
+	}
+
+	@Override
 	public void clearJob(JobID jobID) throws IOException {
 		checkNotNull(jobID);
 
 		try {
-			final String zkPath = createZkPath(jobID);
-			this.client.newNamespaceAwareEnsurePath(zkPath).ensure(client.getZookeeperClient());
-			this.client.delete().forPath(zkPath);
+			final String zkPath = createZkPath(runningJobPath, jobID);
+			deleteZKPath(zkPath);
+
+			final String zkJobCheckpointSchedulerPath = createZkPath(runningJobCheckpointSchedulerPath, jobID);
+			deleteZKPath(zkJobCheckpointSchedulerPath);
 		}
 		catch (Exception e) {
 			throw new IOException("Failed to clear job state from ZooKeeper for job " + jobID, e);
 		}
 	}
 
-	private String createZkPath(JobID jobID) {
-		return runningJobPath + jobID.toString();
+	private String createZkPath(String pathPrefix, JobID jobID) {
+		return pathPrefix + jobID.toString();
 	}
 
-	private void writeEnumToZooKeeper(JobID jobID, JobSchedulingStatus status) throws Exception {
-		LOG.debug("Setting scheduling state for job {} to {}.", jobID, status);
-		final String zkPath = createZkPath(jobID);
+	private void deleteZKPath(String zkPath) throws Exception {
 		this.client.newNamespaceAwareEnsurePath(zkPath).ensure(client.getZookeeperClient());
-		this.client.setData().forPath(zkPath, status.name().getBytes(ENCODING));
+		this.client.delete().forPath(zkPath);
+	}
+
+	private void writeStringToZooKeeper(JobID jobID, String path, String content) throws Exception {
+		final String zkPath = createZkPath(path, jobID);
+		this.client.newNamespaceAwareEnsurePath(zkPath).ensure(client.getZookeeperClient());
+		this.client.setData().forPath(zkPath, content.getBytes(ENCODING));
 	}
 }

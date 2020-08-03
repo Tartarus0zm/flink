@@ -147,6 +147,13 @@ public class SourceStreamTask<OUT, SRC extends SourceFunction<OUT>, OP extends S
 		cancelTask();
 	}
 
+	@Override
+	public void configureCommitOffsetsHandler(boolean enable) throws Exception {
+		if (headOperator != null) {
+			headOperator.configureCommitOffsetsHandler(enable);
+		}
+	}
+
 	// ------------------------------------------------------------------------
 	//  Checkpointing
 	// ------------------------------------------------------------------------

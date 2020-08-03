@@ -106,4 +106,9 @@ public class RpcTaskManagerGateway implements TaskManagerGateway {
 			cause,
 			timeout);
 	}
+
+	@Override
+	public CompletableFuture<Acknowledge> configureCommitOffsetsHandler(ExecutionAttemptID executionAttemptID, boolean enable, Time timeout) {
+		return taskExecutorGateway.configureCommitOffsetsHandler(executionAttemptID, enable, timeout);
+	}
 }

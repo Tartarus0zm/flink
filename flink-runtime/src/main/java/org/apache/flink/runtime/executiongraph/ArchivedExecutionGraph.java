@@ -89,6 +89,7 @@ public class ArchivedExecutionGraph implements AccessExecutionGraph, Serializabl
 	private final ArchivedExecutionConfig archivedExecutionConfig;
 	private final boolean isStoppable;
 	private final Map<String, SerializedValue<OptionalFailure<Object>>> serializedUserAccumulators;
+	private final boolean isCheckpointSchedulerEnabled;
 
 	@Nullable
 	private final CheckpointCoordinatorConfiguration jobCheckpointingConfiguration;
@@ -114,7 +115,8 @@ public class ArchivedExecutionGraph implements AccessExecutionGraph, Serializabl
 			boolean isStoppable,
 			@Nullable CheckpointCoordinatorConfiguration jobCheckpointingConfiguration,
 			@Nullable CheckpointStatsSnapshot checkpointStatsSnapshot,
-			@Nullable String stateBackendName) {
+			@Nullable String stateBackendName,
+			boolean isCheckpointSchedulerEnabled) {
 
 		this.jobID = Preconditions.checkNotNull(jobID);
 		this.jobName = Preconditions.checkNotNull(jobName);
@@ -131,6 +133,7 @@ public class ArchivedExecutionGraph implements AccessExecutionGraph, Serializabl
 		this.jobCheckpointingConfiguration = jobCheckpointingConfiguration;
 		this.checkpointStatsSnapshot = checkpointStatsSnapshot;
 		this.stateBackendName = stateBackendName;
+		this.isCheckpointSchedulerEnabled = isCheckpointSchedulerEnabled;
 	}
 
 	// --------------------------------------------------------------------------------------------
@@ -261,6 +264,11 @@ public class ArchivedExecutionGraph implements AccessExecutionGraph, Serializabl
 		return Optional.ofNullable(stateBackendName);
 	}
 
+	@Override
+	public boolean isCheckpointSchedulerEnabled() {
+		return isCheckpointSchedulerEnabled;
+	}
+
 	class AllVerticesIterator implements Iterator<ArchivedExecutionVertex> {
 
 		private final Iterator<ArchivedExecutionJobVertex> jobVertices;
@@ -349,6 +357,7 @@ public class ArchivedExecutionGraph implements AccessExecutionGraph, Serializabl
 			executionGraph.isStoppable(),
 			executionGraph.getCheckpointCoordinatorConfiguration(),
 			executionGraph.getCheckpointStatsSnapshot(),
-			executionGraph.getStateBackendName().orElse(null));
+			executionGraph.getStateBackendName().orElse(null),
+			executionGraph.isCheckpointSchedulerEnabled());
 	}
 }

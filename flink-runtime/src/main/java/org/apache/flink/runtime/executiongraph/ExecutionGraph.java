@@ -316,6 +316,8 @@ public class ExecutionGraph implements AccessExecutionGraph {
 	/** Shuffle master to register partitions for task deployment. */
 	private final ShuffleMaster<?> shuffleMaster;
 
+	private ExecutionVertex[] sourceVertices;
+
 	// --------------------------------------------------------------------------------------------
 	//   Constructors
 	// --------------------------------------------------------------------------------------------
@@ -441,6 +443,21 @@ public class ExecutionGraph implements AccessExecutionGraph {
 	@Override
 	public Optional<String> getStateBackendName() {
 		return Optional.ofNullable(stateBackendName);
+	}
+
+	public void configureCheckpointScheduler(boolean enable) {
+		CheckpointCoordinator checkpointCoordinator = getCheckpointCoordinator();
+		if (checkpointCoordinator != null) {
+			checkpointCoordinator.configureCheckpointScheduler(enable);
+		}
+	}
+
+	public void setSourceVertices(List<ExecutionJobVertex> jobVertices) {
+		this.sourceVertices = collectExecutionVertices(jobVertices);
+	}
+
+	public ExecutionVertex[] getSourceVertices() {
+		return this.sourceVertices;
 	}
 
 	public void enableCheckpointing(
@@ -604,6 +621,14 @@ public class ExecutionGraph implements AccessExecutionGraph {
 	@Override
 	public boolean isStoppable() {
 		return this.isStoppable;
+	}
+
+	@Override
+	public boolean isCheckpointSchedulerEnabled() {
+		if (checkpointCoordinator == null) {
+			return false;
+		}
+		return checkpointCoordinator.isCheckpointSchedulerEnabled();
 	}
 
 	public Configuration getJobConfiguration() {

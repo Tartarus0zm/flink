@@ -152,6 +152,11 @@ public class HighAvailabilityOptions {
 			.withDeprecatedKeys("recovery.zookeeper.path.checkpoint-counter")
 			.withDescription("ZooKeeper root path (ZNode) for checkpoint counters.");
 
+	/** ZooKeeper root path (ZNode) for checkpoint scheduler on running. */
+	public static final ConfigOption<String> ZOOKEEPER_RUNNING_JOB_CHECKPOINT_SCHEDULER_PATH =
+		key("high-availability.zookeeper.path.checkpoint-scheduler")
+			.defaultValue("/checkpoint-scheduler/");
+
 	/** ZooKeeper root path (ZNode) for Mesos workers. */
 	@PublicEvolving
 	@Documentation.Section(Documentation.Sections.EXPERT_ZOOKEEPER_HIGH_AVAILABILITY)

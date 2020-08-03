@@ -55,6 +55,7 @@ import org.apache.flink.runtime.rest.handler.job.SubtaskExecutionAttemptDetailsH
 import org.apache.flink.runtime.rest.handler.job.SubtasksAllAccumulatorsHandler;
 import org.apache.flink.runtime.rest.handler.job.SubtasksTimesHandler;
 import org.apache.flink.runtime.rest.handler.job.checkpoints.CheckpointConfigHandler;
+import org.apache.flink.runtime.rest.handler.job.checkpoints.CheckpointSchedulerHandler;
 import org.apache.flink.runtime.rest.handler.job.checkpoints.CheckpointStatisticDetailsHandler;
 import org.apache.flink.runtime.rest.handler.job.checkpoints.CheckpointStatsCache;
 import org.apache.flink.runtime.rest.handler.job.checkpoints.CheckpointingStatisticsHandler;
@@ -487,6 +488,18 @@ public class WebMonitorEndpoint<T extends RestfulGateway> extends RestServerEndp
 			timeout,
 			responseHeaders);
 
+		final CheckpointSchedulerHandler checkpointSchedulerHandler = new CheckpointSchedulerHandler();
+
+		final CheckpointSchedulerHandler.CheckpointSchedulerConfigHandler checkpointSchedulerConfigHandler = checkpointSchedulerHandler.new CheckpointSchedulerConfigHandler(
+			leaderRetriever,
+			timeout,
+			responseHeaders);
+
+		final CheckpointSchedulerHandler.CheckpointSchedulerStatusHandler checkpointSchedulerStatusHandler = checkpointSchedulerHandler.new CheckpointSchedulerStatusHandler(
+			leaderRetriever,
+			timeout,
+			responseHeaders);
+
 		JobVertexBackPressureHandler jobVertexBackPressureHandler = new JobVertexBackPressureHandler(
 			leaderRetriever,
 			timeout,
@@ -598,6 +611,8 @@ public class WebMonitorEndpoint<T extends RestfulGateway> extends RestServerEndp
 		handlers.add(Tuple2.of(jobVertexDetailsHandler.getMessageHeaders(), jobVertexDetailsHandler));
 		handlers.add(Tuple2.of(rescalingTriggerHandler.getMessageHeaders(), rescalingTriggerHandler));
 		handlers.add(Tuple2.of(rescalingStatusHandler.getMessageHeaders(), rescalingStatusHandler));
+		handlers.add(Tuple2.of(checkpointSchedulerConfigHandler.getMessageHeaders(), checkpointSchedulerConfigHandler));
+		handlers.add(Tuple2.of(checkpointSchedulerStatusHandler.getMessageHeaders(), checkpointSchedulerStatusHandler));
 		handlers.add(Tuple2.of(savepointDisposalTriggerHandler.getMessageHeaders(), savepointDisposalTriggerHandler));
 		handlers.add(Tuple2.of(savepointDisposalStatusHandler.getMessageHeaders(), savepointDisposalStatusHandler));
 

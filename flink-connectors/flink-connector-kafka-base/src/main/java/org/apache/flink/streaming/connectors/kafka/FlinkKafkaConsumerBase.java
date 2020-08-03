@@ -74,6 +74,10 @@ import java.util.Random;
 import java.util.Set;
 import java.util.StringJoiner;
 import java.util.TreeMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 
@@ -189,6 +193,8 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 
 	private String topicCluster;
 
+	private long commitOffsetsPeriod = 30 * 1000L;
+
 	// ------------------------------------------------------------------------
 	//  runtime state (used individually by each parallel subtask)
 	// ------------------------------------------------------------------------
@@ -229,6 +235,10 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 
 	/** Flag indicating whether the consumer needs to decrypt received records. */
 	private boolean enableDataDecryption = false;
+
+	private transient ScheduledExecutorService executor;
+
+	private transient ScheduledFuture<?> currentPeriodicCommitOffsetsHandler;
 
 	// ------------------------------------------------------------------------
 	//  internal metrics
@@ -522,6 +532,13 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 		return this;
 	}
 
+	public FlinkKafkaConsumerBase<T> setCommitOffsetsPeriodAfterCheckpointDynamicDisabled(long commitOffsetsPeriod) {
+		checkArgument(commitOffsetsPeriod >= 5000L,
+			"commit offsets period must be greater than or equal to 5000 ms");
+		this.commitOffsetsPeriod = commitOffsetsPeriod;
+		return this;
+	}
+
 	// ------------------------------------------------------------------------
 	//  Work methods
 	// ------------------------------------------------------------------------
@@ -615,11 +632,16 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 	public void open(Configuration configuration) throws Exception {
 		checkAndAddDefaultClientID();
 		setVersionAndTopicCluster();
+
+		this.executor = Executors.newSingleThreadScheduledExecutor();
+
 		// determine the offset commit mode
 		this.offsetCommitMode = OffsetCommitModes.fromConfiguration(
 				getIsAutoCommitEnabled(),
 				enableCommitOnCheckpoints,
 				((StreamingRuntimeContext) getRuntimeContext()).isCheckpointingEnabled());
+
+		configureCommitOffsetsHandler(!((StreamingRuntimeContext) getRuntimeContext()).isCheckpointSchedulerEnabled());
 
 		// create the partition discoverer
 		this.partitionDiscoverer = createPartitionDiscoverer(
@@ -952,6 +974,14 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 			discoveryLoopThread.interrupt();
 		}
 
+		if (executor != null) {
+			try {
+				executor.shutdownNow();
+			} catch (Exception e) {
+				executor.shutdownNow();
+			}
+		}
+
 		// abort the fetcher, if there is one
 		if (kafkaFetcher != null) {
 			kafkaFetcher.cancel();
@@ -1172,6 +1202,59 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 				}
 				// else ignore exception if we are no longer running
 			}
+		}
+	}
+
+	@Override
+	public final void configureCommitOffsetsHandler(boolean enable) {
+		if (offsetCommitMode != OffsetCommitMode.ON_CHECKPOINTS) {
+			return;
+		}
+
+		if (!running) {
+			LOG.debug("configureCommitOffsetsHandler called on closed source");
+			return;
+		}
+
+		if (enable) {
+			stopCommitOffsetsHandler();
+			currentPeriodicCommitOffsetsHandler = executor.scheduleAtFixedRate(() -> commitOffsets(), 0L, commitOffsetsPeriod, TimeUnit.MILLISECONDS);
+			LOG.info("start commit offsets handler");
+		} else {
+			stopCommitOffsetsHandler();
+			LOG.info("stop commit offsets handler");
+		}
+	}
+
+	private void stopCommitOffsetsHandler() {
+		if (currentPeriodicCommitOffsetsHandler != null) {
+			currentPeriodicCommitOffsetsHandler.cancel(true);
+			currentPeriodicCommitOffsetsHandler = null;
+		}
+	}
+
+	private void commitOffsets() {
+		if (!running) {
+			LOG.debug("commitOffsets called on closed source");
+			return;
+		}
+
+		final AbstractFetcher<?, ?> fetcher = this.kafkaFetcher;
+		if (fetcher == null) {
+			LOG.debug("commitOffsets() called on uninitialized source");
+			return;
+		}
+		final Map<KafkaTopicPartition, Long> offsets = fetcher.snapshotCurrentState();
+
+		try {
+			if (offsets == null || offsets.size() == 0) {
+				LOG.debug("Offsets were empty.");
+				return;
+			}
+
+			fetcher.commitInternalOffsetsToKafka(offsets, offsetCommitCallback);
+		} catch (Exception e) {
+			LOG.warn("commitInternalOffsetsToKafka got Exception ", e);
 		}
 	}
 
