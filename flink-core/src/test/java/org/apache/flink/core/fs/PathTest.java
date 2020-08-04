@@ -213,6 +213,35 @@ public class PathTest {
 	}
 
 	@Test
+	public void testPrefix() {
+
+		Path p = new Path("/my/path");
+		p = p.prefix("123_");
+		assertEquals("/my/123_path", p.toUri().getPath());
+
+		p = new Path("/my/path");
+		p = p.prefix("/123_");
+		assertEquals("/my/123_path", p.toUri().getPath());
+
+		p = new Path("/my/path/");
+		p = p.prefix("abc/");
+		assertEquals("/my/abc/path", p.toUri().getPath());
+
+		p = new Path("/my/path/");
+		p = p.prefix("/abc/");
+		assertEquals("/my/abc/path", p.toUri().getPath());
+
+		p = new Path("C:/my/windows/path");
+		p = p.prefix("abc/");
+		assertEquals("/C:/my/windows/abc/path", p.toUri().getPath());
+
+		p = new Path("C:/my/windows/path");
+		p = p.prefix("/abc/");
+		assertEquals("/C:/my/windows/abc/path", p.toUri().getPath());
+
+	}
+
+	@Test
 	public void testSuffix() {
 
 		Path p = new Path("/my/path");

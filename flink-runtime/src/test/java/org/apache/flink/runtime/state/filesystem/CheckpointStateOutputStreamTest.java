@@ -165,10 +165,11 @@ public class CheckpointStateOutputStreamTest extends TestLogger {
 			for (int i = 0; i < rnd.nextInt(1000); i++) {
 				stream.write(rnd.nextInt(100));
 			}
-			assertTrue(fs.exists(path));
+			// Check the number of child paths in the parent directory
+			assertEquals(1, fs.listStatus(path.getParent()).length);
 		}
 
-		assertFalse(fs.exists(path));
+		assertEquals(0, fs.listStatus(path.getParent()).length);
 	}
 
 	/**
@@ -193,7 +194,7 @@ public class CheckpointStateOutputStreamTest extends TestLogger {
 			// expected exception
 		}
 
-		verify(fs).delete(filePath, false);
+		verify(fs).delete(getInProcessFilePath(filePath), false);
 	}
 
 	/**
@@ -262,6 +263,17 @@ public class CheckpointStateOutputStreamTest extends TestLogger {
 				return ((FileBasedStateOutputStream) stream).closeAndGetHandle();
 			case FsCheckpointMetaData:
 				return ((FsCheckpointMetadataOutputStream) stream).closeAndFinalizeCheckpoint().getMetadataHandle();
+			default:
+				throw new IllegalStateException("Unsupported checkpoint stream output type.");
+		}
+	}
+
+	private Path getInProcessFilePath(Path filePath) {
+		switch (stateOutputStreamType) {
+			case FileBasedState:
+				return filePath;
+			case FsCheckpointMetaData:
+				return FsCheckpointMetadataOutputStream.getInProcessFilePath(filePath);
 			default:
 				throw new IllegalStateException("Unsupported checkpoint stream output type.");
 		}

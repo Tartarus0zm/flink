@@ -18,6 +18,7 @@
 
 package org.apache.flink.runtime.state.filesystem;
 
+import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.core.fs.FSDataOutputStream;
 import org.apache.flink.core.fs.FileSystem;
 import org.apache.flink.core.fs.FileSystem.WriteMode;
@@ -30,6 +31,7 @@ import org.slf4j.LoggerFactory;
 import javax.annotation.Nonnull;
 
 import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
 
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
@@ -43,9 +45,13 @@ public final class FsCheckpointMetadataOutputStream extends CheckpointMetadataOu
 
 	// ------------------------------------------------------------------------
 
+	private final static String TMP_PREFIX = ".tmp";
+
 	private final FSDataOutputStream out;
 
 	private final Path metadataFilePath;
+
+	private final Path tmpMetadataFilePath;
 
 	private final Path exclusiveCheckpointDir;
 
@@ -62,7 +68,18 @@ public final class FsCheckpointMetadataOutputStream extends CheckpointMetadataOu
 		this.metadataFilePath = checkNotNull(metadataFilePath);
 		this.exclusiveCheckpointDir = checkNotNull(exclusiveCheckpointDir);
 
-		this.out = fileSystem.create(metadataFilePath, WriteMode.NO_OVERWRITE);
+		if (fileSystem.exists(metadataFilePath)) {
+			throw new FileAlreadyExistsException("File already exists: " + metadataFilePath);
+		}
+
+		tmpMetadataFilePath = getInProcessFilePath(metadataFilePath);
+		this.out = fileSystem.create(tmpMetadataFilePath, WriteMode.OVERWRITE);
+		LOG.debug("Checkpoint tmp metadataFile : {}, create success!", tmpMetadataFilePath);
+	}
+
+	@VisibleForTesting
+	static Path getInProcessFilePath(Path filePath) {
+		return filePath.prefix(FsCheckpointMetadataOutputStream.TMP_PREFIX);
 	}
 
 	// ------------------------------------------------------------------------
@@ -109,10 +126,10 @@ public final class FsCheckpointMetadataOutputStream extends CheckpointMetadataOu
 
 			try {
 				out.close();
-				fileSystem.delete(metadataFilePath, false);
+				fileSystem.delete(tmpMetadataFilePath, false);
 			}
 			catch (Throwable t) {
-				LOG.warn("Could not close the state stream for {}.", metadataFilePath, t);
+				LOG.warn("Could not close the state stream for {}.", tmpMetadataFilePath, t);
 			}
 		}
 	}
@@ -129,6 +146,14 @@ public final class FsCheckpointMetadataOutputStream extends CheckpointMetadataOu
 					} catch (Exception ignored) {}
 
 					out.close();
+					boolean renameResult = fileSystem.rename(tmpMetadataFilePath, metadataFilePath);
+					if (!renameResult) {
+						LOG.warn("from {} to  {}, rename failed !", tmpMetadataFilePath, metadataFilePath);
+
+						throw new IOException("Could not rename " + tmpMetadataFilePath +
+							" to " + metadataFilePath);
+					}
+					LOG.debug("from {} to  {}, rename complete !", tmpMetadataFilePath, metadataFilePath);
 
 					FileStateHandle metaDataHandle = new FileStateHandle(metadataFilePath, size);
 
@@ -138,14 +163,14 @@ public final class FsCheckpointMetadataOutputStream extends CheckpointMetadataOu
 				}
 				catch (Exception e) {
 					try {
-						fileSystem.delete(metadataFilePath, false);
+						fileSystem.delete(tmpMetadataFilePath, false);
 					}
 					catch (Exception deleteException) {
-						LOG.warn("Could not delete the checkpoint stream file {}.", metadataFilePath, deleteException);
+						LOG.warn("Could not delete the checkpoint stream file {}.", tmpMetadataFilePath, deleteException);
 					}
 
 					throw new IOException("Could not flush and close the file system " +
-							"output stream to " + metadataFilePath + " in order to obtain the " +
+							"output stream to " + tmpMetadataFilePath + " in order to obtain the " +
 							"stream state handle", e);
 				}
 				finally {
