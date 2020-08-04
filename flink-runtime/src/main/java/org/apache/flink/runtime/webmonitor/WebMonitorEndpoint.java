@@ -36,6 +36,8 @@ import org.apache.flink.runtime.rest.handler.cluster.ClusterConfigHandler;
 import org.apache.flink.runtime.rest.handler.cluster.ClusterOverviewHandler;
 import org.apache.flink.runtime.rest.handler.cluster.DashboardConfigHandler;
 import org.apache.flink.runtime.rest.handler.cluster.ShutdownHandler;
+import org.apache.flink.runtime.rest.handler.dynamicconfig.DynamicConfigHandlers;
+import org.apache.flink.runtime.rest.handler.dynamicconfig.DynamicConfigInfoHeaders;
 import org.apache.flink.runtime.rest.handler.job.JobAccumulatorsHandler;
 import org.apache.flink.runtime.rest.handler.job.JobCancellationHandler;
 import org.apache.flink.runtime.rest.handler.job.JobConfigHandler;
@@ -556,6 +558,12 @@ public class WebMonitorEndpoint<T extends RestfulGateway> extends RestServerEndp
 			responseHeaders,
 			ShutdownHeaders.getInstance());
 
+		final DynamicConfigHandlers dynamicConfigHandlers = new DynamicConfigHandlers();
+		final DynamicConfigHandlers.DynamicConfigTriggerHandler dynamicConfigTriggerHandler = dynamicConfigHandlers
+			.new DynamicConfigTriggerHandler(leaderRetriever, timeout, responseHeaders);
+		final DynamicConfigHandlers.DynamicConfigInfoHandler dynamicConfigInfoHandler = dynamicConfigHandlers
+			.new DynamicConfigInfoHandler(leaderRetriever, timeout, responseHeaders, DynamicConfigInfoHeaders.getInstance());
+
 		final File webUiDir = restConfiguration.getWebUiDir();
 
 		Optional<StaticFileServerHandler<T>> optWebContent;
@@ -615,6 +623,8 @@ public class WebMonitorEndpoint<T extends RestfulGateway> extends RestServerEndp
 		handlers.add(Tuple2.of(checkpointSchedulerStatusHandler.getMessageHeaders(), checkpointSchedulerStatusHandler));
 		handlers.add(Tuple2.of(savepointDisposalTriggerHandler.getMessageHeaders(), savepointDisposalTriggerHandler));
 		handlers.add(Tuple2.of(savepointDisposalStatusHandler.getMessageHeaders(), savepointDisposalStatusHandler));
+		handlers.add(Tuple2.of(dynamicConfigTriggerHandler.getMessageHeaders(), dynamicConfigTriggerHandler));
+		handlers.add(Tuple2.of(dynamicConfigInfoHandler.getMessageHeaders(), dynamicConfigInfoHandler));
 
 		// TODO: Remove once the Yarn proxy can forward all REST verbs
 		handlers.add(Tuple2.of(YarnCancelJobTerminationHeaders.getInstance(), yarnJobCancelTerminationHandler));

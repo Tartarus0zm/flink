@@ -37,6 +37,7 @@ import org.apache.flink.runtime.rpc.RpcGateway;
 import org.apache.flink.runtime.rpc.RpcTimeout;
 
 import java.util.Collection;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -191,6 +192,15 @@ public interface RestfulGateway extends RpcGateway {
 		JobID jobId,
 		boolean enableCheckpointScheduler,
 		@RpcTimeout Time timeout) {
+		throw new UnsupportedOperationException();
+	}
+
+	default CompletableFuture<Acknowledge> triggerDynamicConfig(String scopeId, String key, String value,
+																@RpcTimeout Time timeout) {
+		throw new UnsupportedOperationException();
+	}
+
+	default Map<Tuple2<String, String>, String> getDynamicConfig(@RpcTimeout Time timeout) {
 		throw new UnsupportedOperationException();
 	}
 }

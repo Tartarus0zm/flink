@@ -740,6 +740,22 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 		return CompletableFuture.completedFuture(aggregateFunction.getResult(accumulator));
 	}
 
+	@Override
+	public CompletableFuture<Acknowledge> notifySourceControl(SourceControlInfo sourceControlInfo) {
+		log.info("SourceControlInfo is {}", sourceControlInfo.toString());
+
+		Execution[] sourceExecutions;
+		try {
+			sourceExecutions = schedulerNG.getSourceExecutions();
+		} catch (Exception e) {
+			return FutureUtils.completedExceptionally(e);
+		}
+		for (Execution sourceExecution: sourceExecutions) {
+			sourceExecution.triggerSourceControl(sourceControlInfo);
+		}
+		return CompletableFuture.completedFuture(Acknowledge.get());
+	}
+
 	//----------------------------------------------------------------------------------------------
 	// Internal methods
 	//----------------------------------------------------------------------------------------------

@@ -35,10 +35,14 @@ import org.apache.flink.streaming.runtime.tasks.ProcessingTimeCallback;
 import org.apache.flink.streaming.runtime.tasks.ProcessingTimeService;
 import org.apache.flink.util.SerializedValue;
 
+import org.apache.flink.shaded.guava18.com.google.common.util.concurrent.RateLimiter;
+
 import com.google.gson.JsonObject;
 import kuaishou.dataarch.com.kuaishou.keycenter.KeyCenter;
 import kuaishou.dataarch.com.kuaishou.keycenter.security.KeyExchangeEncryptor;
 import org.apache.commons.lang3.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import javax.annotation.Nonnull;
 
@@ -71,6 +75,8 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
  */
 @Internal
 public abstract class AbstractFetcher<T, KPH> {
+
+	private static final Logger LOG = LoggerFactory.getLogger(AbstractFetcher.class);
 
 	private static final int NO_TIMESTAMPS_WATERMARKS = 0;
 	private static final int PERIODIC_WATERMARKS = 1;
@@ -125,6 +131,10 @@ public abstract class AbstractFetcher<T, KPH> {
 	protected boolean enableDataDecryption = false;
 	protected final Map<String, KeyExchangeEncryptor> decryptors;
 	private String brokerList;
+
+	private volatile InputCounter inputCounter = new InputCounter();
+	private volatile RateLimiter rateLimiter;
+	protected boolean seekToEnd = false;
 
 	// ------------------------------------------------------------------------
 	//  Metrics
@@ -261,6 +271,49 @@ public abstract class AbstractFetcher<T, KPH> {
 			subscribedPartitionStates.add(newPartitionState);
 			unassignedPartitionsQueue.add(newPartitionState);
 		}
+	}
+
+	public void setInputCounter(InputCounter inputCounter) {
+		this.inputCounter = inputCounter;
+	}
+
+	public InputCounter getInputCounter() {
+		return inputCounter;
+	}
+
+	public RateLimiter getRateLimiter() {
+		return rateLimiter;
+	}
+
+	public void resetRateLimiter(double limitRate) {
+		long inputNumPerSec = inputCounter.getInputNumPerSec();
+		LOG.info("Last inputNumPerSec is {}, last rateLimiter is {}", inputNumPerSec, rateLimiter);
+
+		double permitsPerSecond = inputNumPerSec * limitRate;
+		if (inputNumPerSec < 0 || limitRate < 0) {
+			LOG.warn("No input for kafka or not limit command. Do not need limit speed");
+			rateLimiter = null;
+		} else if (Double.compare(permitsPerSecond, 0) == 0) {
+			// 0 is illegal for RateLimiter, create RateLimiter with nealy 0.
+			LOG.info("Set rateLimiter to 0.000001 if inputNumPerSec or limitRate is 0");
+			rateLimiter = RateLimiter.create(0.000001);
+		} else {
+			rateLimiter = RateLimiter.create(permitsPerSecond);
+		}
+		LOG.info("New limitRate is {}, rateLimiter is {}", limitRate, rateLimiter);
+	}
+
+	public boolean isSeekToEnd() {
+		return seekToEnd;
+	}
+
+	public void setSeekToEnd(boolean seekToEnd) {
+		if (this.seekToEnd == seekToEnd) {
+			LOG.warn("Trigger Consumer Seek To End, but the current value is the same as the value you want to set : {}",
+				seekToEnd);
+			return;
+		}
+		this.seekToEnd = seekToEnd;
 	}
 
 	// ------------------------------------------------------------------------

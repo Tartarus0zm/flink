@@ -272,4 +272,11 @@ public interface JobMasterGateway extends
 	CompletableFuture<Object> updateGlobalAggregate(String aggregateName, Object aggregand, byte[] serializedAggregationFunction);
 
 	CompletableFuture<Acknowledge> configureCheckpointScheduler(boolean enableCheckpointScheduler, Time timeout);
+
+	/**
+	 * Unified dynamic control entry.
+	 * @param sourceControlInfo
+	 * @return
+	 */
+	CompletableFuture<Acknowledge> notifySourceControl(SourceControlInfo sourceControlInfo);
 }

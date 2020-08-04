@@ -129,6 +129,8 @@ public class KafkaConsumerThread extends Thread {
 	/**Metric to calculate kafka poll latency. */
 	private RecordLatency kafkaPollLatency;
 
+	private boolean seekToEnd = false;
+
 	public KafkaConsumerThread(
 			Logger log,
 			Handover handover,
@@ -165,6 +167,14 @@ public class KafkaConsumerThread extends Thread {
 			this.rateLimiter = rateLimiter;
 		}
 		kafkaPollLatency = subtaskMetricGroup.gauge("kafkaPollLatency", new RecordLatency(128));
+	}
+
+	public boolean isSeekToEnd() {
+		return seekToEnd;
+	}
+
+	public void setSeekToEnd(boolean seekToEnd) {
+		this.seekToEnd = seekToEnd;
 	}
 
 	// ------------------------------------------------------------------------
@@ -283,6 +293,9 @@ public class KafkaConsumerThread extends Thread {
 				catch (Handover.WakeupException e) {
 					// fall through the loop
 				}
+				if (isSeekToEnd()) {
+					consumerSeekToEnd();
+				}
 			}
 			// end main fetch loop
 		}
@@ -308,6 +321,19 @@ public class KafkaConsumerThread extends Thread {
 			catch (Throwable t) {
 				log.warn("Error while closing Kafka consumer", t);
 			}
+		}
+	}
+
+	private void consumerSeekToEnd() {
+		try {
+			log.info("set the flag of seek to false");
+			setSeekToEnd(false);
+			for (TopicPartition topicPartition : consumer.assignment()) {
+				consumerCallBridge.seekPartitionToEnd(consumer, topicPartition);
+			}
+			log.info("consumer seek to end success.");
+		} catch (Exception e) {
+			log.warn("ignore consumer seek exception ", e);
 		}
 	}
 
