@@ -296,6 +296,10 @@ public class CoreOptions {
 				" the writer will directly create the file directly at the output path, without creating a containing" +
 				" directory.");
 
+	public static final ConfigOption<String> RUNNING_MODE = key("runningMode")
+		.noDefaultValue()
+		.withDescription("Where flink cluster running, such as yarn, mesos, standalone and so on.");
+
 	/**
 	 * The total number of input plus output connections that a file system for the given scheme may open.
 	 * Unlimited be default.

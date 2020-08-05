@@ -19,6 +19,7 @@
 package org.apache.flink.yarn.entrypoint;
 
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.CoreOptions;
 import org.apache.flink.runtime.entrypoint.ClusterEntrypoint;
 import org.apache.flink.runtime.entrypoint.SessionClusterEntrypoint;
 import org.apache.flink.runtime.entrypoint.component.DefaultDispatcherResourceManagerComponentFactory;
@@ -83,6 +84,7 @@ public class YarnSessionClusterEntrypoint extends SessionClusterEntrypoint {
 		}
 
 		Configuration configuration = YarnEntrypointUtils.loadConfiguration(workingDirectory, env);
+		configuration.setString(CoreOptions.RUNNING_MODE, "yarn");
 
 		YarnSessionClusterEntrypoint yarnSessionClusterEntrypoint = new YarnSessionClusterEntrypoint(configuration);
 
