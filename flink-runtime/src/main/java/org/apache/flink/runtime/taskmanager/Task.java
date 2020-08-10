@@ -72,6 +72,7 @@ import org.apache.flink.runtime.taskexecutor.KvStateService;
 import org.apache.flink.runtime.taskexecutor.PartitionProducerStateChecker;
 import org.apache.flink.runtime.taskexecutor.slot.TaskSlotPayload;
 import org.apache.flink.runtime.util.FatalExitExceptionHandler;
+import org.apache.flink.runtime.util.Runnables;
 import org.apache.flink.types.Either;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
@@ -233,6 +234,11 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 	/** Partition producer state checker to request partition states from. */
 	private final PartitionProducerStateChecker partitionProducerStateChecker;
 
+	/** Whether to check partition producer state if the task requests a partition failed and wants to
+	 * re-trigger the partition request. The task will re-trigger the partition request
+	 * if the producer is healthy or fail otherwise. */
+	private final boolean checkPartitionProducerState;
+
 	/** Executor to run future callbacks. */
 	private final Executor executor;
 
@@ -332,6 +338,7 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 		Configuration tmConfig = taskManagerConfig.getConfiguration();
 		this.taskCancellationInterval = tmConfig.getLong(TaskManagerOptions.TASK_CANCELLATION_INTERVAL);
 		this.taskCancellationTimeout = tmConfig.getLong(TaskManagerOptions.TASK_CANCELLATION_TIMEOUT);
+		this.checkPartitionProducerState = tmConfig.getBoolean(TaskManagerOptions.CHECK_PARTITION_PRODUCER_STATE);
 
 		this.memoryManager = Preconditions.checkNotNull(memManager);
 		this.ioManager = Preconditions.checkNotNull(ioManager);
@@ -1112,16 +1119,22 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 			final ResultPartitionID resultPartitionId,
 			Consumer<? super ResponseHandle> responseConsumer) {
 
-		final CompletableFuture<ExecutionState> futurePartitionState =
-			partitionProducerStateChecker.requestPartitionProducerState(
-				jobId,
-				intermediateDataSetId,
-				resultPartitionId);
+		if (checkPartitionProducerState) {
+			final CompletableFuture<ExecutionState> futurePartitionState =
+				partitionProducerStateChecker.requestPartitionProducerState(
+					jobId,
+					intermediateDataSetId,
+					resultPartitionId);
 
-		FutureUtils.assertNoException(
-			futurePartitionState
-				.handle(PartitionProducerStateResponseHandle::new)
-				.thenAcceptAsync(responseConsumer, executor));
+			FutureUtils.assertNoException(
+				futurePartitionState
+					.handle(PartitionProducerStateResponseHandle::new)
+					.thenAcceptAsync(responseConsumer, executor));
+		} else {
+			executor.execute(Runnables.withUncaughtExceptionHandler(
+				() -> responseConsumer.accept(new PartitionProducerStateResponseHandle(ExecutionState.RUNNING, null)),
+				FatalExitExceptionHandler.INSTANCE));
+		}
 	}
 
 	// ------------------------------------------------------------------------

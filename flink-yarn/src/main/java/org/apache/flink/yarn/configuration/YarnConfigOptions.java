@@ -207,6 +207,13 @@ public class YarnConfigOptions {
 		.defaultValue("")
 		.withDescription("A comma-separated list of tags to apply to the Flink YARN application.");
 
+	/**
+	 * The number of threads to start yarn containers in yarn resource manager.
+	 */
+	public static final ConfigOption<Integer> CONTAINER_LAUNCHER_NUMBER =
+		key("yarn.container-launcher-number")
+			.defaultValue(10);
+
 	// ----------------------- YARN CLI OPTIONS ------------------------------------
 
 	public static final ConfigOption<List<String>> SHIP_DIRECTORIES =
