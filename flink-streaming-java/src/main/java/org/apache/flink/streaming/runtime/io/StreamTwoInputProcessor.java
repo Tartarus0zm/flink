@@ -358,7 +358,7 @@ public final class StreamTwoInputProcessor<IN1, IN2> implements StreamInputProce
 		long maxWatermark = Math.max(statusWatermarkValve1.getMaxWatermark(), statusWatermarkValve2.getMaxWatermark());
 		long minWatermark = Math.min(statusWatermarkValve1.getMinWatermark(), statusWatermarkValve2.getMinWatermark());
 
-		if (minWatermark == Long.MIN_VALUE) {
+		if (minWatermark == Long.MIN_VALUE || minWatermark == Long.MAX_VALUE) {
 			return -1;
 		}
 

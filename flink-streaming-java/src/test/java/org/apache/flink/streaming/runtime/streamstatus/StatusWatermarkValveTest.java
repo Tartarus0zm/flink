@@ -428,6 +428,50 @@ public class StatusWatermarkValveTest {
 		assertEquals(2L, valve.getMinWatermark());
 	}
 
+	@Test
+	public void testGetMaxWatermark() throws Exception {
+		StatusWatermarkOutput valveOutput = new StatusWatermarkOutput();
+		StatusWatermarkValve valve = new StatusWatermarkValve(3, valveOutput);
+
+		valve.inputWatermark(new Watermark(10), 0);
+		valve.inputWatermark(new Watermark(7), 1);
+
+		valve.inputStreamStatus(StreamStatus.IDLE, 2);
+		assertEquals(10, valve.getMaxWatermark());
+
+		valve.inputWatermark(new Watermark(12), 2);
+		assertEquals(10, valve.getMaxWatermark());
+
+		valve.inputStreamStatus(StreamStatus.ACTIVE, 2);
+		assertEquals(10, valve.getMaxWatermark());
+
+		valve.inputWatermark(new Watermark(11), 2);
+		assertEquals(11, valve.getMaxWatermark());
+	}
+
+	@Test
+	public void testGetMinWatermark() throws Exception {
+		StatusWatermarkOutput valveOutput = new StatusWatermarkOutput();
+		StatusWatermarkValve valve = new StatusWatermarkValve(3, valveOutput);
+
+		valve.inputWatermark(new Watermark(10), 0);
+		valve.inputWatermark(new Watermark(7), 1);
+
+		assertEquals(Long.MIN_VALUE, valve.getMinWatermark());
+
+		valve.inputStreamStatus(StreamStatus.IDLE, 2);
+		assertEquals(7, valve.getMinWatermark());
+
+		valve.inputWatermark(new Watermark(6), 2);
+		assertEquals(7, valve.getMinWatermark());
+
+		valve.inputStreamStatus(StreamStatus.ACTIVE, 2);
+		assertEquals(Long.MIN_VALUE, valve.getMinWatermark());
+
+		valve.inputWatermark(new Watermark(6), 2);
+		assertEquals(6, valve.getMinWatermark());
+	}
+
 	private static class StatusWatermarkOutput implements PushingAsyncDataInput.DataOutput {
 
 		private BlockingQueue<StreamElement> allOutputs = new LinkedBlockingQueue<>();
