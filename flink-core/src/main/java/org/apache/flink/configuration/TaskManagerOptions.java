@@ -26,6 +26,7 @@ import org.apache.flink.configuration.description.Description;
 import org.apache.flink.util.TimeUtils;
 
 import java.time.Duration;
+import java.util.List;
 
 import static org.apache.flink.configuration.ConfigOptions.key;
 import static org.apache.flink.configuration.description.TextElement.text;
@@ -199,6 +200,13 @@ public class TaskManagerOptions {
 			.defaultValue(5000L)
 			.withDeprecatedKeys("taskmanager.debug.memory.logIntervalMs")
 			.withDescription("The interval (in ms) for the log thread to log the current memory usage.");
+
+	public static final ConfigOption<List<String>> HDFS_JARS =
+		key("taskmanager.user-hdfs-jars")
+			.stringType()
+			.asList(',')
+			.noDefaultValue()
+			.withDescription("A comma-separated list of user's hdfs jars to be shipped to the cluster.");
 
 	// ------------------------------------------------------------------------
 	//  Managed Memory Options

@@ -40,6 +40,7 @@ import org.apache.commons.cli.CommandLine;
 import org.apache.commons.cli.CommandLineParser;
 import org.apache.commons.cli.DefaultParser;
 import org.apache.commons.cli.Options;
+import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.yarn.api.records.ApplicationId;
 import org.junit.Rule;
 import org.junit.Test;
@@ -422,6 +423,54 @@ public class FlinkYarnSessionCliTest extends TestLogger {
 
 		assertEquals(2, flinkYarnDescriptor.getShipFiles().size());
 
+	}
+
+	@Test
+	public void testHdfsPathSuccessStartsWithHdfs() throws Exception {
+		final String[] args = new String[] {"-yD", TaskManagerOptions.HDFS_JARS.key() + "=hdfs:///tmp/data0"};
+		final FlinkYarnSessionCli flinkYarnSessionCli = new FlinkYarnSessionCli(
+			new Configuration(),
+			tmp.getRoot().getAbsolutePath(),
+			"y",
+			"yarn");
+		final CommandLine commandLine = flinkYarnSessionCli.parseCommandLineOptions(args, false);
+
+		final Configuration executorConfig = flinkYarnSessionCli.applyCommandLineOptionsToConfiguration(commandLine);
+		final ClusterClientFactory<ApplicationId> clientFactory = getClusterClientFactory(executorConfig);
+		YarnClusterDescriptor flinkYarnDescriptor = (YarnClusterDescriptor) clientFactory.createClusterDescriptor(executorConfig);
+
+		assertEquals(1, flinkYarnDescriptor.getHdfsFiles().size());
+		assertEquals(new Path("hdfs:///tmp/data0"), flinkYarnDescriptor.getHdfsFiles().get(0));
+	}
+
+	@Test
+	public void testHdfsPathSuccessStartsWithViewfs() throws Exception {
+		final String[] args = new String[] {"-yD", TaskManagerOptions.HDFS_JARS.key() + "=viewfs://hadoop-lt-cluster/tmp/data"};
+		final FlinkYarnSessionCli flinkYarnSessionCli = new FlinkYarnSessionCli(
+			new Configuration(),
+			tmp.getRoot().getAbsolutePath(),
+			"y",
+			"yarn");
+		final CommandLine commandLine = flinkYarnSessionCli.parseCommandLineOptions(args, false);
+
+		final Configuration executorConfig = flinkYarnSessionCli.applyCommandLineOptionsToConfiguration(commandLine);
+		final ClusterClientFactory<ApplicationId> clientFactory = getClusterClientFactory(executorConfig);
+		YarnClusterDescriptor flinkYarnDescriptor = (YarnClusterDescriptor) clientFactory.createClusterDescriptor(executorConfig);
+
+		assertEquals(1, flinkYarnDescriptor.getHdfsFiles().size());
+		assertEquals(new Path("viewfs://hadoop-lt-cluster/tmp/data"), flinkYarnDescriptor.getHdfsFiles().get(0));
+	}
+
+	@Test(expected = IllegalArgumentException.class)
+	public void testHdfsPathFailWithIllegalFormat() throws Exception {
+		final String[] args = new String[] {"-yD", TaskManagerOptions.HDFS_JARS.key() + "=/tmp/data"};
+		final FlinkYarnSessionCli flinkYarnSessionCli = new FlinkYarnSessionCli(
+			new Configuration(),
+			tmp.getRoot().getAbsolutePath(),
+			"y",
+			"yarn");
+		final CommandLine commandLine = flinkYarnSessionCli.parseCommandLineOptions(args, false);
+		flinkYarnSessionCli.applyCommandLineOptionsToConfiguration(commandLine);
 	}
 
 	///////////

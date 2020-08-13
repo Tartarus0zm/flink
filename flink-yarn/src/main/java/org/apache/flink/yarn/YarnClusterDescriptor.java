@@ -40,6 +40,7 @@ import org.apache.flink.configuration.PipelineOptions;
 import org.apache.flink.configuration.ResourceManagerOptions;
 import org.apache.flink.configuration.RestOptions;
 import org.apache.flink.configuration.SecurityOptions;
+import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.core.plugin.PluginConfig;
 import org.apache.flink.core.plugin.PluginUtils;
 import org.apache.flink.runtime.clusterframework.BootstrapTools;
@@ -130,6 +131,8 @@ import static org.apache.flink.yarn.cli.FlinkYarnSessionCli.CONFIG_FILE_LOGBACK_
 public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 	private static final Logger LOG = LoggerFactory.getLogger(YarnClusterDescriptor.class);
 
+	private static final String HDFS_FILES_DICT = "hdfs-files";
+
 	private final YarnConfiguration yarnConfiguration;
 
 	private final YarnClient yarnClient;
@@ -141,6 +144,8 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 
 	/** Lazily initialized list of files to ship. */
 	private final List<File> shipFiles = new LinkedList<>();
+
+	private final List<Path> hdfsFiles = new ArrayList<>();
 
 	private final String yarnQueue;
 
@@ -181,6 +186,7 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 
 		getLocalFlinkDistPath(flinkConfiguration).ifPresent(this::setLocalJarPath);
 		decodeDirsToShipToCluster(flinkConfiguration).ifPresent(this::addShipFiles);
+		decodeDirsToHdfsToCluster(flinkConfiguration).ifPresent(this::addHdfsFiles);
 
 		this.yarnQueue = flinkConfiguration.getString(YarnConfigOptions.APPLICATION_QUEUE);
 		this.customName = flinkConfiguration.getString(YarnConfigOptions.APPLICATION_NAME);
@@ -198,6 +204,13 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 
 		final List<File> files = ConfigUtils.decodeListFromConfig(configuration, YarnConfigOptions.SHIP_DIRECTORIES, File::new);
 		return files.isEmpty() ? Optional.empty() : Optional.of(files);
+	}
+
+	private Optional<List<Path>> decodeDirsToHdfsToCluster(final Configuration configuration) {
+		checkNotNull(configuration);
+
+		final List<Path> paths = ConfigUtils.decodeListFromConfig(configuration, TaskManagerOptions.HDFS_JARS, Path::new);
+		return paths.isEmpty() ? Optional.empty() : Optional.of(paths);
 	}
 
 	private Optional<Path> getLocalFlinkDistPath(final Configuration configuration) {
@@ -280,6 +293,10 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 		this.shipFiles.addAll(shipFiles);
 	}
 
+	public void addHdfsFiles(List<Path> hdfsFiles) {
+		this.hdfsFiles.addAll(hdfsFiles);
+	}
+
 	private void isReadyForDeployment(ClusterSpecification clusterSpecification) throws Exception {
 
 		if (this.flinkJarPath == null) {
@@ -330,6 +347,10 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 
 	public String getNodeLabel() {
 		return nodeLabel;
+	}
+
+	public List<Path> getHdfsFiles() {
+		return hdfsFiles;
 	}
 
 	// -------------------------------------------------------------
@@ -776,13 +797,20 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 			envShipResourceList,
 			preUploadedFiles);
 
+		List<String> hdfsJars = registerHdfsFiles(hdfsFiles, fs, paths, localResources, envShipResourceList);
+		configuration.set(TaskManagerOptions.HDFS_JARS, hdfsJars);
+
 		if (userJarInclusion == YarnConfigOptions.UserJarInclusion.ORDER) {
 			systemClassPaths.addAll(userClassPaths);
+			systemClassPaths.addAll(hdfsJars);
 		}
 
 		// normalize classpath by sorting
 		Collections.sort(systemClassPaths);
 		Collections.sort(userClassPaths);
+		Collections.sort(hdfsJars);
+		// put hdfs jars after all user jar files
+		userClassPaths.addAll(hdfsJars);
 
 		// classpath assembler
 		StringBuilder classPathBuilder = new StringBuilder();
@@ -1324,6 +1352,26 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 		final ArrayList<String> classPaths = new ArrayList<>();
 		resources.stream().sorted().forEach(classPaths::add);
 		archives.stream().sorted().forEach(classPaths::add);
+		return classPaths;
+	}
+
+	static List<String> registerHdfsFiles(List<Path> hdfsPaths,  FileSystem fs, List<Path> remotePaths,
+							Map<String, LocalResource> localResources, List<YarnLocalResourceDescriptor> envShipResourceList) throws IOException {
+		final List<String> classPaths = new ArrayList<>();
+		for (Path hdfsPath: hdfsPaths) {
+			String key = HDFS_FILES_DICT + "/" + hdfsPath.getName();
+			LocalResource resource = Utils.registerLocalResource(fs, hdfsPath);
+			localResources.put(key, resource);
+			envShipResourceList.add(new YarnLocalResourceDescriptor(
+				key,
+				hdfsPath,
+				resource.getSize(),
+				resource.getTimestamp(),
+				resource.getVisibility()));
+			classPaths.add(key);
+		}
+		remotePaths.addAll(hdfsPaths);
+
 		return classPaths;
 	}
 

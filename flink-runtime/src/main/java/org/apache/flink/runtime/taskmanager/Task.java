@@ -18,6 +18,7 @@
 
 package org.apache.flink.runtime.taskmanager;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.ExecutionConfig;
 import org.apache.flink.api.common.JobID;
@@ -87,12 +88,15 @@ import org.slf4j.LoggerFactory;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
+import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
+import java.net.MalformedURLException;
 import java.net.URL;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -539,6 +543,31 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 	 */
 	public void startTaskThread() {
 		executingThread.start();
+	}
+
+	public void addHdfsJarClassPaths(List<String> hdfsJars) {
+		if (hdfsJars == null || hdfsJars.isEmpty()) {
+			return;
+		}
+
+		for (String hdfsJar : hdfsJars) {
+			if (StringUtils.isEmpty(hdfsJar)) {
+				continue;
+			}
+
+			try {
+				File localJarFile = new File(hdfsJar);
+				if (localJarFile.isFile() && localJarFile.exists()) {
+					requiredClasspaths.add(localJarFile.toURI().toURL());
+					LOG.info("Add hdfs jar: {}, url: {}", hdfsJar, localJarFile.toURI().toURL());
+				} else {
+					LOG.warn("Hdfs jar is not a file or doesn't exist, hdfs jar: {}", hdfsJar);
+				}
+			} catch (MalformedURLException e) {
+				LOG.error("Local jar file can't cast to URL file: {}", hdfsJar);
+				throw new IllegalArgumentException("Invalid URL", e);
+			}
+		}
 	}
 
 	/**

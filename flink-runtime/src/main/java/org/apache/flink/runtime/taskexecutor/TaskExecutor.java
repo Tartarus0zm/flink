@@ -21,6 +21,7 @@ package org.apache.flink.runtime.taskexecutor;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.time.Time;
+import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.runtime.accumulators.AccumulatorSnapshot;
 import org.apache.flink.runtime.blob.BlobCacheService;
 import org.apache.flink.runtime.blob.TransientBlobCache;
@@ -603,6 +604,9 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 				getRpcService().getExecutor());
 
 			taskMetricGroup.gauge(MetricNames.IS_BACKPRESSURED, task::isBackPressured);
+
+			List<String> hdfsJars = taskManagerConfiguration.getConfiguration().get(TaskManagerOptions.HDFS_JARS);
+			task.addHdfsJarClassPaths(hdfsJars);
 
 			log.info("Received task {}.", task.getTaskInfo().getTaskNameWithSubtasks());
 

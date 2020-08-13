@@ -26,7 +26,11 @@ import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.CoreOptions;
 import org.apache.flink.configuration.DeploymentOptions;
 import org.apache.flink.configuration.PipelineOptions;
+import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.runtime.jobgraph.SavepointRestoreSettings;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.net.MalformedURLException;
 import java.net.URL;
@@ -39,6 +43,8 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
  */
 @Internal
 public class ExecutionConfigAccessor {
+
+	private static final Logger LOG = LoggerFactory.getLogger(ExecutionConfigAccessor.class);
 
 	private final Configuration configuration;
 
@@ -91,9 +97,14 @@ public class ExecutionConfigAccessor {
 	}
 
 	private List<URL> decodeUrlList(final Configuration configuration, final ConfigOption<List<String>> configOption) {
+		final List<String> hdfsJars = configuration.get(TaskManagerOptions.HDFS_JARS);
 		return ConfigUtils.decodeListFromConfig(configuration, configOption, url -> {
 			try {
-				return new URL(url);
+				if (hdfsJars == null || !hdfsJars.contains(url)) {
+					return new URL(url);
+				}
+				LOG.warn("Don't need to add {} to the classpaths", url);
+				return null;
 			} catch (MalformedURLException e) {
 				throw new IllegalArgumentException("Invalid URL", e);
 			}

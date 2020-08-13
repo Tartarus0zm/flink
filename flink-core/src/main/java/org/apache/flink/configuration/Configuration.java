@@ -845,7 +845,7 @@ public class Configuration extends ExecutionConfig.GlobalJobParameters
 
 		try {
 			if (option.isList()) {
-				return rawValue.map(v -> convertToList(v, clazz));
+				return rawValue.map(v -> convertToList(v, clazz, option.getDelimiter()));
 			} else {
 				return rawValue.map(v -> convertValue(v, clazz));
 			}
@@ -1001,11 +1001,11 @@ public class Configuration extends ExecutionConfig.GlobalJobParameters
 	}
 
 	@SuppressWarnings("unchecked")
-	private <T> T convertToList(Object rawValue, Class atomicClass) {
+	private <T> T convertToList(Object rawValue, Class atomicClass, char delimiter) {
 		if (rawValue instanceof List) {
 			return (T) rawValue;
 		} else {
-			return (T) StructuredOptionsSplitter.splitEscaped(rawValue.toString(), ';').stream()
+			return (T) StructuredOptionsSplitter.splitEscaped(rawValue.toString(), delimiter).stream()
 				.map(s -> convertValue(s, atomicClass))
 				.collect(Collectors.toList());
 		}
