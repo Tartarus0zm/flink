@@ -109,10 +109,10 @@ public class MiniDispatcher extends Dispatcher {
 			JobID jobId, Time timeout) {
 		CompletableFuture<Acknowledge> cancelFuture = super.cancelJob(jobId, timeout);
 
-		cancelFuture.thenAccept((ignored) -> {
-			LOG.debug("Shutting down per-job cluster because the job was canceled.");
-			shutDownFuture.complete(ApplicationStatus.CANCELED);
-		});
+//		cancelFuture.thenAccept((ignored) -> {
+//			LOG.debug("Shutting down per-job cluster because the job was canceled.");
+//			shutDownFuture.complete(ApplicationStatus.CANCELED);
+//		});
 
 		return cancelFuture;
 	}
