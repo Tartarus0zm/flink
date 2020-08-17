@@ -186,4 +186,11 @@ public interface RestfulGateway extends RpcGateway {
 	default CompletableFuture<Acknowledge> shutDownCluster() {
 		throw new UnsupportedOperationException();
 	}
+
+	default CompletableFuture<Acknowledge> configureJobCheckpointScheduler(
+		JobID jobId,
+		boolean enableCheckpointScheduler,
+		@RpcTimeout Time timeout) {
+		throw new UnsupportedOperationException();
+	}
 }

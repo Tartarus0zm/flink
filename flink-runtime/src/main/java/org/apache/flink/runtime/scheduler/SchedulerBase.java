@@ -892,4 +892,34 @@ public abstract class SchedulerBase implements SchedulerNG {
 			.orElse("Unknown location");
 	}
 
+	@Override
+	public Execution[] getSourceExecutions() throws Exception {
+		ExecutionVertex[] tasksToTrigger = executionGraph.getSourceVertices();
+		Execution[] executions = new Execution[tasksToTrigger.length];
+
+		for (int i = 0; i < tasksToTrigger.length; i++) {
+			Execution ee = tasksToTrigger[i].getCurrentExecutionAttempt();
+			if (ee == null) {
+				log.warn("Task {} is not being executed at the moment. Aborting this request.",
+					tasksToTrigger[i].getTaskNameWithSubtaskIndex());
+				throw new Exception("Not all required tasks are currently running.");
+			} else if (ee.getState() == ExecutionState.RUNNING) {
+				executions[i] = ee;
+			} else {
+				log.warn("Task {} of job is not in state {} but {} instead. Aborting this request.",
+					tasksToTrigger[i].getTaskNameWithSubtaskIndex(),
+					ExecutionState.RUNNING,
+					ee.getState());
+				throw new Exception("Not all required tasks are currently running.");
+			}
+		}
+
+		return executions;
+	}
+
+	@Override
+	public CheckpointCoordinator getCheckpointCoordinator() {
+		return executionGraph.getCheckpointCoordinator();
+	}
+
 }

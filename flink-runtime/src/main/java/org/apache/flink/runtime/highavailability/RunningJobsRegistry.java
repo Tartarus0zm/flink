@@ -96,4 +96,11 @@ public interface RunningJobsRegistry {
 	 *                     failed and could not be retried.
 	 */
 	void clearJob(JobID jobID) throws IOException;
+
+	default void configureJobCheckpointScheduler(JobID jobID, boolean enable) throws IOException {
+	}
+
+	default boolean isJobCheckpointSchedulerEnabled(JobID jobID) {
+		return true;
+	}
 }

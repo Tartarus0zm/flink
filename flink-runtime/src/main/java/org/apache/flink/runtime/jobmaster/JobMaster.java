@@ -26,6 +26,7 @@ import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.queryablestate.KvStateID;
 import org.apache.flink.runtime.accumulators.AccumulatorSnapshot;
 import org.apache.flink.runtime.blob.BlobWriter;
+import org.apache.flink.runtime.checkpoint.CheckpointCoordinator;
 import org.apache.flink.runtime.checkpoint.CheckpointMetrics;
 import org.apache.flink.runtime.checkpoint.TaskStateSnapshot;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
@@ -376,6 +377,48 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 		return CompletableFuture.completedFuture(Acknowledge.get());
 	}
 
+	@Override
+	public CompletableFuture<Acknowledge> configureCheckpointScheduler(boolean enableCheckpointScheduler, Time timeout) {
+		log.info("configure checkpoint scheduler.");
+
+		CheckpointCoordinator checkpointCoordinator = schedulerNG.getCheckpointCoordinator();
+		if (checkpointCoordinator == null) {
+			return FutureUtils.completedExceptionally(new Exception("CheckpointCoordinator is null."));
+		}
+
+		try {
+			highAvailabilityServices.getRunningJobsRegistry().configureJobCheckpointScheduler(jobGraph.getJobID(), enableCheckpointScheduler);
+		} catch (Exception e) {
+			log.warn("Failed to set checkpoint scheduler configuration in ZooKeeper for job " + jobGraph.getJobID(), e);
+			return FutureUtils.completedExceptionally(e);
+		}
+
+		final Execution[] executions;
+		try {
+			executions = schedulerNG.getSourceExecutions();
+		} catch (Exception e) {
+			return FutureUtils.completedExceptionally(e);
+		}
+
+		try {
+			if (enableCheckpointScheduler) {
+				checkpointCoordinator.enableCheckpointScheduler();
+			} else {
+				checkpointCoordinator.disableCheckpointScheduler();
+			}
+
+			for (Execution execution : executions) {
+				execution.configureCommitOffsetsHandler(!enableCheckpointScheduler);
+			}
+			log.info("checkpoint scheduler enabled: {}", enableCheckpointScheduler);
+		} catch (Exception e) {
+			log.warn("Failed to configure checkpoint scheduler.", e);
+			return FutureUtils.completedExceptionally(e);
+		}
+
+		return CompletableFuture.completedFuture(Acknowledge.get());
+	}
+
 	/**
 	 * Updates the task execution state for a given task.
 	 *
@@ -689,7 +732,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 		}
 
 		Object accumulator = accumulators.get(aggregateName);
-		if(null == accumulator) {
+		if (null == accumulator) {
 			accumulator = aggregateFunction.createAccumulator();
 		}
 		accumulator = aggregateFunction.add(aggregand, accumulator);
@@ -839,7 +882,11 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 			suspendAndClearSchedulerFields(new FlinkException("ExecutionGraph is being reset in order to be rescheduled."));
 			final JobManagerJobMetricGroup newJobManagerJobMetricGroup = jobMetricGroupFactory.create(jobGraph);
 			final SchedulerNG newScheduler = createScheduler(newJobManagerJobMetricGroup);
-
+			final CheckpointCoordinator checkpointCoordinator = newScheduler.getCheckpointCoordinator();
+			if (checkpointCoordinator != null) {
+				final boolean isCheckpointSchedulerEnabled = highAvailabilityServices.getRunningJobsRegistry().isJobCheckpointSchedulerEnabled(jobGraph.getJobID());
+				checkpointCoordinator.configureCheckpointScheduler(isCheckpointSchedulerEnabled);
+			}
 			schedulerAssignedFuture = schedulerNG.getTerminationFuture().handle(
 				(ignored, throwable) -> {
 					newScheduler.setMainThreadExecutor(getMainThreadExecutor());

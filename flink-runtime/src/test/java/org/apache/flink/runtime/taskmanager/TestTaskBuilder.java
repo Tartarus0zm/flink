@@ -221,6 +221,7 @@ public final class TestTaskBuilder {
 			taskMetricGroup,
 			consumableNotifier,
 			partitionProducerStateChecker,
+			true,
 			executor);
 	}
 

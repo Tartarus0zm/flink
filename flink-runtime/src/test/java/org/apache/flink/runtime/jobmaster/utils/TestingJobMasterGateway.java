@@ -347,4 +347,9 @@ public class TestingJobMasterGateway implements JobMasterGateway {
 	public CompletableFuture<Object> updateGlobalAggregate(String aggregateName, Object aggregand, byte[] serializedAggregateFunction) {
 		return updateAggregateFunction.apply(aggregateName, aggregand, serializedAggregateFunction);
 	}
+
+	@Override
+	public CompletableFuture<Acknowledge> configureCheckpointScheduler(boolean enableCheckpointScheduler, Time timeout) {
+		return CompletableFuture.completedFuture(Acknowledge.get());
+	}
 }

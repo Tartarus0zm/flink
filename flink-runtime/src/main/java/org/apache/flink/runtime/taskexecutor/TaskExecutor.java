@@ -586,6 +586,7 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 				taskMetricGroup,
 				resultPartitionConsumableNotifier,
 				partitionStateChecker,
+				tdd.isCheckpointSchedulerEnabled(),
 				getRpcService().getExecutor());
 
 			taskMetricGroup.gauge(MetricNames.IS_BACKPRESSURED, task::isBackPressured);
@@ -674,6 +675,22 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 			}
 		} else {
 			final String message = "Cannot find task to stop for execution " + executionAttemptID + '.';
+
+			log.debug(message);
+			return FutureUtils.completedExceptionally(new TaskException(message));
+		}
+	}
+
+	@Override
+	public CompletableFuture<Acknowledge> configureCommitOffsetsHandler(ExecutionAttemptID executionAttemptID, boolean enable, Time timeout) {
+		log.debug("Configure commit offsets handler for {}.", executionAttemptID);
+		final Task task = taskSlotTable.getTask(executionAttemptID);
+
+		if (task != null) {
+			task.configureCommitOffsetsHandler(enable);
+			return CompletableFuture.completedFuture(Acknowledge.get());
+		} else {
+			final String message = "TaskManager received a configuring commit offsets handler request for unknown task " + executionAttemptID + '.';
 
 			log.debug(message);
 			return FutureUtils.completedExceptionally(new TaskException(message));

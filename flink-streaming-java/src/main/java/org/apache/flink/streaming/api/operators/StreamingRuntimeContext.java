@@ -114,6 +114,10 @@ public class StreamingRuntimeContext extends AbstractRuntimeUDFContext {
 		return operatorUniqueID;
 	}
 
+	public boolean isCheckpointSchedulerEnabled() {
+		return taskEnvironment.isCheckpointSchedulerEnabled();
+	}
+
 	// ------------------------------------------------------------------------
 	//  broadcast variables
 	// ------------------------------------------------------------------------

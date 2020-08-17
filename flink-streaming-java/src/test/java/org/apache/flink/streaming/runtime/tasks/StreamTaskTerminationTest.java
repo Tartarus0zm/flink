@@ -193,6 +193,7 @@ public class StreamTaskTerminationTest extends TestLogger {
 			UnregisteredMetricGroups.createUnregisteredTaskMetricGroup(),
 			new NoOpResultPartitionConsumableNotifier(),
 			mock(PartitionProducerStateChecker.class),
+			true,
 			Executors.directExecutor());
 
 		CompletableFuture<Void> taskRun = CompletableFuture.runAsync(

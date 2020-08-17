@@ -256,4 +256,8 @@ public abstract class AbstractInvokable {
 	public Future<Void> notifyCheckpointCompleteAsync(long checkpointId) {
 		throw new UnsupportedOperationException(String.format("notifyCheckpointCompleteAsync not supported by %s", this.getClass().getName()));
 	}
+
+	public void configureCommitOffsetsHandler(boolean enable) throws Exception {
+		throw new UnsupportedOperationException(String.format("configureCommitOffsetsHandler not supported by %s", this.getClass().getName()));
+	}
 }

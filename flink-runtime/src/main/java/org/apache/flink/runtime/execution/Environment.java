@@ -205,6 +205,15 @@ public interface Environment {
 	 */
 	void failExternally(Throwable cause);
 
+	/**
+	 * Returns whether checkpoint scheduler is enabled.
+	 *
+	 * @return true, if the checkpoint scheduler is enabled, false otherwise
+	 */
+	default boolean isCheckpointSchedulerEnabled() {
+		return true;
+	}
+
 	// --------------------------------------------------------------------------------------------
 	//  Fields relevant to the I/O system. Should go into Task
 	// --------------------------------------------------------------------------------------------

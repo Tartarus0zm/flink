@@ -299,7 +299,8 @@ public class ExecutionGraphCacheTest extends TestLogger {
 				false,
 				null,
 				null,
-				"stateBackendName");
+				"stateBackendName",
+				false);
 
 			jobStatus = super.getState();
 		}

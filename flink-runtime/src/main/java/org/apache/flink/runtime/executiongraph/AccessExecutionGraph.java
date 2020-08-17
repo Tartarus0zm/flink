@@ -146,6 +146,13 @@ public interface AccessExecutionGraph {
 	boolean isStoppable();
 
 	/**
+	 * Returns whether checkpoint scheduler is enabled.
+	 *
+	 * @return true, if the checkpoint scheduler is enabled, false otherwise
+	 */
+	boolean isCheckpointSchedulerEnabled();
+
+	/**
 	 * Returns the aggregated user-defined accumulators as strings.
 	 *
 	 * @return aggregated user-defined accumulators as strings.

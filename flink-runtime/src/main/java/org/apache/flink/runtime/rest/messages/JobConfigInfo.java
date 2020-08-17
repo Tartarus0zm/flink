@@ -177,6 +177,7 @@ public class JobConfigInfo implements ResponseBody {
 		public static final String FIELD_NAME_RESTART_STRATEGY = "restart-strategy";
 		public static final String FIELD_NAME_PARALLELISM = "job-parallelism";
 		public static final String FIELD_NAME_OBJECT_REUSE_MODE = "object-reuse-mode";
+		public static final String FIELD_NAME_CHECKPOINT_SCHEDULER = "checkpoint-scheduler";
 		public static final String FIELD_NAME_GLOBAL_JOB_PARAMETERS = "user-config";
 
 		@JsonProperty(FIELD_NAME_EXECUTION_MODE)
@@ -191,6 +192,9 @@ public class JobConfigInfo implements ResponseBody {
 		@JsonProperty(FIELD_NAME_OBJECT_REUSE_MODE)
 		private final boolean isObjectReuse;
 
+		@JsonProperty(FIELD_NAME_CHECKPOINT_SCHEDULER)
+		private final boolean checkpointScheduler;
+
 		@JsonProperty(FIELD_NAME_GLOBAL_JOB_PARAMETERS)
 		private final Map<String, String> globalJobParameters;
 
@@ -200,11 +204,13 @@ public class JobConfigInfo implements ResponseBody {
 				@JsonProperty(FIELD_NAME_RESTART_STRATEGY) String restartStrategy,
 				@JsonProperty(FIELD_NAME_PARALLELISM) int parallelism,
 				@JsonProperty(FIELD_NAME_OBJECT_REUSE_MODE) boolean isObjectReuse,
+				@JsonProperty(FIELD_NAME_CHECKPOINT_SCHEDULER) boolean checkpointScheduler,
 				@JsonProperty(FIELD_NAME_GLOBAL_JOB_PARAMETERS) Map<String, String> globalJobParameters) {
 			this.executionMode = Preconditions.checkNotNull(executionMode);
 			this.restartStrategy = Preconditions.checkNotNull(restartStrategy);
 			this.parallelism = parallelism;
 			this.isObjectReuse = isObjectReuse;
+			this.checkpointScheduler = checkpointScheduler;
 			this.globalJobParameters = Preconditions.checkNotNull(globalJobParameters);
 		}
 
@@ -240,6 +246,7 @@ public class JobConfigInfo implements ResponseBody {
 			ExecutionConfigInfo that = (ExecutionConfigInfo) o;
 			return parallelism == that.parallelism &&
 				isObjectReuse == that.isObjectReuse &&
+				checkpointScheduler == that.checkpointScheduler &&
 				Objects.equals(executionMode, that.executionMode) &&
 				Objects.equals(restartStrategy, that.restartStrategy) &&
 				Objects.equals(globalJobParameters, that.globalJobParameters);
@@ -247,15 +254,16 @@ public class JobConfigInfo implements ResponseBody {
 
 		@Override
 		public int hashCode() {
-			return Objects.hash(executionMode, restartStrategy, parallelism, isObjectReuse, globalJobParameters);
+			return Objects.hash(executionMode, restartStrategy, parallelism, isObjectReuse, checkpointScheduler, globalJobParameters);
 		}
 
-		public static ExecutionConfigInfo from(ArchivedExecutionConfig archivedExecutionConfig) {
+		public static ExecutionConfigInfo from(ArchivedExecutionConfig archivedExecutionConfig, boolean isCheckpointScheduler) {
 			return new ExecutionConfigInfo(
 				archivedExecutionConfig.getExecutionMode(),
 				archivedExecutionConfig.getRestartStrategyDescription(),
 				archivedExecutionConfig.getParallelism(),
 				archivedExecutionConfig.getObjectReuseEnabled(),
+				isCheckpointScheduler,
 				ConfigurationUtils.hideSensitiveValues(archivedExecutionConfig.getGlobalJobParameters()));
 		}
 	}

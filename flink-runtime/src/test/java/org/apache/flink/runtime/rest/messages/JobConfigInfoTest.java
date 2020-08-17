@@ -45,6 +45,7 @@ public class JobConfigInfoTest extends RestResponseMarshallingTestBase<JobConfig
 			"always",
 			42,
 			false,
+			false,
 			globalJobParameters);
 		return new JobConfigInfo(new JobID(), "testJob", executionConfigInfo);
 	}

@@ -146,4 +146,9 @@ public interface TaskManagerGateway {
 		final AllocationID allocationId,
 		final Throwable cause,
 		@RpcTimeout final Time timeout);
+
+	CompletableFuture<Acknowledge> configureCommitOffsetsHandler(
+		ExecutionAttemptID executionAttemptID,
+		boolean enable,
+		@RpcTimeout Time timeout);
 }

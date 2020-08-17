@@ -169,6 +169,9 @@ public interface SourceFunction<T> extends Function, Serializable {
 	 */
 	void cancel();
 
+	default void configureCommitOffsetsHandler(boolean enable) throws Exception {
+	}
+
 	// ------------------------------------------------------------------------
 	//  source context
 	// ------------------------------------------------------------------------
