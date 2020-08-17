@@ -93,6 +93,7 @@ import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 import static org.apache.flink.configuration.GlobalConfiguration.FLINK_CONF_FILENAME;
@@ -310,6 +311,13 @@ public class YarnResourceManagerTest extends TestLogger {
 			rpcService.stopService().get();
 		}
 
+		void waitForThreadPoolExecution() throws Exception {
+			ThreadPoolExecutor executor = (ThreadPoolExecutor) resourceManager.executor;
+			while (!(executor.getQueue().size() == 0 && executor.getActiveCount() == 0)) {
+				Thread.sleep(500);
+			}
+		}
+
 		/**
 		 * A wrapper function for running test. Deal with setup and teardown logic
 		 * in Context.
@@ -394,6 +402,7 @@ public class YarnResourceManagerTest extends TestLogger {
 					.when(mockResourceManagerClient).getMatchingRequests(any(Priority.class), anyString(), any(Resource.class));
 
 				resourceManager.onContainersAllocated(ImmutableList.of(testingContainer));
+				waitForThreadPoolExecution();
 				verifyContainerHasBeenRequested();
 				verifyContainerHasBeenStarted(testingContainer);
 
@@ -492,6 +501,7 @@ public class YarnResourceManagerTest extends TestLogger {
 					.when(mockResourceManagerClient).getMatchingRequests(any(Priority.class), anyString(), any(Resource.class));
 
 				resourceManager.onContainersAllocated(ImmutableList.of(testingContainer));
+				waitForThreadPoolExecution();
 				verifyContainerHasBeenRequested();
 				verifyContainerHasBeenStarted(testingContainer);
 

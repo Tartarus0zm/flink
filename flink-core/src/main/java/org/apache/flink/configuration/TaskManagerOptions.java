@@ -464,6 +464,18 @@ public class TaskManagerOptions {
 				+ " size will be used. The exact size of JVM Overhead can be explicitly specified by setting the min/max"
 				+ " size to the same value.");
 
+	/** Boolean flag indicates whether to check partition producer state if the task requests a partition failed
+	 * and wants to re-trigger the partition request. The task will re-trigger the partition request
+	 * if the producer is healthy or fail otherwise. */
+	public static final ConfigOption<Boolean> CHECK_PARTITION_PRODUCER_STATE =
+		key("taskmanager.network.check-partition-producer-state")
+			.booleanType()
+			.defaultValue(false)
+			.withDescription("Boolean flag indicates whether to check partition producer state if the task requests" +
+				" a partition failed and wants to re-trigger the partition request. The task will re-trigger the" +
+				" partition request if the producer is healthy or fail otherwise.");
+
+
 	// ------------------------------------------------------------------------
 	//  Task Options
 	// ------------------------------------------------------------------------

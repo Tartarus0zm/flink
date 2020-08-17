@@ -88,6 +88,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -594,6 +596,64 @@ public class TaskTest extends TestLogger {
 	}
 
 	/**
+	 * Tests re-triggering partition request without checking partition producer state.
+	 */
+	@Test
+	public void testRetriggeringPartitionRequestWithoutCheckingPartitionProducerState() throws Exception {
+		IntermediateDataSetID resultId = new IntermediateDataSetID();
+		ResultPartitionID partitionId = new ResultPartitionID();
+
+		final PartitionProducerStateChecker partitionChecker = mock(PartitionProducerStateChecker.class);
+
+		final ResultPartitionConsumableNotifier consumableNotifier = new NoOpResultPartitionConsumableNotifier();
+
+		AtomicInteger callCount = new AtomicInteger(0);
+
+		RemoteChannelStateChecker remoteChannelStateChecker =
+			new RemoteChannelStateChecker(partitionId, "test task");
+
+		Configuration tmConfig = new Configuration();
+		tmConfig.setBoolean(TaskManagerOptions.CHECK_PARTITION_PRODUCER_STATE, false);
+
+		// Reset latches
+		setup();
+
+		// PartitionProducerDisposedException
+		final Task task = createTaskBuilder()
+			.setInvokable(InvokableBlockingInInvoke.class)
+			.setConsumableNotifier(consumableNotifier)
+			.setPartitionProducerStateChecker(partitionChecker)
+			.setExecutor(Executors.directExecutor())
+			.setTaskManagerConfig(tmConfig)
+			.build();
+
+		try {
+			task.startTaskThread();
+			awaitLatch.await();
+
+			CompletableFuture<ExecutionState> promise = new CompletableFuture<>();
+			when(partitionChecker.requestPartitionProducerState(eq(task.getJobID()), eq(resultId), eq(partitionId))).thenReturn(promise);
+
+			task.requestPartitionProducerState(resultId, partitionId, checkResult -> {
+				if (remoteChannelStateChecker.isProducerReadyOrAbortConsumption(checkResult)) {
+					callCount.incrementAndGet();
+				}
+			});
+
+			promise.complete(ExecutionState.RUNNING);
+
+			assertEquals(ExecutionState.RUNNING, task.getExecutionState());
+
+			verify(partitionChecker, times(0)).requestPartitionProducerState(
+				eq(task.getJobID()), eq(resultId), eq(partitionId));
+			assertEquals(1, callCount.get());
+		} finally {
+			task.getExecutingThread().interrupt();
+			task.getExecutingThread().join();
+		}
+	}
+
+	/**
 	 * Tests the trigger partition state update future completions.
 	 */
 	@Test
@@ -611,6 +671,8 @@ public class TaskTest extends TestLogger {
 			new RemoteChannelStateChecker(partitionId, "test task");
 
 		// Test all branches of trigger partition state check
+		Configuration tmConfig = new Configuration();
+		tmConfig.setBoolean(TaskManagerOptions.CHECK_PARTITION_PRODUCER_STATE, true);
 		{
 			// Reset latches
 			setup();
@@ -621,6 +683,7 @@ public class TaskTest extends TestLogger {
 				.setConsumableNotifier(consumableNotifier)
 				.setPartitionProducerStateChecker(partitionChecker)
 				.setExecutor(Executors.directExecutor())
+				.setTaskManagerConfig(tmConfig)
 				.build();
 			TestTaskBuilder.setTaskState(task, ExecutionState.RUNNING);
 
@@ -645,6 +708,7 @@ public class TaskTest extends TestLogger {
 				.setConsumableNotifier(consumableNotifier)
 				.setPartitionProducerStateChecker(partitionChecker)
 				.setExecutor(Executors.directExecutor())
+				.setTaskManagerConfig(tmConfig)
 				.build();
 			TestTaskBuilder.setTaskState(task, ExecutionState.RUNNING);
 
@@ -673,6 +737,7 @@ public class TaskTest extends TestLogger {
 				.setConsumableNotifier(consumableNotifier)
 				.setPartitionProducerStateChecker(partitionChecker)
 				.setExecutor(Executors.directExecutor())
+				.setTaskManagerConfig(tmConfig)
 				.build();
 
 			try {
@@ -711,6 +776,7 @@ public class TaskTest extends TestLogger {
 				.setConsumableNotifier(consumableNotifier)
 				.setPartitionProducerStateChecker(partitionChecker)
 				.setExecutor(Executors.directExecutor())
+				.setTaskManagerConfig(tmConfig)
 				.build();
 
 			try {
