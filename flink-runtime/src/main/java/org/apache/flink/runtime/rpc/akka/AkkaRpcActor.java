@@ -543,11 +543,9 @@ class AkkaRpcActor<T extends RpcEndpoint & RpcGateway> extends AbstractActor {
 			try {
 				akkaRpcActor.rpcEndpoint.internalCallOnStart();
 			} catch (Throwable throwable) {
-				akkaRpcActor.stop(
-					RpcEndpointTerminationResult.failure(
-						new AkkaRpcException(
-							String.format("Could not start RpcEndpoint %s.", akkaRpcActor.rpcEndpoint.getEndpointId()),
-							throwable)));
+				String errorMsg = String.format("Could not start RpcEndpoint %s.", akkaRpcActor.rpcEndpoint.getEndpointId());
+				LoggerFactory.getLogger(getClass()).error(errorMsg, throwable);
+				akkaRpcActor.stop(RpcEndpointTerminationResult.failure(new AkkaRpcException(errorMsg, throwable)));
 			} finally {
 				akkaRpcActor.mainThreadValidator.exitMainThread();
 			}
