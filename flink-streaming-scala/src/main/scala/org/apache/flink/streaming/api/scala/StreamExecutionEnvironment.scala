@@ -48,6 +48,11 @@ class StreamExecutionEnvironment(javaEnv: JavaEnv) {
   def getJavaEnv: JavaEnv = javaEnv
 
   /**
+    * Get the configuration object.
+    */
+  def getConfiguration = javaEnv.getConfiguration
+
+  /**
    * Gets the config object.
    */
   def getConfig = javaEnv.getConfig

@@ -95,6 +95,7 @@ object OperatorCodeGenerator extends Logging {
 
         @Override
         public void processElement($STREAM_RECORD $ELEMENT) throws Exception {
+          $ELEMENT_FUNCTION_RESULT_CACHE
           $inputTypeTerm $inputTerm = ($inputTypeTerm) ${converter(s"$ELEMENT.getValue()")};
           ${ctx.reusePerRecordCode()}
           ${ctx.reuseLocalVariableCode()}
@@ -209,6 +210,7 @@ object OperatorCodeGenerator extends Logging {
         @Override
         public void processElement1($STREAM_RECORD $ELEMENT)
          throws Exception {
+          $ELEMENT_FUNCTION_RESULT_CACHE
           ${ctx.reuseLocalVariableCode()}
           $inputTypeTerm1 $input1Term = ${generateInputTerm(inputTypeTerm1)}
           $processCode1
@@ -217,6 +219,7 @@ object OperatorCodeGenerator extends Logging {
         @Override
         public void processElement2($STREAM_RECORD $ELEMENT)
          throws Exception {
+          $ELEMENT_FUNCTION_RESULT_CACHE
           ${ctx.reuseLocalVariableCode()}
           $inputTypeTerm2 $input2Term = ${generateInputTerm(inputTypeTerm2)}
           $processCode2

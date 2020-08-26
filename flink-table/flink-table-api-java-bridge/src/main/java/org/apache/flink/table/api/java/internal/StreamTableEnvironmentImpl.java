@@ -25,6 +25,7 @@ import org.apache.flink.api.dag.Transformation;
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.api.java.typeutils.TupleTypeInfo;
 import org.apache.flink.api.java.typeutils.TypeExtractor;
+import org.apache.flink.configuration.ConfigConstants;
 import org.apache.flink.streaming.api.TimeCharacteristic;
 import org.apache.flink.streaming.api.datastream.DataStream;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
@@ -92,6 +93,11 @@ public final class StreamTableEnvironmentImpl extends TableEnvironmentImpl imple
 			boolean isStreamingMode) {
 		super(catalogManager, moduleManager, tableConfig, executor, functionCatalog, planner, isStreamingMode);
 		this.executionEnvironment = executionEnvironment;
+		executionEnvironment.getConfiguration().toMap().forEach((k, v) -> {
+			if (k.startsWith(ConfigConstants.KWAI_TABLE_CONF_PREFIX)) {
+				tableConfig.getConfiguration().setString(k, v);
+			}
+		});
 	}
 
 	public static StreamTableEnvironment create(
