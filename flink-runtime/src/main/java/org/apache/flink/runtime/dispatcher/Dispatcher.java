@@ -399,8 +399,7 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 						.map(future -> future.getNow(null))
 						.orElse(null);
 					//noinspection ObjectEquality
-					log.info("Origin jobManagerRunner {}, currentJobManagerRunner {}", jobManagerRunner, currentJobManagerRunner);
-					if (currentJobManagerRunner == null || jobManagerRunner == currentJobManagerRunner) {
+					if (jobManagerRunner == currentJobManagerRunner) {
 						if (archivedExecutionGraph != null) {
 							jobReachedGloballyTerminalState(archivedExecutionGraph);
 						} else {

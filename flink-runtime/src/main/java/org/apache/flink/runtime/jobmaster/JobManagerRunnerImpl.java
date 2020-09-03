@@ -217,7 +217,6 @@ public class JobManagerRunnerImpl implements LeaderContender, OnCompletionAction
 
 				terminationFuture.whenComplete(
 					(Void ignored, Throwable throwable) -> {
-						log.info("ljg resultFuture complete closeAsync");
 						resultFuture.completeExceptionally(new JobNotFinishedException(jobGraph.getJobID()));
 					});
 			}
@@ -237,7 +236,6 @@ public class JobManagerRunnerImpl implements LeaderContender, OnCompletionAction
 	public void jobReachedGloballyTerminalState(ArchivedExecutionGraph executionGraph) {
 		unregisterJobFromHighAvailability();
 		// complete the result future with the terminal execution graph
-		log.info("ljg resultFuture complete global");
 		resultFuture.complete(executionGraph);
 	}
 
@@ -258,7 +256,6 @@ public class JobManagerRunnerImpl implements LeaderContender, OnCompletionAction
 		if (ExceptionUtils.isJvmFatalError(cause)) {
 			fatalErrorHandler.onFatalError(cause);
 		} else {
-			log.info("ljg resultFuture complete cause {}", cause);
 			resultFuture.completeExceptionally(cause);
 		}
 	}
