@@ -388,9 +388,11 @@ public class RetractableTopNFunction extends AbstractTopNFunction {
 					curRank = rankOfLastRecord;
 				} else {
 					int index = Long.valueOf(rankEnd - curRank - 1).intValue();
-					List<BaseRow> inputs = dataState.get(key);
-					BaseRow toAdd = inputs.get(index);
-					collect(out, toAdd);
+					if (index >= 0) {
+						List<BaseRow> inputs = dataState.get(key);
+						BaseRow toAdd = inputs.get(index);
+						collect(out, toAdd);
+					}
 					break;
 				}
 			} else {
