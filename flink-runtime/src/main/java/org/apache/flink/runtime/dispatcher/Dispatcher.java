@@ -46,6 +46,7 @@ import org.apache.flink.runtime.jobmaster.JobManagerSharedServices;
 import org.apache.flink.runtime.jobmaster.JobMasterGateway;
 import org.apache.flink.runtime.jobmaster.JobNotFinishedException;
 import org.apache.flink.runtime.jobmaster.JobResult;
+import org.apache.flink.runtime.jobmaster.SourceControlInfo;
 import org.apache.flink.runtime.jobmaster.factories.DefaultJobManagerJobMetricGroupFactory;
 import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.messages.FlinkJobNotFoundException;
@@ -61,6 +62,7 @@ import org.apache.flink.runtime.rest.handler.legacy.backpressure.OperatorBackPre
 import org.apache.flink.runtime.rpc.FatalErrorHandler;
 import org.apache.flink.runtime.rpc.PermanentlyFencedRpcEndpoint;
 import org.apache.flink.runtime.rpc.RpcService;
+import org.apache.flink.runtime.rpc.RpcTimeout;
 import org.apache.flink.runtime.webmonitor.retriever.GatewayRetriever;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
@@ -128,6 +130,8 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 
 	protected final CompletableFuture<ApplicationStatus> shutDownFuture;
 
+	private final Map<Tuple2<String, String>, String> dynamicConfigs;
+
 	public Dispatcher(
 			RpcService rpcService,
 			String endpointId,
@@ -166,6 +170,8 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 		this.shutDownFuture = new CompletableFuture<>();
 
 		this.recoveredJobs = new HashSet<>(recoveredJobs);
+
+		this.dynamicConfigs = new HashMap<>();
 	}
 
 	//------------------------------------------------------
@@ -623,6 +629,57 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 	public CompletableFuture<Acknowledge> shutDownCluster() {
 		shutDownFuture.complete(ApplicationStatus.SUCCEEDED);
 		return CompletableFuture.completedFuture(Acknowledge.get());
+	}
+
+	@Override
+	public CompletableFuture<Acknowledge> triggerDynamicConfig(String scopeId, String key, String value, @RpcTimeout Time timeout) {
+		log.info("Dynamic config: scopeId {}, key {}, value {}", scopeId, key, value);
+
+		CompletableFuture<Acknowledge> completableFuture;
+		// scopeId very likely flink jobId
+		SourceControlInfo sourceControlInfo = new SourceControlInfo(scopeId, DynamicConfig.get(key), value);
+		switch (sourceControlInfo.getKey()) {
+			case JOB_SOURCE_LIMIT_RATE:
+				completableFuture = notifySourceControl(sourceControlInfo, true, timeout);
+				break;
+			case SEEK_TO_END:
+				completableFuture = notifySourceControl(sourceControlInfo, false, timeout);
+				break;
+			default:
+				String info = "Unsupported dynamic key " + key;
+				log.error(info);
+				throw new CompletionException(new IllegalArgumentException(info));
+		}
+
+		completableFuture.whenCompleteAsync(
+			(ignored, throwable) -> {
+				if (throwable != null) {
+					log.warn("dynamic config(scopeId={}, key={}, value={}) fail", scopeId, key, value);
+				} else {
+					log.info("dynamic config(scopeId={}, key={}, value={}) success", scopeId, key, value);
+					dynamicConfigs.put(Tuple2.of(scopeId, key), value);
+				}
+			},
+			getMainThreadExecutor());
+		return completableFuture;
+	}
+
+	private CompletableFuture<Acknowledge> notifySourceControl(SourceControlInfo sourceControlInfo, boolean healthCheck, @RpcTimeout Time timeout) {
+//		if (healthCheck) {
+//			String msg = "Forbidden adjusting job's " + sourceControlInfo.getKey().name() + " when healthCheck is true";
+//			log.error(msg);
+//			return FutureUtils.completedExceptionally(new FlinkException(msg));
+//		}
+		// healthCheck is not support now, ignore;
+		final CompletableFuture<JobMasterGateway> jobMasterGatewayFuture = getJobMasterGatewayFuture(
+			JobID.fromHexString(sourceControlInfo.getScopeId()));
+		return jobMasterGatewayFuture.thenCompose(
+			(JobMasterGateway jobMasterGateway) -> jobMasterGateway.notifySourceControl(sourceControlInfo));
+	}
+
+	@Override
+	public Map<Tuple2<String, String>, String> getDynamicConfig(@RpcTimeout Time timeout) {
+		return dynamicConfigs;
 	}
 
 	/**

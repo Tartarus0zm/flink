@@ -31,6 +31,7 @@ import org.apache.flink.api.java.typeutils.ResultTypeQueryable;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.metrics.Counter;
 import org.apache.flink.metrics.MetricGroup;
+import org.apache.flink.runtime.jobmaster.SourceControlInfo;
 import org.apache.flink.runtime.state.CheckpointListener;
 import org.apache.flink.runtime.state.DefaultOperatorStateBackend;
 import org.apache.flink.runtime.state.FunctionInitializationContext;
@@ -1011,6 +1012,24 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 
 		if (exception != null) {
 			throw exception;
+		}
+	}
+
+	@Override
+	public void triggerSourceControl(SourceControlInfo sourceControlInfo) {
+		if (kafkaFetcher != null) {
+			switch (sourceControlInfo.getKey()) {
+				case JOB_SOURCE_LIMIT_RATE:
+					kafkaFetcher.resetRateLimiter(Double.parseDouble(sourceControlInfo.getValue()));
+					break;
+				case SEEK_TO_END:
+					kafkaFetcher.setSeekToEnd(true);
+					break;
+				default:
+					String msg = "Unsupported SourceControl " + sourceControlInfo.getKey().name();
+					LOG.error(msg);
+					throw new IllegalArgumentException(msg);
+			}
 		}
 	}
 

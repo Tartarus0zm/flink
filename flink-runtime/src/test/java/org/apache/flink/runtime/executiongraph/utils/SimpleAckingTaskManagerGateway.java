@@ -28,6 +28,7 @@ import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.executiongraph.PartitionInfo;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.jobmanager.slots.TaskManagerGateway;
+import org.apache.flink.runtime.jobmaster.SourceControlInfo;
 import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.messages.TaskBackPressureResponse;
 
@@ -157,6 +158,10 @@ public class SimpleAckingTaskManagerGateway implements TaskManagerGateway {
 	@Override
 	public CompletableFuture<Acknowledge> configureCommitOffsetsHandler(ExecutionAttemptID executionAttemptID, boolean enable, Time timeout) {
 		return CompletableFuture.completedFuture(Acknowledge.get());
+	}
+
+	public void triggerSourceControl(ExecutionAttemptID executionAttemptID, SourceControlInfo sourceControlInfo, Time timeout) {
+		throw new UnsupportedOperationException("Do not support source control for actor");
 	}
 
 	/**

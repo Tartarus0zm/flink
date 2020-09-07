@@ -921,5 +921,4 @@ public abstract class SchedulerBase implements SchedulerNG {
 	public CheckpointCoordinator getCheckpointCoordinator() {
 		return executionGraph.getCheckpointCoordinator();
 	}
-
 }

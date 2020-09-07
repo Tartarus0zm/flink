@@ -29,6 +29,7 @@ import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.jobmanager.slots.TaskManagerGateway;
 import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.messages.TaskBackPressureResponse;
+import org.apache.flink.runtime.rpc.RpcTimeout;
 import org.apache.flink.runtime.taskexecutor.TaskExecutorGateway;
 import org.apache.flink.util.Preconditions;
 
@@ -110,5 +111,10 @@ public class RpcTaskManagerGateway implements TaskManagerGateway {
 	@Override
 	public CompletableFuture<Acknowledge> configureCommitOffsetsHandler(ExecutionAttemptID executionAttemptID, boolean enable, Time timeout) {
 		return taskExecutorGateway.configureCommitOffsetsHandler(executionAttemptID, enable, timeout);
+	}
+
+	public void triggerSourceControl(ExecutionAttemptID executionAttemptID, SourceControlInfo sourceControlInfo,
+									 @RpcTimeout Time timeout) {
+		taskExecutorGateway.triggerSourceControl(executionAttemptID, sourceControlInfo, timeout);
 	}
 }
