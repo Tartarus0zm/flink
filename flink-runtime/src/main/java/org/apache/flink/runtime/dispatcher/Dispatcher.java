@@ -63,6 +63,7 @@ import org.apache.flink.runtime.rpc.FatalErrorHandler;
 import org.apache.flink.runtime.rpc.PermanentlyFencedRpcEndpoint;
 import org.apache.flink.runtime.rpc.RpcService;
 import org.apache.flink.runtime.rpc.RpcTimeout;
+import org.apache.flink.runtime.util.LogLevelUtil;
 import org.apache.flink.runtime.webmonitor.retriever.GatewayRetriever;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
@@ -636,14 +637,17 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 		log.info("Dynamic config: scopeId {}, key {}, value {}", scopeId, key, value);
 
 		CompletableFuture<Acknowledge> completableFuture;
+		DynamicConfig dynamicConfigKey = DynamicConfig.get(key);
 		// scopeId very likely flink jobId
-		SourceControlInfo sourceControlInfo = new SourceControlInfo(scopeId, DynamicConfig.get(key), value);
-		switch (sourceControlInfo.getKey()) {
+		switch (dynamicConfigKey) {
 			case JOB_SOURCE_LIMIT_RATE:
 			case SEEK_TO_END:
 			case JOB_SOURCE_LIMIT_QPS:
 			case JOB_SOURCE_SAMPLING_LOSS_RATE:
-				completableFuture = notifySourceControl(sourceControlInfo, false, timeout);
+				completableFuture = notifySourceControl(new SourceControlInfo(scopeId, dynamicConfigKey, value), false, timeout);
+				break;
+			case CHANGE_LOG_LEVEL:
+				completableFuture = changeLogLevel(value, timeout);
 				break;
 			default:
 				String info = "Unsupported dynamic key " + key;
@@ -675,6 +679,17 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 			JobID.fromHexString(sourceControlInfo.getScopeId()));
 		return jobMasterGatewayFuture.thenCompose(
 			(JobMasterGateway jobMasterGateway) -> jobMasterGateway.notifySourceControl(sourceControlInfo));
+	}
+
+	private CompletableFuture<Acknowledge> changeLogLevel(String level, @RpcTimeout Time timeout) {
+		try {
+			LogLevelUtil.setLogLevel(level);
+		} catch (Throwable t) {
+			log.error("changeLogLevel failed", t);
+			throw new RuntimeException(t);
+		}
+
+		return runResourceManagerCommand(resourceManagerGateway -> resourceManagerGateway.changeLogLevel(level, timeout));
 	}
 
 	@Override

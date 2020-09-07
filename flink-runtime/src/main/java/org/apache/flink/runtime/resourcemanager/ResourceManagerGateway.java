@@ -222,4 +222,6 @@ public interface ResourceManagerGateway extends FencedRpcGateway<ResourceManager
 	void reportBlackNode(@Nullable BlackNode node);
 
 	void jobStatusChanged(final JobID jobID, final JobStatus newJobStatus);
+
+	CompletableFuture<Acknowledge> changeLogLevel(String level, @RpcTimeout Time timeout);
 }

@@ -563,6 +563,8 @@ public class WebMonitorEndpoint<T extends RestfulGateway> extends RestServerEndp
 			.new DynamicConfigTriggerHandler(leaderRetriever, timeout, responseHeaders);
 		final DynamicConfigHandlers.DynamicConfigInfoHandler dynamicConfigInfoHandler = dynamicConfigHandlers
 			.new DynamicConfigInfoHandler(leaderRetriever, timeout, responseHeaders, DynamicConfigInfoHeaders.getInstance());
+		final DynamicConfigHandlers.DynamicConfigStatusHandler dynamicConfigStatusHandler = dynamicConfigHandlers
+			.new DynamicConfigStatusHandler(leaderRetriever, timeout, responseHeaders);
 
 		final File webUiDir = restConfiguration.getWebUiDir();
 
@@ -625,6 +627,7 @@ public class WebMonitorEndpoint<T extends RestfulGateway> extends RestServerEndp
 		handlers.add(Tuple2.of(savepointDisposalStatusHandler.getMessageHeaders(), savepointDisposalStatusHandler));
 		handlers.add(Tuple2.of(dynamicConfigTriggerHandler.getMessageHeaders(), dynamicConfigTriggerHandler));
 		handlers.add(Tuple2.of(dynamicConfigInfoHandler.getMessageHeaders(), dynamicConfigInfoHandler));
+		handlers.add(Tuple2.of(dynamicConfigStatusHandler.getMessageHeaders(), dynamicConfigStatusHandler));
 
 		// TODO: Remove once the Yarn proxy can forward all REST verbs
 		handlers.add(Tuple2.of(YarnCancelJobTerminationHeaders.getInstance(), yarnJobCancelTerminationHandler));

@@ -25,15 +25,18 @@ import org.apache.flink.runtime.rest.handler.AbstractRestHandler;
 import org.apache.flink.runtime.rest.handler.HandlerRequest;
 import org.apache.flink.runtime.rest.handler.RestHandlerException;
 import org.apache.flink.runtime.rest.handler.async.AbstractAsynchronousOperationHandlers;
+import org.apache.flink.runtime.rest.handler.async.AsynchronousOperationInfo;
 import org.apache.flink.runtime.rest.handler.async.OperationKey;
 import org.apache.flink.runtime.rest.handler.util.HandlerRequestUtils;
 import org.apache.flink.runtime.rest.messages.EmptyMessageParameters;
 import org.apache.flink.runtime.rest.messages.EmptyRequestBody;
 import org.apache.flink.runtime.rest.messages.MessageHeaders;
 import org.apache.flink.runtime.rest.messages.TriggerId;
+import org.apache.flink.runtime.rest.messages.TriggerIdPathParameter;
 import org.apache.flink.runtime.rpc.RpcUtils;
 import org.apache.flink.runtime.webmonitor.RestfulGateway;
 import org.apache.flink.runtime.webmonitor.retriever.GatewayRetriever;
+import org.apache.flink.util.SerializedThrowable;
 
 import org.apache.flink.shaded.netty4.io.netty.handler.codec.http.HttpResponseStatus;
 
@@ -121,6 +124,39 @@ public class DynamicConfigHandlers extends AbstractAsynchronousOperationHandlers
 			@Nonnull HandlerRequest<EmptyRequestBody, EmptyMessageParameters> request,
 			@Nonnull RestfulGateway gateway) throws RestHandlerException {
 			return CompletableFuture.completedFuture(DynamicConfigInfo.from(gateway.getDynamicConfig(RpcUtils.INF_TIMEOUT)));
+		}
+	}
+
+	/**
+	 * Handler which reports the status of the dynamic config.
+	 */
+	public class DynamicConfigStatusHandler extends StatusHandler<RestfulGateway, AsynchronousOperationInfo, DynamicConfigStatusMessageParameters> {
+
+		public DynamicConfigStatusHandler(
+			GatewayRetriever<? extends RestfulGateway> leaderRetriever,
+			Time timeout,
+			Map<String, String> responseHeaders) {
+			super(
+				leaderRetriever,
+				timeout,
+				responseHeaders,
+				DynamicConfigStatusHeaders.getInstance());
+		}
+
+		@Override
+		protected OperationKey getOperationKey(HandlerRequest<EmptyRequestBody, DynamicConfigStatusMessageParameters> request) {
+			final TriggerId triggerId = request.getPathParameter(TriggerIdPathParameter.class);
+			return new OperationKey(triggerId);
+		}
+
+		@Override
+		protected AsynchronousOperationInfo exceptionalOperationResultResponse(Throwable throwable) {
+			return AsynchronousOperationInfo.completeExceptional(new SerializedThrowable(throwable));
+		}
+
+		@Override
+		protected AsynchronousOperationInfo operationResultResponse(Acknowledge operationResult) {
+			return AsynchronousOperationInfo.complete();
 		}
 	}
 }

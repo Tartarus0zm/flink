@@ -29,7 +29,8 @@ public enum DynamicConfig {
 	JOB_SOURCE_LIMIT_RATE("jobSourceLimitRate"),
 	JOB_SOURCE_LIMIT_QPS("jobSourceLimitQPS"),
 	JOB_SOURCE_SAMPLING_LOSS_RATE("jobSourceSamplingLossRate"),
-	SEEK_TO_END("seekToEnd");
+	SEEK_TO_END("seekToEnd"),
+	CHANGE_LOG_LEVEL("changeLogLevel");
 
 	private final String name;
 
