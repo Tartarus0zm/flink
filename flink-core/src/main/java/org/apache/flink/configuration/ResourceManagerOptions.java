@@ -200,6 +200,14 @@ public class ResourceManagerOptions {
 			.text("Whether flink client upload hadoop conf")
 			.build());
 
+	public static final ConfigOption<Boolean> REGISTER_RESOURCE_USE_CACHE = ConfigOptions
+		.key("resourcemanager.register.resource.use.cache")
+		.booleanType()
+		.defaultValue(false)
+		.withDescription(Description.builder()
+			.text("Whether use cache when resource manager register Local Resource.")
+			.build());
+
 	/** Not intended to be instantiated. */
 	private ResourceManagerOptions() {}
 }
