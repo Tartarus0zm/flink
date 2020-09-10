@@ -72,8 +72,8 @@ class GroupAggregateHarnessTest(mode: StateBackendMode) extends HarnessTestBase(
 
     val expectedOutput = new ConcurrentLinkedQueue[Object]()
 
-    // register cleanup timer with 3001
-    testHarness.setProcessingTime(1)
+    // register cleanup timer with 1
+    testHarness.setStateTtlProcessingTime(1);
 
     // accumulate
     testHarness.processElement(new StreamRecord(binaryrow("aaa", 1L: JLong), 1))
@@ -97,8 +97,8 @@ class GroupAggregateHarnessTest(mode: StateBackendMode) extends HarnessTestBase(
     testHarness.processElement(new StreamRecord(binaryrow("ccc", 3L: JLong), 4))
     expectedOutput.add(new StreamRecord(binaryrow("ccc", 3L: JLong), 4))
 
-    // trigger cleanup timer and register cleanup timer with 6002
-    testHarness.setProcessingTime(3002)
+    // set TtlTimeProvider with 3002 to trigger expired state cleanup
+    testHarness.setStateTtlProcessingTime(3002)
 
     // retract after clean up
     testHarness.processElement(new StreamRecord(retractBinaryRow("ccc", 3L: JLong), 4))

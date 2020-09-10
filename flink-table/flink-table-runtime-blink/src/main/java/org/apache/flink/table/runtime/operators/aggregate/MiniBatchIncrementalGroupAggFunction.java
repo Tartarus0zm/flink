@@ -18,6 +18,7 @@
 
 package org.apache.flink.table.runtime.operators.aggregate;
 
+import org.apache.flink.api.common.state.StateTtlConfig;
 import org.apache.flink.api.java.functions.KeySelector;
 import org.apache.flink.table.dataformat.BaseRow;
 import org.apache.flink.table.dataformat.JoinedRow;
@@ -26,6 +27,7 @@ import org.apache.flink.table.runtime.dataview.PerKeyStateDataViewStore;
 import org.apache.flink.table.runtime.generated.AggsHandleFunction;
 import org.apache.flink.table.runtime.generated.GeneratedAggsHandleFunction;
 import org.apache.flink.table.runtime.operators.bundle.MapBundleFunction;
+import org.apache.flink.table.runtime.util.StateTtlConfigUtil;
 import org.apache.flink.util.Collector;
 
 import javax.annotation.Nullable;
@@ -66,21 +68,28 @@ public class MiniBatchIncrementalGroupAggFunction extends MapBundleFunction<Base
 	// global aggregate function to handle global accumulator rows
 	private transient AggsHandleFunction finalAgg = null;
 
+	private final long stateRetentionTime;
+
 	public MiniBatchIncrementalGroupAggFunction(
 			GeneratedAggsHandleFunction genPartialAggsHandler,
 			GeneratedAggsHandleFunction genFinalAggsHandler,
-			KeySelector<BaseRow, BaseRow> finalKeySelector) {
+			KeySelector<BaseRow, BaseRow> finalKeySelector,
+			long stateRetentionTime) {
 		this.genPartialAggsHandler = genPartialAggsHandler;
 		this.genFinalAggsHandler = genFinalAggsHandler;
 		this.finalKeySelector = finalKeySelector;
+		this.stateRetentionTime = stateRetentionTime;
 	}
 
 	@Override
 	public void open(ExecutionContext ctx) throws Exception {
 		super.open(ctx);
+
+		StateTtlConfig ttlConfig = StateTtlConfigUtil.createTtlConfig(stateRetentionTime);
+
 		ClassLoader classLoader = ctx.getRuntimeContext().getUserCodeClassLoader();
 		partialAgg = genPartialAggsHandler.newInstance(classLoader);
-		partialAgg.open(new PerKeyStateDataViewStore(ctx.getRuntimeContext()));
+		partialAgg.open(new PerKeyStateDataViewStore(ctx.getRuntimeContext(), ttlConfig));
 
 		finalAgg = genFinalAggsHandler.newInstance(classLoader);
 		finalAgg.open(new PerKeyStateDataViewStore(ctx.getRuntimeContext()));

@@ -156,12 +156,11 @@ class StreamExecGroupTableAggregate(
     val inputCountIndex = aggInfoList.getIndexOfCountStar
 
     val aggFunction = new GroupTableAggFunction(
-      tableConfig.getMinIdleStateRetentionTime,
-      tableConfig.getMaxIdleStateRetentionTime,
       aggsHandler,
       accTypes,
       inputCountIndex,
-      generateRetraction)
+      generateRetraction,
+      tableConfig.getMinIdleStateRetentionTime)
     val operator = new KeyedProcessOperator[BaseRow, BaseRow, BaseRow](aggFunction)
 
     val selector = KeySelectorUtil.getBaseRowSelector(

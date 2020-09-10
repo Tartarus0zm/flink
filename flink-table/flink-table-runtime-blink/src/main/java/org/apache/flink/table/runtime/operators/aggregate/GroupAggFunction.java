@@ -18,18 +18,20 @@
 
 package org.apache.flink.table.runtime.operators.aggregate;
 
+import org.apache.flink.api.common.state.StateTtlConfig;
 import org.apache.flink.api.common.state.ValueState;
 import org.apache.flink.api.common.state.ValueStateDescriptor;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.streaming.api.functions.KeyedProcessFunction;
 import org.apache.flink.table.dataformat.BaseRow;
 import org.apache.flink.table.dataformat.JoinedRow;
 import org.apache.flink.table.runtime.dataview.PerKeyStateDataViewStore;
-import org.apache.flink.table.runtime.functions.KeyedProcessFunctionWithCleanupState;
 import org.apache.flink.table.runtime.generated.AggsHandleFunction;
 import org.apache.flink.table.runtime.generated.GeneratedAggsHandleFunction;
 import org.apache.flink.table.runtime.generated.GeneratedRecordEqualiser;
 import org.apache.flink.table.runtime.generated.RecordEqualiser;
 import org.apache.flink.table.runtime.typeutils.BaseRowTypeInfo;
+import org.apache.flink.table.runtime.util.StateTtlConfigUtil;
 import org.apache.flink.table.types.logical.LogicalType;
 import org.apache.flink.util.Collector;
 
@@ -41,7 +43,7 @@ import static org.apache.flink.table.dataformat.util.BaseRowUtil.isRetractMsg;
 /**
  * Aggregate Function used for the groupby (without window) aggregate.
  */
-public class GroupAggFunction extends KeyedProcessFunctionWithCleanupState<BaseRow, BaseRow, BaseRow> {
+public class GroupAggFunction extends KeyedProcessFunction<BaseRow, BaseRow, BaseRow> {
 
 	private static final long serialVersionUID = -4767158666069797704L;
 
@@ -84,11 +86,11 @@ public class GroupAggFunction extends KeyedProcessFunctionWithCleanupState<BaseR
 	// stores the accumulators
 	private transient ValueState<BaseRow> accState = null;
 
+	private final long stateRetentionTime;
+
 	/**
 	 * Creates a {@link GroupAggFunction}.
 	 *
-	 * @param minRetentionTime minimal state idle retention time.
-	 * @param maxRetentionTime maximal state idle retention time.
 	 * @param genAggsHandler The code generated function used to handle aggregates.
 	 * @param genRecordEqualiser The code generated equaliser used to equal BaseRow.
 	 * @param accTypes The accumulator types.
@@ -96,47 +98,47 @@ public class GroupAggFunction extends KeyedProcessFunctionWithCleanupState<BaseR
 	 *                          -1 when the input doesn't contain COUNT(*), i.e. doesn't contain retraction messages.
 	 *                          We make sure there is a COUNT(*) if input stream contains retraction.
 	 * @param generateRetraction Whether this operator will generate retraction.
+	 * @param stateRetentionTime minimal state idle retention time.
 	 */
 	public GroupAggFunction(
-			long minRetentionTime,
-			long maxRetentionTime,
 			GeneratedAggsHandleFunction genAggsHandler,
 			GeneratedRecordEqualiser genRecordEqualiser,
 			LogicalType[] accTypes,
 			int indexOfCountStar,
-			boolean generateRetraction) {
-		super(minRetentionTime, maxRetentionTime);
+			boolean generateRetraction,
+			long stateRetentionTime) {
 		this.genAggsHandler = genAggsHandler;
 		this.genRecordEqualiser = genRecordEqualiser;
 		this.accTypes = accTypes;
 		this.recordCounter = RecordCounter.of(indexOfCountStar);
 		this.generateRetraction = generateRetraction;
+		this.stateRetentionTime = stateRetentionTime;
 	}
 
 	@Override
 	public void open(Configuration parameters) throws Exception {
 		super.open(parameters);
+
+		StateTtlConfig ttlConfig = StateTtlConfigUtil.createTtlConfig(stateRetentionTime);
+
 		// instantiate function
 		function = genAggsHandler.newInstance(getRuntimeContext().getUserCodeClassLoader());
-		function.open(new PerKeyStateDataViewStore(getRuntimeContext()));
+		function.open(new PerKeyStateDataViewStore(getRuntimeContext(), ttlConfig));
 		// instantiate equaliser
 		equaliser = genRecordEqualiser.newInstance(getRuntimeContext().getUserCodeClassLoader());
 
 		BaseRowTypeInfo accTypeInfo = new BaseRowTypeInfo(accTypes);
 		ValueStateDescriptor<BaseRow> accDesc = new ValueStateDescriptor<>("accState", accTypeInfo);
+		if (ttlConfig.isEnabled()) {
+			accDesc.enableTimeToLive(ttlConfig);
+		}
 		accState = getRuntimeContext().getState(accDesc);
-
-		initCleanupTimeState("GroupAggregateCleanupTime");
 
 		resultRow = new JoinedRow();
 	}
 
 	@Override
 	public void processElement(BaseRow input, Context ctx, Collector<BaseRow> out) throws Exception {
-		long currentTime = ctx.timerService().currentProcessingTime();
-		// register state-cleanup timer
-		registerProcessingCleanupTimer(ctx, currentTime);
-
 		BaseRow currentKey = ctx.getCurrentKey();
 
 		boolean firstRow;
@@ -181,7 +183,7 @@ public class GroupAggFunction extends KeyedProcessFunctionWithCleanupState<BaseR
 
 			// if this was not the first row and we have to emit retractions
 			if (!firstRow) {
-				if (!stateCleaningEnabled && equaliser.equalsWithoutHeader(prevAggValue, newAggValue)) {
+				if (stateRetentionTime <= 0 && equaliser.equalsWithoutHeader(prevAggValue, newAggValue)) {
 					// newRow is the same as before and state cleaning is not enabled.
 					// We do not emit retraction and acc message.
 					// If state cleaning is enabled, we have to emit messages to prevent too early
@@ -211,14 +213,6 @@ public class GroupAggFunction extends KeyedProcessFunctionWithCleanupState<BaseR
 			// and clear all state
 			accState.clear();
 			// cleanup dataview under current key
-			function.cleanup();
-		}
-	}
-
-	@Override
-	public void onTimer(long timestamp, OnTimerContext ctx, Collector<BaseRow> out) throws Exception {
-		if (stateCleaningEnabled) {
-			cleanupState(accState);
 			function.cleanup();
 		}
 	}

@@ -45,6 +45,8 @@ import org.apache.flink.runtime.state.OperatorStateHandle;
 import org.apache.flink.runtime.state.StateBackend;
 import org.apache.flink.runtime.state.TestTaskStateManager;
 import org.apache.flink.runtime.state.memory.MemoryStateBackend;
+import org.apache.flink.runtime.state.ttl.MockTtlTimeProvider;
+import org.apache.flink.runtime.state.ttl.TtlTimeProvider;
 import org.apache.flink.streaming.api.TimeCharacteristic;
 import org.apache.flink.streaming.api.graph.StreamConfig;
 import org.apache.flink.streaming.api.operators.AbstractStreamOperator;
@@ -63,7 +65,6 @@ import org.apache.flink.streaming.api.watermark.Watermark;
 import org.apache.flink.streaming.runtime.streamrecord.LatencyMarker;
 import org.apache.flink.streaming.runtime.streamrecord.StreamRecord;
 import org.apache.flink.streaming.runtime.streamstatus.StreamStatus;
-import org.apache.flink.streaming.runtime.tasks.ProcessingTimeService;
 import org.apache.flink.streaming.runtime.tasks.StreamTask;
 import org.apache.flink.streaming.runtime.tasks.TestProcessingTimeService;
 import org.apache.flink.util.OutputTag;
@@ -102,6 +103,8 @@ public class AbstractStreamOperatorTestHarness<OUT> implements AutoCloseable {
 	protected final ExecutionConfig executionConfig;
 
 	protected final TestProcessingTimeService processingTimeService;
+
+	protected final MockTtlTimeProvider ttlTimeProvider;
 
 	protected final MockStreamTask<OUT, ?> mockTask;
 
@@ -241,7 +244,10 @@ public class AbstractStreamOperatorTestHarness<OUT> implements AutoCloseable {
 		processingTimeService = new TestProcessingTimeService();
 		processingTimeService.setCurrentTime(0);
 
-		this.streamTaskStateInitializer = createStreamTaskStateManager(environment, stateBackend, processingTimeService);
+		ttlTimeProvider = new MockTtlTimeProvider();
+		ttlTimeProvider.setCurrentTimestamp(0);
+
+		this.streamTaskStateInitializer = createStreamTaskStateManager(environment, stateBackend, ttlTimeProvider);
 
 		BiConsumer<String, Throwable> handleAsyncException = (message, t) -> {
 			wasFailedExternally = true;
@@ -262,10 +268,11 @@ public class AbstractStreamOperatorTestHarness<OUT> implements AutoCloseable {
 	protected StreamTaskStateInitializer createStreamTaskStateManager(
 		Environment env,
 		StateBackend stateBackend,
-		ProcessingTimeService processingTimeService) {
+		TtlTimeProvider ttlTimeProvider) {
 		return new StreamTaskStateInitializerImpl(
 			env,
-			stateBackend);
+			stateBackend,
+			ttlTimeProvider);
 	}
 
 	public void setStateBackend(StateBackend stateBackend) {
@@ -345,7 +352,7 @@ public class AbstractStreamOperatorTestHarness<OUT> implements AutoCloseable {
 	public void setup(TypeSerializer<OUT> outputSerializer) {
 		if (!setupCalled) {
 			streamTaskStateInitializer =
-				createStreamTaskStateManager(environment, stateBackend, processingTimeService);
+				createStreamTaskStateManager(environment, stateBackend, ttlTimeProvider);
 			mockTask.setStreamTaskStateInitializer(streamTaskStateInitializer);
 
 			if (operator == null) {
@@ -608,6 +615,10 @@ public class AbstractStreamOperatorTestHarness<OUT> implements AutoCloseable {
 
 	public void setProcessingTime(long time) throws Exception {
 		processingTimeService.setCurrentTime(time);
+	}
+
+	public void setStateTtlProcessingTime(long timeStamp) {
+		ttlTimeProvider.setCurrentTimestamp(timeStamp);
 	}
 
 	public long getProcessingTime() {

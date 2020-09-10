@@ -102,9 +102,12 @@ object CodeGenUtils {
   /**
     * Function result reuse
     */
-  val ELEMENT_FUNCTION_RESULT_CACHE: String = "java.util.Map<String, Object> functionResultCache = new java.util.HashMap<String, Object>();"
+  val ELEMENT_FUNCTION_RESULT_CACHE: String =
+    "java.util.Map<String, Object> functionResultCache = " +
+      "new java.util.HashMap<String, Object>();"
 
-  val ELEMENT_FUNCTION_RESULT_CACHE_PARAM: String = "java.util.Map<String, Object> functionResultCache"
+  val ELEMENT_FUNCTION_RESULT_CACHE_PARAM: String =
+    "java.util.Map<String, Object> functionResultCache"
 
   val FUNCTION_RESULT_CACHE_TERM: String = "functionResultCache"
 
