@@ -20,9 +20,6 @@ package org.apache.flink.configuration;
 
 import org.apache.flink.annotation.PublicEvolving;
 import org.apache.flink.configuration.description.Description;
-import org.apache.flink.util.TimeUtils;
-
-import java.time.Duration;
 
 import static org.apache.flink.configuration.ConfigOptions.key;
 
@@ -209,22 +206,6 @@ public class ResourceManagerOptions {
 		.defaultValue(false)
 		.withDescription(Description.builder()
 			.text("Whether use cache when resource manager register Local Resource.")
-			.build());
-
-	public static final ConfigOption<Long> REGISTER_RESOURCE_CACHE_SIZE = ConfigOptions
-		.key("resourcemanager.register.resource.cache.size")
-		.longType()
-		.defaultValue(500L)
-		.withDescription(Description.builder()
-			.text("The maximum number of entries the resource manager register Local Resource Cache may contain.")
-			.build());
-
-	public static final ConfigOption<Duration> REGISTER_RESOURCE_CACHE_EXPIRE_TIME = ConfigOptions
-		.key("resourcemanager.register.resource.cache.expire.time")
-		.durationType()
-		.defaultValue(TimeUtils.parseDuration("5 s"))
-		.withDescription(Description.builder()
-			.text("Cache expire time of resource manager register Local Resource, Example: 5s")
 			.build());
 
 	/** Not intended to be instantiated. */

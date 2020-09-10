@@ -23,11 +23,7 @@ import org.apache.flink.configuration.ResourceManagerOptions;
 import org.apache.flink.runtime.clusterframework.BootstrapTools;
 import org.apache.flink.runtime.clusterframework.ContaineredTaskManagerParameters;
 import org.apache.flink.runtime.util.HadoopUtils;
-import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.StringUtils;
-
-import org.apache.flink.shaded.guava18.com.google.common.cache.Cache;
-import org.apache.flink.shaded.guava18.com.google.common.cache.CacheBuilder;
 
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.FileStatus;
@@ -62,12 +58,12 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.net.URLDecoder;
 import java.nio.ByteBuffer;
-import java.time.Duration;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 import static org.apache.flink.configuration.ConfigConstants.KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME;
@@ -95,7 +91,7 @@ public final class Utils {
 	/** Time to wait in milliseconds between each remote resources fetch in case of FileNotFoundException. */
 	public static final int REMOTE_RESOURCES_FETCH_WAIT_IN_MILLI = 100;
 
-	public static volatile Cache<Path, LocalResource> hdfsRegisterCache;
+	public static final Map<Path, LocalResource> HDFS_REGISTER_CACHE = new ConcurrentHashMap<>();
 
 	public static void setupYarnClassPath(Configuration conf, Map<String, String> appMasterEnv) {
 		addToEnvironment(
@@ -275,13 +271,10 @@ public final class Utils {
 	public static LocalResource registerLocalResource(
 		FileSystem fs,
 		Path remoteRsrcPath,
-		boolean useCache,
-		long cacheSize,
-		long cacheExpireMs) throws IOException {
+		boolean useCache) throws IOException {
 		LocalResource localResource;
 		if (useCache) {
-			initRegisterCache(cacheSize, cacheExpireMs);
-			localResource = hdfsRegisterCache.getIfPresent(remoteRsrcPath);
+			localResource = HDFS_REGISTER_CACHE.get(remoteRsrcPath);
 			if (localResource != null) {
 				return localResource;
 			}
@@ -290,22 +283,9 @@ public final class Utils {
 		localResource = registerLocalResource(fs, remoteRsrcPath);
 
 		if (useCache) {
-			hdfsRegisterCache.put(remoteRsrcPath, localResource);
+			HDFS_REGISTER_CACHE.put(remoteRsrcPath, localResource);
 		}
 		return localResource;
-	}
-
-	private static void initRegisterCache(long cacheSize, long cacheExpireMs) {
-		if (hdfsRegisterCache == null) {
-			synchronized (Utils.class) {
-				if (hdfsRegisterCache == null) {
-					hdfsRegisterCache = CacheBuilder.newBuilder()
-						.maximumSize(cacheSize)
-						.expireAfterWrite(cacheExpireMs, TimeUnit.MILLISECONDS)
-						.build();
-				}
-			}
-		}
 	}
 
 	public static void setTokensFor(ContainerLaunchContext amContainer, List<Path> paths, Configuration conf) throws IOException {
@@ -479,11 +459,6 @@ public final class Utils {
 		String qingTengToken = env.get(YarnConfigKeys.ENV_KUAISHOU_FLINK_QINGTENG_TOKEN);
 
 		boolean dfsUseCache = flinkConfig.getBoolean(ResourceManagerOptions.REGISTER_RESOURCE_USE_CACHE);
-		long cacheSize = flinkConfig.getLong(ResourceManagerOptions.REGISTER_RESOURCE_CACHE_SIZE);
-		Duration cacheExpireTime = flinkConfig.get(ResourceManagerOptions.REGISTER_RESOURCE_CACHE_EXPIRE_TIME);
-		long cacheExpireMs = cacheExpireTime.toMillis();
-		Preconditions.checkState(cacheSize >= 0L, "Cache size must not be negative");
-		Preconditions.checkState(cacheExpireMs >= 0L, "Cache Expire time must not be negative");
 
 		final String remoteKeytabPath = env.get(YarnConfigKeys.KEYTAB_PATH);
 		final String remoteKeytabPrincipal = env.get(YarnConfigKeys.KEYTAB_PRINCIPAL);
@@ -506,7 +481,7 @@ public final class Utils {
 			log.info("Adding keytab {} to the AM container local resource bucket", remoteKeytabPath);
 			Path keytabPath = new Path(remoteKeytabPath);
 			FileSystem fs = keytabPath.getFileSystem(yarnConfig);
-			keytabResource = registerLocalResource(fs, keytabPath, dfsUseCache, cacheSize, cacheExpireMs);
+			keytabResource = registerLocalResource(fs, keytabPath, dfsUseCache);
 		}
 
 		//To support Yarn Secure Integration Test Scenario
@@ -517,14 +492,14 @@ public final class Utils {
 			log.info("TM:Adding remoteYarnConfPath {} to the container local resource bucket", remoteYarnConfPath);
 			Path yarnConfPath = new Path(remoteYarnConfPath);
 			FileSystem fs = yarnConfPath.getFileSystem(yarnConfig);
-			yarnConfResource = registerLocalResource(fs, yarnConfPath, dfsUseCache, cacheSize, cacheExpireMs);
+			yarnConfResource = registerLocalResource(fs, yarnConfPath, dfsUseCache);
 		}
 
 		if (remoteKrb5Path != null) {
 			log.info("TM:Adding remoteKrb5Path {} to the container local resource bucket", remoteKrb5Path);
 			Path krb5ConfPath = new Path(remoteKrb5Path);
 			FileSystem fs = krb5ConfPath.getFileSystem(yarnConfig);
-			krb5ConfResource = registerLocalResource(fs, krb5ConfPath, dfsUseCache, cacheSize, cacheExpireMs);
+			krb5ConfResource = registerLocalResource(fs, krb5ConfPath, dfsUseCache);
 			hasKrb5 = true;
 		}
 
@@ -535,7 +510,7 @@ public final class Utils {
 			Path remoteJarPath = new Path(remoteFlinkJarPath);
 			FileSystem fs = remoteJarPath.getFileSystem(yarnConfig);
 			flinkJarPath = remoteJarPath.getName();
-			flinkJar = registerLocalResource(fs, remoteJarPath, dfsUseCache, cacheSize, cacheExpireMs);
+			flinkJar = registerLocalResource(fs, remoteJarPath, dfsUseCache);
 		}
 
 		Map<String, LocalResource> taskManagerLocalResources = new HashMap<>();
@@ -550,8 +525,7 @@ public final class Utils {
 				String hadoopSuffix = ".flink/" + appId + "/" + KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME;
 				Path preUploadedHadoopPublicPath = new Path(stagingBasePath, hadoopSuffix);
 				FileSystem fs = preUploadedHadoopPublicPath.getFileSystem(yarnConfig);
-				hadoopConf = registerLocalResource(fs, preUploadedHadoopPublicPath, dfsUseCache,
-					cacheSize, cacheExpireMs);
+				hadoopConf = registerLocalResource(fs, preUploadedHadoopPublicPath, dfsUseCache);
 				LOG.info("Kwai Flink: add {} for TM", preUploadedHadoopPublicPath);
 			}
 			taskManagerLocalResources.put(KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME, hadoopConf);
@@ -574,8 +548,7 @@ public final class Utils {
 				String[] keyAndPath = pathStr.split("=");
 				require(keyAndPath.length == 2, "Invalid entry in ship file list: %s", pathStr);
 				Path path = new Path(keyAndPath[1]);
-				LocalResource resource = registerLocalResource(path.getFileSystem(yarnConfig), path, dfsUseCache,
-					cacheSize, cacheExpireMs);
+				LocalResource resource = registerLocalResource(path.getFileSystem(yarnConfig), path, dfsUseCache);
 				taskManagerLocalResources.put(keyAndPath[0], resource);
 			}
 		}
