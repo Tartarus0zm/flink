@@ -20,6 +20,7 @@ package org.apache.flink.streaming.runtime.tasks;
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.accumulators.Accumulator;
+import org.apache.flink.configuration.ConfigKeys;
 import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.core.fs.CloseableRegistry;
 import org.apache.flink.core.fs.FileSystemSafetyNet;
@@ -77,6 +78,7 @@ import org.apache.flink.streaming.runtime.tasks.mailbox.TaskMailboxImpl;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.Preconditions;
 
+import org.apache.hadoop.hdfs.perflog.PerfLogContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -1126,6 +1128,14 @@ public abstract class StreamTask<OUT, OP extends StreamOperator<OUT>>
 		@Override
 		public void run() {
 			FileSystemSafetyNet.initializeSafetyNetForThread();
+
+			try {
+				PerfLogContext.setDFSThreadLocalPerfContext(PerfLogContext.of(
+					System.getenv(ConfigKeys.ENV_KUAISHOU_APP_NAME),
+					owner.getEnvironment().getTaskInfo().getTaskName(),
+					owner.getEnvironment().getTaskInfo().getIndexOfThisSubtask()));
+			} catch (Throwable ignore) {}
+
 			try {
 
 				TaskStateSnapshot jobManagerTaskOperatorSubtaskStates =

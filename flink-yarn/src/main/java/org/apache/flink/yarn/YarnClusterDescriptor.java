@@ -29,6 +29,7 @@ import org.apache.flink.client.deployment.ClusterSpecification;
 import org.apache.flink.client.program.ClusterClientProvider;
 import org.apache.flink.client.program.rest.RestClusterClient;
 import org.apache.flink.configuration.ConfigConstants;
+import org.apache.flink.configuration.ConfigKeys;
 import org.apache.flink.configuration.ConfigUtils;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.CoreOptions;
@@ -1008,7 +1009,7 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 			}
 
 			if (this.customName != null) {
-				appMasterEnv.put(YarnConfigKeys.ENV_KUAISHOU_APP_NAME, URLEncoder.encode(this.customName, "utf-8"));
+				appMasterEnv.put(ConfigKeys.ENV_KUAISHOU_APP_NAME, URLEncoder.encode(this.customName, "utf-8"));
 			}
 
 			final String[] tokenAndOwners = clusterSpecification.getTokenAndOwners();
