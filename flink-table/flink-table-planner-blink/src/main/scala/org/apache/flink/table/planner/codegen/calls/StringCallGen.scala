@@ -252,7 +252,8 @@ object StringCallGen {
   def generateConcat(
       ctx: CodeGeneratorContext,
       operands: Seq[GeneratedExpression]): GeneratedExpression = {
-    generateCallIfArgsNullable(ctx, new VarCharType(VarCharType.MAX_LENGTH), operands) {
+    generateCallIfArgsNullable(ctx, new VarCharType(VarCharType.MAX_LENGTH), operands,
+      functionMethod = s"$STRING_UTIL.concat") {
       terms => s"$STRING_UTIL.concat(${terms.mkString(", ")})"
     }
   }
@@ -260,7 +261,8 @@ object StringCallGen {
   def generateConcatWs(
       ctx: CodeGeneratorContext,
       operands: Seq[GeneratedExpression]): GeneratedExpression = {
-    generateCallIfArgsNullable(ctx, new VarCharType(VarCharType.MAX_LENGTH), operands) {
+    generateCallIfArgsNullable(ctx, new VarCharType(VarCharType.MAX_LENGTH), operands,
+      functionMethod = s"$STRING_UTIL.concatWs") {
       terms => s"$STRING_UTIL.concatWs(${terms.mkString(", ")})"
     }
   }
@@ -292,7 +294,8 @@ object StringCallGen {
   def generateSubString(
     ctx: CodeGeneratorContext,
     operands: Seq[GeneratedExpression]): GeneratedExpression = {
-    generateCallIfArgsNotNull(ctx, new VarCharType(VarCharType.MAX_LENGTH), operands) {
+    generateCallIfArgsNotNull(ctx, new VarCharType(VarCharType.MAX_LENGTH), operands,
+      functionMethod = s"$STRING_UTIL.substringSQL") {
       terms => s"$STRING_UTIL.substringSQL(${terms.head}, ${terms.drop(1).mkString(", ")})"
     }
   }
@@ -337,7 +340,8 @@ object StringCallGen {
     ctx: CodeGeneratorContext,
     operands: Seq[GeneratedExpression]): GeneratedExpression = {
     val className = classOf[SqlFunctions].getCanonicalName
-    generateCallIfArgsNotNull(ctx, new BooleanType(), operands) {
+    generateCallIfArgsNotNull(ctx, new BooleanType(), operands,
+      functionMethod = s"$className.similar") {
       terms => s"$className.similar(${toStringTerms(terms, operands)})"
     }
   }
@@ -346,7 +350,7 @@ object StringCallGen {
     ctx: CodeGeneratorContext,
     operands: Seq[GeneratedExpression]): GeneratedExpression = {
     val className = classOf[SqlFunctionUtils].getCanonicalName
-    generateStringResultCallIfArgsNotNull(ctx, operands) {
+    generateStringResultCallIfArgsNotNull(ctx, operands, s"$className.regexpExtract") {
       terms => s"$className.regexpExtract(${safeToStringTerms(terms, operands)})"
     }
   }
@@ -355,7 +359,7 @@ object StringCallGen {
     ctx: CodeGeneratorContext,
     operands: Seq[GeneratedExpression]): GeneratedExpression = {
     val className = classOf[SqlFunctionUtils].getCanonicalName
-    generateStringResultCallIfArgsNotNull(ctx, operands) {
+    generateStringResultCallIfArgsNotNull(ctx, operands, s"$className.regexpReplace") {
       terms => s"$className.regexpReplace(${toStringTerms(terms, operands)})"
     }
   }
@@ -364,7 +368,8 @@ object StringCallGen {
     ctx: CodeGeneratorContext,
     operands: Seq[GeneratedExpression]): GeneratedExpression = {
     val className = classOf[SqlFunctionUtils].getCanonicalName
-    generateCallIfArgsNullable(ctx, new BooleanType(), operands) {
+    generateCallIfArgsNullable(ctx, new BooleanType(), operands,
+      functionMethod = s"$className.isDecimal") {
       terms => s"$className.isDecimal(${safeToStringTerms(terms, operands)})"
     }
   }
@@ -373,7 +378,8 @@ object StringCallGen {
     ctx: CodeGeneratorContext,
     operands: Seq[GeneratedExpression]): GeneratedExpression = {
     val className = classOf[SqlFunctionUtils].getCanonicalName
-    generateCallIfArgsNullable(ctx, new BooleanType(), operands) {
+    generateCallIfArgsNullable(ctx, new BooleanType(), operands,
+      functionMethod = s"$className.isDigit") {
       terms => s"$className.isDigit(${safeToStringTerms(terms, operands)})"
     }
   }
@@ -390,7 +396,8 @@ object StringCallGen {
     ctx: CodeGeneratorContext,
     operands: Seq[GeneratedExpression]): GeneratedExpression = {
     val className = classOf[SqlFunctionUtils].getCanonicalName
-    generateCallIfArgsNullable(ctx, new BooleanType(), operands) {
+    generateCallIfArgsNullable(ctx, new BooleanType(), operands,
+      functionMethod = s"$className.isAlpha") {
       terms => s"$className.isAlpha(${safeToStringTerms(terms, operands)})"
     }
   }
@@ -415,7 +422,7 @@ object StringCallGen {
     ctx: CodeGeneratorContext,
     operands: Seq[GeneratedExpression]): GeneratedExpression = {
     val className = classOf[SqlFunctions].getCanonicalName
-    generateStringResultCallIfArgsNotNull(ctx, operands) {
+    generateStringResultCallIfArgsNotNull(ctx, operands, s"$className.initcap") {
       terms => s"$className.initcap(${terms.head}.toString())"
     }
   }
@@ -424,7 +431,8 @@ object StringCallGen {
     ctx: CodeGeneratorContext,
     operands: Seq[GeneratedExpression]): GeneratedExpression = {
     val className = classOf[SqlFunctionUtils].getCanonicalName
-    generateCallIfArgsNotNull(ctx, new IntType(), operands) {
+    generateCallIfArgsNotNull(ctx, new IntType(), operands,
+      functionMethod = s"$className.position") {
       terms => s"$className.position(${terms.mkString(",")})"
     }
   }
@@ -433,7 +441,8 @@ object StringCallGen {
     ctx: CodeGeneratorContext,
     operands: Seq[GeneratedExpression]): GeneratedExpression = {
     val className = classOf[SqlFunctionUtils].getCanonicalName
-    generateCallIfArgsNotNull(ctx, new IntType(), operands) {
+    generateCallIfArgsNotNull(ctx, new IntType(), operands,
+      functionMethod = s"$className.position") {
       terms => s"$className.position(${terms.mkString(",")})"
     }
   }
@@ -455,7 +464,7 @@ object StringCallGen {
     ctx: CodeGeneratorContext,
     operands: Seq[GeneratedExpression]): GeneratedExpression = {
     val className = classOf[SqlFunctionUtils].getCanonicalName
-    generateStringResultCallIfArgsNotNull(ctx, operands) {
+    generateStringResultCallIfArgsNotNull(ctx, operands, s"$className.overlay") {
       terms => s"$className.overlay(${toStringTerms(terms, operands)})"
     }
   }
@@ -473,7 +482,7 @@ object StringCallGen {
     ctx: CodeGeneratorContext,
     operands: Seq[GeneratedExpression]): GeneratedExpression = {
     val className = classOf[SqlFunctionUtils].getCanonicalName
-    generateStringResultCallIfArgsNotNull(ctx, operands) {
+    generateStringResultCallIfArgsNotNull(ctx, operands, s"$className.lpad") {
       terms =>
         s"$className.lpad(${toStringTerms(terms, operands)})"
     }
@@ -483,7 +492,7 @@ object StringCallGen {
     ctx: CodeGeneratorContext,
     operands: Seq[GeneratedExpression]): GeneratedExpression = {
     val className = classOf[SqlFunctionUtils].getCanonicalName
-    generateStringResultCallIfArgsNotNull(ctx, operands) {
+    generateStringResultCallIfArgsNotNull(ctx, operands, s"$className.rpad") {
       terms =>
         s"$className.rpad(${toStringTerms(terms, operands)})"
     }
@@ -493,7 +502,7 @@ object StringCallGen {
     ctx: CodeGeneratorContext,
     operands: Seq[GeneratedExpression]): GeneratedExpression = {
     val className = classOf[SqlFunctionUtils].getCanonicalName
-    generateStringResultCallIfArgsNotNull(ctx, operands) {
+    generateStringResultCallIfArgsNotNull(ctx, operands, s"$className.repeat") {
       terms => s"$className.repeat(${toStringTerms(terms, operands)})"
     }
   }
@@ -501,7 +510,8 @@ object StringCallGen {
   def generateReverse(
     ctx: CodeGeneratorContext,
     operands: Seq[GeneratedExpression]): GeneratedExpression = {
-    generateCallIfArgsNotNull(ctx, new VarCharType(VarCharType.MAX_LENGTH), operands) {
+    generateCallIfArgsNotNull(ctx, new VarCharType(VarCharType.MAX_LENGTH), operands,
+      functionMethod = s"$STRING_UTIL.reverse") {
       terms => s"$STRING_UTIL.reverse(${terms.head})"
     }
   }
@@ -510,7 +520,7 @@ object StringCallGen {
     ctx: CodeGeneratorContext,
     operands: Seq[GeneratedExpression]): GeneratedExpression = {
     val className = classOf[SqlFunctionUtils].getCanonicalName
-    generateStringResultCallIfArgsNotNull(ctx, operands) {
+    generateStringResultCallIfArgsNotNull(ctx, operands, s"$className.replace") {
       terms => s"$className.replace(${toStringTerms(terms, operands)})"
     }
   }
@@ -519,7 +529,7 @@ object StringCallGen {
     ctx: CodeGeneratorContext,
     operands: Seq[GeneratedExpression]): GeneratedExpression = {
     val className = classOf[SqlFunctionUtils].getCanonicalName
-    generateStringResultCallIfArgsNotNull(ctx, operands) {
+    generateStringResultCallIfArgsNotNull(ctx, operands, s"$className.splitIndex") {
       terms => s"$className.splitIndex(${toStringTerms(terms, operands)})"
     }
   }
@@ -528,7 +538,8 @@ object StringCallGen {
     ctx: CodeGeneratorContext,
     operands: Seq[GeneratedExpression]): GeneratedExpression = {
     val className = classOf[SqlFunctionUtils].getCanonicalName
-    generateCallIfArgsNullable(ctx, new VarCharType(VarCharType.MAX_LENGTH), operands) {
+    generateCallIfArgsNullable(ctx, new VarCharType(VarCharType.MAX_LENGTH), operands,
+      functionMethod = s"$className.keyValue") {
       terms => s"$className.keyValue(${terms.mkString(",")})"
     }
   }
@@ -537,7 +548,8 @@ object StringCallGen {
     ctx: CodeGeneratorContext,
     operands: Seq[GeneratedExpression]): GeneratedExpression = {
     val className = classOf[SqlFunctionUtils].getCanonicalName
-    generateCallIfArgsNotNull(ctx, new IntType(), operands) {
+    generateCallIfArgsNotNull(ctx, new IntType(), operands,
+      functionMethod = s"$className.hashCode") {
       terms => s"$className.hashCode(${terms.head}.toString())"
     }
   }
@@ -553,12 +565,13 @@ object StringCallGen {
       operands: Seq[GeneratedExpression]): GeneratedExpression = {
     val digestTerm = ctx.addReusableMessageDigest(algorithm)
     if (operands.length == 1) {
-      generateCallIfArgsNotNull(ctx, new VarCharType(VarCharType.MAX_LENGTH), operands) {
+      generateCallIfArgsNotNull(ctx, new VarCharType(VarCharType.MAX_LENGTH), operands,
+        functionMethod = s"$STRING_UTIL.hash") {
         terms =>s"$STRING_UTIL.hash(${terms.head}, $digestTerm)"
       }
     } else {
       val className = classOf[SqlFunctionUtils].getCanonicalName
-      generateStringResultCallIfArgsNotNull(ctx, operands) {
+      generateStringResultCallIfArgsNotNull(ctx, operands, s"$className.hash") {
         terms => s"$className.hash($digestTerm, ${toStringTerms(terms, operands)})"
       }
     }
@@ -627,7 +640,7 @@ object StringCallGen {
     ctx: CodeGeneratorContext,
     operands: Seq[GeneratedExpression]): GeneratedExpression = {
     val className = classOf[SqlFunctionUtils].getCanonicalName
-    generateStringResultCallIfArgsNotNull(ctx, operands) {
+    generateStringResultCallIfArgsNotNull(ctx, operands, s"$className.parseUrl") {
       terms => s"$className.parseUrl(${safeToStringTerms(terms, operands)})"
     }
   }
@@ -636,7 +649,8 @@ object StringCallGen {
     ctx: CodeGeneratorContext,
     operands: Seq[GeneratedExpression]): GeneratedExpression = {
     val className = classOf[SqlFunctionUtils].getCanonicalName
-    generateCallIfArgsNotNull(ctx, new VarCharType(VarCharType.MAX_LENGTH), operands) {
+    generateCallIfArgsNotNull(ctx, new VarCharType(VarCharType.MAX_LENGTH), operands,
+      functionMethod = s"$className.fromBase64") {
       terms => s"$className.fromBase64(${terms.head})"
     }
   }
@@ -645,7 +659,7 @@ object StringCallGen {
     ctx: CodeGeneratorContext,
     operands: Seq[GeneratedExpression]): GeneratedExpression = {
     val className = classOf[SqlFunctionUtils].getCanonicalName
-    generateStringResultCallIfArgsNotNull(ctx, operands) {
+    generateStringResultCallIfArgsNotNull(ctx, operands, s"$className.toBase64") {
       terms => s"$className.toBase64(${terms.head})"
     }
   }
@@ -654,7 +668,7 @@ object StringCallGen {
     ctx: CodeGeneratorContext,
     operands: Seq[GeneratedExpression]): GeneratedExpression = {
     val className = classOf[SqlFunctionUtils].getCanonicalName
-    generateStringResultCallIfArgsNotNull(ctx, operands) {
+    generateStringResultCallIfArgsNotNull(ctx, operands, s"$className.chr") {
       terms => s"$className.chr(${terms.head})"
     }
   }
@@ -663,7 +677,8 @@ object StringCallGen {
     ctx: CodeGeneratorContext,
     operands: Seq[GeneratedExpression]): GeneratedExpression = {
     val className = classOf[SqlFunctionUtils].getCanonicalName
-    generateCallIfArgsNotNull(ctx, new BooleanType(), operands) {
+    generateCallIfArgsNotNull(ctx, new BooleanType(), operands,
+      functionMethod = s"$className.regExp") {
       terms => s"$className.regExp(${toStringTerms(terms, operands)})"
     }
   }
@@ -672,7 +687,7 @@ object StringCallGen {
     ctx: CodeGeneratorContext,
     operands: Seq[GeneratedExpression]): GeneratedExpression = {
     val className = classOf[SqlFunctionUtils].getCanonicalName
-    generateStringResultCallIfArgsNotNull(ctx, operands) {
+    generateStringResultCallIfArgsNotNull(ctx, operands, s"$className.jsonValue") {
       terms =>
         s"$className.jsonValue(${safeToStringTerms(terms, operands)})"
     }

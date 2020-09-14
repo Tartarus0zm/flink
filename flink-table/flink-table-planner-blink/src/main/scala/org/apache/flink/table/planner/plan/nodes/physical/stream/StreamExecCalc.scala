@@ -26,12 +26,12 @@ import org.apache.flink.table.planner.codegen.{CalcCodeGenerator, CodeGeneratorC
 import org.apache.flink.table.planner.delegation.StreamPlanner
 import org.apache.flink.table.runtime.operators.AbstractProcessStreamOperator
 import org.apache.flink.table.runtime.typeutils.BaseRowTypeInfo
-
 import org.apache.calcite.plan.{RelOptCluster, RelTraitSet}
 import org.apache.calcite.rel.RelNode
 import org.apache.calcite.rel.`type`.RelDataType
 import org.apache.calcite.rel.core.Calc
 import org.apache.calcite.rex.RexProgram
+import org.apache.flink.table.planner.utils.FunctionResultTermCache
 
 /**
   * Stream physical RelNode for [[Calc]].
@@ -96,6 +96,7 @@ class StreamExecCalc(
       ret.setParallelism(1)
       ret.setMaxParallelism(1)
     }
+    FunctionResultTermCache.clearCache()
     ret
   }
 }

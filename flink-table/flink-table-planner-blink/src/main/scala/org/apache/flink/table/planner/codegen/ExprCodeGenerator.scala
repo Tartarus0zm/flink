@@ -301,12 +301,12 @@ class ExprCodeGenerator(ctx: CodeGeneratorContext, nullableInput: Boolean)
         val methodName = newName("split")
         val method =
           s"""
-            |private void $methodName() throws Exception {
+            |private void $methodName($ELEMENT_FUNCTION_RESULT_CACHE_PARAM) throws Exception {
             |  $project
             |}
             |""".stripMargin
         ctx.addReusableMember(method)
-        s"$methodName();"
+        s"$methodName($FUNCTION_RESULT_CACHE_TERM);"
       }).mkString("\n")
     } else {
       setFieldsCodes.mkString("\n")

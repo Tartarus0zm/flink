@@ -20,6 +20,7 @@ package org.apache.flink.table.planner.codegen.calls
 
 import org.apache.flink.api.common.typeinfo.TypeInformation
 import org.apache.flink.api.java.typeutils.GenericTypeInfo
+import org.apache.flink.configuration.CoreOptions
 import org.apache.flink.table.dataformat.DataFormatConverters
 import org.apache.flink.table.dataformat.DataFormatConverters.getConverterForDataType
 import org.apache.flink.table.functions.ScalarFunction
@@ -28,6 +29,7 @@ import org.apache.flink.table.planner.codegen.calls.ScalarFunctionCallGen.prepar
 import org.apache.flink.table.planner.codegen.{CodeGeneratorContext, GenerateUtils, GeneratedExpression}
 import org.apache.flink.table.planner.functions.utils.UserDefinedFunctionUtils
 import org.apache.flink.table.planner.functions.utils.UserDefinedFunctionUtils._
+import org.apache.flink.table.planner.utils.{FunctionInfoEntry, FunctionResultTermCache}
 import org.apache.flink.table.runtime.types.LogicalTypeDataTypeConverter
 import org.apache.flink.table.runtime.types.LogicalTypeDataTypeConverter.fromLogicalTypeToDataType
 import org.apache.flink.table.types.extraction.utils.ExtractionUtils
@@ -65,7 +67,30 @@ class ScalarFunctionCallGen(scalarFunction: ScalarFunction) extends CallGenerato
       scalarFunction, operandTypes)
     val setResult = {
       if (resultClass.isPrimitive && isInternalClass(resultExternalType)) {
-        s"$resultTerm = $evalResult;"
+        if (ctx.tableConfig.getConfiguration.getBoolean(
+          CoreOptions.KWAI_TABLE_CONF_FLINK_SQL_FUNCTION_RESULT_REUSE_ENABLE)) {
+          val functionInfoOption = FunctionResultTermCache.cacheFunctionInfoAndJavaTerm(
+            functionReference, operands, resultTerm, resultTypeTerm)
+          if (functionInfoOption.isEmpty) {
+            s"""
+               |$resultTerm = $evalResult;
+               |$FUNCTION_RESULT_CACHE_TERM.put("$resultTerm", $resultTerm);
+           """.stripMargin
+          } else {
+            val cachedfunctionInfo = functionInfoOption.get
+            s"""
+               |if ($FUNCTION_RESULT_CACHE_TERM.containsKey("${cachedfunctionInfo.getJavaTerm}")) {
+               |  $resultTerm = (${cachedfunctionInfo.getFunctionResultType})
+               |      $FUNCTION_RESULT_CACHE_TERM.get("${cachedfunctionInfo.getJavaTerm}");
+               |} else {
+               |  $resultTerm = $evalResult;
+               |  $FUNCTION_RESULT_CACHE_TERM.put("${cachedfunctionInfo.getJavaTerm}", $resultTerm);
+               |}
+           """.stripMargin
+          }
+        } else {
+          s"$resultTerm = $evalResult;"
+        }
       } else {
         val javaTerm = newName("javaResult")
         // it maybe a Internal class, so use resultClass is most safety.
@@ -82,10 +107,36 @@ class ScalarFunctionCallGen(scalarFunction: ScalarFunction) extends CallGenerato
           }
         val internal = genToInternalIfNeeded(
           ctx, resultExternalTypeWithResultClass, javaTerm)
-        s"""
-            |$javaTypeTerm $javaTerm = ($javaTypeTerm) $evalResult;
-            |$resultTerm = $javaTerm == null ? null : ($internal);
+        if (ctx.tableConfig.getConfiguration.getBoolean(
+          CoreOptions.KWAI_TABLE_CONF_FLINK_SQL_FUNCTION_RESULT_REUSE_ENABLE)) {
+          val functionInfoOption = FunctionResultTermCache.cacheFunctionInfoAndJavaTerm(
+            functionReference, operands, javaTerm, javaTypeTerm)
+          if (functionInfoOption.isEmpty) {
+            s"""
+               |$javaTypeTerm $javaTerm = ($javaTypeTerm) $evalResult;
+               |$FUNCTION_RESULT_CACHE_TERM.put("$javaTerm", $javaTerm);
+               |$resultTerm = $javaTerm == null ? null : ($internal);
             """.stripMargin
+          } else {
+            val cachedfunctionInfo = functionInfoOption.get
+            s"""
+               |$javaTypeTerm $javaTerm;
+               |if ($FUNCTION_RESULT_CACHE_TERM.containsKey("${cachedfunctionInfo.getJavaTerm}")) {
+               |  $javaTerm = (${cachedfunctionInfo.getFunctionResultType})
+               |      $FUNCTION_RESULT_CACHE_TERM.get("${cachedfunctionInfo.getJavaTerm}");
+               |} else {
+               |  $javaTerm = ($javaTypeTerm) $evalResult;
+               |  $FUNCTION_RESULT_CACHE_TERM.put("${cachedfunctionInfo.getJavaTerm}", $javaTerm);
+               |}
+               |$resultTerm = $javaTerm == null ? null : ($internal);
+            """.stripMargin
+          }
+        } else {
+          s"""
+             |$javaTypeTerm $javaTerm = ($javaTypeTerm) $evalResult;
+             |$resultTerm = $javaTerm == null ? null : ($internal);
+            """.stripMargin
+        }
       }
     }
 

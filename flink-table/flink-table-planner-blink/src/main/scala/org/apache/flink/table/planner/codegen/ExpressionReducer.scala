@@ -37,6 +37,8 @@ import org.apache.commons.lang3.StringEscapeUtils
 import java.io.File
 import java.time.LocalDateTime
 
+import org.apache.flink.table.planner.utils.FunctionResultTermCache
+
 import scala.collection.JavaConverters._
 import scala.collection.mutable.ListBuffer
 
@@ -197,6 +199,7 @@ class ExpressionReducer(
       }
       i += 1
     }
+    FunctionResultTermCache.clearCache()
   }
 
   // We may skip the reduce if the original constant is invalid and casted as a null literal,

@@ -40,6 +40,7 @@ import org.junit.Test
 import org.mockito.Mockito.{mock, when}
 import java.lang.{Integer => JInt, Long => JLong}
 
+import org.apache.flink.configuration.Configuration
 import org.apache.flink.table.module.ModuleManager
 
 class StreamTableEnvironmentTest extends TableTestBase {
@@ -202,6 +203,7 @@ class StreamTableEnvironmentTest extends TableTestBase {
 
     val jStreamExecEnv = mock(classOf[JStreamExecEnv])
     when(jStreamExecEnv.getStreamTimeCharacteristic).thenReturn(TimeCharacteristic.EventTime)
+    when(jStreamExecEnv.getConfiguration).thenReturn(new Configuration)
     val config = new TableConfig
     val manager: CatalogManager = new CatalogManager(
       "default_catalog",

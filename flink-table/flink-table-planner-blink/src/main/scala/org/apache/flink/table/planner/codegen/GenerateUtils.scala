@@ -35,6 +35,8 @@ import org.apache.calcite.util.TimestampString
 import org.apache.commons.lang3.StringEscapeUtils
 import java.math.{BigDecimal => JBigDecimal}
 
+import org.apache.flink.configuration.CoreOptions
+import org.apache.flink.table.planner.utils.FunctionResultTermCache
 import org.apache.flink.table.util.TimestampStringUtils.toLocalDateTime
 
 import scala.collection.mutable
@@ -55,9 +57,10 @@ object GenerateUtils {
       ctx: CodeGeneratorContext,
       returnType: LogicalType,
       operands: Seq[GeneratedExpression],
-      resultNullable: Boolean = false)
+      resultNullable: Boolean = false,
+      functionMethod: String = null)
       (call: Seq[String] => String): GeneratedExpression = {
-    generateCallWithStmtIfArgsNotNull(ctx, returnType, operands, resultNullable) {
+    generateCallWithStmtIfArgsNotNull(ctx, returnType, operands, resultNullable, functionMethod) {
       args => ("", call(args))
     }
   }
@@ -69,7 +72,8 @@ object GenerateUtils {
       ctx: CodeGeneratorContext,
       returnType: LogicalType,
       operands: Seq[GeneratedExpression],
-      resultNullable: Boolean = false)
+      resultNullable: Boolean = false,
+      functionMethod: String = null)
       (call: Seq[String] => (String, String)): GeneratedExpression = {
     val resultTypeTerm = if (resultNullable) {
       boxedTypeTermForType(returnType)
@@ -87,6 +91,31 @@ object GenerateUtils {
     }
 
     val (stmt, result) = call(operands.map(_.resultTerm))
+    var optimizedResult = s"$resultTerm = $result;"
+    if (functionMethod != null && ctx.tableConfig.getConfiguration.getBoolean(
+      CoreOptions.KWAI_TABLE_CONF_FLINK_SQL_FUNCTION_RESULT_REUSE_ENABLE)) {
+      val functionInfoOption = FunctionResultTermCache.cacheFunctionInfoAndJavaTerm(
+        functionMethod, operands, resultTerm, resultTypeTerm)
+      if (functionInfoOption.isEmpty) {
+        optimizedResult =
+          s"""
+             |$resultTerm = $result;
+             |$FUNCTION_RESULT_CACHE_TERM.put("$resultTerm", $resultTerm);
+           """.stripMargin
+      } else {
+        val cachedfunctionInfo = functionInfoOption.get
+        optimizedResult =
+          s"""
+             |if ($FUNCTION_RESULT_CACHE_TERM.containsKey("${cachedfunctionInfo.getJavaTerm}")) {
+             |  $resultTerm = (${cachedfunctionInfo.getFunctionResultType})
+             |      $FUNCTION_RESULT_CACHE_TERM.get("${cachedfunctionInfo.getJavaTerm}");
+             |} else {
+             |  $resultTerm = $result;
+             |  $FUNCTION_RESULT_CACHE_TERM.put("${cachedfunctionInfo.getJavaTerm}", $resultTerm);
+             |}
+           """.stripMargin
+      }
+    }
 
     val resultCode = if (ctx.nullCheck && operands.nonEmpty) {
       s"""
@@ -95,7 +124,7 @@ object GenerateUtils {
          |$resultTerm = $defaultValue;
          |if (!$nullTerm) {
          |  $stmt
-         |  $resultTerm = $result;
+         |  $optimizedResult
          |  $nullTermCode
          |}
          |""".stripMargin
@@ -104,7 +133,7 @@ object GenerateUtils {
          |${operands.map(_.code).mkString("\n")}
          |$nullTerm = false;
          |$stmt
-         |$resultTerm = $result;
+         |$optimizedResult
          |$nullTermCode
          |""".stripMargin
     } else {
@@ -112,7 +141,7 @@ object GenerateUtils {
          |$nullTerm = false;
          |${operands.map(_.code).mkString("\n")}
          |$stmt
-         |$resultTerm = $result;
+         |$optimizedResult
          |""".stripMargin
     }
 
@@ -125,9 +154,11 @@ object GenerateUtils {
     */
   def generateStringResultCallIfArgsNotNull(
       ctx: CodeGeneratorContext,
-      operands: Seq[GeneratedExpression])
+      operands: Seq[GeneratedExpression],
+      functionMethod: String = null)
       (call: Seq[String] => String): GeneratedExpression = {
-    generateCallIfArgsNotNull(ctx, new VarCharType(VarCharType.MAX_LENGTH), operands) {
+    generateCallIfArgsNotNull(ctx, new VarCharType(VarCharType.MAX_LENGTH), operands,
+      functionMethod = functionMethod) {
       args => s"$BINARY_STRING.fromString(${call(args)})"
     }
   }
@@ -155,7 +186,8 @@ object GenerateUtils {
       ctx: CodeGeneratorContext,
       returnType: LogicalType,
       operands: Seq[GeneratedExpression],
-      resultNullable: Boolean = false)
+      resultNullable: Boolean = false,
+      functionMethod: String = null)
       (call: Seq[String] => String): GeneratedExpression = {
     val resultTypeTerm = if (resultNullable) {
       boxedTypeTermForType(returnType)
@@ -180,10 +212,36 @@ object GenerateUtils {
         x.resultTerm
       })
 
+    var optimizedResult = s"$resultTerm = ${call(parameters)};"
+    if (functionMethod != null && ctx.tableConfig.getConfiguration.getBoolean(
+      CoreOptions.KWAI_TABLE_CONF_FLINK_SQL_FUNCTION_RESULT_REUSE_ENABLE)) {
+      val functionInfoOption = FunctionResultTermCache.cacheFunctionInfoAndJavaTerm(
+        functionMethod, operands, resultTerm, resultTypeTerm)
+      if (functionInfoOption.isEmpty) {
+        optimizedResult =
+          s"""
+             |$resultTerm = ${call(parameters)};
+             |$FUNCTION_RESULT_CACHE_TERM.put("$resultTerm", $resultTerm);
+           """.stripMargin
+      } else {
+        val cachedfunctionInfo = functionInfoOption.get
+        optimizedResult =
+          s"""
+             |if ($FUNCTION_RESULT_CACHE_TERM.containsKey("${cachedfunctionInfo.getJavaTerm}")) {
+             |  $resultTerm = (${cachedfunctionInfo.getFunctionResultType})
+             |      $FUNCTION_RESULT_CACHE_TERM.get("${cachedfunctionInfo.getJavaTerm}");
+             |} else {
+             |  $resultTerm = ${call(parameters)};
+             |  $FUNCTION_RESULT_CACHE_TERM.put("${cachedfunctionInfo.getJavaTerm}", $resultTerm);
+             |}
+           """.stripMargin
+      }
+    }
+
     val resultCode = if (ctx.nullCheck) {
       s"""
          |${operands.map(_.code).mkString("\n")}
-         |$resultTerm = ${call(parameters)};
+         |$optimizedResult
          |$nullTermCode
          |if ($nullTerm) {
          |  $resultTerm = $defaultValue;
@@ -192,7 +250,7 @@ object GenerateUtils {
     } else {
       s"""
          |${operands.map(_.code).mkString("\n")}
-         |$resultTerm = ${call(parameters)};
+         |$optimizedResult
          |$nullTermCode
        """.stripMargin
     }

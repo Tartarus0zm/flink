@@ -2034,6 +2034,11 @@ public final class ConfigConstants {
 	public static final String ENV_KWAI_FLINK_SQL_FLAG = "KWAI_FLINK_SQL_FLAG";
 
 	/**
+	 * The prefix of kwai table conf, if start with this prefix, then add the config to TableConfig#Configuration.
+	 */
+	public static final String KWAI_TABLE_CONF_PREFIX = "kwai.table.conf.";
+
+	/**
 	 * Not instantiable.
 	 */
 	private ConfigConstants() {}
