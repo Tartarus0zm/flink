@@ -92,7 +92,6 @@ public class ContaineredTaskManagerParameters implements java.io.Serializable {
 			TaskExecutorProcessSpec taskExecutorProcessSpec,
 			int numSlots) {
 
-		// obtain the additional environment variables from the configuration
 		final HashMap<String, String> envVars = new HashMap<>();
 		final String prefix = ResourceManagerOptions.CONTAINERIZED_TASK_MANAGER_ENV_PREFIX;
 
@@ -101,6 +100,12 @@ public class ContaineredTaskManagerParameters implements java.io.Serializable {
 				// remove prefix
 				String envVarKey = key.substring(prefix.length());
 				envVars.put(envVarKey, config.getString(key, null));
+			} else {
+				// add remaining configuration to environment variables
+				String value = config.getString(key, null);
+				if (value != null) {
+					envVars.put(key, value);
+				}
 			}
 		}
 

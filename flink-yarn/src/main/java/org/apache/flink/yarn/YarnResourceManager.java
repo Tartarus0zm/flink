@@ -610,20 +610,20 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 		// init the ContainerLaunchContext
 		final String currDir = env.get(ApplicationConstants.Environment.PWD.key());
 
-		final ContaineredTaskManagerParameters taskManagerParameters =
-				ContaineredTaskManagerParameters.create(flinkConfig, taskExecutorProcessSpec, numSlotsPerTaskManager);
-
-		log.info("TaskExecutor {} will be started on {} with {}.",
-			containerId,
-			host,
-			taskExecutorProcessSpec);
-
 		final Configuration taskManagerConfig = BootstrapTools.cloneConfiguration(flinkConfig);
 
 		final String taskManagerDynamicProperties =
 			BootstrapTools.getDynamicPropertiesAsString(flinkClientConfig, taskManagerConfig);
 
 		log.debug("TaskManager configuration: {}", taskManagerConfig);
+
+		final ContaineredTaskManagerParameters taskManagerParameters =
+				ContaineredTaskManagerParameters.create(taskManagerConfig, taskExecutorProcessSpec, numSlotsPerTaskManager);
+
+		log.info("TaskExecutor {} will be started on {} with {}.",
+			containerId,
+			host,
+			taskExecutorProcessSpec);
 
 		ContainerLaunchContext taskExecutorLaunchContext = Utils.createTaskExecutorContext(
 			flinkConfig,

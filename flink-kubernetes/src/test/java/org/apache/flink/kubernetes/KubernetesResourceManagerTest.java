@@ -194,9 +194,7 @@ public class KubernetesResourceManagerTest extends KubernetesTestBase {
 		assertEquals(podName, pod.getMetadata().getName());
 
 		// Check environments
-		assertThat(tmContainer.getEnv(), Matchers.contains(
-			new EnvVarBuilder().withName(Constants.ENV_FLINK_POD_NAME).withValue(podName).build()));
-
+		assertTrue(tmContainer.getEnv().contains(new EnvVarBuilder().withName(Constants.ENV_FLINK_POD_NAME).withValue(podName).build()));
 		// Check task manager main class args.
 		assertEquals(3, tmContainer.getArgs().size());
 		final String confDirOption = "--configDir " + flinkConfig.getString(KubernetesConfigOptions.FLINK_CONF_DIR);

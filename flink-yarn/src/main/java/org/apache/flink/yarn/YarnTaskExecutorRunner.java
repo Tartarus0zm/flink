@@ -101,7 +101,7 @@ public class YarnTaskExecutorRunner {
 			final String currDir = ENV.get(Environment.PWD.key());
 			LOG.info("Current working Directory: {}", currDir);
 
-			final Configuration configuration = TaskManagerRunner.loadConfiguration(args);
+			final Configuration configuration = TaskManagerRunner.loadConfigurationByEnv(args);
 
 			FileSystem.initialize(configuration, PluginUtils.createPluginManagerFromRootFolder(configuration));
 
