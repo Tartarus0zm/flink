@@ -38,7 +38,8 @@ object FunctionResultTermCache extends Logging {
       LOG.info(s"find the java resultTerm $resultTerm for function $udfCacheKey")
       resultTerm
     } else {
-      resultTermCache.put(udfCacheKey, new FunctionInfoEntry(udfReference, javaTerm, functionResultType))
+      resultTermCache.put(udfCacheKey,
+        new FunctionInfoEntry(udfReference, javaTerm, functionResultType))
     }
   }
 

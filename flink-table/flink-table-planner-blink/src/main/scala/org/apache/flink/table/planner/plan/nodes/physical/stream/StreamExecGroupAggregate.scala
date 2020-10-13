@@ -177,20 +177,20 @@ class StreamExecGroupAggregate(
         accTypes,
         inputRowType,
         inputCountIndex,
-        generateRetraction)
+        generateRetraction,
+        tableConfig.getMinIdleStateRetentionTime)
 
       new KeyedMapBundleOperator(
         aggFunction,
         AggregateUtil.createMiniBatchTrigger(tableConfig))
     } else {
       val aggFunction = new GroupAggFunction(
-        tableConfig.getMinIdleStateRetentionTime,
-        tableConfig.getMaxIdleStateRetentionTime,
         aggsHandler,
         recordEqualiser,
         accTypes,
         inputCountIndex,
-        generateRetraction)
+        generateRetraction,
+        tableConfig.getMinIdleStateRetentionTime)
 
       val operator = new KeyedProcessOperator[BaseRow, BaseRow, BaseRow](aggFunction)
       operator
