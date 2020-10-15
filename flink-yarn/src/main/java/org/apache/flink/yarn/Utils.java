@@ -23,12 +23,16 @@ import org.apache.flink.configuration.ResourceManagerOptions;
 import org.apache.flink.runtime.clusterframework.BootstrapTools;
 import org.apache.flink.runtime.clusterframework.ContaineredTaskManagerParameters;
 import org.apache.flink.runtime.util.HadoopUtils;
+import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.StringUtils;
+import org.apache.flink.util.function.FunctionUtils;
 
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.FileStatus;
 import org.apache.hadoop.fs.FileSystem;
+import org.apache.hadoop.fs.LocatedFileStatus;
 import org.apache.hadoop.fs.Path;
+import org.apache.hadoop.fs.RemoteIterator;
 import org.apache.hadoop.io.DataOutputBuffer;
 import org.apache.hadoop.io.Text;
 import org.apache.hadoop.mapreduce.security.TokenCache;
@@ -58,6 +62,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.net.URLDecoder;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -65,9 +70,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import static org.apache.flink.configuration.ConfigConstants.KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME;
+import static org.apache.flink.util.Preconditions.checkNotNull;
 import static org.apache.flink.yarn.YarnConfigKeys.ENV_FLINK_CLASSPATH;
+import static org.apache.flink.yarn.YarnConfigKeys.LOCAL_RESOURCE_DESCRIPTOR_SEPARATOR;
 
 /**
  * Utility class that provides helper methods to work with Apache Hadoop YARN.
@@ -107,6 +115,33 @@ public final class Utils {
 	}
 
 	/**
+	 * Setup and register a pre-uploaded resource according to the file status.
+	 *
+	 * @param localSrcPath
+	 * 		path to the local file
+	 * 		relative target path of the file (will be prefixed be the full home directory we set up)
+	 * @param preUploadedFileStatus
+	 *      the corresponding pre-uploaded file status of localSrcPath
+	 *
+	 * @return Path to remote file (usually hdfs)
+	 */
+	static Tuple2<Path, LocalResource> setupPreUploadedResource(
+		Path localSrcPath,
+		FileStatus preUploadedFileStatus) {
+
+		Preconditions.checkNotNull(preUploadedFileStatus);
+
+		Path dst = preUploadedFileStatus.getPath();
+		LocalResource resource = registerLocalResource(
+			dst,
+			preUploadedFileStatus.getLen(),
+			preUploadedFileStatus.getModificationTime(),
+			LocalResourceVisibility.PUBLIC);
+		LOG.info("Using pre-uploaded file {} to register local resource, the corresponding local file is {}", dst, localSrcPath);
+		return Tuple2.of(dst, resource);
+	}
+
+	/**
 	 * Copy a local file to a remote file system and register as Local Resource.
 	 *
 	 * @param fs
@@ -132,7 +167,7 @@ public final class Utils {
 		File localFile = new File(localSrcPath.toUri().getPath());
 		Tuple2<Path, Long> remoteFileInfo = uploadLocalFileToRemote(fs, appId, localSrcPath, homedir, relativeTargetPath);
 		// now create the resource instance
-		LocalResource resource = registerLocalResource(remoteFileInfo.f0, localFile.length(), remoteFileInfo.f1);
+		LocalResource resource = registerLocalResource(remoteFileInfo.f0, localFile.length(), remoteFileInfo.f1, LocalResourceVisibility.APPLICATION);
 		return Tuple2.of(remoteFileInfo.f0, resource);
 	}
 
@@ -244,28 +279,27 @@ public final class Utils {
 	 *
 	 * @return YARN resource
 	 */
-	private static LocalResource registerLocalResource(
-			Path remoteRsrcPath,
-			long resourceSize,
-			long resourceModificationTime) {
+	static LocalResource registerLocalResource(
+		Path remoteRsrcPath,
+		long resourceSize,
+		long resourceModificationTime,
+		LocalResourceVisibility resourceVisibility) {
 		LocalResource localResource = Records.newRecord(LocalResource.class);
 		localResource.setResource(ConverterUtils.getYarnUrlFromURI(remoteRsrcPath.toUri()));
 		localResource.setSize(resourceSize);
 		localResource.setTimestamp(resourceModificationTime);
 		localResource.setType(LocalResourceType.FILE);
-		localResource.setVisibility(LocalResourceVisibility.APPLICATION);
+		localResource.setVisibility(resourceVisibility);
 		return localResource;
 	}
 
 	public static LocalResource registerLocalResource(FileSystem fs, Path remoteRsrcPath) throws IOException {
-		LocalResource localResource = Records.newRecord(LocalResource.class);
 		FileStatus jarStat = fs.getFileStatus(remoteRsrcPath);
-		localResource.setResource(ConverterUtils.getYarnUrlFromURI(remoteRsrcPath.toUri()));
-		localResource.setSize(jarStat.getLen());
-		localResource.setTimestamp(jarStat.getModificationTime());
-		localResource.setType(LocalResourceType.FILE);
-		localResource.setVisibility(LocalResourceVisibility.APPLICATION);
-		return localResource;
+		return registerLocalResource(
+			remoteRsrcPath,
+			jarStat.getLen(),
+			jarStat.getModificationTime(),
+			LocalResourceVisibility.APPLICATION);
 	}
 
 	public static LocalResource registerLocalResource(
@@ -503,19 +537,14 @@ public final class Utils {
 			hasKrb5 = true;
 		}
 
-		// register Flink Jar with remote HDFS
-		final String flinkJarPath;
-		final LocalResource flinkJar;
-		{
-			Path remoteJarPath = new Path(remoteFlinkJarPath);
-			FileSystem fs = remoteJarPath.getFileSystem(yarnConfig);
-			flinkJarPath = remoteJarPath.getName();
-			flinkJar = registerLocalResource(fs, remoteJarPath, dfsUseCache);
-		}
-
 		Map<String, LocalResource> taskManagerLocalResources = new HashMap<>();
 
-		taskManagerLocalResources.put(flinkJarPath, flinkJar);
+		// register Flink Jar with remote HDFS
+		final YarnLocalResourceDescriptor flinkDistLocalResourceDesc =
+				YarnLocalResourceDescriptor.fromString(remoteFlinkJarPath);
+		taskManagerLocalResources.put(
+				flinkDistLocalResourceDesc.getResourceKey(),
+				flinkDistLocalResourceDesc.toLocalResource());
 
 		Path stagingBasePath = new Path(stagingBaseDir);
 		if (flinkConfig.getBoolean(ResourceManagerOptions.KWAI_FLINK_CLIENT_UPLOAD_HADOOP_CONF)) {
@@ -543,15 +572,8 @@ public final class Utils {
 		}
 
 		// prepare additional files to be shipped
-		for (String pathStr : shipListString.split(",")) {
-			if (!pathStr.isEmpty()) {
-				String[] keyAndPath = pathStr.split("=");
-				require(keyAndPath.length == 2, "Invalid entry in ship file list: %s", pathStr);
-				Path path = new Path(keyAndPath[1]);
-				LocalResource resource = registerLocalResource(path.getFileSystem(yarnConfig), path, dfsUseCache);
-				taskManagerLocalResources.put(keyAndPath[0], resource);
-			}
-		}
+		decodeYarnLocalResourceDescriptorListFromString(shipListString).forEach(
+			resourceDesc -> taskManagerLocalResources.put(resourceDesc.getResourceKey(), resourceDesc.toLocalResource()));
 
 		// now that all resources are prepared, we can create the launch context
 
@@ -664,6 +686,66 @@ public final class Utils {
 		newEnv.put(YarnConfigKeys.ENV_KUAISHOU_APPTYPE, "FLINK");
 
 		return newEnv;
+	}
+
+	static Map<String, FileStatus> getAllFilesInProvidedLibDirs(final List<Path> providedLibDirs, FileSystem fileSystem) {
+		final Map<String, FileStatus> allFiles = new HashMap<>();
+		checkNotNull(providedLibDirs).forEach(
+			FunctionUtils.uncheckedConsumer(
+				path -> {
+					if (!fileSystem.exists(path)) {
+						LOG.warn("Provided lib dir {} does not exist. Ignoring.", path);
+					} else if (!fileSystem.isDirectory(path)) {
+						final FileStatus fileStatus = fileSystem.getFileStatus(path);
+						final String name = fileStatus.getPath().getName();
+
+						addFile(name, fileStatus, allFiles);
+						LOG.warn("Provided lib dir {} is not a directory", path);
+					} else {
+						final RemoteIterator<LocatedFileStatus> iterable = fileSystem.listFiles(path, true);
+						while (iterable.hasNext()) {
+							final LocatedFileStatus locatedFileStatus = iterable.next();
+
+							final String name = locatedFileStatus.getPath().getName();
+
+							addFile(name, locatedFileStatus, allFiles);
+						}
+
+						if (LOG.isDebugEnabled()) {
+							LOG.debug("The following files were found in the shared lib dir: {}",
+								allFiles.values().stream()
+									.map(fileStatus -> fileStatus.getPath().toString())
+									.collect(Collectors.joining(", ")));
+						}
+					}
+				})
+		);
+		return Collections.unmodifiableMap(allFiles);
+	}
+
+	private static void addFile(String name, FileStatus locatedFileStatus, Map<String, FileStatus> allFiles) throws IOException {
+		final FileStatus prevMapping = allFiles.put(name, locatedFileStatus);
+		if (prevMapping != null) {
+			throw new IOException(
+				"Two files with the same filename exist in the shared libs: " +
+					prevMapping.getPath() + " - " + locatedFileStatus.getPath() +
+					". Please deduplicate.");
+		}
+	}
+
+	static boolean isRemotePath(String path) throws IOException {
+		org.apache.flink.core.fs.Path flinkPath = new org.apache.flink.core.fs.Path(path);
+		return flinkPath.getFileSystem().isDistributedFS();
+	}
+
+	private static List<YarnLocalResourceDescriptor> decodeYarnLocalResourceDescriptorListFromString(String resources) throws Exception {
+		final List<YarnLocalResourceDescriptor> resourceDescriptors = new ArrayList<>();
+		for (String shipResourceDescStr : resources.split(LOCAL_RESOURCE_DESCRIPTOR_SEPARATOR)) {
+			if (!shipResourceDescStr.isEmpty()) {
+				resourceDescriptors.add(YarnLocalResourceDescriptor.fromString(shipResourceDescStr));
+			}
+		}
+		return resourceDescriptors;
 	}
 
 	/**
