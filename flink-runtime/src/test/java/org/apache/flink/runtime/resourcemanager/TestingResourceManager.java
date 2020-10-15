@@ -34,6 +34,7 @@ import javax.annotation.Nullable;
 
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Map;
 
 /**
  * Simple {@link ResourceManager} implementation for testing purposes.
@@ -74,7 +75,7 @@ public class TestingResourceManager extends ResourceManager<ResourceID> {
 	}
 
 	@Override
-	public Collection<ResourceProfile> startNewWorker(ResourceProfile resourceProfile) {
+	public Collection<ResourceProfile> startNewWorker(ResourceProfile resourceProfile, Map<String, Object> extraInfo) {
 		return Collections.emptyList();
 	}
 

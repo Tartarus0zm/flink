@@ -19,6 +19,8 @@
 package org.apache.flink.yarn;
 
 import org.apache.flink.annotation.VisibleForTesting;
+import org.apache.flink.api.common.JobID;
+import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.GlobalConfiguration;
@@ -37,6 +39,7 @@ import org.apache.flink.runtime.highavailability.HighAvailabilityServices;
 import org.apache.flink.runtime.metrics.groups.ResourceManagerMetricGroup;
 import org.apache.flink.runtime.resourcemanager.ActiveResourceManager;
 import org.apache.flink.runtime.resourcemanager.JobLeaderIdService;
+import org.apache.flink.runtime.resourcemanager.ResourceManager;
 import org.apache.flink.runtime.resourcemanager.exceptions.ResourceManagerException;
 import org.apache.flink.runtime.resourcemanager.slotmanager.SlotManager;
 import org.apache.flink.runtime.rpc.FatalErrorHandler;
@@ -73,10 +76,13 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -130,6 +136,12 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 	private final Resource resource;
 
 	private Blacklist blacklist;
+	private List<String> lastTmpBlacklist;
+
+	private Map<JobID, JobStatus> jobStatusMap = new HashMap<>();
+	private final int maxPreRequestContainers;
+	private int preRequestContainers;
+	private Set<Priority> prioritySet = new HashSet<>();
 
 	/**
 	 * executor for start yarn container.
@@ -195,6 +207,11 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 
 		this.executor = Executors.newScheduledThreadPool(
 			flinkConfig.getInteger(YarnConfigOptions.CONTAINER_LAUNCHER_NUMBER));
+
+		// If enableHostRedundantTaskManagers is true, no need to pre-request containers.
+		this.maxPreRequestContainers = flinkConfig.getBoolean(ResourceManagerOptions.ENABLE_HOST_REDUNDANT_TASKMANAGERS)
+			? 0 : flinkConfig.getInteger(ResourceManagerOptions.MAX_PRE_REQUEST_CONTAINERS);
+		this.preRequestContainers = 0;
 	}
 
 	protected AMRMClientAsync<AMRMClient.ContainerRequest> createAndStartResourceManagerClient(
@@ -326,12 +343,48 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 	}
 
 	@Override
-	public Collection<ResourceProfile> startNewWorker(ResourceProfile resourceProfile) {
-		if (!resourceProfilesPerWorker.iterator().next().isMatching(resourceProfile)) {
+	public Collection<ResourceProfile> startNewWorker(ResourceProfile resourceProfile, Map<String, Object> extraInfo) {
+		if (!resourceProfilesPerWorker.iterator().next().isMatching(resourceProfile)
+			|| !isLastPrioritySatisfied(extraInfo)) {
 			return Collections.emptyList();
 		}
-		requestYarnContainer();
+
+		if (!hasPendingPreRequestContainers()) {
+			requestYarnContainer(extraInfo);
+		}
+
 		return resourceProfilesPerWorker;
+	}
+
+	private boolean isLastPrioritySatisfied(Map<String, Object> extraInfo) {
+		Object object = extractPriorityValue(extraInfo);
+		if (object == null) {
+			// No priority means default RM_REQUEST_PRIORITY and no need to care about last priority.
+			return true;
+		}
+
+		final List<? extends Collection<AMRMClient.ContainerRequest>> lastPriorityRequests =
+			resourceManagerClient.getMatchingRequests(
+				Priority.newInstance((int) object - 1),
+				ResourceRequest.ANY,
+				getContainerResource());
+
+		if (lastPriorityRequests.isEmpty()) {
+			return true;
+		} else {
+			log.warn("Last priority requests {} are not satisfied.", lastPriorityRequests.get(0));
+			return false;
+		}
+	}
+
+	private boolean hasPendingPreRequestContainers() {
+		if (pendingPreRequestContainers > 0) {
+			log.info("{} containers are in the way, reuse one to avoid duplicate-request", pendingPreRequestContainers);
+			--pendingPreRequestContainers;
+			return true;
+		} else {
+			return false;
+		}
 	}
 
 	@VisibleForTesting
@@ -373,11 +426,8 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 					final ResourceID resourceId = new ResourceID(containerStatus.getContainerId().toString());
 					final YarnWorkerNode yarnWorkerNode = workerNodeMap.remove(resourceId);
 
-					if (yarnWorkerNode != null) {
-						// Container completed unexpectedly ~> start a new one
-						requestYarnContainerIfRequired();
-					}
 					// Eagerly close the connection with task manager.
+					// Maybe request another container in the following method.
 					closeTaskManagerConnection(resourceId, new Exception(containerStatus.getDiagnostics()));
 				}
 			}
@@ -463,23 +513,28 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 	}
 
 	private Collection<AMRMClient.ContainerRequest> getPendingRequests() {
-		final List<? extends Collection<AMRMClient.ContainerRequest>> matchingRequests = resourceManagerClient.getMatchingRequests(
-			RM_REQUEST_PRIORITY,
-			ResourceRequest.ANY,
-			getContainerResource());
-
-		final Collection<AMRMClient.ContainerRequest> matchingContainerRequests;
-
-		if (matchingRequests.isEmpty()) {
-			matchingContainerRequests = Collections.emptyList();
-		} else {
-			final Collection<AMRMClient.ContainerRequest> collection = matchingRequests.get(0);
-			matchingContainerRequests = new ArrayList<>(collection);
-		}
+		final Collection<AMRMClient.ContainerRequest> matchingContainerRequests = getMatchingContainerRequests();
 
 		Preconditions.checkState(
 			matchingContainerRequests.size() == numPendingContainerRequests.get(),
 			"The RMClient's and YarnResourceManagers internal state about the number of pending container requests has diverged. Number client's pending container requests %s != Number RM's pending container requests %s.", matchingContainerRequests.size(), numPendingContainerRequests.get());
+
+		return matchingContainerRequests;
+	}
+
+	private Collection<AMRMClient.ContainerRequest> getMatchingContainerRequests() {
+		final Collection<AMRMClient.ContainerRequest> matchingContainerRequests = new ArrayList<>(Collections.emptyList());
+
+		for (Priority priority: prioritySet) {
+			final List<? extends Collection<AMRMClient.ContainerRequest>> matchingRequests =
+				resourceManagerClient.getMatchingRequests(
+					priority,
+					ResourceRequest.ANY,
+					getContainerResource());
+			if (!matchingRequests.isEmpty()) {
+				matchingContainerRequests.addAll(matchingRequests.get(0));
+			}
+		}
 
 		return matchingContainerRequests;
 	}
@@ -572,17 +627,67 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 	 * Request new container if pending containers cannot satisfy pending slot requests.
 	 */
 	private void requestYarnContainerIfRequired() {
-		int requiredTaskManagerSlots = getNumberRequiredTaskManagerSlots();
-		int pendingTaskManagerSlots = numPendingContainerRequests.get() * numSlotsPerTaskManager;
-
-		if (requiredTaskManagerSlots > pendingTaskManagerSlots) {
-			requestYarnContainer();
+		if (isRequiredMoreThanPending()) {
+			requestYarnContainer(null);
 		}
 	}
 
-	private void requestYarnContainer() {
-		blacklist.updateYarnBlackList(resourceManagerClient);
-		resourceManagerClient.addContainerRequest(getContainerRequest());
+	private boolean isRequiredMoreThanPending() {
+		int requiredTaskManagerSlots = getNumberRequiredTaskManagerSlots();
+		int pendingTaskManagerSlots = numPendingContainerRequests.get() * numSlotsPerTaskManager;
+		return requiredTaskManagerSlots > pendingTaskManagerSlots;
+	}
+
+	@Override
+	protected void preRequestContainerIfRequired(final ResourceID completedResourceId) {
+		// If pending container is allocated fail, allocate another one. This hardly happen.
+		if (isRequiredMoreThanPending()) {
+			requestYarnContainer(null);
+			return;
+		}
+
+		if (preRequestContainers < maxPreRequestContainers) {
+			if (hasRunningJob(completedResourceId)) {
+				++preRequestContainers;
+				++pendingPreRequestContainers;
+				log.info("Request yarn container in advance. preRequestContainers is {}, limit is {}",
+					preRequestContainers, maxPreRequestContainers);
+				requestYarnContainer(null);
+			} else {
+				log.info("No job is running in {}. No need to preRequest container", completedResourceId);
+			}
+		} else {
+			log.warn("preRequestContainers({}) is beyond limit {}", preRequestContainers, maxPreRequestContainers);
+		}
+	}
+
+	private boolean hasRunningJob(final ResourceID resourceId) {
+		boolean flag = false;
+		for (JobID jobID: getJobIDSet(resourceId)) {
+			JobStatus jobStatus = jobStatusMap.get(jobID);
+			if (jobStatus == null) {
+				log.warn("Job {}'s jobStatus is not notified to ResourceManager", jobID);
+			} else if (JobStatus.RESTARTING.equals(jobStatus) || JobStatus.RUNNING.equals(jobStatus)) {
+				// RESTARTING is the most common.
+				flag = true;
+				log.info("Job {} has task in {}. JobStatus is {}", jobID, resourceId, jobStatus);
+			}
+		}
+		return flag;
+	}
+
+	@Override
+	public void jobStatusChanged(JobID jobID, JobStatus newJobStatus) {
+		jobStatusMap.put(jobID, newJobStatus);
+		if (JobStatus.RUNNING.equals(newJobStatus)) {
+			log.info("Reset preRequestContainers to 0 when job becomes running");
+			preRequestContainers = 0;
+		}
+	}
+
+	private void requestYarnContainer(Map<String, Object> extraInfo) {
+		updateBlacklist(extraInfo);
+		resourceManagerClient.addContainerRequest(getContainerRequest(extraInfo));
 
 		// make sure we transmit the request fast and receive fast news of granted allocations
 		resourceManagerClient.setHeartbeatInterval(containerRequestHeartbeatIntervalMillis);
@@ -593,14 +698,42 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 			numPendingContainerRequests);
 	}
 
+	// Yarn can not support batch interface and blacklist is updated incrementally in one heartbeat.
+	// If hostBakContainer and normal container requests are in the same heartbeat, blacklist may be mixed.
+	// At most time, hostBakContainer requests happen when job is running.
+	private void updateBlacklist(Map<String, Object> extraInfo) {
+		List<String> newTmpBlacklist = null;
+		if (extraInfo != null && extraInfo.get(ResourceManager.TMP_BLACKLIST) != null) {
+			newTmpBlacklist = (List<String>) extraInfo.get(ResourceManager.TMP_BLACKLIST);
+		}
+
+		if (lastTmpBlacklist != null && newTmpBlacklist != null) {
+			lastTmpBlacklist.removeAll(newTmpBlacklist);
+		}
+
+		log.debug("newTmpBlacklist are {}, lastTmpBlacklist are {}", newTmpBlacklist, lastTmpBlacklist);
+
+		blacklist.updateTmpBlacklist(newTmpBlacklist, lastTmpBlacklist);
+		blacklist.updateYarnBlackList(resourceManagerClient);
+
+		lastTmpBlacklist = newTmpBlacklist;
+	}
+
 	@Nonnull
 	@VisibleForTesting
-	AMRMClient.ContainerRequest getContainerRequest() {
-		return new AMRMClient.ContainerRequest(
-			getContainerResource(),
-			null,
-			null,
-			RM_REQUEST_PRIORITY);
+	AMRMClient.ContainerRequest getContainerRequest(Map<String, Object> extraInfo) {
+		Priority priority = getPriority(extraInfo);
+		prioritySet.add(priority);
+		return new AMRMClient.ContainerRequest(getContainerResource(), null, null, priority);
+	}
+
+	private Priority getPriority(Map<String, Object> extraInfo) {
+		Object object = extractPriorityValue(extraInfo);
+		return object != null ? Priority.newInstance((int) object) : RM_REQUEST_PRIORITY;
+	}
+
+	private Object extractPriorityValue(Map<String, Object> extraInfo) {
+		return Optional.ofNullable(extraInfo).map(info -> info.get(ResourceManager.PRIORITY)).orElse(null);
 	}
 
 	private ContainerLaunchContext createTaskExecutorLaunchContext(

@@ -27,6 +27,7 @@ import org.apache.flink.runtime.clusterframework.types.SlotID;
 import org.apache.flink.runtime.concurrent.ScheduledExecutor;
 import org.apache.flink.runtime.instance.InstanceID;
 import org.apache.flink.runtime.messages.Acknowledge;
+import org.apache.flink.runtime.resourcemanager.ResourceManager;
 import org.apache.flink.runtime.resourcemanager.ResourceManagerId;
 import org.apache.flink.runtime.resourcemanager.SlotRequest;
 import org.apache.flink.runtime.resourcemanager.exceptions.ResourceManagerException;
@@ -49,24 +50,30 @@ import javax.annotation.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.stream.Collectors;
 
 /**
  * Implementation of {@link SlotManager}.
  */
 public class SlotManagerImpl implements SlotManager {
 	private static final Logger LOG = LoggerFactory.getLogger(SlotManagerImpl.class);
+	private static final int RESERVED_MIN_PRIORITY_VALUE = 10000;
 
 	/** Scheduled executor for timeouts. */
 	private final ScheduledExecutor scheduledExecutor;
@@ -79,6 +86,12 @@ public class SlotManagerImpl implements SlotManager {
 
 	/** Timeout after which an unused TaskManager is released. */
 	private final Time taskManagerTimeout;
+
+	private final int redundantTaskManagerNum;
+	private final boolean enableHostRedundantTaskManagers;
+
+	/** For the specified priority, no two workers should be in one host */
+	private int oneWorkerOneHostPriorityValue = RESERVED_MIN_PRIORITY_VALUE;
 
 	/** Map for all registered slots. */
 	private final HashMap<SlotID, TaskManagerSlot> slots;
@@ -108,7 +121,7 @@ public class SlotManagerImpl implements SlotManager {
 	/** Callbacks for resource (de-)allocations. */
 	private ResourceActions resourceActions;
 
-	private ScheduledFuture<?> taskManagerTimeoutCheck;
+	private ScheduledFuture<?> taskManagerValidCheck;
 
 	private ScheduledFuture<?> slotRequestTimeoutCheck;
 
@@ -131,6 +144,8 @@ public class SlotManagerImpl implements SlotManager {
 			Time taskManagerRequestTimeout,
 			Time slotRequestTimeout,
 			Time taskManagerTimeout,
+			int redundantTaskManagerNum,
+			boolean enableHostRedundantTaskManagers,
 			boolean waitResultConsumedBeforeRelease) {
 
 		this.slotMatchingStrategy = Preconditions.checkNotNull(slotMatchingStrategy);
@@ -138,6 +153,8 @@ public class SlotManagerImpl implements SlotManager {
 		this.taskManagerRequestTimeout = Preconditions.checkNotNull(taskManagerRequestTimeout);
 		this.slotRequestTimeout = Preconditions.checkNotNull(slotRequestTimeout);
 		this.taskManagerTimeout = Preconditions.checkNotNull(taskManagerTimeout);
+		this.redundantTaskManagerNum = redundantTaskManagerNum;
+		this.enableHostRedundantTaskManagers = enableHostRedundantTaskManagers;
 		this.waitResultConsumedBeforeRelease = waitResultConsumedBeforeRelease;
 
 		slots = new HashMap<>(16);
@@ -150,10 +167,18 @@ public class SlotManagerImpl implements SlotManager {
 		resourceManagerId = null;
 		resourceActions = null;
 		mainThreadExecutor = null;
-		taskManagerTimeoutCheck = null;
+		taskManagerValidCheck = null;
 		slotRequestTimeoutCheck = null;
 
 		started = false;
+
+		checkRedundantTaskManagerConfig(redundantTaskManagerNum, enableHostRedundantTaskManagers);
+	}
+
+	private void checkRedundantTaskManagerConfig(int redundantTaskManagerNum, boolean enableHostRedundantTaskManagers) {
+		if (redundantTaskManagerNum > 0 && enableHostRedundantTaskManagers) {
+			LOG.warn("If enableHostRedundantTaskManagers is set true, redundantTaskManagerNum will be ignored.");
+		}
 	}
 
 	@Override
@@ -224,9 +249,9 @@ public class SlotManagerImpl implements SlotManager {
 
 		started = true;
 
-		taskManagerTimeoutCheck = scheduledExecutor.scheduleWithFixedDelay(
+		taskManagerValidCheck = scheduledExecutor.scheduleWithFixedDelay(
 			() -> mainThreadExecutor.execute(
-				() -> checkTaskManagerTimeouts()),
+				() -> checkTaskManagerValid()),
 			0L,
 			taskManagerTimeout.toMilliseconds(),
 			TimeUnit.MILLISECONDS);
@@ -247,9 +272,9 @@ public class SlotManagerImpl implements SlotManager {
 		LOG.info("Suspending the SlotManager.");
 
 		// stop the timeout checks for the TaskManagers and the SlotRequests
-		if (taskManagerTimeoutCheck != null) {
-			taskManagerTimeoutCheck.cancel(false);
-			taskManagerTimeoutCheck = null;
+		if (taskManagerValidCheck != null) {
+			taskManagerValidCheck.cancel(false);
+			taskManagerValidCheck = null;
 		}
 
 		if (slotRequestTimeoutCheck != null) {
@@ -794,7 +819,7 @@ public class SlotManagerImpl implements SlotManager {
 	}
 
 	private Optional<PendingTaskManagerSlot> allocateResource(ResourceProfile resourceProfile) throws ResourceManagerException {
-		final Collection<ResourceProfile> requestedSlots = resourceActions.allocateResource(resourceProfile);
+		final Collection<ResourceProfile> requestedSlots = resourceActions.allocateResource(resourceProfile, null);
 
 		if (requestedSlots.isEmpty()) {
 			return Optional.empty();
@@ -1068,29 +1093,128 @@ public class SlotManagerImpl implements SlotManager {
 	// Internal timeout methods
 	// ---------------------------------------------------------------------------------------------
 
+	/**
+	 * Retain extra containers and remove idle containers.
+	 */
 	@VisibleForTesting
-	void checkTaskManagerTimeouts() {
+	void checkTaskManagerValid() {
 		if (!taskManagerRegistrations.isEmpty()) {
 			long currentTime = System.currentTimeMillis();
 
-			ArrayList<TaskManagerRegistration> timedOutTaskManagers = new ArrayList<>(taskManagerRegistrations.size());
+			Map<String, Integer> allocatedHostContainerNumMap = new HashMap<>();
+			Map<String, List<TaskManagerRegistration>> idleHostTaskManagersMap = new HashMap<>();
 
-			// first retrieve the timed out TaskManagers
 			for (TaskManagerRegistration taskManagerRegistration : taskManagerRegistrations.values()) {
-				if (currentTime - taskManagerRegistration.getIdleSince() >= taskManagerTimeout.toMilliseconds()) {
-					// we collect the instance ids first in order to avoid concurrent modifications by the
-					// ResourceActions.releaseResource call
-					timedOutTaskManagers.add(taskManagerRegistration);
+				String host = taskManagerRegistration.getTaskManagerConnection().getTaskExecutorGateway().getHostname();
+
+				if (taskManagerRegistration.isIdle()) {
+					idleHostTaskManagersMap.computeIfAbsent(host, k -> new ArrayList<>()).add(taskManagerRegistration);
+				} else if (enableHostRedundantTaskManagers) {
+					// Only enableHostRedundantTaskManagers is enabled, we need calculate the number of host containers.
+					int allocatedContainerNum = 1 + allocatedHostContainerNumMap.getOrDefault(host, 0);
+					allocatedHostContainerNumMap.put(host, allocatedContainerNum);
 				}
 			}
 
-			// second we trigger the release resource callback which can decide upon the resource release
-			for (TaskManagerRegistration taskManagerRegistration : timedOutTaskManagers) {
-				if (waitResultConsumedBeforeRelease) {
-					releaseTaskExecutorIfPossible(taskManagerRegistration);
-				} else {
-					releaseTaskExecutor(taskManagerRegistration.getInstanceId());
+			LOG.debug("Idle taskManagerRegistrations are {}", idleHostTaskManagersMap);
+
+			// This may lead more containers temporarily but final consistency.
+			// If both set enableHostRedundantTaskManagers and redundantTaskManagerNum, redundantTaskManagerNum is ignored.
+			if (enableHostRedundantTaskManagers) {
+				int requiredRedundantTaskManagerNum = 1 + Collections.max(allocatedHostContainerNumMap.values());
+				processHostRedundantTaskManagers(currentTime, requiredRedundantTaskManagerNum, idleHostTaskManagersMap);
+			} else {
+				processRedundantTaskManagers(currentTime, idleHostTaskManagersMap.values());
+			}
+		}
+	}
+
+	private void processHostRedundantTaskManagers(long currentTime, int requiredRedundantTaskManagerNum,
+												  Map<String, List<TaskManagerRegistration>> idleHostRedundantTaskManagersMap) {
+		int currentBakContainerNum = idleHostRedundantTaskManagersMap.size();
+		LOG.info("requiredBakContainerNum is {}, currentBakContainerNum is {}",
+			requiredRedundantTaskManagerNum, currentBakContainerNum);
+
+		if (requiredRedundantTaskManagerNum > currentBakContainerNum) {
+			List<String> blacklist = new ArrayList<>(idleHostRedundantTaskManagersMap.keySet());
+			requestHostRedundantTaskManagers(blacklist, requiredRedundantTaskManagerNum - currentBakContainerNum);
+		}
+
+		List<TaskManagerRegistration> timedOutTaskManagers = new ArrayList<>();
+		ArrayList<List<TaskManagerRegistration>> idleHostTaskManagersList =
+			new ArrayList<>(idleHostRedundantTaskManagersMap.values());
+
+		int tailIndex = idleHostTaskManagersList.size() - 1;
+		for (int index = 0; index < idleHostTaskManagersList.size();) {
+			List<TaskManagerRegistration> idleHostContainers = idleHostTaskManagersList.get(index);
+
+			List<TaskManagerRegistration> timedOutHostTaskManagers = idleHostContainers.stream()
+				.filter(value -> isIdle(currentTime, value)).collect(Collectors.toList());
+
+			if (timedOutHostTaskManagers.size() == idleHostContainers.size() && index < tailIndex) {
+				// Put old allocated host at tail.
+				Collections.swap(idleHostTaskManagersList, index, tailIndex--);
+			} else {
+				timedOutTaskManagers.addAll(timedOutHostTaskManagers);
+				if (index < requiredRedundantTaskManagerNum
+					&& timedOutHostTaskManagers.size() == idleHostContainers.size()) {
+					// For bak host, retain at least one container.
+					timedOutTaskManagers.remove(timedOutTaskManagers.size() - 1);
 				}
+				++index;
+			}
+		}
+
+		releaseTimeoutTaskManagers(timedOutTaskManagers, timedOutTaskManagers.size());
+	}
+
+	private void processRedundantTaskManagers(long currentTime,
+											  Collection<List<TaskManagerRegistration>> idleHostTaskManagersList) {
+		int idleTaskManagerNum = idleHostTaskManagersList.stream().mapToInt(List::size).sum();
+		List<TaskManagerRegistration> timedOutTaskManagers = idleHostTaskManagersList.stream().
+			flatMap(List::stream).filter(value -> isIdle(currentTime, value)).collect(Collectors.toList());
+
+		if (freeSlots.size() == slots.size()) {
+			// If no job is running, no need to consider redundantTaskManagerNum.
+			releaseTimeoutTaskManagers(timedOutTaskManagers, timedOutTaskManagers.size());
+		} else if (idleTaskManagerNum < redundantTaskManagerNum) {
+			requestRedundantTaskManagers(redundantTaskManagerNum - idleTaskManagerNum, null);
+		} else {
+			int releasedNum = Math.min(idleTaskManagerNum - redundantTaskManagerNum, timedOutTaskManagers.size());
+			releaseTimeoutTaskManagers(timedOutTaskManagers, releasedNum);
+		}
+	}
+
+	private boolean isIdle(long currentTime, TaskManagerRegistration taskManagerRegistration) {
+		return currentTime - taskManagerRegistration.getIdleSince() >= taskManagerTimeout.toMilliseconds();
+	}
+
+	private void requestRedundantTaskManagers(int num, Map<String, Object> extraInfo) {
+		LOG.info("Request {} redundant taskManagers, extraInfo is {}", num, extraInfo);
+		for (int i = 0; i < num; ++i) {
+			try {
+				resourceActions.allocateResource(ResourceProfile.UNKNOWN, extraInfo);
+			} catch (ResourceManagerException e) {
+				LOG.warn("Can not allocate resource when extra containers are not enough.", e);
+				return;
+			}
+		}
+	}
+
+	private void requestHostRedundantTaskManagers(List<String> blacklist, int num) {
+		Map<String, Object> extraInfo = new HashMap<>();
+		extraInfo.put(ResourceManager.PRIORITY, oneWorkerOneHostPriorityValue++);
+		extraInfo.put(ResourceManager.TMP_BLACKLIST, blacklist);
+		requestRedundantTaskManagers(num, extraInfo);
+	}
+
+	private void releaseTimeoutTaskManagers(List<TaskManagerRegistration> timedOutTaskManagers, int releasedNum) {
+		LOG.debug("timedOutTaskManagers are {}, releasedNum is {}", timedOutTaskManagers, releasedNum);
+		for (int index = 0; index < releasedNum; ++index) {
+			if (waitResultConsumedBeforeRelease) {
+				releaseTaskExecutorIfPossible(timedOutTaskManagers.get(index));
+			} else {
+				releaseTaskExecutor(timedOutTaskManagers.get(index).getInstanceId());
 			}
 		}
 	}
@@ -1202,5 +1326,20 @@ public class SlotManagerImpl implements SlotManager {
 			internalUnregisterTaskManager(taskManagerRegistration, cause);
 			resourceActions.releaseResource(taskManagerRegistration.getInstanceId(), cause);
 		}
+	}
+
+	@Override
+	public Set<JobID> getJobIDSet(InstanceID instanceId) {
+		Set<JobID> jobIDSet = new HashSet<>();
+
+		TaskManagerRegistration taskManagerRegistration = taskManagerRegistrations.get(instanceId);
+		for (SlotID slotID: taskManagerRegistration.getSlots()) {
+			JobID jobID = slots.get(slotID).getJobId();
+			if (jobID != null) {
+				jobIDSet.add(jobID);
+			}
+		}
+
+		return jobIDSet;
 	}
 }

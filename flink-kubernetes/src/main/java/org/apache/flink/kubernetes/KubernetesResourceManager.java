@@ -165,7 +165,7 @@ public class KubernetesResourceManager extends ActiveResourceManager<KubernetesW
 	}
 
 	@Override
-	public Collection<ResourceProfile> startNewWorker(ResourceProfile resourceProfile) {
+	public Collection<ResourceProfile> startNewWorker(ResourceProfile resourceProfile, Map<String, Object> extraInfo) {
 		LOG.info("Starting new worker with resource profile, {}", resourceProfile);
 		if (!resourceProfilesPerWorker.iterator().next().isMatching(resourceProfile)) {
 			return Collections.emptyList();

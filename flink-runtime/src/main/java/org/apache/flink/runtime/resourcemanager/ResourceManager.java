@@ -20,6 +20,7 @@ package org.apache.flink.runtime.resourcemanager;
 
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.JobID;
+import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.runtime.blob.TransientBlobKey;
@@ -72,9 +73,11 @@ import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeoutException;
@@ -97,6 +100,10 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 		implements ResourceManagerGateway, LeaderContender {
 
 	public static final String RESOURCE_MANAGER_NAME = "resourcemanager";
+
+	public static final String PRIORITY = "priority";
+
+	public static final String TMP_BLACKLIST = "tmpBlacklist";
 
 	/** Unique id of the resource manager. */
 	private final ResourceID resourceId;
@@ -148,6 +155,9 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 	 */
 	private CompletableFuture<Void> clearStateFuture = CompletableFuture.completedFuture(null);
 
+	/** PreRequestedContainer is visible to job only after register. This var is to avoid job's duplicate-request. */
+	protected int pendingPreRequestContainers;
+
 	public ResourceManager(
 			RpcService rpcService,
 			String resourceManagerEndpointId,
@@ -178,6 +188,8 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 
 		this.jobManagerHeartbeatManager = NoOpHeartbeatManager.getInstance();
 		this.taskManagerHeartbeatManager = NoOpHeartbeatManager.getInstance();
+
+		this.pendingPreRequestContainers = 0;
 	}
 
 
@@ -601,6 +613,10 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 		throw new UnsupportedOperationException();
 	}
 
+	@Override
+	public void jobStatusChanged(final JobID jobID, final JobStatus newJobStatus) {
+	}
+
 	// ------------------------------------------------------------------------
 	//  Internal methods
 	// ------------------------------------------------------------------------
@@ -718,6 +734,10 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 				}
 			});
 
+			if (pendingPreRequestContainers > 0) {
+				--pendingPreRequestContainers;
+				log.info("Registration is success, pendingPreRequestContainers is {}", pendingPreRequestContainers);
+			}
 			return new TaskExecutorRegistrationSuccess(
 				registration.getInstanceID(),
 				resourceId,
@@ -789,11 +809,14 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 	 * @param cause The exception which cause the TaskManager failed.
 	 */
 	protected void closeTaskManagerConnection(final ResourceID resourceID, final Exception cause) {
+		preRequestContainerIfRequired(resourceID);
+
 		taskManagerHeartbeatManager.unmonitorTarget(resourceID);
 
 		WorkerRegistration<WorkerType> workerRegistration = taskExecutors.remove(resourceID);
 
 		if (workerRegistration != null) {
+
 			log.info("Closing TaskExecutor connection {} because: {}", resourceID, cause.getMessage());
 
 			// TODO :: suggest failed task executor to stop itself
@@ -805,6 +828,23 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 				"No open TaskExecutor connection {}. Ignoring close TaskExecutor connection. Closing reason was: {}",
 				resourceID,
 				cause.getMessage());
+		}
+	}
+
+	/**
+	 * If one container is lost, request another one in advance if required.
+	 * This can be used to speed ​​up the recovery process.
+	 */
+	protected void preRequestContainerIfRequired(final ResourceID completedResourceId) {
+
+	}
+
+	protected Set<JobID> getJobIDSet(final ResourceID resourceID) {
+		WorkerRegistration<WorkerType> workerRegistration = taskExecutors.get(resourceID);
+		if (workerRegistration != null) {
+			return slotManager.getJobIDSet(workerRegistration.getInstanceID());
+		} else {
+			return new HashSet<>();
 		}
 	}
 
@@ -1034,10 +1074,12 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 	 * Allocates a resource using the resource profile.
 	 *
 	 * @param resourceProfile The resource description
+	 * @param extraInfo extra info for scheduler
 	 * @return Collection of {@link ResourceProfile} describing the launched slots
 	 */
 	@VisibleForTesting
-	public abstract Collection<ResourceProfile> startNewWorker(ResourceProfile resourceProfile);
+	public abstract Collection<ResourceProfile> startNewWorker(ResourceProfile resourceProfile,
+															   Map<String, Object> extraInfo);
 
 	/**
 	 * Callback when a worker was started.
@@ -1075,9 +1117,10 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 		}
 
 		@Override
-		public Collection<ResourceProfile> allocateResource(ResourceProfile resourceProfile) {
+		public Collection<ResourceProfile> allocateResource(ResourceProfile resourceProfile,
+															Map<String, Object> extraInfo) {
 			validateRunsInMainThread();
-			return startNewWorker(resourceProfile);
+			return startNewWorker(resourceProfile, extraInfo);
 		}
 
 		@Override

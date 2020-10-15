@@ -83,6 +83,8 @@ public class ResourceManagerRuntimeServices {
 			slotManagerConfiguration.getTaskManagerRequestTimeout(),
 			slotManagerConfiguration.getSlotRequestTimeout(),
 			slotManagerConfiguration.getTaskManagerTimeout(),
+			slotManagerConfiguration.getRedundantTaskManagerNum(),
+			slotManagerConfiguration.isEnableHostRedundantTaskManagers(),
 			slotManagerConfiguration.isWaitResultConsumedBeforeRelease());
 	}
 }

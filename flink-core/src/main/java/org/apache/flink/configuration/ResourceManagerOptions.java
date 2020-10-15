@@ -177,6 +177,22 @@ public class ResourceManagerOptions {
 		key("jobmanager.container-failed-times.factor")
 			.defaultValue(1.5);
 
+	public static final ConfigOption<Integer> MAX_PRE_REQUEST_CONTAINERS =
+		key("resourcemanager.max-preRequest-containers")
+			.defaultValue(5);
+
+	public static final ConfigOption<Integer> REDUNDANT_TASK_MANAGER_NUM =
+		key("slotmanager.redundant-taskmanager-num")
+			.defaultValue(0);
+
+	public static final ConfigOption<Boolean> ENABLE_HOST_REDUNDANT_TASKMANAGERS =
+		key("slotmanager.enable-host-redundant-taskmanagers")
+			.defaultValue(false)
+			.withDescription(Description.builder()
+				.text("Allocate extra taskmanagers. Once a host is down, " +
+					"extra taskmanagers can replace the killed containers to speed up the recovery.")
+				.build());
+
 	/**
 	 * Prefix for passing custom environment variables to Flink's master process.
 	 * For example for passing LD_LIBRARY_PATH as an env variable to the AppMaster, set:

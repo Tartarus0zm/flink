@@ -405,7 +405,7 @@ public class YarnResourceManagerTest extends TestLogger {
 				// Callback from YARN when container is allocated.
 				Container testingContainer = mockContainer("container", 1234, 1, resourceManager.getContainerResource());
 
-				doReturn(Collections.singletonList(Collections.singletonList(resourceManager.getContainerRequest())))
+				doReturn(Collections.singletonList(Collections.singletonList(resourceManager.getContainerRequest(null))))
 					.when(mockResourceManagerClient).getMatchingRequests(any(Priority.class), anyString(), any(Resource.class));
 
 				resourceManager.onContainersAllocated(ImmutableList.of(testingContainer));
@@ -504,7 +504,7 @@ public class YarnResourceManagerTest extends TestLogger {
 				// Callback from YARN when container is allocated.
 				Container testingContainer = mockContainer("container", 1234, 1, resourceManager.getContainerResource());
 
-				doReturn(Collections.singletonList(Collections.singletonList(resourceManager.getContainerRequest())))
+				doReturn(Collections.singletonList(Collections.singletonList(resourceManager.getContainerRequest(null))))
 					.when(mockResourceManagerClient).getMatchingRequests(any(Priority.class), anyString(), any(Resource.class));
 
 				resourceManager.onContainersAllocated(ImmutableList.of(testingContainer));
@@ -534,7 +534,7 @@ public class YarnResourceManagerTest extends TestLogger {
 				registerSlotRequest(resourceManager, rmServices, resourceProfile1, taskHost);
 				Container testingContainer = mockContainer("container", 1234, 1, resourceManager.getContainerResource());
 
-				doReturn(Collections.singletonList(Collections.singletonList(resourceManager.getContainerRequest())))
+				doReturn(Collections.singletonList(Collections.singletonList(resourceManager.getContainerRequest(null))))
 					.when(mockResourceManagerClient).getMatchingRequests(any(Priority.class), anyString(), any(Resource.class));
 
 				resourceManager.onContainersAllocated(ImmutableList.of(testingContainer));

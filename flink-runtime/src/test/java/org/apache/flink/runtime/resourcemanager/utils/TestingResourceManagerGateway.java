@@ -19,6 +19,7 @@
 package org.apache.flink.runtime.resourcemanager.utils;
 
 import org.apache.flink.api.common.JobID;
+import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.api.java.tuple.Tuple3;
@@ -328,6 +329,11 @@ public class TestingResourceManagerGateway implements ResourceManagerGateway {
 
 	@Override
 	public void reportBlackNode(@Nullable BlackNode node) {
+
+	}
+
+	@Override
+	public void jobStatusChanged(final JobID jobID, final JobStatus newJobStatus) {
 
 	}
 }

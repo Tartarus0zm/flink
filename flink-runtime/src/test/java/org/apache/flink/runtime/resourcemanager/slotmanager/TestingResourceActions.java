@@ -29,6 +29,7 @@ import org.apache.flink.util.function.FunctionWithException;
 import javax.annotation.Nonnull;
 
 import java.util.Collection;
+import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
@@ -61,7 +62,8 @@ public class TestingResourceActions implements ResourceActions {
 	}
 
 	@Override
-	public Collection<ResourceProfile> allocateResource(ResourceProfile resourceProfile) throws ResourceManagerException {
+	public Collection<ResourceProfile> allocateResource(ResourceProfile resourceProfile, Map<String, Object> extraInfo)
+		throws ResourceManagerException {
 		return allocateResourceFunction.apply(resourceProfile);
 	}
 

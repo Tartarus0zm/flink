@@ -157,7 +157,7 @@ public class TaskManagerReleaseInSlotManagerTest extends TestLogger {
 			boolean canBeReleased,
 			RunnableWithException doAfterCheckTriggerBeforeCanBeReleasedResponse) throws Exception {
 		canBeReleasedFuture.set(new CompletableFuture<>());
-		mainThreadExecutor.execute(slotManager::checkTaskManagerTimeouts); // trigger TM.canBeReleased request
+		mainThreadExecutor.execute(slotManager::checkTaskManagerValid); // trigger TM.canBeReleased request
 		mainThreadExecutor.triggerAll();
 		doAfterCheckTriggerBeforeCanBeReleasedResponse.run();
 		canBeReleasedFuture.get().complete(canBeReleased); // finish TM.canBeReleased request
