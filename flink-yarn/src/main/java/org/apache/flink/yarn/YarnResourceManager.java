@@ -207,7 +207,10 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 
 		this.executor = Executors.newScheduledThreadPool(
 			flinkConfig.getInteger(YarnConfigOptions.CONTAINER_LAUNCHER_NUMBER));
-		this.maxPreRequestContainers = flinkConfig.getInteger(ResourceManagerOptions.MAX_PRE_REQUEST_CONTAINERS);
+
+		// If enableHostRedundantTaskManagers is true, no need to pre-request containers.
+		this.maxPreRequestContainers = flinkConfig.getBoolean(ResourceManagerOptions.ENABLE_HOST_REDUNDANT_TASKMANAGERS)
+			? 0 : flinkConfig.getInteger(ResourceManagerOptions.MAX_PRE_REQUEST_CONTAINERS);
 		this.preRequestContainers = 0;
 	}
 
