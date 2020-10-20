@@ -20,6 +20,7 @@ package org.apache.flink.runtime.state.heap;
 
 import org.apache.flink.api.common.typeutils.TypeSerializer;
 import org.apache.flink.core.fs.CloseableRegistry;
+import org.apache.flink.core.fs.Path;
 import org.apache.flink.core.memory.DataOutputViewStreamWrapper;
 import org.apache.flink.runtime.checkpoint.CheckpointOptions;
 import org.apache.flink.runtime.state.AbstractSnapshotStrategy;
@@ -154,8 +155,12 @@ class HeapSnapshotStrategy<K>
 
 		//--------------------------------------------------- this becomes the end of sync part
 
+		final String asyncCallThreadName = Thread.currentThread().getName();
 		final AsyncSnapshotCallable<SnapshotResult<KeyedStateHandle>> asyncSnapshotCallable =
 			new AsyncSnapshotCallable<SnapshotResult<KeyedStateHandle>>() {
+
+				private Path statePath;
+
 				@Override
 				protected SnapshotResult<KeyedStateHandle> callInternal() throws Exception {
 
@@ -197,6 +202,7 @@ class HeapSnapshotStrategy<K>
 						KeyGroupRangeOffsets kgOffs = new KeyGroupRangeOffsets(keyGroupRange, keyGroupRangeOffsets);
 						SnapshotResult<StreamStateHandle> result =
 							streamWithResultProvider.closeAndFinalizeCheckpointStreamResult();
+						statePath = streamWithResultProvider.getCheckpointOutputStream().getStatePath();
 						return CheckpointStreamWithResultProvider.toKeyedStateHandleSnapshotResult(result, kgOffs);
 					} else {
 						throw new IOException("Stream already unregistered.");
@@ -213,7 +219,7 @@ class HeapSnapshotStrategy<K>
 				@Override
 				protected void logAsyncSnapshotComplete(long startTime) {
 					if (snapshotStrategySynchronicityTrait.isAsynchronous()) {
-						logAsyncCompleted(primaryStreamFactory, startTime);
+						logAsyncCompleted(primaryStreamFactory + "," + statePath + "," + asyncCallThreadName, startTime);
 					}
 				}
 			};

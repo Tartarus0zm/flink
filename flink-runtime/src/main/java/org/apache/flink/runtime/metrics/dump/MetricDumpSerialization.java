@@ -28,6 +28,7 @@ import org.apache.flink.metrics.Histogram;
 import org.apache.flink.metrics.HistogramStatistics;
 import org.apache.flink.metrics.Meter;
 import org.apache.flink.metrics.Metric;
+import org.apache.flink.runtime.checkpoint.CheckpointStatsTracker;
 import org.apache.flink.util.Preconditions;
 
 import org.slf4j.Logger;
@@ -251,6 +252,12 @@ public class MetricDumpSerialization {
 	}
 
 	private static void serializeGauge(DataOutput out, QueryScopeInfo info, String name, Gauge<?> gauge) throws IOException {
+		// avoid resetting the incremental value in accident
+		if (CheckpointStatsTracker.INCREMENT_OF_TOTAL_CHECKPOINTS_METRIC.equals(name) ||
+			CheckpointStatsTracker.INCREMENT_OF_FAILED_CHECKPOINTS_METRIC.equals(name)) {
+			return;
+		}
+
 		Object value = gauge.getValue();
 		if (value == null) {
 			throw new NullPointerException("Value returned by gauge " + name + " was null.");

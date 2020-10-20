@@ -21,6 +21,8 @@ package org.apache.flink.runtime.state;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.concurrent.TimeUnit;
+
 import javax.annotation.Nonnull;
 
 /**
@@ -34,6 +36,8 @@ public abstract class AbstractSnapshotStrategy<T extends StateObject> implements
 
 	private static final String LOG_SYNC_COMPLETED_TEMPLATE = "{} ({}, synchronous part) in thread {} took {} ms.";
 	private static final String LOG_ASYNC_COMPLETED_TEMPLATE = "{} ({}, asynchronous part) in thread {} took {} ms.";
+
+	private static final long ATTENTION_THRESHOLD = TimeUnit.SECONDS.toMillis(30);
 
 	/** Descriptive name of the snapshot strategy that will appear in the log outputs and {@link #toString()}. */
 	@Nonnull
@@ -64,12 +68,21 @@ public abstract class AbstractSnapshotStrategy<T extends StateObject> implements
 
 		long duration = (System.currentTimeMillis() - startTime);
 
-		LOG.debug(
-			template,
-			description,
-			checkpointOutDescription,
-			Thread.currentThread(),
-			duration);
+		if (duration > ATTENTION_THRESHOLD) {
+			LOG.warn(
+				template,
+				description,
+				checkpointOutDescription,
+				Thread.currentThread(),
+				duration);
+		} else {
+			LOG.debug(
+				template,
+				description,
+				checkpointOutDescription,
+				Thread.currentThread(),
+				duration);
+		}
 	}
 
 	@Override

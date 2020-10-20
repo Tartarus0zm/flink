@@ -165,7 +165,8 @@ public class RocksIncrementalSnapshotStrategy<K> extends RocksDBSnapshotStrategy
 				checkpointStreamFactory,
 				snapshotDirectory,
 				baseSstFiles,
-				stateMetaInfoSnapshots);
+				stateMetaInfoSnapshots,
+				Thread.currentThread().getName());
 
 		return snapshotOperation.toAsyncSnapshotFutureTask(cancelStreamRegistry);
 	}
@@ -282,18 +283,25 @@ public class RocksIncrementalSnapshotStrategy<K> extends RocksDBSnapshotStrategy
 		@Nullable
 		private final Set<StateHandleID> baseSstFiles;
 
+		private final String asyncCallThreadName;
+
 		private RocksDBIncrementalSnapshotOperation(
 			long checkpointId,
 			@Nonnull CheckpointStreamFactory checkpointStreamFactory,
 			@Nonnull SnapshotDirectory localBackupDirectory,
 			@Nullable Set<StateHandleID> baseSstFiles,
-			@Nonnull List<StateMetaInfoSnapshot> stateMetaInfoSnapshots) {
+			@Nonnull List<StateMetaInfoSnapshot> stateMetaInfoSnapshots,
+			String asyncCallThreadName) {
 
 			this.checkpointStreamFactory = checkpointStreamFactory;
 			this.baseSstFiles = baseSstFiles;
 			this.checkpointId = checkpointId;
 			this.localBackupDirectory = localBackupDirectory;
 			this.stateMetaInfoSnapshots = stateMetaInfoSnapshots;
+			this.asyncCallThreadName = asyncCallThreadName;
+
+			stateUploader.setCheckpointId(checkpointId);
+			stateUploader.setAsyncCallThreadName(asyncCallThreadName);
 		}
 
 		@Override
@@ -383,7 +391,7 @@ public class RocksIncrementalSnapshotStrategy<K> extends RocksDBSnapshotStrategy
 
 		@Override
 		protected void logAsyncSnapshotComplete(long startTime) {
-			logAsyncCompleted(checkpointStreamFactory, startTime);
+			logAsyncCompleted(checkpointStreamFactory + "," + asyncCallThreadName, startTime);
 		}
 
 		private void cleanupIncompleteSnapshot(@Nonnull List<StateObject> statesToDiscard) {

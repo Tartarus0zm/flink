@@ -22,6 +22,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.Serializable;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.apache.flink.util.Preconditions.checkArgument;
 
@@ -47,6 +48,12 @@ public class CheckpointStatsCounts implements Serializable {
 
 	/** Number of failed checkpoints. */
 	private long numFailedCheckpoints;
+
+	/** Increment of failed checkpoints. */
+	private AtomicLong incrementFailedCheckpoints;
+
+	/** Increment of total checkpoints. */
+	private AtomicLong incrementTotalCheckpoints;
 
 	/**
 	 * Creates the initial zero checkpoint counts.
@@ -82,6 +89,9 @@ public class CheckpointStatsCounts implements Serializable {
 		this.numInProgressCheckpoints = numInProgressCheckpoints;
 		this.numCompletedCheckpoints = numCompletedCheckpoints;
 		this.numFailedCheckpoints = numFailedCheckpoints;
+
+		this.incrementFailedCheckpoints = new AtomicLong(0);
+		this.incrementTotalCheckpoints = new AtomicLong(0);
 	}
 
 	/**
@@ -129,6 +139,14 @@ public class CheckpointStatsCounts implements Serializable {
 		return numFailedCheckpoints;
 	}
 
+	public long getIncrementOfFailedCheckpoints() {
+		return incrementFailedCheckpoints.getAndSet(0);
+	}
+
+	public long getIncrementOfTotalCheckpoints() {
+		return incrementTotalCheckpoints.getAndSet(0);
+	}
+
 	/**
 	 * Increments the number of restored checkpoints.
 	 */
@@ -142,6 +160,7 @@ public class CheckpointStatsCounts implements Serializable {
 	void incrementInProgressCheckpoints() {
 		numInProgressCheckpoints++;
 		numTotalCheckpoints++;
+		incrementTotalCheckpoints.getAndIncrement();
 	}
 
 	/**
@@ -168,6 +187,7 @@ public class CheckpointStatsCounts implements Serializable {
 			numInProgressCheckpoints--;
 		}
 		numFailedCheckpoints++;
+		incrementFailedCheckpoints.getAndIncrement();
 	}
 
 	/**

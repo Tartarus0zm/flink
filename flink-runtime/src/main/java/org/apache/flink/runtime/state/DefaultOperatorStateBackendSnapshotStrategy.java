@@ -19,6 +19,7 @@
 package org.apache.flink.runtime.state;
 
 import org.apache.flink.core.fs.CloseableRegistry;
+import org.apache.flink.core.fs.Path;
 import org.apache.flink.core.memory.DataOutputView;
 import org.apache.flink.core.memory.DataOutputViewStreamWrapper;
 import org.apache.flink.runtime.checkpoint.CheckpointOptions;
@@ -104,8 +105,11 @@ class DefaultOperatorStateBackendSnapshotStrategy extends AbstractSnapshotStrate
 			Thread.currentThread().setContextClassLoader(snapshotClassLoader);
 		}
 
+		final String asyncCallThreadName = Thread.currentThread().getName();
 		AsyncSnapshotCallable<SnapshotResult<OperatorStateHandle>> snapshotCallable =
 			new AsyncSnapshotCallable<SnapshotResult<OperatorStateHandle>>() {
+
+				private Path statePath;
 
 				@Override
 				protected SnapshotResult<OperatorStateHandle> callInternal() throws Exception {
@@ -181,7 +185,7 @@ class DefaultOperatorStateBackendSnapshotStrategy extends AbstractSnapshotStrate
 						if (stateHandle != null) {
 							retValue = new OperatorStreamStateHandle(writtenStatesMetaData, stateHandle);
 						}
-
+						statePath = localOut.getStatePath();
 						return SnapshotResult.of(retValue);
 					} else {
 						throw new IOException("Stream was already unregistered.");
@@ -196,7 +200,7 @@ class DefaultOperatorStateBackendSnapshotStrategy extends AbstractSnapshotStrate
 				@Override
 				protected void logAsyncSnapshotComplete(long startTime) {
 					if (asynchronousSnapshots) {
-						logAsyncCompleted(streamFactory, startTime);
+						logAsyncCompleted(streamFactory + "," + statePath + "," + asyncCallThreadName, startTime);
 					}
 				}
 			};

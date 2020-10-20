@@ -27,6 +27,7 @@ import org.apache.flink.contrib.streaming.state.RocksIteratorWrapper;
 import org.apache.flink.contrib.streaming.state.iterator.RocksStatesPerKeyGroupMergeIterator;
 import org.apache.flink.contrib.streaming.state.iterator.RocksTransformingIteratorWrapper;
 import org.apache.flink.core.fs.CloseableRegistry;
+import org.apache.flink.core.fs.Path;
 import org.apache.flink.core.memory.DataOutputView;
 import org.apache.flink.core.memory.DataOutputViewStreamWrapper;
 import org.apache.flink.runtime.checkpoint.CheckpointOptions;
@@ -79,7 +80,7 @@ import static org.apache.flink.contrib.streaming.state.snapshot.RocksSnapshotUti
  */
 public class RocksFullSnapshotStrategy<K> extends RocksDBSnapshotStrategyBase<K> {
 
-	private static final String DESCRIPTION = "Asynchronous incremental RocksDB snapshot";
+	private static final String DESCRIPTION = "Asynchronous full RocksDB snapshot";
 
 	/** This decorator is used to apply compression per key-group for the written snapshot data. */
 	@Nonnull
@@ -140,7 +141,8 @@ public class RocksFullSnapshotStrategy<K> extends RocksDBSnapshotStrategyBase<K>
 				snapshot,
 				stateMetaInfoSnapshots,
 				metaDataCopy,
-				primaryStreamFactory.toString());
+				primaryStreamFactory.toString(),
+				Thread.currentThread().getName());
 
 		return asyncSnapshotCallable.toAsyncSnapshotFutureTask(cancelStreamRegistry);
 	}
@@ -195,13 +197,18 @@ public class RocksFullSnapshotStrategy<K> extends RocksDBSnapshotStrategyBase<K>
 		@Nonnull
 		private final String logPathString;
 
+		private final String asyncCallThreadName;
+
+		private Path statePath;
+
 		SnapshotAsynchronousPartCallable(
 			@Nonnull SupplierWithException<CheckpointStreamWithResultProvider, Exception> checkpointStreamSupplier,
 			@Nonnull ResourceGuard.Lease dbLease,
 			@Nonnull Snapshot snapshot,
 			@Nonnull List<StateMetaInfoSnapshot> stateMetaInfoSnapshots,
 			@Nonnull List<RocksDbKvStateInfo> metaDataCopy,
-			@Nonnull String logPathString) {
+			@Nonnull String logPathString,
+			String asyncCallThreadName) {
 
 			this.checkpointStreamSupplier = checkpointStreamSupplier;
 			this.dbLease = dbLease;
@@ -209,6 +216,7 @@ public class RocksFullSnapshotStrategy<K> extends RocksDBSnapshotStrategyBase<K>
 			this.stateMetaInfoSnapshots = stateMetaInfoSnapshots;
 			this.metaData = fillMetaData(metaDataCopy);
 			this.logPathString = logPathString;
+			this.asyncCallThreadName = asyncCallThreadName;
 		}
 
 		@Override
@@ -221,9 +229,11 @@ public class RocksFullSnapshotStrategy<K> extends RocksDBSnapshotStrategyBase<K>
 			writeSnapshotToOutputStream(checkpointStreamWithResultProvider, keyGroupRangeOffsets);
 
 			if (snapshotCloseableRegistry.unregisterCloseable(checkpointStreamWithResultProvider)) {
-				return CheckpointStreamWithResultProvider.toKeyedStateHandleSnapshotResult(
+				SnapshotResult<KeyedStateHandle> result = CheckpointStreamWithResultProvider.toKeyedStateHandleSnapshotResult(
 					checkpointStreamWithResultProvider.closeAndFinalizeCheckpointStreamResult(),
 					keyGroupRangeOffsets);
+				statePath = checkpointStreamWithResultProvider.getCheckpointOutputStream().getStatePath();
+				return result;
 			} else {
 				throw new IOException("Stream is already unregistered/closed.");
 			}
@@ -238,7 +248,7 @@ public class RocksFullSnapshotStrategy<K> extends RocksDBSnapshotStrategyBase<K>
 
 		@Override
 		protected void logAsyncSnapshotComplete(long startTime) {
-			logAsyncCompleted(logPathString, startTime);
+			logAsyncCompleted(logPathString + "," + statePath + "," + asyncCallThreadName, startTime);
 		}
 
 		private void writeSnapshotToOutputStream(
