@@ -22,27 +22,39 @@ import org.apache.flink.annotation.Internal;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.io.ratelimiting.FlinkConnectorRateLimiter;
 import org.apache.flink.api.java.tuple.Tuple2;
+import org.apache.flink.metrics.Gauge;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.runtime.metrics.RecordLatency;
+import org.apache.flink.runtime.taskexecutor.GlobalAggregateManager;
+import org.apache.flink.runtime.util.ReservedGlobalAggregateName;
+import org.apache.flink.streaming.connectors.kafka.FlinkKafkaConsumerBase;
 import org.apache.flink.streaming.connectors.kafka.internals.ClosableBlockingQueue;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaCommitCallback;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartitionState;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartitionStateSentinel;
 import org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaMetricWrapper;
+import org.apache.flink.util.PropertiesUtil;
 
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
+import org.apache.kafka.clients.consumer.InvalidOffsetException;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.clients.consumer.OffsetCommitCallback;
+import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.Metric;
 import org.apache.kafka.common.MetricName;
 import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.errors.AuthorizationException;
+import org.apache.kafka.common.errors.RecordTooLargeException;
+import org.apache.kafka.common.errors.SerializationException;
 import org.apache.kafka.common.errors.WakeupException;
+import org.apache.kafka.common.record.InvalidRecordException;
 import org.slf4j.Logger;
 
 import javax.annotation.Nonnull;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -50,6 +62,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
 /**
@@ -67,6 +80,11 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
  */
 @Internal
 public class KafkaConsumerThread extends Thread {
+	public static final String KAFKA_CONSUMER_FAIL_CHECK_THRESHOLD = "kafka.consumer.fail.check.threshold";
+	public static final String KAFKA_CONSUMER_FAIL_CHECK_INTERVAL = "kafka.consumer.fail.check.interval";
+
+	private static final int DEFAULT_FAIL_CHECK_THRESHOLD = 50;
+	private static final int DEFAULT_FAIL_CHECK_INTERVAL = 30 * 1000;
 
 	/** Logger for this consumer. */
 	private final Logger log;
@@ -79,6 +97,8 @@ public class KafkaConsumerThread extends Thread {
 
 	/** The configuration for the Kafka consumer. */
 	private final Properties kafkaProperties;
+
+	private final boolean enableFailRetries;
 
 	/** The queue of unassigned partitions that we need to assign to the Kafka consumer. */
 	private final ClosableBlockingQueue<KafkaTopicPartitionState<TopicPartition>> unassignedPartitionsQueue;
@@ -128,8 +148,14 @@ public class KafkaConsumerThread extends Thread {
 
 	/**Metric to calculate kafka poll latency. */
 	private RecordLatency kafkaPollLatency;
-
 	private boolean seekToEnd = false;
+	private final GlobalAggregateManager globalAggregateManager;
+	private final String doubleTopicName;
+	private final long failCheckInterval;
+	private final long failCheckThreshold;
+	private long numberOfKafkaConsumerFailedPolls = 0;
+	private long numberOfKafkaConsumerEmptyPolls = 0;
+	private long lastAbnormalConsumeTime = Long.MIN_VALUE;
 
 	public KafkaConsumerThread(
 			Logger log,
@@ -138,6 +164,7 @@ public class KafkaConsumerThread extends Thread {
 			ClosableBlockingQueue<KafkaTopicPartitionState<TopicPartition>> unassignedPartitionsQueue,
 			KafkaConsumerCallBridge09 consumerCallBridge,
 			String threadName,
+			GlobalAggregateManager globalAggregateManager,
 			long pollTimeout,
 			boolean useMetrics,
 			MetricGroup consumerMetricGroup,
@@ -167,6 +194,15 @@ public class KafkaConsumerThread extends Thread {
 			this.rateLimiter = rateLimiter;
 		}
 		kafkaPollLatency = subtaskMetricGroup.gauge("kafkaPollLatency", new RecordLatency(128));
+
+		this.enableFailRetries = "true".equals(kafkaProperties.getProperty(FlinkKafkaConsumerBase.TWO_CLUSTERS_CONSUMER));
+		this.globalAggregateManager = globalAggregateManager;
+		this.doubleTopicName = kafkaProperties.getProperty(FlinkKafkaConsumerBase.TWO_CLUSTERS_CONSUMER_TOPIC);
+
+		this.failCheckInterval = PropertiesUtil.getLong(kafkaProperties, KAFKA_CONSUMER_FAIL_CHECK_INTERVAL, DEFAULT_FAIL_CHECK_INTERVAL);
+		checkArgument(failCheckInterval > 0, KAFKA_CONSUMER_FAIL_CHECK_INTERVAL + " should be positive");
+		this.failCheckThreshold = PropertiesUtil.getInt(kafkaProperties, KAFKA_CONSUMER_FAIL_CHECK_THRESHOLD, DEFAULT_FAIL_CHECK_THRESHOLD);
+		checkArgument(failCheckThreshold > 0, KAFKA_CONSUMER_FAIL_CHECK_THRESHOLD + " should be positive");
 	}
 
 	public boolean isSeekToEnd() {
@@ -204,6 +240,11 @@ public class KafkaConsumerThread extends Thread {
 		try {
 			// register Kafka's very own metrics in Flink's metric reporters
 			if (useMetrics) {
+				consumerMetricGroup.gauge("numberOfKafkaConsumerFailedPolls",
+					(Gauge<Long>) () -> numberOfKafkaConsumerFailedPolls);
+				consumerMetricGroup.gauge("numberOfKafkaConsumerEmptyPolls",
+					(Gauge<Long>) () -> numberOfKafkaConsumerEmptyPolls);
+
 				// register Kafka metrics to Flink
 				Map<MetricName, ? extends Metric> metrics = consumer.metrics();
 				if (metrics == null) {
@@ -280,9 +321,26 @@ public class KafkaConsumerThread extends Thread {
 				if (records == null) {
 					try {
 						records = getRecordsFromKafka();
-					}
-					catch (WakeupException we) {
+					} catch (WakeupException exception) {
+						++numberOfKafkaConsumerFailedPolls;
 						continue;
+					} catch (InvalidOffsetException | InvalidRecordException | SerializationException
+						| RecordTooLargeException | AuthorizationException exception) {
+						++numberOfKafkaConsumerFailedPolls;
+						throw exception;
+					} catch (KafkaException exception) {
+						++numberOfKafkaConsumerFailedPolls;
+						if (enableFailRetries && isFailCheck(numberOfKafkaConsumerFailedPolls)) {
+							handlePollFailure(exception);
+							continue;
+						} else {
+							throw exception;
+						}
+					}
+
+					if (ConsumerRecords.empty().equals(records) && enableFailRetries
+						&& isFailCheck(++numberOfKafkaConsumerEmptyPolls)) {
+						handleClusterFailure();
 					}
 				}
 
@@ -335,6 +393,52 @@ public class KafkaConsumerThread extends Thread {
 		} catch (Exception e) {
 			log.warn("ignore consumer seek exception ", e);
 		}
+	}
+
+	private boolean isFailCheck(long pollNumber) {
+		return pollNumber % failCheckThreshold == 0;
+	}
+
+	private void handlePollFailure(KafkaException exception) throws IOException {
+		long currentAbnormalConsumeTime = getTimeIntervalStart(System.currentTimeMillis());
+		if (lastAbnormalConsumeTime != currentAbnormalConsumeTime) {
+			lastAbnormalConsumeTime = currentAbnormalConsumeTime;
+			handleGlobalFailure(exception, currentAbnormalConsumeTime);
+		}
+	}
+
+	private void handleClusterFailure() throws IOException {
+		long currentAbnormalConsumeTime = getTimeIntervalStart(System.currentTimeMillis());
+		if (lastAbnormalConsumeTime != currentAbnormalConsumeTime) {
+			try {
+				log.info("Detect whether cluster is alive. Only kafka 0.10.0 supports this function.");
+				consumerCallBridge.getTopicMetadata(consumer, doubleTopicName);
+				log.info("Cluster is alive.");
+			} catch (KafkaException e) {
+				lastAbnormalConsumeTime = currentAbnormalConsumeTime;
+				handleGlobalFailure(e, currentAbnormalConsumeTime);
+			}
+		}
+	}
+
+	private void handleGlobalFailure(KafkaException exception, long timeWindowStart) throws IOException {
+		log.warn("Consumer failed at {}", timeWindowStart, exception);
+
+		try {
+			boolean globalFailed = globalAggregateManager.updateGlobalAggregate(
+				ReservedGlobalAggregateName.FAILED_KAFKA_CONSUMER.toString(),
+				Tuple2.of(doubleTopicName, timeWindowStart),
+				null);
+			if (globalFailed) {
+				throw exception;
+			}
+		} catch (IOException e) {
+			log.warn("Unable to report consumer's failure to JobMaster. Ignore it.", e);
+		}
+	}
+
+	private long getTimeIntervalStart(long timestamp) {
+		return timestamp / failCheckInterval * failCheckInterval;
 	}
 
 	/**

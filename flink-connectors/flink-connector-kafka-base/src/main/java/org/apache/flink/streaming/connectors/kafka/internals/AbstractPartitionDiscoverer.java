@@ -19,6 +19,8 @@ package org.apache.flink.streaming.connectors.kafka.internals;
 
 import org.apache.flink.annotation.Internal;
 
+import org.apache.kafka.common.KafkaException;
+
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
@@ -150,7 +152,7 @@ public abstract class AbstractPartitionDiscoverer {
 
 				// (2) eliminate partition that are old partitions or should not be subscribed by this subtask
 				if (newDiscoveredPartitions == null || newDiscoveredPartitions.isEmpty()) {
-					throw new RuntimeException("Unable to retrieve any partitions with KafkaTopicsDescriptor: " + topicsDescriptor);
+					throw new KafkaException("Unable to retrieve any partitions with KafkaTopicsDescriptor: " + topicsDescriptor);
 				} else {
 					Iterator<KafkaTopicPartition> iter = newDiscoveredPartitions.iterator();
 					KafkaTopicPartition nextPartition;

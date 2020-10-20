@@ -50,4 +50,5 @@ public class KafkaConsumerCallBridge09 {
 		consumer.seekToEnd(partition);
 	}
 
+	public void getTopicMetadata(KafkaConsumer<?, ?> consumer, String topic) {}
 }

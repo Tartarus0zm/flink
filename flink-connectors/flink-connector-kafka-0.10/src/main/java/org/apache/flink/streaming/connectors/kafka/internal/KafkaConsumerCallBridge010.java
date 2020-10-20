@@ -51,4 +51,9 @@ public class KafkaConsumerCallBridge010 extends KafkaConsumerCallBridge09 {
 	public void seekPartitionToEnd(KafkaConsumer<?, ?> consumer, TopicPartition partition) {
 		consumer.seekToEnd(Collections.singletonList(partition));
 	}
+
+	@Override
+	public void getTopicMetadata(KafkaConsumer<?, ?> consumer, String topic) {
+		consumer.getTopicMetadata(topic);
+	}
 }

@@ -75,7 +75,6 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
  */
 @Internal
 public abstract class AbstractFetcher<T, KPH> {
-
 	private static final Logger LOG = LoggerFactory.getLogger(AbstractFetcher.class);
 
 	private static final int NO_TIMESTAMPS_WATERMARKS = 0;
@@ -122,6 +121,8 @@ public abstract class AbstractFetcher<T, KPH> {
 	 */
 	private final SerializedValue<AssignerWithPunctuatedWatermarks<T>> watermarksPunctuated;
 
+	private final long partitionIdleTimeout;
+
 	/** User class loader used to deserialize watermark assigners. */
 	private final ClassLoader userCodeClassLoader;
 
@@ -164,6 +165,7 @@ public abstract class AbstractFetcher<T, KPH> {
 			Map<KafkaTopicPartition, Long> seedPartitionsWithInitialOffsets,
 			SerializedValue<AssignerWithPeriodicWatermarks<T>> watermarksPeriodic,
 			SerializedValue<AssignerWithPunctuatedWatermarks<T>> watermarksPunctuated,
+			long partitionIdleTimeout,
 			ProcessingTimeService processingTimeProvider,
 			long autoWatermarkInterval,
 			ClassLoader userCodeClassLoader,
@@ -181,6 +183,7 @@ public abstract class AbstractFetcher<T, KPH> {
 		// figure out what we watermark mode we will be using
 		this.watermarksPeriodic = watermarksPeriodic;
 		this.watermarksPunctuated = watermarksPunctuated;
+		this.partitionIdleTimeout = partitionIdleTimeout;
 
 		if (watermarksPeriodic == null) {
 			if (watermarksPunctuated == null) {
@@ -231,7 +234,8 @@ public abstract class AbstractFetcher<T, KPH> {
 					subscribedPartitionStates,
 					sourceContext,
 					processingTimeProvider,
-					autoWatermarkInterval);
+					autoWatermarkInterval,
+					partitionIdleTimeout);
 
 			periodicEmitter.start();
 		}
@@ -653,7 +657,8 @@ public abstract class AbstractFetcher<T, KPH> {
 							new KafkaTopicPartitionStateWithPeriodicWatermarks<>(
 									partitionEntry.getKey(),
 									kafkaHandle,
-									assignerInstance);
+									assignerInstance,
+									partitionIdleTimeout);
 
 					partitionState.setOffset(partitionEntry.getValue());
 
@@ -802,23 +807,31 @@ public abstract class AbstractFetcher<T, KPH> {
 
 		private long lastWatermarkTimestamp;
 
+		private boolean idled = false;
+		private final long partitionIdleTimeout;
+		private long lastWatermarkProcessingTime;
+
 		//-------------------------------------------------
 
 		PeriodicWatermarkEmitter(
 				List<KafkaTopicPartitionState<KPH>> allPartitions,
 				SourceContext<?> emitter,
 				ProcessingTimeService timerService,
-				long autoWatermarkInterval) {
+				long autoWatermarkInterval,
+				long partitionIdleTimeout) {
 			this.allPartitions = checkNotNull(allPartitions);
 			this.emitter = checkNotNull(emitter);
 			this.timerService = checkNotNull(timerService);
 			this.interval = autoWatermarkInterval;
 			this.lastWatermarkTimestamp = Long.MIN_VALUE;
+			this.partitionIdleTimeout = partitionIdleTimeout;
 		}
 
 		//-------------------------------------------------
 
 		public void start() {
+			// init lastWatermarkProcessingTime for idle time computation.
+			lastWatermarkProcessingTime = timerService.getCurrentProcessingTime();
 			timerService.registerTimer(timerService.getCurrentProcessingTime() + interval, this);
 		}
 
@@ -827,24 +840,41 @@ public abstract class AbstractFetcher<T, KPH> {
 
 			long minAcrossAll = Long.MAX_VALUE;
 			boolean isEffectiveMinAggregation = false;
-			for (KafkaTopicPartitionState<?> state : allPartitions) {
+			long currentProcessingTime = timerService.getCurrentProcessingTime();
 
+			for (KafkaTopicPartitionState<?> state : allPartitions) {
 				// we access the current watermark for the periodic assigners under the state
 				// lock, to prevent concurrent modification to any internal variables
 				final long curr;
 				//noinspection SynchronizationOnLocalVariableOrMethodParameter
 				synchronized (state) {
-					curr = ((KafkaTopicPartitionStateWithPeriodicWatermarks<?, ?>) state).getCurrentWatermarkTimestamp();
+					if (!((KafkaTopicPartitionStateWithPeriodicWatermarks<?, ?>) state)
+						.isIdle(currentProcessingTime, lastWatermarkTimestamp)) {
+						curr = ((KafkaTopicPartitionStateWithPeriodicWatermarks<?, ?>) state).getCurrentWatermarkTimestamp();
+					} else {
+						curr = Long.MIN_VALUE;
+					}
 				}
 
-				minAcrossAll = Math.min(minAcrossAll, curr);
-				isEffectiveMinAggregation = true;
+				if (curr != Long.MIN_VALUE) {
+					minAcrossAll = Math.min(minAcrossAll, curr);
+					isEffectiveMinAggregation = true;
+				}
 			}
 
 			// emit next watermark, if there is one
 			if (isEffectiveMinAggregation && minAcrossAll > lastWatermarkTimestamp) {
+				if (idled) {
+					idled = false;
+					LOG.info("Source resume activity from idleness.");
+				}
+				lastWatermarkProcessingTime = currentProcessingTime;
 				lastWatermarkTimestamp = minAcrossAll;
 				emitter.emitWatermark(new Watermark(minAcrossAll));
+			} else if (!idled && currentProcessingTime - partitionIdleTimeout > lastWatermarkProcessingTime) {
+				idled = true;
+				LOG.warn("markAsTemporarilyIdle after idle time {}", currentProcessingTime - lastWatermarkProcessingTime);
+				emitter.markAsTemporarilyIdle();
 			}
 
 			// schedule the next watermark
