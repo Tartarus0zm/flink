@@ -38,6 +38,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.BLOCK_CACHE_INDEX;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.BLOCK_CACHE_SIZE;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.BLOCK_SIZE;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.COMPACTION_STYLE;
@@ -123,6 +124,12 @@ public class DefaultConfigurableOptionsFactory implements ConfigurableRocksDBOpt
 
 		if (isOptionConfigured(BLOCK_CACHE_SIZE)) {
 			blockBasedTableConfig.setBlockCacheSize(getBlockCacheSize());
+		}
+
+		if (!isOptionConfigured(BLOCK_CACHE_INDEX) || isBlockCacheIndexEnabled()) {
+			blockBasedTableConfig.setCacheIndexAndFilterBlocks(true)
+				.setCacheIndexAndFilterBlocksWithHighPriority(true)
+				.setPinL0FilterAndIndexBlocksInCache(true);
 		}
 
 		return currentOptions.setTableFormatConfig(blockBasedTableConfig);
@@ -301,6 +308,19 @@ public class DefaultConfigurableOptionsFactory implements ConfigurableRocksDBOpt
 		return this;
 	}
 
+	//--------------------------------------------------------------------------
+	// Whether the index and filter blocks should be put in block cache.
+	//--------------------------------------------------------------------------
+
+	private boolean isBlockCacheIndexEnabled() {
+		return getInternal(BLOCK_CACHE_INDEX.key()).compareToIgnoreCase("false") != 0;
+	}
+
+	public DefaultConfigurableOptionsFactory setBlockCacheIndex(boolean value) {
+		configuredOptions.put(BLOCK_CACHE_INDEX.key(), value ? "true" : "false");
+		return this;
+	}
+
 	private static final ConfigOption<?>[] CANDIDATE_CONFIGS = new ConfigOption<?>[] {
 		// configurable DBOptions
 		MAX_BACKGROUND_THREADS,
@@ -315,7 +335,8 @@ public class DefaultConfigurableOptionsFactory implements ConfigurableRocksDBOpt
 		MAX_WRITE_BUFFER_NUMBER,
 		MIN_WRITE_BUFFER_NUMBER_TO_MERGE,
 		BLOCK_SIZE,
-		BLOCK_CACHE_SIZE
+		BLOCK_CACHE_SIZE,
+		BLOCK_CACHE_INDEX
 	};
 
 	private static final Set<ConfigOption<?>> POSITIVE_INT_CONFIG_SET = new HashSet<>(Arrays.asList(

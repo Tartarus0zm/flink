@@ -423,7 +423,8 @@ public class RocksDBStateBackendConfigTest {
 			.setMaxWriteBufferNumber(4)
 			.setMinWriteBufferNumberToMerge(3)
 			.setBlockSize("64KB")
-			.setBlockCacheSize("512mb");
+			.setBlockCacheSize("512mb")
+			.setBlockCacheIndex(false);
 
 		try (RocksDBResourceContainer optionsContainer =
 				new RocksDBResourceContainer(PredefinedOptions.DEFAULT, customizedOptions)) {
@@ -442,6 +443,9 @@ public class RocksDBStateBackendConfigTest {
 			BlockBasedTableConfig tableConfig = (BlockBasedTableConfig) columnOptions.tableFormatConfig();
 			assertEquals(64 * SizeUnit.KB, tableConfig.blockSize());
 			assertEquals(512 * SizeUnit.MB, tableConfig.blockCacheSize());
+			assertFalse(tableConfig.cacheIndexAndFilterBlocks());
+			assertFalse(tableConfig.cacheIndexAndFilterBlocksWithHighPriority());
+			assertFalse(tableConfig.pinL0FilterAndIndexBlocksInCache());
 		}
 	}
 
@@ -462,6 +466,7 @@ public class RocksDBStateBackendConfigTest {
 			verifyIllegalArgument(RocksDBConfigurableOptions.WRITE_BUFFER_SIZE, "-1KB");
 			verifyIllegalArgument(RocksDBConfigurableOptions.BLOCK_SIZE, "0MB");
 			verifyIllegalArgument(RocksDBConfigurableOptions.BLOCK_CACHE_SIZE, "0");
+			verifyIllegalArgument(RocksDBConfigurableOptions.BLOCK_CACHE_INDEX, "1");
 
 			verifyIllegalArgument(RocksDBConfigurableOptions.USE_DYNAMIC_LEVEL_SIZE, "1");
 
@@ -480,6 +485,7 @@ public class RocksDBStateBackendConfigTest {
 			configuration.setString(RocksDBConfigurableOptions.WRITE_BUFFER_SIZE.key(), "64 MB");
 			configuration.setString(RocksDBConfigurableOptions.BLOCK_SIZE.key(), "4 kb");
 			configuration.setString(RocksDBConfigurableOptions.BLOCK_CACHE_SIZE.key(), "512 mb");
+			configuration.setString(RocksDBConfigurableOptions.BLOCK_CACHE_INDEX.key(), "true");
 
 			DefaultConfigurableOptionsFactory optionsFactory = new DefaultConfigurableOptionsFactory();
 			optionsFactory.configure(configuration);
@@ -502,6 +508,9 @@ public class RocksDBStateBackendConfigTest {
 				BlockBasedTableConfig tableConfig = (BlockBasedTableConfig) columnOptions.tableFormatConfig();
 				assertEquals(4 * SizeUnit.KB, tableConfig.blockSize());
 				assertEquals(512 * SizeUnit.MB, tableConfig.blockCacheSize());
+				assertTrue(tableConfig.cacheIndexAndFilterBlocks());
+				assertTrue(tableConfig.cacheIndexAndFilterBlocksWithHighPriority());
+				assertTrue(tableConfig.pinL0FilterAndIndexBlocksInCache());
 			}
 		}
 	}

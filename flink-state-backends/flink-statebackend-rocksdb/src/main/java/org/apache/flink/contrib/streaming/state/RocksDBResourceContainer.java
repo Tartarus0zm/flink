@@ -129,9 +129,6 @@ public final class RocksDBResourceContainer implements AutoCloseable {
 				blockBasedTableConfig = (BlockBasedTableConfig) tableFormatConfig;
 			}
 			blockBasedTableConfig.setBlockCache(blockCache);
-			blockBasedTableConfig.setCacheIndexAndFilterBlocks(true);
-			blockBasedTableConfig.setCacheIndexAndFilterBlocksWithHighPriority(true);
-			blockBasedTableConfig.setPinL0FilterAndIndexBlocksInCache(true);
 			opt.setTableFormatConfig(blockBasedTableConfig);
 		}
 
