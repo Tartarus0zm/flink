@@ -545,7 +545,7 @@ public abstract class ClusterEntrypoint implements AutoCloseableAsync, FatalErro
 		try {
 			URL.setURLStreamHandlerFactory(new FsUrlStreamHandlerFactory());
 		} catch (final Error e) {
-			LOG.warn("set FsUrlStreamHandlerFactory fail", e);
+			LOG.debug("set FsUrlStreamHandlerFactory fail", e);
 		}
 	}
 

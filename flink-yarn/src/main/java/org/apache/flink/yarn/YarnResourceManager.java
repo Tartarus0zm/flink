@@ -425,10 +425,17 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 
 					final ResourceID resourceId = new ResourceID(containerStatus.getContainerId().toString());
 					final YarnWorkerNode yarnWorkerNode = workerNodeMap.remove(resourceId);
+					String diagnostics = containerStatus.getDiagnostics();
+					if (yarnWorkerNode != null && yarnWorkerNode.getContainer() != null) {
+						if (diagnostics == null) {
+							diagnostics = "Kwai flink: " + resourceId + " has Completed";
+						}
+						diagnostics = diagnostics + "; NM address is " + yarnWorkerNode.getContainer().getNodeHttpAddress();
+					}
 
 					// Eagerly close the connection with task manager.
 					// Maybe request another container in the following method.
-					closeTaskManagerConnection(resourceId, new Exception(containerStatus.getDiagnostics()));
+					closeTaskManagerConnection(resourceId, new Exception(diagnostics));
 				}
 			}
 		);
