@@ -24,6 +24,7 @@ import org.apache.flink.metrics.Gauge;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.runtime.state.FunctionSnapshotContext;
 import org.apache.flink.streaming.api.operators.StreamingRuntimeContext;
+import org.apache.flink.streaming.connectors.kafka.internals.KafkaUtils;
 import org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaMetricWrapper;
 import org.apache.flink.streaming.connectors.kafka.partitioner.FlinkKafkaDelegatePartitioner;
 import org.apache.flink.streaming.connectors.kafka.partitioner.FlinkKafkaPartitioner;
@@ -125,6 +126,7 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 	 */
 	@Override
 	public void open(Configuration configuration) {
+		KafkaUtils.updateClusterAndBrokers(producerConfig);
 		checkAndAddDefaultClientID(this.producerConfig);
 		producer = getKafkaProducer(this.producerConfig);
 
@@ -140,7 +142,8 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 		this.getRuntimeContext().getMetricGroup().gauge("KafkaOutputTopic", new Gauge<String>() {
 			@Override
 			public String getValue() {
-				return defaultTopicId;
+				return producerConfig.getProperty(KafkaUtils.KWAI_KAFKA_TOPIC_CLUSTER) +
+					KafkaUtils.DELIMITER + defaultTopicId;
 			}
 		});
 
