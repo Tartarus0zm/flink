@@ -433,7 +433,7 @@ public class WebMonitorEndpoint<T extends RestfulGateway> extends RestServerEndp
 
 		final String defaultSavepointDir = clusterConfiguration.getString(CheckpointingOptions.SAVEPOINT_DIRECTORY);
 
-		final SavepointHandlers savepointHandlers = new SavepointHandlers(defaultSavepointDir);
+		final SavepointHandlers savepointHandlers = new SavepointHandlers(defaultSavepointDir, restConfiguration.getOperationCacheCloseTimeout());
 
 		final SavepointHandlers.StopWithSavepointHandler stopWithSavepointHandler = savepointHandlers.new StopWithSavepointHandler(
 			leaderRetriever,
@@ -478,7 +478,7 @@ public class WebMonitorEndpoint<T extends RestfulGateway> extends RestServerEndp
 			executor,
 			metricFetcher);
 
-		final RescalingHandlers rescalingHandlers = new RescalingHandlers();
+		final RescalingHandlers rescalingHandlers = new RescalingHandlers(restConfiguration.getOperationCacheCloseTimeout());
 
 		final RescalingHandlers.RescalingTriggerHandler rescalingTriggerHandler = rescalingHandlers.new RescalingTriggerHandler(
 			leaderRetriever,
@@ -490,7 +490,7 @@ public class WebMonitorEndpoint<T extends RestfulGateway> extends RestServerEndp
 			timeout,
 			responseHeaders);
 
-		final CheckpointSchedulerHandler checkpointSchedulerHandler = new CheckpointSchedulerHandler();
+		final CheckpointSchedulerHandler checkpointSchedulerHandler = new CheckpointSchedulerHandler(restConfiguration.getOperationCacheCloseTimeout());
 
 		final CheckpointSchedulerHandler.CheckpointSchedulerConfigHandler checkpointSchedulerConfigHandler = checkpointSchedulerHandler.new CheckpointSchedulerConfigHandler(
 			leaderRetriever,
@@ -540,7 +540,7 @@ public class WebMonitorEndpoint<T extends RestfulGateway> extends RestServerEndp
 			executor,
 			metricFetcher);
 
-		final SavepointDisposalHandlers savepointDisposalHandlers = new SavepointDisposalHandlers();
+		final SavepointDisposalHandlers savepointDisposalHandlers = new SavepointDisposalHandlers(restConfiguration.getOperationCacheCloseTimeout());
 
 		final SavepointDisposalHandlers.SavepointDisposalTriggerHandler savepointDisposalTriggerHandler = savepointDisposalHandlers.new SavepointDisposalTriggerHandler(
 			leaderRetriever,
@@ -558,7 +558,7 @@ public class WebMonitorEndpoint<T extends RestfulGateway> extends RestServerEndp
 			responseHeaders,
 			ShutdownHeaders.getInstance());
 
-		final DynamicConfigHandlers dynamicConfigHandlers = new DynamicConfigHandlers();
+		final DynamicConfigHandlers dynamicConfigHandlers = new DynamicConfigHandlers(restConfiguration.getOperationCacheCloseTimeout());
 		final DynamicConfigHandlers.DynamicConfigTriggerHandler dynamicConfigTriggerHandler = dynamicConfigHandlers
 			.new DynamicConfigTriggerHandler(leaderRetriever, timeout, responseHeaders);
 		final DynamicConfigHandlers.DynamicConfigInfoHandler dynamicConfigInfoHandler = dynamicConfigHandlers
