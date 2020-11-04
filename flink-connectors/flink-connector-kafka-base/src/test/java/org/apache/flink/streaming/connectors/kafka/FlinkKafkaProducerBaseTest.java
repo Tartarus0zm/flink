@@ -507,7 +507,7 @@ public class FlinkKafkaProducerBaseTest {
 				new DummyFlinkKafkaProducer<>(properties,
 					new KeyedSerializationSchemaWrapper<>(new SimpleStringSchema()),
 					null);
-			dummyFlinkKafkaProducer.checkAndAddDefaultClientID();
+			dummyFlinkKafkaProducer.checkAndAddDefaultClientID(properties);
 			Assert.assertTrue(properties.getProperty(ProducerConfig.CLIENT_ID_CONFIG) != null);
 			Assert.assertTrue(properties.getProperty(ProducerConfig.CLIENT_ID_CONFIG).length() > 0);
 		}
@@ -521,7 +521,7 @@ public class FlinkKafkaProducerBaseTest {
 				new DummyFlinkKafkaProducer<>(properties,
 					new KeyedSerializationSchemaWrapper<>(new SimpleStringSchema()),
 					null);
-			dummyFlinkKafkaProducer.checkAndAddDefaultClientID();
+			dummyFlinkKafkaProducer.checkAndAddDefaultClientID(properties);
 			Assert.assertTrue(properties.getProperty(ProducerConfig.CLIENT_ID_CONFIG) != null);
 			Assert.assertTrue(properties.getProperty(ProducerConfig.CLIENT_ID_CONFIG).length() > 0);
 		}
@@ -536,7 +536,7 @@ public class FlinkKafkaProducerBaseTest {
 				new DummyFlinkKafkaProducer<>(properties,
 					new KeyedSerializationSchemaWrapper<>(new SimpleStringSchema()),
 					null);
-			dummyFlinkKafkaProducer.checkAndAddDefaultClientID();
+			dummyFlinkKafkaProducer.checkAndAddDefaultClientID(properties);
 			Assert.assertTrue(properties.getProperty(ProducerConfig.CLIENT_ID_CONFIG) != null);
 			Assert.assertTrue(properties.getProperty(ProducerConfig.CLIENT_ID_CONFIG).equals(clientID));
 		}

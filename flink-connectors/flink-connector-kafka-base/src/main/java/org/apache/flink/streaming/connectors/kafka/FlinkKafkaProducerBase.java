@@ -18,24 +18,17 @@
 package org.apache.flink.streaming.connectors.kafka;
 
 import org.apache.flink.annotation.Internal;
-import org.apache.flink.annotation.VisibleForTesting;
-import org.apache.flink.api.common.ExecutionConfig;
 import org.apache.flink.api.common.functions.RuntimeContext;
-import org.apache.flink.api.java.ClosureCleaner;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.metrics.Gauge;
 import org.apache.flink.metrics.MetricGroup;
-import org.apache.flink.runtime.state.FunctionInitializationContext;
 import org.apache.flink.runtime.state.FunctionSnapshotContext;
-import org.apache.flink.streaming.api.checkpoint.CheckpointedFunction;
-import org.apache.flink.streaming.api.functions.sink.RichSinkFunction;
 import org.apache.flink.streaming.api.operators.StreamingRuntimeContext;
 import org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaMetricWrapper;
 import org.apache.flink.streaming.connectors.kafka.partitioner.FlinkKafkaDelegatePartitioner;
 import org.apache.flink.streaming.connectors.kafka.partitioner.FlinkKafkaPartitioner;
 import org.apache.flink.streaming.util.serialization.KeyedSerializationSchema;
 import org.apache.flink.util.NetUtils;
-import org.apache.flink.util.SerializableObject;
 
 import org.apache.kafka.clients.producer.Callback;
 import org.apache.kafka.clients.producer.KafkaProducer;
@@ -44,22 +37,14 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.common.Metric;
 import org.apache.kafka.common.MetricName;
-import org.apache.kafka.common.PartitionInfo;
-import org.apache.kafka.common.serialization.ByteArraySerializer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Iterator;
-import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
-import java.util.concurrent.locks.ReadWriteLock;
-import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 import static java.util.Objects.requireNonNull;
 import static org.apache.flink.util.Preconditions.checkArgument;
@@ -76,58 +61,16 @@ import static org.apache.flink.util.PropertiesUtil.getLong;
  * @param <IN> Type of the messages to write into Kafka.
  */
 @Internal
-public abstract class FlinkKafkaProducerBase<IN> extends RichSinkFunction<IN> implements CheckpointedFunction {
+public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProducerBase<IN> {
 
 	private static final Logger LOG = LoggerFactory.getLogger(FlinkKafkaProducerBase.class);
 
 	private static final long serialVersionUID = 1L;
 
 	/**
-	 * Configuration key for disabling the metrics reporting.
-	 */
-	public static final String KEY_DISABLE_METRICS = "flink.disable-metrics";
-
-	/**
 	 * User defined properties for the Producer.
 	 */
 	protected final Properties producerConfig;
-
-	/**
-	 * The name of the default topic this producer is writing data to.
-	 */
-	protected final String defaultTopicId;
-
-	/**
-	 * (Serializable) SerializationSchema for turning objects used with Flink into.
-	 * byte[] for Kafka.
-	 */
-	protected final KeyedSerializationSchema<IN> schema;
-
-	/**
-	 * User-provided partitioner for assigning an object to a Kafka partition for each topic.
-	 */
-	protected final FlinkKafkaPartitioner<IN> flinkKafkaPartitioner;
-
-	/**
-	 * ReadWrite lock to protect topicPartitionsMap.
-	 */
-	// TODO: rwlock may be a potential performance bottleneck
-	protected final ReadWriteLock rwLock = new ReentrantReadWriteLock();
-
-	/**
-	 * Partitions of each topic.
-	 */
-	protected final Map<String, int[]> topicPartitionsMap;
-
-	/**
-	 * Flag indicating whether to accept failures (and log them), or to fail on failures.
-	 */
-	protected boolean logFailuresOnly;
-
-	/**
-	 * If true, the producer will wait until all outstanding records have been send to the broker.
-	 */
-	protected boolean flushOnCheckpoint = true;
 
 	// -------------------------------- Runtime fields ------------------------------------------
 
@@ -140,36 +83,15 @@ public abstract class FlinkKafkaProducerBase<IN> extends RichSinkFunction<IN> im
 	/** Errors encountered in the async producer are stored here. */
 	protected transient volatile Exception asyncException;
 
-	/** Lock for accessing the pending records. */
-	protected final SerializableObject pendingRecordsLock = new SerializableObject();
-
-	/** Number of unacknowledged records. */
-	protected long pendingRecords;
-
 	/**
 	 * interval to discover kafka topic partition change.
 	 */
 	protected long partitionDiscoveryIntervalMillis;
 
-	/**
-	 * Configuration key to define the producer's partition discovery interval, in milliseconds.
-	 * The default interval to execute partition discovery is 60s.
-	 *  ({@code Long.MIN_VALUE} is disabled ).
-	 */
-	public static final String KEY_PARTITION_DISCOVERY_INTERVAL_MILLIS = "flink.partition-discovery.interval-millis";
-
-	public static final long PARTITION_DISCOVERY_DISABLED = -1L;
-
-	public static final long PARTITION_DISCOVERY_DEFAULT = 5 * 60 * 1000;
-
 	/** Discovery thread to probe whether the number of topic's partition has changed. */
 	private transient volatile Thread discoveryLoopThread;
 	/** Flag indicating whether the producer is still running. */
 	private volatile boolean running = true;
-
-	/** Default value for kafka producer. */
-	protected static final String RETRIES_DEFAULT_VALUE = "100";
-	protected static final String RETRY_BACKOFF_MS_DEFAULT_VALUE = "500";
 
 	/**
 	 * The main constructor for creating a FlinkKafkaProducer.
@@ -180,85 +102,20 @@ public abstract class FlinkKafkaProducerBase<IN> extends RichSinkFunction<IN> im
 	 * @param customPartitioner A serializable partitioner for assigning messages to Kafka partitions. Passing null will use Kafka's partitioner.
 	 */
 	public FlinkKafkaProducerBase(String defaultTopicId, KeyedSerializationSchema<IN> serializationSchema, Properties producerConfig, FlinkKafkaPartitioner<IN> customPartitioner) {
-		requireNonNull(defaultTopicId, "TopicID not set");
-		requireNonNull(serializationSchema, "serializationSchema not set");
+		super(defaultTopicId, serializationSchema, customPartitioner);
+
 		requireNonNull(producerConfig, "producerConfig not set");
-		ClosureCleaner.clean(customPartitioner, ExecutionConfig.ClosureCleanerLevel.RECURSIVE, true);
-		ClosureCleaner.ensureSerializable(serializationSchema);
 
-		this.defaultTopicId = defaultTopicId;
-		this.schema = serializationSchema;
 		this.producerConfig = producerConfig;
-		this.flinkKafkaPartitioner = customPartitioner;
 
-		// set the producer configuration properties for kafka record key value serializers.
-		if (!producerConfig.containsKey(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG)) {
-			this.producerConfig.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class.getName());
-		} else {
-			LOG.warn("Overwriting the '{}' is not recommended", ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG);
-		}
+		producerConfigInit(this.producerConfig);
 
-		if (!producerConfig.containsKey(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG)) {
-			this.producerConfig.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class.getName());
-		} else {
-			LOG.warn("Overwriting the '{}' is not recommended", ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG);
-		}
-
-		if (!producerConfig.containsKey(ProducerConfig.RETRIES_CONFIG)) {
-			LOG.warn("Kafka Producer use default {} = {}", ProducerConfig.RETRIES_CONFIG, RETRIES_DEFAULT_VALUE);
-			this.producerConfig.setProperty(ProducerConfig.RETRIES_CONFIG, RETRIES_DEFAULT_VALUE);
-		}
-		if (!producerConfig.containsKey(ProducerConfig.RETRY_BACKOFF_MS_CONFIG)) {
-			LOG.warn("Kafka Producer use default {} = {}", ProducerConfig.RETRY_BACKOFF_MS_CONFIG,
-				RETRY_BACKOFF_MS_DEFAULT_VALUE);
-			this.producerConfig.setProperty(ProducerConfig.RETRY_BACKOFF_MS_CONFIG, RETRY_BACKOFF_MS_DEFAULT_VALUE);
-		}
-
-		// eagerly ensure that bootstrap servers are set.
-		if (!this.producerConfig.containsKey(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG)) {
-			throw new IllegalArgumentException(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG + " must be supplied in the producer config properties.");
-		}
-
-		this.topicPartitionsMap = new HashMap<>();
 		this.partitionDiscoveryIntervalMillis = getLong(checkNotNull(producerConfig, "producerConfig"),
 			KEY_PARTITION_DISCOVERY_INTERVAL_MILLIS, PARTITION_DISCOVERY_DEFAULT);
 		checkArgument(
 			partitionDiscoveryIntervalMillis == PARTITION_DISCOVERY_DISABLED || partitionDiscoveryIntervalMillis > 0,
 			"Cannot define a negative or zero value for the topic / partition discovery interval.");
 		LOG.info("FlinkKafkaProducerBase partitionDiscoveryIntervalMillis: {}", partitionDiscoveryIntervalMillis);
-	}
-
-	// ---------------------------------- Properties --------------------------
-
-	/**
-	 * Defines whether the producer should fail on errors, or only log them.
-	 * If this is set to true, then exceptions will be only logged, if set to false,
-	 * exceptions will be eventually thrown and cause the streaming program to
-	 * fail (and enter recovery).
-	 *
-	 * @param logFailuresOnly The flag to indicate logging-only on exceptions.
-	 */
-	public void setLogFailuresOnly(boolean logFailuresOnly) {
-		this.logFailuresOnly = logFailuresOnly;
-	}
-
-	/**
-	 * If set to true, the Flink producer will wait for all outstanding messages in the Kafka buffers
-	 * to be acknowledged by the Kafka producer on a checkpoint.
-	 * This way, the producer can guarantee that messages in the Kafka buffers are part of the checkpoint.
-	 *
-	 * @param flush Flag indicating the flushing mode (true = flush on checkpoint)
-	 */
-	public void setFlushOnCheckpoint(boolean flush) {
-		this.flushOnCheckpoint = flush;
-	}
-
-	/**
-	 * Used for testing only.
-	 */
-	@VisibleForTesting
-	protected <K, V> KafkaProducer<K, V> getKafkaProducer(Properties props) {
-		return new KafkaProducer<>(props);
 	}
 
 	// ----------------------------------- Utilities --------------------------
@@ -268,7 +125,7 @@ public abstract class FlinkKafkaProducerBase<IN> extends RichSinkFunction<IN> im
 	 */
 	@Override
 	public void open(Configuration configuration) {
-		checkAndAddDefaultClientID();
+		checkAndAddDefaultClientID(this.producerConfig);
 		producer = getKafkaProducer(this.producerConfig);
 
 		RuntimeContext ctx = getRuntimeContext();
@@ -382,15 +239,6 @@ public abstract class FlinkKafkaProducerBase<IN> extends RichSinkFunction<IN> im
 		}
 	}
 
-	public void checkAndAddDefaultClientID() {
-		if (!this.producerConfig.containsKey(ProducerConfig.CLIENT_ID_CONFIG) ||
-			this.producerConfig.getProperty(ProducerConfig.CLIENT_ID_CONFIG).length() <= 0) {
-			String defaultClientID = "producer-" + Thread.currentThread().getId() + "_" + System.currentTimeMillis();
-			LOG.warn("User doesn't specify client.id for producer, use defaultClientID = {}", defaultClientID);
-			this.producerConfig.setProperty(ProducerConfig.CLIENT_ID_CONFIG, defaultClientID);
-		}
-	}
-
 	/**
 	 * Called when new data arrives to the sink, and forwards it to Kafka.
 	 *
@@ -451,29 +299,6 @@ public abstract class FlinkKafkaProducerBase<IN> extends RichSinkFunction<IN> im
 		checkErroneous();
 	}
 
-	// ------------------- Logic for handling checkpoint flushing -------------------------- //
-
-	private void acknowledgeMessage() {
-		if (flushOnCheckpoint) {
-			synchronized (pendingRecordsLock) {
-				pendingRecords--;
-				if (pendingRecords == 0) {
-					pendingRecordsLock.notifyAll();
-				}
-			}
-		}
-	}
-
-	/**
-	 * Flush pending records.
-	 */
-	protected abstract void flush();
-
-	@Override
-	public void initializeState(FunctionInitializationContext context) throws Exception {
-		// nothing to do
-	}
-
 	@Override
 	public void snapshotState(FunctionSnapshotContext ctx) throws Exception {
 		// check for asynchronous errors and fail the checkpoint if necessary
@@ -515,61 +340,6 @@ public abstract class FlinkKafkaProducerBase<IN> extends RichSinkFunction<IN> im
 		Properties props = new Properties();
 		props.setProperty(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, brokerList);
 		return props;
-	}
-
-	protected static int[] getPartitionsByTopic(String topic, KafkaProducer<byte[], byte[]> producer) {
-		// the fetched list is immutable, so we're creating a mutable copy in order to sort it
-		List<PartitionInfo> partitionsList = new ArrayList<>(producer.partitionsFor(topic));
-
-		// sort the partitions by partition id to make sure the fetched partition list is the same across subtasks
-		Collections.sort(partitionsList, new Comparator<PartitionInfo>() {
-			@Override
-			public int compare(PartitionInfo o1, PartitionInfo o2) {
-				return Integer.compare(o1.partition(), o2.partition());
-			}
-		});
-
-		int[] partitions = new int[partitionsList.size()];
-		for (int i = 0; i < partitions.length; i++) {
-			partitions[i] = partitionsList.get(i).partition();
-		}
-
-		return partitions;
-	}
-
-	public void addTopicPartitions(String topicName, int[] partitions) {
-		rwLock.writeLock().lock();
-		topicPartitionsMap.put(topicName, partitions);
-		rwLock.writeLock().unlock();
-	}
-
-	public void addTopicPartitions(Map<String, int[]> topics) {
-		rwLock.writeLock().lock();
-		for (Map.Entry<String, int[]> entry : topics.entrySet()) {
-			topicPartitionsMap.put(entry.getKey(), entry.getValue());
-		}
-		rwLock.writeLock().unlock();
-	}
-
-	public int[] getTopicPartitions(String topicName) {
-		rwLock.readLock().lock();
-		int[] partitions = topicPartitionsMap.get(topicName);
-		rwLock.readLock().unlock();
-		return partitions;
-	}
-
-	public Set<String> getTopicNames() {
-		rwLock.readLock().lock();
-		Set<String> topics = this.topicPartitionsMap.keySet();
-		rwLock.readLock().unlock();
-		return topics;
-	}
-
-	@VisibleForTesting
-	protected long numPendingRecords() {
-		synchronized (pendingRecordsLock) {
-			return pendingRecords;
-		}
 	}
 
 	/** simple producer discovery, only use by FlinkKafkaProducerBase. */
