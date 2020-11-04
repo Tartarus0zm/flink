@@ -186,6 +186,11 @@ public class FsCheckpointStreamFactory implements CheckpointStreamFactory {
 		}
 
 		@Override
+		public Path getStatePath() {
+			return statePath;
+		}
+
+		@Override
 		public void write(int b) throws IOException {
 			if (pos >= writeBuffer.length) {
 				flush();

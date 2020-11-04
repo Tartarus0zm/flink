@@ -19,6 +19,7 @@
 package org.apache.flink.runtime.state;
 
 import org.apache.flink.core.fs.FSDataOutputStream;
+import org.apache.flink.core.fs.Path;
 
 import javax.annotation.Nullable;
 
@@ -87,5 +88,9 @@ public interface CheckpointStreamFactory {
 		 */
 		@Override
 		public abstract void close() throws IOException;
+
+		public Path getStatePath() {
+			return null;
+		}
 	}
 }

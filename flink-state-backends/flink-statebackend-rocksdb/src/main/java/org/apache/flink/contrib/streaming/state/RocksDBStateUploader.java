@@ -32,6 +32,9 @@ import org.apache.flink.util.FlinkRuntimeException;
 import org.apache.flink.util.IOUtils;
 import org.apache.flink.util.function.CheckedSupplier;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import javax.annotation.Nonnull;
 
 import java.io.IOException;
@@ -45,10 +48,24 @@ import java.util.function.Supplier;
  * Help class for uploading RocksDB state files.
  */
 public class RocksDBStateUploader extends RocksDBStateDataTransfer {
+	private static final Logger LOG = LoggerFactory.getLogger(RocksDBStateDataTransfer.class);
+
 	private static final int READ_BUFFER_SIZE = 16 * 1024;
+
+	private long checkpointId;
+
+	private String asyncCallThreadName;
 
 	public RocksDBStateUploader(int numberOfSnapshottingThreads) {
 		super(numberOfSnapshottingThreads);
+	}
+
+	public void setCheckpointId(long checkpointId) {
+		this.checkpointId = checkpointId;
+	}
+
+	public void setAsyncCallThreadName(String asyncCallThreadName) {
+		this.asyncCallThreadName = asyncCallThreadName;
 	}
 
 	/**
@@ -134,6 +151,11 @@ public class RocksDBStateUploader extends RocksDBStateDataTransfer {
 			StreamStateHandle result = null;
 			if (closeableRegistry.unregisterCloseable(outputStream)) {
 				result = outputStream.closeAndGetHandle();
+				Path statePath = outputStream.getStatePath();
+				if (statePath != null) {
+					LOG.info("checkpointId {}, {} writes state in {}", checkpointId, asyncCallThreadName, statePath);
+				}
+
 				outputStream = null;
 			}
 			return result;
