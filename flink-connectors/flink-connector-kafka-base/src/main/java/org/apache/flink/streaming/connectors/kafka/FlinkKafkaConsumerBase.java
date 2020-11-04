@@ -56,7 +56,6 @@ import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartition
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartitionStateSentinel;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicsDescriptor;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaUtils;
-import org.apache.flink.streaming.connectors.kafka.internals.authorization.KafkaClusterResult;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.SerializedValue;
 
@@ -74,7 +73,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
-import java.util.Random;
 import java.util.Set;
 import java.util.StringJoiner;
 import java.util.TreeMap;
@@ -576,7 +574,6 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 
 	@SuppressWarnings("checkstyle:EmptyLineSeparator")
 	private void setVersionAndTopicCluster() {
-		String brokers = this.properties.getProperty(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG);
 		Properties properties = new Properties();
 
 		try (InputStream in = this.getClass().getResourceAsStream("/META-INF/maven/org.apache.flink/flink-connector-kafka-base_2.11/pom.properties")) {
@@ -592,57 +589,12 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 			this.version = KafkaUtils.UNKNOWN;
 			LOG.warn("Set flink kafka consumer version got exception", e);
 		}
-		try {
-			KafkaClusterResult kafkaClusterResult = KafkaUtils.getKafkaClusterResult(brokers);
-			if (kafkaClusterResult != null && StringUtils.isNotEmpty(kafkaClusterResult.getCluster())) {
-				this.topicCluster = kafkaClusterResult.getCluster();
-			} else {
-				this.topicCluster = KafkaUtils.UNKNOWN;
-			}
-		} catch (Exception e) {
-			this.topicCluster = KafkaUtils.UNKNOWN;
-			LOG.warn("Set flink kafka topic cluster got exception", e);
-			retryGetKafkaClusterAndBrokers(brokers);
-		}
 
-		LOG.info("Flink kafka consumer version: {}, topic cluster: {}", this.version, this.topicCluster);
-	}
+		KafkaUtils.updateClusterAndBrokers(this.properties);
+		topicCluster = this.properties.getProperty(KafkaUtils.KWAI_KAFKA_TOPIC_CLUSTER);
 
-	private void retryGetKafkaClusterAndBrokers(String brokers) {
-		//use one of single broker to get cluster and brokers again.
-		if (!this.properties.containsKey(KafkaUtils.KWAI_KAFKA_TOPIC_CLUSTER)) {
-			KafkaClusterResult kafkaClusterResult = null;
-			try {
-				String[] singleBrokers = brokers.split(",");
-				if (singleBrokers != null && singleBrokers.length != 0) {
-					String singleBroker = singleBrokers[new Random().nextInt(singleBrokers.length)];
-					LOG.info("FlinkKafkaConsumer select single broker: {}, retry to get kafka cluster.", singleBroker);
-					kafkaClusterResult = KafkaUtils.getKafkaClusterResult(singleBroker);
-				}
-			} catch (Exception e1) {
-				LOG.warn("Flink kafka consumer retry to topic cluster fail.", e1);
-				this.topicCluster = KafkaUtils.UNKNOWN;
-			}
-			if (kafkaClusterResult != null && !StringUtils.isEmpty(kafkaClusterResult.getCluster())) {
-				this.topicCluster = kafkaClusterResult.getCluster();
-				LOG.info("FlinkKafkaConsumer single broker belong to cluster:{}", topicCluster);
-			}
-		} else {
-			LOG.info("FlinkKafkaConsumer topicCluster:{}", topicCluster);
-			this.topicCluster = this.properties.getProperty(KafkaUtils.KWAI_KAFKA_TOPIC_CLUSTER);
-		}
-		if (!topicCluster.equals(KafkaUtils.UNKNOWN)) {
-			String newBrokers = null;
-			try {
-				newBrokers = KafkaUtils.getKafkaClusterBrokers(topicCluster);
-				LOG.info("FlinkKafkaConsumer get cluster:{} newBrokers:{}", topicCluster, newBrokers);
-			} catch (Exception e2) {
-				LOG.warn("FlinkKafkaConsumer get cluster:{} newBrokers got Exception.", topicCluster, e2);
-			}
-			if (!StringUtils.isEmpty(newBrokers)) {
-				this.properties.setProperty(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, newBrokers);
-			}
-		}
+		LOG.info("Flink kafka consumer version: {}, topic cluster: {}, brokers: {}",
+			this.version, this.topicCluster, this.properties.getProperty(KafkaUtils.BOOTSTRAP_SERVERS));
 	}
 
 	protected abstract void checkAndAddDefaultClientID();
