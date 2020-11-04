@@ -308,22 +308,29 @@ public class JobManagerRunnerImpl implements LeaderContender, OnCompletionAction
 				if (jobSchedulingStatus == JobSchedulingStatus.DONE) {
 					return jobAlreadyDone();
 				} else {
-					return startJobMaster(leaderSessionId);
+					return startJobMaster(leaderSessionId, jobSchedulingStatus);
 				}
 			});
 	}
 
-	private CompletionStage<Void> startJobMaster(UUID leaderSessionId) {
+	private CompletionStage<Void> startJobMaster(UUID leaderSessionId, JobSchedulingStatus jobSchedulingStatus) {
 		log.info("JobManager runner for job {} ({}) was granted leadership with session id {} at {}.",
 			jobGraph.getName(), jobGraph.getJobID(), leaderSessionId, jobMasterService.getAddress());
 
-		try {
-			runningJobsRegistry.setJobRunning(jobGraph.getJobID());
-		} catch (IOException e) {
-			return FutureUtils.completedExceptionally(
-				new FlinkException(
-					String.format("Failed to set the job %s to running in the running jobs registry.", jobGraph.getJobID()),
-					e));
+		if (JobSchedulingStatus.RUNNING == jobSchedulingStatus) {
+			try {
+				jobMasterService.reconcile();
+			} catch (Exception e) {
+				return FutureUtils.completedExceptionally(new FlinkException("Fail to reconcile job after failover", e));
+			}
+		} else if (JobSchedulingStatus.PENDING == jobSchedulingStatus) {
+			try {
+				runningJobsRegistry.setJobRunning(jobGraph.getJobID());
+			} catch (IOException e) {
+				return FutureUtils.completedExceptionally(
+					new FlinkException(String.format("Failed to set the job %s to running in the running jobs registry.",
+						jobGraph.getJobID()), e));
+			}
 		}
 
 		final CompletableFuture<Acknowledge> startFuture;

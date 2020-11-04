@@ -902,4 +902,13 @@ public class ExecutionVertex implements AccessExecutionVertex, Archiveable<Archi
 	public boolean isLegacyScheduling() {
 		return getExecutionGraph().isLegacyScheduling();
 	}
+
+	public void recoverStatus(ExecutionState state) {
+		switch (state) {
+			case RUNNING:
+				currentExecution.switchToRunning();
+			case DEPLOYING:
+				currentExecution.recoverState(state);
+		}
+	}
 }

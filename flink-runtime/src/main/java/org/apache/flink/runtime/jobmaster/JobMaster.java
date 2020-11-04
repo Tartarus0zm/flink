@@ -372,6 +372,11 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 		return suspendFuture.whenComplete((acknowledge, throwable) -> stop());
 	}
 
+	@Override
+	public void reconcile() throws Exception {
+
+	}
+
 	/**
 	 * Suspend the job and shutdown all other services including rpc.
 	 */

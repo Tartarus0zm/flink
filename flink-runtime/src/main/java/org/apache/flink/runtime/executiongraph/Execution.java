@@ -1586,6 +1586,10 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 		return preferredLocationsFuture;
 	}
 
+	public void recoverState(ExecutionState recoveredState) {
+		transitionState(state, recoveredState);
+	}
+
 	public void transitionState(ExecutionState targetState) {
 		transitionState(state, targetState);
 	}

@@ -46,6 +46,8 @@ public interface JobMasterService extends AutoCloseableAsync {
 	 */
 	CompletableFuture<Acknowledge> suspend(Exception cause);
 
+	void reconcile() throws Exception;
+
 	/**
 	 * Get the {@link JobMasterGateway} belonging to this service.
 	 *
