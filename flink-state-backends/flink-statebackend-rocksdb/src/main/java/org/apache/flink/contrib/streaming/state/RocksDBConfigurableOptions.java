@@ -140,4 +140,15 @@ public class RocksDBConfigurableOptions implements Serializable {
 		.defaultValue(MemorySize.parse("2mb"))
 		.withDescription("The max size of the consumed memory for RocksDB batch write, " +
 			"will flush just based on item count if this config set to 0.");
+
+	public static final ConfigOption<Boolean> BLOCK_CACHE_INDEX =
+		key("state.backend.rocksdb.block.cache.index")
+			.booleanType()
+			.defaultValue(true)
+			.withDescription("Indicating if we'd put index/filter blocks to the block cache. " +
+				"The default configuration of RocksDB is 'false', that is, index/filter blocks are not inserted into the block cache. " +
+				"But in order to manage memory, Flink puts the index/filter block into the block cache by default. " +
+				"If true, cache index and filter blocks with high priority, and pin L0 index/filter blocks to the block cache." +
+				"If false, index/filter will take up extra off-heap memory. " +
+				"Please increase `taskmanager.memory.jvm-overhead.fraction` to prevent OOM. ");
 }
