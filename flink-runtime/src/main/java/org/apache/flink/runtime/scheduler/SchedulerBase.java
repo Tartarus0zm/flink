@@ -23,6 +23,7 @@ import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.common.restartstrategy.RestartStrategies;
 import org.apache.flink.api.common.time.Time;
+import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.configuration.CheckpointingOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.core.io.InputSplit;
@@ -39,6 +40,7 @@ import org.apache.flink.runtime.checkpoint.CheckpointRestoreResult;
 import org.apache.flink.runtime.checkpoint.CompletedCheckpoint;
 import org.apache.flink.runtime.checkpoint.TaskStateSnapshot;
 import org.apache.flink.runtime.client.JobExecutionException;
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.concurrent.FutureUtils;
 import org.apache.flink.runtime.execution.ExecutionState;
@@ -68,7 +70,15 @@ import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobgraph.SavepointRestoreSettings;
 import org.apache.flink.runtime.jobmanager.PartitionProducerDisposedException;
+import org.apache.flink.runtime.jobmanager.scheduler.CoLocationConstraint;
+import org.apache.flink.runtime.jobmanager.scheduler.SlotSharingGroup;
+import org.apache.flink.runtime.jobmaster.LogicalSlot;
+import org.apache.flink.runtime.jobmaster.RpcTaskManagerGateway;
 import org.apache.flink.runtime.jobmaster.SerializedInputSplit;
+import org.apache.flink.runtime.jobmaster.failover.JobMasterFailOverHandler;
+import org.apache.flink.runtime.jobmaster.failover.OperationLogManager;
+import org.apache.flink.runtime.jobmaster.failover.OperationLogStoreLoader;
+import org.apache.flink.runtime.jobmaster.failover.OperationLogType;
 import org.apache.flink.runtime.jobmaster.slotpool.SlotProvider;
 import org.apache.flink.runtime.messages.FlinkJobNotFoundException;
 import org.apache.flink.runtime.messages.checkpoint.AcknowledgeCheckpoint;
@@ -86,6 +96,10 @@ import org.apache.flink.runtime.scheduler.strategy.SchedulingExecutionVertex;
 import org.apache.flink.runtime.scheduler.strategy.SchedulingTopology;
 import org.apache.flink.runtime.shuffle.ShuffleMaster;
 import org.apache.flink.runtime.state.KeyGroupRange;
+import org.apache.flink.runtime.taskexecutor.TaskExecutionStatus;
+import org.apache.flink.runtime.taskexecutor.TaskExecutorGateway;
+import org.apache.flink.runtime.taskexecutor.TaskExecutorReportResponse;
+import org.apache.flink.runtime.taskexecutor.slot.SlotOffer;
 import org.apache.flink.runtime.taskmanager.TaskExecutionState;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
 import org.apache.flink.runtime.webmonitor.WebMonitorUtils;
@@ -100,6 +114,7 @@ import javax.annotation.Nullable;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -160,6 +175,9 @@ public abstract class SchedulerBase implements SchedulerNG {
 
 	protected final ExecutionVertexVersioner executionVertexVersioner;
 
+	private final OperationLogManager operationLogManager;
+	private final JobMasterFailOverHandler jobMasterFailOverHandler;
+
 	private ComponentMainThreadExecutor mainThreadExecutor = new ComponentMainThreadExecutor.DummyComponentMainThreadExecutor(
 		"SchedulerBase is not initialized with proper main thread executor. " +
 			"Call to SchedulerBase.setMainThreadExecutor(...) required.");
@@ -219,6 +237,125 @@ public abstract class SchedulerBase implements SchedulerNG {
 		this.failoverTopology = executionGraph.getFailoverTopology();
 
 		this.inputsLocationsRetriever = new ExecutionGraphToInputsLocationsRetrieverAdapter(executionGraph);
+
+		this.operationLogManager = new OperationLogManager(
+			OperationLogStoreLoader.loadOperationLogStore(jobGraph.getJobID(), jobMasterConfiguration));
+		this.jobMasterFailOverHandler = new JobMasterFailOverHandler(operationLogManager, executionGraph);
+
+		registerJobMasterFailOverHandler();
+	}
+
+	private void registerJobMasterFailOverHandler() {
+		operationLogManager.registerLogHandler(OperationLogType.JOB_MASTER_FAIL_OVER, jobMasterFailOverHandler);
+		executionGraph.registerExecutionStatusListener(jobMasterFailOverHandler);
+	}
+
+	// Should assign new executionGraph???
+	@Override
+	public void reconcile() throws Exception {
+		checkState(executionGraph.getState() == JobStatus.CREATED,
+			"Only Job in {} status is allowed reconcile", JobStatus.CREATED);
+
+		jobMasterFailOverHandler.enterReconcile();
+
+		try {
+			operationLogManager.replay();
+		} catch (Throwable t) {
+			operationLogManager.clear();
+			// Should assign new executionGraph???
+			throw t;
+		}
+
+		log.info("Job master replay log finished.");
+		operationLogManager.start();
+
+		executionGraph.reconcile();
+	}
+
+	@Override
+	public CompletableFuture<TaskExecutorReportResponse> reportTasksExecutionStatus(@Nullable Tuple2<TaskManagerLocation, TaskExecutorGateway> taskManagerInfo,
+																					RpcTaskManagerGateway rpcTaskManagerGateway,
+																					List<TaskExecutionStatus> taskExecutionStatusList,
+																					Time timeout) {
+		ResourceID taskManagerId = taskManagerInfo.f0.getResourceID();
+		final TaskManagerLocation taskManagerLocation = taskManagerInfo.f0;
+		final TaskExecutorGateway taskExecutorGateway = taskManagerInfo.f1;
+
+		if (executionGraph.getState() != JobStatus.RECONCILING || !jobMasterFailOverHandler.isInReconciling()) {
+			log.info("Reject reported task status from {}, job status = {}", taskManagerId, executionGraph.getState());
+			TaskExecutorReportResponse response = new TaskExecutorReportResponse.Decline(
+				"The reported task maybe exceeds the duration time, the job master is not under reconciling state now");
+			return CompletableFuture.completedFuture(response);
+		}
+
+		List<Integer> rejected = new ArrayList<>();
+
+		for (int index = 0; index < taskExecutionStatusList.size(); ++index) {
+			TaskExecutionStatus taskExecutionStatus = taskExecutionStatusList.get(index);
+			SlotOffer slotOffer = taskExecutionStatus.getBoundSlot(); // current null
+
+			log.debug("Accept reported task execution {} with state {} from {}",
+				taskExecutionStatus.getExecutionAttemptID(),
+				taskExecutionStatus.getExecutionState(),
+				taskManagerId);
+
+			ExecutionJobVertex ejv = executionGraph.getJobVertex(taskExecutionStatus.getJobVertexID());
+			SlotSharingGroup sharingGroup = ejv.getSlotSharingGroup();
+			ExecutionJobVertex executionJobVertex = executionGraph.getJobVertex(taskExecutionStatus.getJobVertexID());
+
+			SlotSharingGroup slotSharingGroup = executionJobVertex.getSlotSharingGroup();
+			CoLocationConstraint coLocationConstraint = executionJobVertex.getCoLocationGroup() == null ? null
+				: executionJobVertex.getCoLocationGroup().getLocationConstraint(taskExecutionStatus.getIndexOfSubtask());
+
+			LogicalSlot logicalSlot;
+
+			try {
+				logicalSlot = slotProvider.recoverSlot(
+					taskExecutionStatus.getJobVertexID(),
+					sharingGroup == null ? null : sharingGroup.getSlotSharingGroupId(),
+					coLocationConstraint,
+					slotOffer.getAllocationId(),
+					taskManagerLocation,
+					slotOffer.getSlotIndex(),
+					slotOffer.getResourceProfile(),
+					rpcTaskManagerGateway);
+			} catch (Exception exception) {
+				log.warn("Recover Slot failed JobName = {}, JobVertexID = {}, exception = {}",
+					executionGraph.getJobName(), taskExecutionStatus.getJobVertexID(), exception);
+				rejected.add(index);
+				continue;
+			}
+
+			try {
+				if (!jobMasterFailOverHandler.reconcileExecutionVertex(
+					taskExecutionStatus.getJobVertexID(),
+					taskExecutionStatus.getIndexOfSubtask(),
+					taskExecutionStatus.getExecutionState(),
+					taskExecutionStatus.getExecutionAttemptID(),
+					taskExecutionStatus.getAttemptNumber(),
+					taskExecutionStatus.getCreateTimestamp(),
+					taskExecutionStatus.getResultPartitionIDs(),
+					logicalSlot)) {
+					slotProvider.cancelSlotRequest(logicalSlot.getSlotRequestId(),
+						logicalSlot.getSlotSharingGroupId(),
+						new Exception("Fail to recover the slot"));
+					rejected.add(index);
+					log.info("Fail to reconcile status for execution {} with state {} from {}",
+						taskExecutionStatus.getExecutionAttemptID(),
+						taskExecutionStatus.getExecutionState(),
+						taskManagerId);
+				}
+
+			} catch (Exception ex) {
+				log.warn("Fail to recover vertex {}_{} execution {}",
+					taskExecutionStatus.getJobVertexID(), taskExecutionStatus.getIndexOfSubtask(),
+					taskExecutionStatus.getExecutionAttemptID(), ex);
+				rejected.add(index);
+			}
+		}
+
+		TaskExecutorReportResponse response = new TaskExecutorReportResponse.Success(rejected);
+		return CompletableFuture.completedFuture(response);
 	}
 
 	private ExecutionGraph createAndRestoreExecutionGraph(
@@ -447,7 +584,35 @@ public abstract class SchedulerBase implements SchedulerNG {
 	public final void startScheduling() {
 		mainThreadExecutor.assertRunningInMainThread();
 		registerJobMetrics();
-		startSchedulingInternal();
+
+		if (JobStatus.CREATED.equals(executionGraph.getState()) && !jobMasterFailOverHandler.isInReconciling()) {
+			operationLogManager.start();
+			startSchedulingInternal();
+		} else {
+			executionGraph.getReconcileFuture().thenApplyAsync(
+				(Collection<ExecutionAttemptID> reconcileFailedExecutions) -> {
+				jobMasterFailOverHandler.leaveReconcile();
+				if (JobStatus.RUNNING.equals(executionGraph.getState())) {
+					for (ExecutionAttemptID executionAttemptID: reconcileFailedExecutions) {
+						if (executionAttemptID != null) {
+							Execution execution = executionGraph.getRegisteredExecutions().get(executionAttemptID);
+							if (execution != null) {
+								updateTaskExecutionState(new TaskExecutionState(executionGraph.getJobID(),
+									execution.getAttemptId(), ExecutionState.FAILED,
+									new FlinkException("Fail to reconcile with master")));
+							}
+						}
+					}
+				} else if (JobStatus.CREATED.equals(executionGraph.getState())) {
+					operationLogManager.start();
+					startSchedulingInternal();
+				} else {
+					log.error("When reconcile finished, the job is in {}, this is a logical error.",
+						executionGraph.getState());
+				}
+				return null;
+			});
+		}
 	}
 
 	private void registerJobMetrics() {

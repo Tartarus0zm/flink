@@ -41,12 +41,13 @@ public class FileSystemOperationLogStore implements OperationLogStore {
 	public FileSystemOperationLogStore(JobID jobID, Configuration configuration) {
 		String haRootPath = configuration.getValue(HighAvailabilityOptions.HA_STORAGE_PATH);
 		if (StringUtils.isEmpty(haRootPath)) {
-			throw new IllegalConfigurationException(String.format("Can not store operation log without high-availability storage path," +
-				"Config HA path through key '%s'", HighAvailabilityOptions.HA_STORAGE_PATH));
+			throw new IllegalConfigurationException(String.format("Can not store operation log without" +
+				" high-availability storage path, Config HA path through key '%s'",
+				HighAvailabilityOptions.HA_STORAGE_PATH));
 		}
-		haRootPath += configuration.getString(HighAvailabilityOptions.HA_CLUSTER_ID);
+		Path clusterStoragePath = new Path(haRootPath, configuration.getString(HighAvailabilityOptions.HA_CLUSTER_ID));
 
-		this.workingDir = new Path(new Path(haRootPath, jobID.toString()), "jobmaster-op-log");
+		this.workingDir = new Path(new Path(clusterStoragePath, jobID.toString()), "jobmaster-op-log");
 		this.flushIntervalMs = configuration.getLong(JobManagerOptions.OPERATION_LOG_FLUSH_INTERVAL);
 		try {
 			this.fileSystem = workingDir.getFileSystem(); // path not create can get ???

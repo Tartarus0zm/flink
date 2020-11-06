@@ -18,8 +18,10 @@
 
 package org.apache.flink.runtime.topology;
 
+import java.io.Serializable;
+
 /**
  * ID of a {@link Vertex}.
  */
-public interface VertexID {
+public interface VertexID extends Serializable {
 }

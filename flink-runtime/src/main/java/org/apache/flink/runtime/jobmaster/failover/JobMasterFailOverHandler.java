@@ -5,8 +5,12 @@ import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.executiongraph.ExecutionGraph;
+import org.apache.flink.runtime.executiongraph.ExecutionJobVertex;
+import org.apache.flink.runtime.executiongraph.ExecutionVertex;
+import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobmaster.ExecutionStatusListener;
+import org.apache.flink.runtime.jobmaster.LogicalSlot;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 import org.apache.flink.util.FlinkRuntimeException;
 
@@ -21,7 +25,7 @@ public class JobMasterFailOverHandler implements Replayable, ExecutionStatusList
 	private final OperationLogManager operationLogManager;
 	private final ExecutionGraph executionGraph;
 
-	private volatile boolean isReconciling;
+	private volatile boolean inReconciling;
 
 	public JobMasterFailOverHandler(OperationLogManager operationLogManager, ExecutionGraph executionGraph) {
 		this.operationLogManager = operationLogManager;
@@ -44,7 +48,7 @@ public class JobMasterFailOverHandler implements Replayable, ExecutionStatusList
 
 	@Override
 	public void replay(OperationLog operationLog) {
-		checkArgument(isReconciling && JobStatus.CREATED.equals(executionGraph.getState()),
+		checkArgument(inReconciling && JobStatus.CREATED.equals(executionGraph.getState()),
 			"Job is in " + executionGraph.getState() + " while replaying log.");
 
 		if (operationLog instanceof ExecutionGraphOperationLog) {
@@ -56,5 +60,47 @@ public class JobMasterFailOverHandler implements Replayable, ExecutionStatusList
 		} else {
 			throw new FlinkRuntimeException("Unsupported operation log " + operationLog);
 		}
+	}
+
+	public boolean reconcileExecutionVertex(JobVertexID vertexId,
+											int subtask,
+											ExecutionState state,
+											ExecutionAttemptID executionId,
+											int attemptNumber,
+											long startTimestamp,
+											ResultPartitionID[] partitionIds,
+											LogicalSlot slot) {
+		ExecutionJobVertex ejv = executionGraph.getJobVertex(vertexId);
+		if (ejv == null || ejv.getParallelism() <= subtask) {
+			LOG.info("Can not find the execution vertex {}_{}, jobName = {}",
+				vertexId, subtask, executionGraph.getJobName());
+			return false;
+		}
+
+		try {
+			ExecutionVertex ev = ejv.getTaskVertices()[subtask];
+			if (ev.reconcileExecution(state, executionId, attemptNumber, startTimestamp,
+				partitionIds, slot)) {
+				return true;
+			} else {
+				return false;
+			}
+		} catch (Exception e) {
+			LOG.info("Fail to reconcile vertex {}_{}, jobName = {}, execption = {}",
+				vertexId, subtask, executionGraph.getJobName(), e);
+			return false;
+		}
+	}
+
+	public void enterReconcile() {
+		inReconciling = true;
+	}
+
+	public void leaveReconcile() {
+		inReconciling = false;
+	}
+
+	public boolean isInReconciling() {
+		return inReconciling;
 	}
 }

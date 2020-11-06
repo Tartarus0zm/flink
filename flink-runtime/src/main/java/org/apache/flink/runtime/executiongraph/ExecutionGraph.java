@@ -63,6 +63,7 @@ import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobgraph.ScheduleMode;
 import org.apache.flink.runtime.jobgraph.tasks.CheckpointCoordinatorConfiguration;
 import org.apache.flink.runtime.jobmanager.scheduler.CoLocationGroup;
+import org.apache.flink.runtime.jobmaster.ExecutionStatusListener;
 import org.apache.flink.runtime.jobmaster.slotpool.SlotProvider;
 import org.apache.flink.runtime.query.KvStateLocationRegistry;
 import org.apache.flink.runtime.scheduler.InternalFailuresListener;
@@ -202,6 +203,8 @@ public class ExecutionGraph implements AccessExecutionGraph {
 	 * (such as from RUNNING to FINISHED). */
 	private final List<JobStatusListener> jobStatusListeners;
 
+	private final List<ExecutionStatusListener> executionListeners;
+
 	private final List<TaskFailureListener> taskFailureListeners;
 
 	/** The implementation that decides how to recover the failures of tasks. */
@@ -323,6 +326,8 @@ public class ExecutionGraph implements AccessExecutionGraph {
 	private volatile long jobDeployStart = -1;
 	private volatile long jobDeployEnd = -1;
 
+	private volatile CompletableFuture<Collection<ExecutionAttemptID>> reconcileFuture;
+
 	// --------------------------------------------------------------------------------------------
 	//   Constructors
 	// --------------------------------------------------------------------------------------------
@@ -368,6 +373,7 @@ public class ExecutionGraph implements AccessExecutionGraph {
 
 		this.jobStatusListeners  = new CopyOnWriteArrayList<>();
 		this.taskFailureListeners = new CopyOnWriteArrayList<>();
+		this.executionListeners = new CopyOnWriteArrayList<>();
 
 		this.stateTimestamps = new long[JobStatus.values().length];
 		this.stateTimestamps[JobStatus.CREATED.ordinal()] = System.currentTimeMillis();
@@ -1115,6 +1121,41 @@ public class ExecutionGraph implements AccessExecutionGraph {
 		}
 	}
 
+	public CompletableFuture<Collection<ExecutionAttemptID>> reconcile() {
+		JobStatus curState = state;
+		checkState(JobStatus.CREATED.equals(state), "JobStatus should be CREATED when reconciling.");
+
+		if (transitionState(curState, JobStatus.RECONCILING)) {
+			List<CompletableFuture<ExecutionAttemptID>> executionReconcileFutures =
+				new ArrayList<>(currentExecutions.size());
+			for (ExecutionVertex vertex: getAllExecutionVertices()) {
+				executionReconcileFutures.add(vertex.getCurrentExecutionAttempt().reconcile());
+			}
+
+			reconcileFuture = FutureUtils.combineAll(executionReconcileFutures).whenComplete(
+				(ignore, throwable) -> {
+					boolean allCreated = true;
+					for (Execution execution: getRegisteredExecutions().values()) {
+						if (execution.getState() != ExecutionState.CREATED) {
+							allCreated = false;
+							break;
+						}
+					}
+					if (allCreated) {
+						if (!transitionState(JobStatus.RECONCILING, JobStatus.CREATED)) {
+							LOG.error("When reconcile finish, the job is in {}, this is a logical error.", state);
+						}
+					} else if (!transitionState(JobStatus.RECONCILING, JobStatus.RUNNING)) {
+						LOG.error("When reconcile finish, the job is in {}, this is a logical error.", state);
+					}
+				}
+			);
+			return reconcileFuture;
+		} else {
+			throw new IllegalStateException("ExecutionGraph reconcile fail while in state " + curState);
+		}
+	}
+
 	public void restart(long expectedGlobalVersion) {
 
 		assertRunningInJobMasterMainThread();
@@ -1209,6 +1250,10 @@ public class ExecutionGraph implements AccessExecutionGraph {
 	 */
 	public CompletableFuture<JobStatus> getTerminationFuture() {
 		return terminationFuture;
+	}
+
+	public CompletableFuture<Collection<ExecutionAttemptID>> getReconcileFuture() {
+		return reconcileFuture;
 	}
 
 	@VisibleForTesting
@@ -1697,6 +1742,12 @@ public class ExecutionGraph implements AccessExecutionGraph {
 		}
 	}
 
+	public void registerExecutionStatusListener(ExecutionStatusListener listener) {
+		if (listener != null) {
+			executionListeners.add(listener);
+		}
+	}
+
 	private void notifyJobStatusChange(JobStatus newState, Throwable error) {
 		if (jobStatusListeners.size() > 0) {
 			final long timestamp = System.currentTimeMillis();
@@ -1736,6 +1787,23 @@ public class ExecutionGraph implements AccessExecutionGraph {
 		if (newExecutionState == ExecutionState.FAILED && error != null) {
 			LOG.info("Detect task failure and notify listeners");
 			notifyTaskFailureListener(execution, error);
+		}
+
+		if (executionListeners.size() > 0) {
+			final ExecutionJobVertex vertex = execution.getVertex().getJobVertex();
+			final String message = error == null ? null : ExceptionUtils.stringifyException(error);
+			final long timestamp = System.currentTimeMillis();
+
+			for (ExecutionStatusListener listener : executionListeners) {
+				try {
+					listener.executionStatusChanged(
+						getJobID(), vertex.getJobVertexId(), vertex.getJobVertex().getName(),
+						vertex.getParallelism(), execution.getParallelSubtaskIndex(),
+						execution.getAttemptId(), newExecutionState, timestamp, message);
+				} catch (Throwable t) {
+					LOG.warn("Error while notifying ExecutionStatusListener", t);
+				}
+			}
 		}
 
 		if (!isLegacyScheduling()) {

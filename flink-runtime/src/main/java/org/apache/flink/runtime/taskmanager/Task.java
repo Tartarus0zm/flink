@@ -281,6 +281,8 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 	/** This class loader should be set as the context class loader for threads that may dynamically load user code. */
 	private ClassLoader userCodeClassLoader;
 
+	private long createTimeStamp = System.currentTimeMillis();
+
 	/**
 	 * <p><b>IMPORTANT:</b> This constructor may not start any work that would need to
 	 * be undone in the case of a failing task deployment.</p>
@@ -1313,6 +1315,10 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 		} else {
 			LOG.debug("Ignoring checkpoint discard notification for non-running task {}.", taskNameWithSubtask);
 		}
+	}
+
+	public long getCreateTimeStamp() {
+		return createTimeStamp;
 	}
 
 	// ------------------------------------------------------------------------

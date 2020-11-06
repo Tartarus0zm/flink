@@ -17,6 +17,10 @@ public class OperationLogManager {
 		this.operationLogStore = operationLogStore;
 	}
 
+	public void registerLogHandler(OperationLogType type, Replayable logHandler) {
+		opLogTypeToReplayHandlers.put(type, logHandler);
+	}
+
 	public void start() {
 		operationLogStore.start();
 	}

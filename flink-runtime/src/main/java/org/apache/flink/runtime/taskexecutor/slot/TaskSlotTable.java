@@ -195,6 +195,8 @@ public interface TaskSlotTable<T extends TaskSlotPayload> extends TimeoutListene
 	 */
 	Iterator<TaskSlot<T>> getAllocatedSlots(JobID jobId);
 
+	Iterator<TaskSlot<T>> getActiveTaskSlots(JobID jobId);
+
 	/**
 	 * Return an iterator of active slots (their application ids) for the given job id.
 	 *

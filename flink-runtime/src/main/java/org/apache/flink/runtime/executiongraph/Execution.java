@@ -23,6 +23,7 @@ import org.apache.flink.api.common.Archiveable;
 import org.apache.flink.api.common.InputDependencyConstraint;
 import org.apache.flink.api.common.accumulators.Accumulator;
 import org.apache.flink.api.common.time.Time;
+import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.core.io.InputSplit;
 import org.apache.flink.runtime.JobException;
 import org.apache.flink.runtime.accumulators.StringifiedAccumulatorResult;
@@ -84,6 +85,8 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReferenceFieldUpdater;
 import java.util.function.Function;
@@ -100,6 +103,7 @@ import static org.apache.flink.runtime.execution.ExecutionState.RUNNING;
 import static org.apache.flink.runtime.execution.ExecutionState.SCHEDULED;
 import static org.apache.flink.runtime.scheduler.ExecutionVertexSchedulingRequirementsMapper.getPhysicalSlotResourceProfile;
 import static org.apache.flink.util.Preconditions.checkNotNull;
+import static org.apache.flink.util.Preconditions.checkState;
 
 /**
  * A single execution of a vertex. While an {@link ExecutionVertex} can be executed multiple times
@@ -125,6 +129,9 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 	private static final AtomicReferenceFieldUpdater<Execution, ExecutionState> STATE_UPDATER =
 			AtomicReferenceFieldUpdater.newUpdater(Execution.class, ExecutionState.class, "state");
 
+	private static final AtomicReferenceFieldUpdater<Execution, LogicalSlot> ASSIGNED_SLOT_UPDATER =
+		AtomicReferenceFieldUpdater.newUpdater(Execution.class, LogicalSlot.class, "assignedResource");
+
 	private static final Logger LOG = ExecutionGraph.LOG;
 
 	private static final int NUM_CANCEL_CALL_TRIES = 3;
@@ -140,7 +147,7 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 	private final ExecutionVertex vertex;
 
 	/** The unique ID marking the specific execution instant of the task. */
-	private final ExecutionAttemptID attemptId;
+	private ExecutionAttemptID attemptId;
 
 	/** Gets the global modification version of the execution graph when this execution was created.
 	 * This version is bumped in the ExecutionGraph whenever a global failover happens. It is used
@@ -189,6 +196,8 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 	private volatile IOMetrics ioMetrics;
 
 	private Map<IntermediateResultPartitionID, ResultPartitionDeploymentDescriptor> producedPartitions;
+
+	private CompletableFuture<ExecutionAttemptID> reconcileFuture;
 
 	// --------------------------------------------------------------------------------------------
 
@@ -1715,5 +1724,69 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 
 	private void assertRunningInJobMasterMainThread() {
 		vertex.getExecutionGraph().assertRunningInJobMasterMainThread();
+	}
+
+	public CompletableFuture<ExecutionAttemptID> reconcile() {
+		checkState(reconcileFuture == null);
+		reconcileFuture = new CompletableFuture<>();
+//		reconcileFuture.whenComplete((value, throwable) -> {
+//			if (throwable == null && value == null) {
+//				// sendPartitionInfoAsync();
+//			}
+//		});
+		if (CREATED.equals(state) || FINISHED.equals(state)) {
+			reconcileFuture.complete(null);
+		} else {
+			((ScheduledExecutorService) getVertex().getExecutionGraph().getFutureExecutor()).schedule(
+				() -> {
+					if (!reconcileFuture.isDone()) {
+						reconcileFuture.complete(getAttemptId());
+					}
+				},
+				getVertex().getExecutionGraph().getJobConfiguration().getLong(JobManagerOptions.JOB_RECONCILE_TIMEOUT),
+				TimeUnit.SECONDS);
+		}
+		return reconcileFuture;
+	}
+
+	public boolean reconcileStatus(ExecutionState reportedState, ExecutionAttemptID executionAttemptID,
+								   int attemptNumber, long startTimestamp, LogicalSlot logicalSlot) {
+		if (!reportedState.equals(state)) {
+			LOG.warn("Reconcile {} failed as excepted status {} with actual {}",
+				vertex.getTaskNameWithSubtaskIndex(), state, reportedState);
+			return false;
+		} else if (reconcileFuture.isDone()) {
+			LOG.info("Reconcile {} fail as reconcile has finished.", vertex.getTaskNameWithSubtaskIndex());
+			return false;
+		}
+
+		if (ASSIGNED_SLOT_UPDATER.compareAndSet(this, null, logicalSlot)
+			&& logicalSlot.tryAssignPayload(this)) {
+			if (taskManagerLocationFuture.isDone() 
+					&& !logicalSlot.getTaskManagerLocation().equals(taskManagerLocationFuture.getNow(null)) 
+				|| !taskManagerLocationFuture.isDone() 
+					&& !taskManagerLocationFuture.complete(logicalSlot.getTaskManagerLocation())) {
+				ASSIGNED_SLOT_UPDATER.compareAndSet(this, logicalSlot, null);
+				reconcileFuture.complete(attemptId);
+				LOG.info("Fail to reconcile {} because it has another location", vertex.getTaskNameWithSubtaskIndex());
+				return false;
+			} else {
+				if (reconcileFuture.complete(null)) {
+					assignedAllocationID = logicalSlot.getAllocationId();
+					this.attemptId = executionAttemptID;
+					markTimestamp(CREATED, startTimestamp);
+					LOG.info("Reconcile {} success, the state is {}.", vertex.getTaskNameWithSubtaskIndex(), reportedState);
+					return true;
+				} else {
+					ASSIGNED_SLOT_UPDATER.compareAndSet(this, logicalSlot, null);
+					LOG.info("Reconcile {} fail as it has reconciled finished.", vertex.getTaskNameWithSubtaskIndex());
+					return false;
+				}
+			}
+		} else {
+			LOG.info("Reconcile {} fail as has already assigned a slot {}.",
+				vertex.getTaskNameWithSubtaskIndex(), assignedResource);
+			return false;
+		}
 	}
 }

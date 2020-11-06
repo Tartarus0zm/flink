@@ -578,6 +578,32 @@ public class ExecutionVertex implements AccessExecutionVertex, Archiveable<Archi
 	//   Actions
 	// --------------------------------------------------------------------------------------------
 
+	public boolean reconcileExecution(ExecutionState state,
+									  ExecutionAttemptID executionId,
+									  int attemptNumber,
+									  long startTimestamp,
+									  ResultPartitionID[] partitionIds,
+									  LogicalSlot slot) {
+//		LOG.debug("Reconcile execution vertex {} for current execution.", getTaskNameWithSubtaskIndex());
+//		if (resultPartitions.size() != partitionIds.length) {
+//			LOG.warn("Reconcile execution failed due to partition number with actual {}, expect {}.",
+//				partitionIds.length, resultPartitions.size());
+//			return false;
+//		}
+//
+//		// update InterMediateResultPartition and reset the map
+//		resetResultPartitionID(partitionIds);
+
+		getExecutionGraph().deregisterExecution(currentExecution);
+		if (currentExecution.reconcileStatus(state, executionId, attemptNumber, startTimestamp, slot)) {
+			getExecutionGraph().registerExecution(currentExecution);
+			return true;
+		} else {
+			getExecutionGraph().registerExecution(currentExecution);
+			return false;
+		}
+	}
+
 	/**
 	 * Archives the current Execution and creates a new Execution for this vertex.
 	 *

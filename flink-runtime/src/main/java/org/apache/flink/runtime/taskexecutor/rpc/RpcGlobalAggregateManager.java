@@ -29,7 +29,7 @@ import org.apache.flink.util.InstantiationUtil;
 
 public class RpcGlobalAggregateManager implements GlobalAggregateManager {
 
-	private final JobMasterGateway jobMasterGateway;
+	private JobMasterGateway jobMasterGateway;
 
 	public RpcGlobalAggregateManager(JobMasterGateway jobMasterGateway) {
 		this.jobMasterGateway = jobMasterGateway;
@@ -47,6 +47,10 @@ public class RpcGlobalAggregateManager implements GlobalAggregateManager {
 			throw new IOException("Error updating global aggregate.", e);
 		}
 		return (OUT) result;
+	}
+
+	public void notifyJobMasterGatewayChanged(JobMasterGateway jobMasterGateway) {
+		this.jobMasterGateway = jobMasterGateway;
 	}
 }
 

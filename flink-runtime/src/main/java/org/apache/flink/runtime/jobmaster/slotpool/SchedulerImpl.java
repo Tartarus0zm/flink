@@ -20,6 +20,8 @@ package org.apache.flink.runtime.jobmaster.slotpool;
 
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.time.Time;
+import org.apache.flink.runtime.clusterframework.types.AllocationID;
+import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.clusterframework.types.SlotProfile;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.concurrent.FutureUtils;
@@ -28,9 +30,11 @@ import org.apache.flink.runtime.jobmanager.scheduler.CoLocationConstraint;
 import org.apache.flink.runtime.jobmanager.scheduler.Locality;
 import org.apache.flink.runtime.jobmanager.scheduler.NoResourceAvailableException;
 import org.apache.flink.runtime.jobmanager.scheduler.ScheduledUnit;
+import org.apache.flink.runtime.jobmanager.slots.TaskManagerGateway;
 import org.apache.flink.runtime.jobmaster.LogicalSlot;
 import org.apache.flink.runtime.jobmaster.SlotContext;
 import org.apache.flink.runtime.jobmaster.SlotRequestId;
+import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
 import org.apache.flink.util.AbstractID;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.Preconditions;
@@ -127,6 +131,19 @@ public class SchedulerImpl implements Scheduler {
 			scheduledUnit,
 			slotProfile,
 			null);
+	}
+
+	@Override
+	public LogicalSlot recoverSlot(AbstractID groupId,
+								   SlotSharingGroupId slotSharingGroupId,
+								   CoLocationConstraint coLocationConstraint,
+								   AllocationID allocationId,
+								   TaskManagerLocation taskManagerLocation,
+								   int slotIndex,
+								   ResourceProfile resourceProfile,
+								   TaskManagerGateway taskManagerGateway) throws Exception {
+		return slotPool.recoverSlot(groupId, slotSharingGroupId, coLocationConstraint, allocationId,
+			taskManagerLocation, slotIndex, resourceProfile, taskManagerGateway, slotSharingManagers, this);
 	}
 
 	@Nonnull

@@ -29,7 +29,7 @@ import org.apache.flink.util.Preconditions;
 
 public class RpcCheckpointResponder implements CheckpointResponder {
 
-	private final CheckpointCoordinatorGateway checkpointCoordinatorGateway;
+	private CheckpointCoordinatorGateway checkpointCoordinatorGateway;
 
 	public RpcCheckpointResponder(CheckpointCoordinatorGateway checkpointCoordinatorGateway) {
 		this.checkpointCoordinatorGateway = Preconditions.checkNotNull(checkpointCoordinatorGateway);
@@ -62,5 +62,9 @@ public class RpcCheckpointResponder implements CheckpointResponder {
 			executionAttemptID,
 			checkpointId,
 			cause));
+	}
+
+	public void notifyCheckpointCoordinatorGatewayChanged(CheckpointCoordinatorGateway checkpointCoordinatorGateway) {
+		this.checkpointCoordinatorGateway = checkpointCoordinatorGateway;
 	}
 }

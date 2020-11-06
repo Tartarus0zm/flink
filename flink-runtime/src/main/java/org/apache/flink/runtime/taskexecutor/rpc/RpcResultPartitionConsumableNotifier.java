@@ -36,7 +36,7 @@ public class RpcResultPartitionConsumableNotifier implements ResultPartitionCons
 
 	private static final Logger LOG = LoggerFactory.getLogger(RpcResultPartitionConsumableNotifier.class);
 
-	private final JobMasterGateway jobMasterGateway;
+	private JobMasterGateway jobMasterGateway;
 	private final Executor executor;
 	private final Time timeout;
 
@@ -61,5 +61,9 @@ public class RpcResultPartitionConsumableNotifier implements ResultPartitionCons
 				}
 			},
 			executor);
+	}
+
+	public void notifyJobMasterGatewayChanged(JobMasterGateway jobMasterGateway) {
+		this.jobMasterGateway = jobMasterGateway;
 	}
 }
