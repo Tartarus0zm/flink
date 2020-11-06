@@ -1021,9 +1021,17 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 	@Override
 	public void triggerSourceControl(SourceControlInfo sourceControlInfo) {
 		if (kafkaFetcher != null) {
+			String value = sourceControlInfo.getValue();
 			switch (sourceControlInfo.getKey()) {
 				case JOB_SOURCE_LIMIT_RATE:
-					kafkaFetcher.resetRateLimiter(Double.parseDouble(sourceControlInfo.getValue()));
+					kafkaFetcher.resetRateLimiter(Double.parseDouble(value));
+					break;
+				case JOB_SOURCE_LIMIT_QPS:
+					kafkaFetcher.setRateLimiter(
+						Double.parseDouble(value) / getRuntimeContext().getNumberOfParallelSubtasks());
+					break;
+				case JOB_SOURCE_SAMPLING_LOSS_RATE:
+					kafkaFetcher.setSamplingLossRate(Double.parseDouble(value));
 					break;
 				case SEEK_TO_END:
 					kafkaFetcher.setSeekToEnd(true);
@@ -1034,6 +1042,10 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 					throw new IllegalArgumentException(msg);
 			}
 		}
+	}
+
+	public void setSamplingLossRate(double samplingLossRate) {
+		kafkaFetcher.setSamplingLossRate(samplingLossRate);
 	}
 
 	private String getTopics() {

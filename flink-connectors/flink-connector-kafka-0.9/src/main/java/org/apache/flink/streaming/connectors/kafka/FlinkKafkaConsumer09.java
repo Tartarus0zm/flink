@@ -271,6 +271,7 @@ public class FlinkKafkaConsumer09<T> extends FlinkKafkaConsumerBase<T> {
 				partitionIdleTimeout,
 				runtimeContext.getProcessingTimeService(),
 				runtimeContext.getExecutionConfig().getAutoWatermarkInterval(),
+				runtimeContext.getExecutionConfig().getSamplingLossRate(),
 				runtimeContext.getUserCodeClassLoader(),
 				runtimeContext.getTaskNameWithSubtasks(),
 				runtimeContext.getGlobalAggregateManager(),

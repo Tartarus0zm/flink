@@ -482,6 +482,7 @@ public class AbstractFetcherTest {
 				FlinkKafkaConsumerBase.PARTITION_IDLE_DISABLED,
 				processingTimeProvider,
 				autoWatermarkInterval,
+				0,
 				TestFetcher.class.getClassLoader(),
 				new UnregisteredMetricsGroup(),
 				false);

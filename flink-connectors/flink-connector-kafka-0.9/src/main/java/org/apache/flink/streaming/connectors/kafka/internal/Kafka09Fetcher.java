@@ -45,9 +45,11 @@ import org.slf4j.LoggerFactory;
 import javax.annotation.Nonnull;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 
 import static org.apache.flink.util.Preconditions.checkState;
 
@@ -75,6 +77,8 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 	/** Flag to mark the main work loop as alive. */
 	private volatile boolean running = true;
 
+	final Set<Integer> lossIndexSet = new HashSet<>();
+
 	// ------------------------------------------------------------------------
 
 	public Kafka09Fetcher(
@@ -85,6 +89,7 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 			long partitionIdleTimeout,
 			ProcessingTimeService processingTimeProvider,
 			long autoWatermarkInterval,
+			double samplingLossRate,
 			ClassLoader userCodeClassLoader,
 			String taskNameWithSubtasks,
 			GlobalAggregateManager globalAggregateManager,
@@ -103,6 +108,7 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 				partitionIdleTimeout,
 				processingTimeProvider,
 				autoWatermarkInterval,
+				samplingLossRate,
 				userCodeClassLoader,
 				consumerMetricGroup,
 				useMetrics);
@@ -149,7 +155,13 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 					List<ConsumerRecord<byte[], byte[]>> partitionRecords =
 							records.records(partition.getKafkaPartitionHandle());
 
+					initLossIndexSet(partitionRecords.size());
+					int index = 0;
 					for (ConsumerRecord<byte[], byte[]> record : partitionRecords) {
+						if (samplingLossRate > 0 && lossIndexSet.contains(index++)) {
+							continue;
+						}
+
 						ConsumerRecord<byte[], byte[]> recordDecryption;
 						if (enableDataDecryption) {
 							recordDecryption = new ConsumerRecord<byte[], byte[]>(record.topic(), record.partition(), record.offset(), record.key(), decryptRecordValue(record));
@@ -191,6 +203,19 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 			// may be the result of a wake-up interruption after an exception.
 			// we ignore this here and only restore the interruption state
 			Thread.currentThread().interrupt();
+		}
+	}
+
+	private void initLossIndexSet(int size) {
+		if (samplingLossRate > 0) {
+			if (!lossIndexSet.isEmpty()) {
+				lossIndexSet.clear();
+			}
+
+			int lossNum = (int) (size * samplingLossRate);
+			while (lossIndexSet.size() < lossNum) {
+				lossIndexSet.add((int) (Math.random() * size));
+			}
 		}
 	}
 

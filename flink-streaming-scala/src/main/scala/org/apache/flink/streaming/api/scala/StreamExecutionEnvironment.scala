@@ -113,6 +113,11 @@ class StreamExecutionEnvironment(javaEnv: JavaEnv) {
     this
   }
 
+  def setSamplingLossRate(samplingLossRate: Double): StreamExecutionEnvironment = {
+    javaEnv.setSamplingLossRate(samplingLossRate)
+    this
+  }
+
   /**
    * Gets the default buffer timeout set for this environment
    */

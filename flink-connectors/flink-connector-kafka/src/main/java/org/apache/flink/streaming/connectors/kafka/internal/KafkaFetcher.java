@@ -80,6 +80,7 @@ public class KafkaFetcher<T> extends AbstractFetcher<T, TopicPartition> {
 		long partitionIdleTimeout,
 		ProcessingTimeService processingTimeProvider,
 		long autoWatermarkInterval,
+		double samplingLossRate,
 		ClassLoader userCodeClassLoader,
 		String taskNameWithSubtasks,
 		KafkaDeserializationSchema<T> deserializer,
@@ -96,6 +97,7 @@ public class KafkaFetcher<T> extends AbstractFetcher<T, TopicPartition> {
 			partitionIdleTimeout,
 			processingTimeProvider,
 			autoWatermarkInterval,
+			samplingLossRate,
 			userCodeClassLoader,
 			consumerMetricGroup,
 			useMetrics);

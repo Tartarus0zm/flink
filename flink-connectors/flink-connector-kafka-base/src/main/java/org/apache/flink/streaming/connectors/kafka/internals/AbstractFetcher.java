@@ -60,6 +60,7 @@ import static org.apache.flink.streaming.connectors.kafka.internals.metrics.Kafk
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.LEGACY_CURRENT_OFFSETS_METRICS_GROUP;
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.OFFSETS_BY_PARTITION_METRICS_GROUP;
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.OFFSETS_BY_TOPIC_METRICS_GROUP;
+import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
 /**
@@ -135,6 +136,7 @@ public abstract class AbstractFetcher<T, KPH> {
 
 	private volatile InputCounter inputCounter = new InputCounter();
 	private volatile RateLimiter rateLimiter;
+	protected volatile double samplingLossRate;
 	protected boolean seekToEnd = false;
 
 	// ------------------------------------------------------------------------
@@ -168,6 +170,7 @@ public abstract class AbstractFetcher<T, KPH> {
 			long partitionIdleTimeout,
 			ProcessingTimeService processingTimeProvider,
 			long autoWatermarkInterval,
+			double samplingLossRate,
 			ClassLoader userCodeClassLoader,
 			MetricGroup consumerMetricGroup,
 			boolean useMetrics) throws Exception {
@@ -240,6 +243,10 @@ public abstract class AbstractFetcher<T, KPH> {
 			periodicEmitter.start();
 		}
 
+		checkArgument(samplingLossRate <= 1 && samplingLossRate >= 0,
+			"samplingLossRate should be in [0, 1]");
+		this.samplingLossRate = samplingLossRate;
+
 		decryptors = new HashMap<>();
 	}
 
@@ -291,20 +298,31 @@ public abstract class AbstractFetcher<T, KPH> {
 
 	public void resetRateLimiter(double limitRate) {
 		long inputNumPerSec = inputCounter.getInputNumPerSec();
-		LOG.info("Last inputNumPerSec is {}, last rateLimiter is {}", inputNumPerSec, rateLimiter);
+		LOG.info("Last inputNumPerSec is {}, last rateLimiter is {}, new limitRate is {}",
+			inputNumPerSec, rateLimiter, limitRate);
 
 		double permitsPerSecond = inputNumPerSec * limitRate;
 		if (inputNumPerSec < 0 || limitRate < 0) {
-			LOG.warn("No input for kafka or not limit command. Do not need limit speed");
+			LOG.warn("No need to limit when inputNumPerSec or limitRate is negative {}", limitRate);
+			rateLimiter = null;
+		} else {
+			setRateLimiter(permitsPerSecond);
+		}
+		LOG.info("New limitRate is {}, rateLimiter is {}", limitRate, rateLimiter);
+	}
+
+	public void setRateLimiter(double permitsPerSecond) {
+		if (permitsPerSecond < 0) {
+			LOG.warn("No need to limit when permitsPerSecond is negative {}.", permitsPerSecond);
 			rateLimiter = null;
 		} else if (Double.compare(permitsPerSecond, 0) == 0) {
 			// 0 is illegal for RateLimiter, create RateLimiter with nealy 0.
-			LOG.info("Set rateLimiter to 0.000001 if inputNumPerSec or limitRate is 0");
+			LOG.info("Set rateLimiter to 0.000001 if permitsPerSecond is 0");
 			rateLimiter = RateLimiter.create(0.000001);
 		} else {
 			rateLimiter = RateLimiter.create(permitsPerSecond);
 		}
-		LOG.info("New limitRate is {}, rateLimiter is {}", limitRate, rateLimiter);
+		LOG.info("New rateLimiter is {}", rateLimiter);
 	}
 
 	public boolean isSeekToEnd() {
@@ -318,6 +336,12 @@ public abstract class AbstractFetcher<T, KPH> {
 			return;
 		}
 		this.seekToEnd = seekToEnd;
+	}
+
+	public void setSamplingLossRate(double samplingLossRate) {
+		checkArgument(samplingLossRate <= 1 && samplingLossRate >= 0,
+			"samplingLossRate should be in [0, 1]");
+		this.samplingLossRate = samplingLossRate;
 	}
 
 	// ------------------------------------------------------------------------

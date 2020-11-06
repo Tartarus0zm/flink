@@ -27,6 +27,8 @@ import java.util.Map;
 public enum DynamicConfig {
 	HEALTH_CHECK("healthCheck"),
 	JOB_SOURCE_LIMIT_RATE("jobSourceLimitRate"),
+	JOB_SOURCE_LIMIT_QPS("jobSourceLimitQPS"),
+	JOB_SOURCE_SAMPLING_LOSS_RATE("jobSourceSamplingLossRate"),
 	SEEK_TO_END("seekToEnd");
 
 	private final String name;
