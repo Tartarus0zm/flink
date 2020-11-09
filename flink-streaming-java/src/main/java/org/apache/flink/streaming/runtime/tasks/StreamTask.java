@@ -794,7 +794,8 @@ public abstract class StreamTask<OUT, OP extends StreamOperator<OUT>>
 			// No alignment if we inject a checkpoint
 			CheckpointMetrics checkpointMetrics = new CheckpointMetrics()
 				.setBytesBufferedInAlignment(0L)
-				.setAlignmentDurationNanos(0L);
+				.setAlignmentDurationNanos(0L)
+				.setWaitForBarrierDurationMillis(0L);
 
 			boolean success = performCheckpoint(checkpointMetaData, checkpointOptions, checkpointMetrics, advanceToEndOfEventTime);
 			if (!success) {
@@ -823,6 +824,7 @@ public abstract class StreamTask<OUT, OP extends StreamOperator<OUT>>
 			CheckpointMetrics checkpointMetrics) throws Exception {
 
 		try {
+			checkpointMetrics.setWaitForBarrierDurationMillis(System.currentTimeMillis() - checkpointMetaData.getTimestamp());
 			if (performCheckpoint(checkpointMetaData, checkpointOptions, checkpointMetrics, false)) {
 				if (isSynchronousSavepointId(checkpointMetaData.getCheckpointId())) {
 					runSynchronousSavepointMailboxLoop();
@@ -1140,6 +1142,8 @@ public abstract class StreamTask<OUT, OP extends StreamOperator<OUT>>
 				TaskStateSnapshot localTaskOperatorSubtaskStates =
 					new TaskStateSnapshot(operatorSnapshotsInProgress.size());
 
+				long stateSize = 0L;
+
 				for (Map.Entry<OperatorID, OperatorSnapshotFutures> entry : operatorSnapshotsInProgress.entrySet()) {
 
 					OperatorID operatorID = entry.getKey();
@@ -1156,12 +1160,15 @@ public abstract class StreamTask<OUT, OP extends StreamOperator<OUT>>
 					localTaskOperatorSubtaskStates.putSubtaskStateByOperatorID(
 						operatorID,
 						finalizedSnapshots.getTaskLocalState());
+
+					stateSize += finalizedSnapshots.getJobManagerOwnedState().getStateSize();
 				}
 
 				final long asyncEndNanos = System.nanoTime();
 				final long asyncDurationMillis = (asyncEndNanos - asyncStartNanos) / 1_000_000L;
 
 				checkpointMetrics.setAsyncDurationMillis(asyncDurationMillis);
+				checkpointMetrics.setStateSize(stateSize);
 
 				if (asyncCheckpointState.compareAndSet(CheckpointingOperation.AsyncCheckpointState.RUNNING,
 					CheckpointingOperation.AsyncCheckpointState.COMPLETED)) {
