@@ -405,6 +405,8 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 				.registerLegacyNetworkMetrics(metrics.getIOMetricGroup(), resultPartitionWriters, gates);
 		}
 
+		taskStateManager.setMetricGroup(metrics.getIOMetricGroup());
+
 		invokableHasBeenCanceled = new AtomicBoolean(false);
 
 		// finally, create the executing thread, but do not start it

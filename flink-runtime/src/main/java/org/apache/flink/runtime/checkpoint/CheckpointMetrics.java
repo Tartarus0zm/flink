@@ -41,26 +41,38 @@ public class CheckpointMetrics implements Serializable {
 	/* The duration (in milliseconds) of the asynchronous part of the operator checkpoint  */
 	private long asyncDurationMillis;
 
+	/* The duration (in milliseconds) of waiting for the checkpoint barrier */
+	private long waitForBarrierDurationMillis;
+
+	/* The number of bytes that were stored during the checkpoint phase */
+	private long stateSize;
+
 	public CheckpointMetrics() {
-		this(-1L, -1L, -1L, -1L);
+		this(-1L, -1L, -1L, -1L, -1L, -1L);
 	}
 
 	public CheckpointMetrics(
 			long bytesBufferedInAlignment,
 			long alignmentDurationNanos,
 			long syncDurationMillis,
-			long asyncDurationMillis) {
+			long asyncDurationMillis,
+			long waitForBarrierDurationMillis,
+			long stateSize) {
 
 		// these may be "-1", in case the values are unknown or not set
 		checkArgument(syncDurationMillis >= -1);
 		checkArgument(asyncDurationMillis >= -1);
 		checkArgument(bytesBufferedInAlignment >= -1);
 		checkArgument(alignmentDurationNanos >= -1);
+		checkArgument(waitForBarrierDurationMillis >= -1);
+		checkArgument(stateSize >= -1);
 
 		this.bytesBufferedInAlignment = bytesBufferedInAlignment;
 		this.alignmentDurationNanos = alignmentDurationNanos;
 		this.syncDurationMillis = syncDurationMillis;
 		this.asyncDurationMillis = asyncDurationMillis;
+		this.waitForBarrierDurationMillis = waitForBarrierDurationMillis;
+		this.stateSize = stateSize;
 	}
 
 	public long getBytesBufferedInAlignment() {
@@ -99,6 +111,24 @@ public class CheckpointMetrics implements Serializable {
 		return this;
 	}
 
+	public long getWaitForBarrierDurationMillis() {
+		return waitForBarrierDurationMillis;
+	}
+
+	public CheckpointMetrics setWaitForBarrierDurationMillis(long waitForBarrierDurationMillis) {
+		this.waitForBarrierDurationMillis = waitForBarrierDurationMillis;
+		return this;
+	}
+
+	public long getStateSize() {
+		return stateSize;
+	}
+
+	public CheckpointMetrics setStateSize(long stateSize) {
+		this.stateSize = stateSize;
+		return this;
+	}
+
 	@Override
 	public boolean equals(Object o) {
 		if (this == o) {
@@ -112,8 +142,10 @@ public class CheckpointMetrics implements Serializable {
 
 		return bytesBufferedInAlignment == that.bytesBufferedInAlignment && 
 				alignmentDurationNanos == that.alignmentDurationNanos && 
-				syncDurationMillis == that.syncDurationMillis && 
-				asyncDurationMillis == that.asyncDurationMillis;
+				syncDurationMillis == that.syncDurationMillis &&
+				asyncDurationMillis == that.asyncDurationMillis &&
+				waitForBarrierDurationMillis == that.waitForBarrierDurationMillis &&
+				stateSize == that.stateSize;
 
 	}
 
@@ -123,6 +155,8 @@ public class CheckpointMetrics implements Serializable {
 		result = 31 * result + (int) (alignmentDurationNanos ^ (alignmentDurationNanos >>> 32));
 		result = 31 * result + (int) (syncDurationMillis ^ (syncDurationMillis >>> 32));
 		result = 31 * result + (int) (asyncDurationMillis ^ (asyncDurationMillis >>> 32));
+		result = 31 * result + (int) (waitForBarrierDurationMillis ^ (waitForBarrierDurationMillis >>> 32));
+		result = 31 * result + (int) (stateSize ^ (stateSize >>> 32));
 		return result;
 	}
 
@@ -133,6 +167,8 @@ public class CheckpointMetrics implements Serializable {
 				", alignmentDurationNanos=" + alignmentDurationNanos +
 				", syncDurationMillis=" + syncDurationMillis +
 				", asyncDurationMillis=" + asyncDurationMillis +
+				", waitForBarrierDurationMillis=" + waitForBarrierDurationMillis +
+				", stateSize=" + stateSize +
 				'}';
 	}
 }

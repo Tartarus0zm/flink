@@ -23,6 +23,7 @@ import org.apache.flink.runtime.checkpoint.CheckpointMetrics;
 import org.apache.flink.runtime.checkpoint.PrioritizedOperatorSubtaskState;
 import org.apache.flink.runtime.checkpoint.TaskStateSnapshot;
 import org.apache.flink.runtime.jobgraph.OperatorID;
+import org.apache.flink.runtime.metrics.groups.TaskIOMetricGroup;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -69,4 +70,13 @@ public interface TaskStateManager extends CheckpointListener {
 	 */
 	@Nonnull
 	LocalRecoveryConfig createLocalRecoveryConfig();
+
+	/**
+	 * Sets the metric group for the Task.
+	 *
+	 * @param metrics metric group
+	 */
+	default void setMetricGroup(TaskIOMetricGroup metrics) {
+
+	}
 }
