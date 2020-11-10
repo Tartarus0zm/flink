@@ -126,6 +126,7 @@ public class Kafka010FetcherTest {
 				FlinkKafkaConsumerBase.PARTITION_IDLE_DISABLED,
 				new TestProcessingTimeService(),
 				10,
+				0,
 				getClass().getClassLoader(),
 				"taskname-with-subtask",
 				null,
@@ -265,6 +266,7 @@ public class Kafka010FetcherTest {
 				FlinkKafkaConsumerBase.PARTITION_IDLE_DISABLED,
 				new TestProcessingTimeService(),
 				10,
+				0,
 				getClass().getClassLoader(),
 				"taskname-with-subtask",
 				null,
@@ -382,6 +384,7 @@ public class Kafka010FetcherTest {
 				FlinkKafkaConsumerBase.PARTITION_IDLE_DISABLED,
 				new TestProcessingTimeService(),
 				10, /* watermark interval */
+				0,
 				this.getClass().getClassLoader(),
 				"task_name",
 				null,

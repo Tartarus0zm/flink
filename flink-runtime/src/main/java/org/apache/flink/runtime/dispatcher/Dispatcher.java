@@ -640,9 +640,9 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 		SourceControlInfo sourceControlInfo = new SourceControlInfo(scopeId, DynamicConfig.get(key), value);
 		switch (sourceControlInfo.getKey()) {
 			case JOB_SOURCE_LIMIT_RATE:
-				completableFuture = notifySourceControl(sourceControlInfo, true, timeout);
-				break;
 			case SEEK_TO_END:
+			case JOB_SOURCE_LIMIT_QPS:
+			case JOB_SOURCE_SAMPLING_LOSS_RATE:
 				completableFuture = notifySourceControl(sourceControlInfo, false, timeout);
 				break;
 			default:

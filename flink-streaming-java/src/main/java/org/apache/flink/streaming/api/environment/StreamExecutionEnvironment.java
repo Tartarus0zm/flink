@@ -48,6 +48,7 @@ import org.apache.flink.client.program.OptimizerPlanEnvironment;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.DeploymentOptions;
 import org.apache.flink.configuration.ExecutionOptions;
+import org.apache.flink.configuration.KafkaOptions;
 import org.apache.flink.configuration.PipelineOptions;
 import org.apache.flink.configuration.ReadableConfig;
 import org.apache.flink.configuration.ReadableConfigToConfigurationAdapter;
@@ -320,6 +321,11 @@ public class StreamExecutionEnvironment {
 		}
 
 		this.bufferTimeout = timeoutMillis;
+		return this;
+	}
+
+	public StreamExecutionEnvironment setSamplingLossRate(double samplingLossRate) {
+		getConfig().setSamplingLossRate(samplingLossRate);
 		return this;
 	}
 
@@ -754,6 +760,8 @@ public class StreamExecutionEnvironment {
 			.ifPresent(c -> this.isChainingEnabled = c);
 		configuration.getOptional(ExecutionOptions.BUFFER_TIMEOUT)
 			.ifPresent(t -> this.setBufferTimeout(t.toMillis()));
+		configuration.getOptional(KafkaOptions.SAMPLING_LOSS_RATE)
+			.ifPresent(this::setSamplingLossRate);
 		configuration.getOptional(PipelineOptions.CACHED_FILES)
 			.ifPresent(f -> {
 				this.cacheFile.clear();
