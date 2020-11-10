@@ -53,6 +53,13 @@ public class DynamicConfigHandlers extends AbstractAsynchronousOperationHandlers
 	private static final Logger LOG = LoggerFactory.getLogger(DynamicConfigHandlers.class);
 
 	/**
+	 * @param operationCacheCloseTimeout CompletedOperationCache Asynchronous close via configurable timeout in seconds.
+	 */
+	public DynamicConfigHandlers(final long operationCacheCloseTimeout) {
+		super(operationCacheCloseTimeout);
+	}
+
+	/**
 	 * Trigger dynamic config.
 	 */
 	public class DynamicConfigTriggerHandler extends TriggerHandler<RestfulGateway, EmptyRequestBody, DynamicConfigMessageParameters> {

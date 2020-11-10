@@ -49,6 +49,13 @@ import java.util.concurrent.CompletableFuture;
 public class CheckpointSchedulerHandler extends AbstractAsynchronousOperationHandlers<AsynchronousJobOperationKey, Acknowledge> {
 
 	/**
+	 * @param operationCacheCloseTimeout CompletedOperationCache Asynchronous close via configurable timeout in seconds.
+	 */
+	public CheckpointSchedulerHandler(final long operationCacheCloseTimeout) {
+		super(operationCacheCloseTimeout);
+	}
+
+	/**
 	 * Handler which configures the checkpoint scheduler of the specified job.
 	 */
 	public class CheckpointSchedulerConfigHandler extends TriggerHandler<RestfulGateway, EmptyRequestBody, CheckpointSchedulerConfigMessageParameters> {
