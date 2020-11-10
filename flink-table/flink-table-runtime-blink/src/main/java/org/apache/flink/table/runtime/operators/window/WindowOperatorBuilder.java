@@ -87,9 +87,23 @@ public class WindowOperatorBuilder {
 		return this;
 	}
 
+	public WindowOperatorBuilder tumble(Duration size, Duration offset) {
+		checkArgument(windowAssigner == null);
+		TumblingWindowAssigner windowAssigner = TumblingWindowAssigner.of(size);
+		this.windowAssigner = windowAssigner.withOffset(offset);
+		return this;
+	}
+
 	public WindowOperatorBuilder sliding(Duration size, Duration slide) {
 		checkArgument(windowAssigner == null);
 		this.windowAssigner = SlidingWindowAssigner.of(size, slide);
+		return this;
+	}
+
+	public WindowOperatorBuilder sliding(Duration size, Duration slide, Duration offset) {
+		checkArgument(windowAssigner == null);
+		SlidingWindowAssigner windowAssigner = SlidingWindowAssigner.of(size, slide);
+		this.windowAssigner = windowAssigner.withOffset(offset);
 		return this;
 	}
 
