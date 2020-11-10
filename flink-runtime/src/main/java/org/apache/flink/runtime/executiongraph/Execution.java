@@ -746,8 +746,10 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 
 			final TaskManagerGateway taskManagerGateway = slot.getTaskManagerGateway();
 
-			final ComponentMainThreadExecutor jobMasterMainThreadExecutor =
-				vertex.getExecutionGraph().getJobMasterMainThreadExecutor();
+			// It may block the response from taskmanagers when tasks are too many.
+			// Since we do not use shuffle service currently, use executor instead of jobMasterMainThreadExecutor.
+//			final ComponentMainThreadExecutor jobMasterMainThreadExecutor =
+//				vertex.getExecutionGraph().getJobMasterMainThreadExecutor();
 
 			// We run the submission in the future executor so that the serialization of large TDDs does not block
 			// the main thread and sync back to the main thread once submission is completed.
@@ -766,9 +768,11 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 							} else {
 								markFailed(failure);
 							}
+						} else {
+							updateDeployedTaskNum(vertex.getExecutionGraph());
 						}
 					},
-					jobMasterMainThreadExecutor);
+					executor);
 
 		}
 		catch (Throwable t) {
@@ -777,6 +781,15 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 			if (isLegacyScheduling()) {
 				ExceptionUtils.rethrow(t);
 			}
+		}
+	}
+
+	private void updateDeployedTaskNum(ExecutionGraph executionGraph) {
+		int deployedTaskNum = executionGraph.getDeployedTaskNum().addAndGet(1);
+		if (deployedTaskNum == executionGraph.getTotalNumberOfVertices()) {
+			executionGraph.setJobDeployEnd(System.currentTimeMillis());
+			executionGraph.getDeployedTaskNum().getAndSet(0);
+			LOG.info("Deploy all {} tasks success.", deployedTaskNum);
 		}
 	}
 
