@@ -2038,6 +2038,10 @@ public final class ConfigConstants {
 	 */
 	public static final String KWAI_TABLE_CONF_PREFIX = "kwai.table.conf.";
 
+	public static final String KWAI_FLINK_SQL_PARALLELISM_OPERATOR_PREFIX = "kwai.flink.sql.parallelism.operator.";
+
+	public static final String KWAI_FLINK_SQL_UID_OPERATOR_PREFIX = "kwai.flink.sql.uid.operator.";
+
 	/**
 	 * Not instantiable.
 	 */
