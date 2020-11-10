@@ -28,6 +28,7 @@ import org.apache.calcite.rel.{RelNode, RelWriter, SingleRel}
 import org.apache.calcite.tools.RelBuilder
 import org.apache.flink.api.dag.Transformation
 import org.apache.flink.streaming.api.transformations.OneInputTransformation
+import org.apache.flink.table.api.config.ExecutionConfigOptions
 import org.apache.flink.table.api.{TableConfig, TableException}
 import org.apache.flink.table.dataformat.BaseRow
 import org.apache.flink.table.planner.calcite.FlinkRelBuilder.PlannerNamedWindowProperty
@@ -40,6 +41,7 @@ import org.apache.flink.table.planner.plan.nodes.exec.{ExecNode, StreamExecNode}
 import org.apache.flink.table.planner.plan.rules.physical.stream.StreamExecRetractionRules
 import org.apache.flink.table.planner.plan.utils.AggregateUtil.{hasRowIntervalType, hasTimeIntervalType, isProctimeAttribute, isRowtimeAttribute, toDuration, toLong, transformToStreamAggregateInfoList}
 import org.apache.flink.table.planner.plan.utils.{AggregateInfoList, AggregateUtil, KeySelectorUtil, RelExplainUtil, WindowEmitStrategy}
+import org.apache.flink.table.planner.utils.TableConfigUtils.getMillisecondFromConfigDuration
 import org.apache.flink.table.runtime.generated.{GeneratedClass, GeneratedNamespaceAggsHandleFunction, GeneratedNamespaceTableAggsHandleFunction, GeneratedRecordEqualiser}
 import org.apache.flink.table.runtime.operators.window.{CountWindow, TimeWindow, WindowOperator, WindowOperatorBuilder}
 import org.apache.flink.table.runtime.types.LogicalTypeDataTypeConverter.fromDataTypeToLogicalType
@@ -281,14 +283,17 @@ abstract class StreamExecGroupWindowAggregateBase(
       .builder()
       .withInputFields(inputFields.toArray)
 
+    val offset = Duration.ofMillis(getMillisecondFromConfigDuration(
+      config, ExecutionConfigOptions.TABLE_EXEC_WINDOW_AGG_WINDOW_START_OFFSET))
+
     val newBuilder = window match {
       case TumblingGroupWindow(_, timeField, size)
         if isProctimeAttribute(timeField) && hasTimeIntervalType(size) =>
-        builder.tumble(toDuration(size)).withProcessingTime()
+        builder.tumble(toDuration(size), offset).withProcessingTime()
 
       case TumblingGroupWindow(_, timeField, size)
         if isRowtimeAttribute(timeField) && hasTimeIntervalType(size) =>
-        builder.tumble(toDuration(size)).withEventTime(timeIdx)
+        builder.tumble(toDuration(size), offset).withEventTime(timeIdx)
 
       case TumblingGroupWindow(_, timeField, size)
         if isProctimeAttribute(timeField) && hasRowIntervalType(size) =>
@@ -303,12 +308,12 @@ abstract class StreamExecGroupWindowAggregateBase(
 
       case SlidingGroupWindow(_, timeField, size, slide)
         if isProctimeAttribute(timeField) && hasTimeIntervalType(size) =>
-        builder.sliding(toDuration(size), toDuration(slide))
+        builder.sliding(toDuration(size), toDuration(slide), offset)
           .withProcessingTime()
 
       case SlidingGroupWindow(_, timeField, size, slide)
         if isRowtimeAttribute(timeField) && hasTimeIntervalType(size) =>
-        builder.sliding(toDuration(size), toDuration(slide))
+        builder.sliding(toDuration(size), toDuration(slide), offset)
           .withEventTime(timeIdx)
 
       case SlidingGroupWindow(_, timeField, size, slide)

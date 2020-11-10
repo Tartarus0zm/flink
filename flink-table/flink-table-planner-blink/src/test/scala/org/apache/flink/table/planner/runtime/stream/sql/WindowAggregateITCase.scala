@@ -18,7 +18,6 @@
 
 package org.apache.flink.table.planner.runtime.stream.sql
 
-
 import org.apache.flink.api.common.time.Time
 import org.apache.flink.api.common.typeinfo.TypeInformation
 import org.apache.flink.api.scala._
@@ -31,14 +30,14 @@ import org.apache.flink.table.planner.runtime.utils.TimeTestUtil.TimestampAndWat
 import org.apache.flink.table.planner.runtime.utils._
 import org.apache.flink.table.planner.utils.TableConfigUtils.getMillisecondFromConfigDuration
 import org.apache.flink.types.Row
-
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
-
 import java.math.BigDecimal
 import java.util.concurrent.TimeUnit
+
+import org.apache.flink.table.api.config.ExecutionConfigOptions
 
 @RunWith(classOf[Parameterized])
 class WindowAggregateITCase(mode: StateBackendMode)
@@ -97,6 +96,53 @@ class WindowAggregateITCase(mode: StateBackendMode)
       "Hi,1970-01-01T00:00,1970-01-01T00:00:00.004,1,1,1,1,a",
       "null,1970-01-01T00:00:00.028,1970-01-01T00:00:00.032,1,1,1,1,null",
       "null,1970-01-01T00:00:00.032,1970-01-01T00:00:00.036,1,1,1,1,null")
+    assertEquals(expected.sorted, sink.getAppendResults.sorted)
+  }
+
+  @Test
+  def testEventTimeSlidingWindowWithOffset(): Unit = {
+    tEnv.getConfig.getConfiguration.setString(
+      ExecutionConfigOptions.TABLE_EXEC_WINDOW_AGG_WINDOW_START_OFFSET, "-8 h")
+    tEnv.registerFunction("concat_distinct_agg", new ConcatDistinctAggFunction())
+
+    val stream = failingDataSource(data)
+      .assignTimestampsAndWatermarks(
+        new TimestampAndWatermarkWithOffset
+          [(Long, Int, Double, Float, BigDecimal, String, String)](10L))
+    val table = stream.toTable(tEnv,
+      'rowtime.rowtime, 'int, 'double, 'float, 'bigdec, 'string, 'name)
+    tEnv.registerTable("T1", table)
+
+    val sql =
+      """
+        |SELECT
+        |  `string`,
+        |  HOP_START(rowtime, INTERVAL '12' HOUR, INTERVAL '1' DAY),
+        |  HOP_ROWTIME(rowtime, INTERVAL '12' HOUR, INTERVAL '1' DAY),
+        |  COUNT(1),
+        |  SUM(1),
+        |  COUNT(`int`),
+        |  COUNT(DISTINCT `float`),
+        |  concat_distinct_agg(name)
+        |FROM T1
+        |GROUP BY `string`, HOP(rowtime, INTERVAL '12' HOUR, INTERVAL '1' DAY)
+      """.stripMargin
+
+    val sink = new TestingAppendSink
+    tEnv.sqlQuery(sql).toAppendStream[Row].addSink(sink)
+    env.execute()
+
+    val expected = Seq(
+      "Hallo,1969-12-31T04:00:00.001,1970-01-01T04:00,1,1,1,1,a",
+      "Hallo,1969-12-31T16:00:00.001,1970-01-01T16:00,1,1,1,1,a",
+      "Hello world,1969-12-31T04:00:00.001,1970-01-01T04:00,2,2,2,2,a|b",
+      "Hello world,1969-12-31T16:00:00.001,1970-01-01T16:00,2,2,2,2,a|b",
+      "Hello,1969-12-31T04:00:00.001,1970-01-01T04:00,4,4,4,3,a|b",
+      "Hello,1969-12-31T16:00:00.001,1970-01-01T16:00,4,4,4,3,a|b",
+      "Hi,1969-12-31T04:00:00.001,1970-01-01T04:00,1,1,1,1,a",
+      "Hi,1969-12-31T16:00:00.001,1970-01-01T16:00,1,1,1,1,a",
+      "null,1969-12-31T04:00:00.001,1970-01-01T04:00,1,1,1,1,null",
+      "null,1969-12-31T16:00:00.001,1970-01-01T16:00,1,1,1,1,null")
     assertEquals(expected.sorted, sink.getAppendResults.sorted)
   }
 
@@ -317,6 +363,41 @@ class WindowAggregateITCase(mode: StateBackendMode)
       "1970-01-01T00:00:00.007,1970-01-01T00:00:00.003,Hello",
       "1970-01-01T00:00:00.016,1970-01-01T00:00:00.008,Hello world",
       "1970-01-01T00:00:00.032,1970-01-01T00:00:00.032,null")
+    assertEquals(expected.sorted, sink.getRetractResults.sorted)
+  }
+
+  @Test
+  def testMinMaxWithTumblingWindowWithOffset(): Unit = {
+    val stream = failingDataSource(data)
+      .assignTimestampsAndWatermarks(
+        new TimestampAndWatermarkWithOffset[(
+          Long, Int, Double, Float, BigDecimal, String, String)](10L))
+    val table =
+      stream.toTable(tEnv, 'rowtime.rowtime, 'int, 'double, 'float, 'bigdec, 'string, 'name)
+    tEnv.registerTable("T1", table)
+    tEnv.getConfig.getConfiguration.setBoolean("table.exec.emit.early-fire.enabled", true)
+    tEnv.getConfig.getConfiguration.setString("table.exec.emit.early-fire.delay", "1000 ms")
+    tEnv.getConfig.getConfiguration.setString(
+      ExecutionConfigOptions.TABLE_EXEC_WINDOW_AGG_WINDOW_START_OFFSET, "-8 h")
+    val sql =
+      """
+        | SELECT
+        | TUMBLE_START(rowtime, INTERVAL '1' DAY),
+        | TUMBLE_END(rowtime, INTERVAL '1' DAY),
+        | COUNT(`int`),
+        | `string`
+        | FROM T1
+        | GROUP BY `string`, TUMBLE(rowtime, INTERVAL '1' DAY)
+      """.stripMargin
+    val sink = new TestingRetractSink
+    tEnv.sqlQuery(sql).toRetractStream[Row].addSink(sink)
+    env.execute()
+    val expected = Seq(
+      "1969-12-31T16:00:00.001,1970-01-01T16:00:00.001,1,Hallo",
+      "1969-12-31T16:00:00.001,1970-01-01T16:00:00.001,1,Hi",
+      "1969-12-31T16:00:00.001,1970-01-01T16:00:00.001,1,null",
+      "1969-12-31T16:00:00.001,1970-01-01T16:00:00.001,2,Hello world",
+      "1969-12-31T16:00:00.001,1970-01-01T16:00:00.001,4,Hello")
     assertEquals(expected.sorted, sink.getRetractResults.sorted)
   }
 

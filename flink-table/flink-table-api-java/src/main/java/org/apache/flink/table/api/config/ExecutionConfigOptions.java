@@ -153,6 +153,19 @@ public class ExecutionConfigOptions {
 			.defaultValue(100 * 1000)
 			.withDescription("Sets the window elements buffer size limit used in group window agg operator.");
 
+	@Documentation.TableOption(execMode = Documentation.ExecMode.BATCH_STREAMING)
+	public static final ConfigOption<String> TABLE_EXEC_WINDOW_AGG_WINDOW_START_OFFSET =
+		key("kwai.table.conf.table.exec.window-agg.window-start-offset")
+			.defaultValue("0 ms")
+			.withDescription("The offset which window start would be shifted by.\n" +
+				"For example, if you want window a stream by hour,but window begins at the 15th minutes of each hour, " +
+				"you can use 15 min,then you will get time windows start at " +
+				"0:15:00,1:15:00,2:15:00,etc.\n" +
+				"Rather than that,if you are living in somewhere which is not using UTC±00:00 time, " +
+				"such as China which is using UTC+08:00, and you want a time window with size of one day, " +
+				"and window begins at every 00:00:00 of local time, you may use -8 h. " +
+				"The parameter of offset is -8 h since UTC+08:00 is 8 hours earlier than UTC time.");
+
 	// ------------------------------------------------------------------------
 	//  Async Lookup Options
 	// ------------------------------------------------------------------------
