@@ -57,6 +57,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static org.apache.flink.configuration.ConfigConstants.KWAI_FLINK_SQL_PARALLELISM_OPERATOR_PREFIX;
+import static org.apache.flink.configuration.ConfigConstants.KWAI_FLINK_SQL_UID_OPERATOR_PREFIX;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
 /**
@@ -103,8 +105,6 @@ public class StreamGraphGenerator {
 	public static final long DEFAULT_NETWORK_BUFFER_TIMEOUT = 100L;
 
 	public static final String DEFAULT_SLOT_SHARING_GROUP = "default";
-
-	public static final String KWAI_FLINK_SQL_PARALLELISM_OPERATOR_PREFIX = "kwai.flink.sql.parallelism.operator.";
 
 	private final List<Transformation<?>> transformations;
 
@@ -291,6 +291,13 @@ public class StreamGraphGenerator {
 		if (transform.getUid() != null) {
 			streamGraph.setTransformationUID(transform.getId(), transform.getUid());
 		}
+		String configUid = getStringById(transform.getId(), executionConfig.getGlobalJobParameters(),
+			KWAI_FLINK_SQL_UID_OPERATOR_PREFIX, null);
+		if (configUid != null) {
+			LOG.warn("Kwai Flink SQL: via config set {}(id = {}) uid to {}", transform.getName(), transform.getId(), configUid);
+			streamGraph.setTransformationUID(transform.getId(), configUid);
+		}
+
 		if (transform.getUserProvidedNodeHash() != null) {
 			streamGraph.setTransformationUserHash(transform.getId(), transform.getUserProvidedNodeHash());
 		}
@@ -590,7 +597,8 @@ public class StreamGraphGenerator {
 		}
 		int parallelism = source.getParallelism() != ExecutionConfig.PARALLELISM_DEFAULT ?
 			source.getParallelism() : executionConfig.getParallelism();
-		streamGraph.setParallelism(source.getId(), getParallelismByOperatorId(source.getId(), executionConfig.getGlobalJobParameters(), parallelism));
+		streamGraph.setParallelism(source.getId(), getIntById(source.getId(), executionConfig.getGlobalJobParameters(),
+			KWAI_FLINK_SQL_PARALLELISM_OPERATOR_PREFIX, parallelism));
 		streamGraph.setMaxParallelism(source.getId(), source.getMaxParallelism());
 		return Collections.singleton(source.getId());
 	}
@@ -619,7 +627,8 @@ public class StreamGraphGenerator {
 
 		int parallelism = sink.getParallelism() != ExecutionConfig.PARALLELISM_DEFAULT ?
 			sink.getParallelism() : executionConfig.getParallelism();
-		streamGraph.setParallelism(sink.getId(), getParallelismByOperatorId(sink.getId(), executionConfig.getGlobalJobParameters(), parallelism));
+		streamGraph.setParallelism(sink.getId(), getIntById(sink.getId(), executionConfig.getGlobalJobParameters(),
+			KWAI_FLINK_SQL_PARALLELISM_OPERATOR_PREFIX, parallelism));
 		streamGraph.setMaxParallelism(sink.getId(), sink.getMaxParallelism());
 
 		for (Integer inputId: inputIds) {
@@ -669,7 +678,8 @@ public class StreamGraphGenerator {
 
 		int parallelism = transform.getParallelism() != ExecutionConfig.PARALLELISM_DEFAULT ?
 			transform.getParallelism() : executionConfig.getParallelism();
-		streamGraph.setParallelism(transform.getId(), getParallelismByOperatorId(transform.getId(), executionConfig.getGlobalJobParameters(), parallelism));
+		streamGraph.setParallelism(transform.getId(), getIntById(transform.getId(), executionConfig.getGlobalJobParameters(),
+			KWAI_FLINK_SQL_PARALLELISM_OPERATOR_PREFIX, parallelism));
 		streamGraph.setMaxParallelism(transform.getId(), transform.getMaxParallelism());
 
 		for (Integer inputId: inputIds) {
@@ -718,7 +728,8 @@ public class StreamGraphGenerator {
 
 		int parallelism = transform.getParallelism() != ExecutionConfig.PARALLELISM_DEFAULT ?
 			transform.getParallelism() : executionConfig.getParallelism();
-		streamGraph.setParallelism(transform.getId(), getParallelismByOperatorId(transform.getId(), executionConfig.getGlobalJobParameters(), parallelism));
+		streamGraph.setParallelism(transform.getId(), getIntById(transform.getId(), executionConfig.getGlobalJobParameters(),
+			KWAI_FLINK_SQL_PARALLELISM_OPERATOR_PREFIX, parallelism));
 		streamGraph.setMaxParallelism(transform.getId(), transform.getMaxParallelism());
 
 		for (Integer inputId: inputIds1) {
@@ -782,24 +793,26 @@ public class StreamGraphGenerator {
 		}
 	}
 
-	private int getParallelismByOperatorId(int operatorId, ExecutionConfig.GlobalJobParameters configuration, int parallelism) {
+	private int getIntById(int id, ExecutionConfig.GlobalJobParameters configuration, String key, int defaultValue) {
+		String returnValue = getStringById(id, configuration, key, null);
+		if (returnValue == null) {
+			return defaultValue;
+		}
+		return Integer.parseInt(returnValue);
+	}
+
+	private String getStringById(int id, ExecutionConfig.GlobalJobParameters configuration, String key, String defaultValue) {
+		String returnValue = defaultValue;
 		if (configuration instanceof Configuration) {
 			Configuration tmpConfig = (Configuration) configuration;
-			int returnParallelism = tmpConfig.getInteger(KWAI_FLINK_SQL_PARALLELISM_OPERATOR_PREFIX + operatorId, parallelism);
-			if (returnParallelism != parallelism) {
-				LOG.warn("Kwai Flink SQL: change operatorId({}) parallelism from {} to {}", operatorId, parallelism, returnParallelism);
-			}
-			return returnParallelism;
+			returnValue = tmpConfig.getString(key + id, defaultValue);
 		} else {
-			String userSetParallelism = configuration.toMap().get(KWAI_FLINK_SQL_PARALLELISM_OPERATOR_PREFIX + operatorId);
-			if (userSetParallelism != null) {
-				int returnParallelism = Integer.parseInt(userSetParallelism);
-				if (returnParallelism != parallelism) {
-					LOG.warn("Kwai Flink SQL: change operatorId({}) parallelism from {} to {}", operatorId, parallelism, returnParallelism);
-				}
-				return returnParallelism;
+			String userSetValue = configuration.toMap().get(key + id);
+			if (userSetValue != null) {
+				returnValue = userSetValue;
 			}
-			return parallelism;
 		}
+		LOG.warn("Kwai Flink SQL: String Value {}{} = {}, default value = {}", key, id, returnValue, defaultValue);
+		return returnValue;
 	}
 }
