@@ -130,7 +130,7 @@ public class YarnConfigOptions {
 	 */
 	public static final ConfigOption<Integer> HEARTBEAT_DELAY_SECONDS =
 		key("yarn.heartbeat.interval")
-		.defaultValue(5)
+		.defaultValue(3)
 		.withDeprecatedKeys("yarn.heartbeat-delay")
 		.withDescription("Time between heartbeats with the ResourceManager in seconds.");
 
