@@ -19,6 +19,7 @@
 package org.apache.flink.yarn;
 
 import org.apache.flink.api.java.tuple.Tuple2;
+import org.apache.flink.configuration.ConfigKeys;
 import org.apache.flink.configuration.ResourceManagerOptions;
 import org.apache.flink.runtime.clusterframework.BootstrapTools;
 import org.apache.flink.runtime.clusterframework.ContaineredTaskManagerParameters;
@@ -485,7 +486,7 @@ public final class Utils {
 		String queue = env.get(YarnConfigKeys.ENV_KUAISHOU_YARN_QUEUE);
 		log.info("queueName:{}", queue);
 
-		String appName = env.get(YarnConfigKeys.ENV_KUAISHOU_APP_NAME);
+		String appName = env.get(ConfigKeys.ENV_KUAISHOU_APP_NAME);
 		log.info("appName:{}", appName);
 
 		String appOwners = env.get(YarnConfigKeys.ENV_KUAISHOU_FLINK_APP_OWNERS);
@@ -670,7 +671,7 @@ public final class Utils {
 				newEnv.put(YarnConfigKeys.ENV_KUAISHOU_YARN_QUEUE, URLDecoder.decode(queue, "utf-8"));
 			}
 			if (appName != null) {
-				newEnv.put(YarnConfigKeys.ENV_KUAISHOU_APP_NAME, URLDecoder.decode(appName, "utf-8"));
+				newEnv.put(ConfigKeys.ENV_KUAISHOU_APP_NAME, URLDecoder.decode(appName, "utf-8"));
 			}
 			if (appOwners != null) {
 				newEnv.put(YarnConfigKeys.ENV_KUAISHOU_FLINK_APP_OWNERS, appOwners);

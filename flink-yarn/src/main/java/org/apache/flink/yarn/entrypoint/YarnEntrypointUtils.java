@@ -19,6 +19,7 @@
 package org.apache.flink.yarn.entrypoint;
 
 import org.apache.flink.configuration.ConfigConstants;
+import org.apache.flink.configuration.ConfigKeys;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.GlobalConfiguration;
 import org.apache.flink.configuration.HighAvailabilityOptions;
@@ -186,7 +187,7 @@ public class YarnEntrypointUtils {
 		}
 		putLogMeta(LogFormatNames.APP_ID, appId, meta, false);
 
-		String appName = env.get(YarnConfigKeys.ENV_KUAISHOU_APP_NAME);
+		String appName = env.get(ConfigKeys.ENV_KUAISHOU_APP_NAME);
 		putLogMeta(LogFormatNames.APP_NAME, appName, meta, false);
 
 		String containerId = env.get(ApplicationConstants.Environment.CONTAINER_ID.key());
