@@ -71,6 +71,7 @@ public class WindowOperatorBuilder {
 	protected long allowedLateness = 0L;
 	protected boolean sendRetraction = false;
 	protected int rowtimeIndex = -1;
+	protected boolean enableSkipSameUBUA = true;
 
 	public static WindowOperatorBuilder builder() {
 		return new WindowOperatorBuilder();
@@ -180,6 +181,16 @@ public class WindowOperatorBuilder {
 		return this;
 	}
 
+	public WindowOperatorBuilder disableSkipSameUBUA() {
+		this.enableSkipSameUBUA = false;
+		return this;
+	}
+
+	public WindowOperatorBuilder enableSkipSameUBUA() {
+		this.enableSkipSameUBUA = true;
+		return this;
+	}
+
 	protected void aggregate(
 		LogicalType[] accumulatorTypes,
 		LogicalType[] aggResultTypes,
@@ -197,7 +208,7 @@ public class WindowOperatorBuilder {
 		LogicalType[] windowPropertyTypes) {
 
 		aggregate(accumulatorTypes, aggResultTypes, windowPropertyTypes);
-		return new AggregateWindowOperatorBuilder(aggregateFunction, equaliser, this);
+		return new AggregateWindowOperatorBuilder(aggregateFunction, equaliser, this, enableSkipSameUBUA);
 	}
 
 	public AggregateWindowOperatorBuilder aggregate(
@@ -208,7 +219,7 @@ public class WindowOperatorBuilder {
 		LogicalType[] windowPropertyTypes) {
 
 		aggregate(accumulatorTypes, aggResultTypes, windowPropertyTypes);
-		return new AggregateWindowOperatorBuilder(generatedAggregateFunction, generatedEqualiser, this);
+		return new AggregateWindowOperatorBuilder(generatedAggregateFunction, generatedEqualiser, this, enableSkipSameUBUA);
 	}
 
 	public TableAggregateWindowOperatorBuilder aggregate(
@@ -241,7 +252,7 @@ public class WindowOperatorBuilder {
 		aggregate(accumulatorTypes, aggResultTypes, windowPropertyTypes);
 		if (aggregateFunction instanceof NamespaceAggsHandleFunction) {
 			return new AggregateWindowOperatorBuilder(
-				(NamespaceAggsHandleFunction) aggregateFunction, equaliser, this).build();
+				(NamespaceAggsHandleFunction) aggregateFunction, equaliser, this, enableSkipSameUBUA).build();
 		} else {
 			return new TableAggregateWindowOperatorBuilder(
 				(NamespaceTableAggsHandleFunction) aggregateFunction, this).build();
@@ -312,24 +323,29 @@ public class WindowOperatorBuilder {
 		private GeneratedNamespaceAggsHandleFunction<?> generatedAggregateFunction;
 		private RecordEqualiser equaliser;
 		private GeneratedRecordEqualiser generatedEqualiser;
+		private boolean enableSkipSameUBUA;
 		private WindowOperatorBuilder windowOperatorBuilder;
 
 		public AggregateWindowOperatorBuilder(
 			GeneratedNamespaceAggsHandleFunction<?> generatedAggregateFunction,
 			GeneratedRecordEqualiser generatedEqualiser,
-			WindowOperatorBuilder windowOperatorBuilder) {
+			WindowOperatorBuilder windowOperatorBuilder,
+			boolean enableSkipSameUBUA) {
 			this.generatedAggregateFunction = generatedAggregateFunction;
 			this.generatedEqualiser = generatedEqualiser;
 			this.windowOperatorBuilder = windowOperatorBuilder;
+			this.enableSkipSameUBUA = enableSkipSameUBUA;
 		}
 
 		public AggregateWindowOperatorBuilder(
 			NamespaceAggsHandleFunction<?> aggregateFunction,
 			RecordEqualiser equaliser,
-			WindowOperatorBuilder windowOperatorBuilder) {
+			WindowOperatorBuilder windowOperatorBuilder,
+			boolean enableSkipSameUBUA) {
 			this.aggregateFunction = aggregateFunction;
 			this.equaliser = equaliser;
 			this.windowOperatorBuilder = windowOperatorBuilder;
+			this.enableSkipSameUBUA = enableSkipSameUBUA;
 		}
 
 		public AggregateWindowOperator build() {
@@ -348,7 +364,8 @@ public class WindowOperatorBuilder {
 					windowOperatorBuilder.windowPropertyTypes,
 					windowOperatorBuilder.rowtimeIndex,
 					windowOperatorBuilder.sendRetraction,
-					windowOperatorBuilder.allowedLateness);
+					windowOperatorBuilder.allowedLateness,
+					enableSkipSameUBUA);
 			} else {
 				//noinspection unchecked
 				return new AggregateWindowOperator(
@@ -363,7 +380,8 @@ public class WindowOperatorBuilder {
 					windowOperatorBuilder.windowPropertyTypes,
 					windowOperatorBuilder.rowtimeIndex,
 					windowOperatorBuilder.sendRetraction,
-					windowOperatorBuilder.allowedLateness);
+					windowOperatorBuilder.allowedLateness,
+					enableSkipSameUBUA);
 			}
 		}
 	}

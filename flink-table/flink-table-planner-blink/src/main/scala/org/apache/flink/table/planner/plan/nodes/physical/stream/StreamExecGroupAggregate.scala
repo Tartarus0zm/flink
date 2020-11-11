@@ -31,6 +31,7 @@ import org.apache.flink.table.planner.plan.metadata.FlinkRelMetadataQuery
 import org.apache.flink.table.planner.plan.nodes.exec.{ExecNode, StreamExecNode}
 import org.apache.flink.table.planner.plan.rules.physical.stream.StreamExecRetractionRules
 import org.apache.flink.table.planner.plan.utils.{AggregateInfoList, AggregateUtil, KeySelectorUtil, RelExplainUtil}
+import org.apache.flink.table.planner.utils.TableConfigUtils.isSkipSameUBUAEnabled
 import org.apache.flink.table.runtime.operators.aggregate.{GroupAggFunction, MiniBatchGroupAggFunction}
 import org.apache.flink.table.runtime.operators.bundle.KeyedMapBundleOperator
 import org.apache.flink.table.runtime.types.LogicalTypeDataTypeConverter.fromDataTypeToLogicalType
@@ -135,6 +136,7 @@ class StreamExecGroupAggregate(
         "Please provide a query configuration with valid retention interval to prevent excessive " +
         "state size. You may specify a retention time of 0 to not clean up the state.")
     }
+    val enableSkipSameUBUA = isSkipSameUBUAEnabled(tableConfig)
 
     val inputTransformation = getInputNodes.get(0).translateToPlan(planner)
       .asInstanceOf[Transformation[BaseRow]]
@@ -178,7 +180,8 @@ class StreamExecGroupAggregate(
         inputRowType,
         inputCountIndex,
         generateRetraction,
-        tableConfig.getMinIdleStateRetentionTime)
+        tableConfig.getMinIdleStateRetentionTime,
+        enableSkipSameUBUA)
 
       new KeyedMapBundleOperator(
         aggFunction,
@@ -190,7 +193,8 @@ class StreamExecGroupAggregate(
         accTypes,
         inputCountIndex,
         generateRetraction,
-        tableConfig.getMinIdleStateRetentionTime)
+        tableConfig.getMinIdleStateRetentionTime,
+        enableSkipSameUBUA)
 
       val operator = new KeyedProcessOperator[BaseRow, BaseRow, BaseRow](aggFunction)
       operator

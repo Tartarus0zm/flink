@@ -30,6 +30,7 @@ import java.util.Set;
 import scala.concurrent.duration.Duration;
 
 import static org.apache.flink.table.api.config.ExecutionConfigOptions.TABLE_EXEC_DISABLED_OPERATORS;
+import static org.apache.flink.table.api.config.ExecutionConfigOptions.TABLE_EXEC_SKIP_SAME_UB_UA_ENABLED;
 import static org.apache.flink.table.api.config.OptimizerConfigOptions.TABLE_OPTIMIZER_AGG_PHASE_STRATEGY;
 
 /**
@@ -111,6 +112,16 @@ public class TableConfigUtils {
 	public static CalciteConfig getCalciteConfig(TableConfig tableConfig) {
 		return tableConfig.getPlannerConfig().unwrap(CalciteConfig.class).orElse(
 				CalciteConfig$.MODULE$.DEFAULT());
+	}
+
+	/**
+	 * Returns whether to skip output (UB, UA) when UB is same with UA.
+	 *
+	 * @param tableConfig TableConfig object
+	 * @return true if enable to skip output (UB, UA) when UB is same with UA
+	 */
+	public static boolean isSkipSameUBUAEnabled(TableConfig tableConfig) {
+		return tableConfig.getConfiguration().getBoolean(TABLE_EXEC_SKIP_SAME_UB_UA_ENABLED);
 	}
 
 	// Make sure that we cannot instantiate this class

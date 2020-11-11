@@ -88,6 +88,8 @@ public class GroupAggFunction extends KeyedProcessFunction<BaseRow, BaseRow, Bas
 
 	private final long stateRetentionTime;
 
+	private final boolean enableSkipSameUBUA;
+
 	/**
 	 * Creates a {@link GroupAggFunction}.
 	 *
@@ -106,13 +108,15 @@ public class GroupAggFunction extends KeyedProcessFunction<BaseRow, BaseRow, Bas
 			LogicalType[] accTypes,
 			int indexOfCountStar,
 			boolean generateRetraction,
-			long stateRetentionTime) {
+			long stateRetentionTime,
+			boolean enableSkipSameUBUA) {
 		this.genAggsHandler = genAggsHandler;
 		this.genRecordEqualiser = genRecordEqualiser;
 		this.accTypes = accTypes;
 		this.recordCounter = RecordCounter.of(indexOfCountStar);
 		this.generateRetraction = generateRetraction;
 		this.stateRetentionTime = stateRetentionTime;
+		this.enableSkipSameUBUA = enableSkipSameUBUA;
 	}
 
 	@Override
@@ -183,7 +187,8 @@ public class GroupAggFunction extends KeyedProcessFunction<BaseRow, BaseRow, Bas
 
 			// if this was not the first row and we have to emit retractions
 			if (!firstRow) {
-				if (stateRetentionTime <= 0 && equaliser.equalsWithoutHeader(prevAggValue, newAggValue)) {
+				if (stateRetentionTime <= 0 &&
+					enableSkipSameUBUA && equaliser.equalsWithoutHeader(prevAggValue, newAggValue)) {
 					// newRow is the same as before and state cleaning is not enabled.
 					// We do not emit retraction and acc message.
 					// If state cleaning is enabled, we have to emit messages to prevent too early

@@ -23,6 +23,7 @@ import org.apache.flink.api.java.typeutils.RowTypeInfo
 import org.apache.flink.api.scala._
 import org.apache.flink.streaming.api.TimeCharacteristic
 import org.apache.flink.streaming.api.scala.DataStream
+import org.apache.flink.table.api.config.ExecutionConfigOptions
 import org.apache.flink.table.api.Types
 import org.apache.flink.table.api.scala._
 import org.apache.flink.table.planner.functions.aggfunctions.{ListAggWithRetractAggFunction, ListAggWsWithRetractAggFunction}
@@ -33,7 +34,8 @@ import org.apache.flink.table.planner.runtime.utils.StreamingWithMiniBatchTestBa
 import org.apache.flink.table.planner.runtime.utils.StreamingWithStateTestBase.StateBackendMode
 import org.apache.flink.table.planner.runtime.utils.TimeTestUtil.TimestampAndWatermarkWithOffset
 import org.apache.flink.table.planner.runtime.utils.UserDefinedFunctionTestUtils._
-import org.apache.flink.table.planner.runtime.utils.{GenericAggregateFunction, StreamingWithAggTestBase, TestData, TestingRetractSink, TestingUpsertTableSink}
+import org.apache.flink.table.planner.runtime.utils.{GenericAggregateFunction, StreamingWithAggTestBase, StreamingWithMiniBatchTestBase, TestData, TestingRetractSink, TestingUpsertTableSink}
+import org.apache.flink.table.planner.runtime.utils.StreamingWithMiniBatchTestBase.{MiniBatchOff, MiniBatchOn}
 import org.apache.flink.table.planner.utils.DateTimeTestUtil.{localDate, localDateTime, localTime => mLocalTime}
 import org.apache.flink.table.runtime.typeutils.BigDecimalTypeInfo
 import org.apache.flink.types.Row
@@ -614,6 +616,59 @@ class AggregateITCase(
     env.execute()
     val expected = List("1,A", "2,B", "3,C#A", "4,EF")
     assertEquals(expected.sorted, sink.getRetractResults.sorted)
+  }
+
+  @Test
+  def testListAggWithDistinctDisableSkipUBUA(): Unit = {
+    val data = new mutable.MutableList[(Int, Long, String)]
+    data.+=((1, 1L, "A"))
+    data.+=((2, 2L, "B"))
+    data.+=((3, 2L, "B"))
+    data.+=((4, 3L, "C"))
+    data.+=((5, 3L, "C"))
+    data.+=((6, 3L, "A"))
+    data.+=((7, 4L, "EF"))
+    data.+=((1, 1L, "A"))
+    data.+=((8, 4L, "EF"))
+    data.+=((8, 4L, null))
+    tEnv.getConfig.getConfiguration.setBoolean(
+      ExecutionConfigOptions.TABLE_EXEC_SKIP_SAME_UB_UA_ENABLED, false)
+    val sqlQuery = "SELECT b, LISTAGG(DISTINCT c, '#') FROM MyTable GROUP BY b"
+    tEnv.registerTable("MyTable",
+      failingDataSource(data).toTable(tEnv).as('a, 'b, 'c))
+    val sink = new TestingRetractSink
+    tEnv.sqlQuery(sqlQuery).toRetractStream[Row].addSink(sink).setParallelism(1)
+    env.execute()
+
+    val expected = miniBatch match {
+      case MiniBatchOff => List(
+        "(true,1,A)",
+        "(false,1,A)",
+        "(true,1,A)",
+        "(true,2,B)",
+        "(false,2,B)",
+        "(true,2,B)",
+        "(true,3,C)",
+        "(false,3,C)",
+        "(true,3,C)",
+        "(false,3,C)",
+        "(true,3,C#A)",
+        "(true,4,EF)",
+        "(false,4,EF)",
+        "(true,4,EF)",
+        "(false,4,EF)",
+        "(true,4,EF)")
+      case MiniBatchOn => List(
+        "(true,1,A)",
+        "(false,1,A)",
+        "(true,1,A)",
+        "(true,2,B)",
+        "(true,3,C)",
+        "(false,3,C)",
+        "(true,3,C#A)",
+        "(true,4,EF)")
+    }
+    assertEquals(expected.sorted, sink.getRawResults.sorted)
   }
 
   @Test

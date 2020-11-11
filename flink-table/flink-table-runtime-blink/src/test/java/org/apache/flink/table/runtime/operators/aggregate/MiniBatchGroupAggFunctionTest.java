@@ -55,7 +55,8 @@ public class MiniBatchGroupAggFunctionTest extends GroupAggFunctionTestBase {
 			RowType.of(inputFieldTypes),
 			-1,
 			false,
-			Time.milliseconds(10).toMilliseconds());
+			Time.milliseconds(10).toMilliseconds(),
+			true);
 	}
 
 	@Test

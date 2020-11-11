@@ -30,6 +30,7 @@ import org.apache.flink.table.planner.plan.PartialFinalType
 import org.apache.flink.table.planner.plan.nodes.exec.{ExecNode, StreamExecNode}
 import org.apache.flink.table.planner.plan.rules.physical.stream.StreamExecRetractionRules
 import org.apache.flink.table.planner.plan.utils.{KeySelectorUtil, _}
+import org.apache.flink.table.planner.utils.TableConfigUtils.isSkipSameUBUAEnabled
 import org.apache.flink.table.runtime.generated.GeneratedAggsHandleFunction
 import org.apache.flink.table.runtime.operators.aggregate.MiniBatchGlobalGroupAggFunction
 import org.apache.flink.table.runtime.operators.bundle.KeyedMapBundleOperator
@@ -124,6 +125,8 @@ class StreamExecGlobalGroupAggregate(
         "state size. You may specify a retention time of 0 to not clean up the state.")
     }
 
+    val enableSkipSameUBUA = isSkipSameUBUAEnabled(tableConfig)
+
     val inputTransformation = getInputNodes.get(0).translateToPlan(planner)
       .asInstanceOf[Transformation[BaseRow]]
 
@@ -172,7 +175,8 @@ class StreamExecGlobalGroupAggregate(
         globalAccTypes,
         indexOfCountStar,
         generateRetraction,
-        tableConfig.getMinIdleStateRetentionTime)
+        tableConfig.getMinIdleStateRetentionTime,
+        enableSkipSameUBUA)
 
       new KeyedMapBundleOperator(
         aggFunction,
