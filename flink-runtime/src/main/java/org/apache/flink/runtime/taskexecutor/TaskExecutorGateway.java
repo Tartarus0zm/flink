@@ -217,4 +217,6 @@ public interface TaskExecutorGateway extends RpcGateway {
 	CompletableFuture<Acknowledge> configureCommitOffsetsHandler(ExecutionAttemptID executionAttemptID, boolean enable, @RpcTimeout Time timeout);
 
 	void triggerSourceControl(ExecutionAttemptID executionAttemptID, SourceControlInfo sourceControlInfo, @RpcTimeout Time timeout);
+
+	CompletableFuture<Acknowledge> changeLogLevel(String level, @RpcTimeout Time timeout);
 }

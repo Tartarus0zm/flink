@@ -60,6 +60,7 @@ import org.apache.flink.runtime.rest.messages.taskmanager.TaskManagerInfo;
 import org.apache.flink.runtime.rpc.FatalErrorHandler;
 import org.apache.flink.runtime.rpc.FencedRpcEndpoint;
 import org.apache.flink.runtime.rpc.RpcService;
+import org.apache.flink.runtime.rpc.RpcTimeout;
 import org.apache.flink.runtime.taskexecutor.FileType;
 import org.apache.flink.runtime.taskexecutor.SlotReport;
 import org.apache.flink.runtime.taskexecutor.TaskExecutorGateway;
@@ -80,6 +81,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
@@ -104,6 +107,8 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 	public static final String PRIORITY = "priority";
 
 	public static final String TMP_BLACKLIST = "tmpBlacklist";
+
+	private static final int NUM_CHANGE_LOG_LEVEL_TRIES = 3;
 
 	/** Unique id of the resource manager. */
 	private final ResourceID resourceId;
@@ -606,6 +611,31 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 		} else {
 			return taskExecutor.getTaskExecutorGateway().requestFileUpload(fileType, timeout);
 		}
+	}
+
+	@Override
+	public CompletableFuture<Acknowledge> changeLogLevel(String level, @RpcTimeout Time timeout) {
+		Collection<CompletableFuture<Acknowledge>> changeLogLevelFutrues = new ArrayList<>(taskExecutors.size());
+		for (Map.Entry<ResourceID, WorkerRegistration<WorkerType>> entry : taskExecutors.entrySet()) {
+			TaskExecutorGateway gateway = entry.getValue().getTaskExecutorGateway();
+			if (gateway != null) {
+				changeLogLevelFutrues.add(
+					FutureUtils.retry(
+						() -> gateway.changeLogLevel(level, timeout),
+						NUM_CHANGE_LOG_LEVEL_TRIES,
+						ForkJoinPool.commonPool()));
+			}
+		}
+
+		return FutureUtils.combineAll(changeLogLevelFutrues)
+			.handleAsync((ignored, throwable) -> {
+				if (throwable != null) {
+					throw new CompletionException(
+						new FlinkException("Failed to set logger level for some taskExecutors.", throwable));
+				} else {
+					return Acknowledge.get();
+				}
+			}, getMainThreadExecutor());
 	}
 
 	@Override

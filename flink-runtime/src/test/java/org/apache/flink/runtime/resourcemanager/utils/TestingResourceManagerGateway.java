@@ -43,6 +43,7 @@ import org.apache.flink.runtime.resourcemanager.ResourceOverview;
 import org.apache.flink.runtime.resourcemanager.SlotRequest;
 import org.apache.flink.runtime.resourcemanager.TaskExecutorRegistration;
 import org.apache.flink.runtime.rest.messages.taskmanager.TaskManagerInfo;
+import org.apache.flink.runtime.rpc.RpcTimeout;
 import org.apache.flink.runtime.taskexecutor.FileType;
 import org.apache.flink.runtime.taskexecutor.SlotReport;
 import org.apache.flink.runtime.taskexecutor.TaskExecutorHeartbeatPayload;
@@ -335,5 +336,10 @@ public class TestingResourceManagerGateway implements ResourceManagerGateway {
 	@Override
 	public void jobStatusChanged(final JobID jobID, final JobStatus newJobStatus) {
 
+	}
+
+	@Override
+	public CompletableFuture<Acknowledge> changeLogLevel(String level, @RpcTimeout Time timeout) {
+		return CompletableFuture.completedFuture(Acknowledge.get());
 	}
 }

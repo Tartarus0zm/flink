@@ -114,6 +114,7 @@ import org.apache.flink.runtime.taskmanager.Task;
 import org.apache.flink.runtime.taskmanager.TaskExecutionState;
 import org.apache.flink.runtime.taskmanager.TaskManagerActions;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
+import org.apache.flink.runtime.util.LogLevelUtil;
 import org.apache.flink.types.SerializableOptional;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
@@ -976,6 +977,17 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 		if (isRunning()) {
 			reconnectToResourceManager(cause);
 		}
+	}
+
+	@Override
+	public CompletableFuture<Acknowledge> changeLogLevel(String level, @RpcTimeout Time timeout) {
+		try {
+			LogLevelUtil.setLogLevel(level);
+		} catch (Throwable t) {
+			return FutureUtils.completedExceptionally(t);
+		}
+
+		return CompletableFuture.completedFuture(Acknowledge.get());
 	}
 
 	// ======================================================================
