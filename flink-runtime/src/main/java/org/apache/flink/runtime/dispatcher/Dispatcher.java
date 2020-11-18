@@ -24,6 +24,7 @@ import org.apache.flink.api.common.operators.ResourceSpec;
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.CoreOptions;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.runtime.blob.BlobServer;
 import org.apache.flink.runtime.checkpoint.Checkpoints;
@@ -36,6 +37,7 @@ import org.apache.flink.runtime.executiongraph.ArchivedExecutionGraph;
 import org.apache.flink.runtime.heartbeat.HeartbeatServices;
 import org.apache.flink.runtime.highavailability.HighAvailabilityServices;
 import org.apache.flink.runtime.highavailability.RunningJobsRegistry;
+import org.apache.flink.runtime.highavailability.zookeeper.ZooKeeperHaServices;
 import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.jobgraph.JobVertex;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
@@ -382,8 +384,13 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 		final RpcService rpcService = getRpcService();
 
 		return CompletableFuture.supplyAsync(
-			CheckedSupplier.unchecked(() ->
-				jobManagerRunnerFactory.createJobManagerRunner(
+			CheckedSupplier.unchecked(() -> {
+				if ("yarn".equals(configuration.getString(CoreOptions.RUNNING_MODE))
+					&& highAvailabilityServices instanceof ZooKeeperHaServices) {
+					tryToReleaseOldLeader((ZooKeeperHaServices) (highAvailabilityServices), jobGraph.getJobID());
+				}
+
+				return jobManagerRunnerFactory.createJobManagerRunner(
 					jobGraph,
 					configuration,
 					rpcService,
@@ -391,8 +398,18 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 					heartbeatServices,
 					jobManagerSharedServices,
 					new DefaultJobManagerJobMetricGroupFactory(jobManagerMetricGroup),
-					fatalErrorHandler)),
+					fatalErrorHandler);
+			}),
 			rpcService.getExecutor());
+	}
+
+	private void tryToReleaseOldLeader(ZooKeeperHaServices zooKeeperHaServices, JobID jobID) {
+		try {
+			zooKeeperHaServices.releaseOldLeaderOfJobManager(jobID);
+			log.info("Succeed to release old leader for JobManager");
+		} catch (Exception e) {
+			log.warn("Fail to release old leader for JobManager", e);
+		}
 	}
 
 	private JobManagerRunner startJobManagerRunner(JobManagerRunner jobManagerRunner) throws Exception {

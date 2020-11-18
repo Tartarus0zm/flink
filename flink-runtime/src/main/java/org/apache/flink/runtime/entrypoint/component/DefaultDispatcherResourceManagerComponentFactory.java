@@ -20,6 +20,7 @@ package org.apache.flink.runtime.entrypoint.component;
 
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.CoreOptions;
 import org.apache.flink.configuration.MetricOptions;
 import org.apache.flink.configuration.RestOptions;
 import org.apache.flink.runtime.blob.BlobServer;
@@ -37,6 +38,7 @@ import org.apache.flink.runtime.dispatcher.runner.DispatcherRunnerFactory;
 import org.apache.flink.runtime.entrypoint.ClusterInformation;
 import org.apache.flink.runtime.heartbeat.HeartbeatServices;
 import org.apache.flink.runtime.highavailability.HighAvailabilityServices;
+import org.apache.flink.runtime.highavailability.zookeeper.ZooKeeperHaServices;
 import org.apache.flink.runtime.jobmanager.HaServicesJobGraphStoreFactory;
 import org.apache.flink.runtime.leaderretrieval.LeaderRetrievalService;
 import org.apache.flink.runtime.metrics.MetricRegistry;
@@ -117,6 +119,11 @@ public class DefaultDispatcherResourceManagerComponentFactory implements Dispatc
 		ResourceManager<?> resourceManager = null;
 		ResourceManagerMetricGroup resourceManagerMetricGroup = null;
 		DispatcherRunner dispatcherRunner = null;
+
+		if ("yarn".equals(configuration.getString(CoreOptions.RUNNING_MODE))
+			&& highAvailabilityServices instanceof ZooKeeperHaServices) {
+			tryToReleaseOldLeader((ZooKeeperHaServices) (highAvailabilityServices));
+		}
 
 		try {
 			dispatcherLeaderRetrievalService = highAvailabilityServices.getDispatcherLeaderRetriever();
@@ -259,6 +266,17 @@ public class DefaultDispatcherResourceManagerComponentFactory implements Dispatc
 			}
 
 			throw new FlinkException("Could not create the DispatcherResourceManagerComponent.", exception);
+		}
+	}
+
+	private void tryToReleaseOldLeader(ZooKeeperHaServices zooKeeperHaServices) {
+		try {
+			zooKeeperHaServices.releaseOldLeaderOfDispatcher();
+			zooKeeperHaServices.releaseOldLeaderOfRM();
+			zooKeeperHaServices.releaseOldLeaderOfRestServer();
+			log.info("Succeed to release old leader for Dispatcher, RM and RestServer");
+		} catch (Exception e) {
+			log.warn("Fail to release old leader failed for Dispatcher, RM and RestServer", e);
 		}
 	}
 

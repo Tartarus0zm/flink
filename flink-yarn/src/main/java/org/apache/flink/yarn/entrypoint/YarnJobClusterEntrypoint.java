@@ -19,6 +19,7 @@
 package org.apache.flink.yarn.entrypoint;
 
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.CoreOptions;
 import org.apache.flink.runtime.entrypoint.ClusterEntrypoint;
 import org.apache.flink.runtime.entrypoint.JobClusterEntrypoint;
 import org.apache.flink.runtime.entrypoint.component.DefaultDispatcherResourceManagerComponentFactory;
@@ -119,6 +120,7 @@ public class YarnJobClusterEntrypoint extends JobClusterEntrypoint {
 		}
 
 		Configuration configuration = YarnEntrypointUtils.loadConfiguration(workingDirectory, env);
+		configuration.setString(CoreOptions.RUNNING_MODE, "yarn");
 
 		YarnJobClusterEntrypoint yarnJobClusterEntrypoint = new YarnJobClusterEntrypoint(
 			configuration);

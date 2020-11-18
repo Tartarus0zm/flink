@@ -307,6 +307,48 @@ public class ZooKeeperHaServices implements HighAvailabilityServices {
 		return ZKPaths.getPathAndNode(path).getPath();
 	}
 
+	public void releaseOldLeaderOfRM() throws Exception {
+		final String latchPath = configuration.getString(
+			HighAvailabilityOptions.HA_ZOOKEEPER_LATCH_PATH) + RESOURCE_MANAGER_LEADER_PATH;
+		final String leaderPath = configuration.getString(
+			HighAvailabilityOptions.HA_ZOOKEEPER_LEADER_PATH) + RESOURCE_MANAGER_LEADER_PATH;
+
+		deleteZookeeperPath(latchPath, leaderPath);
+	}
+
+	public void releaseOldLeaderOfDispatcher() throws Exception {
+		final String latchPath = configuration.getString(
+			HighAvailabilityOptions.HA_ZOOKEEPER_LATCH_PATH) + DISPATCHER_LEADER_PATH;
+		final String leaderPath = configuration.getString(
+			HighAvailabilityOptions.HA_ZOOKEEPER_LEADER_PATH) + DISPATCHER_LEADER_PATH;
+
+		deleteZookeeperPath(latchPath, leaderPath);
+	}
+
+	public void releaseOldLeaderOfRestServer() throws Exception {
+		final String latchPath = configuration.getString(
+			HighAvailabilityOptions.HA_ZOOKEEPER_LATCH_PATH) + REST_SERVER_LEADER_PATH;
+		final String leaderPath = configuration.getString(
+			HighAvailabilityOptions.HA_ZOOKEEPER_LEADER_PATH) + REST_SERVER_LEADER_PATH;
+
+		deleteZookeeperPath(latchPath, leaderPath);
+	}
+
+	public void releaseOldLeaderOfJobManager(JobID jobID) throws Exception {
+		final String jobPathSuffix = getPathForJobManager(jobID);
+		final String latchPath = configuration.getString(
+			HighAvailabilityOptions.HA_ZOOKEEPER_LATCH_PATH) + jobPathSuffix;
+		final String leaderPath = configuration.getString(
+			HighAvailabilityOptions.HA_ZOOKEEPER_LEADER_PATH) + jobPathSuffix;
+
+		deleteZookeeperPath(latchPath, leaderPath);
+	}
+
+	private void deleteZookeeperPath(String latchPath, String leaderPath) throws Exception {
+		client.delete().deletingChildrenIfNeeded().forPath(latchPath);
+		client.delete().deletingChildrenIfNeeded().forPath(leaderPath);
+	}
+
 	/**
 	 * Closes components which don't distinguish between close and closeAndCleanupAllData.
 	 */
