@@ -20,4 +20,12 @@ public class ExecutionGraphOperationLog extends OperationLog {
 	public ExecutionState getExecutionState() {
 		return executionState;
 	}
+
+	@Override
+	public String toString() {
+		return "ExecutionGraphOperationLog{" +
+			"executionVertexID=" + executionVertexID +
+			", executionState=" + executionState +
+			'}';
+	}
 }

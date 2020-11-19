@@ -10,10 +10,8 @@ public class OperationLogStoreLoader {
 		switch (storeParam.toLowerCase()) {
 			case "filesystem":
 				return new FileSystemOperationLogStore(jobID, configuration);
-			case "memory":
-			case "dummy":
 			default:
-				throw new RuntimeException("Unsupported store type.");
+				return new DummyOperationLogStore();
 		}
 	}
 }

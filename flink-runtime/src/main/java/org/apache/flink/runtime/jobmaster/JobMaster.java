@@ -377,8 +377,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 
 	@Override
 	public void reconcile() throws Exception {
-
-		// should throw if fail
+		// TODO: should throw if fail
 		final CompletableFuture<Void> schedulerAssignedFuture = resetScheduler();
 		schedulerAssignedFuture.thenRun(() -> {
 			try {
@@ -997,7 +996,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 	}
 
 	private CompletableFuture<Void> resetScheduler() throws Exception {
-		validateRunsInMainThread();
+		// validateRunsInMainThread();
 
 		final CompletableFuture<Void> schedulerAssignedFuture;
 

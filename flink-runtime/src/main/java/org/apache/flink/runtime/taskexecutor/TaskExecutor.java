@@ -54,7 +54,6 @@ import org.apache.flink.runtime.heartbeat.HeartbeatTarget;
 import org.apache.flink.runtime.highavailability.HighAvailabilityServices;
 import org.apache.flink.runtime.instance.HardwareDescription;
 import org.apache.flink.runtime.instance.InstanceID;
-import org.apache.flink.runtime.io.network.partition.ResultPartition;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionConsumableNotifier;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.io.network.partition.TaskExecutorPartitionInfo;
@@ -1350,36 +1349,10 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 				underFreeSlots.add(currentTaskSlot.getAllocationId());
 			} else {
 				Iterator<Task> tasks = currentTaskSlot.getTasks();
+				final SlotOffer slotOffer = currentTaskSlot.generateSlotOffer();
 				while (tasks.hasNext()) {
 					Task currentTask = tasks.next();
-
-//			int resultPartitionCount = currentTask.getProducedPartitions().length;
-//
-//			ResultPartitionID[] resultPartitionIDs = new ResultPartitionID[resultPartitionCount];
-//			boolean[] resultPartitionsConsumable = new boolean[resultPartitionCount];
-//			for (int i = 0; i < resultPartitionCount; i++) {
-//				final ResultPartition resultPartition = currentTask.getProducedPartitions()[i];
-//				resultPartitionIDs[i] = resultPartition.getPartitionId();
-//				if (resultPartition instanceof InternalResultPartition) {
-//					resultPartitionsConsumable[i] = ((InternalResultPartition) resultPartition).getHasNotifiedPipelinedConsumers();
-//				} else {
-//					resultPartitionsConsumable[i] = false;
-//				}
-//			}
-					TaskExecutionStatus taskExecutionStatus =
-						new TaskExecutionStatus(
-							currentTask.getExecutionState(),
-							currentTask.getTaskInfo().getAttemptNumber(),
-							currentTask.getCreateTimeStamp(),
-							currentTask.getJobVertexId(),
-							currentTask.getTaskInfo().getIndexOfThisSubtask(),
-							currentTask.getExecutionId(),
-							null, //resultPartitionIDs,
-							null, //resultPartitionsConsumable,
-							null, //currentTask.getInputSplitProvider().getAssignedInputSplits(),
-							currentTaskSlot.generateSlotOffer()
-						);
-					allTaskExecutionStatus.add(taskExecutionStatus);
+					allTaskExecutionStatus.add(generateTaskExecutionStatus(currentTask, slotOffer));
 				}
 			}
 		}
@@ -1444,6 +1417,22 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 				}
 			},
 			getMainThreadExecutor());
+	}
+
+	private TaskExecutionStatus generateTaskExecutionStatus(Task currentTask, SlotOffer slotOffer) {
+		// TODO: resultPartitionIDs, resultPartitionsConsumable, assignedInputSplits are for batch. Just ignore these.
+		return new TaskExecutionStatus(
+				currentTask.getExecutionState(),
+				currentTask.getTaskInfo().getAttemptNumber(),
+				currentTask.getCreateTimeStamp(),
+				currentTask.getJobVertexId(),
+				currentTask.getTaskInfo().getIndexOfThisSubtask(),
+				currentTask.getExecutionId(),
+				null,
+				null,
+				null,
+				slotOffer
+			);
 	}
 
 	private void closeJobManagerConnection(JobID jobId, Exception cause) {

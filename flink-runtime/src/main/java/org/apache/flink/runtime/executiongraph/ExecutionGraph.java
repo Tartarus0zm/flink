@@ -1789,22 +1789,8 @@ public class ExecutionGraph implements AccessExecutionGraph {
 			notifyTaskFailureListener(execution, error);
 		}
 
-		if (executionListeners.size() > 0) {
-			final ExecutionJobVertex vertex = execution.getVertex().getJobVertex();
-			final String message = error == null ? null : ExceptionUtils.stringifyException(error);
-			final long timestamp = System.currentTimeMillis();
-
-			for (ExecutionStatusListener listener : executionListeners) {
-				try {
-					listener.executionStatusChanged(
-						getJobID(), vertex.getJobVertexId(), vertex.getJobVertex().getName(),
-						vertex.getParallelism(), execution.getParallelSubtaskIndex(),
-						execution.getAttemptId(), newExecutionState, timestamp, message);
-				} catch (Throwable t) {
-					LOG.warn("Error while notifying ExecutionStatusListener", t);
-				}
-			}
-		}
+		// TODO: combine with notifyTaskFailureListener.
+		notifyListenersExecutionChange(execution, newExecutionState, error);
 
 		if (!isLegacyScheduling()) {
 			return;
@@ -1829,6 +1815,28 @@ public class ExecutionGraph implements AccessExecutionGraph {
 					// bug in the failover strategy - fall back to global failover
 					LOG.warn("Error in failover strategy - falling back to global restart", t);
 					failGlobal(ex);
+				}
+			}
+		}
+	}
+
+	private void notifyListenersExecutionChange(
+		final Execution execution,
+		final ExecutionState newExecutionState,
+		final Throwable error) {
+		if (executionListeners.size() > 0) {
+			final ExecutionJobVertex vertex = execution.getVertex().getJobVertex();
+			final String message = error == null ? null : ExceptionUtils.stringifyException(error);
+			final long timestamp = System.currentTimeMillis();
+
+			for (ExecutionStatusListener listener : executionListeners) {
+				try {
+					listener.executionStatusChanged(
+						getJobID(), vertex.getJobVertexId(), vertex.getJobVertex().getName(),
+						vertex.getParallelism(), execution.getParallelSubtaskIndex(),
+						execution.getAttemptId(), newExecutionState, timestamp, message);
+				} catch (Throwable t) {
+					LOG.warn("Error while notifying ExecutionStatusListener", t);
 				}
 			}
 		}

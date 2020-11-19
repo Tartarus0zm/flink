@@ -110,6 +110,7 @@ import org.apache.flink.util.function.FunctionUtils;
 
 import org.slf4j.Logger;
 
+import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
 import java.io.IOException;
@@ -250,7 +251,6 @@ public abstract class SchedulerBase implements SchedulerNG {
 		executionGraph.registerExecutionStatusListener(jobMasterFailOverHandler);
 	}
 
-	// Should assign new executionGraph???
 	@Override
 	public void reconcile() throws Exception {
 		checkState(executionGraph.getState() == JobStatus.CREATED,
@@ -262,8 +262,7 @@ public abstract class SchedulerBase implements SchedulerNG {
 			operationLogManager.replay();
 		} catch (Throwable t) {
 			operationLogManager.clear();
-			// Should assign new executionGraph???
-			throw t;
+			return;
 		}
 
 		log.info("Job master replay log finished.");
@@ -273,13 +272,12 @@ public abstract class SchedulerBase implements SchedulerNG {
 	}
 
 	@Override
-	public CompletableFuture<TaskExecutorReportResponse> reportTasksExecutionStatus(@Nullable Tuple2<TaskManagerLocation, TaskExecutorGateway> taskManagerInfo,
+	public CompletableFuture<TaskExecutorReportResponse> reportTasksExecutionStatus(@Nonnull Tuple2<TaskManagerLocation, TaskExecutorGateway> taskManagerInfo,
 																					RpcTaskManagerGateway rpcTaskManagerGateway,
 																					List<TaskExecutionStatus> taskExecutionStatusList,
 																					Time timeout) {
-		ResourceID taskManagerId = taskManagerInfo.f0.getResourceID();
 		final TaskManagerLocation taskManagerLocation = taskManagerInfo.f0;
-		final TaskExecutorGateway taskExecutorGateway = taskManagerInfo.f1;
+		final ResourceID taskManagerId = taskManagerLocation.getResourceID();
 
 		if (executionGraph.getState() != JobStatus.RECONCILING || !jobMasterFailOverHandler.isInReconciling()) {
 			log.info("Reject reported task status from {}, job status = {}", taskManagerId, executionGraph.getState());
@@ -292,7 +290,7 @@ public abstract class SchedulerBase implements SchedulerNG {
 
 		for (int index = 0; index < taskExecutionStatusList.size(); ++index) {
 			TaskExecutionStatus taskExecutionStatus = taskExecutionStatusList.get(index);
-			SlotOffer slotOffer = taskExecutionStatus.getBoundSlot(); // current null
+			SlotOffer slotOffer = taskExecutionStatus.getBoundSlot();
 
 			log.debug("Accept reported task execution {} with state {} from {}",
 				taskExecutionStatus.getExecutionAttemptID(),
@@ -300,12 +298,16 @@ public abstract class SchedulerBase implements SchedulerNG {
 				taskManagerId);
 
 			ExecutionJobVertex ejv = executionGraph.getJobVertex(taskExecutionStatus.getJobVertexID());
-			SlotSharingGroup sharingGroup = ejv.getSlotSharingGroup();
-			ExecutionJobVertex executionJobVertex = executionGraph.getJobVertex(taskExecutionStatus.getJobVertexID());
+			if (ejv == null) {
+				log.warn("Can not find ExecutionJobVertex for {}", taskExecutionStatus.getJobVertexID());
+				rejected.add(index);
+				continue;
+			}
 
-			SlotSharingGroup slotSharingGroup = executionJobVertex.getSlotSharingGroup();
-			CoLocationConstraint coLocationConstraint = executionJobVertex.getCoLocationGroup() == null ? null
-				: executionJobVertex.getCoLocationGroup().getLocationConstraint(taskExecutionStatus.getIndexOfSubtask());
+			SlotSharingGroup sharingGroup = ejv.getSlotSharingGroup();
+
+			CoLocationConstraint coLocationConstraint = ejv.getCoLocationGroup() == null ? null
+				: ejv.getCoLocationGroup().getLocationConstraint(taskExecutionStatus.getIndexOfSubtask());
 
 			LogicalSlot logicalSlot;
 

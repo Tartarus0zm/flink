@@ -41,7 +41,10 @@ public class JobMasterFailOverHandler implements Replayable, ExecutionStatusList
 			case RUNNING:
 			case DEPLOYING:
 				if (!operationLogManager.isReplaying()) {
-					operationLogManager.writeOpLog(new ExecutionGraphOperationLog(executionVertexID, newExecutionState));
+					ExecutionGraphOperationLog operationLog = new ExecutionGraphOperationLog(executionVertexID,
+						newExecutionState);
+					LOG.debug("Write log {}.", operationLog);
+					operationLogManager.writeOpLog(operationLog);
 				}
 		}
 	}
@@ -53,6 +56,8 @@ public class JobMasterFailOverHandler implements Replayable, ExecutionStatusList
 
 		if (operationLog instanceof ExecutionGraphOperationLog) {
 			ExecutionGraphOperationLog executionGraphOperationLog = (ExecutionGraphOperationLog) operationLog;
+			LOG.debug("Replay log is {}.", executionGraphOperationLog);
+
 			JobVertexID jobVertexID = executionGraphOperationLog.getExecutionVertexID().getJobVertexId();
 			int subTaskIndex = executionGraphOperationLog.getExecutionVertexID().getSubtaskIndex();
 			executionGraph.getJobVertex(jobVertexID).getTaskVertices()[subTaskIndex]

@@ -819,7 +819,11 @@ public class SlotPoolImpl implements SlotPool {
 			log.debug("Recover allocated slot {} with request id {}.", allocatedSlot, allocatedSlotRequestId);
 		}
 
-		if ((coLocationConstraint != null) && slotSharingGroupId != null) {
+		if (coLocationConstraint != null && slotSharingGroupId == null) {
+			throw new IllegalStateException("SlotSharingGroup must not null");
+		}
+
+		if (coLocationConstraint != null || slotSharingGroupId != null) {
 			final SlotRequestId slotRequestId = new SlotRequestId();
 			final SlotSharingManager multiTaskSlotManager = slotSharingManagers.computeIfAbsent(
 				slotSharingGroupId,
@@ -843,6 +847,7 @@ public class SlotPoolImpl implements SlotPool {
 						.getLogicalSlotFuture().get();
 				}
 			}
+
 			Collection<SlotSharingManager.MultiTaskSlot> rootSlots = multiTaskSlotManager.getResolvedRootSlots();
 			for (SlotSharingManager.MultiTaskSlot rootSlot : rootSlots) {
 				if (rootSlot.getSlotContextFuture().get().getAllocationId().equals(allocationId)) {
@@ -851,9 +856,10 @@ public class SlotPoolImpl implements SlotPool {
 						rootSlot = rootSlot.allocateMultiTaskSlot(coLocationSlotRequestId, coLocationConstraint.getGroupId());
 						coLocationConstraint.setSlotRequestId(coLocationSlotRequestId);
 						coLocationConstraint.lockLocation(taskManagerLocation);
+
+						return rootSlot.allocateSingleTaskSlot(slotRequestId, resourceProfile, groupId, Locality.LOCAL)
+							.getLogicalSlotFuture().get();
 					}
-					return rootSlot.allocateSingleTaskSlot(slotRequestId, resourceProfile, groupId, Locality.LOCAL)
-						.getLogicalSlotFuture().get();
 				}
 			}
 
@@ -868,6 +874,7 @@ public class SlotPoolImpl implements SlotPool {
 				throw e;
 			}
 			log.debug("Recover root slot {} with allocated id {}", multiSlotRequestId, allocatedSlotRequestId);
+
 			if (coLocationConstraint != null) {
 				SlotRequestId coLocationSlotRequestId = new SlotRequestId();
 				rootSlot = rootSlot.allocateMultiTaskSlot(coLocationSlotRequestId, coLocationConstraint.getGroupId());
@@ -875,6 +882,7 @@ public class SlotPoolImpl implements SlotPool {
 				coLocationConstraint.setSlotRequestId(coLocationSlotRequestId);
 				coLocationConstraint.lockLocation(taskManagerLocation);
 			}
+
 			return rootSlot.allocateSingleTaskSlot(slotRequestId, resourceProfile, groupId, Locality.LOCAL)
 				.getLogicalSlotFuture().get();
 		} else {
@@ -882,7 +890,7 @@ public class SlotPoolImpl implements SlotPool {
 				allocatedSlotRequestId,
 				allocatedSlot,
 				null,
-				Locality.LOCAL,
+				Locality.UNKNOWN,
 				slotOwner);
 
 			allocatedSlot.tryAssignPayload(slot);

@@ -28,7 +28,6 @@ import org.apache.flink.runtime.accumulators.AccumulatorSnapshot;
 import org.apache.flink.runtime.checkpoint.CheckpointCoordinator;
 import org.apache.flink.runtime.checkpoint.CheckpointMetrics;
 import org.apache.flink.runtime.checkpoint.TaskStateSnapshot;
-import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.executiongraph.ArchivedExecutionGraph;
@@ -143,7 +142,7 @@ public interface SchedulerNG {
 	void reconcile() throws Exception;
 
 	CompletableFuture<TaskExecutorReportResponse> reportTasksExecutionStatus(@Nonnull Tuple2<TaskManagerLocation, TaskExecutorGateway> taskManagerInfo,
-																			 RpcTaskManagerGateway rpcTaskManagerGateway,
-																			 List<TaskExecutionStatus> taskExecutionStatusList,
-																			 Time timeout);
+																			RpcTaskManagerGateway rpcTaskManagerGateway,
+																			List<TaskExecutionStatus> taskExecutionStatusList,
+																			Time timeout);
 }
