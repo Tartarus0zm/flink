@@ -106,6 +106,8 @@ public class MiniBatchGroupAggFunction extends MapBundleFunction<BaseRow, List<B
 
 	private final long stateRetentionTime;
 
+	private final boolean enableSkipSameUBUA;
+
 	/**
 	 * Creates a {@link MiniBatchGroupAggFunction}.
 	 *
@@ -125,7 +127,8 @@ public class MiniBatchGroupAggFunction extends MapBundleFunction<BaseRow, List<B
 			RowType inputType,
 			int indexOfCountStar,
 			boolean generateRetraction,
-			long stateRetentionTime) {
+			long stateRetentionTime,
+			boolean enableSkipSameUBUA) {
 		this.genAggsHandler = genAggsHandler;
 		this.genRecordEqualiser = genRecordEqualiser;
 		this.recordCounter = RecordCounter.of(indexOfCountStar);
@@ -133,6 +136,7 @@ public class MiniBatchGroupAggFunction extends MapBundleFunction<BaseRow, List<B
 		this.inputType = inputType;
 		this.generateRetraction = generateRetraction;
 		this.stateRetentionTime = stateRetentionTime;
+		this.enableSkipSameUBUA = enableSkipSameUBUA;
 	}
 
 	@Override
@@ -218,7 +222,7 @@ public class MiniBatchGroupAggFunction extends MapBundleFunction<BaseRow, List<B
 
 				// if this was not the first row and we have to emit retractions
 				if (!firstRow) {
-					if (!equaliser.equalsWithoutHeader(prevAggValue, newAggValue)) {
+					if (!enableSkipSameUBUA || !equaliser.equalsWithoutHeader(prevAggValue, newAggValue)) {
 						// new row is not same with prev row
 						if (generateRetraction) {
 							// prepare retraction message for previous row

@@ -42,6 +42,7 @@ import org.apache.flink.table.planner.plan.rules.physical.stream.StreamExecRetra
 import org.apache.flink.table.planner.plan.utils.AggregateUtil.{hasRowIntervalType, hasTimeIntervalType, isProctimeAttribute, isRowtimeAttribute, toDuration, toLong, transformToStreamAggregateInfoList}
 import org.apache.flink.table.planner.plan.utils.{AggregateInfoList, AggregateUtil, KeySelectorUtil, RelExplainUtil, WindowEmitStrategy}
 import org.apache.flink.table.planner.utils.TableConfigUtils.getMillisecondFromConfigDuration
+import org.apache.flink.table.planner.utils.TableConfigUtils.isSkipSameUBUAEnabled
 import org.apache.flink.table.runtime.generated.{GeneratedClass, GeneratedNamespaceAggsHandleFunction, GeneratedNamespaceTableAggsHandleFunction, GeneratedRecordEqualiser}
 import org.apache.flink.table.runtime.operators.window.{CountWindow, TimeWindow, WindowOperator, WindowOperatorBuilder}
 import org.apache.flink.table.runtime.types.LogicalTypeDataTypeConverter.fromDataTypeToLogicalType
@@ -67,8 +68,8 @@ abstract class StreamExecGroupWindowAggregateBase(
     emitStrategy: WindowEmitStrategy,
     aggType: String)
   extends SingleRel(cluster, traitSet, inputRel)
-    with StreamPhysicalRel
-    with StreamExecNode[BaseRow] {
+  with StreamPhysicalRel
+  with StreamExecNode[BaseRow] {
 
   override def producesUpdates: Boolean = emitStrategy.produceUpdates
 
@@ -279,9 +280,15 @@ abstract class StreamExecGroupWindowAggregateBase(
       inputFields: Seq[LogicalType],
       timeIdx: Int): WindowOperator[_, _] = {
 
+    val enableSkipSameUBUA = isSkipSameUBUAEnabled(config)
     val builder = WindowOperatorBuilder
       .builder()
       .withInputFields(inputFields.toArray)
+    if (enableSkipSameUBUA) {
+      builder.enableSkipSameUBUA()
+    } else {
+      builder.disableSkipSameUBUA()
+    }
 
     val offset = Duration.ofMillis(getMillisecondFromConfigDuration(
       config, ExecutionConfigOptions.TABLE_EXEC_WINDOW_AGG_WINDOW_START_OFFSET))

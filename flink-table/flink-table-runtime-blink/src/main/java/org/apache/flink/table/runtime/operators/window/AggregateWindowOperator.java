@@ -60,6 +60,8 @@ public class AggregateWindowOperator<K, W extends Window> extends WindowOperator
 
 	private transient JoinedRow reuseOutput;
 
+	private final boolean enableSkipSameUBUA;
+
 	/**
 	 * The util to compare two BaseRow equals to each other.
 	 * As different BaseRow can't be equals directly, we use a code generated util to handle this.
@@ -79,7 +81,8 @@ public class AggregateWindowOperator<K, W extends Window> extends WindowOperator
 			LogicalType[] windowPropertyTypes,
 			int rowtimeIndex,
 			boolean sendRetraction,
-			long allowedLateness) {
+			long allowedLateness,
+			boolean enableSkipSameUBUA) {
 		super(windowAggregator,
 			windowAssigner,
 			trigger,
@@ -93,6 +96,7 @@ public class AggregateWindowOperator<K, W extends Window> extends WindowOperator
 			allowedLateness);
 		this.aggWindowAggregator = windowAggregator;
 		this.equaliser = checkNotNull(equaliser);
+		this.enableSkipSameUBUA = enableSkipSameUBUA;
 	}
 
 	AggregateWindowOperator(
@@ -107,7 +111,8 @@ public class AggregateWindowOperator<K, W extends Window> extends WindowOperator
 			LogicalType[] windowPropertyTypes,
 			int rowtimeIndex,
 			boolean sendRetraction,
-			long allowedLateness) {
+			long allowedLateness,
+			boolean enableSkipSameUBUA) {
 		super(windowAssigner,
 			trigger,
 			windowSerializer,
@@ -120,6 +125,7 @@ public class AggregateWindowOperator<K, W extends Window> extends WindowOperator
 			allowedLateness);
 		this.generatedAggWindowAggregator = generatedAggWindowAggregator;
 		this.generatedEqualiser = checkNotNull(generatedEqualiser);
+		this.enableSkipSameUBUA = enableSkipSameUBUA;
 	}
 
 	@Override
@@ -154,7 +160,7 @@ public class AggregateWindowOperator<K, W extends Window> extends WindowOperator
 			// has emitted result for the window
 			if (previousAggResult != null) {
 				// current agg is not equal to the previous emitted, should emit retract
-				if (!equaliser.equalsWithoutHeader(aggResult, previousAggResult)) {
+				if (!enableSkipSameUBUA || !equaliser.equalsWithoutHeader(aggResult, previousAggResult)) {
 					reuseOutput.replace((BaseRow) getCurrentKey(), previousAggResult);
 					BaseRowUtil.setRetract(reuseOutput);
 					// send retraction

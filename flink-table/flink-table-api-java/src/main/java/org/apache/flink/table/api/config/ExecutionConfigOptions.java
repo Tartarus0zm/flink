@@ -234,4 +234,11 @@ public class ExecutionConfigOptions {
 				"batch: the job will run stage by stage. \n" +
 				"pipeline: the job will run in streaming mode, but it may cause resource deadlock that receiver waits for resource to start when " +
 				"the sender holds resource to wait to send data to the receiver.");
+
+	@Documentation.TableOption(execMode = Documentation.ExecMode.STREAMING)
+	public static final ConfigOption<Boolean> TABLE_EXEC_SKIP_SAME_UB_UA_ENABLED =
+		key("kwai.table.conf.table.exec.skip.same-ub-ua.enabled")
+			.defaultValue(true)
+			.withDescription("Sets whether to skip output (UB, UA) when UB is same with UA. Default behavior is skip " +
+				"send UB, UA when UB is same with UA.");
 }
