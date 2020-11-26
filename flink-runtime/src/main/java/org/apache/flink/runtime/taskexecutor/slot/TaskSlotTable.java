@@ -252,6 +252,8 @@ public interface TaskSlotTable<T extends TaskSlotPayload> extends TimeoutListene
 	 */
 	Iterator<T> getTasks(JobID jobId);
 
+	int getNumTasks();
+
 	/**
 	 * Get the current allocation for the task slot with the given index.
 	 *

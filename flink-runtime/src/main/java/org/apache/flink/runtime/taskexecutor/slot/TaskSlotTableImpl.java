@@ -533,6 +533,11 @@ public class TaskSlotTableImpl<T extends TaskSlotPayload> implements TaskSlotTab
 	}
 
 	@Override
+	public int getNumTasks() {
+		return taskSlotMappings.size();
+	}
+
+	@Override
 	public Iterator<T> getTasks(JobID jobId) {
 		return new PayloadIterator(jobId);
 	}

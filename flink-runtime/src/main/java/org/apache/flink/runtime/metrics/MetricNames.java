@@ -50,6 +50,7 @@ public class MetricNames {
 	public static final String TASK_SLOTS_AVAILABLE = "taskSlotsAvailable";
 	public static final String TASK_SLOTS_TOTAL = "taskSlotsTotal";
 	public static final String NUM_REGISTERED_TASK_MANAGERS = "numRegisteredTaskManagers";
+	public static final String NUM_TASKS = "numTasks";
 
 	public static final String NUM_RESTARTS = "numRestarts";
 
