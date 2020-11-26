@@ -61,4 +61,6 @@ public class MetricNames {
 	public static final String MEMORY_MAX = "Max";
 
 	public static final String IS_BACKPRESSURED = "isBackPressured";
+
+	public static final String TOTAL_FAIL_DESERIALIZED_RECORD_NUM = "totalFailDeserializedRecordNum";
 }

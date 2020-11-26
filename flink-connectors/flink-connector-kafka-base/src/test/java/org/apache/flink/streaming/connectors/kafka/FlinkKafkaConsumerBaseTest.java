@@ -18,6 +18,7 @@
 
 package org.apache.flink.streaming.connectors.kafka;
 
+import org.apache.flink.api.common.KafkaConfig;
 import org.apache.flink.api.common.state.BroadcastState;
 import org.apache.flink.api.common.state.KeyedStateStore;
 import org.apache.flink.api.common.state.ListState;
@@ -989,7 +990,7 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 		private volatile boolean isRunning = true;
 
 		protected TestingFetcher(SourceFunction.SourceContext<T> sourceContext, Map<KafkaTopicPartition, Long> seedPartitionsWithInitialOffsets, SerializedValue<AssignerWithPeriodicWatermarks<T>> watermarksPeriodic, SerializedValue<AssignerWithPunctuatedWatermarks<T>> watermarksPunctuated, ProcessingTimeService processingTimeProvider, long autoWatermarkInterval, ClassLoader userCodeClassLoader, MetricGroup consumerMetricGroup, boolean useMetrics) throws Exception {
-			super(sourceContext, seedPartitionsWithInitialOffsets, watermarksPeriodic, watermarksPunctuated, FlinkKafkaConsumerBase.PARTITION_IDLE_DISABLED, processingTimeProvider, autoWatermarkInterval, 0, userCodeClassLoader, consumerMetricGroup, useMetrics);
+			super(sourceContext, seedPartitionsWithInitialOffsets, watermarksPeriodic, watermarksPunctuated, FlinkKafkaConsumerBase.PARTITION_IDLE_DISABLED, processingTimeProvider, autoWatermarkInterval, new KafkaConfig(), userCodeClassLoader, consumerMetricGroup, useMetrics);
 		}
 
 		@Override
@@ -1292,7 +1293,7 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 					FlinkKafkaConsumerBase.PARTITION_IDLE_DISABLED,
 					new TestProcessingTimeService(),
 					0,
-					0,
+					new KafkaConfig(),
 					MockFetcher.class.getClassLoader(),
 					new UnregisteredMetricsGroup(),
 					false);

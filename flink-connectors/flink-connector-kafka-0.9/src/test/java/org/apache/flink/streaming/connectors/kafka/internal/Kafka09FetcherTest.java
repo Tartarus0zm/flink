@@ -18,6 +18,7 @@
 
 package org.apache.flink.streaming.connectors.kafka.internal;
 
+import org.apache.flink.api.common.KafkaConfig;
 import org.apache.flink.api.common.serialization.SimpleStringSchema;
 import org.apache.flink.core.testutils.MultiShotLatch;
 import org.apache.flink.core.testutils.OneShotLatch;
@@ -126,7 +127,7 @@ public class Kafka09FetcherTest {
 				FlinkKafkaConsumerBase.PARTITION_IDLE_DISABLED,
 				new TestProcessingTimeService(),
 				10, /* watermark interval */
-				0,
+				new KafkaConfig(),
 				this.getClass().getClassLoader(),
 				"task_name",
 				null,
@@ -265,7 +266,7 @@ public class Kafka09FetcherTest {
 				FlinkKafkaConsumerBase.PARTITION_IDLE_DISABLED,
 				new TestProcessingTimeService(),
 				10, /* watermark interval */
-				0,
+				new KafkaConfig(),
 				this.getClass().getClassLoader(),
 				"task_name",
 				null,
@@ -383,7 +384,7 @@ public class Kafka09FetcherTest {
 				FlinkKafkaConsumerBase.PARTITION_IDLE_DISABLED,
 				new TestProcessingTimeService(),
 				10, /* watermark interval */
-				0,
+				new KafkaConfig(),
 				this.getClass().getClassLoader(),
 				"task_name",
 				null,

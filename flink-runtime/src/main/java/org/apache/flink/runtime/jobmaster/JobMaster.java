@@ -65,6 +65,7 @@ import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.messages.FlinkJobNotFoundException;
 import org.apache.flink.runtime.messages.checkpoint.DeclineCheckpoint;
 import org.apache.flink.runtime.messages.webmonitor.JobDetails;
+import org.apache.flink.runtime.metrics.MetricNames;
 import org.apache.flink.runtime.metrics.groups.JobManagerJobMetricGroup;
 import org.apache.flink.runtime.query.KvStateLocation;
 import org.apache.flink.runtime.query.UnknownKvStateLocation;
@@ -210,6 +211,10 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 
 	private FlinkKafkaTwoClustersConsumerInfo flinkKafkaTwoClustersConsumerInfo = new FlinkKafkaTwoClustersConsumerInfo();
 
+	private int totalFailDeserializedRecordNum;
+	private final long failDeserializedInterval;
+	private long failDeserializedIntervalStart;
+
 	// ------------------------------------------------------------------------
 
 	public JobMaster(
@@ -283,10 +288,26 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 		this.taskManagerHeartbeatManager = NoOpHeartbeatManager.getInstance();
 		this.resourceManagerHeartbeatManager = NoOpHeartbeatManager.getInstance();
 
+		this.totalFailDeserializedRecordNum = 0;
+		this.failDeserializedInterval = jobGraph.getSerializedExecutionConfig().deserializeValue(userCodeLoader)
+			.getKafkaConfig().getFailDeserializedInterval();
+		this.failDeserializedIntervalStart = System.currentTimeMillis();
+		log.info("failDeserializedInterval is {}", failDeserializedInterval);
+
+		registerMetrics();
+	}
+
+	private void registerMetrics() {
+		if (jobManagerJobMetricGroup == null) {
+			log.warn("Can not register metrics because jobManagerJobMetricGroup is null");
+			return;
+		}
 		if ("true".equalsIgnoreCase(System.getenv(ENV_KWAI_FLINK_SQL_FLAG))) {
 			log.info("Kwai Flink SQL: this job is flink sql/table api add metric ");
 			jobManagerJobMetricGroup.counter(KWAI_FLINK_SQL_FLAG).inc();
 		}
+		jobManagerJobMetricGroup.gauge(MetricNames.TOTAL_FAIL_DESERIALIZED_RECORD_NUM,
+			() -> totalFailDeserializedRecordNum);
 	}
 
 	private SchedulerNG createScheduler(final JobManagerJobMetricGroup jobManagerJobMetricGroup) throws Exception {
@@ -778,9 +799,23 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 			case FAILED_KAFKA_CONSUMER:
 				return CompletableFuture.completedFuture(
 					flinkKafkaTwoClustersConsumerInfo.updateFailedConsumers((Tuple2<String, Long>) aggregand));
+			case TOTAL_FAIL_DESERIALIZED_RECORD_NUM:
+				return CompletableFuture.completedFuture(reportFailDeserializedRecord());
 			default:
 				// TODO This should not happen
 				return CompletableFuture.completedFuture(new Object());
+		}
+	}
+
+	private int reportFailDeserializedRecord() {
+		long currentTimestamp = System.currentTimeMillis();
+		if (failDeserializedInterval <= 0
+			|| currentTimestamp - failDeserializedIntervalStart <= failDeserializedInterval) {
+			return ++totalFailDeserializedRecordNum;
+		} else {
+			failDeserializedIntervalStart = currentTimestamp;
+			totalFailDeserializedRecordNum = 1;
+			return totalFailDeserializedRecordNum;
 		}
 	}
 

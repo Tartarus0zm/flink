@@ -325,7 +325,17 @@ public class StreamExecutionEnvironment {
 	}
 
 	public StreamExecutionEnvironment setSamplingLossRate(double samplingLossRate) {
-		getConfig().setSamplingLossRate(samplingLossRate);
+		getConfig().getKafkaConfig().setSamplingLossRate(samplingLossRate);
+		return this;
+	}
+
+	public StreamExecutionEnvironment setMaxFailDeserializedRecordNum(int maxFailDeserializedRecordNum) {
+		getConfig().getKafkaConfig().setMaxFailDeserializedRecordNum(maxFailDeserializedRecordNum);
+		return this;
+	}
+
+	public StreamExecutionEnvironment setFailDeserializedInterval(long failDeserializedInterval) {
+		getConfig().getKafkaConfig().setFailDeserializedInterval(failDeserializedInterval);
 		return this;
 	}
 
@@ -762,6 +772,10 @@ public class StreamExecutionEnvironment {
 			.ifPresent(t -> this.setBufferTimeout(t.toMillis()));
 		configuration.getOptional(KafkaOptions.SAMPLING_LOSS_RATE)
 			.ifPresent(this::setSamplingLossRate);
+		configuration.getOptional(KafkaOptions.MAX_FAIL_DESERIALIZED_RECORD_NUM)
+			.ifPresent(this::setMaxFailDeserializedRecordNum);
+		configuration.getOptional(KafkaOptions.FAIL_DESERIALIZED_INTERVAL)
+			.ifPresent(this::setFailDeserializedInterval);
 		configuration.getOptional(PipelineOptions.CACHED_FILES)
 			.ifPresent(f -> {
 				this.cacheFile.clear();
