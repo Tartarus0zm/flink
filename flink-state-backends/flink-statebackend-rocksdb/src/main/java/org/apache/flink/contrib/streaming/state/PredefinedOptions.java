@@ -73,6 +73,58 @@ public enum PredefinedOptions {
 	},
 
 	/**
+	 * Large-state-optimized options for larger state stored in rocksdb
+	 *
+	 * <p>These settings will cause RocksDB to consume a lot of memory for
+	 * block caching and compactions. Parameters are all tuned bigger for
+	 * better disk performance.
+	 *
+	 * <p>Note: Because Flink does not rely on RocksDB data on disk for recovery,
+	 * there is no need to sync data to stable storage.
+	 */
+	LARGE_STATE_OPTIMIZED {
+		@Override
+		public DBOptions createDBOptions(Collection<AutoCloseable> handlesToClose) {
+
+			return new DBOptions()
+				.setIncreaseParallelism(4)
+				.setUseFsync(false)
+				.setMaxOpenFiles(-1)
+				.setInfoLogLevel(InfoLogLevel.HEADER_LEVEL)
+				.setStatsDumpPeriodSec(0);
+		}
+
+		@Override
+		public ColumnFamilyOptions createColumnOptions(Collection<AutoCloseable> handlesToClose) {
+			final long writeBufferSize = 256 * 1024 * 1024;
+			final int level0FileNumCompactionTrigger = 10;
+			final int level0SlowdownWritesTrigger = 25;
+			final int level0StopWritesTrigger = 40;
+			final long targetFileSizeBase = 512 * 1024 * 1024;
+			final long maxBytesForLevelBase = 512 * 1024 * 1024 * 5L;
+			final int targetFileSizeMultiplier = 2;
+
+			final long blockCacheSize = 512 * 1024 * 1024;
+			final long blockSize = 128 * 1024;
+
+			return new ColumnFamilyOptions()
+				.setCompactionStyle(CompactionStyle.LEVEL)
+				.setWriteBufferSize(writeBufferSize)
+				.setLevel0FileNumCompactionTrigger(level0FileNumCompactionTrigger)
+				.setLevel0SlowdownWritesTrigger(level0SlowdownWritesTrigger)
+				.setLevel0StopWritesTrigger(level0StopWritesTrigger)
+				.setTargetFileSizeBase(targetFileSizeBase)
+				.setMaxBytesForLevelBase(maxBytesForLevelBase)
+				.setTargetFileSizeMultiplier(targetFileSizeMultiplier)
+				.setTableFormatConfig(
+					new BlockBasedTableConfig()
+						.setBlockCacheSize(blockCacheSize)
+						.setBlockSize(blockSize)
+				);
+		}
+	},
+
+	/**
 	 * Pre-defined options for regular spinning hard disks.
 	 *
 	 * <p>This constant configures RocksDB with some options that lead empirically

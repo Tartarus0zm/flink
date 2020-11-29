@@ -25,6 +25,7 @@ import org.apache.flink.configuration.MemorySize;
 
 import static org.apache.flink.contrib.streaming.state.PredefinedOptions.DEFAULT;
 import static org.apache.flink.contrib.streaming.state.PredefinedOptions.FLASH_SSD_OPTIMIZED;
+import static org.apache.flink.contrib.streaming.state.PredefinedOptions.LARGE_STATE_OPTIMIZED;
 import static org.apache.flink.contrib.streaming.state.PredefinedOptions.SPINNING_DISK_OPTIMIZED;
 import static org.apache.flink.contrib.streaming.state.PredefinedOptions.SPINNING_DISK_OPTIMIZED_HIGH_MEM;
 import static org.apache.flink.contrib.streaming.state.RocksDBStateBackend.PriorityQueueStateType.HEAP;
@@ -84,9 +85,9 @@ public class RocksDBOptions {
 		.key("state.backend.rocksdb.predefined-options")
 		.defaultValue(DEFAULT.name())
 		.withDescription(String.format("The predefined settings for RocksDB DBOptions and ColumnFamilyOptions by Flink community. " +
-			"Current supported candidate predefined-options are %s, %s, %s or %s. Note that user customized options and options " +
+			"Current supported candidate predefined-options are %s, %s, %s, %s or %s. Note that user customized options and options " +
 			"from the OptionsFactory are applied on top of these predefined ones.",
-			DEFAULT.name(), SPINNING_DISK_OPTIMIZED.name(), SPINNING_DISK_OPTIMIZED_HIGH_MEM.name(), FLASH_SSD_OPTIMIZED.name()));
+			DEFAULT.name(), LARGE_STATE_OPTIMIZED.name(), SPINNING_DISK_OPTIMIZED.name(), SPINNING_DISK_OPTIMIZED_HIGH_MEM.name(), FLASH_SSD_OPTIMIZED.name()));
 
 	/**
 	 * The options factory class for RocksDB to create DBOptions and ColumnFamilyOptions.

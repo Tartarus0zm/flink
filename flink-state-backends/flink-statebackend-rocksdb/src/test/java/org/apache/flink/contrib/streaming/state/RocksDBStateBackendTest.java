@@ -19,6 +19,8 @@
 package org.apache.flink.contrib.streaming.state;
 
 import org.apache.flink.api.common.ExecutionConfig;
+import org.apache.flink.api.common.state.MapState;
+import org.apache.flink.api.common.state.MapStateDescriptor;
 import org.apache.flink.api.common.state.ValueState;
 import org.apache.flink.api.common.state.ValueStateDescriptor;
 import org.apache.flink.api.common.typeutils.base.IntSerializer;
@@ -505,6 +507,42 @@ public class RocksDBStateBackendTest extends StateBackendTestBase<RocksDBStateBa
 				IOUtils.closeQuietly(backend);
 				backend.dispose();
 			}
+		}
+	}
+
+	@Test
+	public void testOrderedEntries() throws Exception {
+		AbstractKeyedStateBackend<String> backend = createKeyedBackend(StringSerializer.INSTANCE);
+
+		MapStateDescriptor<Integer, String> kvId = new MapStateDescriptor<>("id", Integer.class, String.class);
+
+		MapState<Integer, String> state = backend.getPartitionedState(VoidNamespace.INSTANCE, VoidNamespaceSerializer.INSTANCE, kvId);
+
+		backend.setCurrentKey("1");
+		for (int i = 5; i > 0; --i) {
+			state.put(i, String.valueOf(i));
+		}
+		backend.setCurrentKey("2");
+		for (int i = 10; i > 5; --i) {
+			state.put(i, String.valueOf(i));
+		}
+
+		backend.setCurrentKey("1");
+		verifyEntriesIncrOrder(state.orderedEntries(1, 5), 1);
+		verifyEntriesIncrOrder(state.orderedEntries(2, 6), 2);
+		verifyEntriesIncrOrder(state.orderedEntries(0, 6), 1);
+
+		backend.setCurrentKey("2");
+		verifyEntriesIncrOrder(state.orderedEntries(6, 10), 6);
+		verifyEntriesIncrOrder(state.orderedEntries(7, 9), 7);
+		verifyEntriesIncrOrder(state.orderedEntries(2, 11), 6);
+	}
+
+	private void verifyEntriesIncrOrder(Iterable<Map.Entry<Integer, String>> entries, int exceptedValue) {
+		for (Map.Entry<Integer, String> valPair : entries) {
+			assertEquals(exceptedValue, valPair.getKey().intValue());
+			assertEquals(valPair.getKey().intValue(), Integer.parseInt(valPair.getValue()));
+			exceptedValue += 1;
 		}
 	}
 

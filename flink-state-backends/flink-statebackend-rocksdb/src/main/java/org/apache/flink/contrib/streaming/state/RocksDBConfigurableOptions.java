@@ -151,4 +151,47 @@ public class RocksDBConfigurableOptions implements Serializable {
 				"If true, cache index and filter blocks with high priority, and pin L0 index/filter blocks to the block cache." +
 				"If false, index/filter will take up extra off-heap memory. " +
 				"Please increase `taskmanager.memory.jvm-overhead.fraction` to prevent OOM. ");
+
+	public static final ConfigOption<Integer> LEVEL0_FILE_NUM_COMPACTION_TRIGGER =
+		key("state.backend.rocksdb.level0FileNumCompactionTrigger")
+		.intType()
+		.noDefaultValue()
+		.withDescription("Set level0FileNumCompactionTrigger.");
+
+	public static final ConfigOption<Integer> LEVEL0_SLOWDOWN_WRITES_TRIGGER =
+		key("state.backend.rocksdb.level0SlowdownWritesTrigger")
+			.intType()
+			.noDefaultValue()
+			.withDescription("Set level0SlowdownWritesTrigger.");
+
+	public static final ConfigOption<Integer> LEVEL0_STOP_WRITES_TRIGGER =
+		key("state.backend.rocksdb.level0StopWritesTrigger")
+			.intType()
+			.noDefaultValue()
+			.withDescription("Set level0StopWritesTrigger.");
+
+	public static final ConfigOption<Integer> TARGET_FILE_SIZE_MULTIPLIER =
+		key("state.backend.rocksdb.targetFileSizeMultiplier")
+			.intType()
+			.noDefaultValue()
+			.withDescription("Set targetFileSizeMultiplier.");
+
+	// Config for RocksDB universal compaction.
+	public static final ConfigOption<Integer> UNIVERSAL_SIZE_RATIO =
+		key("state.backend.rocksdb.universal.size-ratio")
+		.intType()
+		.noDefaultValue()
+		.withDescription("Percentage flexibility while comparing file size for universal compaction.");
+
+	public static final ConfigOption<Integer> UNIVERSAL_MERGE_WINDOW_MIN =
+		key("state.backend.rocksdb.universal.min-merge-width")
+		.intType()
+		.noDefaultValue()
+		.withDescription("The minimum number of files in a single compaction run for universal compaction.");
+
+	public static final ConfigOption<Integer> UNIVERSAL_MERGE_WINDOW_MAX =
+		key("state.backend.rocksdb.universal.max-merge-width")
+		.intType()
+		.noDefaultValue()
+		.withDescription("The maximum number of files in a single compaction run for universal compaction.");
 }

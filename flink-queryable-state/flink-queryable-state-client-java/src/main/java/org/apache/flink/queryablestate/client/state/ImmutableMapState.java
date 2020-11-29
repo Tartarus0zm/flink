@@ -82,6 +82,11 @@ public final class ImmutableMapState<K, V> extends ImmutableState implements Map
 		return Collections.unmodifiableSet(state.entrySet());
 	}
 
+	@Override
+	public Iterable<Map.Entry<K, V>> orderedEntries(K lowerBound, K upperBound) throws Exception {
+		return entries();
+	}
+
 	/**
 	 * Returns all the keys in the state in a {@link Collections#unmodifiableSet(Set)}.
 	 *

@@ -72,6 +72,11 @@ public class MockInternalMapState<K, N, UK, UV>
 	}
 
 	@Override
+	public Iterable<Map.Entry<UK, UV>> orderedEntries(UK lowerBound, UK upperBound) throws Exception {
+		return entries();
+	}
+
+	@Override
 	public Iterable<UK> keys() {
 		return getInternal().keySet();
 	}

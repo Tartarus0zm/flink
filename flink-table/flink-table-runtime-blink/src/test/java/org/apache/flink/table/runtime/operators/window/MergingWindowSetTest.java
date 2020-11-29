@@ -403,6 +403,11 @@ public class MergingWindowSetTest {
 		}
 
 		@Override
+		public Iterable<Map.Entry<K, V>> orderedEntries(K lowerBound, K upperBound) throws Exception {
+			return entries();
+		}
+
+		@Override
 		public Iterable<K> keys() throws Exception {
 			return map.keySet();
 		}
@@ -576,6 +581,11 @@ public class MergingWindowSetTest {
 		@Override
 		public Iterable<Map.Entry<UK, UV>> entries() throws Exception {
 			return internalMap.entrySet();
+		}
+
+		@Override
+		public Iterable<Map.Entry<UK, UV>> orderedEntries(UK lowerBound, UK upperBound) throws Exception {
+			return entries();
 		}
 
 		@Override

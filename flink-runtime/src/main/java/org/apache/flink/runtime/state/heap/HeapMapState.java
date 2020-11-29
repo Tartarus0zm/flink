@@ -145,6 +145,11 @@ class HeapMapState<K, N, UK, UV>
 	}
 
 	@Override
+	public Iterable<Map.Entry<UK, UV>> orderedEntries(UK lowerBound, UK upperBound) throws Exception {
+		return entries();
+	}
+
+	@Override
 	public Iterable<UK> keys() {
 		Map<UK, UV> userMap = stateTable.get(currentNamespace);
 		return userMap == null ? Collections.emptySet() : userMap.keySet();

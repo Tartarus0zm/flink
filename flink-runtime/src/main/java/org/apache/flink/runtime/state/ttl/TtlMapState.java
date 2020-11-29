@@ -99,6 +99,11 @@ class TtlMapState<K, N, UK, UV>
 		return entries(e -> e);
 	}
 
+	@Override
+	public Iterable<Map.Entry<UK, UV>> orderedEntries(UK lowerBound, UK upperBound) throws Exception {
+		return entries();
+	}
+
 	private <R> Iterable<R> entries(
 		Function<Map.Entry<UK, UV>, R> resultMapper) throws Exception {
 		accessCallback.run();

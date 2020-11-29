@@ -184,6 +184,11 @@ public class TestSharedBuffer<V> extends SharedBuffer<V> {
 				}
 
 				@Override
+				public Iterable<Map.Entry<UK, UV>> orderedEntries(UK lowerBound, UK upperBound) throws Exception {
+					return entries();
+				}
+
+				@Override
 				public Iterable<Map.Entry<UK, UV>> entries() throws Exception {
 					if (values == null) {
 						return Collections.emptyList();

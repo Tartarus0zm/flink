@@ -49,6 +49,7 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import org.rocksdb.BlockBasedTableConfig;
 import org.rocksdb.ColumnFamilyOptions;
+import org.rocksdb.CompactionOptionsUniversal;
 import org.rocksdb.CompactionStyle;
 import org.rocksdb.DBOptions;
 import org.rocksdb.util.SizeUnit;
@@ -58,6 +59,16 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 
+import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.COMPACTION_STYLE;
+import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.LEVEL0_FILE_NUM_COMPACTION_TRIGGER;
+import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.LEVEL0_SLOWDOWN_WRITES_TRIGGER;
+import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.LEVEL0_STOP_WRITES_TRIGGER;
+import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.MAX_BACKGROUND_THREADS;
+import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.MAX_OPEN_FILES;
+import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.TARGET_FILE_SIZE_MULTIPLIER;
+import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.UNIVERSAL_MERGE_WINDOW_MAX;
+import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.UNIVERSAL_MERGE_WINDOW_MIN;
+import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.UNIVERSAL_SIZE_RATIO;
 import static org.hamcrest.CoreMatchers.anyOf;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.startsWith;
@@ -408,6 +419,68 @@ public class RocksDBStateBackendConfigTest {
 		// verify that predefined options could be set programmatically and override pre-configured one.
 		rocksDbBackend.setPredefinedOptions(PredefinedOptions.SPINNING_DISK_OPTIMIZED);
 		assertEquals(PredefinedOptions.SPINNING_DISK_OPTIMIZED, rocksDbBackend.getPredefinedOptions());
+
+		// verify lager-state-optimized
+		configuration.setString(RocksDBOptions.PREDEFINED_OPTIONS, PredefinedOptions.LARGE_STATE_OPTIMIZED.name());
+		rocksDbBackend = new RocksDBStateBackend(checkpointPath);
+		rocksDbBackend = rocksDbBackend.configure(configuration, getClass().getClassLoader());
+		assertEquals(PredefinedOptions.LARGE_STATE_OPTIMIZED, rocksDbBackend.getPredefinedOptions());
+	}
+
+	@Test
+	public void testDefaultConfigurableOptionsFactory() throws Exception {
+		String checkpointPath = tempFolder.newFolder().toURI().toString();
+		RocksDBStateBackend rocksDbBackend = new RocksDBStateBackend(checkpointPath);
+
+		Configuration flinkConfig = new Configuration();
+		final int maxBackendThreads = 10;
+		final int maxOpenFiles = 100000;
+		final CompactionStyle compactionStyle = CompactionStyle.UNIVERSAL;
+		final int level0FileForCompaction = 10;
+		final int level0FileForSlowDown = 20;
+		final int level0FileForStop = 30;
+		final int targetFileSizeMultiplier = 3;
+		final int universalSizeRatio = 4;
+		final int universalMergeWindowMin = 3;
+		final int universalMergerWindowMax = 10;
+
+		{
+			flinkConfig.setString(RocksDBOptions.OPTIONS_FACTORY.key(), DefaultConfigurableOptionsFactory.class.getName());
+			flinkConfig.setString(RocksDBOptions.PREDEFINED_OPTIONS, PredefinedOptions.LARGE_STATE_OPTIMIZED.name());
+
+			// init db options and cf options.
+			flinkConfig.setString(MAX_BACKGROUND_THREADS.key(), String.valueOf(maxBackendThreads));
+			flinkConfig.setString(MAX_OPEN_FILES.key(), String.valueOf(maxOpenFiles));
+			flinkConfig.setString(COMPACTION_STYLE.key(), compactionStyle.name());
+			flinkConfig.setString(LEVEL0_FILE_NUM_COMPACTION_TRIGGER.key(), String.valueOf(level0FileForCompaction));
+			flinkConfig.setString(LEVEL0_SLOWDOWN_WRITES_TRIGGER.key(), String.valueOf(level0FileForSlowDown));
+			flinkConfig.setString(LEVEL0_STOP_WRITES_TRIGGER.key(), String.valueOf(level0FileForStop));
+			flinkConfig.setString(TARGET_FILE_SIZE_MULTIPLIER.key(), String.valueOf(targetFileSizeMultiplier));
+			flinkConfig.setString(UNIVERSAL_SIZE_RATIO.key(), String.valueOf(universalSizeRatio));
+			flinkConfig.setString(UNIVERSAL_MERGE_WINDOW_MIN.key(), String.valueOf(universalMergeWindowMin));
+			flinkConfig.setString(UNIVERSAL_MERGE_WINDOW_MAX.key(), String.valueOf(universalMergerWindowMax));
+		}
+
+		rocksDbBackend = rocksDbBackend.configure(flinkConfig, getClass().getClassLoader());
+
+		RocksDBResourceContainer rocksDBResourceContainer = rocksDbBackend.createOptionsAndResourceContainer();
+
+		// check DB Options.
+		DBOptions dbOptions = rocksDBResourceContainer.getDbOptions();
+		assertEquals(dbOptions.maxBackgroundJobs(), maxBackendThreads);
+		assertEquals(dbOptions.maxOpenFiles(), maxOpenFiles);
+
+		// check CF Options.
+		ColumnFamilyOptions cfOptions = rocksDBResourceContainer.getColumnOptions();
+		assertEquals(cfOptions.level0FileNumCompactionTrigger(), level0FileForCompaction);
+		assertEquals(cfOptions.level0SlowdownWritesTrigger(), level0FileForSlowDown);
+		assertEquals(cfOptions.level0StopWritesTrigger(), level0FileForStop);
+		assertEquals(cfOptions.targetFileSizeMultiplier(), targetFileSizeMultiplier);
+
+		CompactionOptionsUniversal compactionOptionsUniversal = cfOptions.compactionOptionsUniversal();
+		assertEquals(compactionOptionsUniversal.sizeRatio(), universalSizeRatio);
+		assertEquals(compactionOptionsUniversal.minMergeWidth(), universalMergeWindowMin);
+		assertEquals(compactionOptionsUniversal.maxMergeWidth(), universalMergerWindowMax);
 	}
 
 	@Test

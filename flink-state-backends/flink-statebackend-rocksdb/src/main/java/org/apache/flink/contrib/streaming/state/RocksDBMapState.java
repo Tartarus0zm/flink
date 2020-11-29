@@ -36,8 +36,10 @@ import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.StateMigrationException;
 
 import org.rocksdb.ColumnFamilyHandle;
+import org.rocksdb.ReadOptions;
 import org.rocksdb.RocksDB;
 import org.rocksdb.RocksDBException;
+import org.rocksdb.Slice;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -168,6 +170,18 @@ class RocksDBMapState<K, N, UK, UV>
 	}
 
 	@Override
+	public Iterable<Map.Entry<UK, UV>> orderedEntries(UK lowerBound, UK upperBound) throws Exception {
+		final Iterator<Map.Entry<UK, UV>> iterator = iterateByRange(lowerBound, upperBound);
+
+		// Return null to make the behavior consistent with other states.
+		if (!iterator.hasNext()) {
+			return null;
+		} else {
+			return () -> iterator;
+		}
+	}
+
+	@Override
 	public Iterable<UK> keys() {
 		final byte[] prefixBytes = serializeCurrentKeyWithGroupAndNamespace();
 
@@ -225,6 +239,20 @@ class RocksDBMapState<K, N, UK, UV>
 		final byte[] prefixBytes = serializeCurrentKeyWithGroupAndNamespace();
 
 		return new RocksDBMapIterator<Map.Entry<UK, UV>>(backend.db, prefixBytes, userKeySerializer, userValueSerializer, dataInputView) {
+			@Override
+			public Map.Entry<UK, UV> next() {
+				return nextEntry();
+			}
+		};
+	}
+
+	public Iterator<Map.Entry<UK, UV>> iterateByRange(UK lowerBound, UK upperBound) throws IOException {
+		final byte[] prefixBytes = serializeCurrentKeyWithGroupAndNamespace();
+		final byte[] lowerBoundBytes = serializeCurrentKeyWithGroupAndNamespacePlusUserKey(lowerBound, userKeySerializer);
+		final byte[] upperBoundBytes = serializeCurrentKeyWithGroupAndNamespacePlusUserKey(upperBound, userKeySerializer);
+
+		return new RocksDBMapIterator<Map.Entry<UK, UV>>(backend.db, prefixBytes, lowerBoundBytes, upperBoundBytes,
+			userKeySerializer, userValueSerializer, dataInputView) {
 			@Override
 			public Map.Entry<UK, UV> next() {
 				return nextEntry();
@@ -494,6 +522,10 @@ class RocksDBMapState<K, N, UK, UV>
 		@Nonnull
 		private final byte[] keyPrefixBytes;
 
+		private byte[] lowerBoundBytes = null;
+		private Slice upperBoundBytesSlice = null;
+
+
 		/**
 		 * True if all entries have been accessed or the iterator has come across an
 		 * entry with a different prefix.
@@ -523,6 +555,20 @@ class RocksDBMapState<K, N, UK, UV>
 			this.keySerializer = keySerializer;
 			this.valueSerializer = valueSerializer;
 			this.dataInputView = dataInputView;
+		}
+
+		RocksDBMapIterator(
+			final RocksDB db,
+			final byte[] keyPrefixBytes,
+			final byte[] lowerBoundBytes,
+			final byte[] upperBoundBytes,
+			final TypeSerializer<UK> keySerializer,
+			final TypeSerializer<UV> valueSerializer,
+			DataInputDeserializer dataInputView) {
+
+			this(db, keyPrefixBytes, keySerializer, valueSerializer, dataInputView);
+			this.lowerBoundBytes = lowerBoundBytes;
+			this.upperBoundBytesSlice = new Slice(upperBoundBytes);
 		}
 
 		@Override
@@ -570,7 +616,7 @@ class RocksDBMapState<K, N, UK, UV>
 
 			// use try-with-resources to ensure RocksIterator can be release even some runtime exception
 			// occurred in the below code block.
-			try (RocksIteratorWrapper iterator = RocksDBOperationUtils.getRocksIterator(db, columnFamily)) {
+			try (RocksIteratorWrapper iterator = getRocksIteratorWrapper()) {
 
 				/*
 				 * The iteration starts from the prefix bytes at the first loading. After #nextEntry() is called,
@@ -578,6 +624,11 @@ class RocksDBMapState<K, N, UK, UV>
 				 * the iterating from currentEntry if reloading cache is needed.
 				 */
 				byte[] startBytes = (currentEntry == null ? keyPrefixBytes : currentEntry.rawKeyBytes);
+
+				// Below code is added for optimizing seek.
+				if (null != lowerBoundBytes && startBytes == keyPrefixBytes) {
+					startBytes = lowerBoundBytes;
+				}
 
 				cacheEntries.clear();
 				cacheIndex = 0;
@@ -615,6 +666,15 @@ class RocksDBMapState<K, N, UK, UV>
 
 					iterator.next();
 				}
+			}
+		}
+
+		private RocksIteratorWrapper getRocksIteratorWrapper() {
+			if (null == upperBoundBytesSlice) {
+				return RocksDBOperationUtils.getRocksIterator(db, columnFamily);
+			} else {
+				return RocksDBOperationUtils.getRocksIterator(db, columnFamily,
+					new ReadOptions().setIterateUpperBound(upperBoundBytesSlice));
 			}
 		}
 	}
