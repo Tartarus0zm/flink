@@ -85,9 +85,6 @@ public class Kafka08Fetcher<T> extends AbstractFetcher<T, TopicAndPartition> {
 	/** The handler that reads/writes offsets from/to ZooKeeper. */
 	private volatile ZookeeperOffsetHandler zookeeperOffsetHandler;
 
-	/** Flag to track the main work loop as alive. */
-	private volatile boolean running = true;
-
 	public Kafka08Fetcher(
 			SourceContext<T> sourceContext,
 			Map<KafkaTopicPartition, Long> seedPartitionsWithInitialOffsets,

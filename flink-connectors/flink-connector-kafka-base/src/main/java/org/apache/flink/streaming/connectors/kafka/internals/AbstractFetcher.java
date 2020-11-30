@@ -130,6 +130,9 @@ public abstract class AbstractFetcher<T, KPH> {
 	/** Only relevant for punctuated watermarks: The current cross partition watermark. */
 	private volatile long maxWatermarkSoFar = Long.MIN_VALUE;
 
+	/** Flag to mark the main work loop as alive. */
+	protected volatile boolean running = true;
+
 	protected boolean enableDataDecryption = false;
 	protected final Map<String, KeyExchangeEncryptor> decryptors;
 	private String brokerList;
@@ -456,8 +459,10 @@ public abstract class AbstractFetcher<T, KPH> {
 				// emit the record, using the checkpoint lock to guarantee
 				// atomicity of record emission and offset state update
 				synchronized (checkpointLock) {
-					sourceContext.collect(record);
-					partitionState.setOffset(offset);
+					if (running) {
+						sourceContext.collect(record);
+						partitionState.setOffset(offset);
+					}
 				}
 			} else if (timestampWatermarkMode == PERIODIC_WATERMARKS) {
 				emitRecordWithTimestampAndPeriodicWatermark(record, partitionState, offset, Long.MIN_VALUE);
@@ -467,7 +472,9 @@ public abstract class AbstractFetcher<T, KPH> {
 		} else {
 			// if the record is null, simply just update the offset state for partition
 			synchronized (checkpointLock) {
-				partitionState.setOffset(offset);
+				if (running) {
+					partitionState.setOffset(offset);
+				}
 			}
 		}
 	}
@@ -492,8 +499,10 @@ public abstract class AbstractFetcher<T, KPH> {
 				// emit the record, using the checkpoint lock to guarantee
 				// atomicity of record emission and offset state update
 				synchronized (checkpointLock) {
-					sourceContext.collectWithTimestamp(record, timestamp);
-					partitionState.setOffset(offset);
+					if (running) {
+						sourceContext.collectWithTimestamp(record, timestamp);
+						partitionState.setOffset(offset);
+					}
 				}
 			} else if (timestampWatermarkMode == PERIODIC_WATERMARKS) {
 				emitRecordWithTimestampAndPeriodicWatermark(record, partitionState, offset, timestamp);
@@ -503,7 +512,9 @@ public abstract class AbstractFetcher<T, KPH> {
 		} else {
 			// if the record is null, simply just update the offset state for partition
 			synchronized (checkpointLock) {
-				partitionState.setOffset(offset);
+				if (running) {
+					partitionState.setOffset(offset);
+				}
 			}
 		}
 	}
@@ -530,8 +541,10 @@ public abstract class AbstractFetcher<T, KPH> {
 		// emit the record with timestamp, using the usual checkpoint lock to guarantee
 		// atomicity of record emission and offset state update
 		synchronized (checkpointLock) {
-			sourceContext.collectWithTimestamp(record, timestamp);
-			partitionState.setOffset(offset);
+			if (running) {
+				sourceContext.collectWithTimestamp(record, timestamp);
+				partitionState.setOffset(offset);
+			}
 		}
 	}
 
@@ -553,8 +566,10 @@ public abstract class AbstractFetcher<T, KPH> {
 		// emit the record with timestamp, using the usual checkpoint lock to guarantee
 		// atomicity of record emission and offset state update
 		synchronized (checkpointLock) {
-			sourceContext.collectWithTimestamp(record, timestamp);
-			partitionState.setOffset(offset);
+			if (running) {
+				sourceContext.collectWithTimestamp(record, timestamp);
+				partitionState.setOffset(offset);
+			}
 		}
 
 		// if we also have a new per-partition watermark, check if that is also a
