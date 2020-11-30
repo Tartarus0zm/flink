@@ -23,6 +23,7 @@ import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.runtime.blob.BlobWriter;
 import org.apache.flink.runtime.checkpoint.CheckpointRecoveryFactory;
+import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.executiongraph.ExecutionGraph;
 import org.apache.flink.runtime.executiongraph.restart.RestartStrategyFactory;
 import org.apache.flink.runtime.io.network.partition.JobMasterPartitionTracker;
@@ -36,6 +37,7 @@ import org.slf4j.Logger;
 
 import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.function.Consumer;
 
 /**
  * A scheduler that delegates to the scheduling logic in the {@link ExecutionGraph}.
@@ -44,12 +46,15 @@ import java.util.concurrent.ScheduledExecutorService;
  */
 public class LegacyScheduler extends SchedulerBase {
 
+	private final Consumer<ComponentMainThreadExecutor> startUpAction;
+
 	public LegacyScheduler(
 			final Logger log,
 			final JobGraph jobGraph,
 			final BackPressureStatsTracker backPressureStatsTracker,
 			final Executor ioExecutor,
 			final Configuration jobMasterConfiguration,
+			final Consumer<ComponentMainThreadExecutor> startUpAction,
 			final SlotProvider slotProvider,
 			final ScheduledExecutorService futureExecutor,
 			final ClassLoader userCodeLoader,
@@ -81,6 +86,14 @@ public class LegacyScheduler extends SchedulerBase {
 			partitionTracker,
 			new ExecutionVertexVersioner(),
 			true);
+
+		this.startUpAction = startUpAction;
+	}
+
+	@Override
+	public void setMainThreadExecutor(ComponentMainThreadExecutor mainThreadExecutor) {
+		super.setMainThreadExecutor(mainThreadExecutor);
+		startUpAction.accept(mainThreadExecutor);
 	}
 
 	@Override

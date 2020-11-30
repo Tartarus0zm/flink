@@ -26,7 +26,10 @@ import org.apache.flink.runtime.checkpoint.CheckpointRecoveryFactory;
 import org.apache.flink.runtime.executiongraph.restart.RestartStrategyFactory;
 import org.apache.flink.runtime.io.network.partition.JobMasterPartitionTracker;
 import org.apache.flink.runtime.jobgraph.JobGraph;
-import org.apache.flink.runtime.jobmaster.slotpool.SlotProvider;
+import org.apache.flink.runtime.jobmaster.slotpool.Scheduler;
+import org.apache.flink.runtime.jobmaster.slotpool.SchedulerImpl;
+import org.apache.flink.runtime.jobmaster.slotpool.SlotPool;
+import org.apache.flink.runtime.jobmaster.slotpool.SlotSelectionStrategy;
 import org.apache.flink.runtime.metrics.groups.JobManagerJobMetricGroup;
 import org.apache.flink.runtime.rest.handler.legacy.backpressure.BackPressureStatsTracker;
 import org.apache.flink.runtime.shuffle.ShuffleMaster;
@@ -36,6 +39,7 @@ import org.slf4j.Logger;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledExecutorService;
 
+import static org.apache.flink.runtime.scheduler.DefaultSchedulerComponents.selectSlotSelectionStrategy;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
 /**
@@ -56,7 +60,7 @@ public class LegacySchedulerFactory implements SchedulerNGFactory {
 			final BackPressureStatsTracker backPressureStatsTracker,
 			final Executor ioExecutor,
 			final Configuration jobMasterConfiguration,
-			final SlotProvider slotProvider,
+			final SlotPool slotPool,
 			final ScheduledExecutorService futureExecutor,
 			final ClassLoader userCodeLoader,
 			final CheckpointRecoveryFactory checkpointRecoveryFactory,
@@ -67,13 +71,17 @@ public class LegacySchedulerFactory implements SchedulerNGFactory {
 			final ShuffleMaster<?> shuffleMaster,
 			final JobMasterPartitionTracker partitionTracker) throws Exception {
 
+		final SlotSelectionStrategy slotSelectionStrategy = selectSlotSelectionStrategy(jobMasterConfiguration);
+		final Scheduler scheduler = new SchedulerImpl(slotSelectionStrategy, slotPool);
+
 		return new LegacyScheduler(
 			log,
 			jobGraph,
 			backPressureStatsTracker,
 			ioExecutor,
 			jobMasterConfiguration,
-			slotProvider,
+			scheduler::start,
+			scheduler,
 			futureExecutor,
 			userCodeLoader,
 			checkpointRecoveryFactory,

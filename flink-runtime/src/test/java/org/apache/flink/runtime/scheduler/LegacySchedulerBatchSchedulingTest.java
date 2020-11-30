@@ -197,6 +197,7 @@ public class LegacySchedulerBatchSchedulingTest extends TestLogger {
 			VoidBackPressureStatsTracker.INSTANCE,
 			TestingUtils.defaultExecutor(),
 			new Configuration(),
+			componentMainThreadExecutor -> {},
 			scheduler,
 			TestingUtils.defaultExecutor(),
 			getClass().getClassLoader(),
