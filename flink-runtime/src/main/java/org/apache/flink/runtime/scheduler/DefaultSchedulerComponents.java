@@ -130,7 +130,7 @@ public class DefaultSchedulerComponents {
 //			bulkChecker,
 //			slotRequestTimeout);
 //		return new DefaultSchedulerComponents(
-//			new PipelinedRegionSchedulingStrategy.Factory(),
+//			createLegacySchedulingStrategyFactory(scheduleMode),
 //			bulkChecker::start,
 //			allocatorFactory);
 

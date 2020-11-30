@@ -20,6 +20,8 @@ package org.apache.flink.runtime.executiongraph.failover.flip1;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.runtime.JobException;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
+import org.apache.flink.runtime.scheduler.strategy.SchedulingExecutionVertex;
+import org.apache.flink.runtime.scheduler.strategy.SchedulingTopology;
 import org.apache.flink.runtime.throwable.ThrowableClassifier;
 import org.apache.flink.runtime.throwable.ThrowableType;
 import org.apache.flink.util.IterableUtils;
@@ -36,7 +38,7 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
  */
 public class ExecutionFailureHandler {
 
-	private final FailoverTopology<?, ?> failoverTopology;
+	private final SchedulingTopology failoverTopology;
 
 	/** Strategy to judge which tasks should be restarted. */
 	private final FailoverStrategy failoverStrategy;
@@ -55,7 +57,7 @@ public class ExecutionFailureHandler {
 	 * @param restartBackoffTimeStrategy helps to decide whether to restart failed tasks and the restarting delay
 	 */
 	public ExecutionFailureHandler(
-			final FailoverTopology<?, ?> failoverTopology,
+			final SchedulingTopology failoverTopology,
 			final FailoverStrategy failoverStrategy,
 			final RestartBackoffTimeStrategy restartBackoffTimeStrategy) {
 
@@ -87,7 +89,7 @@ public class ExecutionFailureHandler {
 		return handleFailure(
 			cause,
 			IterableUtils.toStream(failoverTopology.getVertices())
-				.map(FailoverVertex::getId)
+				.map(SchedulingExecutionVertex::getId)
 				.collect(Collectors.toSet()));
 	}
 

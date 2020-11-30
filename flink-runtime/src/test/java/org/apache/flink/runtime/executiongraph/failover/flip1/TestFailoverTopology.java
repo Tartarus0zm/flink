@@ -18,21 +18,28 @@
 
 package org.apache.flink.runtime.executiongraph.failover.flip1;
 
+import org.apache.flink.api.common.InputDependencyConstraint;
+import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionType;
+import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
 import org.apache.flink.runtime.jobgraph.IntermediateResultPartitionID;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
+import org.apache.flink.runtime.scheduler.strategy.ResultPartitionState;
+import org.apache.flink.runtime.scheduler.strategy.SchedulingExecutionVertex;
+import org.apache.flink.runtime.scheduler.strategy.SchedulingResultPartition;
+import org.apache.flink.runtime.scheduler.strategy.SchedulingTopology;
 
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * A {@link FailoverTopology} implementation for tests.
  */
-public class TestFailoverTopology
-	implements FailoverTopology<TestFailoverTopology.TestFailoverVertex, TestFailoverTopology.TestFailoverResultPartition> {
+public class TestFailoverTopology implements SchedulingTopology {
 
 	private final Collection<TestFailoverVertex> vertices;
 	private final boolean containsCoLocationConstraints;
@@ -40,6 +47,16 @@ public class TestFailoverTopology
 	public TestFailoverTopology(Collection<TestFailoverVertex> vertices, boolean containsCoLocationConstraints) {
 		this.vertices = vertices;
 		this.containsCoLocationConstraints = containsCoLocationConstraints;
+	}
+
+	@Override
+	public Optional<SchedulingExecutionVertex> getVertex(ExecutionVertexID executionVertexId) {
+		throw new UnsupportedOperationException();
+	}
+
+	@Override
+	public Optional<SchedulingResultPartition> getResultPartition(IntermediateResultPartitionID intermediateResultPartitionId) {
+		throw new UnsupportedOperationException();
 	}
 
 	@Override
@@ -56,7 +73,7 @@ public class TestFailoverTopology
 	 * A {@link FailoverVertex} implementation for tests.
 	 */
 	public static class TestFailoverVertex
-		implements FailoverVertex<TestFailoverVertex, TestFailoverResultPartition> {
+		implements SchedulingExecutionVertex {
 
 		private final Collection<TestFailoverResultPartition> consumedPartitions = new ArrayList<>();
 		private final Collection<TestFailoverResultPartition> producedPartitions = new ArrayList<>();
@@ -79,6 +96,16 @@ public class TestFailoverTopology
 		}
 
 		@Override
+		public ExecutionState getState() {
+			throw new UnsupportedOperationException();
+		}
+
+		@Override
+		public InputDependencyConstraint getInputDependencyConstraint() {
+			throw new UnsupportedOperationException();
+		}
+
+		@Override
 		public Iterable<TestFailoverResultPartition> getConsumedResults() {
 			return consumedPartitions;
 		}
@@ -93,7 +120,7 @@ public class TestFailoverTopology
 	 * A {@link FailoverResultPartition} implementation for tests.
 	 */
 	public static class TestFailoverResultPartition
-		implements FailoverResultPartition<TestFailoverVertex, TestFailoverResultPartition> {
+		implements SchedulingResultPartition {
 
 		private final IntermediateResultPartitionID resultPartitionID;
 		private final ResultPartitionType resultPartitionType;
@@ -110,6 +137,16 @@ public class TestFailoverTopology
 			this.resultPartitionType = resultPartitionType;
 			this.producer = producer;
 			this.consumers = Collections.singletonList(consumer);
+		}
+
+		@Override
+		public IntermediateDataSetID getResultId() {
+			throw new UnsupportedOperationException();
+		}
+
+		@Override
+		public ResultPartitionState getState() {
+			throw new UnsupportedOperationException();
 		}
 
 		@Override
