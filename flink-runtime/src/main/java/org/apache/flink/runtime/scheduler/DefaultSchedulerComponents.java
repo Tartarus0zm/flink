@@ -9,6 +9,10 @@ import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.executiongraph.SlotProviderStrategy;
 import org.apache.flink.runtime.jobgraph.ScheduleMode;
 import org.apache.flink.runtime.jobmaster.slotpool.LocationPreferenceSlotSelectionStrategy;
+import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotProvider;
+import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotProviderImpl;
+import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotRequestBulkChecker;
+import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotRequestBulkCheckerImpl;
 import org.apache.flink.runtime.jobmaster.slotpool.PreviousAllocationSlotSelectionStrategy;
 import org.apache.flink.runtime.jobmaster.slotpool.Scheduler;
 import org.apache.flink.runtime.jobmaster.slotpool.SchedulerImpl;
@@ -17,6 +21,7 @@ import org.apache.flink.runtime.jobmaster.slotpool.SlotSelectionStrategy;
 import org.apache.flink.runtime.scheduler.strategy.EagerSchedulingStrategy;
 import org.apache.flink.runtime.scheduler.strategy.LazyFromSourcesSchedulingStrategy;
 import org.apache.flink.runtime.scheduler.strategy.SchedulingStrategyFactory;
+import org.apache.flink.runtime.util.clock.SystemClock;
 
 import org.slf4j.Logger;
 
@@ -28,8 +33,8 @@ import java.util.function.Consumer;
  */
 public class DefaultSchedulerComponents {
 
-	private static final String PIPELINED_REGION_SCHEDULING = "region";
 	private static final String LEGACY_SCHEDULING = "legacy";
+	private static final String TASK_BALANCE_SCHEDULING = "task-balance";
 
 	private final SchedulingStrategyFactory schedulingStrategyFactory;
 	private final Consumer<ComponentMainThreadExecutor> startUpAction;
@@ -67,8 +72,8 @@ public class DefaultSchedulerComponents {
 		final String schedulingStrategy = jobMasterConfiguration.getString(JobManagerOptions.SCHEDULING_STRATEGY);
 		log.info("Using scheduling strategy {} for creating scheduler components.", schedulingStrategy);
 		switch (schedulingStrategy) {
-			case PIPELINED_REGION_SCHEDULING:
-				return createPipelinedRegionSchedulerComponents(
+			case TASK_BALANCE_SCHEDULING:
+				return createTaskBalanceSchedulerComponents(
 					scheduleMode,
 					jobMasterConfiguration,
 					slotPool,
@@ -114,27 +119,25 @@ public class DefaultSchedulerComponents {
 		}
 	}
 
-	private static DefaultSchedulerComponents createPipelinedRegionSchedulerComponents(
+	private static DefaultSchedulerComponents createTaskBalanceSchedulerComponents(
 		final ScheduleMode scheduleMode,
 		final Configuration jobMasterConfiguration,
 		final SlotPool slotPool,
 		final Time slotRequestTimeout) {
 
 		final SlotSelectionStrategy slotSelectionStrategy = selectSlotSelectionStrategy(jobMasterConfiguration);
-//		final PhysicalSlotRequestBulkChecker bulkChecker = PhysicalSlotRequestBulkCheckerImpl
-//			.createFromSlotPool(slotPool, SystemClock.getInstance());
-//		final PhysicalSlotProvider physicalSlotProvider = new PhysicalSlotProviderImpl(slotSelectionStrategy, slotPool);
-//		final ExecutionSlotAllocatorFactory allocatorFactory = new SlotSharingExecutionSlotAllocatorFactory(
-//			physicalSlotProvider,
-//			scheduleMode != ScheduleMode.LAZY_FROM_SOURCES_WITH_BATCH_SLOT_REQUEST,
-//			bulkChecker,
-//			slotRequestTimeout);
-//		return new DefaultSchedulerComponents(
-//			createLegacySchedulingStrategyFactory(scheduleMode),
-//			bulkChecker::start,
-//			allocatorFactory);
-
-		throw new UnsupportedOperationException();
+		final PhysicalSlotRequestBulkChecker bulkChecker = PhysicalSlotRequestBulkCheckerImpl
+			.createFromSlotPool(slotPool, SystemClock.getInstance());
+		final PhysicalSlotProvider physicalSlotProvider = new PhysicalSlotProviderImpl(slotSelectionStrategy, slotPool);
+		final ExecutionSlotAllocatorFactory allocatorFactory = new EvenlySpreadOutTaskExecutionSlotAllocatorFactory(
+			physicalSlotProvider,
+			scheduleMode != ScheduleMode.LAZY_FROM_SOURCES_WITH_BATCH_SLOT_REQUEST,
+			bulkChecker,
+			slotRequestTimeout);
+		return new DefaultSchedulerComponents(
+			createLegacySchedulingStrategyFactory(scheduleMode),
+			bulkChecker::start,
+			allocatorFactory);
 	}
 
 	public static SlotSelectionStrategy selectSlotSelectionStrategy(final Configuration configuration) {

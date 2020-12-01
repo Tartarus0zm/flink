@@ -27,7 +27,7 @@ public class TestExecutionSlotAllocatorFactory implements ExecutionSlotAllocator
 	private final TestExecutionSlotAllocator testExecutionSlotAllocator = new TestExecutionSlotAllocator();
 
 	@Override
-	public ExecutionSlotAllocator createInstance(final InputsLocationsRetriever ignored) {
+	public ExecutionSlotAllocator createInstance(final ExecutionSlotAllocationContext ignored) {
 		return testExecutionSlotAllocator;
 	}
 

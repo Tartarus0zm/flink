@@ -584,6 +584,11 @@ public class JobMasterTest extends TestLogger {
 		}
 
 		@Override
+		public Collection<SlotInfo> getAllocatedSlotsInformation() {
+			return Collections.emptyList();
+		}
+
+		@Override
 		public Optional<PhysicalSlot> allocateAvailableSlot(@Nonnull SlotRequestId slotRequestId, @Nonnull AllocationID allocationID) {
 			throw new UnsupportedOperationException("TestingSlotPool does not support this operation.");
 		}
@@ -598,6 +603,11 @@ public class JobMasterTest extends TestLogger {
 		@Override
 		public CompletableFuture<PhysicalSlot> requestNewAllocatedBatchSlot(@Nonnull SlotRequestId slotRequestId, @Nonnull ResourceProfile resourceProfile) {
 			return new CompletableFuture<>();
+		}
+
+		@Override
+		public void disableBatchSlotRequestTimeoutCheck() {
+			// no action and no exception is expected
 		}
 
 		@Override

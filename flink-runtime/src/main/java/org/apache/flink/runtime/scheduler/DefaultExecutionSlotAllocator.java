@@ -67,13 +67,13 @@ public class DefaultExecutionSlotAllocator implements ExecutionSlotAllocator {
 
 	private final SlotProviderStrategy slotProviderStrategy;
 
-	private final InputsLocationsRetriever inputsLocationsRetriever;
+	private final PreferredLocationsRetriever preferredLocationsRetriever;
 
 	public DefaultExecutionSlotAllocator(
 			SlotProviderStrategy slotProviderStrategy,
-			InputsLocationsRetriever inputsLocationsRetriever) {
+			PreferredLocationsRetriever preferredLocationsRetriever) {
 		this.slotProviderStrategy = checkNotNull(slotProviderStrategy);
-		this.inputsLocationsRetriever = checkNotNull(inputsLocationsRetriever);
+		this.preferredLocationsRetriever = checkNotNull(preferredLocationsRetriever);
 
 		pendingSlotAssignments = new HashMap<>();
 	}
@@ -97,9 +97,8 @@ public class DefaultExecutionSlotAllocator implements ExecutionSlotAllocator {
 			LOG.debug("Allocate slot with id {} for execution {}", slotRequestId, executionVertexId);
 
 			CompletableFuture<LogicalSlot> slotFuture = calculatePreferredLocations(
-					executionVertexId,
-					schedulingRequirements.getPreferredLocations(),
-					inputsLocationsRetriever).thenCompose(
+					schedulingRequirements,
+					Collections.emptySet()).thenCompose(
 							(Collection<TaskManagerLocation> preferredLocations) ->
 								slotProviderStrategy.allocateSlot(
 									slotRequestId,
@@ -162,16 +161,13 @@ public class DefaultExecutionSlotAllocator implements ExecutionSlotAllocator {
 	 * It will first try to use preferred locations based on state,
 	 * if null, will use the preferred locations based on inputs.
 	 */
-	private static CompletableFuture<Collection<TaskManagerLocation>> calculatePreferredLocations(
-			ExecutionVertexID executionVertexId,
-			Collection<TaskManagerLocation> preferredLocationsBasedOnState,
-			InputsLocationsRetriever inputsLocationsRetriever) {
+	private CompletableFuture<Collection<TaskManagerLocation>> calculatePreferredLocations(
+		final ExecutionVertexSchedulingRequirements schedulingRequirements,
+		final Set<ExecutionVertexID> producersToIgnore) {
 
-		if (!preferredLocationsBasedOnState.isEmpty()) {
-			return CompletableFuture.completedFuture(preferredLocationsBasedOnState);
-		}
-
-		return getPreferredLocationsBasedOnInputs(executionVertexId, inputsLocationsRetriever);
+		return preferredLocationsRetriever.getPreferredLocations(
+			schedulingRequirements.getExecutionVertexId(),
+			producersToIgnore);
 	}
 
 	/**

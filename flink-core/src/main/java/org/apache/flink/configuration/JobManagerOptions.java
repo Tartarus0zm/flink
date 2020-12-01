@@ -222,10 +222,9 @@ public class JobManagerOptions {
 			.withDescription(Description.builder()
 				.text("Determines which scheduling strategy is used to schedule tasks. Accepted values are:")
 				.list(
-					text("'region': pipelined region scheduling"),
 					text("'legacy': legacy scheduling strategy, which is eager scheduling for streaming jobs " +
 						"and lazy from sources scheduling for batch jobs"),
-					text("'balance': "))
+					text("'task-balance': evenly spread out tasks scheduling"))
 				.build());
 
 	/**
