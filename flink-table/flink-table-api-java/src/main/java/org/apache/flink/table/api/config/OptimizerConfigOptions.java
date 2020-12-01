@@ -19,6 +19,7 @@
 package org.apache.flink.table.api.config;
 
 import org.apache.flink.annotation.docs.Documentation;
+import org.apache.flink.configuration.ConfigConstants;
 import org.apache.flink.configuration.ConfigOption;
 
 import static org.apache.flink.configuration.ConfigOptions.key;
@@ -63,6 +64,43 @@ public class OptimizerConfigOptions {
 				"the hashcode of distinct_key and number of buckets. This optimization is very useful " +
 				"when there is data skew in distinct aggregation and gives the ability to scale-up the job. " +
 				"Default is false.");
+
+	@Documentation.TableOption(execMode = Documentation.ExecMode.STREAMING)
+	public static final ConfigOption<Boolean> TABLE_OPTIMIZER_MAX_AGG_SPLIT_ENABLED =
+		key(ConfigConstants.KWAI_TABLE_CONF_PREFIX + "table.optimizer.max-agg.split.enabled")
+			.defaultValue(false)
+			.withDescription("Tells the optimizer whether to split max aggregation. " +
+				"When min/max/first_value/last_value is in retraction mode, " +
+				"records will aggregate into one single operator instance, " +
+				"which leads to hotspot. So the aggregate needs to be split into partial/final as well.");
+
+	@Documentation.TableOption(execMode = Documentation.ExecMode.STREAMING)
+	public static final ConfigOption<Boolean> TABLE_OPTIMIZER_MIN_AGG_SPLIT_ENABLED =
+		key(ConfigConstants.KWAI_TABLE_CONF_PREFIX + "table.optimizer.min-agg.split.enabled")
+			.defaultValue(false)
+			.withDescription("Tells the optimizer whether to split min aggregation. " +
+				"When min/max/first_value/last_value is in retraction mode, " +
+				"records will aggregate into one single operator instance, " +
+				"which leads to hotspot. So the aggregate needs to be split into partial/final as well.");
+
+	@Documentation.TableOption(execMode = Documentation.ExecMode.STREAMING)
+	public static final ConfigOption<Boolean> TABLE_OPTIMIZER_FIRST_VALUE_AGG_SPLIT_ENABLED =
+		key(ConfigConstants.KWAI_TABLE_CONF_PREFIX + "table.optimizer.first-value-agg.split.enabled")
+			.defaultValue(false)
+			.withDescription("Tells the optimizer whether to split first_value aggregation. " +
+				"When min/max/first_value/last_value is in retraction mode, " +
+				"records will aggregate into one single operator instance, " +
+				"which leads to hotspot. So the aggregate needs to be split into partial/final as well.");
+
+
+	@Documentation.TableOption(execMode = Documentation.ExecMode.STREAMING)
+	public static final ConfigOption<Boolean> TABLE_OPTIMIZER_LAST_VALUE_AGG_SPLIT_ENABLED =
+		key(ConfigConstants.KWAI_TABLE_CONF_PREFIX + "table.optimizer.last-value-agg.split.enabled")
+			.defaultValue(false)
+			.withDescription("Tells the optimizer whether to split last_value aggregation. " +
+				"When min/max/first_value/last_value is in retraction mode, " +
+				"records will aggregate into one single operator instance, " +
+				"which leads to hotspot. So the aggregate needs to be split into partial/final as well.");
 
 	@Documentation.TableOption(execMode = Documentation.ExecMode.STREAMING)
 	public static final ConfigOption<Integer> TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_BUCKET_NUM =

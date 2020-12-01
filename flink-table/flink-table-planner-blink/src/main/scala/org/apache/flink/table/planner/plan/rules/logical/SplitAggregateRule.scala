@@ -18,7 +18,7 @@
 
 package org.apache.flink.table.planner.plan.rules.logical
 
-import org.apache.flink.table.api.TableException
+import org.apache.flink.table.api.{TableConfig, TableException}
 import org.apache.flink.table.api.config.OptimizerConfigOptions
 import org.apache.flink.table.planner.calcite.{FlinkContext, FlinkLogicalRelFactories, FlinkRelBuilder}
 import org.apache.flink.table.planner.functions.sql.{FlinkSqlOperatorTable, SqlFirstLastValueAggFunction}
@@ -115,12 +115,9 @@ class SplitAggregateRule extends RelOptRule(
     val tableConfig = call.getPlanner.getContext.unwrap(classOf[FlinkContext]).getTableConfig
     val agg: FlinkLogicalAggregate = call.rel(0)
 
-    val splitDistinctAggEnabled = tableConfig.getConfiguration.getBoolean(
-      OptimizerConfigOptions.TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_ENABLED)
     val isAllAggSplittable = doAllAggSupportSplit(agg.getAggCallList)
-
-    agg.partialFinalType == PartialFinalType.NONE && agg.containsDistinctCall() &&
-      splitDistinctAggEnabled && isAllAggSplittable
+    agg.partialFinalType == PartialFinalType.NONE && isAllAggSplittable &&
+      agg.getAggCallList.exists(SplitAggregateRule.needAddHashFields(_, tableConfig))
   }
 
   override def onMatch(call: RelOptRuleCall): Unit = {
@@ -135,7 +132,7 @@ class SplitAggregateRule extends RelOptRule(
 
     // STEP 1: add hash fields if necessary
     val hashFieldIndexes: Array[Int] = aggCalls.flatMap { aggCall =>
-      if (SplitAggregateRule.needAddHashFields(aggCall)) {
+      if (SplitAggregateRule.needAddHashFields(aggCall, tableConfig)) {
         SplitAggregateRule.getArgIndexes(aggCall)
       } else {
         Array.empty[Int]
@@ -166,12 +163,24 @@ class SplitAggregateRule extends RelOptRule(
     // STEP 2: construct partial aggregates
     val groupSetTreeSet = new util.TreeSet[ImmutableBitSet](ImmutableBitSet.ORDERING)
     val aggInfoToGroupSetMap = new util.HashMap[AggregateCall, ImmutableBitSet]()
+    var newGroupSetsNum = 0
     aggCalls.foreach { aggCall =>
-      val groupSet = if (SplitAggregateRule.needAddHashFields(aggCall)) {
+      val groupSet = if (SplitAggregateRule.needAddHashFields(aggCall, tableConfig)) {
         val newIndexes = SplitAggregateRule.getArgIndexes(aggCall).map { argIndex =>
           hashFieldsMap.getOrElse(argIndex, argIndex).asInstanceOf[Integer]
         }.toSeq
-        ImmutableBitSet.of(newIndexes).union(ImmutableBitSet.of(aggGroupSet: _*))
+        val newGroupSet = ImmutableBitSet.of(newIndexes).union(ImmutableBitSet.of(aggGroupSet: _*))
+        // Only increment groupSet number if aggregate call needs add new different hash fields
+        // e.g SQL1: SELECT COUNT(DISTINCT a), MAX(a) FROM T group by b
+        // newGroupSetsNum is 1 because two agg function add same groupSet
+        // e.g SQL2: SELECT COUNT(DISTINCT a), COUNT(b) FROM T group by c
+        // newGroupSetsNum is 1 because only COUNT(DISTINCT a) adds a new groupSet
+        // e.g SQL3: SELECT COUNT(DISTINCT a), COUNT(DISTINCT b) FROM T group by b
+        // newGroupSetsNum is 2 because COUNT(DISTINCT a), COUNT(DISTINCT b) both add a new groupSet
+        if (!groupSetTreeSet.contains(newGroupSet)) {
+          newGroupSetsNum += 1
+        }
+        newGroupSet
       } else {
         ImmutableBitSet.of(aggGroupSet: _*)
       }
@@ -195,7 +204,7 @@ class SplitAggregateRule extends RelOptRule(
       }
     }
 
-    val needExpand = groupSets.size() > 1
+    val needExpand = newGroupSetsNum > 1
     val duplicateFieldMap = if (needExpand) {
       val (duplicateFieldMap, _) = ExpandUtil.buildExpandNode(
         cluster, relBuilder, partialAggCalls, fullGroupSet, groupSets)
@@ -354,15 +363,22 @@ object SplitAggregateRule {
     SINGLE_VALUE -> (Seq(SINGLE_VALUE), Seq(SINGLE_VALUE))
   )
 
-  private def needAddHashFields(aggCall: AggregateCall): Boolean = {
+  private def needAddHashFields(aggCall: AggregateCall, tableConfig: TableConfig): Boolean = {
     // When min/max/first_value/last_value is in retraction mode, records will aggregate into
     // one single operator instance regardless of localAgg optimization, which leads to hotspot.
     // So we split them into partial/final aggs either.
-    val needSplit = aggCall.getAggregation match {
-      case _: SqlMinMaxAggFunction | _: SqlFirstLastValueAggFunction => true
-      case _ => false
+    aggCall.getAggregation.getKind match {
+      case SqlKind.MAX => tableConfig.getConfiguration.getBoolean(
+        OptimizerConfigOptions.TABLE_OPTIMIZER_MAX_AGG_SPLIT_ENABLED)
+      case SqlKind.MIN => tableConfig.getConfiguration.getBoolean(
+        OptimizerConfigOptions.TABLE_OPTIMIZER_MIN_AGG_SPLIT_ENABLED)
+      case SqlKind.FIRST_VALUE => tableConfig.getConfiguration.getBoolean(
+        OptimizerConfigOptions.TABLE_OPTIMIZER_FIRST_VALUE_AGG_SPLIT_ENABLED)
+      case SqlKind.LAST_VALUE => tableConfig.getConfiguration.getBoolean(
+        OptimizerConfigOptions.TABLE_OPTIMIZER_LAST_VALUE_AGG_SPLIT_ENABLED)
+      case _ => aggCall.isDistinct && tableConfig.getConfiguration.getBoolean(
+        OptimizerConfigOptions.TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_ENABLED)
     }
-    needSplit || aggCall.isDistinct
   }
 
   private def getArgIndexes(aggCall: AggregateCall): Array[Int] = {
