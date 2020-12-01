@@ -54,6 +54,9 @@ public abstract class AbstractPartitionDiscoverer {
 	/** The total number of consumer subtasks. */
 	private final int numParallelSubtasks;
 
+	private final int jobIndexForSharingTopic;
+	private final int jobNumForSharingTopic;
+
 	/** Flag to determine whether or not the discoverer is closed. */
 	private volatile boolean closed = true;
 
@@ -78,11 +81,15 @@ public abstract class AbstractPartitionDiscoverer {
 	public AbstractPartitionDiscoverer(
 			KafkaTopicsDescriptor topicsDescriptor,
 			int indexOfThisSubtask,
-			int numParallelSubtasks) {
+			int numParallelSubtasks,
+			int jobIndexForSharingTopic,
+			int jobNumForSharingTopic) {
 
 		this.topicsDescriptor = checkNotNull(topicsDescriptor);
 		this.indexOfThisSubtask = indexOfThisSubtask;
 		this.numParallelSubtasks = numParallelSubtasks;
+		this.jobIndexForSharingTopic = jobIndexForSharingTopic;
+		this.jobNumForSharingTopic = jobNumForSharingTopic;
 		this.discoveredPartitions = new HashSet<>();
 	}
 
@@ -204,7 +211,8 @@ public abstract class AbstractPartitionDiscoverer {
 		if (isUndiscoveredPartition(partition)) {
 			discoveredPartitions.add(partition);
 
-			return KafkaTopicPartitionAssigner.assign(partition, numParallelSubtasks) == indexOfThisSubtask;
+			return KafkaTopicPartitionAssigner.belongToJob(partition, indexOfThisSubtask, numParallelSubtasks,
+				jobIndexForSharingTopic, jobNumForSharingTopic);
 		}
 
 		return false;

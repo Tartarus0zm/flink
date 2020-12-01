@@ -55,7 +55,7 @@ public class TestPartitionDiscoverer extends AbstractPartitionDiscoverer {
 			List<List<String>> mockGetAllTopicsReturnSequence,
 			List<List<KafkaTopicPartition>> mockGetAllPartitionsForTopicsReturnSequence) {
 
-		super(topicsDescriptor, indexOfThisSubtask, numParallelSubtasks);
+		super(topicsDescriptor, indexOfThisSubtask, numParallelSubtasks, 0, 1);
 
 		this.topicsDescriptor = topicsDescriptor;
 		this.mockGetAllTopicsReturnSequence = mockGetAllTopicsReturnSequence;

@@ -72,7 +72,7 @@ public class AbstractPartitionDiscovererTest {
 		int numSubtasks = mockGetAllPartitionsForTopicsReturn.size();
 
 		// get the start index; the assertions below will fail if the assignment logic does not meet correct contracts
-		int numConsumers = KafkaTopicPartitionAssigner.assign(mockGetAllPartitionsForTopicsReturn.get(0), numSubtasks);
+		int numConsumers = KafkaTopicPartitionAssigner.assign(mockGetAllPartitionsForTopicsReturn.get(0), numSubtasks, 1);
 
 		for (int subtaskIndex = 0; subtaskIndex < mockGetAllPartitionsForTopicsReturn.size(); subtaskIndex++) {
 			TestPartitionDiscoverer partitionDiscoverer = new TestPartitionDiscoverer(
@@ -117,7 +117,7 @@ public class AbstractPartitionDiscovererTest {
 			final int maxPartitionsPerConsumer = mockGetAllPartitionsForTopicsReturn.size() / numConsumers + 1;
 
 			// get the start index; the assertions below will fail if the assignment logic does not meet correct contracts
-			int startIndex = KafkaTopicPartitionAssigner.assign(mockGetAllPartitionsForTopicsReturn.get(0), numConsumers);
+			int startIndex = KafkaTopicPartitionAssigner.assign(mockGetAllPartitionsForTopicsReturn.get(0), numConsumers, 1);
 
 			for (int subtaskIndex = 0; subtaskIndex < numConsumers; subtaskIndex++) {
 				TestPartitionDiscoverer partitionDiscoverer = new TestPartitionDiscoverer(
@@ -169,7 +169,7 @@ public class AbstractPartitionDiscovererTest {
 			final int numConsumers = 2 * mockGetAllPartitionsForTopicsReturn.size() + 3;
 
 			// get the start index; the assertions below will fail if the assignment logic does not meet correct contracts
-			int startIndex = KafkaTopicPartitionAssigner.assign(mockGetAllPartitionsForTopicsReturn.get(0), numConsumers);
+			int startIndex = KafkaTopicPartitionAssigner.assign(mockGetAllPartitionsForTopicsReturn.get(0), numConsumers, 1);
 
 			for (int subtaskIndex = 0; subtaskIndex < numConsumers; subtaskIndex++) {
 				TestPartitionDiscoverer partitionDiscoverer = new TestPartitionDiscoverer(
@@ -231,7 +231,7 @@ public class AbstractPartitionDiscovererTest {
 			final int maxNewPartitionsPerConsumer = allPartitions.size() / numConsumers + 1;
 
 			// get the start index; the assertions below will fail if the assignment logic does not meet correct contracts
-			int startIndex = KafkaTopicPartitionAssigner.assign(allPartitions.get(0), numConsumers);
+			int startIndex = KafkaTopicPartitionAssigner.assign(allPartitions.get(0), numConsumers, 1);
 
 			TestPartitionDiscoverer partitionDiscovererSubtask0 = new TestPartitionDiscoverer(
 					topicsDescriptor,
@@ -457,7 +457,7 @@ public class AbstractPartitionDiscovererTest {
 	 * in clockwise direction.
 	 *
 	 * <p>The expectation is based on the distribution contract of
-	 * {@link KafkaTopicPartitionAssigner#assign(KafkaTopicPartition, int)}.
+	 * {@link KafkaTopicPartitionAssigner#assign(KafkaTopicPartition, int, int)}.
 	 */
 	private static int getExpectedSubtaskIndex(KafkaTopicPartition partition, int startIndex, int numSubtasks) {
 		return (startIndex + partition.getPartition()) % numSubtasks;

@@ -436,7 +436,9 @@ public class FlinkKafkaConsumerBaseMigrationTest {
 		protected AbstractPartitionDiscoverer createPartitionDiscoverer(
 				KafkaTopicsDescriptor topicsDescriptor,
 				int indexOfThisSubtask,
-				int numParallelSubtasks) {
+				int numParallelSubtasks,
+				int jobIndexForSharingTopic,
+				int jobNumForSharingTopic) {
 
 			AbstractPartitionDiscoverer mockPartitionDiscoverer = mock(AbstractPartitionDiscoverer.class);
 

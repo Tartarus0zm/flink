@@ -33,8 +33,11 @@ public class Kafka010PartitionDiscoverer extends Kafka09PartitionDiscoverer {
 		KafkaTopicsDescriptor topicsDescriptor,
 		int indexOfThisSubtask,
 		int numParallelSubtasks,
+		int jobIndexForSharingTopic,
+		int jobNumForSharingTopic,
 		Properties kafkaProperties) {
 
-		super(topicsDescriptor, indexOfThisSubtask, numParallelSubtasks, kafkaProperties);
+		super(topicsDescriptor, indexOfThisSubtask, numParallelSubtasks, jobIndexForSharingTopic, jobNumForSharingTopic,
+			kafkaProperties);
 	}
 }

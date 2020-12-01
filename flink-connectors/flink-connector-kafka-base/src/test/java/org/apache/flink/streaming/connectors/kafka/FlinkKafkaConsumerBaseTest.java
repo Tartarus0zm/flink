@@ -880,6 +880,8 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 			super(
 				new KafkaTopicsDescriptor(Arrays.asList("foo"), null),
 				0,
+				1,
+				0,
 				1);
 			this.failureCause = failureCause;
 		}
@@ -937,7 +939,7 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 		private volatile boolean wakedUp = false;
 
 		private DummyPartitionDiscoverer() {
-			super(new KafkaTopicsDescriptor(Collections.singletonList("foo"), null), 0, 1);
+			super(new KafkaTopicsDescriptor(Collections.singletonList("foo"), null), 0, 1, 0, 1);
 			this.allTopics = Collections.singletonList("foo");
 			this.allPartitions = Collections.singletonList(new KafkaTopicPartition("foo", 0));
 		}
@@ -1151,7 +1153,9 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 		protected AbstractPartitionDiscoverer createPartitionDiscoverer(
 				KafkaTopicsDescriptor topicsDescriptor,
 				int indexOfThisSubtask,
-				int numParallelSubtasks) {
+				int numParallelSubtasks,
+				int jobIndexForSharingTopic,
+				int jobNumForSharingTopic) {
 			return this.testPartitionDiscoverer;
 		}
 
@@ -1196,7 +1200,10 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 		}
 
 		@Override
-		protected AbstractPartitionDiscoverer createPartitionDiscoverer(KafkaTopicsDescriptor topicsDescriptor, int indexOfThisSubtask, int numParallelSubtasks) {
+		protected AbstractPartitionDiscoverer createPartitionDiscoverer(KafkaTopicsDescriptor topicsDescriptor,
+																		int indexOfThisSubtask, int numParallelSubtasks,
+																		int jobIndexForSharingTopic,
+																		int jobNumForSharingTopic) {
 			return partitionDiscoverer;
 		}
 
