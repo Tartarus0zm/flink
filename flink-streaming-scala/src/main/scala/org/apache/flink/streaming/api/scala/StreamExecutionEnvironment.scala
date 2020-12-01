@@ -118,6 +118,18 @@ class StreamExecutionEnvironment(javaEnv: JavaEnv) {
     this
   }
 
+  def setMaxFailDeserializedRecordNum(maxFailDeserializedRecordNum: Int):
+  StreamExecutionEnvironment = {
+    javaEnv.setMaxFailDeserializedRecordNum(maxFailDeserializedRecordNum)
+    this
+  }
+
+  def setFailDeserializedInterval(failDeserializedInterval: Long):
+  StreamExecutionEnvironment = {
+    javaEnv.setFailDeserializedInterval(failDeserializedInterval)
+    this
+  }
+
   /**
    * Gets the default buffer timeout set for this environment
    */

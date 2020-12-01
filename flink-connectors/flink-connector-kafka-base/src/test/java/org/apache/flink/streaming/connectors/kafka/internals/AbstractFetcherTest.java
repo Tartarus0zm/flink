@@ -18,6 +18,7 @@
 
 package org.apache.flink.streaming.connectors.kafka.internals;
 
+import org.apache.flink.api.common.KafkaConfig;
 import org.apache.flink.core.testutils.CheckedThread;
 import org.apache.flink.core.testutils.OneShotLatch;
 import org.apache.flink.metrics.groups.UnregisteredMetricsGroup;
@@ -482,7 +483,7 @@ public class AbstractFetcherTest {
 				FlinkKafkaConsumerBase.PARTITION_IDLE_DISABLED,
 				processingTimeProvider,
 				autoWatermarkInterval,
-				0,
+				new KafkaConfig(),
 				TestFetcher.class.getClassLoader(),
 				new UnregisteredMetricsGroup(),
 				false);

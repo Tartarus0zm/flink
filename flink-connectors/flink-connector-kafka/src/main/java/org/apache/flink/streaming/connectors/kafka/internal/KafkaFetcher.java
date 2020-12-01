@@ -18,6 +18,7 @@
 package org.apache.flink.streaming.connectors.kafka.internal;
 
 import org.apache.flink.annotation.Internal;
+import org.apache.flink.api.common.KafkaConfig;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.streaming.api.functions.AssignerWithPeriodicWatermarks;
 import org.apache.flink.streaming.api.functions.AssignerWithPunctuatedWatermarks;
@@ -77,7 +78,7 @@ public class KafkaFetcher<T> extends AbstractFetcher<T, TopicPartition> {
 		long partitionIdleTimeout,
 		ProcessingTimeService processingTimeProvider,
 		long autoWatermarkInterval,
-		double samplingLossRate,
+		KafkaConfig kafkaConfig,
 		ClassLoader userCodeClassLoader,
 		String taskNameWithSubtasks,
 		KafkaDeserializationSchema<T> deserializer,
@@ -94,7 +95,7 @@ public class KafkaFetcher<T> extends AbstractFetcher<T, TopicPartition> {
 			partitionIdleTimeout,
 			processingTimeProvider,
 			autoWatermarkInterval,
-			samplingLossRate,
+			kafkaConfig,
 			userCodeClassLoader,
 			consumerMetricGroup,
 			useMetrics);

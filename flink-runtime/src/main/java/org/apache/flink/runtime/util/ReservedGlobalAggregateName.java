@@ -9,7 +9,8 @@ import java.util.Map;
 public enum ReservedGlobalAggregateName {
 	SOURCE_STATUS("SourceStatus"),
 	TWO_CLUSTERS_CONSUMER_TASK_NUM("twoClustersConsumerTaskNum"),
-	FAILED_KAFKA_CONSUMER("failedKafkaConsumer");
+	FAILED_KAFKA_CONSUMER("failedKafkaConsumer"),
+	TOTAL_FAIL_DESERIALIZED_RECORD_NUM("totalFailDeserializedRecordNum");
 
 	private final String name;
 

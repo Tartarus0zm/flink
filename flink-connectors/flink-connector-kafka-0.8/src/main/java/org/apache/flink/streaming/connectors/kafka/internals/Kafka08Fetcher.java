@@ -105,7 +105,7 @@ public class Kafka08Fetcher<T> extends AbstractFetcher<T, TopicAndPartition> {
 				partitionIdleTimeout,
 				runtimeContext.getProcessingTimeService(),
 				runtimeContext.getExecutionConfig().getAutoWatermarkInterval(),
-				runtimeContext.getExecutionConfig().getSamplingLossRate(),
+				runtimeContext.getExecutionConfig().getKafkaConfig(),
 				runtimeContext.getUserCodeClassLoader(),
 				consumerMetricGroup,
 				useMetrics);

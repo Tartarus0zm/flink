@@ -131,7 +131,7 @@ public class ExecutionConfig implements Serializable, Archiveable<ArchivedExecut
 
 	private long autoWatermarkInterval = 0;
 
-	private double samplingLossRate = 0;
+	private KafkaConfig kafkaConfig = new KafkaConfig();
 
 	/**
 	 * Interval in milliseconds for sending latency tracking marks from the sources to the sinks.
@@ -260,12 +260,8 @@ public class ExecutionConfig implements Serializable, Archiveable<ArchivedExecut
 		return this.autoWatermarkInterval;
 	}
 
-	public double getSamplingLossRate() {
-		return samplingLossRate;
-	}
-
-	public void setSamplingLossRate(double samplingLossRate) {
-		this.samplingLossRate = samplingLossRate;
+	public KafkaConfig getKafkaConfig() {
+		return kafkaConfig;
 	}
 
 	/**

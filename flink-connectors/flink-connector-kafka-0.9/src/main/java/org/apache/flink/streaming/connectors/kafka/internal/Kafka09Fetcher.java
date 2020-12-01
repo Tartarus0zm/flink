@@ -19,9 +19,11 @@
 package org.apache.flink.streaming.connectors.kafka.internal;
 
 import org.apache.flink.annotation.Internal;
+import org.apache.flink.api.common.KafkaConfig;
 import org.apache.flink.api.common.io.ratelimiting.FlinkConnectorRateLimiter;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.runtime.taskexecutor.GlobalAggregateManager;
+import org.apache.flink.runtime.util.ReservedGlobalAggregateName;
 import org.apache.flink.streaming.api.functions.AssignerWithPeriodicWatermarks;
 import org.apache.flink.streaming.api.functions.AssignerWithPunctuatedWatermarks;
 import org.apache.flink.streaming.api.functions.source.SourceFunction.SourceContext;
@@ -79,6 +81,8 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 
 	final Set<Integer> lossIndexSet = new HashSet<>();
 
+	final GlobalAggregateManager globalAggregateManager;
+
 	// ------------------------------------------------------------------------
 
 	public Kafka09Fetcher(
@@ -89,7 +93,7 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 			long partitionIdleTimeout,
 			ProcessingTimeService processingTimeProvider,
 			long autoWatermarkInterval,
-			double samplingLossRate,
+			KafkaConfig kafkaConfig,
 			ClassLoader userCodeClassLoader,
 			String taskNameWithSubtasks,
 			GlobalAggregateManager globalAggregateManager,
@@ -108,7 +112,7 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 				partitionIdleTimeout,
 				processingTimeProvider,
 				autoWatermarkInterval,
-				samplingLossRate,
+				kafkaConfig,
 				userCodeClassLoader,
 				consumerMetricGroup,
 				useMetrics);
@@ -116,6 +120,7 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 		this.deserializer = deserializer;
 		this.handover = new Handover();
 		setBrokerList(kafkaProperties.getProperty("bootstrap.servers"));
+		this.globalAggregateManager = globalAggregateManager;
 
 		this.consumerThread = new KafkaConsumerThread(
 				LOG,
@@ -169,7 +174,10 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 							recordDecryption = record;
 						}
 
-						final T value = deserializer.deserialize(recordDecryption);
+						final T value = deserialize(recordDecryption);
+						if (value == null) {
+							continue;
+						}
 
 						if (deserializer.isEndOfStream(value)) {
 							// end of stream signaled
@@ -206,6 +214,27 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 			// may be the result of a wake-up interruption after an exception.
 			// we ignore this here and only restore the interruption state
 			Thread.currentThread().interrupt();
+		}
+	}
+
+	private T deserialize(ConsumerRecord<byte[], byte[]> recordDecryption) throws Exception {
+		try {
+			return deserializer.deserialize(recordDecryption);
+		} catch (Exception e) {
+			if (maxFailDeserializedRecordNum <= 0) {
+				throw e;
+			}
+
+			int totalFailDeserializedRecordNum = globalAggregateManager.updateGlobalAggregate(
+				ReservedGlobalAggregateName.TOTAL_FAIL_DESERIALIZED_RECORD_NUM.toString(), null, null);
+			LOG.warn("Fail to deserialize ConsumerRecord, totalFailDeserializedRecordNum is {}, " +
+				"maxFailDeserializedRecordNum is {}", totalFailDeserializedRecordNum, maxFailDeserializedRecordNum);
+
+			if (totalFailDeserializedRecordNum > maxFailDeserializedRecordNum) {
+				throw e;
+			} else {
+				return null;
+			}
 		}
 	}
 

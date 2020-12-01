@@ -19,6 +19,7 @@
 package org.apache.flink.streaming.connectors.kafka.internal;
 
 import org.apache.flink.annotation.Internal;
+import org.apache.flink.api.common.KafkaConfig;
 import org.apache.flink.api.common.io.ratelimiting.FlinkConnectorRateLimiter;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.runtime.metrics.RecordLatency;
@@ -61,7 +62,7 @@ public class Kafka010Fetcher<T> extends Kafka09Fetcher<T> {
 			long partitionIdleTimeout,
 			ProcessingTimeService processingTimeProvider,
 			long autoWatermarkInterval,
-			double samplingLossRate,
+			KafkaConfig kafkaConfig,
 			ClassLoader userCodeClassLoader,
 			String taskNameWithSubtasks,
 			GlobalAggregateManager globalAggregateManager,
@@ -80,7 +81,7 @@ public class Kafka010Fetcher<T> extends Kafka09Fetcher<T> {
 				partitionIdleTimeout,
 				processingTimeProvider,
 				autoWatermarkInterval,
-				samplingLossRate,
+				kafkaConfig,
 				userCodeClassLoader,
 				taskNameWithSubtasks,
 				globalAggregateManager,

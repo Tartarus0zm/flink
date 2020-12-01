@@ -19,6 +19,7 @@
 package org.apache.flink.streaming.connectors.kafka.internals;
 
 import org.apache.flink.annotation.Internal;
+import org.apache.flink.api.common.KafkaConfig;
 import org.apache.flink.metrics.Gauge;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.streaming.api.functions.AssignerWithPeriodicWatermarks;
@@ -140,6 +141,7 @@ public abstract class AbstractFetcher<T, KPH> {
 	private volatile InputCounter inputCounter = new InputCounter();
 	private volatile RateLimiter rateLimiter;
 	protected volatile double samplingLossRate;
+	protected volatile int maxFailDeserializedRecordNum;
 	protected boolean seekToEnd = false;
 
 	// ------------------------------------------------------------------------
@@ -173,7 +175,7 @@ public abstract class AbstractFetcher<T, KPH> {
 			long partitionIdleTimeout,
 			ProcessingTimeService processingTimeProvider,
 			long autoWatermarkInterval,
-			double samplingLossRate,
+			KafkaConfig kafkaConfig,
 			ClassLoader userCodeClassLoader,
 			MetricGroup consumerMetricGroup,
 			boolean useMetrics) throws Exception {
@@ -246,9 +248,8 @@ public abstract class AbstractFetcher<T, KPH> {
 			periodicEmitter.start();
 		}
 
-		checkArgument(samplingLossRate <= 1 && samplingLossRate >= 0,
-			"samplingLossRate should be in [0, 1]");
-		this.samplingLossRate = samplingLossRate;
+		this.samplingLossRate = kafkaConfig.getSamplingLossRate();
+		this.maxFailDeserializedRecordNum = kafkaConfig.getMaxFailDeserializedRecordNum();
 
 		decryptors = new HashMap<>();
 	}
