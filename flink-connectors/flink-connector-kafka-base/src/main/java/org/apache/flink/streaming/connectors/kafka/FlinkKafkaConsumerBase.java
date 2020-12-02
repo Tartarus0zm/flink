@@ -141,6 +141,11 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 
 	public static final String TWO_CLUSTERS_CONSUMER_TOPIC = "two.clusters.consumer.topic";
 
+	public static final String JOB_INDEX_FOR_SHARING_TOPIC = "jobIndexForSharingTopic";
+	public static final String JOB_NUM_FOR_SHARING_TOPIC = "jobNumForSharingTopic";
+	public static final String DEFAULT_JOB_INDEX_FOR_SHARING_TOPIC = "0";
+	public static final String DEFAULT_JOB_NUM_FOR_SHARING_TOPIC = "1";
+
 	// ------------------------------------------------------------------------
 	//  configuration state, set on the client relevant for all subtasks
 	// ------------------------------------------------------------------------
@@ -614,11 +619,20 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 
 		configureCommitOffsetsHandler(!((StreamingRuntimeContext) getRuntimeContext()).isCheckpointSchedulerEnabled());
 
+		int jobIndexForSharingTopic = Integer.parseInt(
+			properties.getProperty(JOB_INDEX_FOR_SHARING_TOPIC, DEFAULT_JOB_INDEX_FOR_SHARING_TOPIC));
+		int jobNumForSharingTopic = Integer.parseInt(
+			properties.getProperty(JOB_NUM_FOR_SHARING_TOPIC, DEFAULT_JOB_NUM_FOR_SHARING_TOPIC));
+		checkArgument(jobIndexForSharingTopic >= 0 && jobIndexForSharingTopic < jobNumForSharingTopic,
+			"jobIndexForSharingTopic should be in [0, jobNumForSharingTopic)");
+
 		// create the partition discoverer
 		this.partitionDiscoverer = createPartitionDiscoverer(
 				topicsDescriptor,
 				getRuntimeContext().getIndexOfThisSubtask(),
-				getRuntimeContext().getNumberOfParallelSubtasks());
+				getRuntimeContext().getNumberOfParallelSubtasks(),
+				jobIndexForSharingTopic,
+				jobNumForSharingTopic);
 		this.partitionDiscoverer.open();
 
 		subscribedPartitionsToStartOffsets = new HashMap<>();
@@ -642,9 +656,9 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 				if (!restoredFromOldState) {
 					// seed the partition discoverer with the union state while filtering out
 					// restored partitions that should not be subscribed by this subtask
-					if (KafkaTopicPartitionAssigner.assign(
-						restoredStateEntry.getKey(), getRuntimeContext().getNumberOfParallelSubtasks())
-							== getRuntimeContext().getIndexOfThisSubtask()){
+					if (KafkaTopicPartitionAssigner.belongToJob(restoredStateEntry.getKey(),
+						getRuntimeContext().getIndexOfThisSubtask(), getRuntimeContext().getNumberOfParallelSubtasks(),
+						jobIndexForSharingTopic, jobNumForSharingTopic)) {
 						subscribedPartitionsToStartOffsets.put(restoredStateEntry.getKey(), restoredStateEntry.getValue());
 					}
 				} else {
@@ -1331,9 +1345,11 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 	 * @return The instantiated partition discoverer
 	 */
 	protected abstract AbstractPartitionDiscoverer createPartitionDiscoverer(
-			KafkaTopicsDescriptor topicsDescriptor,
-			int indexOfThisSubtask,
-			int numParallelSubtasks);
+		KafkaTopicsDescriptor topicsDescriptor,
+		int indexOfThisSubtask,
+		int numParallelSubtasks,
+		int jobIndexForSharingTopic,
+		int jobNumForSharingTopic);
 
 	protected abstract boolean getIsAutoCommitEnabled();
 

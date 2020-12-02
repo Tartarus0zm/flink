@@ -305,7 +305,7 @@ public class KafkaTestEnvironmentImpl extends KafkaTestEnvironment {
 
 		// create a partition discoverer, to make sure that partitions for the test topic are created
 		Kafka08PartitionDiscoverer partitionDiscoverer =
-			new Kafka08PartitionDiscoverer(new KafkaTopicsDescriptor(topicList, null), 0, 1, standardProps);
+			new Kafka08PartitionDiscoverer(new KafkaTopicsDescriptor(topicList, null), 0, 1, 0, 1, standardProps);
 		try {
 			partitionDiscoverer.open();
 		} catch (Exception e) {

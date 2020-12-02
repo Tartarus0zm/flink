@@ -34,7 +34,7 @@ class PartitionInfoFetcher extends Thread {
 
 	PartitionInfoFetcher(List<String> topics, Properties properties) {
 		// we're only using partial functionality of the partition discoverer; the subtask id arguments doesn't matter
-		this.partitionDiscoverer = new Kafka08PartitionDiscoverer(new KafkaTopicsDescriptor(topics, null), 0, 1, properties);
+		this.partitionDiscoverer = new Kafka08PartitionDiscoverer(new KafkaTopicsDescriptor(topics, null), 0, 1, 0, 1, properties);
 		this.topics = topics;
 	}
 

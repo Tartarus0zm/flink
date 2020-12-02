@@ -80,9 +80,11 @@ public class Kafka08PartitionDiscoverer extends AbstractPartitionDiscoverer {
 			KafkaTopicsDescriptor topicsDescriptor,
 			int indexOfThisSubtask,
 			int numParallelSubtasks,
+			int jobIndexForSharingTopic,
+			int jobNumForSharingTopic,
 			Properties kafkaProperties) {
 
-		super(topicsDescriptor, indexOfThisSubtask, numParallelSubtasks);
+		super(topicsDescriptor, indexOfThisSubtask, numParallelSubtasks, jobIndexForSharingTopic, jobNumForSharingTopic);
 
 		checkNotNull(kafkaProperties);
 

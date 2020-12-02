@@ -257,9 +257,12 @@ public class FlinkKafkaConsumer<T> extends FlinkKafkaConsumerBase<T> {
 	protected AbstractPartitionDiscoverer createPartitionDiscoverer(
 		KafkaTopicsDescriptor topicsDescriptor,
 		int indexOfThisSubtask,
-		int numParallelSubtasks) {
+		int numParallelSubtasks,
+		int jobIndexForSharingTopic,
+		int jobNumForSharingTopic) {
 
-		return new KafkaPartitionDiscoverer(topicsDescriptor, indexOfThisSubtask, numParallelSubtasks, properties);
+		return new KafkaPartitionDiscoverer(topicsDescriptor, indexOfThisSubtask, numParallelSubtasks,
+			jobIndexForSharingTopic, jobNumForSharingTopic, properties);
 	}
 
 	// ------------------------------------------------------------------------
