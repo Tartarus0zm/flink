@@ -56,6 +56,8 @@ class SharedSlot implements SlotOwner, PhysicalSlot.Payload {
 
 	private final DualKeyLinkedMap<ExecutionVertexID, SlotRequestId, CompletableFuture<SingleLogicalSlot>> requestedLogicalSlots;
 
+	private final boolean slotWillBeOccupiedIndefinitely;
+
 	private final Consumer<ExecutionSlotSharingGroup> externalReleaseCallback;
 
 	private State state;
@@ -65,6 +67,7 @@ class SharedSlot implements SlotOwner, PhysicalSlot.Payload {
 		ResourceProfile physicalSlotResourceProfile,
 		ExecutionSlotSharingGroup executionSlotSharingGroup,
 		CompletableFuture<PhysicalSlot> slotContextFuture,
+		boolean slotWillBeOccupiedIndefinitely,
 		Consumer<ExecutionSlotSharingGroup> externalReleaseCallback) {
 		this.physicalSlotRequestId = physicalSlotRequestId;
 		this.physicalSlotResourceProfile = physicalSlotResourceProfile;
@@ -77,6 +80,7 @@ class SharedSlot implements SlotOwner, PhysicalSlot.Payload {
 		});
 		this.requestedLogicalSlots = new DualKeyLinkedMap<>(executionSlotSharingGroup.getExecutionVertexIds().size());
 		this.externalReleaseCallback = externalReleaseCallback;
+		this.slotWillBeOccupiedIndefinitely = slotWillBeOccupiedIndefinitely;
 		this.state = State.ALLOCATED;
 	}
 
@@ -225,6 +229,11 @@ class SharedSlot implements SlotOwner, PhysicalSlot.Payload {
 			LOG.debug("Release shared slot externally ({})", physicalSlotRequestId);
 			externalReleaseCallback.accept(executionSlotSharingGroup);
 		}
+	}
+
+	@Override
+	public boolean willOccupySlotIndefinitely() {
+		return slotWillBeOccupiedIndefinitely;
 	}
 
 	private String getLogicalSlotString(SlotRequestId logicalSlotRequestId) {

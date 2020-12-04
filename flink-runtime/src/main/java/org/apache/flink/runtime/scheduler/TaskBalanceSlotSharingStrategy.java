@@ -10,10 +10,13 @@ import org.apache.flink.runtime.scheduler.strategy.SchedulingExecutionVertex;
 import org.apache.flink.runtime.scheduler.strategy.SchedulingResultPartition;
 import org.apache.flink.runtime.scheduler.strategy.SchedulingTopology;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,15 +27,15 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
 import static org.apache.flink.util.Preconditions.checkState;
 
 /**
- * This strategy tries to reduce remote data exchanges. Execution vertices, which are connected
- * and belong to the same SlotSharingGroup, tend to be put in the same ExecutionSlotSharingGroup.
+ * This strategy tries to balance the number of tasks in the same SlotSharingGroup and reduce remote data exchanges.
+ * Execution vertices, which are connected and belong to the same SlotSharingGroup, tend to be put in the same ExecutionSlotSharingGroup.
  * Co-location constraints will be respected.
  */
-class LocalInputPreferredSlotSharingStrategy implements SlotSharingStrategy {
+public class TaskBalanceSlotSharingStrategy implements SlotSharingStrategy {
 
 	private final Map<ExecutionVertexID, ExecutionSlotSharingGroup> executionSlotSharingGroupMap;
 
-	LocalInputPreferredSlotSharingStrategy(
+	TaskBalanceSlotSharingStrategy(
 		final SchedulingTopology topology,
 		final Set<SlotSharingGroup> logicalSlotSharingGroups,
 		final Set<CoLocationGroupDesc> coLocationGroups) {
@@ -53,17 +56,6 @@ class LocalInputPreferredSlotSharingStrategy implements SlotSharingStrategy {
 		return new HashSet<>(executionSlotSharingGroupMap.values());
 	}
 
-	static class Factory implements SlotSharingStrategy.Factory {
-
-		public LocalInputPreferredSlotSharingStrategy create(
-			final SchedulingTopology topology,
-			final Set<SlotSharingGroup> logicalSlotSharingGroups,
-			final Set<CoLocationGroupDesc> coLocationGroups) {
-
-			return new LocalInputPreferredSlotSharingStrategy(topology, logicalSlotSharingGroups, coLocationGroups);
-		}
-	}
-
 	private static class ExecutionSlotSharingGroupBuilder {
 		private final SchedulingTopology topology;
 
@@ -75,9 +67,11 @@ class LocalInputPreferredSlotSharingStrategy implements SlotSharingStrategy {
 
 		final Map<CoLocationConstraintDesc, ExecutionSlotSharingGroup> constraintToExecutionSlotSharingGroupMap;
 
-		final Map<SlotSharingGroupId, List<ExecutionSlotSharingGroup>> executionSlotSharingGroups;
+		final Map<SlotSharingGroupId, Deque<ExecutionSlotSharingGroup>> executionSlotSharingGroups;
 
 		private final Map<ExecutionSlotSharingGroup, Set<JobVertexID>> assignedJobVerticesForGroups;
+
+		private final Map<SlotSharingGroupId, Integer> numExecutionSlotSharingGroups;
 
 		private ExecutionSlotSharingGroupBuilder(
 			final SchedulingTopology topology,
@@ -104,6 +98,7 @@ class LocalInputPreferredSlotSharingStrategy implements SlotSharingStrategy {
 			constraintToExecutionSlotSharingGroupMap = new HashMap<>();
 			executionSlotSharingGroups = new HashMap<>();
 			assignedJobVerticesForGroups = new IdentityHashMap<>();
+			numExecutionSlotSharingGroups = new HashMap<>();
 		}
 
 		/**
@@ -112,11 +107,12 @@ class LocalInputPreferredSlotSharingStrategy implements SlotSharingStrategy {
 		 *
 		 * <p>1. try finding an existing group of the corresponding co-location constraint.
 		 *
-		 * <p>2. try finding an available group of its producer vertex if the producer is in the same slot sharing group.
+		 * <p>2. create all new groups.
 		 *
-		 * <p>3. try finding any available group.
+		 * <p>3. try finding an available group of its producer vertex if the producer is in the same slot sharing group.
 		 *
-		 * <p>4. create a new group.
+		 * <p>4. try finding any available group.
+		 *
 		 */
 		private Map<ExecutionVertexID, ExecutionSlotSharingGroup> build() {
 			final LinkedHashMap<JobVertexID, List<SchedulingExecutionVertex>> allVertices = getExecutionVertices();
@@ -124,10 +120,12 @@ class LocalInputPreferredSlotSharingStrategy implements SlotSharingStrategy {
 			// loop on job vertices so that an execution vertex will not be added into a group
 			// if that group better fits another execution vertex
 			for (List<SchedulingExecutionVertex> executionVertices : allVertices.values()) {
-				final List<SchedulingExecutionVertex> remaining = tryFindOptimalAvailableExecutionSlotSharingGroupFor(
-					executionVertices);
 
-				findAvailableOrCreateNewExecutionSlotSharingGroupFor(remaining);
+				List<SchedulingExecutionVertex> remaining = tryFindOptimalAvailableExecutionSlotSharingGroupFor(executionVertices);
+
+				createNewExecutionSlotSharingGroup(remaining);
+
+				findAvailableExecutionSlotSharingGroupFor(remaining);
 
 				updateConstraintToExecutionSlotSharingGroupMap(executionVertices);
 			}
@@ -143,28 +141,17 @@ class LocalInputPreferredSlotSharingStrategy implements SlotSharingStrategy {
 					k -> new ArrayList<>());
 				executionVertexGroup.add(executionVertex);
 			}
-			return vertices;
-		}
 
-		private List<SchedulingExecutionVertex> tryFindOptimalAvailableExecutionSlotSharingGroupFor(
-			final List<SchedulingExecutionVertex> executionVertices) {
-
-			final List<SchedulingExecutionVertex> remaining = new ArrayList<>();
-			for (SchedulingExecutionVertex executionVertex : executionVertices) {
-				ExecutionSlotSharingGroup group = tryFindAvailableCoLocatedExecutionSlotSharingGroupFor(executionVertex);
-
-				if (group == null) {
-					group = tryFindAvailableProducerExecutionSlotSharingGroupFor(executionVertex);
-				}
-
-				if (group == null) {
-					remaining.add(executionVertex);
-				} else {
-					addVertexToExecutionSlotSharingGroup(executionVertex, group);
-				}
+			for (List<SchedulingExecutionVertex> executionVertexGroup : vertices.values()) {
+				final SlotSharingGroupId slotSharingGroupId = getSlotSharingGroupId(executionVertexGroup.get(0).getId());
+				int max = numExecutionSlotSharingGroups.computeIfAbsent(
+					slotSharingGroupId,
+					k -> Integer.MIN_VALUE);
+				max = Math.max(max, executionVertexGroup.size());
+				numExecutionSlotSharingGroups.put(slotSharingGroupId, max);
 			}
 
-			return remaining;
+			return vertices;
 		}
 
 		private ExecutionSlotSharingGroup tryFindAvailableCoLocatedExecutionSlotSharingGroupFor(
@@ -196,7 +183,8 @@ class LocalInputPreferredSlotSharingStrategy implements SlotSharingStrategy {
 				final ExecutionSlotSharingGroup producerGroup = executionSlotSharingGroupMap.get(producerVertexId);
 
 				checkState(producerGroup != null);
-				if (isGroupAvailableForVertex(producerGroup, executionVertexId)) {
+				if (isGroupAvailableForVertex(producerGroup, executionVertexId) &&
+					isMinNumTasksGroup(producerGroup, producerVertexId)) {
 					return producerGroup;
 				}
 			}
@@ -224,6 +212,57 @@ class LocalInputPreferredSlotSharingStrategy implements SlotSharingStrategy {
 			return assignedVertices == null || !assignedVertices.contains(executionVertexId.getJobVertexId());
 		}
 
+		private boolean isMinNumTasksGroup(
+			final ExecutionSlotSharingGroup executionSlotSharingGroup,
+			final ExecutionVertexID executionVertexId) {
+			final SlotSharingGroupId slotSharingGroupId = getSlotSharingGroupId(executionVertexId);
+			final Deque<ExecutionSlotSharingGroup> groups = executionSlotSharingGroups.get(slotSharingGroupId);
+
+			boolean isMinNumTasksGroup = false;
+			if (groups != null && groups.peekFirst() != null) {
+				int min = groups.peekFirst().getExecutionVertexIds().size();
+				isMinNumTasksGroup = executionSlotSharingGroup.getExecutionVertexIds().size() <= min;
+
+				if (isMinNumTasksGroup) {
+					groups.remove(executionSlotSharingGroup);
+					groups.addLast(executionSlotSharingGroup);
+				}
+			}
+
+			return isMinNumTasksGroup;
+		}
+
+		private void findAvailableExecutionSlotSharingGroupFor(
+			final List<SchedulingExecutionVertex> executionVertices) {
+
+			for (SchedulingExecutionVertex executionVertex : executionVertices) {
+
+				final SlotSharingGroupId slotSharingGroupId = getSlotSharingGroupId(executionVertex.getId());
+				final Deque<ExecutionSlotSharingGroup> groups = executionSlotSharingGroups.get(slotSharingGroupId);
+
+				ExecutionSlotSharingGroup group = tryFindAvailableProducerExecutionSlotSharingGroupFor(executionVertex);
+
+				if (group != null) {
+					addVertexToExecutionSlotSharingGroup(executionVertex, group);
+					continue;
+				}
+
+				int size = groups.size();
+				for (int i = 0; i < size; i++) {
+					ExecutionSlotSharingGroup executionSlotSharingGroup = groups.pollFirst();
+					if (executionSlotSharingGroup != null &&
+						isGroupAvailableForVertex(executionSlotSharingGroup, executionVertex.getId())) {
+						group = executionSlotSharingGroup;
+						groups.offerLast(executionSlotSharingGroup);
+						addVertexToExecutionSlotSharingGroup(executionVertex, group);
+						break;
+					} else {
+						groups.offerLast(executionSlotSharingGroup);
+					}
+				}
+			}
+		}
+
 		private void addVertexToExecutionSlotSharingGroup(
 			final SchedulingExecutionVertex vertex,
 			final ExecutionSlotSharingGroup group) {
@@ -233,30 +272,42 @@ class LocalInputPreferredSlotSharingStrategy implements SlotSharingStrategy {
 			assignedJobVerticesForGroups.computeIfAbsent(group, k -> new HashSet<>()).add(vertex.getId().getJobVertexId());
 		}
 
-		private void findAvailableOrCreateNewExecutionSlotSharingGroupFor(
+		private void createNewExecutionSlotSharingGroup(
+			final List<SchedulingExecutionVertex> executionVertices) {
+			Iterator<SchedulingExecutionVertex> remaining = executionVertices.iterator();
+			while (remaining.hasNext()) {
+				SchedulingExecutionVertex executionVertex = remaining.next();
+				final SlotSharingGroupId slotSharingGroupId = getSlotSharingGroupId(executionVertex.getId());
+				int maxGroups = numExecutionSlotSharingGroups.get(slotSharingGroupId);
+				final Deque<ExecutionSlotSharingGroup> groups = executionSlotSharingGroups.computeIfAbsent(
+					slotSharingGroupId,
+					k -> new ArrayDeque<>());
+				int currentGroups = groups.size();
+
+				if (currentGroups < maxGroups) {
+					ExecutionSlotSharingGroup group = new ExecutionSlotSharingGroup();
+					groups.offerLast(group);
+					addVertexToExecutionSlotSharingGroup(executionVertex, group);
+					remaining.remove();
+				}
+			}
+		}
+
+		private List<SchedulingExecutionVertex> tryFindOptimalAvailableExecutionSlotSharingGroupFor(
 			final List<SchedulingExecutionVertex> executionVertices) {
 
+			final List<SchedulingExecutionVertex> remaining = new ArrayList<>();
 			for (SchedulingExecutionVertex executionVertex : executionVertices) {
-				final SlotSharingGroupId slotSharingGroupId = getSlotSharingGroupId(executionVertex.getId());
-				final List<ExecutionSlotSharingGroup> groups = executionSlotSharingGroups.computeIfAbsent(
-					slotSharingGroupId,
-					k -> new ArrayList<>());
-
-				ExecutionSlotSharingGroup group = null;
-				for (ExecutionSlotSharingGroup executionSlotSharingGroup : groups) {
-					if (isGroupAvailableForVertex(executionSlotSharingGroup, executionVertex.getId())) {
-						group = executionSlotSharingGroup;
-						break;
-					}
-				}
+				ExecutionSlotSharingGroup group = tryFindAvailableCoLocatedExecutionSlotSharingGroupFor(executionVertex);
 
 				if (group == null) {
-					group = new ExecutionSlotSharingGroup();
-					groups.add(group);
+					remaining.add(executionVertex);
+				} else {
+					addVertexToExecutionSlotSharingGroup(executionVertex, group);
 				}
-
-				addVertexToExecutionSlotSharingGroup(executionVertex, group);
 			}
+
+			return remaining;
 		}
 
 		private void updateConstraintToExecutionSlotSharingGroupMap(

@@ -132,6 +132,7 @@ public class PhysicalSlotRequestBulkCheckerImpl implements PhysicalSlotRequestBu
 		final Set<AllocationID> slotsToExclude) {
 
 		return slotsRetriever.get().stream()
+			.filter(slotInfo -> !slotInfo.willBeOccupiedIndefinitely())
 			.filter(slotInfo -> !slotsToExclude.contains(slotInfo.getAllocationId()))
 			.collect(Collectors.toSet());
 	}

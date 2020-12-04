@@ -130,6 +130,7 @@ public class DefaultSchedulerComponents {
 			.createFromSlotPool(slotPool, SystemClock.getInstance());
 		final PhysicalSlotProvider physicalSlotProvider = new PhysicalSlotProviderImpl(slotSelectionStrategy, slotPool);
 		final ExecutionSlotAllocatorFactory allocatorFactory = new EvenlySpreadOutTaskExecutionSlotAllocatorFactory(
+			jobMasterConfiguration,
 			physicalSlotProvider,
 			scheduleMode != ScheduleMode.LAZY_FROM_SOURCES_WITH_BATCH_SLOT_REQUEST,
 			bulkChecker,

@@ -16,9 +16,11 @@ import org.apache.flink.util.Preconditions;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -42,6 +44,8 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 
 	private final PhysicalSlotProvider slotProvider;
 
+	private final int numSlotsPerTaskManager;
+
 	private final boolean slotWillBeOccupiedIndefinitely;
 
 	private final SlotSharingStrategy slotSharingStrategy;
@@ -58,6 +62,7 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 
 	EvenlySpreadOutTaskExecutionSlotAllocator(
 		PhysicalSlotProvider slotProvider,
+		int numSlotsPerTaskManager,
 		boolean slotWillBeOccupiedIndefinitely,
 		SlotSharingStrategy slotSharingStrategy,
 		SharedSlotProfileRetriever.SharedSlotProfileRetrieverFactory sharedSlotProfileRetrieverFactory,
@@ -65,6 +70,7 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 		Time allocationTimeout,
 		Function<ExecutionVertexID, ResourceProfile> resourceProfileRetriever) {
 		this.slotProvider = checkNotNull(slotProvider);
+		this.numSlotsPerTaskManager = numSlotsPerTaskManager;
 		this.slotWillBeOccupiedIndefinitely = slotWillBeOccupiedIndefinitely;
 		this.slotSharingStrategy = checkNotNull(slotSharingStrategy);
 		this.sharedSlotProfileRetrieverFactory = checkNotNull(sharedSlotProfileRetrieverFactory);
@@ -123,10 +129,22 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 		Map<ExecutionSlotSharingGroup, List<ExecutionVertexID>> executionsByGroup) {
 
 		Map<ExecutionVertexID, SlotExecutionVertexAssignment> assignments = new HashMap<>();
+		LinkedList<ExecutionSlotSharingGroup> deploys = new LinkedList<>(executionsByGroup.keySet());
 
-		for (Map.Entry<ExecutionSlotSharingGroup, List<ExecutionVertexID>> entry : executionsByGroup.entrySet()) {
-			ExecutionSlotSharingGroup group = entry.getKey();
-			List<ExecutionVertexID> executionIds = entry.getValue();
+		if (numSlotsPerTaskManager > 1) {
+			Collections.sort(deploys, (e1, e2) -> e2.getExecutionVertexIds().size() - e1.getExecutionVertexIds().size());
+		}
+
+		int index = 0;
+		while (!deploys.isEmpty()) {
+			ExecutionSlotSharingGroup group;
+			if (index % numSlotsPerTaskManager == 0) {
+				group = deploys.pollFirst();
+			} else {
+				group = deploys.pollLast();
+			}
+
+			List<ExecutionVertexID> executionIds = executionsByGroup.get(group);
 			SharedSlot sharedSlot = getOrAllocateSharedSlot(group, sharedSlotProfileRetriever);
 
 			for (ExecutionVertexID executionId : executionIds) {
@@ -134,6 +152,8 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 				SlotExecutionVertexAssignment assignment = new SlotExecutionVertexAssignment(executionId, logicalSlotFuture);
 				assignments.put(executionId, assignment);
 			}
+
+			index++;
 		}
 
 		return assignments;
@@ -157,6 +177,7 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 					physicalSlotResourceProfile,
 					group,
 					physicalSlotFuture,
+					slotWillBeOccupiedIndefinitely,
 					this::releaseSharedSlot);
 			});
 	}
@@ -170,7 +191,7 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 			slot.getPhysicalSlotRequestId());
 		slotProvider.cancelSlotRequest(
 			slot.getPhysicalSlotRequestId(),
-			new FlinkException("Slot is being returned from SlotSharingExecutionSlotAllocator."));
+			new FlinkException("Slot is being returned from EvenlySpreadOutTaskExecutionSlotAllocator."));
 	}
 
 	private ResourceProfile getPhysicalSlotResourceProfile(ExecutionSlotSharingGroup executionSlotSharingGroup) {

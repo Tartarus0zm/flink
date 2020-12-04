@@ -108,7 +108,7 @@ public class SlotManagerImpl implements SlotManager {
 	/** Map of pending/unfulfilled slot allocation requests. */
 	private final HashMap<AllocationID, PendingSlotRequest> pendingSlotRequests;
 
-	private final HashMap<TaskManagerSlotId, PendingTaskManagerSlot> pendingSlots;
+	private final LinkedHashMap<TaskManagerSlotId, PendingTaskManagerSlot> pendingSlots;
 
 	private final SlotMatchingStrategy slotMatchingStrategy;
 
@@ -162,7 +162,7 @@ public class SlotManagerImpl implements SlotManager {
 		taskManagerRegistrations = new HashMap<>(4);
 		fulfilledSlotRequests = new HashMap<>(16);
 		pendingSlotRequests = new HashMap<>(16);
-		pendingSlots = new HashMap<>(16);
+		pendingSlots = new LinkedHashMap<>(16);
 
 		resourceManagerId = null;
 		resourceActions = null;
