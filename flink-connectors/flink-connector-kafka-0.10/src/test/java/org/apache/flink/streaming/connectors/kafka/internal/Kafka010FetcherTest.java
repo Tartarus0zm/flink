@@ -18,12 +18,16 @@
 
 package org.apache.flink.streaming.connectors.kafka.internal;
 
+import org.apache.flink.api.common.ExecutionConfig;
 import org.apache.flink.api.common.KafkaConfig;
 import org.apache.flink.api.common.serialization.SimpleStringSchema;
 import org.apache.flink.core.testutils.MultiShotLatch;
 import org.apache.flink.core.testutils.OneShotLatch;
 import org.apache.flink.metrics.groups.UnregisteredMetricsGroup;
+import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
+import org.apache.flink.runtime.taskexecutor.TestGlobalAggregateManager;
 import org.apache.flink.streaming.api.functions.source.SourceFunction.SourceContext;
+import org.apache.flink.streaming.api.operators.StreamingRuntimeContext;
 import org.apache.flink.streaming.api.watermark.Watermark;
 import org.apache.flink.streaming.connectors.kafka.FlinkKafkaConsumerBase;
 import org.apache.flink.streaming.connectors.kafka.KafkaDeserializationSchema;
@@ -125,12 +129,7 @@ public class Kafka010FetcherTest {
 				null, /* periodic assigner */
 				null, /* punctuated assigner */
 				FlinkKafkaConsumerBase.PARTITION_IDLE_DISABLED,
-				new TestProcessingTimeService(),
-				10,
-				new KafkaConfig(),
-				getClass().getClassLoader(),
-				"taskname-with-subtask",
-				null,
+				getMockStreamingRuntimeContext(),
 				schema,
 				new Properties(),
 				0L,
@@ -265,12 +264,7 @@ public class Kafka010FetcherTest {
 				null, /* periodic assigner */
 				null, /* punctuated assigner */
 				FlinkKafkaConsumerBase.PARTITION_IDLE_DISABLED,
-				new TestProcessingTimeService(),
-				10,
-				new KafkaConfig(),
-				getClass().getClassLoader(),
-				"taskname-with-subtask",
-				null,
+				getMockStreamingRuntimeContext(),
 				schema,
 				new Properties(),
 				0L,
@@ -383,12 +377,7 @@ public class Kafka010FetcherTest {
 				null, /* periodic watermark extractor */
 				null, /* punctuated watermark extractor */
 				FlinkKafkaConsumerBase.PARTITION_IDLE_DISABLED,
-				new TestProcessingTimeService(),
-				10, /* watermark interval */
-				new KafkaConfig(),
-				this.getClass().getClassLoader(),
-				"task_name",
-				null,
+				getMockStreamingRuntimeContext(),
 				schema,
 				new Properties(),
 				0L,
@@ -491,5 +480,16 @@ public class Kafka010FetcherTest {
 				lock.unlock();
 			}
 		}
+	}
+
+	private StreamingRuntimeContext getMockStreamingRuntimeContext() {
+		StreamingRuntimeContext streamingRuntimeContext = Mockito.mock(StreamingRuntimeContext.class);
+
+		Mockito.when(streamingRuntimeContext.getGlobalAggregateManager()).thenReturn(new TestGlobalAggregateManager());
+		Mockito.when(streamingRuntimeContext.getExecutionId()).thenReturn(new ExecutionAttemptID());
+		Mockito.when(streamingRuntimeContext.getProcessingTimeService()).thenReturn(new TestProcessingTimeService());
+		Mockito.when(streamingRuntimeContext.getUserCodeClassLoader()).thenReturn(getClass().getClassLoader());
+		Mockito.when(streamingRuntimeContext.getExecutionConfig()).thenReturn(new ExecutionConfig());
+		return streamingRuntimeContext;
 	}
 }

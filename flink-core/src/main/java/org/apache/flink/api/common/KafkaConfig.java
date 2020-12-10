@@ -10,6 +10,8 @@ public class KafkaConfig implements Serializable {
 	private double samplingLossRate;
 	private int maxFailDeserializedRecordNum;
 	private long failDeserializedInterval;
+	private long maxSourceWatermarkDiff;
+	private long sourceAlignInterval;
 
 	public double getSamplingLossRate() {
 		return samplingLossRate;
@@ -37,5 +39,23 @@ public class KafkaConfig implements Serializable {
 
 	public void setFailDeserializedInterval(long failDeserializedInterval) {
 		this.failDeserializedInterval = failDeserializedInterval;
+	}
+
+	public long getMaxSourceWatermarkDiff() {
+		return maxSourceWatermarkDiff;
+	}
+
+	public void setMaxSourceWatermarkDiff(long maxSourceWatermarkDiff) {
+		checkArgument(maxSourceWatermarkDiff >= 0,
+			"maxSourceWatermarkDiff should not be negative.");
+		this.maxSourceWatermarkDiff = maxSourceWatermarkDiff;
+	}
+
+	public long getSourceAlignInterval() {
+		return sourceAlignInterval;
+	}
+
+	public void setSourceAlignInterval(long sourceAlignInterval) {
+		this.sourceAlignInterval = sourceAlignInterval;
 	}
 }

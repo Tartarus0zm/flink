@@ -339,6 +339,16 @@ public class StreamExecutionEnvironment {
 		return this;
 	}
 
+	public StreamExecutionEnvironment setMaxSourceWatermarkDiff(long maxSourceWatermarkDiff) {
+		getConfig().getKafkaConfig().setMaxSourceWatermarkDiff(maxSourceWatermarkDiff);
+		return this;
+	}
+
+	public StreamExecutionEnvironment setSourceAlignInterval(long sourceAlignInterval) {
+		getConfig().getKafkaConfig().setSourceAlignInterval(sourceAlignInterval);
+		return this;
+	}
+
 	/**
 	 * Gets the maximum time frequency (milliseconds) for the flushing of the
 	 * output buffers. For clarification on the extremal values see
@@ -776,6 +786,10 @@ public class StreamExecutionEnvironment {
 			.ifPresent(this::setMaxFailDeserializedRecordNum);
 		configuration.getOptional(KafkaOptions.FAIL_DESERIALIZED_INTERVAL)
 			.ifPresent(this::setFailDeserializedInterval);
+		configuration.getOptional(KafkaOptions.MAX_SOURCE_WATERMARK_DIFF)
+			.ifPresent(this::setMaxSourceWatermarkDiff);
+		configuration.getOptional(KafkaOptions.SOURCE_ALIGN_INTERVAL)
+			.ifPresent(this::setSourceAlignInterval);
 		configuration.getOptional(PipelineOptions.CACHED_FILES)
 			.ifPresent(f -> {
 				this.cacheFile.clear();

@@ -27,6 +27,7 @@ import org.apache.flink.runtime.taskexecutor.GlobalAggregateManager;
 import org.apache.flink.streaming.api.functions.AssignerWithPeriodicWatermarks;
 import org.apache.flink.streaming.api.functions.AssignerWithPunctuatedWatermarks;
 import org.apache.flink.streaming.api.functions.source.SourceFunction.SourceContext;
+import org.apache.flink.streaming.api.operators.StreamingRuntimeContext;
 import org.apache.flink.streaming.connectors.kafka.KafkaDeserializationSchema;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartition;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartitionState;
@@ -60,12 +61,7 @@ public class Kafka010Fetcher<T> extends Kafka09Fetcher<T> {
 			SerializedValue<AssignerWithPeriodicWatermarks<T>> watermarksPeriodic,
 			SerializedValue<AssignerWithPunctuatedWatermarks<T>> watermarksPunctuated,
 			long partitionIdleTimeout,
-			ProcessingTimeService processingTimeProvider,
-			long autoWatermarkInterval,
-			KafkaConfig kafkaConfig,
-			ClassLoader userCodeClassLoader,
-			String taskNameWithSubtasks,
-			GlobalAggregateManager globalAggregateManager,
+			StreamingRuntimeContext runtimeContext,
 			KafkaDeserializationSchema<T> deserializer,
 			Properties kafkaProperties,
 			long pollTimeout,
@@ -79,12 +75,7 @@ public class Kafka010Fetcher<T> extends Kafka09Fetcher<T> {
 				watermarksPeriodic,
 				watermarksPunctuated,
 				partitionIdleTimeout,
-				processingTimeProvider,
-				autoWatermarkInterval,
-				kafkaConfig,
-				userCodeClassLoader,
-				taskNameWithSubtasks,
-				globalAggregateManager,
+				runtimeContext,
 				deserializer,
 				kafkaProperties,
 				pollTimeout,

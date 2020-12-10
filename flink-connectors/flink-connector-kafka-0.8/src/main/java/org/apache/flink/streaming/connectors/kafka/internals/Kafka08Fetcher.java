@@ -103,10 +103,7 @@ public class Kafka08Fetcher<T> extends AbstractFetcher<T, TopicAndPartition> {
 				watermarksPeriodic,
 				watermarksPunctuated,
 				partitionIdleTimeout,
-				runtimeContext.getProcessingTimeService(),
-				runtimeContext.getExecutionConfig().getAutoWatermarkInterval(),
-				runtimeContext.getExecutionConfig().getKafkaConfig(),
-				runtimeContext.getUserCodeClassLoader(),
+				runtimeContext,
 				consumerMetricGroup,
 				useMetrics);
 

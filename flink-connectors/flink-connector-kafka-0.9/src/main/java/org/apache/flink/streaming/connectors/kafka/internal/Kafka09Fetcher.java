@@ -19,20 +19,18 @@
 package org.apache.flink.streaming.connectors.kafka.internal;
 
 import org.apache.flink.annotation.Internal;
-import org.apache.flink.api.common.KafkaConfig;
 import org.apache.flink.api.common.io.ratelimiting.FlinkConnectorRateLimiter;
 import org.apache.flink.metrics.MetricGroup;
-import org.apache.flink.runtime.taskexecutor.GlobalAggregateManager;
 import org.apache.flink.runtime.util.ReservedGlobalAggregateName;
 import org.apache.flink.streaming.api.functions.AssignerWithPeriodicWatermarks;
 import org.apache.flink.streaming.api.functions.AssignerWithPunctuatedWatermarks;
 import org.apache.flink.streaming.api.functions.source.SourceFunction.SourceContext;
+import org.apache.flink.streaming.api.operators.StreamingRuntimeContext;
 import org.apache.flink.streaming.connectors.kafka.KafkaDeserializationSchema;
 import org.apache.flink.streaming.connectors.kafka.internals.AbstractFetcher;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaCommitCallback;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartition;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartitionState;
-import org.apache.flink.streaming.runtime.tasks.ProcessingTimeService;
 import org.apache.flink.util.SerializedValue;
 
 import kuaishou.dataarch.com.kuaishou.keycenter.security.CoderException;
@@ -81,8 +79,6 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 
 	final Set<Integer> lossIndexSet = new HashSet<>();
 
-	final GlobalAggregateManager globalAggregateManager;
-
 	// ------------------------------------------------------------------------
 
 	public Kafka09Fetcher(
@@ -91,12 +87,7 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 			SerializedValue<AssignerWithPeriodicWatermarks<T>> watermarksPeriodic,
 			SerializedValue<AssignerWithPunctuatedWatermarks<T>> watermarksPunctuated,
 			long partitionIdleTimeout,
-			ProcessingTimeService processingTimeProvider,
-			long autoWatermarkInterval,
-			KafkaConfig kafkaConfig,
-			ClassLoader userCodeClassLoader,
-			String taskNameWithSubtasks,
-			GlobalAggregateManager globalAggregateManager,
+			StreamingRuntimeContext runtimeContext,
 			KafkaDeserializationSchema<T> deserializer,
 			Properties kafkaProperties,
 			long pollTimeout,
@@ -110,17 +101,13 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 				watermarksPeriodic,
 				watermarksPunctuated,
 				partitionIdleTimeout,
-				processingTimeProvider,
-				autoWatermarkInterval,
-				kafkaConfig,
-				userCodeClassLoader,
+				runtimeContext,
 				consumerMetricGroup,
 				useMetrics);
 
 		this.deserializer = deserializer;
 		this.handover = new Handover();
 		setBrokerList(kafkaProperties.getProperty("bootstrap.servers"));
-		this.globalAggregateManager = globalAggregateManager;
 
 		this.consumerThread = new KafkaConsumerThread(
 				LOG,
@@ -128,8 +115,8 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 				kafkaProperties,
 				unassignedPartitionsQueue,
 				createCallBridge(),
-				getFetcherName() + " for " + taskNameWithSubtasks,
-				globalAggregateManager,
+				getFetcherName() + " for " + runtimeContext.getTaskNameWithSubtasks(),
+				runtimeContext.getGlobalAggregateManager(),
 				pollTimeout,
 				useMetrics,
 				consumerMetricGroup,
@@ -150,6 +137,10 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 			consumerThread.start();
 
 			while (running) {
+
+				// Here or first line in while?
+				checkProgress();
+
 				// this blocks until we get the next records
 				// it automatically re-throws exceptions encountered in the consumer thread
 				final ConsumerRecords<byte[], byte[]> records = handover.pollNext();
@@ -215,6 +206,35 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 			// we ignore this here and only restore the interruption state
 			Thread.currentThread().interrupt();
 		}
+	}
+
+	private void checkProgress() {
+		long currentTime = System.currentTimeMillis();
+		long watermarkTimestamp = getWatermarkTimestamp();
+
+		if (isFast(currentTime, watermarkTimestamp)) {
+			long sleepTime = sourceAlignInfo.getTargetProcessingTime() - currentTime;
+			LOG.info("WatermarkTimestamp is {}, sourceAlignInfo is {}, sleepTime is {}",
+				watermarkTimestamp, sourceAlignInfo, sleepTime);
+
+			if (speedCounter.isStopped()) {
+				LOG.warn("speedCounter {} should not be stopped when sleep.", speedCounter);
+				return;
+			}
+			speedCounter.stop(currentTime, watermarkTimestamp);
+
+			try {
+				Thread.sleep(sleepTime);
+			} catch (InterruptedException e) {
+				LOG.warn("System sleep failed when slow down", e);
+			}
+		}
+	}
+
+	private boolean isFast(long currentTime, long watermarkTimestamp) {
+		return currentTime <= sourceAlignInfo.getGenerateTime() + sourceAlignInterval
+			&& currentTime <= sourceAlignInfo.getTargetProcessingTime()
+			&& watermarkTimestamp > sourceAlignInfo.getTargetProgress();
 	}
 
 	private T deserialize(ConsumerRecord<byte[], byte[]> recordDecryption) throws Exception {

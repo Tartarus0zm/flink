@@ -18,7 +18,7 @@
 
 package org.apache.flink.streaming.connectors.kafka;
 
-import org.apache.flink.api.common.KafkaConfig;
+import org.apache.flink.api.common.ExecutionConfig;
 import org.apache.flink.api.common.state.BroadcastState;
 import org.apache.flink.api.common.state.KeyedStateStore;
 import org.apache.flink.api.common.state.ListState;
@@ -32,8 +32,10 @@ import org.apache.flink.core.testutils.OneShotLatch;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.metrics.groups.UnregisteredMetricsGroup;
 import org.apache.flink.runtime.checkpoint.OperatorSubtaskState;
+import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.state.FunctionInitializationContext;
 import org.apache.flink.runtime.state.StateSnapshotContextSynchronousImpl;
+import org.apache.flink.runtime.taskexecutor.TestGlobalAggregateManager;
 import org.apache.flink.streaming.api.TimeCharacteristic;
 import org.apache.flink.streaming.api.functions.AssignerWithPeriodicWatermarks;
 import org.apache.flink.streaming.api.functions.AssignerWithPunctuatedWatermarks;
@@ -48,7 +50,6 @@ import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartition
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicsDescriptor;
 import org.apache.flink.streaming.connectors.kafka.testutils.TestPartitionDiscoverer;
 import org.apache.flink.streaming.connectors.kafka.testutils.TestSourceContext;
-import org.apache.flink.streaming.runtime.tasks.ProcessingTimeService;
 import org.apache.flink.streaming.runtime.tasks.TestProcessingTimeService;
 import org.apache.flink.streaming.util.AbstractStreamOperatorTestHarness;
 import org.apache.flink.streaming.util.MockStreamingRuntimeContext;
@@ -64,6 +65,7 @@ import org.apache.flink.util.function.ThrowingRunnable;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.junit.Assert;
 import org.junit.Test;
+import org.mockito.Mockito;
 
 import javax.annotation.Nonnull;
 
@@ -151,7 +153,7 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 		Properties properties = new Properties();
 		properties.setProperty(ConsumerConfig.GROUP_ID_CONFIG, "flink-test");
 
-		final MockFetcher<String> fetcher = new MockFetcher<>();
+		final MockFetcher<String> fetcher = new MockFetcher<>(getMockStreamingRuntimeContext());
 		final FlinkKafkaConsumerBase<String> consumer = new DummyFlinkKafkaConsumer<>(
 				fetcher,
 				mock(AbstractPartitionDiscoverer.class),
@@ -421,7 +423,7 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 
 		// --------------------------------------------------------------------
 
-		final MockFetcher<String> fetcher = new MockFetcher<>(state1, state2, state3);
+		final MockFetcher<String> fetcher = new MockFetcher<>(getMockStreamingRuntimeContext(), state1, state2, state3);
 		Properties properties = new Properties();
 		properties.setProperty(ConsumerConfig.GROUP_ID_CONFIG, "flink-test");
 
@@ -532,7 +534,7 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 
 		// --------------------------------------------------------------------
 
-		final MockFetcher<String> fetcher = new MockFetcher<>(state1, state2, state3);
+		final MockFetcher<String> fetcher = new MockFetcher<>(getMockStreamingRuntimeContext(), state1, state2, state3);
 
 		Properties properties = new Properties();
 		properties.setProperty(ConsumerConfig.GROUP_ID_CONFIG, "flink-test");
@@ -991,8 +993,15 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 
 		private volatile boolean isRunning = true;
 
-		protected TestingFetcher(SourceFunction.SourceContext<T> sourceContext, Map<KafkaTopicPartition, Long> seedPartitionsWithInitialOffsets, SerializedValue<AssignerWithPeriodicWatermarks<T>> watermarksPeriodic, SerializedValue<AssignerWithPunctuatedWatermarks<T>> watermarksPunctuated, ProcessingTimeService processingTimeProvider, long autoWatermarkInterval, ClassLoader userCodeClassLoader, MetricGroup consumerMetricGroup, boolean useMetrics) throws Exception {
-			super(sourceContext, seedPartitionsWithInitialOffsets, watermarksPeriodic, watermarksPunctuated, FlinkKafkaConsumerBase.PARTITION_IDLE_DISABLED, processingTimeProvider, autoWatermarkInterval, new KafkaConfig(), userCodeClassLoader, consumerMetricGroup, useMetrics);
+		protected TestingFetcher(SourceFunction.SourceContext<T> sourceContext,
+								Map<KafkaTopicPartition, Long> seedPartitionsWithInitialOffsets,
+								SerializedValue<AssignerWithPeriodicWatermarks<T>> watermarksPeriodic,
+								SerializedValue<AssignerWithPunctuatedWatermarks<T>> watermarksPunctuated,
+								StreamingRuntimeContext runtimeContext, MetricGroup consumerMetricGroup,
+								boolean useMetrics)
+			throws Exception {
+			super(sourceContext, seedPartitionsWithInitialOffsets, watermarksPeriodic, watermarksPunctuated,
+				FlinkKafkaConsumerBase.PARTITION_IDLE_DISABLED, runtimeContext, consumerMetricGroup, useMetrics);
 		}
 
 		@Override
@@ -1194,8 +1203,15 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 		}
 
 		@Override
-		protected AbstractFetcher<T, ?> createFetcher(SourceContext<T> sourceContext, Map<KafkaTopicPartition, Long> thisSubtaskPartitionsWithStartOffsets, SerializedValue<AssignerWithPeriodicWatermarks<T>> watermarksPeriodic, SerializedValue<AssignerWithPunctuatedWatermarks<T>> watermarksPunctuated, long partitionIdleTimeout, StreamingRuntimeContext runtimeContext, OffsetCommitMode offsetCommitMode, MetricGroup consumerMetricGroup, boolean useMetrics) throws Exception {
-			return new TestingFetcher<T, String>(sourceContext, thisSubtaskPartitionsWithStartOffsets, watermarksPeriodic, watermarksPunctuated, runtimeContext.getProcessingTimeService(), 0L, getClass().getClassLoader(), consumerMetricGroup, useMetrics);
+		protected AbstractFetcher<T, ?> createFetcher(SourceContext<T> sourceContext,
+													Map<KafkaTopicPartition, Long> thisSubtaskPartitionsWithStartOffsets,
+													SerializedValue<AssignerWithPeriodicWatermarks<T>> watermarksPeriodic,
+													SerializedValue<AssignerWithPunctuatedWatermarks<T>> watermarksPunctuated,
+													long partitionIdleTimeout, StreamingRuntimeContext runtimeContext,
+													OffsetCommitMode offsetCommitMode, MetricGroup consumerMetricGroup,
+													boolean useMetrics) throws Exception {
+			return new TestingFetcher<T, String>(sourceContext, thisSubtaskPartitionsWithStartOffsets, watermarksPeriodic,
+				watermarksPunctuated, runtimeContext, consumerMetricGroup, useMetrics);
 
 		}
 
@@ -1291,17 +1307,14 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 		private int commitCount = 0;
 
 		@SafeVarargs
-		private MockFetcher(HashMap<KafkaTopicPartition, Long>... stateSnapshotsToReturn) throws Exception {
+		private MockFetcher(StreamingRuntimeContext streamingRuntimeContext, HashMap<KafkaTopicPartition, Long>... stateSnapshotsToReturn) throws Exception {
 			super(
 					new TestSourceContext<>(),
 					new HashMap<>(),
 					null,
 					null,
 					FlinkKafkaConsumerBase.PARTITION_IDLE_DISABLED,
-					new TestProcessingTimeService(),
-					0,
-					new KafkaConfig(),
-					MockFetcher.class.getClassLoader(),
+					streamingRuntimeContext,
 					new UnregisteredMetricsGroup(),
 					false);
 
@@ -1426,5 +1439,16 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 		public KeyedStateStore getKeyedStateStore() {
 			throw new UnsupportedOperationException();
 		}
+	}
+
+	private StreamingRuntimeContext getMockStreamingRuntimeContext() {
+		StreamingRuntimeContext streamingRuntimeContext = Mockito.mock(StreamingRuntimeContext.class);
+
+		Mockito.when(streamingRuntimeContext.getGlobalAggregateManager()).thenReturn(new TestGlobalAggregateManager());
+		Mockito.when(streamingRuntimeContext.getExecutionId()).thenReturn(new ExecutionAttemptID());
+		Mockito.when(streamingRuntimeContext.getProcessingTimeService()).thenReturn(new TestProcessingTimeService());
+		Mockito.when(streamingRuntimeContext.getUserCodeClassLoader()).thenReturn(getClass().getClassLoader());
+		Mockito.when(streamingRuntimeContext.getExecutionConfig()).thenReturn(new ExecutionConfig());
+		return streamingRuntimeContext;
 	}
 }

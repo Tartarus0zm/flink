@@ -22,9 +22,15 @@ import org.apache.flink.annotation.Internal;
 import org.apache.flink.api.common.KafkaConfig;
 import org.apache.flink.metrics.Gauge;
 import org.apache.flink.metrics.MetricGroup;
+import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
+import org.apache.flink.runtime.executionmanager.SourceAlignInfo;
+import org.apache.flink.runtime.executionmanager.SourceStatus;
+import org.apache.flink.runtime.taskexecutor.GlobalAggregateManager;
+import org.apache.flink.runtime.util.ReservedGlobalAggregateName;
 import org.apache.flink.streaming.api.functions.AssignerWithPeriodicWatermarks;
 import org.apache.flink.streaming.api.functions.AssignerWithPunctuatedWatermarks;
 import org.apache.flink.streaming.api.functions.source.SourceFunction.SourceContext;
+import org.apache.flink.streaming.api.operators.StreamingRuntimeContext;
 import org.apache.flink.streaming.api.watermark.Watermark;
 import org.apache.flink.streaming.connectors.kafka.config.OffsetCommitMode;
 import org.apache.flink.streaming.connectors.kafka.internals.authorization.AuthorizationResult;
@@ -109,6 +115,8 @@ public abstract class AbstractFetcher<T, KPH> {
 	/** The mode describing whether the fetcher also generates timestamps and watermarks. */
 	private final int timestampWatermarkMode;
 
+	private PeriodicWatermarkEmitter periodicEmitter;
+
 	/**
 	 * Optional timestamp extractor / watermark generator that will be run per Kafka partition,
 	 * to exploit per-partition timestamp characteristics.
@@ -167,21 +175,25 @@ public abstract class AbstractFetcher<T, KPH> {
 	@Deprecated
 	private final MetricGroup legacyCommittedOffsetsMetricGroup;
 
+	protected GlobalAggregateManager globalAggregateManager;
+	private ExecutionAttemptID executionAttemptID;
+	protected long sourceAlignInterval;
+
+	protected volatile SourceAlignInfo sourceAlignInfo = new SourceAlignInfo(Long.MIN_VALUE, Long.MAX_VALUE);
+	protected volatile SpeedCounter speedCounter = new SpeedCounter();
+
 	protected AbstractFetcher(
 			SourceContext<T> sourceContext,
 			Map<KafkaTopicPartition, Long> seedPartitionsWithInitialOffsets,
 			SerializedValue<AssignerWithPeriodicWatermarks<T>> watermarksPeriodic,
 			SerializedValue<AssignerWithPunctuatedWatermarks<T>> watermarksPunctuated,
 			long partitionIdleTimeout,
-			ProcessingTimeService processingTimeProvider,
-			long autoWatermarkInterval,
-			KafkaConfig kafkaConfig,
-			ClassLoader userCodeClassLoader,
+			StreamingRuntimeContext runtimeContext,
 			MetricGroup consumerMetricGroup,
 			boolean useMetrics) throws Exception {
 		this.sourceContext = checkNotNull(sourceContext);
 		this.checkpointLock = sourceContext.getCheckpointLock();
-		this.userCodeClassLoader = checkNotNull(userCodeClassLoader);
+		this.userCodeClassLoader = checkNotNull(runtimeContext.getUserCodeClassLoader());
 
 		this.useMetrics = useMetrics;
 		this.consumerMetricGroup = checkNotNull(consumerMetricGroup);
@@ -237,21 +249,93 @@ public abstract class AbstractFetcher<T, KPH> {
 
 		// if we have periodic watermarks, kick off the interval scheduler
 		if (timestampWatermarkMode == PERIODIC_WATERMARKS) {
-			@SuppressWarnings("unchecked")
-			PeriodicWatermarkEmitter periodicEmitter = new PeriodicWatermarkEmitter(
+			periodicEmitter = new PeriodicWatermarkEmitter(
 					subscribedPartitionStates,
 					sourceContext,
-					processingTimeProvider,
-					autoWatermarkInterval,
+					runtimeContext.getProcessingTimeService(),
+					runtimeContext.getExecutionConfig().getAutoWatermarkInterval(),
 					partitionIdleTimeout);
 
 			periodicEmitter.start();
 		}
 
+		KafkaConfig kafkaConfig = runtimeContext.getExecutionConfig().getKafkaConfig();
 		this.samplingLossRate = kafkaConfig.getSamplingLossRate();
 		this.maxFailDeserializedRecordNum = kafkaConfig.getMaxFailDeserializedRecordNum();
 
 		decryptors = new HashMap<>();
+
+		if (runtimeContext != null
+			&& runtimeContext.getExecutionConfig() != null
+			&& kafkaConfig.getMaxSourceWatermarkDiff() != Long.MAX_VALUE) {
+			if (timestampWatermarkMode == PERIODIC_WATERMARKS || timestampWatermarkMode == PUNCTUATED_WATERMARKS) {
+				this.globalAggregateManager = runtimeContext.getGlobalAggregateManager();
+				this.executionAttemptID = runtimeContext.getExecutionId();
+				this.sourceAlignInterval = runtimeContext.getExecutionConfig().getKafkaConfig().getSourceAlignInterval();
+				new SourceStatusReporter(runtimeContext.getProcessingTimeService(), sourceAlignInterval).start();
+			}
+			else {
+				LOG.warn("If enableSourceAlign, assignTimestampsAndWatermarks must be in FlinkKafkaConsumer");
+			}
+		}
+	}
+
+	private final class SourceStatusReporter implements ProcessingTimeCallback {
+		private ProcessingTimeService processingTimeProvider;
+		private long interval;
+
+		public SourceStatusReporter(ProcessingTimeService processingTimeProvider, long interval) {
+			this.processingTimeProvider = processingTimeProvider;
+			this.interval = interval;
+		}
+
+		void start() {
+			// Random delay to avoid visiting jobMaster at the same time
+			long randomDelay = (long) (Math.random() * interval);
+			processingTimeProvider.registerTimer(
+				processingTimeProvider.getCurrentProcessingTime() + randomDelay + interval, this);
+		}
+
+		@Override
+		public void onProcessingTime(long timestamp) throws Exception {
+			reportSourceStatus();
+			processingTimeProvider.registerTimer(processingTimeProvider.getCurrentProcessingTime() + interval, this);
+		}
+	}
+
+	private void reportSourceStatus() {
+		long currentTime = System.currentTimeMillis();
+
+		long progress = getWatermarkTimestamp();
+		boolean limited = speedCounter.isStopped();
+		long speedSec = speedCounter.isStopped() ? speedCounter.getSpeedSec() : speedCounter.stop(currentTime, progress);
+
+		if (speedSec == Long.MIN_VALUE) {
+			LOG.info("Invalid speed for the first time. No need to report this time.");
+		} else {
+			SourceStatus sourceStatus = new SourceStatus(currentTime, executionAttemptID,
+				progress, speedSec, limited);
+			try {
+				sourceAlignInfo = globalAggregateManager.updateGlobalAggregate(
+					ReservedGlobalAggregateName.SOURCE_STATUS.toString(), sourceStatus, null);
+			} catch (Exception e) {
+				LOG.info("Encounter exception when report sourceStatus {}.", sourceStatus, e);
+				return;
+			}
+		}
+		// sourceAlignInfo is effect for the next interval. May be not atomic.
+		sourceAlignInfo.setTargetProcessingTime(currentTime + sourceAlignInterval);
+		speedCounter.start(System.currentTimeMillis(), getWatermarkTimestamp());
+	}
+
+	public long getWatermarkTimestamp() {
+		if (timestampWatermarkMode == PERIODIC_WATERMARKS) {
+			return periodicEmitter.getLastWatermarkTimestamp();
+		} else if (timestampWatermarkMode == PUNCTUATED_WATERMARKS) {
+			return maxWatermarkSoFar;
+		} else {
+			return Long.MIN_VALUE;
+		}
 	}
 
 	/**
@@ -845,7 +929,7 @@ public abstract class AbstractFetcher<T, KPH> {
 
 		private final long interval;
 
-		private long lastWatermarkTimestamp;
+		private volatile long lastWatermarkTimestamp;
 
 		private boolean idled = false;
 		private final long partitionIdleTimeout;
@@ -919,6 +1003,10 @@ public abstract class AbstractFetcher<T, KPH> {
 
 			// schedule the next watermark
 			timerService.registerTimer(timerService.getCurrentProcessingTime() + interval, this);
+		}
+
+		public long getLastWatermarkTimestamp() {
+			return lastWatermarkTimestamp;
 		}
 	}
 }
