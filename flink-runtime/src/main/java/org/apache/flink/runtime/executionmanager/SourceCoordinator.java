@@ -20,19 +20,29 @@ public class SourceCoordinator {
 	private static final int DEFAULT_SUB_GRAPH_ID = -1;
 
 	private final long sourceAlignInterval;
+	private final long maxProgressDiff;
 	private final long maxWatermarkDiff;
+	private final long maxKafkaTimestampDiff;
+	private final double progressRate;
 
-	private ConcurrentHashMap<Integer, Map<ExecutionAttemptID, SourceStatus>> subGraphStatusMap;
+	private long lastStrategyTime = System.currentTimeMillis();
+
+	private ConcurrentHashMap<Integer, ConcurrentHashMap<ExecutionAttemptID, SourceStatus>> subGraphStatusMap;
 	private ConcurrentHashMap<Integer, SourceAlignInfo> subGraphAlignInfoMap;
 
 	public SourceCoordinator(KafkaConfig kafkaConfig) {
 		this.maxWatermarkDiff = kafkaConfig.getMaxSourceWatermarkDiff();
+		this.maxKafkaTimestampDiff = kafkaConfig.getMaxKafkaTimestampDiff();
+		this.maxProgressDiff = maxWatermarkDiff != Long.MAX_VALUE ? maxWatermarkDiff : maxKafkaTimestampDiff;
+		this.progressRate = kafkaConfig.getProgressRate();
 		this.sourceAlignInterval = kafkaConfig.getSourceAlignInterval();
+		LOG.info("maxWatermarkDiff is {}, maxKafkaTimestampDiff is {}, maxProgressDiff is {}, progressRate is {}",
+			maxWatermarkDiff, maxKafkaTimestampDiff, maxProgressDiff, progressRate);
 
 		subGraphStatusMap = new ConcurrentHashMap<>();
-		subGraphStatusMap.put(DEFAULT_SUB_GRAPH_ID, new HashMap<>());
+		subGraphStatusMap.put(DEFAULT_SUB_GRAPH_ID, new ConcurrentHashMap<>());
 		subGraphAlignInfoMap = new ConcurrentHashMap<>();
-		subGraphAlignInfoMap.put(DEFAULT_SUB_GRAPH_ID, new SourceAlignInfo(Long.MIN_VALUE, Long.MIN_VALUE, Long.MAX_VALUE));
+		subGraphAlignInfoMap.put(DEFAULT_SUB_GRAPH_ID, new SourceAlignInfo(Long.MIN_VALUE, Long.MAX_VALUE));
 	}
 
 	public SourceAlignInfo updateSourceStatus(SourceStatus sourceStatus) {
@@ -40,7 +50,8 @@ public class SourceCoordinator {
 		subGraphStatus.put(sourceStatus.getExecutionAttemptID(), sourceStatus);
 
 		long currentTime = System.currentTimeMillis();
-		if (currentTime - sourceAlignInterval >= subGraphAlignInfoMap.get(DEFAULT_SUB_GRAPH_ID).getGenerateTime()) {
+		if (currentTime - sourceAlignInterval >= lastStrategyTime) {
+			lastStrategyTime = currentTime;
 			doStrategy(currentTime);
 		}
 
@@ -83,13 +94,17 @@ public class SourceCoordinator {
 		}
 
 		if (!inited) {
-			LOG.warn("Haven't received any source status.");
+			LOG.warn("Haven't received any source status. timeoutNum {}", timeoutNum);
 		} else if (slowestSource.isLimited() || limitedNum == sourceStatusMap.size()) {
-			subGraphAlignInfoMap.put(DEFAULT_SUB_GRAPH_ID, new SourceAlignInfo(Long.MIN_VALUE, Long.MAX_VALUE));
+			subGraphAlignInfoMap.put(DEFAULT_SUB_GRAPH_ID,
+				new SourceAlignInfo(Long.MIN_VALUE, getTargetProgressByRate(slowestSource, targetTime)));
 			LOG.warn("Slowest source {} is limited. Don't need align. {}. limited number is {}",
 				slowestSource, subGraphAlignInfoMap.get(DEFAULT_SUB_GRAPH_ID), limitedNum);
 		} else if (shouldAlign(fastestSource, slowestSource)) {
 			long targetProgress = getTargetProgress(predictSlowestSource, targetTime, subGraphAlignInfoMap.get(DEFAULT_SUB_GRAPH_ID));
+			long targetProgressByRate = getTargetProgressByRate(slowestSource, targetTime);
+			targetProgress = Math.min(targetProgressByRate, targetProgress);
+
 			subGraphAlignInfoMap.put(DEFAULT_SUB_GRAPH_ID, new SourceAlignInfo(currentTime, targetTime, targetProgress));
 			LOG.info("Timeout source number is {}, limited source number is {}, slowest source is {}, " +
 				"fastest source is {}, sourceAlignInfo is {}",
@@ -98,18 +113,27 @@ public class SourceCoordinator {
 	}
 
 	private boolean shouldAlign(SourceStatus fastestSource, SourceStatus slowestSource) {
-		return (fastestSource.getProgress() - slowestSource.getProgress() >= maxWatermarkDiff);
+		return (fastestSource.getProgress() - slowestSource.getProgress() >= maxProgressDiff);
 	}
 
 	private long getTargetProgress(SourceStatus predictSlowestSource, long targetTime,
 									SourceAlignInfo lastSourceAlignInfo) {
 		long targetProgress = lastSourceAlignInfo.getTargetProgress();
 
-		long predictedTargetWatermark = predictSlowestSource.predictProgress(targetTime) + maxWatermarkDiff / 2;
+		long predictedTargetWatermark = predictSlowestSource.predictProgress(targetTime) + maxProgressDiff / 2;
 		if (targetProgress == Long.MAX_VALUE || predictedTargetWatermark > targetProgress) {
 			targetProgress = predictedTargetWatermark;
 		}
 
 		return targetProgress;
+	}
+
+	private long getTargetProgressByRate(SourceStatus slowestSource, long targetTime) {
+		long result = progressRate <= 0 ? Long.MAX_VALUE
+			: (long) (slowestSource.getProgress() + (sourceAlignInterval + targetTime - slowestSource.getGenerateTime()) * progressRate);
+		if (result != Long.MAX_VALUE) {
+			LOG.info("targetProgressByRate is {}", result);
+		}
+		return result;
 	}
 }

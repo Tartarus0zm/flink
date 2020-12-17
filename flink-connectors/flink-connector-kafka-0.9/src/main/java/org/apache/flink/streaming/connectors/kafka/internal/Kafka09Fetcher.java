@@ -210,18 +210,18 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 
 	private void checkProgress() {
 		long currentTime = System.currentTimeMillis();
-		long watermarkTimestamp = getWatermarkTimestamp();
+		long currentProgress = getProgress();
 
-		if (isFast(currentTime, watermarkTimestamp)) {
+		if (isFast(currentTime, currentProgress)) {
 			long sleepTime = sourceAlignInfo.getTargetProcessingTime() - currentTime;
-			LOG.info("WatermarkTimestamp is {}, sourceAlignInfo is {}, sleepTime is {}",
-				watermarkTimestamp, sourceAlignInfo, sleepTime);
+			LOG.info("currentProgress is {}, sourceAlignInfo is {}, sleepTime is {}",
+				currentProgress, sourceAlignInfo, sleepTime);
 
 			if (speedCounter.isStopped()) {
 				LOG.warn("speedCounter {} should not be stopped when sleep.", speedCounter);
 				return;
 			}
-			speedCounter.stop(currentTime, watermarkTimestamp);
+			speedCounter.stop(currentTime, currentProgress);
 
 			try {
 				Thread.sleep(sleepTime);

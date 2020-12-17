@@ -11,6 +11,8 @@ public class KafkaConfig implements Serializable {
 	private int maxFailDeserializedRecordNum;
 	private long failDeserializedInterval;
 	private long maxSourceWatermarkDiff;
+	private long maxKafkaTimestampDiff;
+	private double progressRate;
 	private long sourceAlignInterval;
 
 	public double getSamplingLossRate() {
@@ -49,6 +51,24 @@ public class KafkaConfig implements Serializable {
 		checkArgument(maxSourceWatermarkDiff >= 0,
 			"maxSourceWatermarkDiff should not be negative.");
 		this.maxSourceWatermarkDiff = maxSourceWatermarkDiff;
+	}
+
+	public long getMaxKafkaTimestampDiff() {
+		return maxKafkaTimestampDiff;
+	}
+
+	public void setMaxKafkaTimestampDiff(long maxKafkaTimestampDiff) {
+		checkArgument(maxKafkaTimestampDiff >= 0,
+			"maxKafkaTimestampDiff should not be negative.");
+		this.maxKafkaTimestampDiff = maxKafkaTimestampDiff;
+	}
+
+	public double getProgressRate() {
+		return progressRate;
+	}
+
+	public void setProgressRate(double progressRate) {
+		this.progressRate = progressRate;
 	}
 
 	public long getSourceAlignInterval() {

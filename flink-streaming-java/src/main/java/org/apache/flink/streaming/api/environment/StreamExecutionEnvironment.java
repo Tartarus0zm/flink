@@ -344,6 +344,16 @@ public class StreamExecutionEnvironment {
 		return this;
 	}
 
+	public StreamExecutionEnvironment setMaxKafkaTimestampDiff(long maxKafkaTimestampDiff) {
+		getConfig().getKafkaConfig().setMaxKafkaTimestampDiff(maxKafkaTimestampDiff);
+		return this;
+	}
+
+	public StreamExecutionEnvironment setProgressRate(double progressRate) {
+		getConfig().getKafkaConfig().setProgressRate(progressRate);
+		return this;
+	}
+
 	public StreamExecutionEnvironment setSourceAlignInterval(long sourceAlignInterval) {
 		getConfig().getKafkaConfig().setSourceAlignInterval(sourceAlignInterval);
 		return this;
@@ -788,6 +798,8 @@ public class StreamExecutionEnvironment {
 			.ifPresent(this::setFailDeserializedInterval);
 		configuration.getOptional(KafkaOptions.MAX_SOURCE_WATERMARK_DIFF)
 			.ifPresent(this::setMaxSourceWatermarkDiff);
+		configuration.getOptional(KafkaOptions.MAX_KAFKA_TIMESTAMP_DIFF)
+			.ifPresent(this::setMaxKafkaTimestampDiff);
 		configuration.getOptional(KafkaOptions.SOURCE_ALIGN_INTERVAL)
 			.ifPresent(this::setSourceAlignInterval);
 		configuration.getOptional(PipelineOptions.CACHED_FILES)

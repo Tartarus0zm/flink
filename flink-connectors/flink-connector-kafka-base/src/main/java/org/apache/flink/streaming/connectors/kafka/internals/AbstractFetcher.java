@@ -175,6 +175,10 @@ public abstract class AbstractFetcher<T, KPH> {
 	@Deprecated
 	private final MetricGroup legacyCommittedOffsetsMetricGroup;
 
+	protected volatile long kafkaTimestamp;
+
+	protected long maxSourceWatermarkDiff;
+	protected long maxKafkaTimestampDiff;
 	protected GlobalAggregateManager globalAggregateManager;
 	private ExecutionAttemptID executionAttemptID;
 	protected long sourceAlignInterval;
@@ -265,17 +269,19 @@ public abstract class AbstractFetcher<T, KPH> {
 
 		decryptors = new HashMap<>();
 
-		if (runtimeContext != null
-			&& runtimeContext.getExecutionConfig() != null
-			&& kafkaConfig.getMaxSourceWatermarkDiff() != Long.MAX_VALUE) {
-			if (timestampWatermarkMode == PERIODIC_WATERMARKS || timestampWatermarkMode == PUNCTUATED_WATERMARKS) {
+		if (runtimeContext != null && runtimeContext.getExecutionConfig() != null) {
+			maxSourceWatermarkDiff = runtimeContext.getExecutionConfig().getKafkaConfig().getMaxSourceWatermarkDiff();
+			maxKafkaTimestampDiff = runtimeContext.getExecutionConfig().getKafkaConfig().getMaxKafkaTimestampDiff();
+
+			if (maxSourceWatermarkDiff != Long.MAX_VALUE || maxKafkaTimestampDiff != Long.MAX_VALUE) {
+				LOG.info("maxSourceWatermarkDiff is {}, maxKafkaTimestampDiff is {}",
+					maxSourceWatermarkDiff, maxKafkaTimestampDiff);
 				this.globalAggregateManager = runtimeContext.getGlobalAggregateManager();
 				this.executionAttemptID = runtimeContext.getExecutionId();
 				this.sourceAlignInterval = runtimeContext.getExecutionConfig().getKafkaConfig().getSourceAlignInterval();
 				new SourceStatusReporter(runtimeContext.getProcessingTimeService(), sourceAlignInterval).start();
-			}
-			else {
-				LOG.warn("If enableSourceAlign, assignTimestampsAndWatermarks must be in FlinkKafkaConsumer");
+			} else {
+				LOG.info("No source align.");
 			}
 		}
 	}
@@ -306,18 +312,18 @@ public abstract class AbstractFetcher<T, KPH> {
 	private void reportSourceStatus() {
 		long currentTime = System.currentTimeMillis();
 
-		long progress = getWatermarkTimestamp();
+		long progress = getProgress();
 		boolean limited = speedCounter.isStopped();
 		long speedSec = speedCounter.isStopped() ? speedCounter.getSpeedSec() : speedCounter.stop(currentTime, progress);
 
 		if (speedSec == Long.MIN_VALUE) {
 			LOG.info("Invalid speed for the first time. No need to report this time.");
 		} else {
-			SourceStatus sourceStatus = new SourceStatus(currentTime, executionAttemptID,
-				progress, speedSec, limited);
+			SourceStatus sourceStatus = new SourceStatus(currentTime, executionAttemptID, progress, speedSec, limited);
 			try {
 				sourceAlignInfo = globalAggregateManager.updateGlobalAggregate(
 					ReservedGlobalAggregateName.SOURCE_STATUS.toString(), sourceStatus, null);
+				LOG.info("ljg sourceStatus is {}, sourceAlignInfo is {}", sourceStatus, sourceAlignInfo);
 			} catch (Exception e) {
 				LOG.info("Encounter exception when report sourceStatus {}.", sourceStatus, e);
 				return;
@@ -325,7 +331,17 @@ public abstract class AbstractFetcher<T, KPH> {
 		}
 		// sourceAlignInfo is effect for the next interval. May be not atomic.
 		sourceAlignInfo.setTargetProcessingTime(currentTime + sourceAlignInterval);
-		speedCounter.start(System.currentTimeMillis(), getWatermarkTimestamp());
+		speedCounter.start(System.currentTimeMillis(), getProgress());
+	}
+
+	public long getProgress() {
+		if (maxSourceWatermarkDiff != Long.MAX_VALUE) {
+			return getWatermarkTimestamp();
+		} else if (maxKafkaTimestampDiff != Long.MAX_VALUE) {
+			return kafkaTimestamp;
+		} else {
+			return Long.MIN_VALUE;
+		}
 	}
 
 	public long getWatermarkTimestamp() {
