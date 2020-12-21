@@ -137,8 +137,6 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 			consumerThread.start();
 
 			while (running) {
-
-				// Here or first line in while?
 				checkProgress();
 
 				// this blocks until we get the next records
@@ -232,8 +230,7 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 	}
 
 	private boolean isFast(long currentTime, long watermarkTimestamp) {
-		return currentTime <= sourceAlignInfo.getGenerateTime() + sourceAlignInterval
-			&& currentTime <= sourceAlignInfo.getTargetProcessingTime()
+		return currentTime <= sourceAlignInfo.getTargetProcessingTime()
 			&& watermarkTimestamp > sourceAlignInfo.getTargetProgress();
 	}
 

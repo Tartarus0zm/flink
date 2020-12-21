@@ -89,6 +89,8 @@ public abstract class AbstractFetcher<T, KPH> {
 	private static final int PERIODIC_WATERMARKS = 1;
 	private static final int PUNCTUATED_WATERMARKS = 2;
 
+	private static final long DEFAULT_MAX_PROGRESS_DIFF = 5 * 60 * 1000;
+
 	// ------------------------------------------------------------------------
 
 	/** The source context to emit records and watermarks to. */
@@ -177,14 +179,19 @@ public abstract class AbstractFetcher<T, KPH> {
 
 	protected volatile long kafkaTimestamp;
 
-	protected long maxSourceWatermarkDiff;
-	protected long maxKafkaTimestampDiff;
+	protected volatile long maxSourceWatermarkDiff;
+	protected volatile long maxKafkaTimestampDiff;
+	protected volatile double progressRate;
+
+	private ProcessingTimeService processingTimeService;
 	protected GlobalAggregateManager globalAggregateManager;
 	private ExecutionAttemptID executionAttemptID;
 	protected long sourceAlignInterval;
 
 	protected volatile SourceAlignInfo sourceAlignInfo = new SourceAlignInfo(Long.MIN_VALUE, Long.MAX_VALUE);
 	protected volatile SpeedCounter speedCounter = new SpeedCounter();
+
+	private SourceStatusReporter sourceStatusReporter;
 
 	protected AbstractFetcher(
 			SourceContext<T> sourceContext,
@@ -251,12 +258,14 @@ public abstract class AbstractFetcher<T, KPH> {
 			registerOffsetMetrics(consumerMetricGroup, subscribedPartitionStates);
 		}
 
+		processingTimeService = runtimeContext.getProcessingTimeService();
+
 		// if we have periodic watermarks, kick off the interval scheduler
 		if (timestampWatermarkMode == PERIODIC_WATERMARKS) {
 			periodicEmitter = new PeriodicWatermarkEmitter(
 					subscribedPartitionStates,
 					sourceContext,
-					runtimeContext.getProcessingTimeService(),
+					processingTimeService,
 					runtimeContext.getExecutionConfig().getAutoWatermarkInterval(),
 					partitionIdleTimeout);
 
@@ -269,17 +278,20 @@ public abstract class AbstractFetcher<T, KPH> {
 
 		decryptors = new HashMap<>();
 
-		if (runtimeContext != null && runtimeContext.getExecutionConfig() != null) {
+		this.globalAggregateManager = runtimeContext.getGlobalAggregateManager();
+		this.executionAttemptID = runtimeContext.getExecutionId();
+
+		if (runtimeContext.getExecutionConfig() != null) {
+			// TODO: Support alignment for individual consumer.
 			maxSourceWatermarkDiff = runtimeContext.getExecutionConfig().getKafkaConfig().getMaxSourceWatermarkDiff();
 			maxKafkaTimestampDiff = runtimeContext.getExecutionConfig().getKafkaConfig().getMaxKafkaTimestampDiff();
+			progressRate = runtimeContext.getExecutionConfig().getKafkaConfig().getProgressRate();
+			sourceAlignInterval = runtimeContext.getExecutionConfig().getKafkaConfig().getSourceAlignInterval();
 
-			if (maxSourceWatermarkDiff != Long.MAX_VALUE || maxKafkaTimestampDiff != Long.MAX_VALUE) {
-				LOG.info("maxSourceWatermarkDiff is {}, maxKafkaTimestampDiff is {}",
-					maxSourceWatermarkDiff, maxKafkaTimestampDiff);
-				this.globalAggregateManager = runtimeContext.getGlobalAggregateManager();
-				this.executionAttemptID = runtimeContext.getExecutionId();
-				this.sourceAlignInterval = runtimeContext.getExecutionConfig().getKafkaConfig().getSourceAlignInterval();
-				new SourceStatusReporter(runtimeContext.getProcessingTimeService(), sourceAlignInterval).start();
+			if (maxSourceWatermarkDiff != Long.MAX_VALUE || maxKafkaTimestampDiff != Long.MAX_VALUE || progressRate > 0) {
+				LOG.info("maxSourceWatermarkDiff is {}, maxKafkaTimestampDiff is {}, progressRate is {}",
+					maxSourceWatermarkDiff, maxKafkaTimestampDiff, progressRate);
+				startSourceStatusReporter();
 			} else {
 				LOG.info("No source align.");
 			}
@@ -323,7 +335,7 @@ public abstract class AbstractFetcher<T, KPH> {
 			try {
 				sourceAlignInfo = globalAggregateManager.updateGlobalAggregate(
 					ReservedGlobalAggregateName.SOURCE_STATUS.toString(), sourceStatus, null);
-				LOG.info("ljg sourceStatus is {}, sourceAlignInfo is {}", sourceStatus, sourceAlignInfo);
+				LOG.debug("sourceStatus is {}, sourceAlignInfo is {}", sourceStatus, sourceAlignInfo);
 			} catch (Exception e) {
 				LOG.info("Encounter exception when report sourceStatus {}.", sourceStatus, e);
 				return;
@@ -350,7 +362,46 @@ public abstract class AbstractFetcher<T, KPH> {
 		} else if (timestampWatermarkMode == PUNCTUATED_WATERMARKS) {
 			return maxWatermarkSoFar;
 		} else {
+			LOG.warn("Watermark is not assigned, return Long.MIN_VALUE. Please use maxKafkaTimestampDiff instead");
 			return Long.MIN_VALUE;
+		}
+	}
+
+	public void setMaxSourceWatermarkDiff(long maxSourceWatermarkDiff) {
+		checkArgument(maxSourceWatermarkDiff > 0,
+			"maxSourceWatermarkDiff should not be negative.");
+		this.maxSourceWatermarkDiff = maxSourceWatermarkDiff;
+		startSourceStatusReporter();
+	}
+
+	public void setMaxKafkaTimestampDiff(long maxKafkaTimestampDiff) {
+		checkArgument(maxKafkaTimestampDiff > 0,
+			"maxKafkaTimestampDiff should not be negative.");
+		this.maxKafkaTimestampDiff = maxKafkaTimestampDiff;
+		startSourceStatusReporter();
+	}
+
+	public void setProgressRate(double progressRate) {
+		checkArgument(progressRate > 1,
+			"progressRate should be bigger than 1 to catch up with latest data.");
+		this.progressRate = progressRate;
+		if (maxSourceWatermarkDiff == Long.MAX_VALUE && maxKafkaTimestampDiff == Long.MAX_VALUE) {
+			maxKafkaTimestampDiff = DEFAULT_MAX_PROGRESS_DIFF;
+			LOG.warn("When progressRate is set {}, reset maxKafkaTimestampDiff to {} if neither maxSourceWatermarkDiff " +
+				"nor maxKafkaTimestampDiff is set", progressRate, maxKafkaTimestampDiff);
+		}
+
+		startSourceStatusReporter();
+	}
+
+	// TODO: shutdown if required.
+	private void startSourceStatusReporter() {
+		if (sourceStatusReporter == null) {
+			sourceStatusReporter = new SourceStatusReporter(processingTimeService, sourceAlignInterval);
+			sourceStatusReporter.start();
+			LOG.info("Start sourceStatusReporter.");
+		} else {
+			LOG.info("sourceStatusReporter has started.");
 		}
 	}
 

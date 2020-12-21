@@ -27,13 +27,15 @@ public class KafkaOptions {
 		ConfigOptions.key("kafka.consumer.fetcher.max-source-watermark-diff")
 			.longType()
 			.defaultValue(Long.MAX_VALUE)
-			.withDescription("The max watermark diff between all kafka source tasks.");
+			.withDescription("The max watermark diff between all kafka source tasks. " +
+				"If both max-source-watermark-diff and max-kafka-timestamp-diff are set, use max-source-watermark-diff");
 
 	public static final ConfigOption<Long> MAX_KAFKA_TIMESTAMP_DIFF =
 		ConfigOptions.key("kafka.consumer.fetcher.max-kafka-timestamp-diff")
 			.longType()
 			.defaultValue(Long.MAX_VALUE)
-			.withDescription("The max watermark diff between all kafka source tasks.");
+			.withDescription("The max watermark diff between all kafka source tasks." +
+				"If both max-source-watermark-diff and max-kafka-timestamp-diff are set, use max-source-watermark-diff");
 
 	public static final ConfigOption<Long> SOURCE_ALIGN_INTERVAL =
 		ConfigOptions.key("kafka.consumer.fetcher.source-align-interval")
@@ -45,5 +47,6 @@ public class KafkaOptions {
 		ConfigOptions.key("kafka.consumer.fetcher.source-progress-rate")
 			.doubleType()
 			.defaultValue(-1d)
-			.withDescription("The progress rate when processing history data.");
+			.withDescription("The progress rate when processing history data. If neither max-source-watermark-diff " +
+				"or max-kafka-timestamp-diff is set, max-progress-diff will be 5 minute to align sources");
 }

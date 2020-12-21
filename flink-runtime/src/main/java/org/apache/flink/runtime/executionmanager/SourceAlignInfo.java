@@ -9,7 +9,7 @@ import java.util.Objects;
 public class SourceAlignInfo implements Serializable {
 	private final long generateTime;
 	private volatile long targetProcessingTime;
-	private final long targetProgress;
+	private long targetProgress;
 
 	public SourceAlignInfo(long targetProcessingTime, long targetProgress) {
 		this(System.currentTimeMillis(), targetProcessingTime, targetProgress);
@@ -31,6 +31,10 @@ public class SourceAlignInfo implements Serializable {
 
 	public long getTargetProcessingTime() {
 		return targetProcessingTime;
+	}
+
+	public void setTargetProgress(long targetProgress) {
+		this.targetProgress = targetProgress;
 	}
 
 	public long getTargetProgress() {

@@ -30,7 +30,11 @@ public enum DynamicConfig {
 	JOB_SOURCE_LIMIT_QPS("jobSourceLimitQPS"),
 	JOB_SOURCE_SAMPLING_LOSS_RATE("jobSourceSamplingLossRate"),
 	SEEK_TO_END("seekToEnd"),
-	CHANGE_LOG_LEVEL("changeLogLevel");
+	CHANGE_LOG_LEVEL("changeLogLevel"),
+
+	MAX_SOURCE_WATERMARK_DIFF("maxSourceWatermarkDiff"),
+	MAX_KAFKA_TIMESTAMP_DIFF("maxKafkaTimestampDiff"),
+	SOURCE_PROGRESS_RATE("sourceProgressRate");
 
 	private final String name;
 

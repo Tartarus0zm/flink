@@ -661,6 +661,9 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 			case SEEK_TO_END:
 			case JOB_SOURCE_LIMIT_QPS:
 			case JOB_SOURCE_SAMPLING_LOSS_RATE:
+			case MAX_SOURCE_WATERMARK_DIFF:
+			case MAX_KAFKA_TIMESTAMP_DIFF:
+			case SOURCE_PROGRESS_RATE:
 				completableFuture = notifySourceControl(new SourceControlInfo(scopeId, dynamicConfigKey, value), false, timeout);
 				break;
 			case CHANGE_LOG_LEVEL:

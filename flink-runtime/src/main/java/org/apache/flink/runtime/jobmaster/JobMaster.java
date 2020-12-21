@@ -785,6 +785,8 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 	public CompletableFuture<Acknowledge> notifySourceControl(SourceControlInfo sourceControlInfo) {
 		log.info("SourceControlInfo is {}", sourceControlInfo.toString());
 
+		sourceCoordinator.updateControlInfo(sourceControlInfo);
+
 		Execution[] sourceExecutions;
 		try {
 			sourceExecutions = schedulerNG.getSourceExecutions();

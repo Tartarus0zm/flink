@@ -130,6 +130,30 @@ class StreamExecutionEnvironment(javaEnv: JavaEnv) {
     this
   }
 
+  def setMaxSourceWatermarkDiff(maxSourceWatermarkDiff: Long):
+  StreamExecutionEnvironment = {
+    javaEnv.setMaxSourceWatermarkDiff(maxSourceWatermarkDiff)
+    this
+  }
+
+  def setMaxKafkaTimestampDiff(maxKafkaTimestampDiff: Long):
+  StreamExecutionEnvironment = {
+    javaEnv.setMaxKafkaTimestampDiff(maxKafkaTimestampDiff)
+    this
+  }
+
+  def setProgressRate(progressRate: Long):
+  StreamExecutionEnvironment = {
+    javaEnv.setProgressRate(progressRate)
+    this
+  }
+
+  def setSourceAlignInterval(sourceAlignInterval: Long):
+  StreamExecutionEnvironment = {
+    javaEnv.setSourceAlignInterval(sourceAlignInterval)
+    this
+  }
+
   /**
    * Gets the default buffer timeout set for this environment
    */

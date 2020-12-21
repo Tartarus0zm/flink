@@ -10,10 +10,10 @@ public class KafkaConfig implements Serializable {
 	private double samplingLossRate;
 	private int maxFailDeserializedRecordNum;
 	private long failDeserializedInterval;
-	private long maxSourceWatermarkDiff;
-	private long maxKafkaTimestampDiff;
-	private double progressRate;
-	private long sourceAlignInterval;
+	private long maxSourceWatermarkDiff = Long.MAX_VALUE;
+	private long maxKafkaTimestampDiff = Long.MAX_VALUE;
+	private double progressRate = -1;
+	private long sourceAlignInterval = 10_000L;
 
 	public double getSamplingLossRate() {
 		return samplingLossRate;
@@ -68,6 +68,8 @@ public class KafkaConfig implements Serializable {
 	}
 
 	public void setProgressRate(double progressRate) {
+		checkArgument(progressRate < 0 || progressRate > 1,
+			"progressRate should be negative or bigger than 1 to catch up with latest data.");
 		this.progressRate = progressRate;
 	}
 
