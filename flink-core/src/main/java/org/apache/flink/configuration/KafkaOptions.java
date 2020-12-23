@@ -49,4 +49,10 @@ public class KafkaOptions {
 			.defaultValue(-1d)
 			.withDescription("The progress rate when processing history data. If neither max-source-watermark-diff " +
 				"or max-kafka-timestamp-diff is set, max-progress-diff will be 5 minute to align sources");
+
+	public static final ConfigOption<Double> JOB_SOURCE_LIMIT_QPS =
+		ConfigOptions.key("kafka.consumer.fetcher.job-source-limit-QPS")
+			.doubleType()
+			.defaultValue(-1d)
+			.withDescription("Limit source's total qps. Default value -1 means no limit.");
 }

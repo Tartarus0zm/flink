@@ -13,6 +13,7 @@ public class KafkaConfig implements Serializable {
 	private long maxSourceWatermarkDiff = Long.MAX_VALUE;
 	private long maxKafkaTimestampDiff = Long.MAX_VALUE;
 	private double progressRate = -1;
+	private double jobSourceLimitQPS = -1;
 	private long sourceAlignInterval = 10_000L;
 
 	public double getSamplingLossRate() {
@@ -71,6 +72,14 @@ public class KafkaConfig implements Serializable {
 		checkArgument(progressRate < 0 || progressRate > 1,
 			"progressRate should be negative or bigger than 1 to catch up with latest data.");
 		this.progressRate = progressRate;
+	}
+
+	public double getJobSourceLimitQPS() {
+		return jobSourceLimitQPS;
+	}
+
+	public void setJobSourceLimitQPS(double jobSourceLimitQPS) {
+		this.jobSourceLimitQPS = jobSourceLimitQPS;
 	}
 
 	public long getSourceAlignInterval() {

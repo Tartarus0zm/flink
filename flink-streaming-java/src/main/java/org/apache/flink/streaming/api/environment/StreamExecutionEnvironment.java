@@ -369,6 +369,11 @@ public class StreamExecutionEnvironment {
 		return this;
 	}
 
+	public StreamExecutionEnvironment setJobSourceLimitQPS(double jobSourceLimitQPS) {
+		getConfig().getKafkaConfig().setJobSourceLimitQPS(jobSourceLimitQPS);
+		return this;
+	}
+
 	public StreamExecutionEnvironment setSourceAlignInterval(long sourceAlignInterval) {
 		getConfig().getKafkaConfig().setSourceAlignInterval(sourceAlignInterval);
 		return this;
@@ -817,6 +822,8 @@ public class StreamExecutionEnvironment {
 			.ifPresent(this::setMaxKafkaTimestampDiff);
 		configuration.getOptional(KafkaOptions.SOURCE_PROGRESS_RATE)
 			.ifPresent(this::setProgressRate);
+		configuration.getOptional(KafkaOptions.JOB_SOURCE_LIMIT_QPS)
+			.ifPresent(this::setJobSourceLimitQPS);
 		configuration.getOptional(KafkaOptions.SOURCE_ALIGN_INTERVAL)
 			.ifPresent(this::setSourceAlignInterval);
 		configuration.getOptional(PipelineOptions.CACHED_FILES)

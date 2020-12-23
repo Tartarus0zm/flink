@@ -209,18 +209,19 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 	private void checkProgress() {
 		long currentTime = System.currentTimeMillis();
 		long currentProgress = getProgress();
+		long sleepTime = 0;
 
-		if (isFast(currentTime, currentProgress)) {
-			long sleepTime = sourceAlignInfo.getTargetProcessingTime() - currentTime;
-			LOG.info("currentProgress is {}, sourceAlignInfo is {}, sleepTime is {}",
-				currentProgress, sourceAlignInfo, sleepTime);
+		synchronized (alignLock) {
+			if (isFast(currentTime, currentProgress) && !speedCounter.isStopped()) {
+				speedCounter.stop(currentTime, currentProgress);
+				sleepTime = sourceAlignInfo.getTargetProcessingTime() - currentTime;
 
-			if (speedCounter.isStopped()) {
-				LOG.warn("speedCounter {} should not be stopped when sleep.", speedCounter);
-				return;
+				LOG.info("currentProgress is {}, sourceAlignInfo is {}, sleepTime is {}",
+					currentProgress, sourceAlignInfo, sleepTime);
 			}
-			speedCounter.stop(currentTime, currentProgress);
+		}
 
+		if (sleepTime > 0) {
 			try {
 				Thread.sleep(sleepTime);
 			} catch (InterruptedException e) {
@@ -229,9 +230,9 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 		}
 	}
 
-	private boolean isFast(long currentTime, long watermarkTimestamp) {
-		return currentTime <= sourceAlignInfo.getTargetProcessingTime()
-			&& watermarkTimestamp > sourceAlignInfo.getTargetProgress();
+	private boolean isFast(long currentTime, long currentProgress) {
+		return currentTime < sourceAlignInfo.getTargetProcessingTime()
+			&& currentProgress > sourceAlignInfo.getTargetProgress();
 	}
 
 	private T deserialize(ConsumerRecord<byte[], byte[]> recordDecryption) throws Exception {

@@ -89,8 +89,7 @@ public class Kafka010Fetcher<T> extends Kafka09Fetcher<T> {
 			KafkaTopicPartitionState<TopicPartition> partition,
 			long offset,
 			ConsumerRecord<?, ?> consumerRecord) throws Exception {
-
-		kafkaTimestamp = Math.max(kafkaTimestamp, consumerRecord.timestamp());
+		partition.setKafkaTimestamp(consumerRecord.timestamp());
 
 		if (emitCounter++ % 100 == 0) {
 			if (consumerRecord.timestamp() != 0) {

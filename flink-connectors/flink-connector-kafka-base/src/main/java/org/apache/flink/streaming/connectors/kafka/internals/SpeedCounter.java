@@ -10,16 +10,16 @@ import static org.apache.flink.util.Preconditions.checkArgument;
 public class SpeedCounter {
 	private static final int VALID_INTERVAL_SIZE = 3;
 
-	private long processingTimeStart = Long.MAX_VALUE;
-	private long progressStart = Long.MAX_VALUE;
+	private volatile long processingTimeStart = Long.MAX_VALUE;
+	private volatile long progressStart = Long.MAX_VALUE;
 
-	private volatile boolean stopped = true;
+	private boolean stopped = false;
 
-	private long speedSec = Long.MIN_VALUE;
+	private volatile long speedSec = Long.MIN_VALUE;
 
 	private int index = -1;
-	private long [] processIntervals = new long[VALID_INTERVAL_SIZE];
-	private long [] progressIntervals = new long[VALID_INTERVAL_SIZE];
+	private final long [] processIntervals = new long[VALID_INTERVAL_SIZE];
+	private final long [] progressIntervals = new long[VALID_INTERVAL_SIZE];
 
 	public SpeedCounter() {
 	}
@@ -29,7 +29,7 @@ public class SpeedCounter {
 	}
 
 	public void start(long processingTimeStart, long progressStart) {
-		checkArgument(stopped);
+		checkArgument(stopped, "When start SpeedCounter, stopped should be true.");
 		stopped = false;
 
 		this.processingTimeStart = processingTimeStart;
@@ -37,7 +37,7 @@ public class SpeedCounter {
 	}
 
 	public long stop(long processingTimeStop, long progressStop) {
-		checkArgument(!stopped);
+		checkArgument(!stopped, "When stop SpeedCounter, stopped should be false.");
 		stopped = true;
 
 		if (processingTimeStop - processingTimeStart >= 1000) {
@@ -63,8 +63,11 @@ public class SpeedCounter {
 	}
 
 	public long getSpeedSec() {
-		checkArgument(stopped);
 		return speedSec;
+	}
+
+	public void setSpeedSec(long speedSec) {
+		this.speedSec = speedSec;
 	}
 
 	@Override

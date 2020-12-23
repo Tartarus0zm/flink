@@ -19,7 +19,6 @@
 package org.apache.flink.streaming.connectors.kafka.internal;
 
 import org.apache.flink.api.common.ExecutionConfig;
-import org.apache.flink.api.common.KafkaConfig;
 import org.apache.flink.api.common.serialization.SimpleStringSchema;
 import org.apache.flink.core.testutils.MultiShotLatch;
 import org.apache.flink.core.testutils.OneShotLatch;

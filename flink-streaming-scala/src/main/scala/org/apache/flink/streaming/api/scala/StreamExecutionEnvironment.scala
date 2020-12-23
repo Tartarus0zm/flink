@@ -130,6 +130,17 @@ class StreamExecutionEnvironment(javaEnv: JavaEnv) {
     this
   }
 
+  // Compatible with 1.6.2
+  def enableSourceAlign(): StreamExecutionEnvironment = {
+    javaEnv.enableSourceAlign()
+    this
+  }
+
+  def enableSourceAlign(maxSourceWatermarkDiff: Long): StreamExecutionEnvironment = {
+    javaEnv.enableSourceAlign(maxSourceWatermarkDiff)
+    this
+  }
+
   def setMaxSourceWatermarkDiff(maxSourceWatermarkDiff: Long):
   StreamExecutionEnvironment = {
     javaEnv.setMaxSourceWatermarkDiff(maxSourceWatermarkDiff)
@@ -145,6 +156,11 @@ class StreamExecutionEnvironment(javaEnv: JavaEnv) {
   def setProgressRate(progressRate: Long):
   StreamExecutionEnvironment = {
     javaEnv.setProgressRate(progressRate)
+    this
+  }
+
+  def setJobSourceLimitQPS(jobSourceLimitQPS: Double): StreamExecutionEnvironment = {
+    javaEnv.setJobSourceLimitQPS(jobSourceLimitQPS)
     this
   }
 
