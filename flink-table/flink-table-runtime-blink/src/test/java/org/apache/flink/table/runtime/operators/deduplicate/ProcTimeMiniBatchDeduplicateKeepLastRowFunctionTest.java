@@ -37,18 +37,24 @@ import static org.apache.flink.table.runtime.util.StreamRecordUtils.record;
 import static org.apache.flink.table.runtime.util.StreamRecordUtils.retractRecord;
 
 /**
- * Tests for {@link MiniBatchDeduplicateKeepLastRowFunction}.
+ * Tests for {@link ProcTimeMiniBatchDeduplicateKeepLastRowFunction}.
  */
-public class MiniBatchDeduplicateKeepLastRowFunctionTest extends DeduplicateFunctionTestBase {
+public class ProcTimeMiniBatchDeduplicateKeepLastRowFunctionTest extends ProcTimeDeduplicateFunctionTestBase {
 
 	private TypeSerializer<BaseRow> typeSerializer = inputRowType.createSerializer(new ExecutionConfig());
 
-	private MiniBatchDeduplicateKeepLastRowFunction createFunction(boolean generateRetraction) {
-		return new MiniBatchDeduplicateKeepLastRowFunction(inputRowType, generateRetraction, typeSerializer);
+	private ProcTimeMiniBatchDeduplicateKeepLastRowFunction createFunction(
+		boolean generateRetraction,
+		long minRetentionTime) {
+		return new ProcTimeMiniBatchDeduplicateKeepLastRowFunction(
+			inputRowType,
+			typeSerializer,
+			minRetentionTime,
+			generateRetraction);
 	}
 
 	private OneInputStreamOperatorTestHarness<BaseRow, BaseRow> createTestHarness(
-			MiniBatchDeduplicateKeepLastRowFunction func)
+			ProcTimeMiniBatchDeduplicateKeepLastRowFunction func)
 			throws Exception {
 		CountBundleTrigger<Tuple2<String, String>> trigger = new CountBundleTrigger<>(3);
 		KeyedMapBundleOperator op = new KeyedMapBundleOperator(func, trigger);
@@ -57,7 +63,7 @@ public class MiniBatchDeduplicateKeepLastRowFunctionTest extends DeduplicateFunc
 
 	@Test
 	public void testWithoutGenerateRetraction() throws Exception {
-		MiniBatchDeduplicateKeepLastRowFunction func = createFunction(false);
+		ProcTimeMiniBatchDeduplicateKeepLastRowFunction func = createFunction(false, minTime.toMilliseconds());
 		OneInputStreamOperatorTestHarness<BaseRow, BaseRow> testHarness = createTestHarness(func);
 		testHarness.open();
 		testHarness.processElement(record("book", 1L, 10));
@@ -85,7 +91,7 @@ public class MiniBatchDeduplicateKeepLastRowFunctionTest extends DeduplicateFunc
 
 	@Test
 	public void testWithGenerateRetraction() throws Exception {
-		MiniBatchDeduplicateKeepLastRowFunction func = createFunction(true);
+		ProcTimeMiniBatchDeduplicateKeepLastRowFunction func = createFunction(true, minTime.toMilliseconds());
 		OneInputStreamOperatorTestHarness<BaseRow, BaseRow> testHarness = createTestHarness(func);
 		testHarness.open();
 		testHarness.processElement(record("book", 1L, 10));
@@ -111,6 +117,33 @@ public class MiniBatchDeduplicateKeepLastRowFunctionTest extends DeduplicateFunc
 		expectedOutput.add(record("book", 2L, 11));
 		expectedOutput.add(record("book", 3L, 11));
 		testHarness.close();
+		assertor.assertOutputEqualsSorted("output wrong.", expectedOutput, testHarness.getOutput());
+	}
+
+	@Test
+	public void testWithGenerateUpdateBeforeAndStateTtl() throws Exception {
+		ProcTimeMiniBatchDeduplicateKeepLastRowFunction func = createFunction(true, minTime.toMilliseconds());
+		OneInputStreamOperatorTestHarness<BaseRow, BaseRow> testHarness = createTestHarness(func);
+		testHarness.setup();
+		testHarness.open();
+
+		testHarness.processElement(record("book", 1L, 10));
+		testHarness.processElement(record("book", 2L, 11));
+		// output is empty because bundle not trigger yet.
+		Assert.assertTrue(testHarness.getOutput().isEmpty());
+		testHarness.processElement(record("book", 1L, 13));
+
+		testHarness.setStateTtlProcessingTime(30);
+		testHarness.processElement(record("book", 1L, 17));
+		testHarness.processElement(record("book", 2L, 18));
+		testHarness.processElement(record("book", 1L, 19));
+
+		List<Object> expectedOutput = new ArrayList<>();
+		expectedOutput.add(record("book", 2L, 11));
+		expectedOutput.add(record("book", 1L, 13));
+		// because (2L,11), (1L,13) retired, so no UPDATE_BEFORE message send to downstream
+		expectedOutput.add(record("book", 1L, 19));
+		expectedOutput.add(record("book", 2L, 18));
 		assertor.assertOutputEqualsSorted("output wrong.", expectedOutput, testHarness.getOutput());
 	}
 }

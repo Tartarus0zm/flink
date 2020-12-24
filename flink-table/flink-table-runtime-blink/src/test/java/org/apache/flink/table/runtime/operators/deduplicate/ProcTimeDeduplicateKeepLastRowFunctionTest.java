@@ -32,17 +32,16 @@ import static org.apache.flink.table.runtime.util.StreamRecordUtils.record;
 import static org.apache.flink.table.runtime.util.StreamRecordUtils.retractRecord;
 
 /**
- * Tests for {@link DeduplicateKeepLastRowFunction}.
+ * Tests for {@link ProcTimeDeduplicateKeepLastRowFunction}.
  */
-public class DeduplicateKeepLastRowFunctionTest extends DeduplicateFunctionTestBase {
+public class ProcTimeDeduplicateKeepLastRowFunctionTest extends ProcTimeDeduplicateFunctionTestBase {
 
-	private DeduplicateKeepLastRowFunction createFunction(boolean generateRetraction) {
-		return new DeduplicateKeepLastRowFunction(minTime.toMilliseconds(), maxTime.toMilliseconds(), inputRowType,
-				generateRetraction);
+	private ProcTimeDeduplicateKeepLastRowFunction createFunction(boolean generateRetraction) {
+		return new ProcTimeDeduplicateKeepLastRowFunction(inputRowType, minTime.toMilliseconds(), generateRetraction);
 	}
 
 	private OneInputStreamOperatorTestHarness<BaseRow, BaseRow> createTestHarness(
-			DeduplicateKeepLastRowFunction func)
+			ProcTimeDeduplicateKeepLastRowFunction func)
 			throws Exception {
 		KeyedProcessOperator<BaseRow, BaseRow, BaseRow> operator = new KeyedProcessOperator<>(func);
 		return new KeyedOneInputStreamOperatorTestHarness<>(operator, rowKeySelector, rowKeySelector.getProducedType());
@@ -50,7 +49,7 @@ public class DeduplicateKeepLastRowFunctionTest extends DeduplicateFunctionTestB
 
 	@Test
 	public void testWithoutGenerateRetraction() throws Exception {
-		DeduplicateKeepLastRowFunction func = createFunction(false);
+		ProcTimeDeduplicateKeepLastRowFunction func = createFunction(false);
 		OneInputStreamOperatorTestHarness<BaseRow, BaseRow> testHarness = createTestHarness(func);
 		testHarness.open();
 		testHarness.processElement(record("book", 1L, 12));
@@ -67,7 +66,7 @@ public class DeduplicateKeepLastRowFunctionTest extends DeduplicateFunctionTestB
 
 	@Test
 	public void testWithGenerateRetraction() throws Exception {
-		DeduplicateKeepLastRowFunction func = createFunction(true);
+		ProcTimeDeduplicateKeepLastRowFunction func = createFunction(true);
 		OneInputStreamOperatorTestHarness<BaseRow, BaseRow> testHarness = createTestHarness(func);
 		testHarness.open();
 		testHarness.processElement(record("book", 1L, 12));

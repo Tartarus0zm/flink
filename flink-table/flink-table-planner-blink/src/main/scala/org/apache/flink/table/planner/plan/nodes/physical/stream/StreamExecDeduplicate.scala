@@ -19,18 +19,21 @@
 package org.apache.flink.table.planner.plan.nodes.physical.stream
 
 import org.apache.flink.api.dag.Transformation
-import org.apache.flink.streaming.api.operators.KeyedProcessOperator
+import org.apache.flink.streaming.api.operators.{KeyedProcessOperator, OneInputStreamOperator}
 import org.apache.flink.streaming.api.transformations.OneInputTransformation
-import org.apache.flink.table.api.TableException
+import org.apache.flink.table.api.{TableConfig, TableException}
 import org.apache.flink.table.api.config.ExecutionConfigOptions
 import org.apache.flink.table.dataformat.BaseRow
+import org.apache.flink.table.planner.calcite.FlinkTypeFactory
 import org.apache.flink.table.planner.delegation.StreamPlanner
 import org.apache.flink.table.planner.plan.nodes.exec.{ExecNode, StreamExecNode}
 import org.apache.flink.table.planner.plan.rules.physical.stream.StreamExecRetractionRules
-import org.apache.flink.table.planner.plan.utils.{AggregateUtil, KeySelectorUtil}
+import org.apache.flink.table.planner.plan.utils.KeySelectorUtil
 import org.apache.flink.table.runtime.operators.bundle.KeyedMapBundleOperator
-import org.apache.flink.table.runtime.operators.deduplicate.{DeduplicateKeepFirstRowFunction, DeduplicateKeepLastRowFunction, MiniBatchDeduplicateKeepFirstRowFunction, MiniBatchDeduplicateKeepLastRowFunction}
-import org.apache.flink.table.runtime.typeutils.BaseRowTypeInfo
+import org.apache.flink.table.runtime.operators.bundle.trigger.CountBundleTrigger
+import org.apache.flink.table.runtime.operators.deduplicate.{ProcTimeDeduplicateKeepFirstRowFunction, ProcTimeDeduplicateKeepLastRowFunction, ProcTimeMiniBatchDeduplicateKeepFirstRowFunction, ProcTimeMiniBatchDeduplicateKeepLastRowFunction, RowTimeDeduplicateFunction, RowTimeMiniBatchDeduplicateFunction}
+import org.apache.flink.table.runtime.typeutils.{BaseRowSerializer, BaseRowTypeInfo}
+import org.apache.flink.util.Preconditions
 
 import org.apache.calcite.plan.{RelOptCluster, RelTraitSet}
 import org.apache.calcite.rel.`type`.RelDataType
@@ -52,14 +55,15 @@ class StreamExecDeduplicate(
     traitSet: RelTraitSet,
     inputRel: RelNode,
     uniqueKeys: Array[Int],
-    keepLastRow: Boolean)
+    val isRowtime: Boolean,
+    val keepLastRow: Boolean)
   extends SingleRel(cluster, traitSet, inputRel)
   with StreamPhysicalRel
   with StreamExecNode[BaseRow] {
 
   def getUniqueKeys: Array[Int] = uniqueKeys
 
-  override def producesUpdates: Boolean = keepLastRow
+  override def producesUpdates: Boolean = keepLastRow || isRowtime
 
   override def needsUpdatesAsRetraction(input: RelNode): Boolean = true
 
@@ -77,16 +81,18 @@ class StreamExecDeduplicate(
       traitSet,
       inputs.get(0),
       uniqueKeys,
+      isRowtime,
       keepLastRow)
   }
 
   override def explainTerms(pw: RelWriter): RelWriter = {
     val fieldNames = getRowType.getFieldNames
+    val orderString = if (isRowtime) "ROWTIME" else "PROCTIME"
     val keep = if (keepLastRow) "LastRow" else "FirstRow"
     super.explainTerms(pw)
       .item("keep", keep)
       .item("key", uniqueKeys.map(fieldNames.get).mkString(", "))
-      .item("order", "PROCTIME")
+      .item("order", orderString)
   }
 
   //~ ExecNode methods -----------------------------------------------------------
@@ -113,33 +119,17 @@ class StreamExecDeduplicate(
       .asInstanceOf[Transformation[BaseRow]]
 
     val rowTypeInfo = inputTransform.getOutputType.asInstanceOf[BaseRowTypeInfo]
-    val generateRetraction = StreamExecRetractionRules.isAccRetract(this)
+    val rowSerializer = rowTypeInfo.createSerializer(planner.getExecEnv.getConfig)
     val tableConfig = planner.getTableConfig
-    val isMiniBatchEnabled = tableConfig.getConfiguration.getBoolean(
-      ExecutionConfigOptions.TABLE_EXEC_MINIBATCH_ENABLED)
-    val operator = if (isMiniBatchEnabled) {
-      val exeConfig = planner.getExecEnv.getConfig
-      val rowSerializer = rowTypeInfo.createSerializer(exeConfig)
-      val processFunction = if (keepLastRow) {
-        new MiniBatchDeduplicateKeepLastRowFunction(rowTypeInfo, generateRetraction, rowSerializer)
-      } else {
-        new MiniBatchDeduplicateKeepFirstRowFunction(rowSerializer)
-      }
-      val trigger = AggregateUtil.createMiniBatchTrigger(tableConfig)
-      new KeyedMapBundleOperator(
-        processFunction,
-        trigger)
+
+    val operator = if (isRowtime) {
+      new RowtimeDeduplicateOperatorTranslator(rowTypeInfo, rowSerializer, tableConfig, this)
+        .createDeduplicateOperator()
     } else {
-      val minRetentionTime = tableConfig.getMinIdleStateRetentionTime
-      val maxRetentionTime = tableConfig.getMaxIdleStateRetentionTime
-      val processFunction = if (keepLastRow) {
-        new DeduplicateKeepLastRowFunction(minRetentionTime, maxRetentionTime, rowTypeInfo,
-          generateRetraction)
-      } else {
-        new DeduplicateKeepFirstRowFunction(minRetentionTime, maxRetentionTime)
-      }
-      new KeyedProcessOperator[BaseRow, BaseRow, BaseRow](processFunction)
+      new ProcTimeDeduplicateOperatorTranslator(rowTypeInfo, rowSerializer, tableConfig, this)
+        .createDeduplicateOperator()
     }
+
     val ret = new OneInputTransformation(
       inputTransform,
       getRelDetailedDescription,
@@ -156,5 +146,121 @@ class StreamExecDeduplicate(
     ret.setStateKeySelector(selector)
     ret.setStateKeyType(selector.getProducedType)
     ret
+  }
+}
+
+/**
+ * Base translator to create deduplicate operator.
+ */
+abstract class DeduplicateOperatorTranslator(
+    rowTypeInfo: BaseRowTypeInfo,
+    serializer: BaseRowSerializer,
+    tableConfig: TableConfig,
+    deduplicate: StreamExecDeduplicate) {
+
+  protected val generateRetraction = StreamExecRetractionRules.isAccRetract(deduplicate)
+  protected val isMiniBatchDeduplicateEnabled = tableConfig.getConfiguration.getBoolean(
+      ExecutionConfigOptions.TABLE_EXEC_MINIBATCH_DEDUPLICATE_ENABLED)
+
+  protected val minRetentionTime = tableConfig.getMinIdleStateRetentionTime
+
+  protected val miniBatchSize = if (isMiniBatchDeduplicateEnabled) {
+    val size = tableConfig.getConfiguration.getLong(
+      ExecutionConfigOptions.TABLE_EXEC_MINIBATCH_SIZE)
+    Preconditions.checkArgument(size > 0)
+    size
+  } else {
+    -1L
+  }
+
+  protected val keepLastRow = deduplicate.keepLastRow
+
+  def createDeduplicateOperator(): OneInputStreamOperator[BaseRow, BaseRow]
+
+}
+
+/**
+ * Translator to create process time deduplicate operator.
+ */
+class RowtimeDeduplicateOperatorTranslator(
+    rowTypeInfo: BaseRowTypeInfo,
+    serializer: BaseRowSerializer,
+    tableConfig: TableConfig,
+    deduplicate: StreamExecDeduplicate)
+  extends DeduplicateOperatorTranslator(
+    rowTypeInfo,
+    serializer,
+    tableConfig,
+    deduplicate) {
+
+  override def createDeduplicateOperator(): OneInputStreamOperator[BaseRow, BaseRow] = {
+    val rowtimeField = deduplicate.getInput.getRowType.getFieldList
+      .filter(f => FlinkTypeFactory.isRowtimeIndicatorType(f.getType))
+    Preconditions.checkArgument(rowtimeField.nonEmpty)
+    val rowtimeIndex = rowtimeField.get(0).getIndex
+    if (isMiniBatchDeduplicateEnabled) {
+      val trigger = new CountBundleTrigger[BaseRow](miniBatchSize)
+      val processFunction = new RowTimeMiniBatchDeduplicateFunction(
+        rowTypeInfo,
+        serializer,
+        minRetentionTime,
+        rowtimeIndex,
+        generateRetraction,
+        keepLastRow)
+      new KeyedMapBundleOperator(processFunction, trigger)
+    } else {
+      val processFunction = new RowTimeDeduplicateFunction(
+        rowTypeInfo,
+        minRetentionTime,
+        rowtimeIndex,
+        generateRetraction,
+        keepLastRow)
+      new KeyedProcessOperator[BaseRow, BaseRow, BaseRow](processFunction)
+    }
+  }
+}
+
+/**
+ * Translator to create process time deduplicate operator.
+ */
+class ProcTimeDeduplicateOperatorTranslator(
+    rowTypeInfo: BaseRowTypeInfo,
+    serializer: BaseRowSerializer,
+    tableConfig: TableConfig,
+    deduplicate: StreamExecDeduplicate)
+  extends DeduplicateOperatorTranslator(
+    rowTypeInfo,
+    serializer,
+    tableConfig,
+    deduplicate) {
+
+  override def createDeduplicateOperator(): OneInputStreamOperator[BaseRow, BaseRow] = {
+    if (isMiniBatchDeduplicateEnabled) {
+      val trigger = new CountBundleTrigger[BaseRow](miniBatchSize)
+      if (keepLastRow) {
+        val processFunction = new ProcTimeMiniBatchDeduplicateKeepLastRowFunction(
+          rowTypeInfo,
+          serializer,
+          minRetentionTime,
+          generateRetraction)
+        new KeyedMapBundleOperator(processFunction, trigger)
+      } else {
+        val processFunction = new ProcTimeMiniBatchDeduplicateKeepFirstRowFunction(
+          serializer,
+          minRetentionTime)
+        new KeyedMapBundleOperator(processFunction, trigger)
+      }
+    } else {
+      if (keepLastRow) {
+        val processFunction = new ProcTimeDeduplicateKeepLastRowFunction(
+          rowTypeInfo,
+          minRetentionTime,
+          generateRetraction)
+        new KeyedProcessOperator[BaseRow, BaseRow, BaseRow](processFunction)
+      } else {
+        val processFunction = new ProcTimeDeduplicateKeepFirstRowFunction(minRetentionTime)
+        new KeyedProcessOperator[BaseRow, BaseRow, BaseRow](processFunction)
+      }
+    }
   }
 }

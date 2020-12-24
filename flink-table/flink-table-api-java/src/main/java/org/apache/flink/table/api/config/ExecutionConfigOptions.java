@@ -19,6 +19,7 @@
 package org.apache.flink.table.api.config;
 
 import org.apache.flink.annotation.docs.Documentation;
+import org.apache.flink.configuration.ConfigConstants;
 import org.apache.flink.configuration.ConfigOption;
 
 import static org.apache.flink.configuration.ConfigConstants.KWAI_TABLE_CONF_PREFIX;
@@ -156,7 +157,7 @@ public class ExecutionConfigOptions {
 
 	@Documentation.TableOption(execMode = Documentation.ExecMode.BATCH_STREAMING)
 	public static final ConfigOption<String> TABLE_EXEC_WINDOW_AGG_WINDOW_START_OFFSET =
-		key("kwai.table.conf.table.exec.window-agg.window-start-offset")
+		key(ConfigConstants.KWAI_TABLE_CONF_PREFIX + "table.exec.window-agg.window-start-offset")
 			.defaultValue("0 ms")
 			.withDescription("The offset which window start would be shifted by.\n" +
 				"For example, if you want window a stream by hour,but window begins at the 15th minutes of each hour, " +
@@ -208,6 +209,16 @@ public class ExecutionConfigOptions {
 				"'table.exec.mini-batch.size' must be set.");
 
 	@Documentation.TableOption(execMode = Documentation.ExecMode.STREAMING)
+	public static final ConfigOption<Boolean> TABLE_EXEC_MINIBATCH_DEDUPLICATE_ENABLED =
+		key(ConfigConstants.KWAI_TABLE_CONF_PREFIX + "table.exec.mini-batch.deduplicate.enabled")
+			.defaultValue(false)
+			.withDescription("Specifies whether to enable deduplicate MiniBatch optimization. " +
+				"MiniBatch is an optimization to buffer input records to reduce state access. " +
+				"This is disabled by default. To enable this, users should set this config to true. " +
+				"NOTE: If mini-batch is enabled, 'table.exec.mini-batch.allow-latency' and " +
+				"'table.exec.mini-batch.size' must be set.");
+
+	@Documentation.TableOption(execMode = Documentation.ExecMode.STREAMING)
 	public static final ConfigOption<String> TABLE_EXEC_MINIBATCH_ALLOW_LATENCY =
 		key("table.exec.mini-batch.allow-latency")
 			.defaultValue("-1 ms")
@@ -250,7 +261,7 @@ public class ExecutionConfigOptions {
 
 	@Documentation.TableOption(execMode = Documentation.ExecMode.STREAMING)
 	public static final ConfigOption<Boolean> TABLE_EXEC_SKIP_SAME_UB_UA_ENABLED =
-		key("kwai.table.conf.table.exec.skip.same-ub-ua.enabled")
+		key(ConfigConstants.KWAI_TABLE_CONF_PREFIX + "table.exec.skip.same-ub-ua.enabled")
 			.defaultValue(true)
 			.withDescription("Sets whether to skip output (UB, UA) when UB is same with UA. Default behavior is skip " +
 				"send UB, UA when UB is same with UA.");
