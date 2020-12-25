@@ -26,22 +26,25 @@ import org.apache.flink.table.planner.plan.utils.AggregateUtil.isRowtimeAttribut
 import org.apache.flink.table.planner.utils.TableConfigUtils.getMillisecondFromConfigDuration
 import org.apache.flink.table.runtime.operators.window.TimeWindow
 import org.apache.flink.table.runtime.operators.window.triggers._
-
-import java.lang.{Boolean, Long}
+import org.apache.flink.table.api.config.ExecutionConfigOptions.TABLE_EXEC_WINDOW_AGG_ALLOW_LATENESS_DEPENDS_ON_TLL_ENABLED
+import java.lang.{Boolean => JBoolean, Long => JLong}
 import java.time.Duration
 
+import org.apache.flink.table.api.config.ExecutionConfigOptions
+import org.apache.flink.table.planner.utils.TableConfigUtils
+
 class WindowEmitStrategy(
-    isEventTime: Boolean,
-    isSessionWindow: Boolean,
-    earlyFireDelay: Long,
-    earlyFireDelayEnabled: Boolean,
-    lateFireDelay: Long,
-    lateFireDelayEnabled: Boolean,
-    allowLateness: Long) {
+    isEventTime: JBoolean,
+    isSessionWindow: JBoolean,
+    earlyFireDelay: JLong,
+    earlyFireDelayEnabled: JBoolean,
+    lateFireDelay: JLong,
+    lateFireDelayEnabled: JBoolean,
+    allowLateness: JLong) {
 
   checkValidation()
 
-  def getAllowLateness: Long = allowLateness
+  def getAllowLateness: JLong = allowLateness
 
   private def checkValidation(): Unit = {
     if (isSessionWindow && (earlyFireDelayEnabled || lateFireDelayEnabled)) {
@@ -61,7 +64,7 @@ class WindowEmitStrategy(
     }
   }
 
-  def produceUpdates: Boolean = {
+  def produceUpdates: JBoolean = {
     if (isEventTime) {
       allowLateness > 0 || earlyFireDelayEnabled || lateFireDelayEnabled
     } else {
@@ -110,8 +113,8 @@ class WindowEmitStrategy(
   }
 
   private def createTriggerFromInterval(
-      enableDelayEmit: Boolean,
-      interval: Long): Option[Trigger[TimeWindow]] = {
+      enableDelayEmit: JBoolean,
+      interval: JLong): Option[Trigger[TimeWindow]] = {
     if (!enableDelayEmit) {
       None
     } else {
@@ -123,7 +126,7 @@ class WindowEmitStrategy(
     }
   }
 
-  private def intervalToString(enableDelayEmit: Boolean, interval: Long): String = {
+  private def intervalToString(enableDelayEmit: JBoolean, interval: JLong): String = {
     if (!enableDelayEmit) {
       null
     } else {
@@ -140,16 +143,25 @@ object WindowEmitStrategy {
   def apply(tableConfig: TableConfig, window: LogicalWindow): WindowEmitStrategy = {
     val isEventTime = isRowtimeAttribute(window.timeAttribute)
     val isSessionWindow = window.isInstanceOf[SessionGroupWindow]
+    val allowLatenessDependsOnTTL = tableConfig.getConfiguration.getBoolean(
+      TABLE_EXEC_WINDOW_AGG_ALLOW_LATENESS_DEPENDS_ON_TLL_ENABLED)
+    val minIdleStateRetentionTime = tableConfig.getMinIdleStateRetentionTime
+    val allowLatenessInMillis = TableConfigUtils.getMillisecondFromConfigDuration(
+      tableConfig, ExecutionConfigOptions.TABLE_EXEC_WINDOW_AGG_ALLOW_LATENESS)
 
-    val allowLateness = if (isSessionWindow) {
+    val allowLateness: JLong = if (isSessionWindow) {
       // ignore allow lateness in session window because retraction is not supported
       0L
-    } else if (tableConfig.getMinIdleStateRetentionTime < 0) {
+    } else if (
+      (allowLatenessDependsOnTTL && minIdleStateRetentionTime < 0) ||
+      (!allowLatenessDependsOnTTL && allowLatenessInMillis < 0)) {
       // min idle state retention time is not set, use 0L as default which means not allow lateness
       0L
-    } else {
+    } else if (allowLatenessDependsOnTTL) {
       // use min idle state retention time as allow lateness
-      tableConfig.getMinIdleStateRetentionTime
+      minIdleStateRetentionTime
+    } else {
+      allowLatenessInMillis
     }
     val enableEarlyFireDelay = tableConfig.getConfiguration.getBoolean(
       TABLE_EXEC_EMIT_EARLY_FIRE_ENABLED)
@@ -171,9 +183,9 @@ object WindowEmitStrategy {
 
   // It is a experimental config, will may be removed later.
   @Experimental
-  val TABLE_EXEC_EMIT_EARLY_FIRE_ENABLED: ConfigOption[Boolean] =
+  val TABLE_EXEC_EMIT_EARLY_FIRE_ENABLED: ConfigOption[JBoolean] =
   key("table.exec.emit.early-fire.enabled")
-      .defaultValue(Boolean.valueOf(false))
+      .defaultValue(JBoolean.valueOf(false))
       .withDescription("Specifies whether to enable early-fire emit." +
           "Early-fire is an emit strategy before watermark advanced to end of window.")
 
@@ -190,9 +202,9 @@ object WindowEmitStrategy {
 
   // It is a experimental config, will may be removed later.
   @Experimental
-  val TABLE_EXEC_EMIT_LATE_FIRE_ENABLED: ConfigOption[Boolean] =
+  val TABLE_EXEC_EMIT_LATE_FIRE_ENABLED: ConfigOption[JBoolean] =
   key("table.exec.emit.late-fire.enabled")
-      .defaultValue(Boolean.valueOf(false))
+      .defaultValue(JBoolean.valueOf(false))
       .withDescription("Specifies whether to enable late-fire emit. " +
           "Late-fire is an emit strategy after watermark advanced to end of window.")
 

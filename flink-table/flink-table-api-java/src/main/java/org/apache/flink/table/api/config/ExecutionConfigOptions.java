@@ -21,6 +21,7 @@ package org.apache.flink.table.api.config;
 import org.apache.flink.annotation.docs.Documentation;
 import org.apache.flink.configuration.ConfigOption;
 
+import static org.apache.flink.configuration.ConfigConstants.KWAI_TABLE_CONF_PREFIX;
 import static org.apache.flink.configuration.ConfigOptions.key;
 
 /**
@@ -165,6 +166,18 @@ public class ExecutionConfigOptions {
 				"such as China which is using UTC+08:00, and you want a time window with size of one day, " +
 				"and window begins at every 00:00:00 of local time, you may use -8 h. " +
 				"The parameter of offset is -8 h since UTC+08:00 is 8 hours earlier than UTC time.");
+
+	@Documentation.TableOption(execMode = Documentation.ExecMode.STREAMING)
+	public static final ConfigOption<Boolean> TABLE_EXEC_WINDOW_AGG_ALLOW_LATENESS_DEPENDS_ON_TLL_ENABLED =
+		key(KWAI_TABLE_CONF_PREFIX + "table.exec.window-agg.allow-lateness-depends-on-ttl.enabled")
+			.defaultValue(true)
+			.withDescription("Specifies whether window aggregate allows lateness depends on min idle state retention time.\n" +
+				"This is enabled by default.");
+
+	public static final ConfigOption<String> TABLE_EXEC_WINDOW_AGG_ALLOW_LATENESS =
+		key(KWAI_TABLE_CONF_PREFIX + "table.exec.window-agg.allow-lateness")
+			.defaultValue("-1 ms")
+			.withDescription("Specifies allow lateness of window aggregate.");
 
 	// ------------------------------------------------------------------------
 	//  Async Lookup Options
