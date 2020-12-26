@@ -39,7 +39,7 @@ class DeduplicateFunctionHelper {
 	 * @param out underlying collector
 	 * @throws Exception
 	 */
-	static void processLastRow(BaseRow currentRow, boolean generateRetraction, ValueState<BaseRow> state,
+	static void processLastRowOnProcTime(BaseRow currentRow, boolean generateRetraction, ValueState<BaseRow> state,
 			Collector<BaseRow> out) throws Exception {
 		// Check message should be accumulate
 		Preconditions.checkArgument(BaseRowUtil.isAccumulateMsg(currentRow));
@@ -63,8 +63,8 @@ class DeduplicateFunctionHelper {
 	 * @param out underlying collector
 	 * @throws Exception
 	 */
-	static void processFirstRow(BaseRow currentRow, ValueState<Boolean> state, Collector<BaseRow> out)
-			throws Exception {
+	static void processFirstRowOnProcTime(BaseRow currentRow, ValueState<Boolean> state, Collector<BaseRow> out)
+		throws Exception {
 		// Check message should be accumulate
 		Preconditions.checkArgument(BaseRowUtil.isAccumulateMsg(currentRow));
 		// ignore record with timestamp bigger than preRow
@@ -73,6 +73,41 @@ class DeduplicateFunctionHelper {
 		}
 		state.update(true);
 		out.collect(currentRow);
+	}
+
+	/**
+	 * Collect the updated result for duplicate row.
+	 *
+	 * @param generateRetraction flag to generate UPDATE_BEFORE message or not
+	 * @param preRow             previous row under the key
+	 * @param currentRow         current row under the key which is the duplicate row
+	 * @param out                underlying collector
+	 */
+	static void updateDeduplicateResult(
+		boolean generateRetraction,
+		BaseRow preRow,
+		BaseRow currentRow,
+		Collector<BaseRow> out) {
+		if (generateRetraction && preRow != null) {
+			preRow.setHeader(BaseRowUtil.RETRACT_MSG);
+			out.collect(preRow);
+		}
+		out.collect(currentRow);
+	}
+
+	/**
+	 * Returns current row is duplicate row or not compared to previous row.
+	 */
+	static boolean isDuplicate(BaseRow preRow, BaseRow currentRow, int rowtimeIndex, boolean keepLastRow) {
+		if (keepLastRow) {
+			return preRow == null || getRowtime(preRow, rowtimeIndex) <= getRowtime(currentRow, rowtimeIndex);
+		} else {
+			return preRow == null || getRowtime(currentRow, rowtimeIndex) < getRowtime(preRow, rowtimeIndex);
+		}
+	}
+
+	private static long getRowtime(BaseRow input, int rowtimeIndex) {
+		return input.getLong(rowtimeIndex);
 	}
 
 	private DeduplicateFunctionHelper() {

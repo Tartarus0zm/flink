@@ -69,7 +69,6 @@ class DeduplicateTest extends TableTestBase {
 
   @Test
   def testLastRowWithWindowOnRowtime(): Unit = {
-    // lastRow on rowtime followed by group window is not supported now.
     util.tableEnv.getConfig.getConfiguration
       .setString(ExecutionConfigOptions.TABLE_EXEC_MINIBATCH_ALLOW_LATENCY, "500 ms")
     util.addTable(
@@ -112,7 +111,6 @@ class DeduplicateTest extends TableTestBase {
 
   @Test
   def testSimpleFirstRowOnRowtime(): Unit = {
-    // Deduplicate does not support sort on rowtime now, so it is translated to Rank currently
     val sql =
       """
         |SELECT a, b, c
@@ -128,7 +126,6 @@ class DeduplicateTest extends TableTestBase {
 
   @Test
   def testSimpleLastRowOnRowtime(): Unit = {
-    // Deduplicate does not support sort on rowtime now, so it is translated to Rank currently
     val sql =
       """
         |SELECT a, b, c

@@ -18,12 +18,8 @@
 
 package org.apache.flink.table.runtime.operators.deduplicate;
 
-import org.apache.flink.api.common.state.ValueState;
-import org.apache.flink.api.common.state.ValueStateDescriptor;
 import org.apache.flink.api.common.typeutils.TypeSerializer;
 import org.apache.flink.table.dataformat.BaseRow;
-import org.apache.flink.table.runtime.context.ExecutionContext;
-import org.apache.flink.table.runtime.operators.bundle.MapBundleFunction;
 import org.apache.flink.table.runtime.typeutils.BaseRowTypeInfo;
 import org.apache.flink.util.Collector;
 
@@ -31,41 +27,33 @@ import javax.annotation.Nullable;
 
 import java.util.Map;
 
-import static org.apache.flink.table.runtime.operators.deduplicate.DeduplicateFunctionHelper.processLastRow;
+import static org.apache.flink.table.runtime.operators.deduplicate.DeduplicateFunctionHelper.processLastRowOnProcTime;
 
 /**
  * This function is used to get the last row for every key partition in miniBatch mode.
  */
-public class MiniBatchDeduplicateKeepLastRowFunction
-		extends MapBundleFunction<BaseRow, BaseRow, BaseRow, BaseRow> {
+public class ProcTimeMiniBatchDeduplicateKeepLastRowFunction
+		extends MiniBatchDeduplicateFunctionBase<BaseRow, BaseRow, BaseRow, BaseRow, BaseRow> {
 
 	private static final long serialVersionUID = -8981813609115029119L;
 
-	private final BaseRowTypeInfo rowTypeInfo;
+	private final TypeSerializer<BaseRow> serializer;
 	private final boolean generateRetraction;
-	private final TypeSerializer<BaseRow> typeSerializer;
 
-	// state stores complete row.
-	private ValueState<BaseRow> state;
-
-	public MiniBatchDeduplicateKeepLastRowFunction(BaseRowTypeInfo rowTypeInfo, boolean generateRetraction,
-			TypeSerializer<BaseRow> typeSerializer) {
-		this.rowTypeInfo = rowTypeInfo;
+	public ProcTimeMiniBatchDeduplicateKeepLastRowFunction(
+		BaseRowTypeInfo typeInfo,
+		TypeSerializer<BaseRow> serializer,
+		long stateRetentionTime,
+		boolean generateRetraction) {
+		super(typeInfo, stateRetentionTime);
 		this.generateRetraction = generateRetraction;
-		this.typeSerializer = typeSerializer;
-	}
-
-	@Override
-	public void open(ExecutionContext ctx) throws Exception {
-		super.open(ctx);
-		ValueStateDescriptor<BaseRow> stateDesc = new ValueStateDescriptor<>("preRowState", rowTypeInfo);
-		state = ctx.getRuntimeContext().getState(stateDesc);
+		this.serializer = serializer;
 	}
 
 	@Override
 	public BaseRow addInput(@Nullable BaseRow value, BaseRow input) {
 		// always put the input into buffer
-		return typeSerializer.copy(input);
+		return serializer.copy(input);
 	}
 
 	@Override
@@ -75,7 +63,7 @@ public class MiniBatchDeduplicateKeepLastRowFunction
 			BaseRow currentKey = entry.getKey();
 			BaseRow currentRow = entry.getValue();
 			ctx.setCurrentKey(currentKey);
-			processLastRow(currentRow, generateRetraction, state, out);
+			processLastRowOnProcTime(currentRow, generateRetraction, state, out);
 		}
 	}
 }

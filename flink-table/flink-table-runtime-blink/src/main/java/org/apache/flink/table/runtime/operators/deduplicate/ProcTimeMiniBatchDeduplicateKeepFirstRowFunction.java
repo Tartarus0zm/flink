@@ -18,50 +18,39 @@
 
 package org.apache.flink.table.runtime.operators.deduplicate;
 
-import org.apache.flink.api.common.state.ValueState;
-import org.apache.flink.api.common.state.ValueStateDescriptor;
 import org.apache.flink.api.common.typeinfo.Types;
 import org.apache.flink.api.common.typeutils.TypeSerializer;
 import org.apache.flink.table.dataformat.BaseRow;
-import org.apache.flink.table.runtime.context.ExecutionContext;
-import org.apache.flink.table.runtime.operators.bundle.MapBundleFunction;
 import org.apache.flink.util.Collector;
 
 import javax.annotation.Nullable;
 
 import java.util.Map;
 
-import static org.apache.flink.table.runtime.operators.deduplicate.DeduplicateFunctionHelper.processFirstRow;
+import static org.apache.flink.table.runtime.operators.deduplicate.DeduplicateFunctionHelper.processFirstRowOnProcTime;
 
 /**
  * This function is used to get the first row for every key partition in miniBatch mode.
  */
-public class MiniBatchDeduplicateKeepFirstRowFunction
-		extends MapBundleFunction<BaseRow, BaseRow, BaseRow, BaseRow> {
+public class ProcTimeMiniBatchDeduplicateKeepFirstRowFunction
+		extends MiniBatchDeduplicateFunctionBase<Boolean, BaseRow, BaseRow, BaseRow, BaseRow> {
 
 	private static final long serialVersionUID = -7994602893547654994L;
 
-	private final TypeSerializer<BaseRow> typeSerializer;
+	private final TypeSerializer<BaseRow> serializer;
 
-	// state stores a boolean flag to indicate whether key appears before.
-	private ValueState<Boolean> state;
-
-	public MiniBatchDeduplicateKeepFirstRowFunction(TypeSerializer<BaseRow> typeSerializer) {
-		this.typeSerializer = typeSerializer;
-	}
-
-	@Override
-	public void open(ExecutionContext ctx) throws Exception {
-		super.open(ctx);
-		ValueStateDescriptor<Boolean> stateDesc = new ValueStateDescriptor<>("existsState", Types.BOOLEAN);
-		state = ctx.getRuntimeContext().getState(stateDesc);
+	public ProcTimeMiniBatchDeduplicateKeepFirstRowFunction(
+		TypeSerializer<BaseRow> serializer,
+		long stateRetentionTime) {
+		super(Types.BOOLEAN, stateRetentionTime);
+		this.serializer = serializer;
 	}
 
 	@Override
 	public BaseRow addInput(@Nullable BaseRow value, BaseRow input) {
 		if (value == null) {
 			// put the input into buffer
-			return typeSerializer.copy(input);
+			return serializer.copy(input);
 		} else {
 			// the input is not first row, ignore it
 			return value;
@@ -75,7 +64,7 @@ public class MiniBatchDeduplicateKeepFirstRowFunction
 			BaseRow currentKey = entry.getKey();
 			BaseRow currentRow = entry.getValue();
 			ctx.setCurrentKey(currentKey);
-			processFirstRow(currentRow, state, out);
+			processFirstRowOnProcTime(currentRow, state, out);
 		}
 	}
 }
