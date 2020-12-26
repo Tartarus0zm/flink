@@ -45,4 +45,10 @@ public class HiveOptions {
 			key("table.exec.hive.infer-source-parallelism.max")
 					.defaultValue(1000)
 					.withDescription("Sets max infer parallelism for source operator.");
+
+	public static final ConfigOption<Boolean> TABLE_EXEC_HIVE_META_CACHE_ENABLE =
+		key("table.exec.hive.meta-cache-enable")
+			.defaultValue(false)
+			.withDescription(
+				"If is true, hive partition meta will be cached.");
 }
