@@ -19,6 +19,8 @@
 package org.apache.flink.table.catalog.hive.client;
 
 import org.apache.flink.annotation.Internal;
+import org.apache.flink.configuration.GlobalConfiguration;
+import org.apache.flink.connectors.hive.HiveOptions;
 import org.apache.flink.table.api.constraints.UniqueConstraint;
 import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.StringUtils;
@@ -48,6 +50,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import static org.apache.flink.util.Preconditions.checkArgument;
 
@@ -60,15 +63,23 @@ public class HiveMetastoreClientWrapper implements AutoCloseable {
 
 	private static final Logger LOG = LoggerFactory.getLogger(HiveMetastoreClientWrapper.class);
 
+	private static final String HIVE_META_CACHE_METHOD_NAME_LIST_PARTITION_SPECS_BY_FILTER = "listPartitionSpecsByFilter";
+	private static final String HIVE_META_CACHE_METHOD_NAME_GET_PARTITION = "getPartition";
+
 	private final IMetaStoreClient client;
 	private final HiveConf hiveConf;
 	private final HiveShim hiveShim;
+	private Map<String, Map<String, Object>> hiveMetaCache = null;
 
 	public HiveMetastoreClientWrapper(HiveConf hiveConf, String hiveVersion) {
 		this.hiveConf = Preconditions.checkNotNull(hiveConf, "HiveConf cannot be null");
 		checkArgument(!StringUtils.isNullOrWhitespaceOnly(hiveVersion), "hiveVersion cannot be null or empty");
 		hiveShim = HiveShimLoader.loadHiveShim(hiveVersion);
 		client = createMetastoreClient();
+		if (GlobalConfiguration.loadConfiguration().getBoolean(HiveOptions.TABLE_EXEC_HIVE_META_CACHE_ENABLE)) {
+			LOG.warn("##### Hive Meta: init HiveMetastoreClientWrapper with cache");
+			hiveMetaCache = new ConcurrentHashMap<String, Map<String, Object>>();
+		}
 	}
 
 	@Override
@@ -124,7 +135,24 @@ public class HiveMetastoreClientWrapper implements AutoCloseable {
 
 	public Partition getPartition(String databaseName, String tableName, List<String> list)
 			throws NoSuchObjectException, MetaException, TException {
-		return client.getPartition(databaseName, tableName, list);
+		if (hiveMetaCache != null) {
+			Map<String, Object> partitionsCache = hiveMetaCache.get(HIVE_META_CACHE_METHOD_NAME_GET_PARTITION);
+			if (partitionsCache == null) {
+				partitionsCache = new ConcurrentHashMap<String, Object>();
+				hiveMetaCache.put(HIVE_META_CACHE_METHOD_NAME_GET_PARTITION, partitionsCache);
+			}
+			String cacheKey = databaseName + "###" + tableName + "###" + list;
+			Object partition = partitionsCache.get(cacheKey);
+			if (partition == null) {
+				partition = client.getPartition(databaseName, tableName, list);
+				LOG.debug("##### Hive Meta for Cache: getPartition {}.{} partitions = {}", databaseName, tableName, list);
+				partitionsCache.put(cacheKey, partition);
+			}
+			return (Partition) partition;
+		} else {
+			LOG.debug("##### Hive Meta : getPartition {}.{} partitions = {}", databaseName, tableName, list);
+			return client.getPartition(databaseName, tableName, list);
+		}
 	}
 
 	public List<String> listPartitionNames(String databaseName, String tableName, short maxPartitions)
@@ -219,7 +247,24 @@ public class HiveMetastoreClientWrapper implements AutoCloseable {
 	}
 
 	public PartitionSpecProxy listPartitionSpecsByFilter(String dbName, String tblName, String filter, short max) throws TException {
-		return client.listPartitionSpecsByFilter(dbName, tblName, filter, max);
+		if (hiveMetaCache != null) {
+			Map<String, Object> listPartitionSpecsCache = hiveMetaCache.get(HIVE_META_CACHE_METHOD_NAME_LIST_PARTITION_SPECS_BY_FILTER);
+			if (listPartitionSpecsCache == null) {
+				listPartitionSpecsCache = new ConcurrentHashMap<String, Object>();
+				hiveMetaCache.put(HIVE_META_CACHE_METHOD_NAME_LIST_PARTITION_SPECS_BY_FILTER, listPartitionSpecsCache);
+			}
+			String cacheKey = dbName + "###" + tblName + "###" + filter + "###" + max;
+			Object listPartitionSpecs = listPartitionSpecsCache.get(cacheKey);
+			if (listPartitionSpecs == null) {
+				listPartitionSpecs = client.listPartitionSpecsByFilter(dbName, tblName, filter, max);
+				LOG.debug("##### Hive Meta for Cache: listPartitionSpecsByFilter {}.{} filter = {}, max = {}", dbName, tblName, filter, max);
+				listPartitionSpecsCache.put(cacheKey, listPartitionSpecs);
+			}
+			return (PartitionSpecProxy) listPartitionSpecs;
+		} else {
+			LOG.debug("##### Hive Meta : listPartitionSpecsByFilter {}.{} filter = {}, max = {}", dbName, tblName, filter, max);
+			return client.listPartitionSpecsByFilter(dbName, tblName, filter, max);
+		}
 	}
 
 	//-------- Start of shimmed methods ----------

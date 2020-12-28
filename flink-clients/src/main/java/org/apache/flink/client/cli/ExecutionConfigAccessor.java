@@ -60,7 +60,7 @@ public class ExecutionConfigAccessor {
 		checkNotNull(options);
 		checkNotNull(jobJars);
 
-		final Configuration configuration = new Configuration();
+		final Configuration configuration = new Configuration(false);
 
 		if (options.getParallelism() != ExecutionConfig.PARALLELISM_DEFAULT) {
 			configuration.setInteger(CoreOptions.DEFAULT_PARALLELISM, options.getParallelism());

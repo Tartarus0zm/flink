@@ -22,16 +22,30 @@ import org.apache.flink.util.Preconditions;
 
 import org.apache.hadoop.hive.conf.HiveConf;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
 /**
  * Factory to create Hive metastore client.
  */
 public class HiveMetastoreClientFactory {
+
+	private static final Map<String, HiveMetastoreClientWrapper> cache = new ConcurrentHashMap<String, HiveMetastoreClientWrapper>();
 
 	private HiveMetastoreClientFactory() {
 	}
 
 	public static HiveMetastoreClientWrapper create(HiveConf hiveConf, String hiveVersion) {
 		Preconditions.checkNotNull(hiveVersion, "Hive version cannot be null");
-		return new HiveMetastoreClientWrapper(hiveConf, hiveVersion);
+		String hiveMetastoreUris = hiveConf.get(HiveConf.ConfVars.METASTOREURIS.varname);
+		if (hiveMetastoreUris == null) {
+			return new HiveMetastoreClientWrapper(hiveConf, hiveVersion);
+		}
+		HiveMetastoreClientWrapper clientWrapper = cache.get(hiveMetastoreUris);
+		if (clientWrapper == null) {
+			clientWrapper = new HiveMetastoreClientWrapper(hiveConf, hiveVersion);
+			cache.put(hiveMetastoreUris, clientWrapper);
+		}
+		return clientWrapper;
 	}
 }
