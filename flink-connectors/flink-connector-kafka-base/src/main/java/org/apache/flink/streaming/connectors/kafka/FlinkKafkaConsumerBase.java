@@ -1058,6 +1058,13 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 		}
 	}
 
+	// Since topics are split by ',', use ';' for splitting.
+	@Override
+	public String getName() {
+		return "KafkaConsumer(" + properties.getProperty(KafkaUtils.KWAI_KAFKA_TOPIC_CLUSTER) + ";" + getTopics() +
+			";" + properties.getProperty(ConsumerConfig.GROUP_ID_CONFIG) + ")";
+	}
+
 	public void setSamplingLossRate(double samplingLossRate) {
 		kafkaFetcher.setSamplingLossRate(samplingLossRate);
 	}

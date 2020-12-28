@@ -40,6 +40,11 @@ public class DataStreamSink<T> {
 		this.transformation = new SinkTransformation<T>(inputStream.getTransformation(), "Unnamed", operator, inputStream.getExecutionEnvironment().getParallelism());
 	}
 
+	@SuppressWarnings("unchecked")
+	protected DataStreamSink(DataStream<T> inputStream, StreamSink<T> operator, String name) {
+		this.transformation = new SinkTransformation<T>(inputStream.getTransformation(), name, operator, inputStream.getExecutionEnvironment().getParallelism());
+	}
+
 	/**
 	 * Returns the transformation that contains the actual sink operator of this sink.
 	 */

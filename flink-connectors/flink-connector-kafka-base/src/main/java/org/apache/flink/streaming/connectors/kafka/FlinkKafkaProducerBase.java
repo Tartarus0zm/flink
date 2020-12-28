@@ -285,6 +285,12 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 	}
 
 	@Override
+	public String getName() {
+		return "KafkaProducer(" + producerConfig.getProperty(KafkaUtils.KWAI_KAFKA_TOPIC_CLUSTER) + ";" +
+			defaultTopicId + ")";
+	}
+
+	@Override
 	public void close() throws Exception {
 		running = false;
 		if (producer != null) {

@@ -52,6 +52,10 @@ public interface SinkFunction<IN> extends Function, Serializable {
 		invoke(value);
 	}
 
+	default String getName() {
+		return "Unnamed";
+	}
+
 	/**
 	 * Context that {@link SinkFunction SinkFunctions } can use for getting additional data about
 	 * an input record.

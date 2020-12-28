@@ -110,6 +110,7 @@ under the License.
 						<excludes combine.children="append">
 							<exclude>org.apache.flink.streaming.api.functions.source.SourceFunction#triggerSourceControl(org.apache.flink.runtime.jobmaster.SourceControlInfo)</exclude>
 							<exclude>org.apache.flink.streaming.api.functions.source.SourceFunction#configureCommitOffsetsHandler(boolean)</exclude>
+							<exclude>org.apache.flink.streaming.api.functions.source.SourceFunction#getName()</exclude>
 						</excludes>
 					</parameter>
 				</configuration>
