@@ -311,6 +311,17 @@ public class Buckets<IN, BucketID> {
 		}
 	}
 
+	void closeForBatch() throws IOException {
+		if (activeBuckets != null) {
+			for (Bucket<IN, BucketID> bucket : activeBuckets.values()) {
+				bucket.closePartFile();
+				for (RecoverableWriter.CommitRecoverable commitRecoverable : bucket.getPendingPartsForCurrentCheckpoint()) {
+					fsWriter.recoverForCommit(commitRecoverable).commit();
+				}
+			}
+		}
+	}
+
 	private Path assembleBucketPath(BucketID bucketId) {
 		final String child = bucketId.toString();
 		if ("".equals(child)) {
