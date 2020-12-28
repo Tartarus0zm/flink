@@ -58,9 +58,25 @@ class SplitAggregateITCase(
     if (partialAggMode.isPartialAggEnabled) {
       tEnv.getConfig.getConfiguration.setBoolean(
         OptimizerConfigOptions.TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_ENABLED, true)
+      tEnv.getConfig.getConfiguration.setBoolean(
+        OptimizerConfigOptions.TABLE_OPTIMIZER_MAX_AGG_SPLIT_ENABLED, true)
+      tEnv.getConfig.getConfiguration.setBoolean(
+        OptimizerConfigOptions.TABLE_OPTIMIZER_MIN_AGG_SPLIT_ENABLED, true)
+      tEnv.getConfig.getConfiguration.setBoolean(
+        OptimizerConfigOptions.TABLE_OPTIMIZER_FIRST_VALUE_AGG_SPLIT_ENABLED, true)
+      tEnv.getConfig.getConfiguration.setBoolean(
+        OptimizerConfigOptions.TABLE_OPTIMIZER_LAST_VALUE_AGG_SPLIT_ENABLED, true)
     } else {
       tEnv.getConfig.getConfiguration.setBoolean(
         OptimizerConfigOptions.TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_ENABLED, false)
+      tEnv.getConfig.getConfiguration.setBoolean(
+        OptimizerConfigOptions.TABLE_OPTIMIZER_MAX_AGG_SPLIT_ENABLED, false)
+      tEnv.getConfig.getConfiguration.setBoolean(
+        OptimizerConfigOptions.TABLE_OPTIMIZER_MIN_AGG_SPLIT_ENABLED, false)
+      tEnv.getConfig.getConfiguration.setBoolean(
+        OptimizerConfigOptions.TABLE_OPTIMIZER_FIRST_VALUE_AGG_SPLIT_ENABLED, false)
+      tEnv.getConfig.getConfiguration.setBoolean(
+        OptimizerConfigOptions.TABLE_OPTIMIZER_LAST_VALUE_AGG_SPLIT_ENABLED, false)
     }
 
     val data = List(
@@ -250,6 +266,28 @@ class SplitAggregateITCase(
     env.execute()
 
     val expected = List("1,1,2", "2,1,8", "3,1,2", "4,1,4")
+    assertEquals(expected.sorted, sink.getRetractResults.sorted)
+  }
+
+  @Test
+  def testMultipleDistinctAggOnSameColumn(): Unit = {
+    val t1 = tEnv.sqlQuery(
+      s"""
+         |SELECT
+         |  a,
+         |  COUNT(DISTINCT b),
+         |  COUNT(DISTINCT b) filter (where not b = 2),
+         |  MAX(b) filter (where not b = 5),
+         |  MIN(b) filter (where not b = 2)
+         |FROM T
+         |GROUP BY a
+       """.stripMargin)
+
+    val sink = new TestingRetractSink
+    t1.toRetractStream[Row].addSink(sink)
+    env.execute()
+
+    val expected = List("1,2,1,2,1", "2,4,3,4,3", "3,1,1,null,5", "4,2,2,6,5")
     assertEquals(expected.sorted, sink.getRetractResults.sorted)
   }
 

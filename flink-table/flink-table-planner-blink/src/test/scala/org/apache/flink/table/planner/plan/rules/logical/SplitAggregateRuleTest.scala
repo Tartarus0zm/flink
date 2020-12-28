@@ -33,33 +33,64 @@ class SplitAggregateRuleTest extends TableTestBase {
   private val util = streamTestUtil()
   util.addTableSource[(Long, Int, String)]("MyTable", 'a, 'b, 'c)
   util.buildStreamProgram(FlinkStreamProgram.PHYSICAL)
-  util.tableEnv.getConfig.getConfiguration.setBoolean(
-    OptimizerConfigOptions.TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_ENABLED, true)
 
   @Test
   def testSingleDistinctAgg(): Unit = {
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_ENABLED, true)
     util.verifyPlan("SELECT COUNT(DISTINCT c) FROM MyTable")
   }
 
   @Test
   def testSingleMinAgg(): Unit = {
-    // does not contain distinct agg
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_ENABLED, true)
+    util.verifyPlan("SELECT MIN(c) FROM MyTable")
+  }
+
+  @Test
+  def testSingleMinAggDisableDistinctSplit(): Unit = {
     util.verifyPlan("SELECT MIN(c) FROM MyTable")
   }
 
   @Test
   def testSingleFirstValueAgg(): Unit = {
-    // does not contain distinct agg
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_FIRST_VALUE_AGG_SPLIT_ENABLED, true)
+    util.verifyPlan("SELECT FIRST_VALUE(c) FROM MyTable GROUP BY a")
+  }
+
+  @Test
+  def testSingleFirstValueAggDisableFirstValueSplit(): Unit = {
     util.verifyPlan("SELECT FIRST_VALUE(c) FROM MyTable GROUP BY a")
   }
 
   @Test
   def testMultiDistinctAggs(): Unit = {
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_ENABLED, true)
     util.verifyPlan("SELECT COUNT(DISTINCT a), SUM(DISTINCT b) FROM MyTable")
   }
 
   @Test
   def testSingleMaxWithDistinctAgg(): Unit = {
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_ENABLED, true)
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_MAX_AGG_SPLIT_ENABLED, true)
+    val sqlQuery =
+      """
+        |SELECT a, COUNT(DISTINCT b), MAX(c)
+        |FROM MyTable
+        |GROUP BY a
+      """.stripMargin
+    util.verifyPlan(sqlQuery)
+  }
+
+  @Test
+  def testSingleMaxWithDistinctAggDisableMaxSplit(): Unit = {
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_ENABLED, true)
     val sqlQuery =
       """
         |SELECT a, COUNT(DISTINCT b), MAX(c)
@@ -71,21 +102,64 @@ class SplitAggregateRuleTest extends TableTestBase {
 
   @Test
   def testSingleFirstValueWithDistinctAgg(): Unit = {
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_ENABLED, true)
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_FIRST_VALUE_AGG_SPLIT_ENABLED, true)
+    util.verifyPlan("SELECT a, FIRST_VALUE(c), COUNT(DISTINCT b) FROM MyTable GROUP BY a")
+  }
+
+  @Test
+  def testSingleFirstValueWithDistinctAggDisableFirstValueSplit(): Unit = {
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_ENABLED, true)
     util.verifyPlan("SELECT a, FIRST_VALUE(c), COUNT(DISTINCT b) FROM MyTable GROUP BY a")
   }
 
   @Test
   def testSingleLastValueWithDistinctAgg(): Unit = {
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_ENABLED, true)
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_LAST_VALUE_AGG_SPLIT_ENABLED, true)
+    util.verifyPlan("SELECT a, LAST_VALUE(c), COUNT(DISTINCT b) FROM MyTable GROUP BY a")
+  }
+
+  @Test
+  def testSingleLastValueWithDistinctAggDisableLastValueSplit(): Unit = {
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_ENABLED, true)
     util.verifyPlan("SELECT a, LAST_VALUE(c), COUNT(DISTINCT b) FROM MyTable GROUP BY a")
   }
 
   @Test
   def testSingleListAggWithDistinctAgg(): Unit = {
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_ENABLED, true)
     util.verifyPlan("SELECT a, LISTAGG(c), COUNT(DISTINCT b) FROM MyTable GROUP BY a")
   }
 
   @Test
   def testSingleDistinctAggWithAllNonDistinctAgg(): Unit = {
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_ENABLED, true)
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_MAX_AGG_SPLIT_ENABLED, true)
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_MIN_AGG_SPLIT_ENABLED, true)
+    val sqlQuery =
+      """
+        |SELECT a, COUNT(DISTINCT c), SUM(b), AVG(b), MAX(b), MIN(b), COUNT(b), COUNT(*)
+        |FROM MyTable
+        |GROUP BY a
+      """.stripMargin
+    util.verifyPlan(sqlQuery)
+  }
+
+  @Test
+  def testSingleDistinctAggWithAllNonDistinctAggDisableMaxMinSplit(): Unit = {
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_ENABLED, true)
     val sqlQuery =
       """
         |SELECT a, COUNT(DISTINCT c), SUM(b), AVG(b), MAX(b), MIN(b), COUNT(b), COUNT(*)
@@ -97,22 +171,48 @@ class SplitAggregateRuleTest extends TableTestBase {
 
   @Test
   def testSingleDistinctAggWithGroupBy(): Unit = {
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_ENABLED, true)
     util.verifyPlan("SELECT a, COUNT(DISTINCT c) FROM MyTable GROUP BY a")
   }
 
   @Test
   def testSingleDistinctAggWithAndNonDistinctAggOnSameColumn(): Unit = {
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_ENABLED, true)
     util.verifyPlan("SELECT a, COUNT(DISTINCT b), SUM(b), AVG(b) FROM MyTable GROUP BY a")
   }
 
   @Test
+  def testMultipleDistinctAggOnSameColumn(): Unit = {
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_ENABLED, true)
+    val sqlQuery =
+      s"""
+         |SELECT
+         |  a,
+         |  COUNT(DISTINCT b),
+         |  COUNT(DISTINCT b) FILTER(WHERE b <> 5),
+         |  SUM(b),
+         |  AVG(b)
+         |FROM MyTable
+         |GROUP BY a
+         |""".stripMargin
+    util.verifyPlan(sqlQuery)
+  }
+
+  @Test
   def testSomeColumnsBothInDistinctAggAndGroupBy(): Unit = {
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_ENABLED, true)
     // TODO: the COUNT(DISTINCT a) can be optimized to literal 1
     util.verifyPlan("SELECT a, COUNT(DISTINCT a), COUNT(b) FROM MyTable GROUP BY a")
   }
 
   @Test
   def testAggWithFilterClause(): Unit = {
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_ENABLED, true)
     val sqlQuery =
       s"""
          |SELECT
@@ -128,6 +228,10 @@ class SplitAggregateRuleTest extends TableTestBase {
 
   @Test
   def testMultiGroupBys(): Unit = {
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_ENABLED, true)
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_MIN_AGG_SPLIT_ENABLED, true)
     val sqlQuery =
       s"""
          |SELECT
@@ -144,6 +248,8 @@ class SplitAggregateRuleTest extends TableTestBase {
 
   @Test
   def testAggWithJoin(): Unit = {
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_ENABLED, true)
     val sqlQuery =
       s"""
          |SELECT *
@@ -163,6 +269,8 @@ class SplitAggregateRuleTest extends TableTestBase {
 
   @Test
   def testBucketsConfiguration(): Unit = {
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_ENABLED, true)
     util.tableEnv.getConfig.getConfiguration.setInteger(
       OptimizerConfigOptions.TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_BUCKET_NUM, 100)
     val sqlQuery = "SELECT COUNT(DISTINCT c) FROM MyTable"
