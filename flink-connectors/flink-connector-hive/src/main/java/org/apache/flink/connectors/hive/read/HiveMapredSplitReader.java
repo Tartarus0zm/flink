@@ -88,6 +88,8 @@ public class HiveMapredSplitReader implements SplitReader {
 
 	private final HiveShim hiveShim;
 
+	private final int tableCols;
+
 	public HiveMapredSplitReader(
 			JobConf jobConf,
 			List<String> partitionKeys,
@@ -138,6 +140,12 @@ public class HiveMapredSplitReader implements SplitReader {
 				.map(DataFormatConverters::getConverterForDataType)
 				.toArray(DataFormatConverters.DataFormatConverter[]::new);
 		this.hiveShim = hiveShim;
+		this.tableCols = fieldTypes.length - partitionKeys.size();
+		if (tableCols != structFields.size()) {
+			LOG.warn("##### Kwai Flink Hive: Table structure and partition structure are inconsistent. " +
+				"May have new columns, but partition {} is old partition! table cols length = {}, this partition cols length = {}",
+				hiveTablePartition.getPartitionSpec(), tableCols, structFields.size());
+		}
 	}
 
 	@Override
@@ -166,6 +174,9 @@ public class HiveMapredSplitReader implements SplitReader {
 					Object object = HiveInspectors.toFlinkObject(structField.getFieldObjectInspector(),
 							structObjectInspector.getStructFieldData(hiveRowStruct, structField), hiveShim);
 					row.setField(i, converters[i].toInternal(object));
+				} else if (selectedFields[i] < tableCols) {
+					//表结构修改过,增加了字段,目前在读历史分区的相关字段,填充 null
+					row.setNullAt(i);
 				}
 			}
 		} catch (Exception e) {
@@ -176,8 +187,8 @@ public class HiveMapredSplitReader implements SplitReader {
 			// set partition columns
 			if (!partitionKeys.isEmpty()) {
 				for (int i = 0; i < selectedFields.length; i++) {
-					if (selectedFields[i] >= structFields.size()) {
-						String partition = partitionKeys.get(selectedFields[i] - structFields.size());
+					if (selectedFields[i] >= tableCols) {
+						String partition = partitionKeys.get(selectedFields[i] - tableCols);
 						row.setField(i, converters[i].toInternal(hiveTablePartition.getPartitionSpec().get(partition)));
 					}
 				}
