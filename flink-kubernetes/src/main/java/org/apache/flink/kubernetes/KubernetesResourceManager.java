@@ -59,6 +59,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -156,7 +157,7 @@ public class KubernetesResourceManager extends ActiveResourceManager<KubernetesW
 	}
 
 	@Override
-	protected void internalDeregisterApplication(ApplicationStatus finalStatus, @Nullable String diagnostics) {
+	protected void internalDeregisterApplication(ApplicationStatus finalStatus, @Nullable String diagnostics, Optional<String> jobID) {
 		LOG.info(
 			"Stopping kubernetes cluster, clusterId: {}, diagnostics: {}",
 			clusterId,

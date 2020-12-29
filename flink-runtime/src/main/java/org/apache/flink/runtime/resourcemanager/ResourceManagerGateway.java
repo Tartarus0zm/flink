@@ -46,6 +46,7 @@ import org.apache.flink.runtime.taskexecutor.TaskExecutorHeartbeatPayload;
 import javax.annotation.Nullable;
 
 import java.util.Collection;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -132,8 +133,12 @@ public interface ResourceManagerGateway extends FencedRpcGateway<ResourceManager
 	 *
 	 * @param finalStatus final status with which to deregister the Flink application
 	 * @param diagnostics additional information for the resource management system, can be {@code null}
+	 * @param jobID flink jobid for history server, can by empty
 	 */
-	CompletableFuture<Acknowledge> deregisterApplication(final ApplicationStatus finalStatus, @Nullable final String diagnostics);
+	CompletableFuture<Acknowledge> deregisterApplication(
+		final ApplicationStatus finalStatus,
+		@Nullable final String diagnostics,
+		Optional<String> jobID);
 
 	/**
 	 * Gets the currently registered number of TaskManagers.

@@ -323,13 +323,14 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 	@Override
 	protected void internalDeregisterApplication(
 			ApplicationStatus finalStatus,
-			@Nullable String diagnostics) {
+			@Nullable String diagnostics,
+			Optional<String> jobID) {
 
 		// first, de-register from YARN
 		FinalApplicationStatus yarnStatus = getYarnStatus(finalStatus);
 		log.info("Unregister application from the YARN Resource Manager with final status {}.", yarnStatus);
 
-		final Optional<URL> historyServerURL = HistoryServerUtils.getHistoryServerURL(flinkConfig);
+		final Optional<URL> historyServerURL = HistoryServerUtils.getHistoryServerURL(flinkConfig, jobID);
 
 		final String appTrackingUrl = historyServerURL.map(URL::toString).orElse("");
 

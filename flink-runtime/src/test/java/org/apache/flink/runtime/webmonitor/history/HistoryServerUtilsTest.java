@@ -82,7 +82,7 @@ public class HistoryServerUtilsTest extends TestLogger {
 	public void testGetHistoryServerURL() throws MalformedURLException {
 		final Configuration configuration = createDefaultConfiguration();
 
-		final Optional<URL> historyServerURL = HistoryServerUtils.getHistoryServerURL(configuration);
+		final Optional<URL> historyServerURL = HistoryServerUtils.getHistoryServerURL(configuration, Optional.empty());
 
 		assertThat(historyServerURL.get(), is(new URL("http", HOSTNAME, PORT, "")));
 	}
@@ -92,7 +92,7 @@ public class HistoryServerUtilsTest extends TestLogger {
 		final Configuration configuration = createDefaultConfiguration();
 		enableSSL(configuration);
 
-		final Optional<URL> historyServerURL = HistoryServerUtils.getHistoryServerURL(configuration);
+		final Optional<URL> historyServerURL = HistoryServerUtils.getHistoryServerURL(configuration, Optional.empty());
 
 		assertThat(historyServerURL.get(), is(new URL("https", HOSTNAME, PORT, "")));
 	}
@@ -101,7 +101,7 @@ public class HistoryServerUtilsTest extends TestLogger {
 	public void testGetHistoryServerURLWithoutHS() {
 		final Configuration configuration = new Configuration();
 
-		assertThat(HistoryServerUtils.getHistoryServerURL(configuration).isPresent(), is(false));
+		assertThat(HistoryServerUtils.getHistoryServerURL(configuration, Optional.empty()).isPresent(), is(false));
 	}
 
 	@Nonnull

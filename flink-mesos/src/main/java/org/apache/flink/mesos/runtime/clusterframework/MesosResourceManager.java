@@ -83,6 +83,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
@@ -405,7 +406,8 @@ public class MesosResourceManager extends ResourceManager<RegisteredMesosWorkerN
 	@Override
 	protected void internalDeregisterApplication(
 			ApplicationStatus finalStatus,
-			@Nullable String diagnostics) throws ResourceManagerException {
+			@Nullable String diagnostics,
+			Optional<String> jobID) throws ResourceManagerException {
 
 		LOG.info("Shutting down and unregistering as a Mesos framework.");
 

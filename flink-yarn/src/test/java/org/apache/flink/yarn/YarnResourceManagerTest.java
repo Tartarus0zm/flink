@@ -92,6 +92,7 @@ import java.nio.file.Files;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -485,7 +486,7 @@ public class YarnResourceManagerTest extends TestLogger {
 			env.put(FLINK_YARN_FILES, applicationDir.getCanonicalPath());
 
 			runTest(() -> {
-				resourceManager.deregisterApplication(ApplicationStatus.SUCCEEDED, null);
+				resourceManager.deregisterApplication(ApplicationStatus.SUCCEEDED, null, Optional.empty());
 				assertFalse("YARN application directory was not removed", Files.exists(applicationDir.toPath()));
 			});
 		}};

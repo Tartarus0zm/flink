@@ -37,6 +37,7 @@ import javax.annotation.Nullable;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -82,7 +83,10 @@ public class StandaloneResourceManager extends ResourceManager<ResourceID> {
 	}
 
 	@Override
-	protected void internalDeregisterApplication(ApplicationStatus finalStatus, @Nullable String diagnostics) {
+	protected void internalDeregisterApplication(
+		ApplicationStatus finalStatus,
+		@Nullable String diagnostics,
+		Optional<String> jobID) {
 	}
 
 	@Override

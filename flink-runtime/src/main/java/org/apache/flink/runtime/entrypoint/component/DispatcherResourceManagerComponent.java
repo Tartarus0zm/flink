@@ -37,6 +37,7 @@ import javax.annotation.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -108,7 +109,8 @@ public class DispatcherResourceManagerComponent implements AutoCloseableAsync {
 
 		if (isRunning.compareAndSet(true, false)) {
 			final CompletableFuture<Void> closeWebMonitorAndDeregisterAppFuture =
-				FutureUtils.composeAfterwards(webMonitorEndpoint.closeAsync(), () -> deregisterApplication(applicationStatus, diagnostics));
+				FutureUtils.composeAfterwards(webMonitorEndpoint.closeAsync(), () ->
+					deregisterApplication(applicationStatus, diagnostics, resourceManager.getJobId()));
 
 			return FutureUtils.composeAfterwards(closeWebMonitorAndDeregisterAppFuture, this::closeAsyncInternal);
 		} else {
@@ -118,10 +120,11 @@ public class DispatcherResourceManagerComponent implements AutoCloseableAsync {
 
 	private CompletableFuture<Void> deregisterApplication(
 			final ApplicationStatus applicationStatus,
-			final @Nullable String diagnostics) {
+			final @Nullable String diagnostics,
+			Optional<String> jobID) {
 
 		final ResourceManagerGateway selfGateway = resourceManager.getSelfGateway(ResourceManagerGateway.class);
-		return selfGateway.deregisterApplication(applicationStatus, diagnostics).thenApply(ack -> null);
+		return selfGateway.deregisterApplication(applicationStatus, diagnostics, jobID).thenApply(ack -> null);
 	}
 
 	private CompletableFuture<Void> closeAsyncInternal() {

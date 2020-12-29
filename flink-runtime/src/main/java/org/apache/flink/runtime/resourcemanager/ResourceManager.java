@@ -497,15 +497,17 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 	 *
 	 * @param finalStatus of the Flink application
 	 * @param diagnostics diagnostics message for the Flink application or {@code null}
+	 * @param jobID flink jobid for history server, can by empty
 	 */
 	@Override
 	public CompletableFuture<Acknowledge> deregisterApplication(
 			final ApplicationStatus finalStatus,
-			@Nullable final String diagnostics) {
+			@Nullable final String diagnostics,
+			Optional<String> jobID) {
 		log.info("Shut down cluster because application is in {}, diagnostics {}.", finalStatus, diagnostics);
 
 		try {
-			internalDeregisterApplication(finalStatus, diagnostics);
+			internalDeregisterApplication(finalStatus, diagnostics, jobID);
 		} catch (ResourceManagerException e) {
 			log.warn("Could not properly shutdown the application.", e);
 		}
@@ -1098,7 +1100,8 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 	 */
 	protected abstract void internalDeregisterApplication(
 		ApplicationStatus finalStatus,
-		@Nullable String optionalDiagnostics) throws ResourceManagerException;
+		@Nullable String optionalDiagnostics,
+		Optional<String> jobID) throws ResourceManagerException;
 
 	/**
 	 * Allocates a resource using the resource profile.
@@ -1261,6 +1264,13 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 
 	protected int getNumberRequiredTaskManagerSlots() {
 		return slotManager.getNumberPendingTaskManagerSlots();
+	}
+
+	public Optional<String> getJobId() {
+		if (jobManagerRegistrations.size() == 1) {
+			return Optional.of(jobManagerRegistrations.keySet().iterator().next().toString());
+		}
+		return Optional.empty();
 	}
 }
 
