@@ -28,7 +28,7 @@ public class SourceCoordinator {
 	private volatile double progressRate;
 	private volatile long maxProgressDiff;
 
-	private long processStart = Long.MIN_VALUE;
+	private volatile long processStart = Long.MIN_VALUE;
 	private long eventStart = Long.MIN_VALUE;
 
 	private long lastStrategyTime = Long.MIN_VALUE;
@@ -37,9 +37,9 @@ public class SourceCoordinator {
 	private ConcurrentHashMap<Integer, SourceAlignInfo> subGraphAlignInfoMap;
 
 	public SourceCoordinator(KafkaConfig kafkaConfig) {
+		this.sourceAlignInterval = kafkaConfig.getSourceAlignInterval();
 		this.progressRate = kafkaConfig.getProgressRate();
 		this.maxProgressDiff = generateMaxProgressDiff(kafkaConfig);
-		this.sourceAlignInterval = kafkaConfig.getSourceAlignInterval();
 
 		this.subGraphStatusMap = new ConcurrentHashMap<>();
 		subGraphStatusMap.put(DEFAULT_SUB_GRAPH_ID, new ConcurrentHashMap<>());
@@ -71,10 +71,13 @@ public class SourceCoordinator {
 				break;
 			case SOURCE_PROGRESS_RATE:
 				progressRate = Double.parseDouble(sourceControlInfo.getValue());
-				checkArgument(maxProgressDiff > 1);
+				checkArgument(progressRate >= 1);
+				maxProgressDiff = (maxProgressDiff != Long.MAX_VALUE ? maxProgressDiff : DEFAULT_MAX_PROGRESS_DIFF);
+				processStart = Long.MIN_VALUE;
 				break;
 			default:
 		}
+		LOG.info("Dynamic config maxProgressDiff is {}, progressRate is {}", maxProgressDiff, progressRate);
 	}
 
 	public SourceAlignInfo updateSourceStatus(SourceStatus sourceStatus) {
@@ -150,8 +153,7 @@ public class SourceCoordinator {
 				slowestSource, fastestSource, (fastestSource.getProgress() - slowestSource.getProgress()) / 1000);
 		}
 		subGraphAlignInfoMap.put(DEFAULT_SUB_GRAPH_ID, sourceAlignInfo);
-		// TODO: debug
-		LOG.info("SourceAlignInfo is {}, timeoutNum is {}, limitedNum is {}.", sourceAlignInfo, timeoutNum, limitedNum);
+		LOG.debug("SourceAlignInfo is {}, timeoutNum is {}, limitedNum is {}.", sourceAlignInfo, timeoutNum, limitedNum);
 	}
 
 	private boolean shouldAlignByDiff(SourceStatus fastestSource, SourceStatus slowestSource) {

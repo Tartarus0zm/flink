@@ -291,6 +291,10 @@ public abstract class AbstractFetcher<T, KPH> {
 		setRateLimiter(kafkaConfig.getJobSourceLimitQPS() / runtimeContext.getNumberOfParallelSubtasks());
 
 		if (maxSourceWatermarkDiff != Long.MAX_VALUE || maxKafkaTimestampDiff != Long.MAX_VALUE || progressRate > 0) {
+			if (maxSourceWatermarkDiff == Long.MAX_VALUE && maxKafkaTimestampDiff == Long.MAX_VALUE) {
+				maxKafkaTimestampDiff = DEFAULT_MAX_PROGRESS_DIFF;
+			}
+
 			LOG.info("maxSourceWatermarkDiff is {}, maxKafkaTimestampDiff is {}, progressRate is {}",
 				maxSourceWatermarkDiff, maxKafkaTimestampDiff, progressRate);
 			startSourceStatusReporter();
