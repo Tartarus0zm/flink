@@ -63,4 +63,14 @@ public class MetricNames {
 	public static final String IS_BACKPRESSURED = "isBackPressured";
 
 	public static final String TOTAL_FAIL_DESERIALIZED_RECORD_NUM = "totalFailDeserializedRecordNum";
+
+	// ------------------------------------------------------------------------
+	//  Kafka metrics
+	// ------------------------------------------------------------------------
+
+	public static final String KAFKA_TIMESTAMP_TAG = "timestampTag";
+	public static final String KAFKA_SOURCE_LATENCY = "kafkaSourceLatency";
+	public static final String KAFKA_SOURCE_LATENCY_DISTRIBUTIONS = "kafkaSourceLatencyDistributions";
+	public static final String KAFKA_SOURCE_OUT_OF_ORDER_LATENCY = "kafkaSourceOutOfOrderLatency";
+	public static final String KAFKA_SOURCE_OUT_OF_ORDER_LATENCY_DISTRIBUTIONS = "kafkaSourceOutOfOrderLatencyDistributions";
 }

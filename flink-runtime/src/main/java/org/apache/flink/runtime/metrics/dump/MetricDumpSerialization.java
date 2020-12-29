@@ -29,6 +29,7 @@ import org.apache.flink.metrics.HistogramStatistics;
 import org.apache.flink.metrics.Meter;
 import org.apache.flink.metrics.Metric;
 import org.apache.flink.runtime.checkpoint.CheckpointStatsTracker;
+import org.apache.flink.runtime.metrics.MetricNames;
 import org.apache.flink.util.Preconditions;
 
 import org.slf4j.Logger;
@@ -253,8 +254,7 @@ public class MetricDumpSerialization {
 
 	private static void serializeGauge(DataOutput out, QueryScopeInfo info, String name, Gauge<?> gauge) throws IOException {
 		// avoid resetting the incremental value in accident
-		if (CheckpointStatsTracker.INCREMENT_OF_TOTAL_CHECKPOINTS_METRIC.equals(name) ||
-			CheckpointStatsTracker.INCREMENT_OF_FAILED_CHECKPOINTS_METRIC.equals(name)) {
+		if (skipGaugeSerialization(name)) {
 			return;
 		}
 
@@ -434,5 +434,14 @@ public class MetricDumpSerialization {
 			default:
 				throw new IOException("Unknown scope category: " + cat);
 		}
+	}
+
+	private static boolean skipGaugeSerialization(String name) {
+		return CheckpointStatsTracker.INCREMENT_OF_TOTAL_CHECKPOINTS_METRIC.equals(name) ||
+			CheckpointStatsTracker.INCREMENT_OF_FAILED_CHECKPOINTS_METRIC.equals(name) ||
+			MetricNames.KAFKA_SOURCE_LATENCY.equals(name) ||
+			MetricNames.KAFKA_SOURCE_LATENCY_DISTRIBUTIONS.equals(name) ||
+			MetricNames.KAFKA_SOURCE_OUT_OF_ORDER_LATENCY.equals(name) ||
+			MetricNames.KAFKA_SOURCE_OUT_OF_ORDER_LATENCY_DISTRIBUTIONS.equals(name);
 	}
 }

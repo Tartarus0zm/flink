@@ -209,6 +209,8 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 
 	private long commitOffsetsPeriod = 30 * 1000L;
 
+	protected KafkaSourceMetricConfig<T> kafkaSourceMetricConfig = null;
+
 	// ------------------------------------------------------------------------
 	//  runtime state (used individually by each parallel subtask)
 	// ------------------------------------------------------------------------
@@ -534,6 +536,11 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 
 	public FlinkKafkaConsumerBase<T> enableDataDecryption() {
 		this.enableDataDecryption = true;
+		return this;
+	}
+
+	public FlinkKafkaConsumerBase<T> enableKafkaSourceMetric(KafkaSourceMetricConfig<T> kafkaSourceMetricConfig) {
+		this.kafkaSourceMetricConfig = kafkaSourceMetricConfig;
 		return this;
 	}
 

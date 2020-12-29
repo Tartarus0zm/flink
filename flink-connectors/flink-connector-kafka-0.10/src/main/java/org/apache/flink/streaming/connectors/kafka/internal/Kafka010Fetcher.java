@@ -21,22 +21,35 @@ package org.apache.flink.streaming.connectors.kafka.internal;
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.api.common.io.ratelimiting.FlinkConnectorRateLimiter;
 import org.apache.flink.metrics.MetricGroup;
+import org.apache.flink.runtime.metrics.IncrementRecordLatency;
+import org.apache.flink.runtime.metrics.IncrementRecordLatencyDistributions;
+import org.apache.flink.runtime.metrics.MetricNames;
 import org.apache.flink.runtime.metrics.RecordLatency;
 import org.apache.flink.streaming.api.functions.AssignerWithPeriodicWatermarks;
 import org.apache.flink.streaming.api.functions.AssignerWithPunctuatedWatermarks;
 import org.apache.flink.streaming.api.functions.source.SourceFunction.SourceContext;
 import org.apache.flink.streaming.api.operators.StreamingRuntimeContext;
+import org.apache.flink.streaming.connectors.kafka.ExtractTimestampFunction;
 import org.apache.flink.streaming.connectors.kafka.KafkaDeserializationSchema;
+import org.apache.flink.streaming.connectors.kafka.KafkaSourceMetricConfig;
+import org.apache.flink.streaming.connectors.kafka.KafkaSourceMetrics;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartition;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartitionState;
+import org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants;
 import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.SerializedValue;
+
+import org.apache.flink.shaded.guava18.com.google.common.util.concurrent.RateLimiter;
 
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.TopicPartition;
 
+import javax.annotation.Nullable;
+
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Properties;
+import java.util.concurrent.TimeUnit;
 
 /**
  * A fetcher that fetches data from Kafka brokers via the Kafka 0.10 consumer API.
@@ -49,8 +62,13 @@ import java.util.Properties;
 @Internal
 public class Kafka010Fetcher<T> extends Kafka09Fetcher<T> {
 
-	private RecordLatency recordLatency;
+	private RecordLatency kafkaToFlinkRecordLatency;
 	private long emitCounter = 0;
+
+	private KafkaSourceMetricConfig<T> kafkaSourceMetricConfig = null;
+	private RateLimiter sampleRateLimiter;
+	private Map<String, KafkaSourceMetrics> kafkaSourceMetrics;
+	private long maxRecordTime = Long.MIN_VALUE;
 
 	public Kafka010Fetcher(
 			SourceContext<T> sourceContext,
@@ -65,7 +83,8 @@ public class Kafka010Fetcher<T> extends Kafka09Fetcher<T> {
 			MetricGroup subtaskMetricGroup,
 			MetricGroup consumerMetricGroup,
 			boolean useMetrics,
-			FlinkConnectorRateLimiter rateLimiter) throws Exception {
+			FlinkConnectorRateLimiter rateLimiter,
+			@Nullable KafkaSourceMetricConfig<T> kafkaSourceMetricConfig) throws Exception {
 		super(
 				sourceContext,
 				assignedPartitionsWithInitialOffsets,
@@ -80,7 +99,8 @@ public class Kafka010Fetcher<T> extends Kafka09Fetcher<T> {
 				consumerMetricGroup,
 				useMetrics, rateLimiter);
 		Preconditions.checkNotNull(subtaskMetricGroup);
-		this.recordLatency = subtaskMetricGroup.gauge("kafkaToFlinkRecordLatency", new RecordLatency(128));
+
+		registerKafkaSourceMetric(subtaskMetricGroup, kafkaSourceMetricConfig);
 	}
 
 	@Override
@@ -91,11 +111,7 @@ public class Kafka010Fetcher<T> extends Kafka09Fetcher<T> {
 			ConsumerRecord<?, ?> consumerRecord) throws Exception {
 		partition.setKafkaTimestamp(consumerRecord.timestamp());
 
-		if (emitCounter++ % 100 == 0) {
-			if (consumerRecord.timestamp() != 0) {
-				recordLatency.update(System.currentTimeMillis() - consumerRecord.timestamp());
-			}
-		}
+		updateKafkaSourceMetric(record, consumerRecord);
 
 		// we attach the Kafka 0.10 timestamp here
 		emitRecordWithTimestamp(record, partition, offset, consumerRecord.timestamp());
@@ -113,5 +129,75 @@ public class Kafka010Fetcher<T> extends Kafka09Fetcher<T> {
 	@Override
 	protected String getFetcherName() {
 		return "Kafka 0.10 Fetcher";
+	}
+
+	private void registerKafkaSourceMetric(MetricGroup subtaskMetricGroup, KafkaSourceMetricConfig<T> kafkaSourceMetricConfig) {
+		this.kafkaToFlinkRecordLatency = subtaskMetricGroup.gauge(
+			KafkaConsumerMetricConstants.KAFKA_TO_FLINK_RECORD_LATENCY,
+			new RecordLatency(128));
+
+		if (kafkaSourceMetricConfig != null) {
+			int sampleNumberPerMinute = kafkaSourceMetricConfig.getSampleNumberPerMinute();
+			this.kafkaSourceMetricConfig = kafkaSourceMetricConfig;
+			this.kafkaSourceMetrics = new HashMap<>();
+			this.sampleRateLimiter = RateLimiter.create(
+				sampleNumberPerMinute / 60.0, 1, TimeUnit.SECONDS);
+
+			MetricGroup kafkaSourceMetricGroup = subtaskMetricGroup.addGroup(MetricNames.KAFKA_TIMESTAMP_TAG);
+			for (String timestampTag : kafkaSourceMetricConfig.getExtractTimestampFunctionMap().keySet()) {
+				MetricGroup kafkaSourceTimestampTagMetricGroup = kafkaSourceMetricGroup.addGroup(timestampTag);
+
+				IncrementRecordLatency kafkaSourceLatency = kafkaSourceTimestampTagMetricGroup
+					.gauge(MetricNames.KAFKA_SOURCE_LATENCY, new IncrementRecordLatency(sampleNumberPerMinute));
+
+				IncrementRecordLatencyDistributions kafkaSourceLatencyDistributions = kafkaSourceTimestampTagMetricGroup
+					.gauge(MetricNames.KAFKA_SOURCE_LATENCY_DISTRIBUTIONS, new IncrementRecordLatencyDistributions());
+
+				IncrementRecordLatency kafkaSourceOutOfOrder = kafkaSourceTimestampTagMetricGroup
+					.gauge(MetricNames.KAFKA_SOURCE_OUT_OF_ORDER_LATENCY, new IncrementRecordLatency(sampleNumberPerMinute));
+
+				IncrementRecordLatencyDistributions kafkaSourceOutOfOrderDistributions = kafkaSourceTimestampTagMetricGroup
+					.gauge(MetricNames.KAFKA_SOURCE_OUT_OF_ORDER_LATENCY_DISTRIBUTIONS, new IncrementRecordLatencyDistributions());
+
+				kafkaSourceMetrics.put(timestampTag, new KafkaSourceMetrics(
+					kafkaSourceLatency,
+					kafkaSourceLatencyDistributions,
+					kafkaSourceOutOfOrder,
+					kafkaSourceOutOfOrderDistributions));
+			}
+		}
+	}
+
+	private void updateKafkaSourceMetric(T record, ConsumerRecord<?, ?> consumerRecord) throws Exception {
+		if (emitCounter++ % 100 == 0 &&
+			consumerRecord.timestamp() != 0) {
+			kafkaToFlinkRecordLatency.update(System.currentTimeMillis() - consumerRecord.timestamp());
+		}
+
+		if (kafkaSourceMetricConfig != null && sampleRateLimiter != null && sampleRateLimiter.tryAcquire()) {
+			long currentSystemTime = System.currentTimeMillis();
+			for (Map.Entry<String, ExtractTimestampFunction<T>> entry : kafkaSourceMetricConfig.getExtractTimestampFunctionMap().entrySet()) {
+				String timestampTag = entry.getKey();
+				ExtractTimestampFunction<T> extractTimestampFunction = entry.getValue();
+
+				KafkaSourceMetrics kafkaSourceMetric = kafkaSourceMetrics.get(timestampTag);
+				if (kafkaSourceMetric == null) {
+					continue;
+				}
+
+				long recordTime = extractTimestampFunction.extractTimestamp(record);
+				long latency = Math.abs(currentSystemTime - recordTime);
+
+				if (recordTime - currentSystemTime <= kafkaSourceMetricConfig.getSyncToleranceTime()) {
+					maxRecordTime = Math.max(recordTime, maxRecordTime);
+				}
+				long outOfOrderLatency = Math.abs(maxRecordTime - recordTime);
+
+				kafkaSourceMetric.updateKafkaSourceLatency(latency);
+				kafkaSourceMetric.updateKafkaSourceLatencyDistributions(latency);
+				kafkaSourceMetric.updateKafkaSourceOutOfOrderLatency(outOfOrderLatency);
+				kafkaSourceMetric.updateKafkaSourceOutOfOrderLatencyDistributions(outOfOrderLatency);
+			}
+		}
 	}
 }

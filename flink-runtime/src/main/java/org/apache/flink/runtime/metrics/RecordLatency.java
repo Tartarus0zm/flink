@@ -28,7 +28,7 @@ import java.util.HashMap;
  * time of a record across a operator chain, kafka to flink record latency, and record latency relative to system time.
  */
 public class RecordLatency implements Gauge<HashMap<String, Double>> {
-	private DescriptiveStatistics latencyStats;
+	protected DescriptiveStatistics latencyStats;
 	private final int historySize;
 
 	public RecordLatency(int historySize) {
@@ -44,14 +44,20 @@ public class RecordLatency implements Gauge<HashMap<String, Double>> {
 
 	@Override
 	public HashMap<String, Double> getValue() {
-		HashMap<String, Double> sourceStatistics = new HashMap<>(6);
+		HashMap<String, Double> sourceStatistics = new HashMap<>(10);
 
-		sourceStatistics.put("max", latencyStats.getMax());
-		sourceStatistics.put("mean", latencyStats.getMean());
-		sourceStatistics.put("min", latencyStats.getMin());
-		sourceStatistics.put("p50", latencyStats.getPercentile(50));
-		sourceStatistics.put("p95", latencyStats.getPercentile(95));
-		sourceStatistics.put("p99", latencyStats.getPercentile(99));
+		if (latencyStats != null) {
+			sourceStatistics.put("max", latencyStats.getMax());
+			sourceStatistics.put("mean", latencyStats.getMean());
+			sourceStatistics.put("min", latencyStats.getMin());
+			sourceStatistics.put("p0.1", latencyStats.getPercentile(0.1));
+			sourceStatistics.put("p1", latencyStats.getPercentile(1));
+			sourceStatistics.put("p50", latencyStats.getPercentile(50));
+			sourceStatistics.put("p95", latencyStats.getPercentile(95));
+			sourceStatistics.put("p98", latencyStats.getPercentile(98));
+			sourceStatistics.put("p99", latencyStats.getPercentile(99));
+			sourceStatistics.put("p99.9", latencyStats.getPercentile(99.9));
+		}
 
 		return sourceStatistics;
 	}
