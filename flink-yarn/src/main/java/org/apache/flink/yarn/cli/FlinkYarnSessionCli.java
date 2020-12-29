@@ -78,12 +78,16 @@ import java.lang.reflect.UndeclaredThrowableException;
 import java.net.URL;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 import static org.apache.flink.client.cli.CliFrontendParser.DETACHED_OPTION;
@@ -306,6 +310,29 @@ public class FlinkYarnSessionCli extends AbstractCustomCommandLine {
 		}
 	}
 
+	private void encodeDirsToHdfsToCluster(final Configuration configuration) {
+		checkNotNull(configuration);
+		List<String> hdfsDirectories = configuration.get(TaskManagerOptions.HDFS_JARS);
+
+		ConfigUtils.encodeCollectionToConfig(
+			configuration,
+			TaskManagerOptions.HDFS_JARS,
+			hdfsDirectories,
+			new Function<String, String>() {
+				Set<String> hdfsPaths = new HashSet<>();
+				@Override
+				public String apply(String path) {
+					checkHdfsPath(path);
+					if (!hdfsPaths.contains(path)) {
+						hdfsPaths.add(path);
+						return path;
+					}
+					LOG.warn("Duplicate hdfs path {}. Ignoring it.", path);
+					return null;
+				}
+			});
+	}
+
 	@Override
 	public boolean isActive(CommandLine commandLine) {
 		final String jobManagerOption = commandLine.getOptionValue(addressOption.getOpt(), null);
@@ -392,6 +419,7 @@ public class FlinkYarnSessionCli extends AbstractCustomCommandLine {
 				effectiveConfiguration.setString(dynProperty.getKey(), dynProperty.getValue());
 			}
 		}
+		encodeDirsToHdfsToCluster(effectiveConfiguration);
 
 		if (isYarnPropertiesFileMode(commandLine)) {
 			return applyYarnProperties(effectiveConfiguration);
@@ -915,5 +943,11 @@ public class FlinkYarnSessionCli extends AbstractCustomCommandLine {
 		String currentUser = System.getProperty("user.name");
 
 		return new File(propertiesFileLocation, YARN_PROPERTIES_FILE + currentUser);
+	}
+
+	private static void checkHdfsPath(String path) {
+		if (!path.startsWith("hdfs") && !path.startsWith("viewfs")) {
+			throw new IllegalArgumentException("Hdfs path " + path + " is not started with hdfs or viewfs");
+		}
 	}
 }

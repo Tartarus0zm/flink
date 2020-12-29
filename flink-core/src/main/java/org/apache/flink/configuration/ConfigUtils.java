@@ -121,7 +121,7 @@ public class ConfigUtils {
 
 		final List<IN> encodedString = configuration.get(key);
 		return encodedString != null
-				? encodedString.stream().map(mapper).collect(Collectors.toList())
+				? encodedString.stream().map(mapper).filter(Objects::nonNull).collect(Collectors.toList())
 				: Collections.emptyList();
 	}
 

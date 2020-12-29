@@ -191,7 +191,7 @@ public class ConfigOptions {
 				value.getClass(),
 				ConfigOption.EMPTY_DESCRIPTION,
 				value,
-				false);
+				new ListType(false, null));
 		}
 
 		/**
@@ -209,7 +209,7 @@ public class ConfigOptions {
 				String.class,
 				ConfigOption.EMPTY_DESCRIPTION,
 				null,
-				false);
+				new ListType(false, null));
 		}
 	}
 
@@ -231,7 +231,11 @@ public class ConfigOptions {
 		 * Defines that the option's type should be a list of previously defined atomic type.
 		 */
 		public ListConfigOptionBuilder<T> asList() {
-			return new ListConfigOptionBuilder<>(key, clazz);
+			return new ListConfigOptionBuilder<>(key, clazz, ';');
+		}
+
+		public ListConfigOptionBuilder<T> asList(char delimiter) {
+			return new ListConfigOptionBuilder<>(key, clazz, delimiter);
 		}
 
 		/**
@@ -246,7 +250,7 @@ public class ConfigOptions {
 				clazz,
 				ConfigOption.EMPTY_DESCRIPTION,
 				value,
-				false);
+				new ListType(false, null));
 		}
 
 		/**
@@ -260,7 +264,7 @@ public class ConfigOptions {
 				clazz,
 				Description.builder().text("").build(),
 				null,
-				false);
+				new ListType(false, null));
 		}
 	}
 
@@ -272,10 +276,12 @@ public class ConfigOptions {
 	public static class ListConfigOptionBuilder<T> {
 		private final String key;
 		private final Class clazz;
+		private final char delimiter;
 
-		ListConfigOptionBuilder(String key, Class clazz) {
+		ListConfigOptionBuilder(String key, Class clazz, char delimiter) {
 			this.key = key;
 			this.clazz = clazz;
+			this.delimiter = delimiter;
 		}
 
 		/**
@@ -291,7 +297,7 @@ public class ConfigOptions {
 				clazz,
 				ConfigOption.EMPTY_DESCRIPTION,
 				Arrays.asList(values),
-				true);
+				new ListType(true, delimiter));
 		}
 
 		/**
@@ -305,7 +311,28 @@ public class ConfigOptions {
 				clazz,
 				ConfigOption.EMPTY_DESCRIPTION,
 				null,
-				true);
+				new ListType(true, delimiter));
+		}
+	}
+
+	/**
+	 * Defines whether it is a list and what is the delimiter.
+	 */
+	public static class ListType {
+		private final boolean isList;
+		private final Character delimiter;
+
+		public ListType(boolean isList, Character delimiter) {
+			this.isList = isList;
+			this.delimiter = isList ? checkNotNull(delimiter) : delimiter;
+		}
+
+		public boolean isList() {
+			return isList;
+		}
+
+		public Character getDelimiter() {
+			return delimiter;
 		}
 	}
 
