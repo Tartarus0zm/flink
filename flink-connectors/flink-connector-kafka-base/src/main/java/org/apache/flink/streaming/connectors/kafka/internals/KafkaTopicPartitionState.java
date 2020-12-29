@@ -43,6 +43,8 @@ public class KafkaTopicPartitionState<KPH> {
 	/** The offset within the Kafka partition that we already processed. */
 	private volatile long offset;
 
+	private volatile long kafkaTimestamp = Long.MAX_VALUE;
+
 	/** The offset of the Kafka partition that has been committed. */
 	private volatile long committedOffset;
 
@@ -92,6 +94,14 @@ public class KafkaTopicPartitionState<KPH> {
 
 	public final void setOffset(long offset) {
 		this.offset = offset;
+	}
+
+	public final long getKafkaTimestamp() {
+		return kafkaTimestamp;
+	}
+
+	public final void setKafkaTimestamp(long kafkaTimestamp) {
+		this.kafkaTimestamp = kafkaTimestamp;
 	}
 
 	public final boolean isOffsetDefined() {

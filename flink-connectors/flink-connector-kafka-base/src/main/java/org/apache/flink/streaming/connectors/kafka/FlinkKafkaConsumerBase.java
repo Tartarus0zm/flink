@@ -1050,6 +1050,15 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 				case SEEK_TO_END:
 					kafkaFetcher.setSeekToEnd(true);
 					break;
+				case MAX_SOURCE_WATERMARK_DIFF:
+					kafkaFetcher.setMaxSourceWatermarkDiff(Long.parseLong(value));
+					break;
+				case MAX_KAFKA_TIMESTAMP_DIFF:
+					kafkaFetcher.setMaxKafkaTimestampDiff(Long.parseLong(value));
+					break;
+				case SOURCE_PROGRESS_RATE:
+					kafkaFetcher.setProgressRate(Double.parseDouble(value));
+					break;
 				default:
 					String msg = "Unsupported SourceControl " + sourceControlInfo.getKey().name();
 					LOG.error(msg);

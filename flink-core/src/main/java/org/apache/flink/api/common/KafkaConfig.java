@@ -10,6 +10,11 @@ public class KafkaConfig implements Serializable {
 	private double samplingLossRate;
 	private int maxFailDeserializedRecordNum;
 	private long failDeserializedInterval;
+	private long maxSourceWatermarkDiff = Long.MAX_VALUE;
+	private long maxKafkaTimestampDiff = Long.MAX_VALUE;
+	private double progressRate = -1;
+	private double jobSourceLimitQPS = -1;
+	private long sourceAlignInterval = 10_000L;
 
 	public double getSamplingLossRate() {
 		return samplingLossRate;
@@ -37,5 +42,51 @@ public class KafkaConfig implements Serializable {
 
 	public void setFailDeserializedInterval(long failDeserializedInterval) {
 		this.failDeserializedInterval = failDeserializedInterval;
+	}
+
+	public long getMaxSourceWatermarkDiff() {
+		return maxSourceWatermarkDiff;
+	}
+
+	public void setMaxSourceWatermarkDiff(long maxSourceWatermarkDiff) {
+		checkArgument(maxSourceWatermarkDiff >= 0,
+			"maxSourceWatermarkDiff should not be negative.");
+		this.maxSourceWatermarkDiff = maxSourceWatermarkDiff;
+	}
+
+	public long getMaxKafkaTimestampDiff() {
+		return maxKafkaTimestampDiff;
+	}
+
+	public void setMaxKafkaTimestampDiff(long maxKafkaTimestampDiff) {
+		checkArgument(maxKafkaTimestampDiff >= 0,
+			"maxKafkaTimestampDiff should not be negative.");
+		this.maxKafkaTimestampDiff = maxKafkaTimestampDiff;
+	}
+
+	public double getProgressRate() {
+		return progressRate;
+	}
+
+	public void setProgressRate(double progressRate) {
+		checkArgument(progressRate < 0 || progressRate > 1,
+			"progressRate should be negative or bigger than 1 to catch up with latest data.");
+		this.progressRate = progressRate;
+	}
+
+	public double getJobSourceLimitQPS() {
+		return jobSourceLimitQPS;
+	}
+
+	public void setJobSourceLimitQPS(double jobSourceLimitQPS) {
+		this.jobSourceLimitQPS = jobSourceLimitQPS;
+	}
+
+	public long getSourceAlignInterval() {
+		return sourceAlignInterval;
+	}
+
+	public void setSourceAlignInterval(long sourceAlignInterval) {
+		this.sourceAlignInterval = sourceAlignInterval;
 	}
 }

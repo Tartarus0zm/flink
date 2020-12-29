@@ -40,6 +40,8 @@ import org.apache.flink.runtime.executiongraph.Execution;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.executiongraph.JobStatusListener;
 import org.apache.flink.runtime.executiongraph.TaskFailureListener;
+import org.apache.flink.runtime.executionmanager.SourceCoordinator;
+import org.apache.flink.runtime.executionmanager.SourceStatus;
 import org.apache.flink.runtime.heartbeat.HeartbeatListener;
 import org.apache.flink.runtime.heartbeat.HeartbeatManager;
 import org.apache.flink.runtime.heartbeat.HeartbeatServices;
@@ -210,6 +212,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 	private final JobMasterPartitionTracker partitionTracker;
 
 	private FlinkKafkaTwoClustersConsumerInfo flinkKafkaTwoClustersConsumerInfo = new FlinkKafkaTwoClustersConsumerInfo();
+	private SourceCoordinator sourceCoordinator;
 
 	private int totalFailDeserializedRecordNum;
 	private final long failDeserializedInterval;
@@ -293,6 +296,9 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 			.getKafkaConfig().getFailDeserializedInterval();
 		this.failDeserializedIntervalStart = System.currentTimeMillis();
 		log.info("failDeserializedInterval is {}", failDeserializedInterval);
+
+		this.sourceCoordinator = new SourceCoordinator(jobGraph.getSerializedExecutionConfig()
+			.deserializeValue(userCodeLoader).getKafkaConfig());
 
 		registerMetrics();
 	}
@@ -779,6 +785,8 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 	public CompletableFuture<Acknowledge> notifySourceControl(SourceControlInfo sourceControlInfo) {
 		log.info("SourceControlInfo is {}", sourceControlInfo.toString());
 
+		sourceCoordinator.updateControlInfo(sourceControlInfo);
+
 		Execution[] sourceExecutions;
 		try {
 			sourceExecutions = schedulerNG.getSourceExecutions();
@@ -793,6 +801,8 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 
 	public CompletableFuture<Object> handleReservedAgregate(ReservedGlobalAggregateName aggregateName, Object aggregand) {
 		switch (aggregateName) {
+			case SOURCE_STATUS:
+				return CompletableFuture.completedFuture(sourceCoordinator.updateSourceStatus((SourceStatus) aggregand));
 			case TWO_CLUSTERS_CONSUMER_TASK_NUM:
 				return CompletableFuture.completedFuture(
 					flinkKafkaTwoClustersConsumerInfo.updateTopicConsumers((Tuple3<String, String, Integer>) aggregand));

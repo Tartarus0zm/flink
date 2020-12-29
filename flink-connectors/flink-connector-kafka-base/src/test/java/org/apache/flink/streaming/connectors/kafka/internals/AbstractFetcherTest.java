@@ -18,21 +18,24 @@
 
 package org.apache.flink.streaming.connectors.kafka.internals;
 
-import org.apache.flink.api.common.KafkaConfig;
+import org.apache.flink.api.common.ExecutionConfig;
 import org.apache.flink.core.testutils.CheckedThread;
 import org.apache.flink.core.testutils.OneShotLatch;
 import org.apache.flink.metrics.groups.UnregisteredMetricsGroup;
+import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
+import org.apache.flink.runtime.taskexecutor.TestGlobalAggregateManager;
 import org.apache.flink.streaming.api.functions.AssignerWithPeriodicWatermarks;
 import org.apache.flink.streaming.api.functions.AssignerWithPunctuatedWatermarks;
 import org.apache.flink.streaming.api.functions.source.SourceFunction.SourceContext;
+import org.apache.flink.streaming.api.operators.StreamingRuntimeContext;
 import org.apache.flink.streaming.api.watermark.Watermark;
 import org.apache.flink.streaming.connectors.kafka.FlinkKafkaConsumerBase;
 import org.apache.flink.streaming.connectors.kafka.testutils.TestSourceContext;
-import org.apache.flink.streaming.runtime.tasks.ProcessingTimeService;
 import org.apache.flink.streaming.runtime.tasks.TestProcessingTimeService;
 import org.apache.flink.util.SerializedValue;
 
 import org.junit.Test;
+import org.mockito.Mockito;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -67,8 +70,7 @@ public class AbstractFetcherTest {
 			originalPartitions,
 			null,
 			null,
-			new TestProcessingTimeService(),
-			0);
+			getMockStreamingRuntimeContext());
 
 		synchronized (sourceContext.getCheckpointLock()) {
 			HashMap<KafkaTopicPartition, Long> currentState = fetcher.snapshotCurrentState();
@@ -105,8 +107,7 @@ public class AbstractFetcherTest {
 			originalPartitions,
 			null, /* periodic watermark assigner */
 			null, /* punctuated watermark assigner */
-			new TestProcessingTimeService(),
-			0);
+			getMockStreamingRuntimeContext());
 
 		final KafkaTopicPartitionState<Object> partitionStateHolder = fetcher.subscribedPartitionStates().get(0);
 
@@ -129,15 +130,12 @@ public class AbstractFetcherTest {
 
 		TestSourceContext<Long> sourceContext = new TestSourceContext<>();
 
-		TestProcessingTimeService processingTimeProvider = new TestProcessingTimeService();
-
 		TestFetcher<Long> fetcher = new TestFetcher<>(
 			sourceContext,
 			originalPartitions,
 			null, /* periodic watermark assigner */
 			new SerializedValue<AssignerWithPunctuatedWatermarks<Long>>(new PunctuatedTestExtractor()), /* punctuated watermark assigner */
-			processingTimeProvider,
-			0);
+			getMockStreamingRuntimeContext());
 
 		final KafkaTopicPartitionState<Object> partitionStateHolder = fetcher.subscribedPartitionStates().get(0);
 
@@ -177,8 +175,7 @@ public class AbstractFetcherTest {
 			originalPartitions,
 			new SerializedValue<AssignerWithPeriodicWatermarks<Long>>(new PeriodicTestExtractor()), /* periodic watermark assigner */
 			null, /* punctuated watermark assigner */
-			processingTimeProvider,
-			10);
+			getMockStreamingRuntimeContext(10, processingTimeProvider));
 
 		final KafkaTopicPartitionState<Object> partitionStateHolder = fetcher.subscribedPartitionStates().get(0);
 
@@ -223,15 +220,12 @@ public class AbstractFetcherTest {
 
 		TestSourceContext<Long> sourceContext = new TestSourceContext<>();
 
-		TestProcessingTimeService processingTimeProvider = new TestProcessingTimeService();
-
 		TestFetcher<Long> fetcher = new TestFetcher<>(
 				sourceContext,
 				originalPartitions,
 				null, /* periodic watermark assigner */
 				new SerializedValue<AssignerWithPunctuatedWatermarks<Long>>(new PunctuatedTestExtractor()),
-				processingTimeProvider,
-				0);
+				getMockStreamingRuntimeContext());
 
 		final KafkaTopicPartitionState<Object> part1 = fetcher.subscribedPartitionStates().get(0);
 		final KafkaTopicPartitionState<Object> part2 = fetcher.subscribedPartitionStates().get(1);
@@ -304,8 +298,7 @@ public class AbstractFetcherTest {
 				originalPartitions,
 				new SerializedValue<AssignerWithPeriodicWatermarks<Long>>(new PeriodicTestExtractor()),
 				null, /* punctuated watermarks assigner*/
-				processingTimeService,
-				10);
+				getMockStreamingRuntimeContext(10, processingTimeService));
 
 		final KafkaTopicPartitionState<Object> part1 = fetcher.subscribedPartitionStates().get(0);
 		final KafkaTopicPartitionState<Object> part2 = fetcher.subscribedPartitionStates().get(1);
@@ -378,8 +371,7 @@ public class AbstractFetcherTest {
 			originalPartitions,
 			new SerializedValue<AssignerWithPeriodicWatermarks<Long>>(new PeriodicTestExtractor()),
 			null, /* punctuated watermarks assigner*/
-			processingTimeProvider,
-			10);
+			getMockStreamingRuntimeContext(10, processingTimeProvider));
 
 		processingTimeProvider.setCurrentTime(10);
 		// no partitions; when the periodic watermark emitter fires, no watermark should be emitted
@@ -413,8 +405,7 @@ public class AbstractFetcherTest {
 			partitionsWithInitialOffsets,
 			null, /* periodic assigner */
 			null, /* punctuated assigner */
-			new TestProcessingTimeService(),
-			10,
+			getMockStreamingRuntimeContext(),
 			fetchLoopWaitLatch,
 			stateIterationBlockLatch);
 
@@ -451,16 +442,14 @@ public class AbstractFetcherTest {
 				Map<KafkaTopicPartition, Long> assignedPartitionsWithStartOffsets,
 				SerializedValue<AssignerWithPeriodicWatermarks<T>> watermarksPeriodic,
 				SerializedValue<AssignerWithPunctuatedWatermarks<T>> watermarksPunctuated,
-				ProcessingTimeService processingTimeProvider,
-				long autoWatermarkInterval) throws Exception {
+				StreamingRuntimeContext streamingRuntimeContext) throws Exception {
 
 			this(
 				sourceContext,
 				assignedPartitionsWithStartOffsets,
 				watermarksPeriodic,
 				watermarksPunctuated,
-				processingTimeProvider,
-				autoWatermarkInterval,
+				streamingRuntimeContext,
 				null,
 				null);
 		}
@@ -470,8 +459,7 @@ public class AbstractFetcherTest {
 				Map<KafkaTopicPartition, Long> assignedPartitionsWithStartOffsets,
 				SerializedValue<AssignerWithPeriodicWatermarks<T>> watermarksPeriodic,
 				SerializedValue<AssignerWithPunctuatedWatermarks<T>> watermarksPunctuated,
-				ProcessingTimeService processingTimeProvider,
-				long autoWatermarkInterval,
+				StreamingRuntimeContext streamingRuntimeContext,
 				OneShotLatch fetchLoopWaitLatch,
 				OneShotLatch stateIterationBlockLatch) throws Exception {
 
@@ -481,10 +469,7 @@ public class AbstractFetcherTest {
 				watermarksPeriodic,
 				watermarksPunctuated,
 				FlinkKafkaConsumerBase.PARTITION_IDLE_DISABLED,
-				processingTimeProvider,
-				autoWatermarkInterval,
-				new KafkaConfig(),
-				TestFetcher.class.getClassLoader(),
+				streamingRuntimeContext,
 				new UnregisteredMetricsGroup(),
 				false);
 
@@ -563,5 +548,21 @@ public class AbstractFetcherTest {
 			return extractedTimestamp % 3 == 0 ? new Watermark(extractedTimestamp) : null;
 		}
 
+	}
+
+	private StreamingRuntimeContext getMockStreamingRuntimeContext() {
+		return getMockStreamingRuntimeContext(0, new TestProcessingTimeService());
+	}
+
+	private StreamingRuntimeContext getMockStreamingRuntimeContext(long autoWatermarkInterval, TestProcessingTimeService processingTimeProvider) {
+		StreamingRuntimeContext streamingRuntimeContext = Mockito.mock(StreamingRuntimeContext.class);
+
+		Mockito.when(streamingRuntimeContext.getGlobalAggregateManager()).thenReturn(new TestGlobalAggregateManager());
+		Mockito.when(streamingRuntimeContext.getExecutionId()).thenReturn(new ExecutionAttemptID());
+		Mockito.when(streamingRuntimeContext.getProcessingTimeService()).thenReturn(processingTimeProvider);
+		Mockito.when(streamingRuntimeContext.getUserCodeClassLoader()).thenReturn(TestFetcher.class.getClassLoader());
+		Mockito.when(streamingRuntimeContext.getExecutionConfig()).thenReturn(
+			new ExecutionConfig().setAutoWatermarkInterval(autoWatermarkInterval));
+		return streamingRuntimeContext;
 	}
 }

@@ -142,6 +142,9 @@ public class StreamExecutionEnvironment {
 	/** The default parallelism used when creating a local environment. */
 	private static int defaultLocalParallelism = Runtime.getRuntime().availableProcessors();
 
+	/** If enabled but not set, default maxSourceWatermarkDiff is 10 minutes. */
+	private static final long MAX_SOURCE_WATERMARK_DIFF = 10 * 60 * 1000;
+
 	// ------------------------------------------------------------------------
 
 	/** The execution configuration for this environment. */
@@ -336,6 +339,43 @@ public class StreamExecutionEnvironment {
 
 	public StreamExecutionEnvironment setFailDeserializedInterval(long failDeserializedInterval) {
 		getConfig().getKafkaConfig().setFailDeserializedInterval(failDeserializedInterval);
+		return this;
+	}
+
+	// Compatible with 1.6.2
+	public void enableSourceAlign() {
+		enableSourceAlign(MAX_SOURCE_WATERMARK_DIFF);
+	}
+
+	// Compatible with 1.6.2
+	public void enableSourceAlign(long maxSourceWatermarkDiff) {
+		Preconditions.checkArgument(maxSourceWatermarkDiff > 0,
+			"maxSourceWatermarkDiff should be bigger than 0");
+		getConfig().getKafkaConfig().setMaxSourceWatermarkDiff(maxSourceWatermarkDiff);
+	}
+
+	public StreamExecutionEnvironment setMaxSourceWatermarkDiff(long maxSourceWatermarkDiff) {
+		getConfig().getKafkaConfig().setMaxSourceWatermarkDiff(maxSourceWatermarkDiff);
+		return this;
+	}
+
+	public StreamExecutionEnvironment setMaxKafkaTimestampDiff(long maxKafkaTimestampDiff) {
+		getConfig().getKafkaConfig().setMaxKafkaTimestampDiff(maxKafkaTimestampDiff);
+		return this;
+	}
+
+	public StreamExecutionEnvironment setProgressRate(double progressRate) {
+		getConfig().getKafkaConfig().setProgressRate(progressRate);
+		return this;
+	}
+
+	public StreamExecutionEnvironment setJobSourceLimitQPS(double jobSourceLimitQPS) {
+		getConfig().getKafkaConfig().setJobSourceLimitQPS(jobSourceLimitQPS);
+		return this;
+	}
+
+	public StreamExecutionEnvironment setSourceAlignInterval(long sourceAlignInterval) {
+		getConfig().getKafkaConfig().setSourceAlignInterval(sourceAlignInterval);
 		return this;
 	}
 
@@ -776,6 +816,16 @@ public class StreamExecutionEnvironment {
 			.ifPresent(this::setMaxFailDeserializedRecordNum);
 		configuration.getOptional(KafkaOptions.FAIL_DESERIALIZED_INTERVAL)
 			.ifPresent(this::setFailDeserializedInterval);
+		configuration.getOptional(KafkaOptions.MAX_SOURCE_WATERMARK_DIFF)
+			.ifPresent(this::setMaxSourceWatermarkDiff);
+		configuration.getOptional(KafkaOptions.MAX_KAFKA_TIMESTAMP_DIFF)
+			.ifPresent(this::setMaxKafkaTimestampDiff);
+		configuration.getOptional(KafkaOptions.SOURCE_PROGRESS_RATE)
+			.ifPresent(this::setProgressRate);
+		configuration.getOptional(KafkaOptions.JOB_SOURCE_LIMIT_QPS)
+			.ifPresent(this::setJobSourceLimitQPS);
+		configuration.getOptional(KafkaOptions.SOURCE_ALIGN_INTERVAL)
+			.ifPresent(this::setSourceAlignInterval);
 		configuration.getOptional(PipelineOptions.CACHED_FILES)
 			.ifPresent(f -> {
 				this.cacheFile.clear();

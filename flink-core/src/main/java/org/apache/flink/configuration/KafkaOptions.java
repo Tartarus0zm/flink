@@ -22,4 +22,37 @@ public class KafkaOptions {
 			.defaultValue(-1L)
 			.withDescription("Time window in milliseconds which defines the max number of records which is failed to " +
 				"deserialize. Set this value to -1 in order to count globally.");
+
+	public static final ConfigOption<Long> MAX_SOURCE_WATERMARK_DIFF =
+		ConfigOptions.key("kafka.consumer.fetcher.max-source-watermark-diff")
+			.longType()
+			.defaultValue(Long.MAX_VALUE)
+			.withDescription("The max watermark diff between all kafka source tasks. " +
+				"If both max-source-watermark-diff and max-kafka-timestamp-diff are set, use max-source-watermark-diff");
+
+	public static final ConfigOption<Long> MAX_KAFKA_TIMESTAMP_DIFF =
+		ConfigOptions.key("kafka.consumer.fetcher.max-kafka-timestamp-diff")
+			.longType()
+			.defaultValue(Long.MAX_VALUE)
+			.withDescription("The max watermark diff between all kafka source tasks." +
+				"If both max-source-watermark-diff and max-kafka-timestamp-diff are set, use max-source-watermark-diff");
+
+	public static final ConfigOption<Long> SOURCE_ALIGN_INTERVAL =
+		ConfigOptions.key("kafka.consumer.fetcher.source-align-interval")
+			.longType()
+			.defaultValue(10_000L)
+			.withDescription("The interval to report SourceStatus to SourceCoordinator for alignment.");
+
+	public static final ConfigOption<Double> SOURCE_PROGRESS_RATE =
+		ConfigOptions.key("kafka.consumer.fetcher.source-progress-rate")
+			.doubleType()
+			.defaultValue(-1d)
+			.withDescription("The progress rate when processing history data. If neither max-source-watermark-diff " +
+				"or max-kafka-timestamp-diff is set, max-progress-diff will be 5 minute to align sources");
+
+	public static final ConfigOption<Double> JOB_SOURCE_LIMIT_QPS =
+		ConfigOptions.key("kafka.consumer.fetcher.job-source-limit-QPS")
+			.doubleType()
+			.defaultValue(-1d)
+			.withDescription("Limit source's total qps. Default value -1 means no limit.");
 }

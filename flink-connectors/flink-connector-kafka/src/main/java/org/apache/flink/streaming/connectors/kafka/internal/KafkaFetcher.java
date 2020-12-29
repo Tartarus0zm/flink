@@ -18,17 +18,16 @@
 package org.apache.flink.streaming.connectors.kafka.internal;
 
 import org.apache.flink.annotation.Internal;
-import org.apache.flink.api.common.KafkaConfig;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.streaming.api.functions.AssignerWithPeriodicWatermarks;
 import org.apache.flink.streaming.api.functions.AssignerWithPunctuatedWatermarks;
 import org.apache.flink.streaming.api.functions.source.SourceFunction;
+import org.apache.flink.streaming.api.operators.StreamingRuntimeContext;
 import org.apache.flink.streaming.connectors.kafka.KafkaDeserializationSchema;
 import org.apache.flink.streaming.connectors.kafka.internals.AbstractFetcher;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaCommitCallback;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartition;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartitionState;
-import org.apache.flink.streaming.runtime.tasks.ProcessingTimeService;
 import org.apache.flink.util.SerializedValue;
 
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -76,11 +75,7 @@ public class KafkaFetcher<T> extends AbstractFetcher<T, TopicPartition> {
 		SerializedValue<AssignerWithPeriodicWatermarks<T>> watermarksPeriodic,
 		SerializedValue<AssignerWithPunctuatedWatermarks<T>> watermarksPunctuated,
 		long partitionIdleTimeout,
-		ProcessingTimeService processingTimeProvider,
-		long autoWatermarkInterval,
-		KafkaConfig kafkaConfig,
-		ClassLoader userCodeClassLoader,
-		String taskNameWithSubtasks,
+		StreamingRuntimeContext runtimeContext,
 		KafkaDeserializationSchema<T> deserializer,
 		Properties kafkaProperties,
 		long pollTimeout,
@@ -93,10 +88,7 @@ public class KafkaFetcher<T> extends AbstractFetcher<T, TopicPartition> {
 			watermarksPeriodic,
 			watermarksPunctuated,
 			partitionIdleTimeout,
-			processingTimeProvider,
-			autoWatermarkInterval,
-			kafkaConfig,
-			userCodeClassLoader,
+			runtimeContext,
 			consumerMetricGroup,
 			useMetrics);
 
@@ -108,7 +100,7 @@ public class KafkaFetcher<T> extends AbstractFetcher<T, TopicPartition> {
 			handover,
 			kafkaProperties,
 			unassignedPartitionsQueue,
-			getFetcherName() + " for " + taskNameWithSubtasks,
+			getFetcherName() + " for " + runtimeContext.getTaskNameWithSubtasks(),
 			pollTimeout,
 			useMetrics,
 			consumerMetricGroup,

@@ -37,6 +37,7 @@ import org.apache.flink.api.common.state.StateDescriptor;
 import org.apache.flink.api.common.state.ValueState;
 import org.apache.flink.api.common.state.ValueStateDescriptor;
 import org.apache.flink.runtime.execution.Environment;
+import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.jobgraph.tasks.InputSplitProvider;
 import org.apache.flink.runtime.taskexecutor.GlobalAggregateManager;
 import org.apache.flink.streaming.api.CheckpointingMode;
@@ -100,6 +101,10 @@ public class StreamingRuntimeContext extends AbstractRuntimeUDFContext {
 	 */
 	public GlobalAggregateManager getGlobalAggregateManager() {
 		return taskEnvironment.getGlobalAggregateManager();
+	}
+
+	public ExecutionAttemptID getExecutionId() {
+		return taskEnvironment.getExecutionId();
 	}
 
 	/**
