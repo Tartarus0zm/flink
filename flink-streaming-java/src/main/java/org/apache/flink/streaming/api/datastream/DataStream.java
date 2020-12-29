@@ -1327,7 +1327,7 @@ public class DataStream<T> {
 
 		StreamSink<T> sinkOperator = new StreamSink<>(clean(sinkFunction));
 
-		DataStreamSink<T> sink = new DataStreamSink<>(this, sinkOperator);
+		DataStreamSink<T> sink = new DataStreamSink<>(this, sinkOperator, sinkFunction.getName());
 
 		getExecutionEnvironment().addOperator(sink.getTransformation());
 		return sink;

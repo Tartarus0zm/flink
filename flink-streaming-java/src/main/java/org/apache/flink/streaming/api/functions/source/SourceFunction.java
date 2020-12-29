@@ -176,6 +176,10 @@ public interface SourceFunction<T> extends Function, Serializable {
 	default void triggerSourceControl(SourceControlInfo sourceControlInfo) {
 	}
 
+	default String getName() {
+		return "Custom Source";
+	}
+
 	// ------------------------------------------------------------------------
 	//  source context
 	// ------------------------------------------------------------------------
