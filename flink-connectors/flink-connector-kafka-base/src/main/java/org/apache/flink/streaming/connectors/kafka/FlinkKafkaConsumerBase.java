@@ -1074,10 +1074,6 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 			";" + properties.getProperty(ConsumerConfig.GROUP_ID_CONFIG) + ")";
 	}
 
-	public void setSamplingLossRate(double samplingLossRate) {
-		kafkaFetcher.setSamplingLossRate(samplingLossRate);
-	}
-
 	private String getTopics() {
 		if (topicsDescriptor.isFixedTopics()) {
 			return String.join(",", topicsDescriptor.getFixedTopics());
