@@ -135,8 +135,7 @@ public class SourceCoordinator {
 			return;
 		}
 
-		// TODO: reset when job restarts or other cases.
-		if (processStart == Long.MIN_VALUE) {
+		if (isResetStartParam(currentTime, fastestSource)) {
 			processStart = currentTime;
 			eventStart = fastestSource.getProgress();
 		}
@@ -155,6 +154,19 @@ public class SourceCoordinator {
 		}
 		subGraphAlignInfoMap.put(DEFAULT_SUB_GRAPH_ID, sourceAlignInfo);
 		LOG.debug("SourceAlignInfo is {}, timeoutNum is {}, limitedNum is {}.", sourceAlignInfo, timeoutNum, limitedNum);
+	}
+
+	private boolean isResetStartParam(long currentTime, SourceStatus fastestSource) {
+		// If not inited or all sources are aligned but behind current targetProgressByRate.
+		long currentTargetProgressByRate = getTargetProgressByRate(currentTime);
+		boolean isReset = (processStart == Long.MIN_VALUE
+						|| (!fastestSource.isLimited()
+							&& fastestSource.getProgress() <= currentTargetProgressByRate - sourceAlignInterval));
+		if (isReset) {
+			LOG.info("Reset start param, currentTargetProgressByRate is {}, fastest is {}",
+				currentTargetProgressByRate, fastestSource);
+		}
+		return isReset;
 	}
 
 	private boolean shouldAlignByDiff(SourceStatus fastestSource, SourceStatus slowestSource) {
