@@ -290,7 +290,9 @@ public abstract class AbstractFetcher<T, KPH> {
 		// TODO: Support jobSourceLimitQPS for individual consumer.
 		setRateLimiter(kafkaConfig.getJobSourceLimitQPS() / runtimeContext.getNumberOfParallelSubtasks());
 
-		if (maxSourceWatermarkDiff != Long.MAX_VALUE || maxKafkaTimestampDiff != Long.MAX_VALUE || progressRate > 0) {
+		if ((useWatermark() && maxSourceWatermarkDiff != Long.MAX_VALUE)
+			|| maxKafkaTimestampDiff != Long.MAX_VALUE
+			|| progressRate > 0) {
 			if (maxSourceWatermarkDiff == Long.MAX_VALUE && maxKafkaTimestampDiff == Long.MAX_VALUE) {
 				maxKafkaTimestampDiff = DEFAULT_MAX_PROGRESS_DIFF;
 			}
@@ -352,7 +354,12 @@ public abstract class AbstractFetcher<T, KPH> {
 				newSourceAlignInfo = globalAggregateManager.updateGlobalAggregate(
 					ReservedGlobalAggregateName.SOURCE_STATUS.toString(), sourceStatus, null);
 				newSourceAlignInfo.setTargetProcessingTime(currentTime + sourceAlignInterval);
-				LOG.debug("sourceStatus is {}, sourceAlignInfo is {}", sourceStatus, newSourceAlignInfo);
+
+				if (newSourceAlignInfo.getTargetProgress() < progress) {
+					LOG.warn("Too fast, sourceStatus is {}, sourceAlignInfo is {}", sourceStatus, newSourceAlignInfo);
+				} else if (LOG.isDebugEnabled()) {
+					LOG.debug("sourceStatus is {}, sourceAlignInfo is {}", sourceStatus, newSourceAlignInfo);
+				}
 			} catch (Exception e) {
 				LOG.info("Encounter exception when report sourceStatus {}.", sourceStatus, e);
 				return;
@@ -385,6 +392,10 @@ public abstract class AbstractFetcher<T, KPH> {
 		}
 	}
 
+	private boolean useWatermark() {
+		return timestampWatermarkMode == PERIODIC_WATERMARKS || timestampWatermarkMode == PUNCTUATED_WATERMARKS;
+	}
+
 	private long getKafkaTimestamp() {
 		long minPartitionKafkaTimestamp = Long.MAX_VALUE;
 		for (KafkaTopicPartitionState<?> state : subscribedPartitionStates) {
@@ -397,7 +408,11 @@ public abstract class AbstractFetcher<T, KPH> {
 		checkArgument(maxSourceWatermarkDiff > 0,
 			"maxSourceWatermarkDiff should not be negative.");
 		this.maxSourceWatermarkDiff = maxSourceWatermarkDiff;
-		startSourceStatusReporter();
+		if (useWatermark()) {
+			startSourceStatusReporter();
+		} else {
+			LOG.warn("No watermark used and maxSourceWatermarkDiff is of no effect.");
+		}
 	}
 
 	public void setMaxKafkaTimestampDiff(long maxKafkaTimestampDiff) {

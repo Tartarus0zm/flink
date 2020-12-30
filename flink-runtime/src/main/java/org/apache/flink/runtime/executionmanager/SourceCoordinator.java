@@ -149,8 +149,9 @@ public class SourceCoordinator {
 			if (targetProgressByDiff < targetProgressByRate) {
 				sourceAlignInfo.setTargetProgress(targetProgressByDiff);
 			}
-			LOG.info("Do align, slowest source is {}, fastest source is {}, progressDiff is {}s",
-				slowestSource, fastestSource, (fastestSource.getProgress() - slowestSource.getProgress()) / 1000);
+			LOG.info("Do align, slowest is {}, fastest is {}, progressDiff is {}s. SourceAlignInfo is {}, " +
+					"timeoutNum is {}, limitedNum is {}.", slowestSource, fastestSource,
+				(fastestSource.getProgress() - slowestSource.getProgress()) / 1000, sourceAlignInfo, timeoutNum, limitedNum);
 		}
 		subGraphAlignInfoMap.put(DEFAULT_SUB_GRAPH_ID, sourceAlignInfo);
 		LOG.debug("SourceAlignInfo is {}, timeoutNum is {}, limitedNum is {}.", sourceAlignInfo, timeoutNum, limitedNum);
