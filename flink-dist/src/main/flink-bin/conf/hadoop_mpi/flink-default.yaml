@@ -1,1 +1,3 @@
 kwai.flink.client.upload.hadoop.conf: false
+web.submit.enable: false
+jobmanager.execution.failover-strategy: region

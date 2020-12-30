@@ -1,0 +1,5 @@
+kwai.flink.client.upload.hadoop.conf: false
+historyserver.web.address: bjpg-rs320.yz02
+historyserver.web.port: 48082
+web.submit.enable: false
+jobmanager.execution.failover-strategy: region

@@ -35,6 +35,7 @@ import javax.annotation.Nullable;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Simple {@link ResourceManager} implementation for testing purposes.
@@ -70,7 +71,10 @@ public class TestingResourceManager extends ResourceManager<ResourceID> {
 	}
 
 	@Override
-	protected void internalDeregisterApplication(ApplicationStatus finalStatus, @Nullable String diagnostics) throws ResourceManagerException {
+	protected void internalDeregisterApplication(
+		ApplicationStatus finalStatus,
+		@Nullable String diagnostics,
+		Optional<String> jobID) throws ResourceManagerException {
 		// noop
 	}
 

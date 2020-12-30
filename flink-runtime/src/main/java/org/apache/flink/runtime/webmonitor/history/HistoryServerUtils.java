@@ -43,7 +43,7 @@ public enum HistoryServerUtils {
 		return config.getBoolean(HistoryServerOptions.HISTORY_SERVER_WEB_SSL_ENABLED) && SSLUtils.isRestSSLEnabled(config);
 	}
 
-	public static Optional<URL> getHistoryServerURL(Configuration configuration) {
+	public static Optional<URL> getHistoryServerURL(Configuration configuration, Optional<String> jobID) {
 		final String hostname = getHostname(configuration);
 
 		if (hostname != null) {
@@ -51,6 +51,9 @@ public enum HistoryServerUtils {
 			final int port = getPort(configuration);
 
 			try {
+				if (jobID.isPresent()) {
+					return Optional.of(new URL(protocol, hostname, port, "/#/jobs/" + jobID.get()));
+				}
 				return Optional.of(new URL(protocol, hostname, port, ""));
 			} catch (MalformedURLException e) {
 				LOG.debug("Could not create the HistoryServer's URL from protocol: {}, hostname: {} and port: {}.", protocol, hostname, port, e);

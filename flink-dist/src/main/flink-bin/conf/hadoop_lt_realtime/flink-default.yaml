@@ -1,1 +1,5 @@
 kwai.flink.client.upload.hadoop.conf: false
+historyserver.web.address: flink-history-lt.corp.kuaishou.com
+historyserver.web.port: -1
+web.submit.enable: false
+jobmanager.execution.failover-strategy: region
