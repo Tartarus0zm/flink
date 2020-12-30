@@ -175,10 +175,19 @@ public class ExecutionConfigOptions {
 			.withDescription("Specifies whether window aggregate allows lateness depends on min idle state retention time.\n" +
 				"This is enabled by default.");
 
+	@Documentation.TableOption(execMode = Documentation.ExecMode.STREAMING)
 	public static final ConfigOption<String> TABLE_EXEC_WINDOW_AGG_ALLOW_LATENESS =
 		key(KWAI_TABLE_CONF_PREFIX + "table.exec.window-agg.allow-lateness")
 			.defaultValue("-1 ms")
 			.withDescription("Specifies allow lateness of window aggregate.");
+
+	@Documentation.TableOption(execMode = Documentation.ExecMode.STREAMING)
+	public static final ConfigOption<Boolean> TABLE_EXEC_WINDOW_AGG_RETRACT_INPUT_STREAM_ENABLED =
+		key(ConfigConstants.KWAI_TABLE_CONF_PREFIX + "table.exec.window-agg.retract-input-stream.enabled")
+			.defaultValue(false)
+			.withDescription("Specifies whether to enable window agg receive a retract inputStream.\n" +
+				"This is disabled by default to be compatible with old version.\n" + "" +
+				"It would be enabled by default in the future.");
 
 	// ------------------------------------------------------------------------
 	//  Async Lookup Options
