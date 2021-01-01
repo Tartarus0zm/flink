@@ -31,9 +31,16 @@ final class RocksDBSharedResources implements AutoCloseable {
 
 	private final WriteBufferManager writeBufferManager;
 
+	private final boolean usingPartitionedIndex;
+
 	RocksDBSharedResources(Cache cache, WriteBufferManager writeBufferManager) {
+		this(cache, writeBufferManager, false);
+	}
+
+	RocksDBSharedResources(Cache cache, WriteBufferManager writeBufferManager, boolean usingPartitionedIndex) {
 		this.cache = cache;
 		this.writeBufferManager = writeBufferManager;
+		this.usingPartitionedIndex = usingPartitionedIndex;
 	}
 
 	public Cache getCache() {
@@ -42,6 +49,10 @@ final class RocksDBSharedResources implements AutoCloseable {
 
 	public WriteBufferManager getWriteBufferManager() {
 		return writeBufferManager;
+	}
+
+	public boolean isUsingPartitionedIndex() {
+		return usingPartitionedIndex;
 	}
 
 	@Override

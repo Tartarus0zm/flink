@@ -26,20 +26,27 @@ import org.junit.ClassRule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import org.rocksdb.BlockBasedTableConfig;
+import org.rocksdb.BloomFilter;
 import org.rocksdb.Cache;
 import org.rocksdb.ColumnFamilyOptions;
 import org.rocksdb.DBOptions;
+import org.rocksdb.IndexType;
 import org.rocksdb.LRUCache;
 import org.rocksdb.NativeLibraryLoader;
+import org.rocksdb.TableFormatConfig;
 import org.rocksdb.WriteBufferManager;
 
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 
+import static org.apache.flink.contrib.streaming.state.RocksDBResourceContainer.getFilterFromBlockBasedTableConfig;
 import static org.hamcrest.CoreMatchers.is;
+import static org.hamcrest.CoreMatchers.not;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.fail;
 
 /**
@@ -245,5 +252,41 @@ public class RocksDBResourceContainerTest {
 		container.close();
 		assertThat(cache.isOwningHandle(), is(false));
 		assertThat(wbm.isOwningHandle(), is(false));
+	}
+
+	@Test
+	public void testGetColumnFamilyOptionsWithPartitionedIndex() throws Exception {
+		LRUCache cache = new LRUCache(1024L);
+		WriteBufferManager wbm = new WriteBufferManager(1024L, cache);
+		RocksDBSharedResources sharedResources = new RocksDBSharedResources(cache, wbm, true);
+		final ThrowingRunnable<Exception> disposer = sharedResources::close;
+		OpaqueMemoryResource<RocksDBSharedResources> opaqueResource =
+			new OpaqueMemoryResource<>(sharedResources, 1024L, disposer);
+		BloomFilter existFilter = new BloomFilter();
+		RocksDBOptionsFactory setBloomFilterOptionFactory = new RocksDBOptionsFactory() {
+			@Override
+			public DBOptions createDBOptions(DBOptions currentOptions, Collection<AutoCloseable> handlesToClose) {
+				return currentOptions;
+			}
+
+			@Override
+			public ColumnFamilyOptions createColumnOptions(ColumnFamilyOptions currentOptions, Collection<AutoCloseable> handlesToClose) {
+				TableFormatConfig tableFormatConfig = currentOptions.tableFormatConfig();
+				BlockBasedTableConfig blockBasedTableConfig = tableFormatConfig == null ? new BlockBasedTableConfig() : (BlockBasedTableConfig) tableFormatConfig;
+				blockBasedTableConfig.setFilter(existFilter);
+				currentOptions.setTableFormatConfig(blockBasedTableConfig);
+				return currentOptions;
+			}
+		};
+		try (RocksDBResourceContainer container =
+				new RocksDBResourceContainer(PredefinedOptions.DEFAULT, setBloomFilterOptionFactory, opaqueResource)) {
+			ColumnFamilyOptions columnOptions = container.getColumnOptions();
+			BlockBasedTableConfig actual = (BlockBasedTableConfig) columnOptions.tableFormatConfig();
+			assertThat(actual.indexType(), is(IndexType.kTwoLevelIndexSearch));
+			assertThat(actual.partitionFilters(), is(true));
+			assertThat(actual.pinTopLevelIndexAndFilter(), is(true));
+			assertThat(getFilterFromBlockBasedTableConfig(actual), not(existFilter));
+			assertFalse("Exist filter wasn't closed.", existFilter.isOwningHandle());
+		}
 	}
 }
