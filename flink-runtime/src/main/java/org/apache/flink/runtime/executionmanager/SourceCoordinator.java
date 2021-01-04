@@ -40,7 +40,11 @@ public class SourceCoordinator {
 		this.sourceAlignInterval = kafkaConfig.getSourceAlignInterval();
 		this.progressRate = kafkaConfig.getProgressRate();
 		this.maxProgressDiff = generateMaxProgressDiff(kafkaConfig);
+		reset();
+	}
 
+	public void reset() {
+		LOG.info("Reset subGraphStatusMap and subGraphAlignInfoMap");
 		this.subGraphStatusMap = new ConcurrentHashMap<>();
 		subGraphStatusMap.put(DEFAULT_SUB_GRAPH_ID, new ConcurrentHashMap<>());
 		this.subGraphAlignInfoMap = new ConcurrentHashMap<>();
@@ -111,7 +115,9 @@ public class SourceCoordinator {
 		SourceStatus predictSlowestSource = null;
 
 		for (SourceStatus sourceStatus: sourceStatusMap.values()) {
-			if (currentTime - sourceStatus.getGenerateTime() > sourceAlignInterval) {
+			if (sourceStatus.getProgress() == Long.MIN_VALUE) {
+				LOG.debug("Invalidate {}", sourceStatus);
+			} else if (currentTime - sourceStatus.getGenerateTime() > sourceAlignInterval) {
 				++timeoutNum;
 			} else {
 				limitedNum += sourceStatus.isLimited() ? 1 : 0;
@@ -135,36 +141,43 @@ public class SourceCoordinator {
 			return;
 		}
 
-		if (isResetStartParam(currentTime, fastestSource)) {
+		if (isResetStartParam(currentTime, fastestSource, slowestSource)) {
 			processStart = currentTime;
-			eventStart = fastestSource.getProgress();
+			eventStart = (fastestSource.getProgress() + slowestSource.getProgress()) / 2;
 		}
 
 		long targetProgressByRate = getTargetProgressByRate(targetTime);
 		SourceAlignInfo sourceAlignInfo = new SourceAlignInfo(currentTime, targetTime, targetProgressByRate);
 
+		boolean alignByRate = true;
+		long targetProgressByDiff = Long.MAX_VALUE;
 		if (shouldAlignByDiff(fastestSource, slowestSource)) {
-			long targetProgressByDiff = getTargetProgressByDiff(predictSlowestSource, targetTime);
+			targetProgressByDiff = getTargetProgressByDiff(predictSlowestSource, targetTime);
 			if (targetProgressByDiff < targetProgressByRate) {
+				alignByRate = false;
 				sourceAlignInfo.setTargetProgress(targetProgressByDiff);
 			}
-			LOG.info("Do align, slowest is {}, fastest is {}, progressDiff is {}s. SourceAlignInfo is {}, " +
-					"timeoutNum is {}, limitedNum is {}.", slowestSource, fastestSource,
-				(fastestSource.getProgress() - slowestSource.getProgress()) / 1000, sourceAlignInfo, timeoutNum, limitedNum);
 		}
 		subGraphAlignInfoMap.put(DEFAULT_SUB_GRAPH_ID, sourceAlignInfo);
-		LOG.debug("SourceAlignInfo is {}, timeoutNum is {}, limitedNum is {}.", sourceAlignInfo, timeoutNum, limitedNum);
+		if (sourceAlignInfo.getTargetProgress() != Long.MAX_VALUE || limitedNum > 0) {
+			String alignInfo = alignByRate ? "rate" : "diff";
+			LOG.info("Do align by {}. slowest is {}, fastest is {}, progressDiff is {}s. " +
+					"targetProgressByRate is {}, targetProgressByDiff is {}, sourceAlignInfo is {}, " +
+					"timeoutNum is {}, limitedNum is {}.", alignInfo, slowestSource, fastestSource,
+				(fastestSource.getProgress() - slowestSource.getProgress()) / 1000,
+				targetProgressByRate, targetProgressByDiff, sourceAlignInfo, timeoutNum, limitedNum);
+		}
 	}
 
-	private boolean isResetStartParam(long currentTime, SourceStatus fastestSource) {
+	private boolean isResetStartParam(long currentTime, SourceStatus fastestSource, SourceStatus slowestSource) {
 		// If not inited or all sources are aligned but behind current targetProgressByRate.
 		long currentTargetProgressByRate = getTargetProgressByRate(currentTime);
 		boolean isReset = (processStart == Long.MIN_VALUE
 						|| (!fastestSource.isLimited()
 							&& fastestSource.getProgress() <= currentTargetProgressByRate - sourceAlignInterval));
 		if (isReset) {
-			LOG.info("Reset start param, currentTargetProgressByRate is {}, fastest is {}",
-				currentTargetProgressByRate, fastestSource);
+			LOG.info("Reset start param, currentTargetProgressByRate is {}, fastest is {}, slowest is {}",
+				currentTargetProgressByRate, fastestSource, slowestSource);
 		}
 		return isReset;
 	}
@@ -193,7 +206,6 @@ public class SourceCoordinator {
 		} else {
 			targetProgressByRate = (long) (eventStart + (sourceAlignInterval + targetTime - processStart) * progressRate);
 		}
-		LOG.debug("targetProgressByRate is {}", targetProgressByRate);
 		return targetProgressByRate;
 	}
 }

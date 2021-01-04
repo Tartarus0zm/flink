@@ -332,6 +332,10 @@ public abstract class AbstractFetcher<T, KPH> {
 		long currentTime = System.currentTimeMillis();
 
 		long progress = getProgress();
+		if (progress == Long.MIN_VALUE) {
+			LOG.warn("Current progress is no valid Long.MIN_VALUE");
+		}
+
 		boolean limited;
 		long speedSec;
 		SourceAlignInfo newSourceAlignInfo = sourceAlignInfo;
