@@ -24,6 +24,7 @@ import org.apache.flink.api.common.functions.FilterFunction;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.core.fs.CloseableRegistry;
 import org.apache.flink.core.testutils.OneShotLatch;
+import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.runtime.blob.BlobCacheService;
 import org.apache.flink.runtime.blob.PermanentBlobCache;
 import org.apache.flink.runtime.blob.TransientBlobCache;
@@ -279,12 +280,14 @@ public class TaskCheckpointingBehaviourTest extends TestLogger {
 		public OperatorStateBackend createOperatorStateBackend(
 			Environment env,
 			String operatorIdentifier,
+			MetricGroup metricGroup,
 			@Nonnull Collection<OperatorStateHandle> stateHandles,
 			CloseableRegistry cancelStreamRegistry) throws Exception {
 			return new DefaultOperatorStateBackendBuilder(
 				env.getUserClassLoader(),
 				env.getExecutionConfig(),
 				true,
+				metricGroup,
 				stateHandles,
 				cancelStreamRegistry) {
 				@Override
@@ -329,12 +332,14 @@ public class TaskCheckpointingBehaviourTest extends TestLogger {
 		public OperatorStateBackend createOperatorStateBackend(
 			Environment env,
 			String operatorIdentifier,
+			MetricGroup metricGroup,
 			@Nonnull Collection<OperatorStateHandle> stateHandles,
 			CloseableRegistry cancelStreamRegistry) throws Exception {
 			return new DefaultOperatorStateBackendBuilder(
 				env.getUserClassLoader(),
 				env.getExecutionConfig(),
 				true,
+				metricGroup,
 				stateHandles,
 				cancelStreamRegistry) {
 				@Override

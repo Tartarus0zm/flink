@@ -303,6 +303,7 @@ public class MemoryStateBackend extends AbstractFileStateBackend implements Conf
 	public OperatorStateBackend createOperatorStateBackend(
 		Environment env,
 		String operatorIdentifier,
+		MetricGroup metricGroup,
 		@Nonnull Collection<OperatorStateHandle> stateHandles,
 		CloseableRegistry cancelStreamRegistry) throws Exception {
 
@@ -310,6 +311,7 @@ public class MemoryStateBackend extends AbstractFileStateBackend implements Conf
 			env.getUserClassLoader(),
 			env.getExecutionConfig(),
 			isUsingAsynchronousSnapshots(),
+			metricGroup,
 			stateHandles,
 			cancelStreamRegistry).build();
 	}
@@ -339,6 +341,7 @@ public class MemoryStateBackend extends AbstractFileStateBackend implements Conf
 			keyGroupRange,
 			env.getExecutionConfig(),
 			ttlTimeProvider,
+			metricGroup,
 			stateHandles,
 			AbstractStateBackend.getCompressionDecorator(env.getExecutionConfig()),
 			taskStateManager.createLocalRecoveryConfig(),

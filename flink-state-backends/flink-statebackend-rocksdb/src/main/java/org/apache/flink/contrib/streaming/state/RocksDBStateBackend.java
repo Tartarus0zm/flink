@@ -552,6 +552,7 @@ public class RocksDBStateBackend extends AbstractStateBackend implements Configu
 	public OperatorStateBackend createOperatorStateBackend(
 		Environment env,
 		String operatorIdentifier,
+		MetricGroup metricGroup,
 		@Nonnull Collection<OperatorStateHandle> stateHandles,
 		CloseableRegistry cancelStreamRegistry) throws Exception {
 
@@ -561,6 +562,7 @@ public class RocksDBStateBackend extends AbstractStateBackend implements Configu
 			env.getUserClassLoader(),
 			env.getExecutionConfig(),
 			asyncSnapshots,
+			metricGroup,
 			stateHandles,
 			cancelStreamRegistry).build();
 	}

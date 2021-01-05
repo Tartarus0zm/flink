@@ -30,6 +30,9 @@ import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkRuntimeException;
 import org.apache.flink.util.function.ThrowingRunnable;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -41,6 +44,9 @@ import java.util.concurrent.ExecutionException;
  * Help class for downloading RocksDB state files.
  */
 public class RocksDBStateDownloader extends RocksDBStateDataTransfer {
+
+	private static final Logger LOG = LoggerFactory.getLogger(RocksDBStateDownloader.class);
+
 	public RocksDBStateDownloader(int restoringThreadNum) {
 		super(restoringThreadNum);
 	}
@@ -63,8 +69,13 @@ public class RocksDBStateDownloader extends RocksDBStateDataTransfer {
 		final Map<StateHandleID, StreamStateHandle> miscFiles =
 			restoreStateHandle.getPrivateState();
 
+		long startTime = System.currentTimeMillis();
 		downloadDataForAllStateHandles(sstFiles, dest, closeableRegistry);
+		long sstDownloadTime = System.currentTimeMillis();
+		LOG.info("Download RocksDB sst duration : {}", sstDownloadTime - startTime);
 		downloadDataForAllStateHandles(miscFiles, dest, closeableRegistry);
+		long metadataDownloadTime = System.currentTimeMillis();
+		LOG.info("Download RocksDB metadata duration : {}", metadataDownloadTime - sstDownloadTime);
 	}
 
 	/**

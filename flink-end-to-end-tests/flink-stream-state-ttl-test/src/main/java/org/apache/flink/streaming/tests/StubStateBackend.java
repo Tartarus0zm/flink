@@ -100,8 +100,9 @@ final class StubStateBackend implements StateBackend {
 	public OperatorStateBackend createOperatorStateBackend(
 		Environment env,
 		String operatorIdentifier,
+		MetricGroup metricGroup,
 		@Nonnull Collection<OperatorStateHandle> stateHandles,
 		CloseableRegistry cancelStreamRegistry) throws Exception {
-		return backend.createOperatorStateBackend(env, operatorIdentifier, stateHandles, cancelStreamRegistry);
+		return backend.createOperatorStateBackend(env, operatorIdentifier, metricGroup, stateHandles, cancelStreamRegistry);
 	}
 }

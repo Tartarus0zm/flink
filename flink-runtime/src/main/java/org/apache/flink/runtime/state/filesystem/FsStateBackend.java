@@ -521,6 +521,7 @@ public class FsStateBackend extends AbstractFileStateBackend implements Configur
 			keyGroupRange,
 			env.getExecutionConfig(),
 			ttlTimeProvider,
+			metricGroup,
 			stateHandles,
 			AbstractStateBackend.getCompressionDecorator(env.getExecutionConfig()),
 			localRecoveryConfig,
@@ -533,6 +534,7 @@ public class FsStateBackend extends AbstractFileStateBackend implements Configur
 	public OperatorStateBackend createOperatorStateBackend(
 		Environment env,
 		String operatorIdentifier,
+		MetricGroup metricGroup,
 		@Nonnull Collection<OperatorStateHandle> stateHandles,
 		CloseableRegistry cancelStreamRegistry) throws BackendBuildingException {
 
@@ -540,6 +542,7 @@ public class FsStateBackend extends AbstractFileStateBackend implements Configur
 			env.getUserClassLoader(),
 			env.getExecutionConfig(),
 			isUsingAsynchronousSnapshots(),
+			metricGroup,
 			stateHandles,
 			cancelStreamRegistry).build();
 	}

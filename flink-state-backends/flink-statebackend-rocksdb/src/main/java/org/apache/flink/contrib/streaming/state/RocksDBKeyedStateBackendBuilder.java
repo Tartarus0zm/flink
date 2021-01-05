@@ -104,8 +104,6 @@ public class RocksDBKeyedStateBackendBuilder<K> extends AbstractKeyedStateBacken
 	/** Path where this configured instance stores its RocksDB database. */
 	private final File instanceRocksDBPath;
 
-	private final MetricGroup metricGroup;
-
 	/** True if incremental checkpointing is enabled. */
 	private boolean enableIncrementalCheckpointing;
 	/** True if ttl compaction filter is enabled. */
@@ -146,7 +144,8 @@ public class RocksDBKeyedStateBackendBuilder<K> extends AbstractKeyedStateBacken
 			ttlTimeProvider,
 			stateHandles,
 			keyGroupCompressionDecorator,
-			cancelStreamRegistry);
+			cancelStreamRegistry,
+			metricGroup);
 
 		this.operatorIdentifier = operatorIdentifier;
 		this.priorityQueueStateType = priorityQueueStateType;
@@ -156,7 +155,6 @@ public class RocksDBKeyedStateBackendBuilder<K> extends AbstractKeyedStateBacken
 		this.optionsContainer = optionsContainer;
 		this.instanceBasePath = instanceBasePath;
 		this.instanceRocksDBPath = new File(instanceBasePath, DB_INSTANCE_DIR_STRING);
-		this.metricGroup = metricGroup;
 		this.enableIncrementalCheckpointing = false;
 		this.nativeMetricOptions = new RocksDBNativeMetricOptions();
 		this.numberOfTransferingThreads = RocksDBOptions.CHECKPOINT_TRANSFER_THREAD_NUM.defaultValue();
@@ -276,7 +274,12 @@ public class RocksDBKeyedStateBackendBuilder<K> extends AbstractKeyedStateBacken
 				prepareDirectories();
 				restoreOperation = getRocksDBRestoreOperation(
 					keyGroupPrefixBytes, cancelStreamRegistry, kvStateInformation, ttlCompactFiltersManager);
+
+				long startTime = System.currentTimeMillis();
 				RocksDBRestoreResult restoreResult = restoreOperation.restore();
+				restoreDuration = System.currentTimeMillis() - startTime;
+				LOG.info("Keyed state restore duration : {} ms", restoreDuration);
+
 				db = restoreResult.getDb();
 				defaultColumnFamilyHandle = restoreResult.getDefaultColumnFamilyHandle();
 				nativeMetricMonitor = restoreResult.getNativeMetricMonitor();

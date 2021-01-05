@@ -192,6 +192,7 @@ public class CheckpointSettingsSerializableTest extends TestLogger {
 		public OperatorStateBackend createOperatorStateBackend(
 			Environment env,
 			String operatorIdentifier,
+			MetricGroup metricGroup,
 			@Nonnull Collection<OperatorStateHandle> stateHandles,
 			CloseableRegistry cancelStreamRegistry) throws Exception {
 			throw new UnsupportedOperationException();

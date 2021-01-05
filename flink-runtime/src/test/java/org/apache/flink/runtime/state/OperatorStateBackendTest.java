@@ -32,6 +32,7 @@ import org.apache.flink.core.fs.CloseableRegistry;
 import org.apache.flink.core.memory.DataInputView;
 import org.apache.flink.core.memory.DataOutputView;
 import org.apache.flink.core.testutils.OneShotLatch;
+import org.apache.flink.metrics.groups.UnregisteredMetricsGroup;
 import org.apache.flink.runtime.checkpoint.CheckpointOptions;
 import org.apache.flink.runtime.checkpoint.StateObjectCollection;
 import org.apache.flink.runtime.concurrent.FutureUtils;
@@ -80,7 +81,8 @@ public class OperatorStateBackendTest {
 		final AbstractStateBackend abstractStateBackend = new MemoryStateBackend();
 		CloseableRegistry cancelStreamRegistry = new CloseableRegistry();
 		final OperatorStateBackend operatorStateBackend = abstractStateBackend.createOperatorStateBackend(
-				createMockEnvironment(), "test-operator", emptyStateHandles, cancelStreamRegistry);
+			createMockEnvironment(), "test-operator",
+			new UnregisteredMetricsGroup(), emptyStateHandles, cancelStreamRegistry);
 
 		assertNotNull(operatorStateBackend);
 		assertTrue(operatorStateBackend.getRegisteredStateNames().isEmpty());
@@ -235,7 +237,8 @@ public class OperatorStateBackendTest {
 
 		final Environment env = createMockEnvironment();
 		CloseableRegistry cancelStreamRegistry = new CloseableRegistry();
-		OperatorStateBackend operatorStateBackend = abstractStateBackend.createOperatorStateBackend(env, "test-op-name", emptyStateHandles, cancelStreamRegistry);
+		OperatorStateBackend operatorStateBackend = abstractStateBackend.createOperatorStateBackend(env, "test-op-name",
+			new UnregisteredMetricsGroup(), emptyStateHandles, cancelStreamRegistry);
 
 		AtomicInteger copyCounter = new AtomicInteger(0);
 		TypeSerializer<Integer> serializer = new VerifyingIntSerializer(env.getUserClassLoader(), copyCounter);
@@ -372,7 +375,8 @@ public class OperatorStateBackendTest {
 		CloseableRegistry cancelStreamRegistry = new CloseableRegistry();
 
 		final OperatorStateBackend operatorStateBackend =
-				abstractStateBackend.createOperatorStateBackend(createMockEnvironment(), "testOperator", emptyStateHandles, cancelStreamRegistry);
+			abstractStateBackend.createOperatorStateBackend(createMockEnvironment(), "testOperator",
+				new UnregisteredMetricsGroup(), emptyStateHandles, cancelStreamRegistry);
 
 		CheckpointStreamFactory streamFactory = new MemCheckpointStreamFactory(4096);
 
@@ -392,6 +396,7 @@ public class OperatorStateBackendTest {
 			abstractStateBackend.createOperatorStateBackend(
 				createMockEnvironment(),
 				"testOperator",
+				new UnregisteredMetricsGroup(),
 				emptyStateHandles,
 				new CloseableRegistry());
 
@@ -492,6 +497,7 @@ public class OperatorStateBackendTest {
 		OperatorStateBackend operatorStateBackend = abstractStateBackend.createOperatorStateBackend(
 			createMockEnvironment(),
 			"test-op-name",
+			new UnregisteredMetricsGroup(),
 			emptyStateHandles,
 			new CloseableRegistry());
 		ListStateDescriptor<Serializable> stateDescriptor1 = new ListStateDescriptor<>("test1", new JavaSerializer<>());
@@ -540,8 +546,9 @@ public class OperatorStateBackendTest {
 			operatorStateBackend.dispose();
 
 			operatorStateBackend = abstractStateBackend.createOperatorStateBackend(
-					createMockEnvironment(),
-					"testOperator",
+				createMockEnvironment(),
+				"testOperator",
+				new UnregisteredMetricsGroup(),
 				StateObjectCollection.singleton(stateHandle),
 				new CloseableRegistry());
 
@@ -709,6 +716,7 @@ public class OperatorStateBackendTest {
 			operatorStateBackend = abstractStateBackend.createOperatorStateBackend(
 				createMockEnvironment(),
 				"testOperator",
+				new UnregisteredMetricsGroup(),
 				StateObjectCollection.singleton(stateHandle),
 				cancelStreamRegistry);
 
@@ -950,6 +958,7 @@ public class OperatorStateBackendTest {
 		return abstractStateBackend.createOperatorStateBackend(
 			createMockEnvironment(),
 			"testOperator",
+			new UnregisteredMetricsGroup(),
 			toRestore,
 			new CloseableRegistry());
 	}

@@ -21,6 +21,8 @@ package org.apache.flink.runtime.state;
 import org.apache.flink.api.common.ExecutionConfig;
 import org.apache.flink.api.common.typeutils.TypeSerializer;
 import org.apache.flink.core.fs.CloseableRegistry;
+import org.apache.flink.metrics.Gauge;
+import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.runtime.query.TaskKvStateRegistry;
 import org.apache.flink.runtime.state.ttl.TtlTimeProvider;
 
@@ -33,6 +35,9 @@ import java.util.Collection;
  */
 public abstract class AbstractKeyedStateBackendBuilder<K>
 	implements StateBackendBuilder<AbstractKeyedStateBackend, BackendBuildingException> {
+
+	protected static final String RESTORE_DURATION_METRIC = "keyedStateRestoreDuration";
+
 	protected final TaskKvStateRegistry kvStateRegistry;
 	protected final StateSerializerProvider<K> keySerializerProvider;
 	protected final ClassLoader userCodeClassLoader;
@@ -43,6 +48,8 @@ public abstract class AbstractKeyedStateBackendBuilder<K>
 	protected final StreamCompressionDecorator keyGroupCompressionDecorator;
 	protected final Collection<KeyedStateHandle> restoreStateHandles;
 	protected final CloseableRegistry cancelStreamRegistry;
+	protected final MetricGroup metricGroup;
+	protected long restoreDuration;
 
 	public AbstractKeyedStateBackendBuilder(
 		TaskKvStateRegistry kvStateRegistry,
@@ -54,7 +61,8 @@ public abstract class AbstractKeyedStateBackendBuilder<K>
 		TtlTimeProvider ttlTimeProvider,
 		@Nonnull Collection<KeyedStateHandle> stateHandles,
 		StreamCompressionDecorator keyGroupCompressionDecorator,
-		CloseableRegistry cancelStreamRegistry) {
+		CloseableRegistry cancelStreamRegistry,
+		MetricGroup metricGroup) {
 		this.kvStateRegistry = kvStateRegistry;
 		this.keySerializerProvider = StateSerializerProvider.fromNewRegisteredSerializer(keySerializer);
 		this.userCodeClassLoader = userCodeClassLoader;
@@ -65,5 +73,7 @@ public abstract class AbstractKeyedStateBackendBuilder<K>
 		this.keyGroupCompressionDecorator = keyGroupCompressionDecorator;
 		this.restoreStateHandles = stateHandles;
 		this.cancelStreamRegistry = cancelStreamRegistry;
+		this.metricGroup = metricGroup;
+		this.metricGroup.gauge(RESTORE_DURATION_METRIC, (Gauge<Long>) () -> restoreDuration);
 	}
 }
