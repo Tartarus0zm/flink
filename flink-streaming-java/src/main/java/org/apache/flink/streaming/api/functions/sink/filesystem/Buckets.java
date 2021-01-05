@@ -25,6 +25,8 @@ import org.apache.flink.core.fs.FileSystem;
 import org.apache.flink.core.fs.Path;
 import org.apache.flink.core.fs.RecoverableWriter;
 import org.apache.flink.core.io.SimpleVersionedSerialization;
+import org.apache.flink.streaming.api.TimerService;
+import org.apache.flink.streaming.api.functions.ProcessFunction;
 import org.apache.flink.streaming.api.functions.sink.SinkFunction;
 import org.apache.flink.util.Preconditions;
 
@@ -268,6 +270,28 @@ public class Buckets<IN, BucketID> {
 				context.timestamp(),
 				context.currentWatermark(),
 				currentProcessingTime);
+
+		final BucketID bucketId = bucketAssigner.getBucketId(value, bucketerContext);
+		final Bucket<IN, BucketID> bucket = getOrCreateBucketForBucketId(bucketId);
+		bucket.write(value, currentProcessingTime);
+
+		// we update the global max counter here because as buckets become inactive and
+		// get removed from the list of active buckets, at the time when we want to create
+		// another part file for the bucket, if we start from 0 we may overwrite previous parts.
+
+		this.maxPartCounter = Math.max(maxPartCounter, bucket.getPartCounter());
+		return bucket;
+	}
+
+	Bucket<IN, BucketID> onElementForProcessFunction(final IN value, final ProcessFunction.Context context) throws Exception {
+		TimerService timerService = context.timerService();
+		final long currentProcessingTime = timerService.currentProcessingTime();
+
+		// setting the values in the bucketer context
+		bucketerContext.update(
+			context.timestamp(),
+			timerService.currentWatermark(),
+			currentProcessingTime);
 
 		final BucketID bucketId = bucketAssigner.getBucketId(value, bucketerContext);
 		final Bucket<IN, BucketID> bucket = getOrCreateBucketForBucketId(bucketId);

@@ -247,13 +247,13 @@ class HadoopRecoverableFsDataOutputStream extends RecoverableFsDataOutputStream 
 				srcStatus = fs.getFileStatus(src);
 			}
 			catch (IOException e) {
-				throw new IOException("Cannot clean commit: Staging file does not exist.");
+				throw new IOException("Cannot clean commit: Staging file: " + src + " does not exist.", e);
 			}
 
 			if (srcStatus.getLen() != expectedLength) {
 				// something was done to this file since the committer was created.
 				// this is not the "clean" case
-				throw new IOException("Cannot clean commit: File has trailing junk data.");
+				throw new IOException("Cannot clean commit: File: " + src + " has trailing junk data.");
 			}
 
 			try {
@@ -278,7 +278,8 @@ class HadoopRecoverableFsDataOutputStream extends RecoverableFsDataOutputStream 
 				// status remains null
 			}
 			catch (IOException e) {
-				throw new IOException("Committing during recovery failed: Could not access status of source file.");
+				throw new IOException("Committing during recovery failed: Could not access status of source file: "
+					+ src + ".", e);
 			}
 
 			if (srcStatus != null) {
