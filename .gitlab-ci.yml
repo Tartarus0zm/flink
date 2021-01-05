@@ -6,7 +6,7 @@ stages:
 build:
  image: registry.corp.kuaishou.com/kks/cicd/java1.8.0.102:latest
  tags:
-   - docker
+   - no-docker
  stage: unittest
  script:
-   - 'su-exec op mvn test -pl \!flink-yarn-tests,\!flink-end-to-end-tests/flink-end-to-end-tests-common-kafka,\!flink-end-to-end-tests/flink-quickstart-test -nsu -Dskip.npm -Dflink.convergence.phase=test -Dflink.forkCount=4 -Dflink.forkCountTestPackage=4 -B -Dscala-2.11 -Dorg.slf4j.simpleLogger.log.org.apache.maven.cli.transfer.Slf4jMavenTransferListener=warn'
+   - 'mvn test -pl \!flink-yarn-tests,\!flink-end-to-end-tests/flink-end-to-end-tests-common-kafka,\!flink-end-to-end-tests/flink-quickstart-test -nsu -Dskip.npm -Dflink.convergence.phase=test -Dflink.forkCount=4 -Dflink.forkCountTestPackage=4 -B -Dscala-2.11 -Dorg.slf4j.simpleLogger.log.org.apache.maven.cli.transfer.Slf4jMavenTransferListener=warn'

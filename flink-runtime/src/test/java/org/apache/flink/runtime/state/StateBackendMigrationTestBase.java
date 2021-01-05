@@ -1272,12 +1272,12 @@ public abstract class StateBackendMigrationTestBase<B extends AbstractStateBacke
 
 	private OperatorStateBackend createOperatorStateBackend() throws Exception {
 		return getStateBackend().createOperatorStateBackend(
-			env, "test_op", Collections.emptyList(), new CloseableRegistry());
+			env, "test_op", new UnregisteredMetricsGroup(), Collections.emptyList(), new CloseableRegistry());
 	}
 
 	private OperatorStateBackend createOperatorStateBackend(Collection<OperatorStateHandle> state) throws Exception {
 		return getStateBackend().createOperatorStateBackend(
-			env, "test_op", state, new CloseableRegistry());
+			env, "test_op", new UnregisteredMetricsGroup(), state, new CloseableRegistry());
 	}
 
 	private OperatorStateBackend restoreOperatorStateBackend(OperatorStateHandle state) throws Exception {

@@ -84,9 +84,11 @@ public class TestSpyWrapperStateBackend extends AbstractStateBackend {
 		public OperatorStateBackend createOperatorStateBackend(
 			Environment env,
 			String operatorIdentifier,
+			MetricGroup metricGroup,
 			@Nonnull Collection<OperatorStateHandle> stateHandles,
 			CloseableRegistry cancelStreamRegistry) throws Exception {
-			return spy(delegate.createOperatorStateBackend(env, operatorIdentifier, stateHandles, cancelStreamRegistry));
+			return spy(delegate.createOperatorStateBackend(env, operatorIdentifier,
+				metricGroup, stateHandles, cancelStreamRegistry));
 		}
 
 	@Override

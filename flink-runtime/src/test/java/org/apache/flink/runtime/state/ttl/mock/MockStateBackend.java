@@ -142,6 +142,7 @@ public class MockStateBackend extends AbstractStateBackend {
 			keyGroupRange,
 			env.getExecutionConfig(),
 			ttlTimeProvider,
+			metricGroup,
 			stateHandles,
 			AbstractStateBackend.getCompressionDecorator(env.getExecutionConfig()),
 			cancelStreamRegistry).build();
@@ -151,6 +152,7 @@ public class MockStateBackend extends AbstractStateBackend {
 	public OperatorStateBackend createOperatorStateBackend(
 		Environment env,
 		String operatorIdentifier,
+		MetricGroup metricGroup,
 		@Nonnull Collection<OperatorStateHandle> stateHandles,
 		CloseableRegistry cancelStreamRegistry) {
 		throw new UnsupportedOperationException();

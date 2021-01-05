@@ -21,6 +21,7 @@ package org.apache.flink.runtime.state.ttl.mock;
 import org.apache.flink.api.common.ExecutionConfig;
 import org.apache.flink.api.common.typeutils.TypeSerializer;
 import org.apache.flink.core.fs.CloseableRegistry;
+import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.runtime.query.TaskKvStateRegistry;
 import org.apache.flink.runtime.state.AbstractKeyedStateBackendBuilder;
 import org.apache.flink.runtime.state.KeyGroupRange;
@@ -50,6 +51,7 @@ public class MockKeyedStateBackendBuilder<K> extends AbstractKeyedStateBackendBu
 		KeyGroupRange keyGroupRange,
 		ExecutionConfig executionConfig,
 		TtlTimeProvider ttlTimeProvider,
+		MetricGroup metricGroup,
 		@Nonnull Collection<KeyedStateHandle> stateHandles,
 		StreamCompressionDecorator keyGroupCompressionDecorator,
 		CloseableRegistry cancelStreamRegistry) {
@@ -63,7 +65,8 @@ public class MockKeyedStateBackendBuilder<K> extends AbstractKeyedStateBackendBu
 			ttlTimeProvider,
 			stateHandles,
 			keyGroupCompressionDecorator,
-			cancelStreamRegistry);
+			cancelStreamRegistry,
+			metricGroup);
 	}
 
 	@Override

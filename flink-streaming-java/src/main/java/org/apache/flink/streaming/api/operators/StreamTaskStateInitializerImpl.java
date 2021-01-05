@@ -152,7 +152,8 @@ public class StreamTaskStateInitializerImpl implements StreamTaskStateInitialize
 			operatorStateBackend = operatorStateBackend(
 				operatorIdentifierText,
 				prioritizedOperatorSubtaskStates,
-				streamTaskCloseableRegistry);
+				streamTaskCloseableRegistry,
+				metricGroup);
 
 			// -------------- Raw State Streams --------------
 			rawKeyedStateInputs = rawKeyedStateInputs(
@@ -242,7 +243,8 @@ public class StreamTaskStateInitializerImpl implements StreamTaskStateInitialize
 	protected OperatorStateBackend operatorStateBackend(
 		String operatorIdentifierText,
 		PrioritizedOperatorSubtaskState prioritizedOperatorSubtaskStates,
-		CloseableRegistry backendCloseableRegistry) throws Exception {
+		CloseableRegistry backendCloseableRegistry,
+		MetricGroup metricGroup) throws Exception {
 
 		String logDescription = "operator state backend for " + operatorIdentifierText;
 
@@ -256,6 +258,7 @@ public class StreamTaskStateInitializerImpl implements StreamTaskStateInitialize
 				(stateHandles) -> stateBackend.createOperatorStateBackend(
 					environment,
 					operatorIdentifierText,
+					metricGroup,
 					stateHandles,
 					cancelStreamRegistryForRestore),
 				backendCloseableRegistry,

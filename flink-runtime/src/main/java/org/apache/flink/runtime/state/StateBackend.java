@@ -164,6 +164,7 @@ public interface StateBackend extends java.io.Serializable {
 	 *
 	 * @param env The runtime environment of the executing task.
 	 * @param operatorIdentifier The identifier of the operator whose state should be stored.
+	 * @param metricGroup          The parent metric group for all state backend metrics.
 	 * @param stateHandles The state handles for restore.
 	 * @param cancelStreamRegistry The registry to register streams to close if task canceled.
 	 *
@@ -174,6 +175,7 @@ public interface StateBackend extends java.io.Serializable {
 	OperatorStateBackend createOperatorStateBackend(
 		Environment env,
 		String operatorIdentifier,
+		MetricGroup metricGroup,
 		@Nonnull Collection<OperatorStateHandle> stateHandles,
 		CloseableRegistry cancelStreamRegistry) throws Exception;
 }

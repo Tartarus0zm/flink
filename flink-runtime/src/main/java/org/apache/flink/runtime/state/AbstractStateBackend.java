@@ -73,6 +73,7 @@ public abstract class AbstractStateBackend implements StateBackend, java.io.Seri
 	public abstract OperatorStateBackend createOperatorStateBackend(
 		Environment env,
 		String operatorIdentifier,
+		MetricGroup metricGroup,
 		@Nonnull Collection<OperatorStateHandle> stateHandles,
 		CloseableRegistry cancelStreamRegistry) throws Exception;
 }

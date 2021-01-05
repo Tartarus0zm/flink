@@ -295,6 +295,7 @@ public class StreamTaskTerminationTest extends TestLogger {
 		public OperatorStateBackend createOperatorStateBackend(
 			Environment env,
 			String operatorIdentifier,
+			MetricGroup metricGroup,
 			@Nonnull Collection<OperatorStateHandle> stateHandles,
 			CloseableRegistry cancelStreamRegistry) throws Exception {
 			OperatorStateBackend operatorStateBackend = mock(OperatorStateBackend.class);
