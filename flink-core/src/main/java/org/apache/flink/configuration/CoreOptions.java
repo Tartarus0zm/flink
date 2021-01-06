@@ -273,6 +273,13 @@ public class CoreOptions {
 			.withDescription("The default filesystem scheme, used for paths that do not declare a scheme explicitly." +
 				" May contain an authority, e.g. host:port in case of an HDFS NameNode.");
 
+	@Documentation.Section(Documentation.Sections.COMMON_MISCELLANEOUS)
+	public static final ConfigOption<MemorySize> FILESYSTEM_READ_BUFFER_SIZE = ConfigOptions
+		.key("fs.hdfs.read-buffer.size")
+		.memoryType()
+		.defaultValue(MemorySize.parse("4kb"))
+		.withDescription("The default size of the read buffer for the hdfs input stream.");
+
 	/**
 	 * Specifies whether file output writers should overwrite existing files by default.
 	 */
