@@ -1033,7 +1033,7 @@ public class CheckpointCoordinator {
 	 *                               checkpoint.
 	 */
 	@Deprecated
-	public boolean restoreLatestCheckpointedState(
+	public CheckpointRestoreResult restoreLatestCheckpointedState(
 			Map<JobVertexID, ExecutionJobVertex> tasks,
 			boolean errorIfNoCheckpoint,
 			boolean allowNonRestoredState) throws Exception {
@@ -1063,7 +1063,7 @@ public class CheckpointCoordinator {
 	 *                               that restores <i>non-partitioned</i> state from this
 	 *                               checkpoint.
 	 */
-	public boolean restoreLatestCheckpointedState(
+	public CheckpointRestoreResult restoreLatestCheckpointedState(
 			final Set<ExecutionJobVertex> tasks,
 			final boolean errorIfNoCheckpoint,
 			final boolean allowNonRestoredState) throws Exception {
@@ -1092,15 +1092,20 @@ public class CheckpointCoordinator {
 			// Restore from the latest checkpoint
 			CompletedCheckpoint latest = completedCheckpointStore.getLatestCheckpoint(isPreferCheckpointForRecovery);
 
-			if (latest == null || !isCheckpointSchedulerEnabled) {
+			if (latest == null) {
 				if (errorIfNoCheckpoint) {
 					throw new IllegalStateException("No completed checkpoint available");
 				} else {
 					LOG.debug("Resetting the master hooks.");
 					MasterHooks.reset(masterHooks.values(), LOG);
 
-					return false;
+					return CheckpointRestoreResult.NO_CHECKPOINT_TO_RESTORE;
 				}
+			} else if (!isCheckpointSchedulerEnabled && !errorIfNoCheckpoint) {
+				LOG.warn("Don't restore job {} from latest valid checkpoint: {}.", job, latest);
+				MasterHooks.reset(masterHooks.values(), LOG);
+
+				return CheckpointRestoreResult.NO_NEED_TO_RESTORE;
 			}
 
 			LOG.info("Restoring job {} from latest valid checkpoint: {}.", job, latest);
@@ -1135,7 +1140,7 @@ public class CheckpointCoordinator {
 				statsTracker.reportRestoredCheckpoint(restored);
 			}
 
-			return true;
+			return CheckpointRestoreResult.RESTORE_SUCCESS;
 		}
 	}
 
@@ -1151,7 +1156,7 @@ public class CheckpointCoordinator {
 	 * @param userClassLoader  The class loader to resolve serialized classes in
 	 *                         legacy savepoint versions.
 	 */
-	public boolean restoreSavepoint(
+	public CheckpointRestoreResult restoreSavepoint(
 			String savepointPointer,
 			boolean allowNonRestored,
 			Map<JobVertexID, ExecutionJobVertex> tasks,
@@ -1243,8 +1248,8 @@ public class CheckpointCoordinator {
 	}
 
 	public void configureCheckpointScheduler(boolean enable) {
+		this.isCheckpointSchedulerEnabled = enable;
 		if (jobStatusListener != null) {
-			this.isCheckpointSchedulerEnabled = enable;
 			((CheckpointCoordinatorDeActivator) jobStatusListener).setCheckpointSchedulerEnabled(enable);
 		}
 	}
