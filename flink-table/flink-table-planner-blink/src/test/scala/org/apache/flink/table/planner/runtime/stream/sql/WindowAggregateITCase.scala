@@ -21,10 +21,11 @@ package org.apache.flink.table.planner.runtime.stream.sql
 import org.apache.flink.api.common.time.Time
 import org.apache.flink.api.common.typeinfo.TypeInformation
 import org.apache.flink.api.scala._
+import org.apache.flink.table.api.config.ExecutionConfigOptions.{TABLE_EXEC_WINDOW_AGG_RETRACT_INPUT_STREAM_ENABLED, TABLE_EXEC_WINDOW_AGG_ALLOW_LATENESS_DEPENDS_ON_TLL_ENABLED, TABLE_EXEC_WINDOW_AGG_ALLOW_LATENESS}
 import org.apache.flink.table.api.scala._
 import org.apache.flink.table.api.{TableConfig, Types}
 import org.apache.flink.table.planner.plan.utils.JavaUserDefinedAggFunctions.{ConcatDistinctAggFunction, WeightedAvg}
-import org.apache.flink.table.planner.plan.utils.WindowEmitStrategy.{TABLE_EXEC_EMIT_LATE_FIRE_DELAY, TABLE_EXEC_EMIT_LATE_FIRE_ENABLED}
+import org.apache.flink.table.planner.plan.utils.WindowEmitStrategy.{TABLE_EXEC_EMIT_EARLY_FIRE_DELAY, TABLE_EXEC_EMIT_EARLY_FIRE_ENABLED, TABLE_EXEC_EMIT_LATE_FIRE_DELAY, TABLE_EXEC_EMIT_LATE_FIRE_ENABLED}
 import org.apache.flink.table.planner.runtime.utils.StreamingWithStateTestBase.StateBackendMode
 import org.apache.flink.table.planner.runtime.utils.TimeTestUtil.TimestampAndWatermarkWithOffset
 import org.apache.flink.table.planner.runtime.utils._
@@ -144,6 +145,90 @@ class WindowAggregateITCase(mode: StateBackendMode)
       "null,1969-12-31T04:00:00.001,1970-01-01T04:00,1,1,1,1,null",
       "null,1969-12-31T16:00:00.001,1970-01-01T16:00,1,1,1,1,null")
     assertEquals(expected.sorted, sink.getAppendResults.sorted)
+  }
+
+  @Test
+  def testWindowAggWithDeduplicateAsInput(): Unit = {
+    val data = List(
+      (3L, 2, 2d, 2f, new BigDecimal("2"), "Hello", "a"),
+      (4L, 5, 5d, 5f, new BigDecimal("5"), "Hello", "a"),
+      (6L, 5, 5d, 5f, new BigDecimal("5"), "Hello", "a"),
+      (7L, 3, 3d, 3f, new BigDecimal("3"), "Hello", "b")
+    )
+    tEnv.getConfig.getConfiguration.setBoolean(
+      TABLE_EXEC_WINDOW_AGG_RETRACT_INPUT_STREAM_ENABLED, true)
+    tEnv.getConfig.getConfiguration.setBoolean(
+      TABLE_EXEC_WINDOW_AGG_ALLOW_LATENESS_DEPENDS_ON_TLL_ENABLED, false)
+    tEnv.getConfig.getConfiguration.setString(
+      TABLE_EXEC_WINDOW_AGG_ALLOW_LATENESS, "5 ms")
+    val stream = failingDataSource(data)
+      .assignTimestampsAndWatermarks(new TimestampAndWatermarkWithOffset
+        [(Long, Int, Double, Float, BigDecimal, String, String)](0L))
+    val table = stream.toTable(tEnv,
+      'rowtime.rowtime, 'int, 'double, 'float, 'bigdec, 'string, 'name)
+    tEnv.registerTable("T1", table)
+    val sql =
+      """
+        |SELECT
+        |`string`,
+        |TUMBLE_START(rowtime, INTERVAL '0.005' SECOND) as w_start,
+        |TUMBLE_END(rowtime, INTERVAL '0.005' SECOND) as w_end,
+        |COUNT(1) AS cnt
+        |FROM
+        | (
+        | SELECT `string`, rowtime
+        | FROM (
+        |  SELECT *,
+        |  ROW_NUMBER() OVER (PARTITION BY `string` ORDER BY rowtime DESC) as rowNum
+        |   FROM T1
+        | )
+        | WHERE rowNum = 1
+        |)
+        |GROUP BY `string`, TUMBLE(rowtime, INTERVAL '0.005' SECOND)
+        |""".stripMargin
+    val sink = new TestingRetractSink
+    tEnv.sqlQuery(sql).toRetractStream[Row].addSink(sink).setParallelism(1)
+    env.execute()
+
+    val expected = Seq(
+      "(true,Hello,1970-01-01T00:00,1970-01-01T00:00:00.005,1)",
+      "(false,Hello,1970-01-01T00:00,1970-01-01T00:00:00.005,1)",
+      "(true,Hello,1970-01-01T00:00,1970-01-01T00:00:00.005,0)",
+      "(true,Hello,1970-01-01T00:00:00.005,1970-01-01T00:00:00.010,1)"
+    )
+    assertEquals(expected, sink.getRawResults)
+  }
+
+  @Test
+  def testWindowAggWithEarlyFireWindowAggAsInput(): Unit = {
+    tEnv.getConfig.getConfiguration.setBoolean(TABLE_EXEC_EMIT_EARLY_FIRE_ENABLED, true)
+    tEnv.getConfig.getConfiguration.setString(TABLE_EXEC_EMIT_EARLY_FIRE_DELAY, "1 ms")
+    tEnv.getConfig.getConfiguration.setBoolean(
+      TABLE_EXEC_WINDOW_AGG_RETRACT_INPUT_STREAM_ENABLED, true)
+    val stream = failingDataSource(data)
+      .assignTimestampsAndWatermarks(new TimestampAndWatermarkWithOffset
+        [(Long, Int, Double, Float, BigDecimal, String, String)](10L))
+    val table = stream.toTable(tEnv,
+      'rowtime.rowtime, 'int, 'double, 'float, 'bigdec, 'string, 'name)
+    tEnv.registerTable("T1", table)
+
+    val sql =
+      """
+        |SELECT SUM(cnt)
+        |FROM (
+        |  SELECT COUNT(1) AS cnt, TUMBLE_ROWTIME(rowtime, INTERVAL '10' SECOND) AS ts
+        |  FROM T1
+        |  GROUP BY `int`, `string`, TUMBLE(rowtime, INTERVAL '10' SECOND)
+        |)
+        |GROUP BY TUMBLE(ts, INTERVAL '10' SECOND)
+        |""".stripMargin
+
+    val sink = new TestingRetractSink
+    tEnv.sqlQuery(sql).toRetractStream[Row].addSink(sink).setParallelism(1)
+    env.execute()
+
+    val expected = Seq("9")
+    assertEquals(expected.sorted, sink.getRetractResults.sorted)
   }
 
   @Test

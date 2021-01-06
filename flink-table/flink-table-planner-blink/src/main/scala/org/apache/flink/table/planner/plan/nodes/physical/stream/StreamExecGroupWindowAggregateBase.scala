@@ -132,8 +132,9 @@ abstract class StreamExecGroupWindowAggregateBase(
     val outRowType = BaseRowTypeInfo.of(FlinkTypeFactory.toLogicalRowType(outputRowType))
 
     val inputIsAccRetract = StreamExecRetractionRules.isAccRetract(input)
-
-    if (inputIsAccRetract) {
+    val enableInputIsAccRetract = config.getConfiguration.getBoolean(
+      ExecutionConfigOptions.TABLE_EXEC_WINDOW_AGG_RETRACT_INPUT_STREAM_ENABLED)
+    if (inputIsAccRetract && !enableInputIsAccRetract) {
       throw new TableException(
         s"Group Window $aggType: Retraction on windowed GroupBy $aggType is not supported yet. \n" +
           "please re-check sql grammar. \n" +
