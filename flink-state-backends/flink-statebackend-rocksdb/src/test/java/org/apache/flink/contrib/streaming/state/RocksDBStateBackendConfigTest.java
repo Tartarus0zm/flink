@@ -52,6 +52,7 @@ import org.rocksdb.ColumnFamilyOptions;
 import org.rocksdb.CompactionOptionsUniversal;
 import org.rocksdb.CompactionStyle;
 import org.rocksdb.DBOptions;
+import org.rocksdb.InfoLogLevel;
 import org.rocksdb.util.SizeUnit;
 
 import java.io.File;
@@ -63,6 +64,7 @@ import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOption
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.LEVEL0_FILE_NUM_COMPACTION_TRIGGER;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.LEVEL0_SLOWDOWN_WRITES_TRIGGER;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.LEVEL0_STOP_WRITES_TRIGGER;
+import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.LOG_LEVEL;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.MAX_BACKGROUND_THREADS;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.MAX_OPEN_FILES;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.TARGET_FILE_SIZE_MULTIPLIER;
@@ -436,6 +438,7 @@ public class RocksDBStateBackendConfigTest {
 		final int maxBackendThreads = 10;
 		final int maxOpenFiles = 100000;
 		final CompactionStyle compactionStyle = CompactionStyle.UNIVERSAL;
+		final InfoLogLevel logLevel = InfoLogLevel.DEBUG_LEVEL;
 		final int level0FileForCompaction = 10;
 		final int level0FileForSlowDown = 20;
 		final int level0FileForStop = 30;
@@ -451,6 +454,7 @@ public class RocksDBStateBackendConfigTest {
 			// init db options and cf options.
 			flinkConfig.setString(MAX_BACKGROUND_THREADS.key(), String.valueOf(maxBackendThreads));
 			flinkConfig.setString(MAX_OPEN_FILES.key(), String.valueOf(maxOpenFiles));
+			flinkConfig.setString(LOG_LEVEL.key(), logLevel.name());
 			flinkConfig.setString(COMPACTION_STYLE.key(), compactionStyle.name());
 			flinkConfig.setString(LEVEL0_FILE_NUM_COMPACTION_TRIGGER.key(), String.valueOf(level0FileForCompaction));
 			flinkConfig.setString(LEVEL0_SLOWDOWN_WRITES_TRIGGER.key(), String.valueOf(level0FileForSlowDown));
@@ -488,6 +492,7 @@ public class RocksDBStateBackendConfigTest {
 		DefaultConfigurableOptionsFactory customizedOptions = new DefaultConfigurableOptionsFactory()
 			.setMaxBackgroundThreads(4)
 			.setMaxOpenFiles(-1)
+			.setLogLevel(InfoLogLevel.DEBUG_LEVEL)
 			.setCompactionStyle(CompactionStyle.LEVEL)
 			.setUseDynamicLevelSize(true)
 			.setTargetFileSizeBase("4MB")
@@ -505,6 +510,7 @@ public class RocksDBStateBackendConfigTest {
 
 			DBOptions dbOptions = optionsContainer.getDbOptions();
 			assertEquals(-1, dbOptions.maxOpenFiles());
+			assertEquals(InfoLogLevel.DEBUG_LEVEL, dbOptions.infoLogLevel());
 
 			ColumnFamilyOptions columnOptions = optionsContainer.getColumnOptions();
 			assertEquals(CompactionStyle.LEVEL, columnOptions.compactionStyle());
@@ -533,6 +539,7 @@ public class RocksDBStateBackendConfigTest {
 		// verify illegal configuration
 		{
 			verifyIllegalArgument(RocksDBConfigurableOptions.MAX_BACKGROUND_THREADS, "-1");
+			verifyIllegalArgument(RocksDBConfigurableOptions.LOG_LEVEL, "-1");
 			verifyIllegalArgument(RocksDBConfigurableOptions.MAX_WRITE_BUFFER_NUMBER, "-1");
 			verifyIllegalArgument(RocksDBConfigurableOptions.MIN_WRITE_BUFFER_NUMBER_TO_MERGE, "-1");
 
@@ -556,6 +563,7 @@ public class RocksDBStateBackendConfigTest {
 			configuration.setString(RocksDBConfigurableOptions.TARGET_FILE_SIZE_BASE.key(), "8 mb");
 			configuration.setString(RocksDBConfigurableOptions.MAX_SIZE_LEVEL_BASE.key(), "128MB");
 			configuration.setString(RocksDBConfigurableOptions.MAX_BACKGROUND_THREADS.key(), "4");
+			configuration.setString(RocksDBConfigurableOptions.LOG_LEVEL.key(), "DEBUG_LEVEL");
 			configuration.setString(RocksDBConfigurableOptions.MAX_WRITE_BUFFER_NUMBER.key(), "4");
 			configuration.setString(RocksDBConfigurableOptions.MIN_WRITE_BUFFER_NUMBER_TO_MERGE.key(), "2");
 			configuration.setString(RocksDBConfigurableOptions.WRITE_BUFFER_SIZE.key(), "64 MB");
