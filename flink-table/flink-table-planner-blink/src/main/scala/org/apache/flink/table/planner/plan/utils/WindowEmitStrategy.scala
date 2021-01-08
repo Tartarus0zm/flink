@@ -18,11 +18,11 @@
 package org.apache.flink.table.planner.plan.utils
 
 import org.apache.flink.annotation.Experimental
-import org.apache.flink.configuration.ConfigOption
+import org.apache.flink.configuration.{ConfigConstants, ConfigOption}
 import org.apache.flink.configuration.ConfigOptions.key
 import org.apache.flink.table.api.{TableConfig, TableException}
-import org.apache.flink.table.planner.plan.logical.{LogicalWindow, SessionGroupWindow}
-import org.apache.flink.table.planner.plan.utils.AggregateUtil.isRowtimeAttribute
+import org.apache.flink.table.planner.plan.logical.{LogicalWindow, SessionGroupWindow, SlidingGroupWindow, TumblingGroupWindow}
+import org.apache.flink.table.planner.plan.utils.AggregateUtil.{isRowtimeAttribute, toDuration}
 import org.apache.flink.table.planner.utils.TableConfigUtils.getMillisecondFromConfigDuration
 import org.apache.flink.table.runtime.operators.window.TimeWindow
 import org.apache.flink.table.runtime.operators.window.triggers._
@@ -163,10 +163,26 @@ object WindowEmitStrategy {
     } else {
       allowLatenessInMillis
     }
-    val enableEarlyFireDelay = tableConfig.getConfiguration.getBoolean(
-      TABLE_EXEC_EMIT_EARLY_FIRE_ENABLED)
     val earlyFireDelay = getMillisecondFromConfigDuration(
       tableConfig, TABLE_EXEC_EMIT_EARLY_FIRE_DELAY)
+    val enableEarlyFireDelay = if (tableConfig.getConfiguration.getBoolean(
+      TABLE_EXEC_EMIT_EARLY_FIRE_ENABLED)) {
+      if (tableConfig.getConfiguration.getBoolean(TABLE_EXEC_AUTO_OPTIMIZE_EMIT_EARLY_FIRE_ENABLED)) {
+        val windowSize = window match {
+          case TumblingGroupWindow(_, _, size) =>
+            toDuration(size).toMillis
+          case SlidingGroupWindow(_, _, size, _) =>
+            toDuration(size).toMillis
+          case _ =>
+            -1L
+        }
+        (windowSize > earlyFireDelay)
+      } else {
+        true
+      }
+    } else {
+      false
+    }
     val enableLateFireDelay = tableConfig.getConfiguration.getBoolean(
       TABLE_EXEC_EMIT_LATE_FIRE_ENABLED)
     val lateFireDelay = getMillisecondFromConfigDuration(
@@ -188,6 +204,14 @@ object WindowEmitStrategy {
       .defaultValue(JBoolean.valueOf(false))
       .withDescription("Specifies whether to enable early-fire emit." +
           "Early-fire is an emit strategy before watermark advanced to end of window.")
+
+  // It is a experimental config, will may be removed later.
+  @Experimental
+  val TABLE_EXEC_AUTO_OPTIMIZE_EMIT_EARLY_FIRE_ENABLED: ConfigOption[JBoolean] =
+  key(ConfigConstants.KWAI_TABLE_CONF_PREFIX + "table.exec.auto.optimize.emit.early-fire.enabled")
+    .defaultValue(JBoolean.valueOf(false))
+    .withDescription("Specifies whether to auto optimize enable early-fire emit." +
+      "If window size is equals early-fire delay, then disable early-fire emit.")
 
   // It is a experimental config, will may be removed later.
   @Experimental
