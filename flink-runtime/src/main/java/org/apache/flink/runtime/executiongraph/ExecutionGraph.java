@@ -536,6 +536,8 @@ public class ExecutionGraph implements AccessExecutionGraph {
 			// the periodic checkpoint scheduler is activated and deactivated as a result of
 			// job status changes (running -> on, all other states -> off)
 			registerJobStatusListener(checkpointCoordinator.createActivatorDeactivator());
+		} else {
+			checkpointCoordinator.configureCheckpointScheduler(false);
 		}
 
 		this.stateBackendName = checkpointStateBackend.getClass().getSimpleName();

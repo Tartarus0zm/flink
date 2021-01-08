@@ -479,6 +479,7 @@ public class DefaultSchedulerTest extends TestLogger {
 		// register a stateful master hook to help verify state restore
 		final TestMasterHook masterHook = TestMasterHook.fromId("testHook");
 		checkpointCoordinator.addMasterHook(masterHook);
+		checkpointCoordinator.configureCheckpointScheduler(true);
 
 		// complete one checkpoint for state restore
 		checkpointCoordinator.triggerCheckpoint(System.currentTimeMillis(),  false);
@@ -508,6 +509,7 @@ public class DefaultSchedulerTest extends TestLogger {
 		final TestMasterHook masterHook = TestMasterHook.fromId("testHook");
 		masterHook.enableFailOnRestore();
 		checkpointCoordinator.addMasterHook(masterHook);
+		checkpointCoordinator.configureCheckpointScheduler(true);
 
 		// complete one checkpoint for state restore
 		checkpointCoordinator.triggerCheckpoint(System.currentTimeMillis(),  false);

@@ -320,6 +320,6 @@ public class CompletedCheckpoint implements Serializable {
 
 	@Override
 	public String toString() {
-		return String.format("Checkpoint %d @ %d for %s", checkpointID, timestamp, job);
+		return String.format("Checkpoint %d %s @ %d for %s", checkpointID, externalPointer, timestamp, job);
 	}
 }
