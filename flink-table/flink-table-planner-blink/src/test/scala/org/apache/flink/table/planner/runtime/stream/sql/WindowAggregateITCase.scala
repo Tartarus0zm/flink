@@ -486,6 +486,83 @@ class WindowAggregateITCase(mode: StateBackendMode)
     assertEquals(expected.sorted, sink.getRetractResults.sorted)
   }
 
+  @Test
+  def testTumblingWindowWithSameWindowSizeAndDelay(): Unit = {
+    val stream = failingDataSource(data)
+      .assignTimestampsAndWatermarks(
+        new TimestampAndWatermarkWithOffset[(
+          Long, Int, Double, Float, BigDecimal, String, String)](0L))
+    val table =
+      stream.toTable(tEnv, 'rowtime.rowtime, 'int, 'double, 'float, 'bigdec, 'string, 'name)
+    tEnv.registerTable("T1", table)
+    tEnv.getConfig.getConfiguration.setBoolean("table.exec.emit.early-fire.enabled", true)
+    tEnv.getConfig.getConfiguration.setString("table.exec.emit.early-fire.delay", "10 ms")
+
+    val sql =
+      """
+        | SELECT
+        | `string`,
+        | name,
+        | count(1),
+        | TUMBLE_START(rowtime, INTERVAL '0.01' SECOND),
+        | TUMBLE_END(rowtime, INTERVAL '0.01' SECOND)
+        | FROM T1
+        | GROUP BY `string`, name, TUMBLE(rowtime, INTERVAL '0.01' SECOND)
+      """.stripMargin
+    val sink = new TestingRetractSink
+    tEnv.sqlQuery(sql).toRetractStream[Row].addSink(sink)
+    env.execute()
+    val expected = Seq(
+      "(true,Hallo,a,1,1970-01-01T00:00,1970-01-01T00:00:00.010)",
+      "(true,Hello world,a,1,1970-01-01T00:00,1970-01-01T00:00:00.010)",
+      "(true,Hello world,b,1,1970-01-01T00:00:00.010,1970-01-01T00:00:00.020)",
+      "(true,Hello,a,2,1970-01-01T00:00,1970-01-01T00:00:00.010)",
+      "(false,Hello,a,2,1970-01-01T00:00,1970-01-01T00:00:00.010)",
+      "(true,Hello,a,3,1970-01-01T00:00,1970-01-01T00:00:00.010)",
+      "(true,Hello,b,1,1970-01-01T00:00,1970-01-01T00:00:00.010)",
+      "(true,Hi,a,1,1970-01-01T00:00,1970-01-01T00:00:00.010)",
+      "(true,null,null,1,1970-01-01T00:00:00.030,1970-01-01T00:00:00.040)")
+    assertEquals(expected.sorted, sink.getRawResults.sorted)
+  }
+
+  @Test
+  def testAutoOptimizeTumblingWindowWithSameWindowSizeAndDelay(): Unit = {
+    val stream = failingDataSource(data)
+      .assignTimestampsAndWatermarks(
+        new TimestampAndWatermarkWithOffset[(
+          Long, Int, Double, Float, BigDecimal, String, String)](0L))
+    val table =
+      stream.toTable(tEnv, 'rowtime.rowtime, 'int, 'double, 'float, 'bigdec, 'string, 'name)
+    tEnv.registerTable("T1", table)
+    tEnv.getConfig.getConfiguration.setBoolean("table.exec.emit.early-fire.enabled", true)
+    tEnv.getConfig.getConfiguration.setBoolean("kwai.table.conf.table.exec.auto.optimize.emit.early-fire.enabled", true)
+    tEnv.getConfig.getConfiguration.setString("table.exec.emit.early-fire.delay", "10 ms")
+
+    val sql =
+      """
+        | SELECT
+        | `string`,
+        | name,
+        | count(1),
+        | TUMBLE_START(rowtime, INTERVAL '0.01' SECOND),
+        | TUMBLE_END(rowtime, INTERVAL '0.01' SECOND)
+        | FROM T1
+        | GROUP BY `string`, name, TUMBLE(rowtime, INTERVAL '0.01' SECOND)
+      """.stripMargin
+    val sink = new TestingRetractSink
+    tEnv.sqlQuery(sql).toRetractStream[Row].addSink(sink)
+    env.execute()
+    val expected = Seq(
+      "(true,Hallo,a,1,1970-01-01T00:00,1970-01-01T00:00:00.010)",
+      "(true,Hello world,a,1,1970-01-01T00:00,1970-01-01T00:00:00.010)",
+      "(true,Hello world,b,1,1970-01-01T00:00:00.010,1970-01-01T00:00:00.020)",
+      "(true,Hello,a,3,1970-01-01T00:00,1970-01-01T00:00:00.010)",
+      "(true,Hello,b,1,1970-01-01T00:00,1970-01-01T00:00:00.010)",
+      "(true,Hi,a,1,1970-01-01T00:00,1970-01-01T00:00:00.010)",
+      "(true,null,null,1,1970-01-01T00:00:00.030,1970-01-01T00:00:00.040)")
+    assertEquals(expected.sorted, sink.getRawResults.sorted)
+  }
+
   private def withLateFireDelay(tableConfig: TableConfig, interval: Time): Unit = {
     val intervalInMillis = interval.toMilliseconds
     val preLateFireInterval = getMillisecondFromConfigDuration(tableConfig,
