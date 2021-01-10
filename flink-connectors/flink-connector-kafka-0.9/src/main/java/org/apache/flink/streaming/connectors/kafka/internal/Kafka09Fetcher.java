@@ -212,12 +212,16 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 		long sleepTime = 0;
 
 		synchronized (alignLock) {
-			if (isFast(currentTime, currentProgress) && !speedCounter.isStopped()) {
-				speedCounter.stop(currentTime, currentProgress);
-				sleepTime = sourceAlignInfo.getTargetProcessingTime() - currentTime;
+			if (isFast(currentTime, currentProgress)) {
+				if (speedCounter.isStopped()) {
+					LOG.warn("speedCounter is stopped by other thread. Maybe source is reporting to master.");
+				} else {
+					speedCounter.stop(currentTime, currentProgress);
+					sleepTime = sourceAlignInfo.getTargetProcessingTime() - currentTime;
 
-				LOG.info("currentProgress is {}, sourceAlignInfo is {}, sleepTime is {}",
-					currentProgress, sourceAlignInfo, sleepTime);
+					LOG.info("currentProgress is {}, sourceAlignInfo is {}, sleepTime is {}",
+						currentProgress, sourceAlignInfo, sleepTime);
+				}
 			}
 		}
 

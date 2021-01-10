@@ -1042,6 +1042,10 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 			resourceManagerConnection.getTargetGateway().jobStatusChanged(jobGraph.getJobID(), newJobStatus);
 		}
 
+		if (JobStatus.RUNNING == newJobStatus) {
+			sourceCoordinator.reset();
+		}
+
 		if (newJobStatus.isGloballyTerminalState()) {
 			runAsync(() -> registeredTaskManagers.keySet()
 				.forEach(newJobStatus == JobStatus.FINISHED
