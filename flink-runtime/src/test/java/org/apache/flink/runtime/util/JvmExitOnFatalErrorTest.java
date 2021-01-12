@@ -226,6 +226,7 @@ public class JvmExitOnFatalErrorTest {
 						new NoOpResultPartitionConsumableNotifier(),
 						new NoOpPartitionProducerStateChecker(),
 						true,
+						false,
 						executor);
 
 				System.err.println("starting task thread");

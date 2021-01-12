@@ -535,7 +535,8 @@ class WindowAggregateITCase(mode: StateBackendMode)
       stream.toTable(tEnv, 'rowtime.rowtime, 'int, 'double, 'float, 'bigdec, 'string, 'name)
     tEnv.registerTable("T1", table)
     tEnv.getConfig.getConfiguration.setBoolean("table.exec.emit.early-fire.enabled", true)
-    tEnv.getConfig.getConfiguration.setBoolean("kwai.table.conf.table.exec.auto.optimize.emit.early-fire.enabled", true)
+    tEnv.getConfig.getConfiguration
+      .setBoolean("kwai.table.conf.table.exec.auto.optimize.emit.early-fire.enabled", true)
     tEnv.getConfig.getConfiguration.setString("table.exec.emit.early-fire.delay", "10 ms")
 
     val sql =

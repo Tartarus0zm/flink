@@ -167,7 +167,8 @@ object WindowEmitStrategy {
       tableConfig, TABLE_EXEC_EMIT_EARLY_FIRE_DELAY)
     val enableEarlyFireDelay = if (tableConfig.getConfiguration.getBoolean(
       TABLE_EXEC_EMIT_EARLY_FIRE_ENABLED)) {
-      if (tableConfig.getConfiguration.getBoolean(TABLE_EXEC_AUTO_OPTIMIZE_EMIT_EARLY_FIRE_ENABLED)) {
+      if (tableConfig.getConfiguration
+        .getBoolean(TABLE_EXEC_AUTO_OPTIMIZE_EMIT_EARLY_FIRE_ENABLED)) {
         val windowSize = window match {
           case TumblingGroupWindow(_, _, size) =>
             toDuration(size).toMillis

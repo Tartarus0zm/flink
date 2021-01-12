@@ -143,6 +143,7 @@ public class TaskDeploymentDescriptorTest extends TestLogger {
 			taskRestore,
 			producedResults,
 			inputGates,
-			true);
+			true,
+			false);
 	}
 }

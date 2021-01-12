@@ -38,6 +38,7 @@ import javax.annotation.Nonnull;
 
 import java.util.concurrent.CompletableFuture;
 
+import static org.apache.flink.configuration.CoreOptions.DOWNGRADE_RECOVERY;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
 /**
@@ -60,6 +61,11 @@ public class AbstractJobClusterExecutor<ClusterID, ClientFactory extends Cluster
 	@Override
 	public CompletableFuture<JobClient> execute(@Nonnull final Pipeline pipeline, @Nonnull final Configuration configuration) throws Exception {
 		final JobGraph jobGraph = ExecutorUtils.getJobGraph(pipeline, configuration);
+
+		if (configuration.getBoolean(DOWNGRADE_RECOVERY)) {
+			jobGraph.setDowngradeRecovery(true);
+			LOG.info("Downgrade Job recovery");
+		}
 
 		try (final ClusterDescriptor<ClusterID> clusterDescriptor = clusterClientFactory.createClusterDescriptor(configuration)) {
 			final ExecutionConfigAccessor configAccessor = ExecutionConfigAccessor.fromConfiguration(configuration);

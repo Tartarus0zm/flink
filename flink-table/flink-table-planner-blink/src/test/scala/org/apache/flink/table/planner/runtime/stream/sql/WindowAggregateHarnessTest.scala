@@ -83,7 +83,8 @@ class WindowAggregateHarnessTest(mode: StateBackendMode) extends HarnessTestBase
       t1.toRetractStream[Row](queryConfig), "GroupWindowAggregate")
     val assertor = new BaseRowHarnessAssertor(Array(Types.STRING, Types.LONG))
 
-    // The following input data is not same with deduplicate output data, only test WindowOperator behavior
+    // The following input data is not same with deduplicate output data,
+    // only test WindowOperator behavior
     testHarness.open()
     testHarness.processElement(record("Hi", 1L: JLong))
     testHarness.processElement(record("Hello", 2L: JLong))

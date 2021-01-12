@@ -123,6 +123,10 @@ public class StreamingRuntimeContext extends AbstractRuntimeUDFContext {
 		return taskEnvironment.isCheckpointSchedulerEnabled();
 	}
 
+	public boolean isDowngradeRecovery() {
+		return taskEnvironment.isDowngradeRecovery();
+	}
+
 	// ------------------------------------------------------------------------
 	//  broadcast variables
 	// ------------------------------------------------------------------------
