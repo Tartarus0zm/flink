@@ -31,14 +31,16 @@ import org.apache.flink.table.planner.plan.rules.physical.stream.StreamExecRetra
 import org.apache.flink.table.planner.plan.utils.KeySelectorUtil
 import org.apache.flink.table.runtime.operators.bundle.KeyedMapBundleOperator
 import org.apache.flink.table.runtime.operators.bundle.trigger.CountBundleTrigger
-import org.apache.flink.table.runtime.operators.deduplicate.{ProcTimeDeduplicateKeepFirstRowFunction, ProcTimeDeduplicateKeepLastRowFunction, ProcTimeMiniBatchDeduplicateKeepFirstRowFunction, ProcTimeMiniBatchDeduplicateKeepLastRowFunction, RowTimeDeduplicateFunction, RowTimeMiniBatchDeduplicateFunction}
+import org.apache.flink.table.runtime.operators.deduplicate.{
+  ProcTimeDeduplicateKeepFirstRowFunction, ProcTimeDeduplicateKeepLastRowFunction,
+  ProcTimeMiniBatchDeduplicateKeepFirstRowFunction,
+  ProcTimeMiniBatchDeduplicateKeepLastRowFunction, RowTimeDeduplicateFunction,
+  RowTimeMiniBatchDeduplicateFunction, RowTimeMiniBatchRetractOnceDeduplicateFunction}
 import org.apache.flink.table.runtime.typeutils.{BaseRowSerializer, BaseRowTypeInfo}
 import org.apache.flink.util.Preconditions
-
 import org.apache.calcite.plan.{RelOptCluster, RelTraitSet}
 import org.apache.calcite.rel.`type`.RelDataType
 import org.apache.calcite.rel.{RelNode, RelWriter, SingleRel}
-
 import java.util
 
 import scala.collection.JavaConversions._
@@ -166,14 +168,17 @@ abstract class DeduplicateOperatorTranslator(
 
   protected val miniBatchSize = if (isMiniBatchDeduplicateEnabled) {
     val size = tableConfig.getConfiguration.getLong(
-      ExecutionConfigOptions.TABLE_EXEC_MINIBATCH_SIZE)
-    Preconditions.checkArgument(size > 0)
+      ExecutionConfigOptions.TABLE_EXEC_MINIBATCH_DEDUPLICATE_SIZE)
+    Preconditions.checkArgument(size > 0, "Deduplicate mini-batch size must be greater than {}", "0")
     size
   } else {
     -1L
   }
 
   protected val keepLastRow = deduplicate.keepLastRow
+
+  protected val isMiniBatchDeduplicateEmitUpdatePerRecordEnabled = tableConfig.getConfiguration.getBoolean(
+    ExecutionConfigOptions.TABLE_EXEC_MINIBATCH_DEDUPLICATE_EMIT_UPDATE_PER_RECORD_ENABLED)
 
   def createDeduplicateOperator(): OneInputStreamOperator[BaseRow, BaseRow]
 
@@ -200,13 +205,23 @@ class RowtimeDeduplicateOperatorTranslator(
     val rowtimeIndex = rowtimeField.get(0).getIndex
     if (isMiniBatchDeduplicateEnabled) {
       val trigger = new CountBundleTrigger[BaseRow](miniBatchSize)
-      val processFunction = new RowTimeMiniBatchDeduplicateFunction(
-        rowTypeInfo,
-        serializer,
-        minRetentionTime,
-        rowtimeIndex,
-        generateRetraction,
-        keepLastRow)
+      val processFunction = if (isMiniBatchDeduplicateEmitUpdatePerRecordEnabled) {
+        new RowTimeMiniBatchRetractOnceDeduplicateFunction(
+          rowTypeInfo,
+          serializer,
+          minRetentionTime,
+          rowtimeIndex,
+          generateRetraction,
+          keepLastRow)
+      } else {
+        new RowTimeMiniBatchDeduplicateFunction(
+          rowTypeInfo,
+          serializer,
+          minRetentionTime,
+          rowtimeIndex,
+          generateRetraction,
+          keepLastRow)
+      }
       new KeyedMapBundleOperator(processFunction, trigger)
     } else {
       val processFunction = new RowTimeDeduplicateFunction(

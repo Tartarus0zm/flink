@@ -20,7 +20,7 @@ package org.apache.flink.table.planner.runtime.stream.sql
 
 import org.apache.flink.api.scala._
 import org.apache.flink.streaming.api.functions.timestamps.AscendingTimestampExtractor
-import org.apache.flink.table.api.config.ExecutionConfigOptions.TABLE_EXEC_MINIBATCH_DEDUPLICATE_ENABLED
+import org.apache.flink.table.api.config.ExecutionConfigOptions.{TABLE_EXEC_MINIBATCH_DEDUPLICATE_ENABLED, TABLE_EXEC_MINIBATCH_DEDUPLICATE_SIZE}
 import org.apache.flink.table.api.scala._
 import org.apache.flink.table.planner.runtime.utils.StreamingWithMiniBatchTestBase.{MiniBatchMode, MiniBatchOff, MiniBatchOn}
 import org.apache.flink.table.planner.runtime.utils.StreamingWithStateTestBase.StateBackendMode
@@ -52,6 +52,7 @@ class DeduplicateITCase(miniBatch: MiniBatchMode, mode: StateBackendMode)
     miniBatch match {
       case MiniBatchOn =>
         tEnv.getConfig.getConfiguration.setBoolean(TABLE_EXEC_MINIBATCH_DEDUPLICATE_ENABLED, true)
+        tEnv.getConfig.getConfiguration.setLong(TABLE_EXEC_MINIBATCH_DEDUPLICATE_SIZE, 3L)
       case MiniBatchOff =>
         tEnv.getConfig.getConfiguration.setBoolean(TABLE_EXEC_MINIBATCH_DEDUPLICATE_ENABLED, false)
     }
