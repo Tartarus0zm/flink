@@ -601,6 +601,7 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 				resultPartitionConsumableNotifier,
 				partitionStateChecker,
 				tdd.isCheckpointSchedulerEnabled(),
+				tdd.isDowngradeRecovery(),
 				getRpcService().getExecutor());
 
 			taskMetricGroup.gauge(MetricNames.IS_BACKPRESSURED, task::isBackPressured);

@@ -189,6 +189,8 @@ public class ExecutionGraphBuilder {
 
 		// set the basic properties
 
+		executionGraph.setDowngradeRecovery(jobGraph.isDowngradeRecovery());
+
 		try {
 			executionGraph.setJsonPlan(JsonPlanGenerator.generatePlan(jobGraph));
 		}

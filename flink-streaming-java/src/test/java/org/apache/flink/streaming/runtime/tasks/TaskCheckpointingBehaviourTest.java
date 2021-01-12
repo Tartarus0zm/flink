@@ -232,6 +232,7 @@ public class TaskCheckpointingBehaviourTest extends TestLogger {
 				new NoOpResultPartitionConsumableNotifier(),
 				mock(PartitionProducerStateChecker.class),
 				true,
+				false,
 				Executors.directExecutor());
 	}
 

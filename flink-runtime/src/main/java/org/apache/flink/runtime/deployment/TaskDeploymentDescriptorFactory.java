@@ -63,6 +63,7 @@ public class TaskDeploymentDescriptorFactory {
 	private final int subtaskIndex;
 	private final ExecutionEdge[][] inputEdges;
 	private final boolean isCheckpointSchedulerEnabled;
+	private final boolean isDowngradeRecovery;
 
 	private TaskDeploymentDescriptorFactory(
 			ExecutionAttemptID executionId,
@@ -73,7 +74,8 @@ public class TaskDeploymentDescriptorFactory {
 			boolean allowUnknownPartitions,
 			int subtaskIndex,
 			ExecutionEdge[][] inputEdges,
-			boolean isCheckpointSchedulerEnabled) {
+			boolean isCheckpointSchedulerEnabled,
+			boolean isDowngradeRecovery) {
 		this.executionId = executionId;
 		this.attemptNumber = attemptNumber;
 		this.serializedJobInformation = serializedJobInformation;
@@ -83,6 +85,7 @@ public class TaskDeploymentDescriptorFactory {
 		this.subtaskIndex = subtaskIndex;
 		this.inputEdges = inputEdges;
 		this.isCheckpointSchedulerEnabled = isCheckpointSchedulerEnabled;
+		this.isDowngradeRecovery = isDowngradeRecovery;
 	}
 
 	public TaskDeploymentDescriptor createDeploymentDescriptor(
@@ -102,7 +105,8 @@ public class TaskDeploymentDescriptorFactory {
 			taskRestore,
 			new ArrayList<>(producedPartitions),
 			createInputGateDeploymentDescriptors(),
-			isCheckpointSchedulerEnabled);
+			isCheckpointSchedulerEnabled,
+			isDowngradeRecovery);
 	}
 
 	private List<InputGateDeploymentDescriptor> createInputGateDeploymentDescriptors() {
@@ -153,7 +157,8 @@ public class TaskDeploymentDescriptorFactory {
 			executionGraph.getScheduleMode().allowLazyDeployment(),
 			executionVertex.getParallelSubtaskIndex(),
 			executionVertex.getAllInputEdges(),
-			executionGraph.isCheckpointSchedulerEnabled());
+			executionGraph.isCheckpointSchedulerEnabled(),
+			executionGraph.isDowngradeRecovery());
 	}
 
 	private static MaybeOffloaded<JobInformation> getSerializedJobInformation(ExecutionGraph executionGraph) {

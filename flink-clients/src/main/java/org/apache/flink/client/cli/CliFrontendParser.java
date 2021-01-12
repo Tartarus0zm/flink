@@ -166,6 +166,9 @@ public class CliFrontendParser {
 			"Pip (version >= 7.1.0) and SetupTools (version >= 37.0.0). " +
 			"Please ensure that the specified environment meets the above requirements.");
 
+	public static final Option DOWNGRADE_RECOVERY = new Option("dr", "downgradeRecovery", false,
+		"Flag to indicate whether it is downgrade job recovery.");
+
 	static {
 		HELP_OPTION.setRequired(false);
 
@@ -228,6 +231,8 @@ public class CliFrontendParser {
 		PYARCHIVE_OPTION.setRequired(false);
 
 		PYEXEC_OPTION.setRequired(false);
+
+		DOWNGRADE_RECOVERY.setRequired(false);
 	}
 
 	static final Options RUN_OPTIONS = getRunCommandOptions();
@@ -255,6 +260,7 @@ public class CliFrontendParser {
 		options.addOption(PYREQUIREMENTS_OPTION);
 		options.addOption(PYARCHIVE_OPTION);
 		options.addOption(PYEXEC_OPTION);
+		options.addOption(DOWNGRADE_RECOVERY);
 		return options;
 	}
 

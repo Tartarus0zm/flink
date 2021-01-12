@@ -77,6 +77,9 @@ public class JobGraph implements Serializable {
 	/** The mode in which the job is scheduled */
 	private ScheduleMode scheduleMode = ScheduleMode.LAZY_FROM_SOURCES;
 
+	/** Flag to indicate job category. */
+	private boolean downgradeRecovery;
+
 	// --- checkpointing ---
 
 	/** Job specific execution config */
@@ -197,6 +200,14 @@ public class JobGraph implements Serializable {
 	 */
 	public String getName() {
 		return this.jobName;
+	}
+
+	public boolean isDowngradeRecovery() {
+		return downgradeRecovery;
+	}
+
+	public void setDowngradeRecovery(boolean downgradeRecovery) {
+		this.downgradeRecovery = downgradeRecovery;
 	}
 
 	/**

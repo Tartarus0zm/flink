@@ -291,6 +291,7 @@ public class InterruptSensitiveRestoreTest {
 			new NoOpResultPartitionConsumableNotifier(),
 			mock(PartitionProducerStateChecker.class),
 			true,
+			false,
 			mock(Executor.class));
 	}
 

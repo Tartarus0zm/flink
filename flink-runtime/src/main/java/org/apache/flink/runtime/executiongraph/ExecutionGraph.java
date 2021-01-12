@@ -261,6 +261,9 @@ public class ExecutionGraph implements AccessExecutionGraph {
 	/** The maximum number of prior execution attempts kept in history. */
 	private final int maxPriorAttemptsHistoryLength;
 
+	/** Flag to indicate job category. */
+	private boolean downgradeRecovery = false;
+
 	// ------ Execution status and progress. These values are volatile, and accessed under the lock -------
 
 	private int verticesFinished;
@@ -429,6 +432,14 @@ public class ExecutionGraph implements AccessExecutionGraph {
 
 	public ScheduleMode getScheduleMode() {
 		return scheduleMode;
+	}
+
+	public boolean isDowngradeRecovery() {
+		return this.downgradeRecovery;
+	}
+
+	public void setDowngradeRecovery(boolean downgradeRecovery) {
+		this.downgradeRecovery = downgradeRecovery;
 	}
 
 	public Time getAllocationTimeout() {

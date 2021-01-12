@@ -1263,6 +1263,7 @@ public class StreamTaskTest extends TestLogger {
 			consumableNotifier,
 			partitionProducerStateChecker,
 			true,
+			false,
 			executor);
 	}
 

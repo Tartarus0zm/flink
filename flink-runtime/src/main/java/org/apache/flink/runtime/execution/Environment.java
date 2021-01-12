@@ -214,6 +214,10 @@ public interface Environment {
 		return true;
 	}
 
+	default boolean isDowngradeRecovery() {
+		return false;
+	}
+
 	// --------------------------------------------------------------------------------------------
 	//  Fields relevant to the I/O system. Should go into Task
 	// --------------------------------------------------------------------------------------------

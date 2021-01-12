@@ -36,6 +36,7 @@ import static org.apache.flink.client.cli.CliFrontendParser.ARGS_OPTION;
 import static org.apache.flink.client.cli.CliFrontendParser.CLASSPATH_OPTION;
 import static org.apache.flink.client.cli.CliFrontendParser.CLASS_OPTION;
 import static org.apache.flink.client.cli.CliFrontendParser.DETACHED_OPTION;
+import static org.apache.flink.client.cli.CliFrontendParser.DOWNGRADE_RECOVERY;
 import static org.apache.flink.client.cli.CliFrontendParser.JAR_OPTION;
 import static org.apache.flink.client.cli.CliFrontendParser.PARALLELISM_OPTION;
 import static org.apache.flink.client.cli.CliFrontendParser.PYARCHIVE_OPTION;
@@ -67,6 +68,8 @@ public class ProgramOptions extends CommandLineOptions {
 	private final boolean shutdownOnAttachedExit;
 
 	private final SavepointRestoreSettings savepointSettings;
+
+	private final boolean downgradeRecovery;
 
 	/**
 	 * Flag indicating whether the job is a Python job.
@@ -150,6 +153,8 @@ public class ProgramOptions extends CommandLineOptions {
 		shutdownOnAttachedExit = line.hasOption(SHUTDOWN_IF_ATTACHED_OPTION.getOpt());
 
 		this.savepointSettings = CliFrontendParser.createSavepointRestoreSettings(line);
+
+		this.downgradeRecovery = line.hasOption(DOWNGRADE_RECOVERY.getOpt());
 	}
 
 	public String getJarFilePath() {
@@ -182,6 +187,10 @@ public class ProgramOptions extends CommandLineOptions {
 
 	public SavepointRestoreSettings getSavepointRestoreSettings() {
 		return savepointSettings;
+	}
+
+	public boolean isDowngradeRecovery() {
+		return downgradeRecovery;
 	}
 
 	/**

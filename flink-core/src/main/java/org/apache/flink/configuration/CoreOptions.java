@@ -358,4 +358,8 @@ public class CoreOptions {
 		key(KWAI_TABLE_CONF_PREFIX + "flink.sql.function.result.reuse.enable")
 			.defaultValue(false)
 			.withDescription("Flink sql enable reuse function result to improve performance");
+
+	public static final ConfigOption<Boolean> DOWNGRADE_RECOVERY = key("job.downgrade-recovery")
+			.defaultValue(false)
+			.withDescription("Decide whether the job is downgrade recovery.");
 }

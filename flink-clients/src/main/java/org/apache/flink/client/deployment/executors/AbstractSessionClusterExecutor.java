@@ -30,10 +30,14 @@ import org.apache.flink.core.execution.JobClient;
 import org.apache.flink.core.execution.PipelineExecutor;
 import org.apache.flink.runtime.jobgraph.JobGraph;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import javax.annotation.Nonnull;
 
 import java.util.concurrent.CompletableFuture;
 
+import static org.apache.flink.configuration.CoreOptions.DOWNGRADE_RECOVERY;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 import static org.apache.flink.util.Preconditions.checkState;
 
@@ -46,6 +50,8 @@ import static org.apache.flink.util.Preconditions.checkState;
 @Internal
 public class AbstractSessionClusterExecutor<ClusterID, ClientFactory extends ClusterClientFactory<ClusterID>> implements PipelineExecutor {
 
+	private static final Logger LOG = LoggerFactory.getLogger(AbstractSessionClusterExecutor.class);
+
 	private final ClientFactory clusterClientFactory;
 
 	public AbstractSessionClusterExecutor(@Nonnull final ClientFactory clusterClientFactory) {
@@ -55,6 +61,11 @@ public class AbstractSessionClusterExecutor<ClusterID, ClientFactory extends Clu
 	@Override
 	public CompletableFuture<JobClient> execute(@Nonnull final Pipeline pipeline, @Nonnull final Configuration configuration) throws Exception {
 		final JobGraph jobGraph = ExecutorUtils.getJobGraph(pipeline, configuration);
+
+		if (configuration.getBoolean(DOWNGRADE_RECOVERY)) {
+			jobGraph.setDowngradeRecovery(true);
+			LOG.info("Downgrade Job recovery");
+		}
 
 		try (final ClusterDescriptor<ClusterID> clusterDescriptor = clusterClientFactory.createClusterDescriptor(configuration)) {
 			final ClusterID clusterID = clusterClientFactory.getClusterId(configuration);

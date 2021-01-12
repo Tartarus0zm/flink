@@ -148,6 +148,8 @@ public final class TaskDeploymentDescriptor implements Serializable {
 
 	private final boolean isCheckpointSchedulerEnabled;
 
+	private final boolean downgradeRecovery;
+
 	public TaskDeploymentDescriptor(
 		JobID jobId,
 		MaybeOffloaded<JobInformation> serializedJobInformation,
@@ -160,7 +162,8 @@ public final class TaskDeploymentDescriptor implements Serializable {
 		@Nullable JobManagerTaskRestore taskRestore,
 		Collection<ResultPartitionDeploymentDescriptor> resultPartitionDeploymentDescriptors,
 		Collection<InputGateDeploymentDescriptor> inputGateDeploymentDescriptors,
-		boolean isCheckpointSchedulerEnabled) {
+		boolean isCheckpointSchedulerEnabled,
+		boolean downgradeRecovery) {
 
 		this.jobId = Preconditions.checkNotNull(jobId);
 
@@ -184,6 +187,7 @@ public final class TaskDeploymentDescriptor implements Serializable {
 		this.producedPartitions = Preconditions.checkNotNull(resultPartitionDeploymentDescriptors);
 		this.inputGates = Preconditions.checkNotNull(inputGateDeploymentDescriptors);
 		this.isCheckpointSchedulerEnabled = isCheckpointSchedulerEnabled;
+		this.downgradeRecovery = downgradeRecovery;
 	}
 
 	/**
@@ -279,6 +283,10 @@ public final class TaskDeploymentDescriptor implements Serializable {
 
 	public boolean isCheckpointSchedulerEnabled() {
 		return isCheckpointSchedulerEnabled;
+	}
+
+	public boolean isDowngradeRecovery() {
+		return downgradeRecovery;
 	}
 
 	/**

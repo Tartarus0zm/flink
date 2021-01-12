@@ -52,6 +52,7 @@ public class TaskDeploymentDescriptorBuilder {
 	private Collection<InputGateDeploymentDescriptor> inputGates;
 	private int targetSlotNumber;
 	private boolean isCheckpointSchedulerEnabled;
+	private boolean isDowngradeRecovery;
 
 	@Nullable
 	private JobManagerTaskRestore taskRestore;
@@ -78,6 +79,7 @@ public class TaskDeploymentDescriptorBuilder {
 		this.targetSlotNumber = 0;
 		this.taskRestore = null;
 		this.isCheckpointSchedulerEnabled = true;
+		this.isDowngradeRecovery = false;
 	}
 
 	public TaskDeploymentDescriptorBuilder setSerializedJobInformation(
@@ -156,7 +158,8 @@ public class TaskDeploymentDescriptorBuilder {
 			taskRestore,
 			producedPartitions,
 			inputGates,
-			isCheckpointSchedulerEnabled);
+			isCheckpointSchedulerEnabled,
+			isDowngradeRecovery);
 	}
 
 	public static TaskDeploymentDescriptorBuilder newBuilder(JobID jobId, Class<?> invokableClass) throws IOException {

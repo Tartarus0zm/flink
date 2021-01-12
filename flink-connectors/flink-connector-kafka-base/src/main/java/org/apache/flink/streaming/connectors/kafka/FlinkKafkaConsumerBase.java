@@ -695,6 +695,11 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 			// for SPECIFIC_OFFSETS and TIMESTAMP modes, we set the specific offsets now;
 			// for other modes (EARLIEST, LATEST, and GROUP_OFFSETS), the offset is lazily determined
 			// when the partition is actually read.
+			if (((StreamingRuntimeContext) getRuntimeContext()).isDowngradeRecovery()) {
+				setStartFromLatest();
+				LOG.info("It's a downgrade recovery job, so set the consumer reading from the latest offsets.");
+			}
+
 			switch (startupMode) {
 				case SPECIFIC_OFFSETS:
 					if (specificStartupOffsets == null) {

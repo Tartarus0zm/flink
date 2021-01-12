@@ -294,4 +294,9 @@ public class RuntimeEnvironment implements Environment {
 	public boolean isCheckpointSchedulerEnabled() {
 		return containingTask.isCheckpointSchedulerEnabled();
 	}
+
+	@Override
+	public boolean isDowngradeRecovery() {
+		return containingTask.isDowngradeRecovery();
+	}
 }

@@ -252,6 +252,9 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 
 	private final boolean isCheckpointSchedulerEnabled;
 
+	/** Flag to indicate job category. */
+	private final boolean downgradeRecovery;
+
 	// ------------------------------------------------------------------------
 	//  Fields that control the task execution. All these fields are volatile
 	//  (which means that they introduce memory barriers), to establish
@@ -314,6 +317,7 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 		ResultPartitionConsumableNotifier resultPartitionConsumableNotifier,
 		PartitionProducerStateChecker partitionProducerStateChecker,
 		boolean isCheckpointSchedulerEnabled,
+		boolean downgradeRecovery,
 		Executor executor) {
 
 		Preconditions.checkNotNull(jobInformation);
@@ -370,6 +374,7 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 
 		this.partitionProducerStateChecker = Preconditions.checkNotNull(partitionProducerStateChecker);
 		this.isCheckpointSchedulerEnabled = isCheckpointSchedulerEnabled;
+		this.downgradeRecovery = downgradeRecovery;
 		this.executor = Preconditions.checkNotNull(executor);
 
 		// create the reader and writer structures
@@ -526,6 +531,10 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 
 	public boolean isCheckpointSchedulerEnabled() {
 		return isCheckpointSchedulerEnabled;
+	}
+
+	public boolean isDowngradeRecovery() {
+		return downgradeRecovery;
 	}
 
 	/**
