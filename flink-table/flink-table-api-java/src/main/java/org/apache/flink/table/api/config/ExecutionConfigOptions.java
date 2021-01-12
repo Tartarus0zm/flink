@@ -218,16 +218,6 @@ public class ExecutionConfigOptions {
 				"'table.exec.mini-batch.size' must be set.");
 
 	@Documentation.TableOption(execMode = Documentation.ExecMode.STREAMING)
-	public static final ConfigOption<Boolean> TABLE_EXEC_MINIBATCH_DEDUPLICATE_ENABLED =
-		key(ConfigConstants.KWAI_TABLE_CONF_PREFIX + "table.exec.mini-batch.deduplicate.enabled")
-			.defaultValue(false)
-			.withDescription("Specifies whether to enable deduplicate MiniBatch optimization. " +
-				"MiniBatch is an optimization to buffer input records to reduce state access. " +
-				"This is disabled by default. To enable this, users should set this config to true. " +
-				"NOTE: If mini-batch is enabled, 'table.exec.mini-batch.allow-latency' and " +
-				"'table.exec.mini-batch.size' must be set.");
-
-	@Documentation.TableOption(execMode = Documentation.ExecMode.STREAMING)
 	public static final ConfigOption<String> TABLE_EXEC_MINIBATCH_ALLOW_LATENCY =
 		key("table.exec.mini-batch.allow-latency")
 			.defaultValue("-1 ms")
@@ -245,6 +235,31 @@ public class ExecutionConfigOptions {
 				"MiniBatch is triggered with the allowed latency interval and when the maximum number of buffered records reached. " +
 				"NOTE: MiniBatch only works for non-windowed aggregations currently. If " + TABLE_EXEC_MINIBATCH_ENABLED.key() +
 				" is set true, its value must be positive.");
+
+	@Documentation.TableOption(execMode = Documentation.ExecMode.STREAMING)
+	public static final ConfigOption<Boolean> TABLE_EXEC_MINIBATCH_DEDUPLICATE_ENABLED =
+		key(ConfigConstants.KWAI_TABLE_CONF_PREFIX + "table.exec.mini-batch.deduplicate.enabled")
+			.defaultValue(false)
+			.withDescription("Specifies whether to enable deduplicate MiniBatch optimization. " +
+				"MiniBatch is an optimization to buffer input records to reduce state access. " +
+				"This is disabled by default. To enable this, users should set this config to true. " +
+				"NOTE: If mini-batch is enabled, 'table.exec.mini-batch.allow-latency' " +
+				"will also affect deduplicate mini-batch for unbounded agg.");
+
+	@Documentation.TableOption(execMode = Documentation.ExecMode.STREAMING)
+	public static final ConfigOption<Long> TABLE_EXEC_MINIBATCH_DEDUPLICATE_SIZE =
+		key(ConfigConstants.KWAI_TABLE_CONF_PREFIX + "table.exec.mini-batch.deduplicate.size")
+			.defaultValue(-1L)
+			.withDescription("The maximum number of input records can be buffered for MiniBatch. " +
+				"MiniBatch is an optimization to buffer input records to reduce state access. " +
+				"MiniBatch is triggered with the allowed latency interval and when the maximum number of buffered records reached. ");
+
+	@Documentation.TableOption(execMode = Documentation.ExecMode.STREAMING)
+	public static final ConfigOption<Boolean> TABLE_EXEC_MINIBATCH_DEDUPLICATE_EMIT_UPDATE_PER_RECORD_ENABLED =
+		key(ConfigConstants.KWAI_TABLE_CONF_PREFIX + "table.exec.mini-batch.deduplicate.emit.update.per.record.enabled")
+			.defaultValue(false)
+			.withDescription("Specifies whether to enable deduplicate MiniBatch only retract once optimization. " +
+				"if is enabled, mini-batch bundle only keep the first or last row in memory.");
 
 	// ------------------------------------------------------------------------
 	//  Other Exec Options
