@@ -384,7 +384,6 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 				schedulerNG.reconcile();
 			} catch (Exception e) {
 				log.error("Fail to reconcile the master.", e);
-				e.printStackTrace();
 			}
 		});
 	}

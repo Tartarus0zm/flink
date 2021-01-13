@@ -1768,7 +1768,10 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 					&& !taskManagerLocationFuture.complete(logicalSlot.getTaskManagerLocation())) {
 				ASSIGNED_SLOT_UPDATER.compareAndSet(this, logicalSlot, null);
 				reconcileFuture.complete(attemptId);
-				LOG.info("Fail to reconcile {} because it has another location", vertex.getTaskNameWithSubtaskIndex());
+
+				LOG.info("Fail to reconcile {} because it has another location, expected is {}, actual is {}",
+					vertex.getTaskNameWithSubtaskIndex(),
+					taskManagerLocationFuture.getNow(null), logicalSlot.getTaskManagerLocation());
 				return false;
 			} else {
 				if (reconcileFuture.complete(null)) {

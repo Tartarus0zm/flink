@@ -159,12 +159,11 @@ public class TaskManagerOptions {
 
 	@Documentation.Section(Documentation.Sections.ALL_TASK_MANAGER)
 	public static final ConfigOption<Duration> RECONNECTION_TIMEOUT =
-		key("taskmanager.reconnection.timeout")
+		key("taskmanager.registration.timeout")
 			.durationType()
 			.defaultValue(TimeUtils.parseDuration("1 min"))
 			.withDescription("Defines the maximum time it can take for the TaskManager reconnection. If the duration is" +
 				" exceeded without a successful reconnection, then disassociate from JM.");
-
 
 	/**
 	 * Defines the timeout it can take for the TaskManager registration. If the duration is
