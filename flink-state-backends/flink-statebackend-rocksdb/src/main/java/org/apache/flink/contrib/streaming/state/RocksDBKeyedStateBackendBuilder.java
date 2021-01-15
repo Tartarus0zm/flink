@@ -111,6 +111,7 @@ public class RocksDBKeyedStateBackendBuilder<K> extends AbstractKeyedStateBacken
 	private RocksDBNativeMetricOptions nativeMetricOptions;
 	private int numberOfTransferingThreads;
 	private long writeBatchSize = RocksDBConfigurableOptions.WRITE_BATCH_SIZE.defaultValue().getBytes();
+	private int latencySampleCount = RocksDBOptions.LATENCY_SAMPLE_COUNT.defaultValue();
 
 	private RocksDB injectedTestDB; // for testing
 	private ColumnFamilyHandle injectedDefaultColumnFamilyHandle; // for testing
@@ -227,6 +228,12 @@ public class RocksDBKeyedStateBackendBuilder<K> extends AbstractKeyedStateBacken
 	RocksDBKeyedStateBackendBuilder<K> setWriteBatchSize(long writeBatchSize) {
 		checkArgument(writeBatchSize >= 0, "Write batch size should be non negative.");
 		this.writeBatchSize = writeBatchSize;
+		return this;
+	}
+
+	RocksDBKeyedStateBackendBuilder<K> setLatencySampleCount(int latencySampleCount) {
+		checkArgument(latencySampleCount >= 0, "Latency sample count should be non negative.");
+		this.latencySampleCount = latencySampleCount;
 		return this;
 	}
 
@@ -367,7 +374,9 @@ public class RocksDBKeyedStateBackendBuilder<K> extends AbstractKeyedStateBacken
 			priorityQueueFactory,
 			ttlCompactFiltersManager,
 			keyContext,
-			writeBatchSize);
+			writeBatchSize,
+			metricGroup,
+			latencySampleCount);
 	}
 
 	private AbstractRocksDBRestoreOperation<K> getRocksDBRestoreOperation(

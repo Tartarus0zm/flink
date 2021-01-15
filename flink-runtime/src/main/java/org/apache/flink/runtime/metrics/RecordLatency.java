@@ -29,7 +29,12 @@ import java.util.HashMap;
  */
 public class RecordLatency implements Gauge<HashMap<String, Double>> {
 	protected DescriptiveStatistics latencyStats;
+	private static final int DEFAULT_HISTORY_SIZE = 128;
 	private final int historySize;
+
+	public RecordLatency() {
+		this(DEFAULT_HISTORY_SIZE);
+	}
 
 	public RecordLatency(int historySize) {
 		this.historySize = historySize;

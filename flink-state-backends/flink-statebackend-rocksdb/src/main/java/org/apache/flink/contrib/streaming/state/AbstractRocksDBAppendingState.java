@@ -56,7 +56,9 @@ abstract class AbstractRocksDBAppendingState <K, N, IN, SV, OUT>
 
 	SV getInternal(byte[] key) {
 		try {
+			long startTime = getLatencyStartTime(LatencyType.READ);
 			byte[] valueBytes = backend.db.get(columnFamily, key);
+			updateLatency(LatencyType.READ, startTime);
 			if (valueBytes == null) {
 				return null;
 			}
@@ -75,7 +77,10 @@ abstract class AbstractRocksDBAppendingState <K, N, IN, SV, OUT>
 	void updateInternal(byte[] key, SV valueToStore) {
 		try {
 			// write the new value to RocksDB
-			backend.db.put(columnFamily, writeOptions, key, getValueBytes(valueToStore));
+			byte[] valueBytes = getValueBytes(valueToStore);
+			long startTime = getLatencyStartTime(LatencyType.WRITE);
+			backend.db.put(columnFamily, writeOptions, key, valueBytes);
+			updateLatency(LatencyType.WRITE, startTime);
 		}
 		catch (RocksDBException e) {
 			throw new FlinkRuntimeException("Error while adding value to RocksDB", e);

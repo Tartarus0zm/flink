@@ -115,7 +115,9 @@ class RocksDBListState<K, N, V>
 	public List<V> getInternal() {
 		try {
 			byte[] key = serializeCurrentKeyWithGroupAndNamespace();
+			long startTime = getLatencyStartTime(LatencyType.READ);
 			byte[] valueBytes = backend.db.get(columnFamily, key);
+			updateLatency(LatencyType.READ, startTime);
 			return deserializeList(valueBytes);
 		} catch (RocksDBException e) {
 			throw new FlinkRuntimeException("Error while retrieving data from RocksDB", e);
@@ -158,12 +160,11 @@ class RocksDBListState<K, N, V>
 		Preconditions.checkNotNull(value, "You cannot add null to a ListState.");
 
 		try {
-			backend.db.merge(
-				columnFamily,
-				writeOptions,
-				serializeCurrentKeyWithGroupAndNamespace(),
-				serializeValue(value, elementSerializer)
-			);
+			byte[] keyBytes = serializeCurrentKeyWithGroupAndNamespace();
+			byte[] valueBytes = serializeValue(value, elementSerializer);
+			long startTime = getLatencyStartTime(LatencyType.WRITE);
+			backend.db.merge(columnFamily, writeOptions, keyBytes, valueBytes);
+			updateLatency(LatencyType.WRITE, startTime);
 		} catch (Exception e) {
 			throw new FlinkRuntimeException("Error while adding data to RocksDB", e);
 		}
@@ -211,11 +212,11 @@ class RocksDBListState<K, N, V>
 
 		if (!values.isEmpty()) {
 			try {
-				backend.db.put(
-					columnFamily,
-					writeOptions,
-					serializeCurrentKeyWithGroupAndNamespace(),
-					serializeValueList(values, elementSerializer, DELIMITER));
+				byte[] keyBytes = serializeCurrentKeyWithGroupAndNamespace();
+				byte[] valueBytes = serializeValueList(values, elementSerializer, DELIMITER);
+				long startTime = getLatencyStartTime(LatencyType.WRITE);
+				backend.db.put(columnFamily, writeOptions, keyBytes, valueBytes);
+				updateLatency(LatencyType.WRITE, startTime);
 			} catch (IOException | RocksDBException e) {
 				throw new FlinkRuntimeException("Error while updating data to RocksDB", e);
 			}
@@ -230,11 +231,11 @@ class RocksDBListState<K, N, V>
 
 		if (!values.isEmpty()) {
 			try {
-				backend.db.merge(
-					columnFamily,
-					writeOptions,
-					serializeCurrentKeyWithGroupAndNamespace(),
-					serializeValueList(values, elementSerializer, DELIMITER));
+				byte[] keyBytes = serializeCurrentKeyWithGroupAndNamespace();
+				byte[] valueBytes = serializeValueList(values, elementSerializer, DELIMITER);
+				long startTime = getLatencyStartTime(LatencyType.WRITE);
+				backend.db.merge(columnFamily, writeOptions, keyBytes, valueBytes);
+				updateLatency(LatencyType.WRITE, startTime);
 			} catch (IOException | RocksDBException e) {
 				throw new FlinkRuntimeException("Error while updating data to RocksDB", e);
 			}
