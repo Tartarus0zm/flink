@@ -155,4 +155,12 @@ public class RocksDBOptions {
 				"This option only has an effect when '%s' or '%s' are configured.",
 			USE_MANAGED_MEMORY.key(),
 			FIX_PER_SLOT_MEMORY_SIZE.key()));
+
+	@Documentation.Section(Documentation.Sections.STATE_BACKEND_ROCKSDB)
+	public static final ConfigOption<Integer> LATENCY_SAMPLE_COUNT = ConfigOptions
+		.key("state.backend.rocksdb.latency.sample.count")
+		.intType()
+		.defaultValue(100)
+		.withDescription("How many times RocksDB is requested, Latency is collected once. " +
+			"If it is equals to 0, turn off the metric.");
 }

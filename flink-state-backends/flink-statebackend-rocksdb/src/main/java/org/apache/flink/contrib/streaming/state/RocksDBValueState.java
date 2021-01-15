@@ -80,8 +80,10 @@ class RocksDBValueState<K, N, V>
 	@Override
 	public V value() {
 		try {
-			byte[] valueBytes = backend.db.get(columnFamily,
-				serializeCurrentKeyWithGroupAndNamespace());
+			byte[] keyBytes = serializeCurrentKeyWithGroupAndNamespace();
+			long startTime = getLatencyStartTime(LatencyType.READ);
+			byte[] valueBytes = backend.db.get(columnFamily, keyBytes);
+			updateLatency(LatencyType.READ, startTime);
 
 			if (valueBytes == null) {
 				return getDefaultValue();
@@ -101,9 +103,11 @@ class RocksDBValueState<K, N, V>
 		}
 
 		try {
-			backend.db.put(columnFamily, writeOptions,
-				serializeCurrentKeyWithGroupAndNamespace(),
-				serializeValue(value));
+			byte[] keyBytes = serializeCurrentKeyWithGroupAndNamespace();
+			byte[] valueBytes = serializeValue(value);
+			long startTime = getLatencyStartTime(LatencyType.WRITE);
+			backend.db.put(columnFamily, writeOptions, keyBytes, valueBytes);
+			updateLatency(LatencyType.WRITE, startTime);
 		} catch (Exception e) {
 			throw new FlinkRuntimeException("Error while adding data to RocksDB", e);
 		}

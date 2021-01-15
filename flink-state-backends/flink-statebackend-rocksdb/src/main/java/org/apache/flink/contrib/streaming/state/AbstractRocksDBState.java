@@ -22,7 +22,9 @@ import org.apache.flink.api.common.typeutils.TypeSerializer;
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.core.memory.DataInputDeserializer;
 import org.apache.flink.core.memory.DataOutputSerializer;
+import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.queryablestate.client.state.serialization.KvStateSerializer;
+import org.apache.flink.runtime.metrics.RecordLatency;
 import org.apache.flink.runtime.state.KeyGroupRangeAssignment;
 import org.apache.flink.runtime.state.internal.InternalKvState;
 import org.apache.flink.util.FlinkRuntimeException;
@@ -32,6 +34,8 @@ import org.apache.flink.util.StateMigrationException;
 import org.rocksdb.ColumnFamilyHandle;
 import org.rocksdb.RocksDBException;
 import org.rocksdb.WriteOptions;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.util.List;
@@ -47,6 +51,8 @@ import java.util.List;
  * @param <V> The type of values kept internally in state.
  */
 public abstract class AbstractRocksDBState<K, N, V> implements InternalKvState<K, N, V>, State {
+
+	private static final Logger LOG = LoggerFactory.getLogger(AbstractRocksDBState.class);
 
 	/** Serializer for the namespace. */
 	final TypeSerializer<N> namespaceSerializer;
@@ -72,6 +78,22 @@ public abstract class AbstractRocksDBState<K, N, V> implements InternalKvState<K
 	protected final DataInputDeserializer dataInputView;
 
 	private final RocksDBSerializedCompositeKeyBuilder<K> sharedKeyNamespaceSerializer;
+
+	protected final MetricGroup metricGroup;
+
+	protected final int latencySampleCount;
+
+	private long readLatencyCount = 0;
+	private long writeLatencyCount = 0;
+	private long batchWriteLatencyCount = 0;
+	private long seekLatencyCount = 0;
+	private long nextLatencyCount = 0;
+
+	private RecordLatency readLatency;
+	private RecordLatency writeLatency;
+	private RecordLatency batchWriteLatency;
+	private RecordLatency seekLatency;
+	private RecordLatency nextLatency;
 
 	/**
 	 * Creates a new RocksDB backed state.
@@ -101,6 +123,25 @@ public abstract class AbstractRocksDBState<K, N, V> implements InternalKvState<K
 		this.dataOutputView = new DataOutputSerializer(128);
 		this.dataInputView = new DataInputDeserializer();
 		this.sharedKeyNamespaceSerializer = backend.getSharedRocksKeyBuilder();
+
+		this.metricGroup = backend.getMetricGroup();
+		this.latencySampleCount = backend.getLatencySampleCount();
+		try {
+			String stateName = new String(columnFamily.getName());
+			MetricGroup stateMetricGroup = metricGroup.addGroup("StateName", stateName);
+			this.readLatency = stateMetricGroup.gauge(
+				LatencyType.READ.getMetricKey(), new RecordLatency());
+			this.writeLatency = stateMetricGroup.gauge(
+				LatencyType.WRITE.getMetricKey(), new RecordLatency());
+			this.batchWriteLatency = stateMetricGroup.gauge(
+				LatencyType.BATCH_WRITE.getMetricKey(), new RecordLatency());
+			this.seekLatency = stateMetricGroup.gauge(
+				LatencyType.SEEK.getMetricKey(), new RecordLatency());
+			this.nextLatency = stateMetricGroup.gauge(
+				LatencyType.NEXT.getMetricKey(), new RecordLatency());
+		} catch (RocksDBException e) {
+			LOG.warn("RocksDB Latency Metric failed to initialize.", e);
+		}
 	}
 
 	// ------------------------------------------------------------------------
@@ -108,7 +149,10 @@ public abstract class AbstractRocksDBState<K, N, V> implements InternalKvState<K
 	@Override
 	public void clear() {
 		try {
-			backend.db.delete(columnFamily, writeOptions, serializeCurrentKeyWithGroupAndNamespace());
+			byte[] keyBytes = serializeCurrentKeyWithGroupAndNamespace();
+			long startTime = getLatencyStartTime(LatencyType.WRITE);
+			backend.db.delete(columnFamily, writeOptions, keyBytes);
+			updateLatency(LatencyType.WRITE, startTime);
 		} catch (RocksDBException e) {
 			throw new FlinkRuntimeException("Error while removing entry from RocksDB", e);
 		}
@@ -240,4 +284,84 @@ public abstract class AbstractRocksDBState<K, N, V> implements InternalKvState<K
 	public StateIncrementalVisitor<K, N, V> getStateIncrementalVisitor(int recommendedMaxNumberOfReturnedRecords) {
 		throw new UnsupportedOperationException("Global state entry iterator is unsupported for RocksDb backend");
 	}
+
+	/**
+	 * RocksDB Latency Metric Type.
+	 */
+	protected enum LatencyType {
+		READ("rocksdbReadLatency"),
+		WRITE("rocksdbWriteLatency"),
+		BATCH_WRITE("rocksdbBatchWriteLatency"),
+		SEEK("rocksdbSeekLatency"),
+		NEXT("rocksdbNextLatency");
+
+		private final String metricKey;
+
+		LatencyType(String metricKey) {
+			this.metricKey = metricKey;
+		}
+
+		public String getMetricKey() {
+			return metricKey;
+		}
+	}
+
+	protected long getLatencyStartTime(LatencyType latencyType) {
+		long startTime = 0;
+		if (latencySampleCount == 0) {
+			return startTime;
+		}
+		long latencyCount;
+		switch (latencyType) {
+			case READ:
+				latencyCount = readLatencyCount++;
+				break;
+			case WRITE:
+				latencyCount = writeLatencyCount++;
+				break;
+			case BATCH_WRITE:
+				latencyCount = batchWriteLatencyCount++;
+				break;
+			case SEEK:
+				latencyCount = seekLatencyCount++;
+				break;
+			case NEXT:
+				latencyCount = nextLatencyCount++;
+				break;
+			default:
+				throw new FlinkRuntimeException("Unknown LatencyType " + latencyType);
+		}
+		if (latencyCount % latencySampleCount == 0) {
+			startTime = System.nanoTime();
+		}
+		return startTime;
+	}
+
+	protected void updateLatency(LatencyType latencyType, long startTime) {
+		if (startTime == 0 || latencySampleCount == 0) {
+			return;
+		}
+		RecordLatency recordLatency;
+		switch (latencyType) {
+			case READ:
+				recordLatency = readLatency;
+				break;
+			case WRITE:
+				recordLatency = writeLatency;
+				break;
+			case BATCH_WRITE:
+				recordLatency = batchWriteLatency;
+				break;
+			case SEEK:
+				recordLatency = seekLatency;
+				break;
+			case NEXT:
+				recordLatency = nextLatency;
+				break;
+			default:
+				throw new FlinkRuntimeException("Unknown LatencyType " + latencyType);
+		}
+		recordLatency.update(System.nanoTime() - startTime);
+	}
+
 }

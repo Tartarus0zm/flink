@@ -120,7 +120,9 @@ class RocksDBMapState<K, N, UK, UV>
 	@Override
 	public UV get(UK userKey) throws IOException, RocksDBException {
 		byte[] rawKeyBytes = serializeCurrentKeyWithGroupAndNamespacePlusUserKey(userKey, userKeySerializer);
+		long startTime = getLatencyStartTime(LatencyType.READ);
 		byte[] rawValueBytes = backend.db.get(columnFamily, rawKeyBytes);
+		updateLatency(LatencyType.READ, startTime);
 
 		return (rawValueBytes == null ? null : deserializeUserValue(dataInputView, rawValueBytes, userValueSerializer));
 	}
@@ -131,7 +133,9 @@ class RocksDBMapState<K, N, UK, UV>
 		byte[] rawKeyBytes = serializeCurrentKeyWithGroupAndNamespacePlusUserKey(userKey, userKeySerializer);
 		byte[] rawValueBytes = serializeValueNullSensitive(userValue, userValueSerializer);
 
+		long startTime = getLatencyStartTime(LatencyType.WRITE);
 		backend.db.put(columnFamily, writeOptions, rawKeyBytes, rawValueBytes);
+		updateLatency(LatencyType.WRITE, startTime);
 	}
 
 	@Override
@@ -141,11 +145,13 @@ class RocksDBMapState<K, N, UK, UV>
 		}
 
 		try (RocksDBWriteBatchWrapper writeBatchWrapper = new RocksDBWriteBatchWrapper(backend.db, writeOptions, backend.getWriteBatchSize())) {
+			long startTime = getLatencyStartTime(LatencyType.BATCH_WRITE);
 			for (Map.Entry<UK, UV> entry : map.entrySet()) {
 				byte[] rawKeyBytes = serializeCurrentKeyWithGroupAndNamespacePlusUserKey(entry.getKey(), userKeySerializer);
 				byte[] rawValueBytes = serializeValueNullSensitive(entry.getValue(), userValueSerializer);
 				writeBatchWrapper.put(columnFamily, rawKeyBytes, rawValueBytes);
 			}
+			updateLatency(LatencyType.BATCH_WRITE, startTime);
 		}
 	}
 
@@ -153,13 +159,17 @@ class RocksDBMapState<K, N, UK, UV>
 	public void remove(UK userKey) throws IOException, RocksDBException {
 		byte[] rawKeyBytes = serializeCurrentKeyWithGroupAndNamespacePlusUserKey(userKey, userKeySerializer);
 
+		long startTime = getLatencyStartTime(LatencyType.WRITE);
 		backend.db.delete(columnFamily, writeOptions, rawKeyBytes);
+		updateLatency(LatencyType.WRITE, startTime);
 	}
 
 	@Override
 	public boolean contains(UK userKey) throws IOException, RocksDBException {
 		byte[] rawKeyBytes = serializeCurrentKeyWithGroupAndNamespacePlusUserKey(userKey, userKeySerializer);
+		long startTime = getLatencyStartTime(LatencyType.READ);
 		byte[] rawValueBytes = backend.db.get(columnFamily, rawKeyBytes);
+		updateLatency(LatencyType.READ, startTime);
 
 		return (rawValueBytes != null);
 	}
@@ -266,7 +276,9 @@ class RocksDBMapState<K, N, UK, UV>
 
 		try (RocksIteratorWrapper iterator = RocksDBOperationUtils.getRocksIterator(backend.db, columnFamily)) {
 
+			long startTime = getLatencyStartTime(LatencyType.SEEK);
 			iterator.seek(prefixBytes);
+			updateLatency(LatencyType.SEEK, startTime);
 
 			return !iterator.isValid() || !startWithKeyPrefix(prefixBytes, iterator.key());
 		}
@@ -279,7 +291,9 @@ class RocksDBMapState<K, N, UK, UV>
 				RocksDBWriteBatchWrapper rocksDBWriteBatchWrapper = new RocksDBWriteBatchWrapper(backend.db, backend.getWriteOptions(), backend.getWriteBatchSize())) {
 
 				final byte[] keyPrefixBytes = serializeCurrentKeyWithGroupAndNamespace();
+				long startTime = getLatencyStartTime(LatencyType.SEEK);
 				iterator.seek(keyPrefixBytes);
+				updateLatency(LatencyType.SEEK, startTime);
 
 				while (iterator.isValid()) {
 					byte[] keyBytes = iterator.key();
@@ -288,7 +302,9 @@ class RocksDBMapState<K, N, UK, UV>
 					} else {
 						break;
 					}
+					startTime = getLatencyStartTime(LatencyType.NEXT);
 					iterator.next();
+					updateLatency(LatencyType.NEXT, startTime);
 				}
 			}
 		} catch (Exception e) {
@@ -633,14 +649,18 @@ class RocksDBMapState<K, N, UK, UV>
 				cacheEntries.clear();
 				cacheIndex = 0;
 
+				long startTime = getLatencyStartTime(LatencyType.SEEK);
 				iterator.seek(startBytes);
+				updateLatency(LatencyType.SEEK, startTime);
 
 				/*
 				 * If the entry pointing to the current position is not removed, it will be the first entry in the
 				 * new iterating. Skip it to avoid redundant access in such cases.
 				 */
 				if (currentEntry != null && !currentEntry.deleted) {
+					startTime = getLatencyStartTime(LatencyType.NEXT);
 					iterator.next();
+					updateLatency(LatencyType.NEXT, startTime);
 				}
 
 				while (true) {
@@ -664,7 +684,9 @@ class RocksDBMapState<K, N, UK, UV>
 
 					cacheEntries.add(entry);
 
+					startTime = getLatencyStartTime(LatencyType.NEXT);
 					iterator.next();
+					updateLatency(LatencyType.NEXT, startTime);
 				}
 			}
 		}
