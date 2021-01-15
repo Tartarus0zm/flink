@@ -578,6 +578,22 @@ public class ExecutionVertex implements AccessExecutionVertex, Archiveable<Archi
 	//   Actions
 	// --------------------------------------------------------------------------------------------
 
+	public boolean reconcileExecution(ExecutionState state,
+									  ExecutionAttemptID executionId,
+									  int attemptNumber,
+									  long startTimestamp,
+									  ResultPartitionID[] partitionIds,
+									  LogicalSlot slot) {
+		getExecutionGraph().deregisterExecution(currentExecution);
+		if (currentExecution.reconcileStatus(state, executionId, attemptNumber, startTimestamp, slot)) {
+			getExecutionGraph().registerExecution(currentExecution);
+			return true;
+		} else {
+			getExecutionGraph().registerExecution(currentExecution);
+			return false;
+		}
+	}
+
 	/**
 	 * Archives the current Execution and creates a new Execution for this vertex.
 	 *
@@ -901,5 +917,14 @@ public class ExecutionVertex implements AccessExecutionVertex, Archiveable<Archi
 
 	public boolean isLegacyScheduling() {
 		return getExecutionGraph().isLegacyScheduling();
+	}
+
+	public void recoverStatus(ExecutionState state) {
+		switch (state) {
+			case RUNNING:
+				currentExecution.switchToRunning();
+			case DEPLOYING:
+				currentExecution.recoverState(state);
+		}
 	}
 }

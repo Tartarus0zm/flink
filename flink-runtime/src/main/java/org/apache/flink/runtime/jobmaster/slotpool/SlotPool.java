@@ -23,17 +23,23 @@ import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
+import org.apache.flink.runtime.instance.SlotSharingGroupId;
+import org.apache.flink.runtime.jobmanager.scheduler.CoLocationConstraint;
 import org.apache.flink.runtime.jobmanager.slots.TaskManagerGateway;
 import org.apache.flink.runtime.jobmaster.AllocatedSlotReport;
 import org.apache.flink.runtime.jobmaster.JobMasterId;
+import org.apache.flink.runtime.jobmaster.LogicalSlot;
+import org.apache.flink.runtime.jobmaster.SlotOwner;
 import org.apache.flink.runtime.jobmaster.SlotRequestId;
 import org.apache.flink.runtime.resourcemanager.ResourceManagerGateway;
 import org.apache.flink.runtime.taskexecutor.slot.SlotOffer;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
+import org.apache.flink.util.AbstractID;
 
 import javax.annotation.Nonnull;
 
 import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
@@ -184,4 +190,15 @@ public interface SlotPool extends AllocatedSlotActions, AutoCloseable {
 	 * @return the allocated slots on the task manager
 	 */
 	AllocatedSlotReport createAllocatedSlotReport(ResourceID taskManagerId);
+
+	LogicalSlot recoverSlot(AbstractID groupId,
+							SlotSharingGroupId slotSharingGroupId,
+							CoLocationConstraint coLocationConstraint,
+							AllocationID allocationId,
+							TaskManagerLocation taskManagerLocation,
+							int slotIndex,
+							ResourceProfile resourceProfile,
+							TaskManagerGateway taskManagerGateway,
+							Map<SlotSharingGroupId, SlotSharingManager> slotSharingManagers,
+							SlotOwner slotOwner) throws Exception;
 }

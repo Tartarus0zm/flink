@@ -64,6 +64,7 @@ public class TaskManagerConfiguration implements TaskManagerRuntimeInfo {
 	private final Time initialRegistrationPause;
 	private final Time maxRegistrationPause;
 	private final Time refusedRegistrationPause;
+	private final Time maxReconnectionDuration;
 
 	private final UnmodifiableConfiguration configuration;
 
@@ -90,6 +91,7 @@ public class TaskManagerConfiguration implements TaskManagerRuntimeInfo {
 			@Nullable Time maxRegistrationDuration,
 			Time initialRegistrationPause,
 			Time maxRegistrationPause,
+			Time maxReconnectionDuration,
 			Time refusedRegistrationPause,
 			Configuration configuration,
 			boolean exitJvmOnOutOfMemory,
@@ -107,6 +109,7 @@ public class TaskManagerConfiguration implements TaskManagerRuntimeInfo {
 		this.maxRegistrationDuration = maxRegistrationDuration;
 		this.initialRegistrationPause = Preconditions.checkNotNull(initialRegistrationPause);
 		this.maxRegistrationPause = Preconditions.checkNotNull(maxRegistrationPause);
+		this.maxReconnectionDuration = Preconditions.checkNotNull(maxReconnectionDuration);
 		this.refusedRegistrationPause = Preconditions.checkNotNull(refusedRegistrationPause);
 		this.configuration = new UnmodifiableConfiguration(Preconditions.checkNotNull(configuration));
 		this.exitJvmOnOutOfMemory = exitJvmOnOutOfMemory;
@@ -188,6 +191,10 @@ public class TaskManagerConfiguration implements TaskManagerRuntimeInfo {
 		return retryingRegistrationConfiguration;
 	}
 
+	public Time getMaxReconnectionDuration() {
+		return maxReconnectionDuration;
+	}
+
 	// --------------------------------------------------------------------------------------------
 	//  Static factory methods
 	// --------------------------------------------------------------------------------------------
@@ -251,6 +258,15 @@ public class TaskManagerConfiguration implements TaskManagerRuntimeInfo {
 				TaskManagerOptions.INITIAL_REGISTRATION_BACKOFF.key(), e);
 		}
 
+		final Time maxReconnectionDuration;
+		try {
+			Duration reconnectionDuration = configuration.get(TaskManagerOptions.RECONNECTION_TIMEOUT);
+			maxReconnectionDuration = Time.milliseconds(reconnectionDuration.toMillis());
+		} catch (NumberFormatException e) {
+			throw new IllegalArgumentException("Invalid format for parameter " +
+				TaskManagerOptions.RECONNECTION_TIMEOUT.key(), e);
+		}
+
 		final boolean exitOnOom = configuration.getBoolean(TaskManagerOptions.KILL_ON_OUT_OF_MEMORY);
 
 		final String classLoaderResolveOrder =
@@ -285,6 +301,7 @@ public class TaskManagerConfiguration implements TaskManagerRuntimeInfo {
 			initialRegistrationPause,
 			maxRegistrationPause,
 			refusedRegistrationPause,
+			maxReconnectionDuration,
 			configuration,
 			exitOnOom,
 			FlinkUserCodeClassLoaders.ResolveOrder.fromString(classLoaderResolveOrder),

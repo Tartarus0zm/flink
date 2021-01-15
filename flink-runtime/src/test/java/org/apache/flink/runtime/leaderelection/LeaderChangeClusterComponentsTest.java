@@ -41,6 +41,7 @@ import org.apache.flink.util.TestLogger;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
 
@@ -100,6 +101,7 @@ public class LeaderChangeClusterComponentsTest extends TestLogger {
 		}
 	}
 
+	@Ignore("Unused when jobMaster failover")
 	@Test
 	public void testReelectionOfDispatcher() throws Exception {
 		final CompletableFuture<JobSubmissionResult> submissionFuture = miniCluster.submitJob(jobGraph);
@@ -132,6 +134,7 @@ public class LeaderChangeClusterComponentsTest extends TestLogger {
 		JobResultUtils.assertSuccess(jobResult);
 	}
 
+	@Ignore("Unused when jobMaster failover")
 	@Test
 	public void testReelectionOfJobMaster() throws Exception {
 		final CompletableFuture<JobSubmissionResult> submissionFuture = miniCluster.submitJob(jobGraph);

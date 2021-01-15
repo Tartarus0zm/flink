@@ -41,6 +41,8 @@ import org.apache.flink.runtime.rest.handler.legacy.backpressure.OperatorBackPre
 import org.apache.flink.runtime.rpc.FencedRpcGateway;
 import org.apache.flink.runtime.rpc.RpcTimeout;
 import org.apache.flink.runtime.taskexecutor.AccumulatorReport;
+import org.apache.flink.runtime.taskexecutor.TaskExecutionStatus;
+import org.apache.flink.runtime.taskexecutor.TaskExecutorReportResponse;
 import org.apache.flink.runtime.taskexecutor.slot.SlotOffer;
 import org.apache.flink.runtime.taskmanager.TaskExecutionState;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
@@ -48,6 +50,7 @@ import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
 import javax.annotation.Nullable;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -75,6 +78,11 @@ public interface JobMasterGateway extends
 	 */
 	CompletableFuture<Acknowledge> updateTaskExecutionState(
 			final TaskExecutionState taskExecutionState);
+
+	CompletableFuture<TaskExecutorReportResponse> reportTasksExecutionStatus(
+		final ResourceID resourceID,
+		final List<TaskExecutionStatus> taskExecutionStatusList,
+		@RpcTimeout final Time timeout);
 
 	/**
 	 * Requests the next input split for the {@link ExecutionJobVertex}.

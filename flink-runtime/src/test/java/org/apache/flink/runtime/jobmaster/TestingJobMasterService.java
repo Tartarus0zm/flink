@@ -75,6 +75,11 @@ public class TestingJobMasterService implements JobMasterService {
 	}
 
 	@Override
+	public void reconcile() throws Exception {
+
+	}
+
+	@Override
 	public JobMasterGateway getGateway() {
 		Preconditions.checkNotNull(jobMasterGateway, "TestingJobMasterService has not been started yet.");
 		return jobMasterGateway;

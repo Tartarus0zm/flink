@@ -19,11 +19,17 @@
 package org.apache.flink.runtime.jobmaster.slotpool;
 
 import org.apache.flink.api.common.time.Time;
+import org.apache.flink.runtime.clusterframework.types.AllocationID;
+import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.clusterframework.types.SlotProfile;
 import org.apache.flink.runtime.instance.SlotSharingGroupId;
+import org.apache.flink.runtime.jobmanager.scheduler.CoLocationConstraint;
 import org.apache.flink.runtime.jobmanager.scheduler.ScheduledUnit;
+import org.apache.flink.runtime.jobmanager.slots.TaskManagerGateway;
 import org.apache.flink.runtime.jobmaster.LogicalSlot;
 import org.apache.flink.runtime.jobmaster.SlotRequestId;
+import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
+import org.apache.flink.util.AbstractID;
 
 import javax.annotation.Nullable;
 
@@ -89,6 +95,17 @@ public interface SlotProvider {
 			scheduledUnit,
 			slotProfile,
 			allocationTimeout);
+	}
+
+	default LogicalSlot recoverSlot(AbstractID groupId,
+									SlotSharingGroupId slotSharingGroupId,
+									CoLocationConstraint coLocationConstraint,
+									AllocationID allocationId,
+									TaskManagerLocation taskManagerLocation,
+									int slotIndex,
+									ResourceProfile resourceProfile,
+									TaskManagerGateway taskManagerGateway) throws Exception {
+		throw new UnsupportedOperationException("Not properly implemented.");
 	}
 
 	/**

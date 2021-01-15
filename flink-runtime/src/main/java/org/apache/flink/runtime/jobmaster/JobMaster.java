@@ -89,7 +89,9 @@ import org.apache.flink.runtime.scheduler.SchedulerNGFactory;
 import org.apache.flink.runtime.shuffle.ShuffleMaster;
 import org.apache.flink.runtime.state.KeyGroupRange;
 import org.apache.flink.runtime.taskexecutor.AccumulatorReport;
+import org.apache.flink.runtime.taskexecutor.TaskExecutionStatus;
 import org.apache.flink.runtime.taskexecutor.TaskExecutorGateway;
+import org.apache.flink.runtime.taskexecutor.TaskExecutorReportResponse;
 import org.apache.flink.runtime.taskexecutor.slot.SlotOffer;
 import org.apache.flink.runtime.taskmanager.TaskExecutionState;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
@@ -107,6 +109,7 @@ import java.net.InetSocketAddress;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -372,6 +375,19 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 		return suspendFuture.whenComplete((acknowledge, throwable) -> stop());
 	}
 
+	@Override
+	public void reconcile() throws Exception {
+		// TODO: should throw if fail
+		final CompletableFuture<Void> schedulerAssignedFuture = resetScheduler();
+		schedulerAssignedFuture.thenRun(() -> {
+			try {
+				schedulerNG.reconcile();
+			} catch (Exception e) {
+				log.error("Fail to reconcile the master.", e);
+			}
+		});
+	}
+
 	/**
 	 * Suspend the job and shutdown all other services including rpc.
 	 */
@@ -467,6 +483,19 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 			return FutureUtils.completedExceptionally(
 				new ExecutionGraphException("The execution attempt " +
 					taskExecutionState.getID() + " was not found."));
+		}
+	}
+
+	@Override
+	public CompletableFuture<TaskExecutorReportResponse> reportTasksExecutionStatus(ResourceID resourceID, List<TaskExecutionStatus> taskExecutionStatusList, Time timeout) {
+		Tuple2<TaskManagerLocation, TaskExecutorGateway> taskManagerInfo = registeredTaskManagers.get(resourceID);
+		if (taskManagerInfo == null) {
+			TaskExecutorReportResponse response = new TaskExecutorReportResponse
+				.Decline("Unknown TaskManager " + resourceID);
+			return CompletableFuture.completedFuture(response);
+		} else {
+			return schedulerNG.reportTasksExecutionStatus(taskManagerInfo,
+				new RpcTaskManagerGateway(taskManagerInfo.f1, getFencingToken()), taskExecutionStatusList, timeout);
 		}
 	}
 
@@ -960,11 +989,18 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 	}
 
 	private void resetAndStartScheduler() throws Exception {
-		validateRunsInMainThread();
+		final CompletableFuture<Void> schedulerAssignedFuture = resetScheduler();
+
+		schedulerAssignedFuture.thenRun(this::startScheduling);
+	}
+
+	private CompletableFuture<Void> resetScheduler() throws Exception {
+		// validateRunsInMainThread();
 
 		final CompletableFuture<Void> schedulerAssignedFuture;
 
-		if (schedulerNG.requestJobStatus() == JobStatus.CREATED) {
+		JobStatus jobStatus = schedulerNG.requestJobStatus();
+		if (jobStatus == JobStatus.CREATED || jobStatus == JobStatus.RECONCILING) {
 			schedulerAssignedFuture = CompletableFuture.completedFuture(null);
 			schedulerNG.setMainThreadExecutor(getMainThreadExecutor());
 		} else {
@@ -984,8 +1020,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 				}
 			);
 		}
-
-		schedulerAssignedFuture.thenRun(this::startScheduling);
+		return schedulerAssignedFuture;
 	}
 
 	private void startScheduling() {

@@ -157,6 +157,14 @@ public class TaskManagerOptions {
 			.withDeprecatedKeys("taskmanager.refused-registration-pause")
 			.withDescription("The backoff after a registration has been refused by the job manager before retrying to connect.");
 
+	@Documentation.Section(Documentation.Sections.ALL_TASK_MANAGER)
+	public static final ConfigOption<Duration> RECONNECTION_TIMEOUT =
+		key("taskmanager.registration.timeout")
+			.durationType()
+			.defaultValue(TimeUtils.parseDuration("1 min"))
+			.withDescription("Defines the maximum time it can take for the TaskManager reconnection. If the duration is" +
+				" exceeded without a successful reconnection, then disassociate from JM.");
+
 	/**
 	 * Defines the timeout it can take for the TaskManager registration. If the duration is
 	 * exceeded without a successful registration, then the TaskManager terminates.

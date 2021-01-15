@@ -28,12 +28,17 @@ import org.apache.flink.runtime.clusterframework.types.SlotID;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.concurrent.FutureUtils;
 import org.apache.flink.runtime.executiongraph.ExecutionGraph;
+import org.apache.flink.runtime.instance.SlotSharingGroupId;
+import org.apache.flink.runtime.jobmanager.scheduler.CoLocationConstraint;
+import org.apache.flink.runtime.jobmanager.scheduler.Locality;
 import org.apache.flink.runtime.jobmanager.scheduler.NoResourceAvailableException;
 import org.apache.flink.runtime.jobmanager.slots.TaskManagerGateway;
 import org.apache.flink.runtime.jobmaster.AllocatedSlotInfo;
 import org.apache.flink.runtime.jobmaster.AllocatedSlotReport;
 import org.apache.flink.runtime.jobmaster.JobMasterId;
+import org.apache.flink.runtime.jobmaster.LogicalSlot;
 import org.apache.flink.runtime.jobmaster.SlotInfo;
+import org.apache.flink.runtime.jobmaster.SlotOwner;
 import org.apache.flink.runtime.jobmaster.SlotRequestId;
 import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.resourcemanager.ResourceManagerGateway;
@@ -42,8 +47,10 @@ import org.apache.flink.runtime.resourcemanager.exceptions.UnfulfillableSlotRequ
 import org.apache.flink.runtime.taskexecutor.slot.SlotOffer;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
 import org.apache.flink.runtime.util.clock.Clock;
+import org.apache.flink.util.AbstractID;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
+import org.apache.flink.util.FlinkRuntimeException;
 import org.apache.flink.util.Preconditions;
 
 import org.apache.flink.shaded.guava18.com.google.common.collect.Iterables;
@@ -790,6 +797,105 @@ public class SlotPoolImpl implements SlotPool {
 					new AllocatedSlotInfo(allocatedSlot.getPhysicalSlotNumber(), allocatedSlot.getAllocationId()));
 		}
 		return new AllocatedSlotReport(jobId, allocatedSlotInfos);
+	}
+
+	@Override
+	public LogicalSlot recoverSlot(AbstractID groupId, SlotSharingGroupId slotSharingGroupId,
+								   CoLocationConstraint coLocationConstraint, AllocationID allocationId,
+								   TaskManagerLocation taskManagerLocation, int slotIndex,
+								   ResourceProfile resourceProfile, TaskManagerGateway taskManagerGateway,
+								   Map<SlotSharingGroupId, SlotSharingManager> slotSharingManagers, SlotOwner slotOwner)
+		throws Exception {
+		SlotRequestId allocatedSlotRequestId = new SlotRequestId();
+		AllocatedSlot allocatedSlot = allocatedSlots.get(allocationId);
+		if (allocatedSlot == null) {
+			allocatedSlot = new AllocatedSlot(
+				allocationId,
+				taskManagerLocation,
+				slotIndex,
+				resourceProfile,
+				taskManagerGateway);
+			allocatedSlots.add(allocatedSlotRequestId, allocatedSlot);
+			log.debug("Recover allocated slot {} with request id {}.", allocatedSlot, allocatedSlotRequestId);
+		}
+
+		if (coLocationConstraint != null && slotSharingGroupId == null) {
+			throw new IllegalStateException("SlotSharingGroup must not null");
+		}
+
+		if (coLocationConstraint != null || slotSharingGroupId != null) {
+			final SlotRequestId slotRequestId = new SlotRequestId();
+			final SlotSharingManager multiTaskSlotManager = slotSharingManagers.computeIfAbsent(
+				slotSharingGroupId,
+				id -> new SlotSharingManager(
+					id,
+					this,
+					slotOwner));
+
+			// For coLocation
+			if (coLocationConstraint != null) {
+				SlotRequestId coLocationSlotRequestId = coLocationConstraint.getSlotRequestId();
+				if (coLocationSlotRequestId != null) {
+					SlotSharingManager.TaskSlot parentSlot = multiTaskSlotManager.getTaskSlot(coLocationSlotRequestId);
+					if (parentSlot == null || !(parentSlot instanceof SlotSharingManager.MultiTaskSlot)) {
+						log.warn("CoLocation report {} has been assigned slot request id {}, but cannot find multi slot," +
+							" this is usually logic error.", allocationId, coLocationSlotRequestId);
+						throw new FlinkRuntimeException("Fail to find a slot for " + allocationId);
+					}
+					return ((SlotSharingManager.MultiTaskSlot) parentSlot)
+						.allocateSingleTaskSlot(slotRequestId, resourceProfile, groupId, Locality.LOCAL)
+						.getLogicalSlotFuture().get();
+				}
+			}
+
+			Collection<SlotSharingManager.MultiTaskSlot> rootSlots = multiTaskSlotManager.getResolvedRootSlots();
+			for (SlotSharingManager.MultiTaskSlot rootSlot : rootSlots) {
+				if (rootSlot.getSlotContextFuture().get().getAllocationId().equals(allocationId)) {
+					if (coLocationConstraint != null) {
+						SlotRequestId coLocationSlotRequestId = new SlotRequestId();
+						rootSlot = rootSlot.allocateMultiTaskSlot(coLocationSlotRequestId, coLocationConstraint.getGroupId());
+						coLocationConstraint.setSlotRequestId(coLocationSlotRequestId);
+						coLocationConstraint.lockLocation(taskManagerLocation);
+
+						return rootSlot.allocateSingleTaskSlot(slotRequestId, resourceProfile, groupId, Locality.LOCAL)
+							.getLogicalSlotFuture().get();
+					}
+				}
+			}
+
+			final SlotRequestId multiSlotRequestId = new SlotRequestId();
+			SlotSharingManager.MultiTaskSlot rootSlot = multiTaskSlotManager.createRootSlot(
+				multiSlotRequestId,
+				CompletableFuture.completedFuture(allocatedSlot),
+				allocatedSlotRequestId);
+			if (!allocatedSlot.tryAssignPayload(rootSlot)) {
+				Exception e = new FlinkRuntimeException("Fail to assign payload to allocation " + allocationId);
+				rootSlot.release(e);
+				throw e;
+			}
+			log.debug("Recover root slot {} with allocated id {}", multiSlotRequestId, allocatedSlotRequestId);
+
+			if (coLocationConstraint != null) {
+				SlotRequestId coLocationSlotRequestId = new SlotRequestId();
+				rootSlot = rootSlot.allocateMultiTaskSlot(coLocationSlotRequestId, coLocationConstraint.getGroupId());
+				log.debug("Recover co location slot {} with group id {}", coLocationSlotRequestId, coLocationConstraint.getGroupId());
+				coLocationConstraint.setSlotRequestId(coLocationSlotRequestId);
+				coLocationConstraint.lockLocation(taskManagerLocation);
+			}
+
+			return rootSlot.allocateSingleTaskSlot(slotRequestId, resourceProfile, groupId, Locality.LOCAL)
+				.getLogicalSlotFuture().get();
+		} else {
+			SingleLogicalSlot slot = new SingleLogicalSlot(
+				allocatedSlotRequestId,
+				allocatedSlot,
+				null,
+				Locality.UNKNOWN,
+				slotOwner);
+
+			allocatedSlot.tryAssignPayload(slot);
+			return slot;
+		}
 	}
 
 	// ------------------------------------------------------------------------

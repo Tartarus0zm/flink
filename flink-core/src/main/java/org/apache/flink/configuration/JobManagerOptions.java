@@ -221,6 +221,23 @@ public class JobManagerOptions {
 			.defaultValue(true)
 			.withDescription("Controls whether partitions should already be released during the job execution.");
 
+	public static final ConfigOption<Long> JOB_RECONCILE_TIMEOUT =
+		key("jobmanager.failover.reconcile-timeout.sec")
+		.defaultValue(60L)
+		.withDescription("The timeout for job master to reconcile with task executors " +
+			"for recovering the execution states in second. Default value is 60 seconds.");
+
+	public static final ConfigOption<String> OPERATION_LOG_STORE =
+		key("jobmanager.failover.operation-log-store")
+		.defaultValue("none")
+		.withDescription("The operation log store type for job master failover. To enable jobmaster failover," +
+			" set it to filesystem. Default value is none.");
+
+	public static final ConfigOption<Long> OPERATION_LOG_FLUSH_INTERVAL =
+		key("jobmanager.failover.operation-log-flush-interval")
+		.defaultValue(3000L)
+		.withDescription("The operation log store flush interval in ms. Default value is 3000 milliseconds.");
+
 	// ---------------------------------------------------------------------------------------------
 
 	private JobManagerOptions() {
