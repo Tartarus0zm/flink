@@ -215,6 +215,8 @@ public abstract class AbstractFetcher<T, KPH> {
 		this.watermarksPunctuated = watermarksPunctuated;
 		this.partitionIdleTimeout = partitionIdleTimeout;
 
+		processingTimeService = runtimeContext.getProcessingTimeService();
+
 		if (watermarksPeriodic == null) {
 			if (watermarksPunctuated == null) {
 				// simple case, no watermarks involved
@@ -256,8 +258,6 @@ public abstract class AbstractFetcher<T, KPH> {
 		if (useMetrics) {
 			registerOffsetMetrics(consumerMetricGroup, subscribedPartitionStates);
 		}
-
-		processingTimeService = runtimeContext.getProcessingTimeService();
 
 		checkNotNull(runtimeContext.getExecutionConfig());
 		// if we have periodic watermarks, kick off the interval scheduler
@@ -894,7 +894,8 @@ public abstract class AbstractFetcher<T, KPH> {
 									partitionEntry.getKey(),
 									kafkaHandle,
 									assignerInstance,
-									partitionIdleTimeout);
+									partitionIdleTimeout,
+									processingTimeService);
 
 					partitionState.setOffset(partitionEntry.getValue());
 
