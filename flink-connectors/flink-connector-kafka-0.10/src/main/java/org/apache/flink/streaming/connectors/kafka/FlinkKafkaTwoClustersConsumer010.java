@@ -127,4 +127,10 @@ public class FlinkKafkaTwoClustersConsumer010<T> extends MultipleSourceFunctions
 		kafkaConsumer1.setCommitOffsetsOnCheckpoints(commitOnCheckpoints);
 		return this;
 	}
+
+	public FlinkKafkaTwoClustersConsumer010<T> enableKafkaSourceMetric(KafkaSourceMetricConfig<T> kafkaSourceMetricConfig) {
+		kafkaConsumer0.enableKafkaSourceMetric(kafkaSourceMetricConfig);
+		kafkaConsumer1.enableKafkaSourceMetric(kafkaSourceMetricConfig);
+		return this;
+	}
 }
