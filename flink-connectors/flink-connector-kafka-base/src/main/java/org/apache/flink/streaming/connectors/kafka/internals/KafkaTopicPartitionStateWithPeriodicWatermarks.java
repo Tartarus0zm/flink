@@ -21,9 +21,12 @@ import org.apache.flink.annotation.Internal;
 import org.apache.flink.streaming.api.functions.AssignerWithPeriodicWatermarks;
 import org.apache.flink.streaming.api.watermark.Watermark;
 import org.apache.flink.streaming.connectors.kafka.FlinkKafkaConsumerBase;
+import org.apache.flink.streaming.runtime.tasks.ProcessingTimeService;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * A special version of the per-kafka-partition-state that additionally holds
@@ -46,22 +49,33 @@ public final class KafkaTopicPartitionStateWithPeriodicWatermarks<T, KPH> extend
 	private long partitionIdleTimeout;
 	private boolean idled = false;
 
+	private final ProcessingTimeService timerService;
+	private long lastWatermarkPeriodProcessingTime = Long.MIN_VALUE;
+	private final AtomicBoolean newWatermarkPeriod = new AtomicBoolean(true);
+
 	// ------------------------------------------------------------------------
 
 	public KafkaTopicPartitionStateWithPeriodicWatermarks(
 			KafkaTopicPartition partition, KPH kafkaPartitionHandle,
 			AssignerWithPeriodicWatermarks<T> timestampsAndWatermarks,
-			long partitionIdleTimeout) {
+			long partitionIdleTimeout,
+			ProcessingTimeService timerService) {
 		super(partition, kafkaPartitionHandle);
 
 		this.timestampsAndWatermarks = timestampsAndWatermarks;
 		this.partitionWatermark = Long.MIN_VALUE;
 		this.partitionIdleTimeout = partitionIdleTimeout;
+		this.timerService = timerService;
 	}
 
 	// ------------------------------------------------------------------------
 
 	public long getTimestampForRecord(T record, long kafkaEventTimestamp) {
+		if (newWatermarkPeriod.compareAndSet(true, false)) {
+			// Updating lastRecordProcessingTime for each record may be slow.
+			// Update for each watermark period.
+			lastRecordProcessingTime = timerService.getCurrentProcessingTime();
+		}
 		return timestampsAndWatermarks.extractTimestamp(record, kafkaEventTimestamp);
 	}
 
@@ -78,6 +92,11 @@ public final class KafkaTopicPartitionStateWithPeriodicWatermarks<T, KPH> extend
 	}
 
 	public boolean isIdle(long currentProcessingTimestamp, long lastWatermarkTimestamp) {
+		if (currentProcessingTimestamp != lastWatermarkPeriodProcessingTime) {
+			lastWatermarkPeriodProcessingTime = currentProcessingTimestamp;
+			newWatermarkPeriod.set(true);
+		}
+
 		boolean newIdled = partitionIdleTimeout != FlinkKafkaConsumerBase.PARTITION_IDLE_DISABLED
 			&& partitionWatermark <= lastWatermarkTimestamp
 			&& currentProcessingTimestamp - partitionIdleTimeout >= lastRecordProcessingTime;
