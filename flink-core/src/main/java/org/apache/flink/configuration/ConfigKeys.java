@@ -27,7 +27,10 @@ public class ConfigKeys {
 	//  Environment variable names
 	// ------------------------------------------------------------------------
 
+	/** Do not change any system environment parameters. */
 	public static final String ENV_KUAISHOU_APP_NAME = "ENV_KUAISHOU_BIGDATA_APPNAME";
+
+	public static final String KUAISHOU_APP_NAME = "KUAISHOU_BIGDATA_APPNAME";
 
 	public static final String ENV_KUAISHOU_FLINK_START_ACCELERATION = "ENV_KUAISHOU_FLINK_START_ACCELERATION";
 

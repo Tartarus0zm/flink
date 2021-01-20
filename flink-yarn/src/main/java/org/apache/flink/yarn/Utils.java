@@ -672,6 +672,7 @@ public final class Utils {
 			}
 			if (appName != null) {
 				newEnv.put(ConfigKeys.ENV_KUAISHOU_APP_NAME, URLDecoder.decode(appName, "utf-8"));
+				newEnv.put(ConfigKeys.KUAISHOU_APP_NAME, URLDecoder.decode(appName, "utf-8"));
 			}
 			if (appOwners != null) {
 				newEnv.put(YarnConfigKeys.ENV_KUAISHOU_FLINK_APP_OWNERS, appOwners);

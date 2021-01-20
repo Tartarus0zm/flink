@@ -1038,6 +1038,7 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 
 			if (this.customName != null) {
 				appMasterEnv.put(ConfigKeys.ENV_KUAISHOU_APP_NAME, URLEncoder.encode(this.customName, "utf-8"));
+				appMasterEnv.put(ConfigKeys.KUAISHOU_APP_NAME, URLEncoder.encode(this.customName, "utf-8"));
 			}
 
 			final String[] tokenAndOwners = clusterSpecification.getTokenAndOwners();
