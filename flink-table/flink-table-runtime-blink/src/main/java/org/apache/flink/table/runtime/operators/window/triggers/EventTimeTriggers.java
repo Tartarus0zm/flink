@@ -18,11 +18,22 @@
 
 package org.apache.flink.table.runtime.operators.window.triggers;
 
+import org.apache.flink.api.common.functions.ReduceFunction;
+import org.apache.flink.api.common.state.ReducingState;
+import org.apache.flink.api.common.state.ReducingStateDescriptor;
 import org.apache.flink.api.common.state.ValueState;
 import org.apache.flink.api.common.state.ValueStateDescriptor;
 import org.apache.flink.api.common.typeinfo.Types;
+import org.apache.flink.api.common.typeutils.base.LongSerializer;
+import org.apache.flink.table.runtime.operators.window.TimeWindow;
 import org.apache.flink.table.runtime.operators.window.Window;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.time.Duration;
+
+import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
 /**
@@ -39,6 +50,8 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
  */
 public class EventTimeTriggers {
 
+	protected static final Logger LOG = LoggerFactory.getLogger(EventTimeTriggers.class);
+
 	private static final String TO_STRING = "EventTime.afterEndOfWindow()";
 
 	/**
@@ -51,6 +64,14 @@ public class EventTimeTriggers {
 	 */
 	public static <W extends Window> AfterEndOfWindow<W> afterEndOfWindow() {
 		return new AfterEndOfWindow<>();
+	}
+
+	/**
+	 * Creates a trigger that fires by a certain event time interval after reception of the first element.
+	 * @param time the certain interval
+	 */
+	public static <W extends Window> AfterFirstElementPeriodic every(Duration time) {
+		return new AfterFirstElementPeriodic(time.toMillis());
 	}
 
 	/**
@@ -349,6 +370,153 @@ public class EventTimeTriggers {
 		@Override
 		public String toString() {
 			return TO_STRING + ".withEarlyFirings(" + earlyTrigger + ")";
+		}
+	}
+
+	/**
+	 * Trigger every a given event time interval, the first trigger time is interval
+	 * after the first element in the pane.
+	 * This is only for window early-fire, not late-fire.
+	 * if the first element' timestamp + interval > window.maxTimestamp(),
+	 * we will optimize to the max of window.getStart() + interval and currentWatermark + interval.
+	 */
+	public static final class AfterFirstElementPeriodic extends Trigger<TimeWindow> {
+
+		private static final long serialVersionUID = -4710472821577125673L;
+
+		private final long interval;
+		private final ReducingStateDescriptor<Long> nextFiringStateDesc;
+
+		private transient TriggerContext ctx;
+
+		AfterFirstElementPeriodic(long interval) {
+			checkArgument(interval > 0);
+			this.interval = interval;
+			this.nextFiringStateDesc = new ReducingStateDescriptor<>(
+				"eventTime-every-" + interval, new Min(), LongSerializer.INSTANCE);
+		}
+
+		@Override
+		public void open(TriggerContext ctx) throws Exception {
+			this.ctx = ctx;
+		}
+
+		@Override
+		public boolean onElement(Object element, long timestamp, TimeWindow window) throws Exception {
+			if (window.maxTimestamp() <= ctx.getCurrentWatermark()) {
+				// if the watermark is already past the window fire immediately
+				return true;
+			} else {
+				ctx.registerEventTimeTimer(window.maxTimestamp());
+			}
+
+			ReducingState<Long> fireTimestamp = ctx.getPartitionedState(nextFiringStateDesc);
+			if (fireTimestamp.get() == null) {
+				long start = timestamp - (timestamp % interval);
+				long nextFireTimestamp = start + interval;
+				// event time only support early-fire now, so nextFireTimestamp must less than window.maxTimestamp.
+				// if use two layers window agg and enabled event time early-fire,
+				// the first layer window agg will emit window.maxTimestamp as the row time of second layer window agg,
+				// then the nextFireTimestamp of second window agg is more than window.maxTimestamp(),
+				// we will lost the early-fire for the second window, so we need adjust nextFireTimestamp.
+				// case 1: if the first layer window agg input first record timestamp = window.maxTimestamp - 1,
+				//         then nextFireTimestamp will more than window.maxTimestamp(),
+				//         currentWatermark should be Long.MIN, so nextFireTimestamp will be (window.getStart() + interval).
+				// case 2: the second window timestamp = window.maxTimestamp - 1, but currentWatermark should not Long.MIN,
+				//         so nextFireTimestamp will be (ctx.getCurrentWatermark() + interval).
+				if (nextFireTimestamp > window.maxTimestamp()) {
+					long optimizedNextFireTimestamp = Math.max((window.getStart() + interval),
+						(ctx.getCurrentWatermark() + interval));
+					LOG.warn("##### Kwai Flink SQL: nextFireTimestamp {} > window.maxTimestamp {}" +
+						", register event timer {}", nextFireTimestamp, window.maxTimestamp(), optimizedNextFireTimestamp);
+					nextFireTimestamp = optimizedNextFireTimestamp;
+				}
+				ctx.registerEventTimeTimer(nextFireTimestamp);
+				fireTimestamp.add(nextFireTimestamp);
+			}
+			return false;
+		}
+
+		@Override
+		public boolean onProcessingTime(long time, TimeWindow window) throws Exception {
+			return false;
+		}
+
+		@Override
+		public boolean onEventTime(long time, TimeWindow window) throws Exception {
+			if (time == window.maxTimestamp()){
+				return true;
+			}
+			ReducingState<Long> nextFiring = ctx.getPartitionedState(nextFiringStateDesc);
+			//on bounded stream, will send Long.MAX as watermark when finish.
+			if (Long.MAX_VALUE == ctx.getCurrentWatermark()) {
+				nextFiring.clear();
+				return true;
+			}
+			Long timer = nextFiring.get();
+			if (timer != null && timer == time) {
+				long newTimer = time + interval;
+				// if newTimer <= currentWatermark, we should adjust newTimer be more than currentWatermark,
+				// otherwise onEventTime will be trigger very frequently by watermark.
+				// such as newTimer is 1, but watermark is 1000, and interval is 10;
+				// This case is likely to happen in the second window.
+				if (newTimer <= ctx.getCurrentWatermark()) {
+					long start = ctx.getCurrentWatermark() - (ctx.getCurrentWatermark() % interval);
+					newTimer = start + interval;
+				}
+				// event time only support early-fire now, if newTimer > window.maxTimestamp, not register next timer.
+				if (newTimer > window.maxTimestamp()) {
+					nextFiring.clear();
+					return true;
+				}
+				ctx.registerEventTimeTimer(newTimer);
+				nextFiring.clear();
+				nextFiring.add(newTimer);
+				return true;
+			} else {
+				return false;
+			}
+		}
+
+		@Override
+		public boolean canMerge() {
+			return true;
+		}
+
+		@Override
+		public void onMerge(TimeWindow window, OnMergeContext mergeContext) throws Exception {
+			mergeContext.mergePartitionedState(nextFiringStateDesc);
+
+			// after merge, the merged state will be stored in current window
+			Long nextTimer = ctx.getPartitionedState(nextFiringStateDesc).get();
+			if (nextTimer != null) {
+				ctx.registerEventTimeTimer(nextTimer);
+			}
+		}
+
+		@Override
+		public void clear(TimeWindow window) throws Exception {
+			ReducingState<Long> nextFiring = ctx.getPartitionedState(nextFiringStateDesc);
+			Long timer = nextFiring.get();
+			if (timer != null) {
+				ctx.deleteEventTimeTimer(timer);
+				nextFiring.clear();
+			}
+		}
+
+		@Override
+		public String toString() {
+			return "EventTime.every(" + interval + ")";
+		}
+
+		private static class Min implements ReduceFunction<Long> {
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public Long reduce(Long value1, Long value2) throws Exception {
+				return Math.min(value1, value2);
+			}
+
 		}
 	}
 }
