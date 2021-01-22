@@ -40,7 +40,8 @@ class WindowEmitStrategy(
     earlyFireDelayEnabled: JBoolean,
     lateFireDelay: JLong,
     lateFireDelayEnabled: JBoolean,
-    allowLateness: JLong) {
+    allowLateness: JLong,
+    eventTimeEarlyFireEnabled: JBoolean) {
 
   checkValidation()
 
@@ -73,7 +74,13 @@ class WindowEmitStrategy(
   }
 
   def getTrigger: Trigger[TimeWindow] = {
-    val earlyTrigger = createTriggerFromInterval(earlyFireDelayEnabled, earlyFireDelay)
+    // event time early-fire only register timer in window interval
+    val earlyTrigger = if (isEventTime && earlyFireDelayEnabled &&
+      eventTimeEarlyFireEnabled && !lateFireDelayEnabled) {
+      createEventTimeEarlyFireTriggerFromInterval(earlyFireDelay);
+    } else {
+      createTriggerFromInterval(earlyFireDelayEnabled, earlyFireDelay)
+    }
     val lateTrigger = createTriggerFromInterval(lateFireDelayEnabled, lateFireDelay)
 
     if (isEventTime) {
@@ -124,6 +131,14 @@ class WindowEmitStrategy(
         Some(ElementTriggers.every())
       }
     }
+  }
+
+  private def createEventTimeEarlyFireTriggerFromInterval(interval: JLong): Option[Trigger[TimeWindow]] = {
+      if (interval > 0) {
+        Some(EventTimeTriggers.every(Duration.ofMillis(earlyFireDelay)))
+      } else {
+        Some(ElementTriggers.every())
+      }
   }
 
   private def intervalToString(enableDelayEmit: JBoolean, interval: JLong): String = {
@@ -188,6 +203,8 @@ object WindowEmitStrategy {
       TABLE_EXEC_EMIT_LATE_FIRE_ENABLED)
     val lateFireDelay = getMillisecondFromConfigDuration(
       tableConfig, TABLE_EXEC_EMIT_LATE_FIRE_DELAY)
+    val enableEventTimeEarlyFire = tableConfig.getConfiguration.getBoolean(
+      TABLE_EXEC_EVENT_TIME_EMIT_EARLY_FIRE_ENABLED)
     new WindowEmitStrategy(
       isEventTime,
       isSessionWindow,
@@ -195,7 +212,8 @@ object WindowEmitStrategy {
       enableEarlyFireDelay,
       lateFireDelay,
       enableLateFireDelay,
-      allowLateness)
+      allowLateness,
+      enableEventTimeEarlyFire)
   }
 
   // It is a experimental config, will may be removed later.
@@ -213,6 +231,12 @@ object WindowEmitStrategy {
     .defaultValue(JBoolean.valueOf(false))
     .withDescription("Specifies whether to auto optimize enable early-fire emit." +
       "If window size is equals early-fire delay, then disable early-fire emit.")
+
+  @Experimental
+  val TABLE_EXEC_EVENT_TIME_EMIT_EARLY_FIRE_ENABLED: ConfigOption[JBoolean] =
+    key(ConfigConstants.KWAI_TABLE_CONF_PREFIX + "table.exec.event.time.emit.early-fire.enabled")
+      .defaultValue(JBoolean.valueOf(false))
+      .withDescription("Specifies whether to enable early-fire emit use event time.")
 
   // It is a experimental config, will may be removed later.
   @Experimental
