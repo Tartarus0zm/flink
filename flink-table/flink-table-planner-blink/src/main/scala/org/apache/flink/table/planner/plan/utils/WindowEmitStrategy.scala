@@ -37,9 +37,9 @@ class WindowEmitStrategy(
     isEventTime: JBoolean,
     isSessionWindow: JBoolean,
     earlyFireDelay: JLong,
-    earlyFireDelayEnabled: JBoolean,
+    val earlyFireDelayEnabled: JBoolean,
     lateFireDelay: JLong,
-    lateFireDelayEnabled: JBoolean,
+    val lateFireDelayEnabled: JBoolean,
     allowLateness: JLong,
     eventTimeEarlyFireEnabled: JBoolean) {
 

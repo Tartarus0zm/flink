@@ -99,7 +99,7 @@ public class PanedWindowProcessFunction<K, W extends Window>
 	}
 
 	/** checks whether the pane is late (e.g. can be / has been cleanup) */
-	private boolean isPaneLate(W pane) {
+	protected boolean isPaneLate(W pane) {
 		// whether the pane is late depends on the last window which the pane is belongs to is late
 		return windowAssigner.isEventTime() && isWindowLate(windowAssigner.getLastWindow(pane));
 	}
