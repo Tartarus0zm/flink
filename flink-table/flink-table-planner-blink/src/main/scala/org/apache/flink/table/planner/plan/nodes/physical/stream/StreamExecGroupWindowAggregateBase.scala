@@ -41,7 +41,7 @@ import org.apache.flink.table.planner.plan.nodes.exec.{ExecNode, StreamExecNode}
 import org.apache.flink.table.planner.plan.rules.physical.stream.StreamExecRetractionRules
 import org.apache.flink.table.planner.plan.utils.AggregateUtil.{hasRowIntervalType, hasTimeIntervalType, isProctimeAttribute, isRowtimeAttribute, toDuration, toLong, transformToStreamAggregateInfoList}
 import org.apache.flink.table.planner.plan.utils.{AggregateInfoList, AggregateUtil, KeySelectorUtil, RelExplainUtil, WindowEmitStrategy}
-import org.apache.flink.table.planner.utils.TableConfigUtils.getMillisecondFromConfigDuration
+import org.apache.flink.table.planner.utils.TableConfigUtils.getMillisecondFromConfigDurationAllowNegative
 import org.apache.flink.table.planner.utils.TableConfigUtils.isSkipSameUBUAEnabled
 import org.apache.flink.table.runtime.generated.{GeneratedClass, GeneratedNamespaceAggsHandleFunction, GeneratedNamespaceTableAggsHandleFunction, GeneratedRecordEqualiser}
 import org.apache.flink.table.runtime.operators.window.{CountWindow, TimeWindow, WindowOperator, WindowOperatorBuilder}
@@ -291,7 +291,7 @@ abstract class StreamExecGroupWindowAggregateBase(
       builder.disableSkipSameUBUA()
     }
 
-    val offset = Duration.ofMillis(getMillisecondFromConfigDuration(
+    val offset = Duration.ofMillis(getMillisecondFromConfigDurationAllowNegative(
       config, ExecutionConfigOptions.TABLE_EXEC_WINDOW_AGG_WINDOW_START_OFFSET))
 
     val newBuilder = window match {
