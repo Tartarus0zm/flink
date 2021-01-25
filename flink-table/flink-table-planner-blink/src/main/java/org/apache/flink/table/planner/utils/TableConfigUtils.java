@@ -24,6 +24,9 @@ import org.apache.flink.table.planner.calcite.CalciteConfig;
 import org.apache.flink.table.planner.calcite.CalciteConfig$;
 import org.apache.flink.table.planner.plan.utils.OperatorType;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.HashSet;
 import java.util.Set;
 
@@ -37,6 +40,8 @@ import static org.apache.flink.table.api.config.OptimizerConfigOptions.TABLE_OPT
  * Utility class for {@link TableConfig} related helper functions.
  */
 public class TableConfigUtils {
+
+	private static final Logger LOG = LoggerFactory.getLogger(TableConfigUtils.class);
 
 	/**
 	 * Returns whether the given operator type is disabled.
@@ -94,6 +99,36 @@ public class TableConfigUtils {
 		if (timeStr != null) {
 			Duration duration = Duration.create(timeStr);
 			if (duration.isFinite()) {
+				if (Duration.Zero().compare(duration) > 0) {
+					LOG.warn("Time Config: {}, value = {} is Negative", config.key(), timeStr);
+				}
+				return duration.toMillis();
+			} else {
+				throw new IllegalArgumentException(config.key() + " must be finite.");
+			}
+		} else {
+			return null;
+		}
+	}
+
+	/**
+	 * Returns time in milli second.
+	 *
+	 * @param tableConfig TableConfig object
+	 * @param config config to fetch
+	 * @return time in milli second.
+	 */
+	public static Long getMillisecondFromConfigDurationAllowNegative(
+		TableConfig tableConfig,
+		ConfigOption<String> config) {
+		String timeStr = tableConfig.getConfiguration().getString(config);
+		if (timeStr != null) {
+			Duration duration = Duration.create(timeStr);
+			if (duration.isFinite()) {
+				if (Duration.Zero().compare(duration) > 0) {
+					// duration is negative
+					duration = Duration.create(timeStr.replaceAll("-", "")).neg();
+				}
 				return duration.toMillis();
 			} else {
 				throw new IllegalArgumentException(config.key() + " must be finite.");
