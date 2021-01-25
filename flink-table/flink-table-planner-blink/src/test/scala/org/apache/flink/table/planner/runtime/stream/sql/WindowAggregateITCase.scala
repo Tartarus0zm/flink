@@ -21,11 +21,20 @@ package org.apache.flink.table.planner.runtime.stream.sql
 import org.apache.flink.api.common.time.Time
 import org.apache.flink.api.common.typeinfo.TypeInformation
 import org.apache.flink.api.scala._
-import org.apache.flink.table.api.config.ExecutionConfigOptions.{TABLE_EXEC_WINDOW_AGG_RETRACT_INPUT_STREAM_ENABLED, TABLE_EXEC_WINDOW_AGG_ALLOW_LATENESS_DEPENDS_ON_TLL_ENABLED, TABLE_EXEC_WINDOW_AGG_ALLOW_LATENESS, TABLE_EXEC_WINDOW_AGG_CUMULATIVE_WINDOW_ENABLED, TABLE_EXEC_WINDOW_AGG_CUMULATIVE_WINDOW_STEP, TABLE_EXEC_WINDOW_AGG_WINDOW_START_OFFSET}
+import org.apache.flink.table.api.config.ExecutionConfigOptions.
+{TABLE_EXEC_WINDOW_AGG_RETRACT_INPUT_STREAM_ENABLED,
+  TABLE_EXEC_WINDOW_AGG_ALLOW_LATENESS_DEPENDS_ON_TLL_ENABLED,
+  TABLE_EXEC_WINDOW_AGG_ALLOW_LATENESS,
+  TABLE_EXEC_WINDOW_AGG_CUMULATIVE_WINDOW_ENABLED,
+  TABLE_EXEC_WINDOW_AGG_CUMULATIVE_WINDOW_STEP,
+  TABLE_EXEC_WINDOW_AGG_WINDOW_START_OFFSET}
 import org.apache.flink.table.api.scala._
 import org.apache.flink.table.api.{TableConfig, Types}
 import org.apache.flink.table.planner.plan.utils.JavaUserDefinedAggFunctions.{ConcatDistinctAggFunction, WeightedAvg}
-import org.apache.flink.table.planner.plan.utils.WindowEmitStrategy.{TABLE_EXEC_EMIT_EARLY_FIRE_DELAY, TABLE_EXEC_EMIT_EARLY_FIRE_ENABLED, TABLE_EXEC_EMIT_LATE_FIRE_DELAY, TABLE_EXEC_EMIT_LATE_FIRE_ENABLED, TABLE_EXEC_EVENT_TIME_EMIT_EARLY_FIRE_ENABLED}
+import org.apache.flink.table.planner.plan.utils.WindowEmitStrategy.{
+  TABLE_EXEC_EMIT_EARLY_FIRE_DELAY, TABLE_EXEC_EMIT_EARLY_FIRE_ENABLED,
+  TABLE_EXEC_EMIT_LATE_FIRE_DELAY, TABLE_EXEC_EMIT_LATE_FIRE_ENABLED,
+  TABLE_EXEC_EVENT_TIME_EMIT_EARLY_FIRE_ENABLED}
 import org.apache.flink.table.planner.runtime.utils.StreamingWithStateTestBase.StateBackendMode
 import org.apache.flink.table.planner.runtime.utils.TimeTestUtil.TimestampAndWatermarkWithOffset
 import org.apache.flink.table.planner.runtime.utils._
@@ -37,7 +46,6 @@ import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
 import java.math.BigDecimal
 import java.util.concurrent.TimeUnit
-
 
 @RunWith(classOf[Parameterized])
 class WindowAggregateITCase(mode: StateBackendMode)

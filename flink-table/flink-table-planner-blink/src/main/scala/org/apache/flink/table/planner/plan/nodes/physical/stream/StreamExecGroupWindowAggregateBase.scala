@@ -231,9 +231,10 @@ abstract class StreamExecGroupWindowAggregateBase(
     val needMerge = window match {
       case SlidingGroupWindow(_, _, size, _) if hasTimeIntervalType(size) => true
       case TumblingGroupWindow(_, timeField, size)
-        if isProctimeAttribute(timeField) && hasTimeIntervalType(size) => enableCumulativeWindow
-      case TumblingGroupWindow(_, timeField, size)
-        if isRowtimeAttribute(timeField) && hasTimeIntervalType(size) => enableCumulativeWindow
+        if (
+          isProctimeAttribute(timeField) || isRowtimeAttribute(timeField)
+          ) && hasTimeIntervalType(size) =>
+        enableCumulativeWindow
       case SessionGroupWindow(_, _, _) => true
       case _ => false
     }

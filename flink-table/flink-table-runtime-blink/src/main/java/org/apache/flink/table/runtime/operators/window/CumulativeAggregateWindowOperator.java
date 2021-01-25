@@ -129,9 +129,9 @@ public class CumulativeAggregateWindowOperator<K> extends AggregateWindowOperato
 	@Override
 	protected InternalWindowProcessFunction<K, TimeWindow> initializeWindowFunction() {
 		if (withoutLateness) {
-			return new CumulativeWindowProcessFunctionWithoutLateness(cumulativeWindowAssigner, windowAggregator);
+			return new CumulativeWindowProcessFunctionWithoutLateness<>(cumulativeWindowAssigner, windowAggregator);
 		} else {
-			return new CumulativeWindowProcessFunction(cumulativeWindowAssigner, windowAggregator, allowedLateness);
+			return new CumulativeWindowProcessFunction<>(cumulativeWindowAssigner, windowAggregator, allowedLateness);
 		}
 	}
 

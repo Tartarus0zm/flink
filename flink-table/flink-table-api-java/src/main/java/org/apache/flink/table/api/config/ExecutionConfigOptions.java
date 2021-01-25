@@ -199,7 +199,8 @@ public class ExecutionConfigOptions {
 	public static final ConfigOption<String> TABLE_EXEC_WINDOW_AGG_CUMULATIVE_WINDOW_STEP =
 		key(ConfigConstants.KWAI_TABLE_CONF_PREFIX + "table.exec.window-agg.cumulative-window.step")
 			.noDefaultValue()
-			.withDescription("Specifies cumulative-window agg step.");
+			.withDescription("Specifies step parameter of cumulating windows in FLIP-145.\n" +
+				"This is a temporary syntax which will be removed after introduce SQL syntax in FLIP-145.");
 
 	// ------------------------------------------------------------------------
 	//  Async Lookup Options
