@@ -189,6 +189,19 @@ public class ExecutionConfigOptions {
 				"This is disabled by default to be compatible with old version.\n" + "" +
 				"It would be enabled by default in the future.");
 
+	@Documentation.TableOption(execMode = Documentation.ExecMode.STREAMING)
+	public static final ConfigOption<Boolean> TABLE_EXEC_WINDOW_AGG_CUMULATIVE_WINDOW_ENABLED =
+		key(ConfigConstants.KWAI_TABLE_CONF_PREFIX + "table.exec.window-agg.cumulative-window.enabled")
+			.defaultValue(false)
+			.withDescription("Specifies whether to enable cumulative window agg.");
+
+	@Documentation.TableOption(execMode = Documentation.ExecMode.STREAMING)
+	public static final ConfigOption<String> TABLE_EXEC_WINDOW_AGG_CUMULATIVE_WINDOW_STEP =
+		key(ConfigConstants.KWAI_TABLE_CONF_PREFIX + "table.exec.window-agg.cumulative-window.step")
+			.noDefaultValue()
+			.withDescription("Specifies step parameter of cumulating windows in FLIP-145.\n" +
+				"This is a temporary syntax which will be removed after introduce SQL syntax in FLIP-145.");
+
 	// ------------------------------------------------------------------------
 	//  Async Lookup Options
 	// ------------------------------------------------------------------------

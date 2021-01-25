@@ -114,11 +114,11 @@ public abstract class WindowOperator<K, W extends Window>
 	private final Trigger<W> trigger;
 
 	/** For serializing the window in checkpoints. */
-	private final TypeSerializer<W> windowSerializer;
+	protected final TypeSerializer<W> windowSerializer;
 
 	private final LogicalType[] inputFieldTypes;
 
-	private final LogicalType[] accumulatorTypes;
+	protected final LogicalType[] accumulatorTypes;
 
 	private final LogicalType[] aggResultTypes;
 
@@ -136,7 +136,7 @@ public abstract class WindowOperator<K, W extends Window>
 	 * {@code window.maxTimestamp + allowedLateness} landmark.
 	 * </ul>
 	 */
-	private final long allowedLateness;
+	protected final long allowedLateness;
 
 	// --------------------------------------------------------------------------------
 
@@ -256,30 +256,13 @@ public abstract class WindowOperator<K, W extends Window>
 		}
 
 		compileGeneratedCode();
-
-		WindowContext windowContext = new WindowContext();
 		windowAggregator.open(new PerWindowStateDataViewStore(
 			getKeyedStateBackend(),
 			windowSerializer,
 			getRuntimeContext()));
 
-		if (windowAssigner instanceof MergingWindowAssigner) {
-			this.windowFunction = new MergingWindowProcessFunction<>(
-					(MergingWindowAssigner<W>) windowAssigner,
-					windowAggregator,
-					windowSerializer,
-					allowedLateness);
-		} else if (windowAssigner instanceof PanedWindowAssigner) {
-			this.windowFunction = new PanedWindowProcessFunction<>(
-					(PanedWindowAssigner<W>) windowAssigner,
-					windowAggregator,
-					allowedLateness);
-		} else {
-			this.windowFunction = new GeneralWindowProcessFunction<>(
-					windowAssigner,
-					windowAggregator,
-					allowedLateness);
-		}
+		this.windowFunction = initializeWindowFunction();
+		WindowContext windowContext = new WindowContext();
 		windowFunction.open(windowContext);
 
 		// metrics
@@ -295,6 +278,26 @@ public abstract class WindowOperator<K, W extends Window>
 				return internalTimerService.currentProcessingTime() - watermark;
 			}
 		});
+	}
+
+	protected InternalWindowProcessFunction<K, W> initializeWindowFunction() {
+		if (windowAssigner instanceof MergingWindowAssigner) {
+			return new MergingWindowProcessFunction<>(
+					(MergingWindowAssigner<W>) windowAssigner,
+					windowAggregator,
+					windowSerializer,
+					allowedLateness);
+		} else if (windowAssigner instanceof PanedWindowAssigner) {
+			return new PanedWindowProcessFunction<>(
+					(PanedWindowAssigner<W>) windowAssigner,
+					windowAggregator,
+					allowedLateness);
+		} else {
+			return new GeneralWindowProcessFunction<>(
+					windowAssigner,
+					windowAggregator,
+					allowedLateness);
+		}
 	}
 
 	@Override

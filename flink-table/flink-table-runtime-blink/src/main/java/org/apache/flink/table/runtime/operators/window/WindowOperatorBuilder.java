@@ -29,6 +29,7 @@ import org.apache.flink.table.runtime.generated.NamespaceTableAggsHandleFunction
 import org.apache.flink.table.runtime.generated.RecordEqualiser;
 import org.apache.flink.table.runtime.operators.window.assigners.CountSlidingWindowAssigner;
 import org.apache.flink.table.runtime.operators.window.assigners.CountTumblingWindowAssigner;
+import org.apache.flink.table.runtime.operators.window.assigners.CumulativeWindowAssigner;
 import org.apache.flink.table.runtime.operators.window.assigners.InternalTimeWindowAssigner;
 import org.apache.flink.table.runtime.operators.window.assigners.SessionWindowAssigner;
 import org.apache.flink.table.runtime.operators.window.assigners.SlidingWindowAssigner;
@@ -105,6 +106,18 @@ public class WindowOperatorBuilder {
 		checkArgument(windowAssigner == null);
 		SlidingWindowAssigner windowAssigner = SlidingWindowAssigner.of(size, slide);
 		this.windowAssigner = windowAssigner.withOffset(offset);
+		return this;
+	}
+
+	public WindowOperatorBuilder cumulative(Duration size, Duration step) {
+		checkArgument(windowAssigner == null);
+		this.windowAssigner = CumulativeWindowAssigner.of(size, step);
+		return this;
+	}
+
+	public WindowOperatorBuilder cumulative(Duration size, Duration step, Duration offset) {
+		checkArgument(windowAssigner == null);
+		this.windowAssigner = CumulativeWindowAssigner.of(size, step).withOffset(offset);
 		return this;
 	}
 
@@ -351,37 +364,73 @@ public class WindowOperatorBuilder {
 		public AggregateWindowOperator build() {
 			checkNotNull(windowOperatorBuilder.trigger, "trigger is not set");
 			if (generatedAggregateFunction != null && generatedEqualiser != null) {
-				//noinspection unchecked
-				return new AggregateWindowOperator(
-					generatedAggregateFunction,
-					generatedEqualiser,
-					windowOperatorBuilder.windowAssigner,
-					windowOperatorBuilder.trigger,
-					windowOperatorBuilder.windowAssigner.getWindowSerializer(new ExecutionConfig()),
-					windowOperatorBuilder.inputFieldTypes,
-					windowOperatorBuilder.accumulatorTypes,
-					windowOperatorBuilder.aggResultTypes,
-					windowOperatorBuilder.windowPropertyTypes,
-					windowOperatorBuilder.rowtimeIndex,
-					windowOperatorBuilder.sendRetraction,
-					windowOperatorBuilder.allowedLateness,
-					enableSkipSameUBUA);
+				if (windowOperatorBuilder.windowAssigner instanceof CumulativeWindowAssigner) {
+					//noinspection unchecked
+					return new CumulativeAggregateWindowOperator(
+						generatedAggregateFunction,
+						generatedEqualiser,
+						(CumulativeWindowAssigner) windowOperatorBuilder.windowAssigner,
+						windowOperatorBuilder.trigger,
+						windowOperatorBuilder.windowAssigner.getWindowSerializer(new ExecutionConfig()),
+						windowOperatorBuilder.inputFieldTypes,
+						windowOperatorBuilder.accumulatorTypes,
+						windowOperatorBuilder.aggResultTypes,
+						windowOperatorBuilder.windowPropertyTypes,
+						windowOperatorBuilder.rowtimeIndex,
+						windowOperatorBuilder.sendRetraction,
+						windowOperatorBuilder.allowedLateness,
+						enableSkipSameUBUA);
+				} else {
+					//noinspection unchecked
+					return new AggregateWindowOperator(
+						generatedAggregateFunction,
+						generatedEqualiser,
+						windowOperatorBuilder.windowAssigner,
+						windowOperatorBuilder.trigger,
+						windowOperatorBuilder.windowAssigner.getWindowSerializer(new ExecutionConfig()),
+						windowOperatorBuilder.inputFieldTypes,
+						windowOperatorBuilder.accumulatorTypes,
+						windowOperatorBuilder.aggResultTypes,
+						windowOperatorBuilder.windowPropertyTypes,
+						windowOperatorBuilder.rowtimeIndex,
+						windowOperatorBuilder.sendRetraction,
+						windowOperatorBuilder.allowedLateness,
+						enableSkipSameUBUA);
+				}
 			} else {
 				//noinspection unchecked
-				return new AggregateWindowOperator(
-					aggregateFunction,
-					equaliser,
-					windowOperatorBuilder.windowAssigner,
-					windowOperatorBuilder.trigger,
-					windowOperatorBuilder.windowAssigner.getWindowSerializer(new ExecutionConfig()),
-					windowOperatorBuilder.inputFieldTypes,
-					windowOperatorBuilder.accumulatorTypes,
-					windowOperatorBuilder.aggResultTypes,
-					windowOperatorBuilder.windowPropertyTypes,
-					windowOperatorBuilder.rowtimeIndex,
-					windowOperatorBuilder.sendRetraction,
-					windowOperatorBuilder.allowedLateness,
-					enableSkipSameUBUA);
+				if (windowOperatorBuilder.windowAssigner instanceof CumulativeWindowAssigner) {
+					return new CumulativeAggregateWindowOperator(
+						aggregateFunction,
+						equaliser,
+						(CumulativeWindowAssigner) windowOperatorBuilder.windowAssigner,
+						windowOperatorBuilder.trigger,
+						windowOperatorBuilder.windowAssigner.getWindowSerializer(new ExecutionConfig()),
+						windowOperatorBuilder.inputFieldTypes,
+						windowOperatorBuilder.accumulatorTypes,
+						windowOperatorBuilder.aggResultTypes,
+						windowOperatorBuilder.windowPropertyTypes,
+						windowOperatorBuilder.rowtimeIndex,
+						windowOperatorBuilder.sendRetraction,
+						windowOperatorBuilder.allowedLateness,
+						enableSkipSameUBUA);
+				} else {
+					//noinspection unchecked
+					return new AggregateWindowOperator(
+						aggregateFunction,
+						equaliser,
+						windowOperatorBuilder.windowAssigner,
+						windowOperatorBuilder.trigger,
+						windowOperatorBuilder.windowAssigner.getWindowSerializer(new ExecutionConfig()),
+						windowOperatorBuilder.inputFieldTypes,
+						windowOperatorBuilder.accumulatorTypes,
+						windowOperatorBuilder.aggResultTypes,
+						windowOperatorBuilder.windowPropertyTypes,
+						windowOperatorBuilder.rowtimeIndex,
+						windowOperatorBuilder.sendRetraction,
+						windowOperatorBuilder.allowedLateness,
+						enableSkipSameUBUA);
+				}
 			}
 		}
 	}

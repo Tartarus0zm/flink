@@ -24,7 +24,10 @@ import org.apache.flink.api.scala._
 import org.apache.flink.table.api.config.ExecutionConfigOptions.
 {TABLE_EXEC_WINDOW_AGG_RETRACT_INPUT_STREAM_ENABLED,
   TABLE_EXEC_WINDOW_AGG_ALLOW_LATENESS_DEPENDS_ON_TLL_ENABLED,
-  TABLE_EXEC_WINDOW_AGG_ALLOW_LATENESS}
+  TABLE_EXEC_WINDOW_AGG_ALLOW_LATENESS,
+  TABLE_EXEC_WINDOW_AGG_CUMULATIVE_WINDOW_ENABLED,
+  TABLE_EXEC_WINDOW_AGG_CUMULATIVE_WINDOW_STEP,
+  TABLE_EXEC_WINDOW_AGG_WINDOW_START_OFFSET}
 import org.apache.flink.table.api.scala._
 import org.apache.flink.table.api.{TableConfig, Types}
 import org.apache.flink.table.planner.plan.utils.JavaUserDefinedAggFunctions.{ConcatDistinctAggFunction, WeightedAvg}
@@ -43,8 +46,6 @@ import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
 import java.math.BigDecimal
 import java.util.concurrent.TimeUnit
-
-import org.apache.flink.table.api.config.ExecutionConfigOptions
 
 @RunWith(classOf[Parameterized])
 class WindowAggregateITCase(mode: StateBackendMode)
@@ -108,8 +109,7 @@ class WindowAggregateITCase(mode: StateBackendMode)
 
   @Test
   def testEventTimeSlidingWindowWithOffset(): Unit = {
-    tEnv.getConfig.getConfiguration.setString(
-      ExecutionConfigOptions.TABLE_EXEC_WINDOW_AGG_WINDOW_START_OFFSET, "-8 h")
+    tEnv.getConfig.getConfiguration.setString(TABLE_EXEC_WINDOW_AGG_WINDOW_START_OFFSET, "-8 h")
     tEnv.registerFunction("concat_distinct_agg", new ConcatDistinctAggFunction())
 
     val stream = failingDataSource(data)
@@ -203,6 +203,59 @@ class WindowAggregateITCase(mode: StateBackendMode)
       "(true,Hello,1970-01-01T00:00:00.005,1970-01-01T00:00:00.010,1)"
     )
     assertEquals(expected, sink.getRawResults)
+  }
+
+  @Test
+  def testCumulativeWindow(): Unit = {
+    tEnv.getConfig.getConfiguration.setBoolean(TABLE_EXEC_WINDOW_AGG_CUMULATIVE_WINDOW_ENABLED, true)
+    tEnv.getConfig.getConfiguration.setString(TABLE_EXEC_WINDOW_AGG_CUMULATIVE_WINDOW_STEP, "1 ms")
+    val stream = failingDataSource(data)
+      .assignTimestampsAndWatermarks(new TimestampAndWatermarkWithOffset
+        [(Long, Int, Double, Float, BigDecimal, String, String)](10L))
+    val table = stream.toTable(tEnv,
+      'rowtime.rowtime, 'int, 'double, 'float, 'bigdec, 'string, 'name)
+    tEnv.registerTable("T1", table)
+
+    val sql =
+      """
+        |  SELECT
+        |  `int`,
+        |  COUNT(DISTINCT `string`) AS cnt,
+        |  TUMBLE_START(rowtime, INTERVAL '0.005' SECOND),
+        |  TUMBLE_END(rowtime, INTERVAL '0.005' SECOND)
+        |  FROM T1
+        |  GROUP BY `int`, TUMBLE(rowtime, INTERVAL '0.005' SECOND)
+        |""".stripMargin
+
+    val sink = new TestingRetractSink
+    tEnv.sqlQuery(sql).toRetractStream[Row].addSink(sink).setParallelism(1)
+    env.execute()
+
+    val expected = Seq(
+      "1,1,1970-01-01T00:00,1970-01-01T00:00:00.002",
+      "1,1,1970-01-01T00:00,1970-01-01T00:00:00.003",
+      "1,1,1970-01-01T00:00,1970-01-01T00:00:00.004",
+      "1,1,1970-01-01T00:00,1970-01-01T00:00:00.005",
+      "2,1,1970-01-01T00:00,1970-01-01T00:00:00.003",
+      "2,2,1970-01-01T00:00,1970-01-01T00:00:00.004",
+      "2,2,1970-01-01T00:00,1970-01-01T00:00:00.005",
+      "3,1,1970-01-01T00:00:00.005,1970-01-01T00:00:00.008",
+      "3,2,1970-01-01T00:00:00.005,1970-01-01T00:00:00.009",
+      "3,2,1970-01-01T00:00:00.005,1970-01-01T00:00:00.010",
+      "4,1,1970-01-01T00:00:00.015,1970-01-01T00:00:00.017",
+      "4,1,1970-01-01T00:00:00.015,1970-01-01T00:00:00.018",
+      "4,1,1970-01-01T00:00:00.015,1970-01-01T00:00:00.019",
+      "4,1,1970-01-01T00:00:00.015,1970-01-01T00:00:00.020",
+      "4,0,1970-01-01T00:00:00.030,1970-01-01T00:00:00.033",
+      "4,0,1970-01-01T00:00:00.030,1970-01-01T00:00:00.034",
+      "4,0,1970-01-01T00:00:00.030,1970-01-01T00:00:00.035",
+      "5,1,1970-01-01T00:00,1970-01-01T00:00:00.005",
+      "5,1,1970-01-01T00:00:00.005,1970-01-01T00:00:00.007",
+      "5,1,1970-01-01T00:00:00.005,1970-01-01T00:00:00.008",
+      "5,1,1970-01-01T00:00:00.005,1970-01-01T00:00:00.009",
+      "5,1,1970-01-01T00:00:00.005,1970-01-01T00:00:00.010"
+    )
+    assertEquals(expected.sorted, sink.getRetractResults.sorted)
   }
 
   @Test
@@ -468,8 +521,7 @@ class WindowAggregateITCase(mode: StateBackendMode)
     tEnv.registerTable("T1", table)
     tEnv.getConfig.getConfiguration.setBoolean("table.exec.emit.early-fire.enabled", true)
     tEnv.getConfig.getConfiguration.setString("table.exec.emit.early-fire.delay", "1000 ms")
-    tEnv.getConfig.getConfiguration.setString(
-      ExecutionConfigOptions.TABLE_EXEC_WINDOW_AGG_WINDOW_START_OFFSET, "-8 h")
+    tEnv.getConfig.getConfiguration.setString(TABLE_EXEC_WINDOW_AGG_WINDOW_START_OFFSET, "-8 h")
     val sql =
       """
         | SELECT
@@ -519,16 +571,14 @@ class WindowAggregateITCase(mode: StateBackendMode)
     tEnv.sqlQuery(sql).toRetractStream[Row].addSink(sink)
     env.execute()
     val expected = Seq(
-      "(true,Hallo,a,1,1970-01-01T00:00,1970-01-01T00:00:00.010)",
-      "(true,Hello world,a,1,1970-01-01T00:00,1970-01-01T00:00:00.010)",
-      "(true,Hello world,b,1,1970-01-01T00:00:00.010,1970-01-01T00:00:00.020)",
-      "(true,Hello,a,2,1970-01-01T00:00,1970-01-01T00:00:00.010)",
-      "(false,Hello,a,2,1970-01-01T00:00,1970-01-01T00:00:00.010)",
-      "(true,Hello,a,3,1970-01-01T00:00,1970-01-01T00:00:00.010)",
-      "(true,Hello,b,1,1970-01-01T00:00,1970-01-01T00:00:00.010)",
-      "(true,Hi,a,1,1970-01-01T00:00,1970-01-01T00:00:00.010)",
-      "(true,null,null,1,1970-01-01T00:00:00.030,1970-01-01T00:00:00.040)")
-    assertEquals(expected.sorted, sink.getRawResults.sorted)
+      "Hallo,a,1,1970-01-01T00:00,1970-01-01T00:00:00.010",
+      "Hello world,a,1,1970-01-01T00:00,1970-01-01T00:00:00.010",
+      "Hello world,b,1,1970-01-01T00:00:00.010,1970-01-01T00:00:00.020",
+      "Hello,a,3,1970-01-01T00:00,1970-01-01T00:00:00.010",
+      "Hello,b,1,1970-01-01T00:00,1970-01-01T00:00:00.010",
+      "Hi,a,1,1970-01-01T00:00,1970-01-01T00:00:00.010",
+      "null,null,1,1970-01-01T00:00:00.030,1970-01-01T00:00:00.040")
+    assertEquals(expected.sorted, sink.getRetractResults.sorted)
   }
 
   @Test
@@ -629,8 +679,7 @@ class WindowAggregateITCase(mode: StateBackendMode)
     tEnv.getConfig.getConfiguration.setBoolean("table.exec.emit.early-fire.enabled", true)
     tEnv.getConfig.getConfiguration.setBoolean(TABLE_EXEC_EVENT_TIME_EMIT_EARLY_FIRE_ENABLED, true)
     tEnv.getConfig.getConfiguration.setString("table.exec.emit.early-fire.delay", "1000 ms")
-    tEnv.getConfig.getConfiguration.setString(
-      ExecutionConfigOptions.TABLE_EXEC_WINDOW_AGG_WINDOW_START_OFFSET, "-8 h")
+    tEnv.getConfig.getConfiguration.setString(TABLE_EXEC_WINDOW_AGG_WINDOW_START_OFFSET, "-8 h")
     val sql =
       """
         | SELECT
