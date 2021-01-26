@@ -368,7 +368,8 @@ abstract class StreamExecGroupWindowAggregateBase(
         builder.session(toDuration(gap)).withEventTime(timeIdx)
     }
 
-    if ((emitStrategy.earlyFireDelayEnabled || emitStrategy.lateFireDelayEnabled) && enableCumulativeWindow) {
+    if ((emitStrategy.earlyFireDelayEnabled || emitStrategy.lateFireDelayEnabled)
+      && enableCumulativeWindow) {
       throw new UnsupportedOperationException(
         "Cumulative window with early-fire/late-fire are currently not supported.")
     }

@@ -169,7 +169,8 @@ abstract class DeduplicateOperatorTranslator(
   protected val miniBatchSize = if (isMiniBatchDeduplicateEnabled) {
     val size = tableConfig.getConfiguration.getLong(
       ExecutionConfigOptions.TABLE_EXEC_MINIBATCH_DEDUPLICATE_SIZE)
-    Preconditions.checkArgument(size > 0, "Deduplicate mini-batch size must be greater than {}", "0")
+    Preconditions.checkArgument(size > 0,
+      "Deduplicate mini-batch size must be greater than {}", "0")
     size
   } else {
     -1L
@@ -177,8 +178,9 @@ abstract class DeduplicateOperatorTranslator(
 
   protected val keepLastRow = deduplicate.keepLastRow
 
-  protected val isMiniBatchDeduplicateEmitUpdatePerRecordEnabled = tableConfig.getConfiguration.getBoolean(
-    ExecutionConfigOptions.TABLE_EXEC_MINIBATCH_DEDUPLICATE_EMIT_UPDATE_PER_RECORD_ENABLED)
+  protected val isMiniBatchDeduplicateEmitUpdatePerRecordEnabled =
+    tableConfig.getConfiguration.getBoolean(
+      ExecutionConfigOptions.TABLE_EXEC_MINIBATCH_DEDUPLICATE_EMIT_UPDATE_PER_RECORD_ENABLED)
 
   def createDeduplicateOperator(): OneInputStreamOperator[BaseRow, BaseRow]
 

@@ -207,7 +207,8 @@ class WindowAggregateITCase(mode: StateBackendMode)
 
   @Test
   def testCumulativeWindow(): Unit = {
-    tEnv.getConfig.getConfiguration.setBoolean(TABLE_EXEC_WINDOW_AGG_CUMULATIVE_WINDOW_ENABLED, true)
+    tEnv.getConfig.getConfiguration.setBoolean(
+      TABLE_EXEC_WINDOW_AGG_CUMULATIVE_WINDOW_ENABLED, true)
     tEnv.getConfig.getConfiguration.setString(TABLE_EXEC_WINDOW_AGG_CUMULATIVE_WINDOW_STEP, "1 ms")
     val stream = failingDataSource(data)
       .assignTimestampsAndWatermarks(new TimestampAndWatermarkWithOffset
