@@ -82,6 +82,8 @@ public class KafkaPartitionDiscoverer extends AbstractPartitionDiscoverer {
 					throw new RuntimeException("Could not fetch partitions for %s. Make sure that the topic exists.".format(topic));
 				}
 
+				LOG.info("Fetch all partitions {} for {}.", kafkaPartitions, topic);
+
 				for (PartitionInfo partitionInfo : kafkaPartitions) {
 					partitions.add(new KafkaTopicPartition(partitionInfo.topic(), partitionInfo.partition()));
 				}
