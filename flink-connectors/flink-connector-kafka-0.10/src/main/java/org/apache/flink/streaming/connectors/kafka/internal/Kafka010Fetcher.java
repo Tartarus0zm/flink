@@ -186,6 +186,11 @@ public class Kafka010Fetcher<T> extends Kafka09Fetcher<T> {
 				}
 
 				long recordTime = extractTimestampFunction.extractTimestamp(record);
+
+				if (recordTime <= 0) {
+					continue;
+				}
+
 				long latency = Math.abs(currentSystemTime - recordTime);
 
 				if (recordTime - currentSystemTime <= kafkaSourceMetricConfig.getSyncToleranceTime()) {
