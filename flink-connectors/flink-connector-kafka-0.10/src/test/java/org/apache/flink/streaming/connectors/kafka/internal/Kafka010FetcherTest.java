@@ -136,6 +136,7 @@ public class Kafka010FetcherTest {
 				new UnregisteredMetricsGroup(),
 				false,
 				null,
+				null,
 				null);
 
 		// ----- run the fetcher -----
@@ -273,6 +274,7 @@ public class Kafka010FetcherTest {
 				new UnregisteredMetricsGroup(),
 				false,
 				null,
+				null,
 				null);
 
 		// ----- run the fetcher -----
@@ -387,6 +389,7 @@ public class Kafka010FetcherTest {
 				new UnregisteredMetricsGroup(),
 				new UnregisteredMetricsGroup(),
 				false,
+				null,
 				null,
 				null);
 

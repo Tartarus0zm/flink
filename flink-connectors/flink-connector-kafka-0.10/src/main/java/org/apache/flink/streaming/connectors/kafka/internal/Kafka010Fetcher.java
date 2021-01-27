@@ -33,6 +33,7 @@ import org.apache.flink.streaming.connectors.kafka.ExtractTimestampFunction;
 import org.apache.flink.streaming.connectors.kafka.KafkaDeserializationSchema;
 import org.apache.flink.streaming.connectors.kafka.KafkaSourceMetricConfig;
 import org.apache.flink.streaming.connectors.kafka.KafkaSourceMetrics;
+import org.apache.flink.streaming.connectors.kafka.KafkaSourceSampleFunction;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartition;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartitionState;
 import org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants;
@@ -84,7 +85,8 @@ public class Kafka010Fetcher<T> extends Kafka09Fetcher<T> {
 			MetricGroup consumerMetricGroup,
 			boolean useMetrics,
 			FlinkConnectorRateLimiter rateLimiter,
-			@Nullable KafkaSourceMetricConfig<T> kafkaSourceMetricConfig) throws Exception {
+			@Nullable KafkaSourceMetricConfig<T> kafkaSourceMetricConfig,
+			KafkaSourceSampleFunction<T> kafkaSourceSampleFunction) throws Exception {
 		super(
 				sourceContext,
 				assignedPartitionsWithInitialOffsets,
@@ -97,7 +99,8 @@ public class Kafka010Fetcher<T> extends Kafka09Fetcher<T> {
 				pollTimeout,
 				subtaskMetricGroup,
 				consumerMetricGroup,
-				useMetrics, rateLimiter);
+				useMetrics, rateLimiter,
+				kafkaSourceSampleFunction);
 		Preconditions.checkNotNull(subtaskMetricGroup);
 
 		registerKafkaSourceMetric(subtaskMetricGroup, kafkaSourceMetricConfig);

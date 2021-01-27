@@ -361,6 +361,10 @@ public class FlinkKafkaProducer010<T> extends FlinkKafkaProducer09<T> {
 
 		checkErroneous();
 
+		if (kafkaProducerSampleReplayFunction != null) {
+			value = kafkaProducerSampleReplayFunction.replaySample(value);
+		}
+
 		byte[] serializedKey = schema.serializeKey(value);
 		byte[] serializedValue = schema.serializeValue(value);
 		String targetTopic = schema.getTargetTopic(value);

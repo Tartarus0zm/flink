@@ -428,7 +428,8 @@ public class FlinkKafkaConsumerBaseMigrationTest {
 				StreamingRuntimeContext runtimeContext,
 				OffsetCommitMode offsetCommitMode,
 				MetricGroup consumerMetricGroup,
-				boolean useMetrics) throws Exception {
+				boolean useMetrics,
+				KafkaSourceSampleFunction<T> kafkaSourceSampleFunction) throws Exception {
 			return fetcher;
 		}
 

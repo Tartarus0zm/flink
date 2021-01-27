@@ -94,6 +94,8 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 	/** Flag indicating whether the producer is still running. */
 	private volatile boolean running = true;
 
+	protected KafkaProducerSampleReplayFunction<IN> kafkaProducerSampleReplayFunction;
+
 	/**
 	 * The main constructor for creating a FlinkKafkaProducer.
 	 *
@@ -253,6 +255,10 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 		// propagate asynchronous errors
 		checkErroneous();
 
+		if (kafkaProducerSampleReplayFunction != null) {
+			next = kafkaProducerSampleReplayFunction.replaySample(next);
+		}
+
 		byte[] serializedKey = schema.serializeKey(next);
 		byte[] serializedValue = schema.serializeValue(next);
 		String targetTopic = schema.getTargetTopic(next);
@@ -325,6 +331,10 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 				checkErroneous();
 			}
 		}
+	}
+
+	public void setKafkaSourceSampleReplayFunction(KafkaProducerSampleReplayFunction<IN> kafkaProducerSampleReplayFunction) {
+		this.kafkaProducerSampleReplayFunction = kafkaProducerSampleReplayFunction;
 	}
 
 	// ----------------------------------- Utilities --------------------------

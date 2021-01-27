@@ -133,4 +133,10 @@ public class FlinkKafkaTwoClustersConsumer010<T> extends MultipleSourceFunctions
 		kafkaConsumer1.enableKafkaSourceMetric(kafkaSourceMetricConfig);
 		return this;
 	}
+
+	public FlinkKafkaTwoClustersConsumer010<T> setKafkaSourceSampleFunction(KafkaSourceSampleFunction<T> kafkaSourceSampleFunction) {
+		kafkaConsumer0.setKafkaSourceSampleFunction(kafkaSourceSampleFunction);
+		kafkaConsumer1.setKafkaSourceSampleFunction(kafkaSourceSampleFunction);
+		return this;
+	}
 }
