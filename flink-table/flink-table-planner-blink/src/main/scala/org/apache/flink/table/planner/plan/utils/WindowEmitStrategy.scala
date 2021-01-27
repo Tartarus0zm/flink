@@ -133,7 +133,8 @@ class WindowEmitStrategy(
     }
   }
 
-  private def createEventTimeEarlyFireTriggerFromInterval(interval: JLong): Option[Trigger[TimeWindow]] = {
+  private def createEventTimeEarlyFireTriggerFromInterval(
+    interval: JLong): Option[Trigger[TimeWindow]] = {
       if (interval > 0) {
         Some(EventTimeTriggers.every(Duration.ofMillis(earlyFireDelay)))
       } else {
