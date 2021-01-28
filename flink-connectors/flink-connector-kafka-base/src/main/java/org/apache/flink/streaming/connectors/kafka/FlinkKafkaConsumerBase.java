@@ -281,6 +281,8 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 	 */
 	private transient KafkaCommitCallback offsetCommitCallback;
 
+	private KafkaSourceSampleFunction<T> kafkaSourceSampleFunction;
+
 	// ------------------------------------------------------------------------
 
 	/**
@@ -877,7 +879,8 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 				(StreamingRuntimeContext) getRuntimeContext(),
 				offsetCommitMode,
 				getRuntimeContext().getMetricGroup().addGroup(KAFKA_CONSUMER_METRICS_GROUP),
-				useMetrics);
+				useMetrics,
+				kafkaSourceSampleFunction);
 
 		this.getRuntimeContext().getMetricGroup().gauge(KAFKA_INPUT_TOPIC, () -> getTopicsAllInformation());
 
@@ -1330,6 +1333,10 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 		}
 	}
 
+	public void setKafkaSourceSampleFunction(KafkaSourceSampleFunction<T> kafkaSourceSampleFunction) {
+		this.kafkaSourceSampleFunction = kafkaSourceSampleFunction;
+	}
+
 	// ------------------------------------------------------------------------
 	//  Kafka Consumer specific methods
 	// ------------------------------------------------------------------------
@@ -1357,7 +1364,8 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 		StreamingRuntimeContext runtimeContext,
 		OffsetCommitMode offsetCommitMode,
 		MetricGroup kafkaMetricGroup,
-		boolean useMetrics) throws Exception;
+		boolean useMetrics,
+		KafkaSourceSampleFunction<T> kafkaSourceSampleFunction) throws Exception;
 
 	/**
 	 * Creates the partition discoverer that is used to find new partitions for this subtask.

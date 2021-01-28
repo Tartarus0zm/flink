@@ -27,6 +27,7 @@ import org.apache.flink.streaming.api.functions.AssignerWithPunctuatedWatermarks
 import org.apache.flink.streaming.api.functions.source.SourceFunction.SourceContext;
 import org.apache.flink.streaming.api.operators.StreamingRuntimeContext;
 import org.apache.flink.streaming.connectors.kafka.KafkaDeserializationSchema;
+import org.apache.flink.streaming.connectors.kafka.KafkaSourceSampleFunction;
 import org.apache.flink.streaming.connectors.kafka.internals.AbstractFetcher;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaCommitCallback;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartition;
@@ -79,6 +80,8 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 
 	final Set<Integer> lossIndexSet = new HashSet<>();
 
+	KafkaSourceSampleFunction<T> kafkaSourceSampleFunction;
+
 	// ------------------------------------------------------------------------
 
 	public Kafka09Fetcher(
@@ -94,7 +97,8 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 			MetricGroup subtaskMetricGroup,
 			MetricGroup consumerMetricGroup,
 			boolean useMetrics,
-			FlinkConnectorRateLimiter rateLimiter) throws Exception {
+			FlinkConnectorRateLimiter rateLimiter,
+			KafkaSourceSampleFunction<T> kafkaSourceSampleFunction) throws Exception {
 		super(
 				sourceContext,
 				assignedPartitionsWithInitialOffsets,
@@ -122,6 +126,11 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 				consumerMetricGroup,
 				subtaskMetricGroup,
 				rateLimiter);
+
+		this.kafkaSourceSampleFunction = kafkaSourceSampleFunction;
+		if (kafkaSourceSampleFunction != null) {
+			LOG.info("kafkaSourceSampleFunction is {}", kafkaSourceSampleFunction);
+		}
 	}
 
 	// ------------------------------------------------------------------------
@@ -163,9 +172,11 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 							recordDecryption = record;
 						}
 
-						final T value = deserialize(recordDecryption);
-						if (value == null) {
-							continue;
+						T value = deserialize(recordDecryption);
+
+						if (kafkaSourceSampleFunction != null && !kafkaSourceSampleFunction.isSample(value)) {
+							// No continue here because offset will be set in emitRecord.
+							value = null;
 						}
 
 						if (deserializer.isEndOfStream(value)) {

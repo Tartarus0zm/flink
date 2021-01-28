@@ -56,6 +56,8 @@ public class FlinkKafkaTwoClustersProducer010<T> extends FlinkKafkaTwoClustersPr
 	 */
 	private boolean writeTimestampToKafka = false;
 
+	private KafkaProducerSampleReplayFunction<T> kafkaProducerSampleReplayFunction;
+
 	// ---------------------- Regular constructors------------------
 
 	/**
@@ -252,6 +254,10 @@ public class FlinkKafkaTwoClustersProducer010<T> extends FlinkKafkaTwoClustersPr
 
 		producerLatch.waitUntilWakeup(false);
 
+		if (kafkaProducerSampleReplayFunction != null) {
+			value = kafkaProducerSampleReplayFunction.replaySample(value);
+		}
+
 		byte[] serializedKey = schema.serializeKey(value);
 		byte[] serializedValue = schema.serializeValue(value);
 		String targetTopic = schema.getTargetTopic(value);
@@ -381,6 +387,10 @@ public class FlinkKafkaTwoClustersProducer010<T> extends FlinkKafkaTwoClustersPr
 		if (!producer1.isResendQueueEmpty() && !producer2.isResendQueueEmpty()) {
 			throw new Exception("Two producers failed at the same time", producer1.getAsyncException());
 		}
+	}
+
+	public void setKafkaProducerSampleReplayFunction(KafkaProducerSampleReplayFunction<T> kafkaProducerSampleReplayFunction) {
+		this.kafkaProducerSampleReplayFunction = kafkaProducerSampleReplayFunction;
 	}
 
 	// ----------------------------------- Utility classes --------------------------

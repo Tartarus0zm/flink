@@ -1154,7 +1154,8 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 				StreamingRuntimeContext runtimeContext,
 				OffsetCommitMode offsetCommitMode,
 				MetricGroup consumerMetricGroup,
-				boolean useMetrics) throws Exception {
+				boolean useMetrics,
+				KafkaSourceSampleFunction<T> kafkaSourceSampleFunction) throws Exception {
 			return testFetcherSupplier.get();
 		}
 
@@ -1209,7 +1210,8 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 													SerializedValue<AssignerWithPunctuatedWatermarks<T>> watermarksPunctuated,
 													long partitionIdleTimeout, StreamingRuntimeContext runtimeContext,
 													OffsetCommitMode offsetCommitMode, MetricGroup consumerMetricGroup,
-													boolean useMetrics) throws Exception {
+													boolean useMetrics,
+													KafkaSourceSampleFunction<T> kafkaSourceSampleFunction) throws Exception {
 			return new TestingFetcher<T, String>(sourceContext, thisSubtaskPartitionsWithStartOffsets, watermarksPeriodic,
 				watermarksPunctuated, runtimeContext, consumerMetricGroup, useMetrics);
 
