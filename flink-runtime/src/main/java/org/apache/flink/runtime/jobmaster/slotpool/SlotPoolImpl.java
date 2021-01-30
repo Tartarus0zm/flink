@@ -856,10 +856,9 @@ public class SlotPoolImpl implements SlotPool {
 						rootSlot = rootSlot.allocateMultiTaskSlot(coLocationSlotRequestId, coLocationConstraint.getGroupId());
 						coLocationConstraint.setSlotRequestId(coLocationSlotRequestId);
 						coLocationConstraint.lockLocation(taskManagerLocation);
-
-						return rootSlot.allocateSingleTaskSlot(slotRequestId, resourceProfile, groupId, Locality.LOCAL)
-							.getLogicalSlotFuture().get();
 					}
+					return rootSlot.allocateSingleTaskSlot(slotRequestId, resourceProfile, groupId, Locality.LOCAL)
+						.getLogicalSlotFuture().get();
 				}
 			}
 
