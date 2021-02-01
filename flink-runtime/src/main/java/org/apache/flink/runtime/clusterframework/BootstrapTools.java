@@ -23,8 +23,10 @@ import org.apache.flink.configuration.ConfigConstants;
 import org.apache.flink.configuration.ConfigOption;
 import org.apache.flink.configuration.ConfigOptions;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.ConfigurationUtils;
 import org.apache.flink.configuration.CoreOptions;
 import org.apache.flink.configuration.ResourceManagerOptions;
+import org.apache.flink.configuration.WebOptions;
 import org.apache.flink.runtime.akka.AkkaUtils;
 import org.apache.flink.runtime.entrypoint.parser.CommandLineOptions;
 import org.apache.flink.util.NetUtils;
@@ -52,6 +54,7 @@ import java.net.BindException;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.Random;
 import java.util.stream.Stream;
 
 import scala.Some;
@@ -507,6 +510,15 @@ public class BootstrapTools {
 			LOG.info("Setting directories for temporary files to: {}", defaultDirs);
 			configuration.setString(CoreOptions.TMP_DIRS, defaultDirs);
 			configuration.setBoolean(USE_LOCAL_DEFAULT_TMP_DIRS, true);
+		}
+
+		if (configuration.contains(WebOptions.TMP_DIR) || configuration.containsKey("jobmanager.web.tmpdir")) {
+			LOG.info("Overriding Fink's web.tmpdir with: {}", configuration.getValue(WebOptions.TMP_DIR));
+		} else {
+			final String[] tmpDirPaths = ConfigurationUtils.parseTempDirectories(configuration);
+			String webTmpDir = tmpDirPaths[new Random().nextInt(tmpDirPaths.length)];
+			LOG.info("Setting Fink's web.tmpdir to: {}", webTmpDir);
+			configuration.setString(WebOptions.TMP_DIR, webTmpDir);
 		}
 	}
 
