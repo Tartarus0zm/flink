@@ -432,6 +432,15 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 							diagnostics = "Kwai flink: " + resourceId + " has Completed";
 						}
 						diagnostics = diagnostics + "; NM address is " + yarnWorkerNode.getContainer().getNodeHttpAddress();
+
+						String nodeAndPort = yarnWorkerNode.getContainer().getNodeHttpAddress();
+						// Report blacklist when container is completed by yarn.
+						// For example, container is started on bad-disk host.
+						if (!taskExecutors.containsKey(resourceId)
+							&& nodeAndPort != null
+							&& nodeAndPort.split(":").length == 2) {
+							reportBlackNode(new BlackNode(nodeAndPort.split(":")[0], resourceId));
+						}
 					}
 
 					// Eagerly close the connection with task manager.
