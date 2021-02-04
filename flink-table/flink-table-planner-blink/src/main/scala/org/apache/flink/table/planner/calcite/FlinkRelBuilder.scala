@@ -28,6 +28,8 @@ import org.apache.flink.table.planner.plan.nodes.calcite.{LogicalTableAggregate,
 import org.apache.flink.table.planner.plan.utils.AggregateUtil
 import org.apache.flink.table.runtime.operators.rank.{RankRange, RankType}
 import org.apache.flink.table.sinks.TableSink
+
+import org.apache.calcite.rel.core.AggregateCall
 import org.apache.calcite.plan._
 import org.apache.calcite.rel.RelCollation
 import org.apache.calcite.rel.`type`.{RelDataType, RelDataTypeField}
@@ -134,8 +136,31 @@ class FlinkRelBuilder(
       aggCalls: Iterable[AggCall]): RelBuilder = {
     // build logical aggregate
     val aggregate = super.aggregate(groupKey, aggCalls).build().asInstanceOf[LogicalAggregate]
-
     // build logical window aggregate from it
+    buildWindowAggregate(window, namedProperties, aggregate)
+  }
+
+  /**
+   * Build window aggregate for either aggregate or table aggregate.
+   */
+  def windowAggregate(
+      window: LogicalWindow,
+      groupKey: GroupKey,
+      namedProperties: List[PlannerNamedWindowProperty],
+      aggregateCalls: List[AggregateCall]): RelBuilder = {
+    // build logical aggregate
+    val aggregate = super.aggregate(groupKey, aggregateCalls).build().asInstanceOf[LogicalAggregate]
+    // build logical window aggregate from it
+    buildWindowAggregate(window, namedProperties, aggregate)
+  }
+
+  /**
+   * Build logical window aggregate from logical aggregate.
+   */
+  private def buildWindowAggregate(
+    window: LogicalWindow,
+    namedProperties: List[PlannerNamedWindowProperty],
+    aggregate: LogicalAggregate): RelBuilder = {
     aggregate match {
       case logicalAggregate: LogicalAggregate
         if AggregateUtil.isTableAggregate(logicalAggregate.getAggCallList) =>
