@@ -1495,7 +1495,6 @@ public class CheckpointCoordinator {
 			final PendingCheckpoint pendingCheckpoint,
 			final CheckpointFailureReason reason) {
 
-		discardSynchronousSavepointIfRequired(pendingCheckpoint);
 		failPendingCheckpoint(pendingCheckpoint, reason, null);
 	}
 
@@ -1504,6 +1503,7 @@ public class CheckpointCoordinator {
 		final CheckpointFailureReason reason,
 		@Nullable final Throwable cause) {
 
+		discardSynchronousSavepointIfRequired(pendingCheckpoint);
 		CheckpointException exception = new CheckpointException(reason, cause);
 		pendingCheckpoint.abort(reason, cause);
 		failureManager.handleJobLevelCheckpointException(exception, pendingCheckpoint.getCheckpointId());
@@ -1516,7 +1516,6 @@ public class CheckpointCoordinator {
 		final CheckpointFailureReason reason,
 		final ExecutionAttemptID executionAttemptID) {
 
-		discardSynchronousSavepointIfRequired(pendingCheckpoint);
 		failPendingCheckpointDueToTaskFailure(pendingCheckpoint, reason, null, executionAttemptID);
 	}
 
@@ -1526,6 +1525,7 @@ public class CheckpointCoordinator {
 			@Nullable final Throwable cause,
 			final ExecutionAttemptID executionAttemptID) {
 
+		discardSynchronousSavepointIfRequired(pendingCheckpoint);
 		CheckpointException exception = new CheckpointException(reason, cause);
 		pendingCheckpoint.abort(reason, cause);
 		failureManager.handleTaskLevelCheckpointException(exception, pendingCheckpoint.getCheckpointId(), executionAttemptID);
