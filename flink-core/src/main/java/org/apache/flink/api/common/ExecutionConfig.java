@@ -35,6 +35,7 @@ import com.esotericsoftware.kryo.Serializer;
 import java.io.Serializable;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -187,6 +188,8 @@ public class ExecutionConfig implements Serializable, Archiveable<ArchivedExecut
 	private LinkedHashSet<Class<?>> registeredKryoTypes = new LinkedHashSet<>();
 
 	private LinkedHashSet<Class<?>> registeredPojoTypes = new LinkedHashSet<>();
+
+	private volatile Map<String, String> dynamicConf = new HashMap<>();
 
 	// --------------------------------------------------------------------------------------------
 
@@ -1214,6 +1217,11 @@ public class ExecutionConfig implements Serializable, Archiveable<ArchivedExecut
 		configuration.getOptional(PipelineOptions.KRYO_REGISTERED_CLASSES)
 			.map(c -> loadClasses(c, classLoader, "Could not load kryo type to be registered."))
 			.ifPresent(c -> this.registeredKryoTypes = c);
+
+		// TODO: add dynamic.conf.. to dynamicConfig.
+//		if (configuration instanceof Configuration) {
+//			Configuration config = (Configuration) configuration;
+//		}
 	}
 
 	private LinkedHashSet<Class<?>> loadClasses(List<String> classNames, ClassLoader classLoader, String errorMessage) {
@@ -1262,6 +1270,10 @@ public class ExecutionConfig implements Serializable, Archiveable<ArchivedExecut
 		} catch (ClassNotFoundException e) {
 			throw new IllegalArgumentException(errorMessage, e);
 		}
+	}
+
+	public Map<String, String> getDynamicConf() {
+		return dynamicConf;
 	}
 
 	private static class MapBasedJobParameters extends GlobalJobParameters {

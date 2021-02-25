@@ -35,10 +35,10 @@ import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
+import org.apache.flink.runtime.jobmaster.DynamicInfo;
 import org.apache.flink.runtime.jobmaster.JobMasterGateway;
 import org.apache.flink.runtime.jobmaster.JobMasterId;
 import org.apache.flink.runtime.jobmaster.SerializedInputSplit;
-import org.apache.flink.runtime.jobmaster.SourceControlInfo;
 import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.messages.checkpoint.DeclineCheckpoint;
 import org.apache.flink.runtime.messages.webmonitor.JobDetails;
@@ -362,7 +362,7 @@ public class TestingJobMasterGateway implements JobMasterGateway {
 		return CompletableFuture.completedFuture(Acknowledge.get());
 	}
 
-	public CompletableFuture<Acknowledge> notifySourceControl(SourceControlInfo sourceControlInfo) {
+	public CompletableFuture<Acknowledge> notifyDynamicInfo(DynamicInfo dynamicInfo) {
 		throw new UnsupportedOperationException("Do not support source control");
 	}
 }

@@ -61,11 +61,11 @@ import org.apache.flink.runtime.io.network.partition.TaskExecutorPartitionTracke
 import org.apache.flink.runtime.jobgraph.tasks.InputSplitProvider;
 import org.apache.flink.runtime.jobmaster.AllocatedSlotInfo;
 import org.apache.flink.runtime.jobmaster.AllocatedSlotReport;
+import org.apache.flink.runtime.jobmaster.DynamicInfo;
 import org.apache.flink.runtime.jobmaster.JMTMRegistrationSuccess;
 import org.apache.flink.runtime.jobmaster.JobMasterGateway;
 import org.apache.flink.runtime.jobmaster.JobMasterId;
 import org.apache.flink.runtime.jobmaster.ResourceManagerAddress;
-import org.apache.flink.runtime.jobmaster.SourceControlInfo;
 import org.apache.flink.runtime.leaderretrieval.LeaderRetrievalListener;
 import org.apache.flink.runtime.leaderretrieval.LeaderRetrievalService;
 import org.apache.flink.runtime.memory.MemoryManager;
@@ -316,13 +316,13 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 	}
 
 	@Override
-	public void triggerSourceControl(ExecutionAttemptID executionAttemptID, SourceControlInfo sourceControlInfo,
-									 @RpcTimeout Time timeout) {
-		log.info("Received SourceControlInfo is {}", sourceControlInfo.toString());
+	public void notifyDynamicInfo(ExecutionAttemptID executionAttemptID, DynamicInfo dynamicInfo,
+								  @RpcTimeout Time timeout) {
+		log.info("Received DynamicInfo {} for {}.", dynamicInfo.toString(), executionAttemptID);
 		final Task task = taskSlotTable.getTask(executionAttemptID);
 
 		if (task != null) {
-			task.triggerSourceControl(sourceControlInfo);
+			task.notifyDynamicInfo(dynamicInfo);
 		}
 	}
 

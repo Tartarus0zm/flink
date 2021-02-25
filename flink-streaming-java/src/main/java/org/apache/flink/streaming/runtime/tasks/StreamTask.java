@@ -32,6 +32,7 @@ import org.apache.flink.runtime.checkpoint.CheckpointMetaData;
 import org.apache.flink.runtime.checkpoint.CheckpointMetrics;
 import org.apache.flink.runtime.checkpoint.CheckpointOptions;
 import org.apache.flink.runtime.checkpoint.TaskStateSnapshot;
+import org.apache.flink.runtime.dispatcher.ReservedDynamicConfig;
 import org.apache.flink.runtime.execution.CancelTaskException;
 import org.apache.flink.runtime.execution.Environment;
 import org.apache.flink.runtime.io.network.api.CancelCheckpointMarker;
@@ -44,6 +45,7 @@ import org.apache.flink.runtime.io.network.api.writer.ResultPartitionWriter;
 import org.apache.flink.runtime.io.network.api.writer.SingleRecordWriter;
 import org.apache.flink.runtime.jobgraph.OperatorID;
 import org.apache.flink.runtime.jobgraph.tasks.AbstractInvokable;
+import org.apache.flink.runtime.jobmaster.DynamicInfo;
 import org.apache.flink.runtime.metrics.groups.OperatorMetricGroup;
 import org.apache.flink.runtime.plugable.SerializationDelegate;
 import org.apache.flink.runtime.state.CheckpointStorageWorkerView;
@@ -57,6 +59,7 @@ import org.apache.flink.runtime.util.FatalExitExceptionHandler;
 import org.apache.flink.streaming.api.TimeCharacteristic;
 import org.apache.flink.streaming.api.graph.StreamConfig;
 import org.apache.flink.streaming.api.graph.StreamEdge;
+import org.apache.flink.streaming.api.operators.AbstractUdfStreamOperator;
 import org.apache.flink.streaming.api.operators.MailboxExecutor;
 import org.apache.flink.streaming.api.operators.OperatorSnapshotFinalizer;
 import org.apache.flink.streaming.api.operators.OperatorSnapshotFutures;
@@ -955,6 +958,21 @@ public abstract class StreamTask<OUT, OP extends StreamOperator<OUT>>
 		return mailboxProcessor.getMailboxExecutor(TaskMailbox.MAX_PRIORITY).submit(
 				() -> notifyCheckpointComplete(checkpointId),
 				"checkpoint %d complete", checkpointId);
+	}
+
+	@Override
+	public void notifyDynamicInfo(DynamicInfo dynamicInfo) {
+		if (ReservedDynamicConfig.get(dynamicInfo.getKey()) == null) {
+			for (StreamOperator<?> streamOperator : operatorChain.getAllOperators()) {
+				if (streamOperator instanceof AbstractUdfStreamOperator) {
+					AbstractUdfStreamOperator udfStreamOperator = (AbstractUdfStreamOperator) streamOperator;
+					udfStreamOperator.getRuntimeContext().getExecutionConfig()
+						.getDynamicConf().put(dynamicInfo.getKey(), dynamicInfo.getValue());
+					LOG.info("New dynamicConfig {}",
+						udfStreamOperator.getRuntimeContext().getExecutionConfig().getDynamicConf());
+				}
+			}
+		}
 	}
 
 	private void notifyCheckpointComplete(long checkpointId) {

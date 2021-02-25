@@ -2044,6 +2044,8 @@ public final class ConfigConstants {
 
 	public static final String KWAI_FLINK_PING_PONG_THREAD_SIZE_KEY = "kwai.flink.ping.pong.thread.size";
 	public static final int KWAI_FLINK_PING_PONG_THREAD_SIZE_DEFAULT = 100;
+	// The prefix indicates that the conf is used by user.
+	public static final String DEFAULT_DYNAMIC_CONF_PREFIX = "dynamic.conf";
 
 	/**
 	 * Not instantiable.

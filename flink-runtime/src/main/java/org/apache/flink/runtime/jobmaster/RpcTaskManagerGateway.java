@@ -118,8 +118,8 @@ public class RpcTaskManagerGateway implements TaskManagerGateway {
 		return taskExecutorGateway.configureCommitOffsetsHandler(executionAttemptID, enable, timeout);
 	}
 
-	public void triggerSourceControl(ExecutionAttemptID executionAttemptID, SourceControlInfo sourceControlInfo,
-									 @RpcTimeout Time timeout) {
-		taskExecutorGateway.triggerSourceControl(executionAttemptID, sourceControlInfo, timeout);
+	public void notifyDynamicInfo(ExecutionAttemptID executionAttemptID, DynamicInfo dynamicInfo,
+								  @RpcTimeout Time timeout) {
+		taskExecutorGateway.notifyDynamicInfo(executionAttemptID, dynamicInfo, timeout);
 	}
 }

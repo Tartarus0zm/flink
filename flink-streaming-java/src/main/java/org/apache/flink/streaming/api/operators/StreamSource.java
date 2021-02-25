@@ -22,7 +22,7 @@ import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.MetricOptions;
 import org.apache.flink.runtime.jobgraph.OperatorID;
-import org.apache.flink.runtime.jobmaster.SourceControlInfo;
+import org.apache.flink.runtime.jobmaster.DynamicInfo;
 import org.apache.flink.runtime.metrics.RecordLatency;
 import org.apache.flink.streaming.api.TimeCharacteristic;
 import org.apache.flink.streaming.api.functions.source.SourceFunction;
@@ -267,8 +267,8 @@ public class StreamSource<OUT, SRC extends SourceFunction<OUT>> extends Abstract
 		userFunction.configureCommitOffsetsHandler(enable);
 	}
 
-	public void triggerSourceControl(SourceControlInfo sourceControlInfo) {
-		userFunction.triggerSourceControl(sourceControlInfo);
+	public void triggerSourceControl(DynamicInfo dynamicInfo) {
+		userFunction.triggerSourceControl(dynamicInfo);
 	}
 
 	/**

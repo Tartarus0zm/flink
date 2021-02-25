@@ -42,13 +42,13 @@ import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.jobgraph.JobVertex;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobmanager.JobGraphWriter;
+import org.apache.flink.runtime.jobmaster.DynamicInfo;
 import org.apache.flink.runtime.jobmaster.JobManagerRunner;
 import org.apache.flink.runtime.jobmaster.JobManagerRunnerImpl;
 import org.apache.flink.runtime.jobmaster.JobManagerSharedServices;
 import org.apache.flink.runtime.jobmaster.JobMasterGateway;
 import org.apache.flink.runtime.jobmaster.JobNotFinishedException;
 import org.apache.flink.runtime.jobmaster.JobResult;
-import org.apache.flink.runtime.jobmaster.SourceControlInfo;
 import org.apache.flink.runtime.jobmaster.factories.DefaultJobManagerJobMetricGroupFactory;
 import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.messages.FlinkJobNotFoundException;
@@ -654,25 +654,12 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 		log.info("Dynamic config: scopeId {}, key {}, value {}", scopeId, key, value);
 
 		CompletableFuture<Acknowledge> completableFuture;
-		DynamicConfig dynamicConfigKey = DynamicConfig.get(key);
+		ReservedDynamicConfig reservedDynamicConfigKey = ReservedDynamicConfig.get(key);
 		// scopeId very likely flink jobId
-		switch (dynamicConfigKey) {
-			case JOB_SOURCE_LIMIT_RATE:
-			case SEEK_TO_END:
-			case JOB_SOURCE_LIMIT_QPS:
-			case JOB_SOURCE_SAMPLING_LOSS_RATE:
-			case MAX_SOURCE_WATERMARK_DIFF:
-			case MAX_KAFKA_TIMESTAMP_DIFF:
-			case SOURCE_PROGRESS_RATE:
-				completableFuture = notifySourceControl(new SourceControlInfo(scopeId, dynamicConfigKey, value), false, timeout);
-				break;
-			case CHANGE_LOG_LEVEL:
-				completableFuture = changeLogLevel(value, timeout);
-				break;
-			default:
-				String info = "Unsupported dynamic key " + key;
-				log.error(info);
-				throw new CompletionException(new IllegalArgumentException(info));
+		if (ReservedDynamicConfig.CHANGE_LOG_LEVEL.equals(reservedDynamicConfigKey)) {
+			completableFuture = changeLogLevel(value, timeout);
+		} else {
+			completableFuture = notifyDynamicInfo(new DynamicInfo(scopeId, key, value), false, timeout);
 		}
 
 		completableFuture.whenCompleteAsync(
@@ -688,17 +675,17 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 		return completableFuture;
 	}
 
-	private CompletableFuture<Acknowledge> notifySourceControl(SourceControlInfo sourceControlInfo, boolean healthCheck, @RpcTimeout Time timeout) {
+	private CompletableFuture<Acknowledge> notifyDynamicInfo(DynamicInfo dynamicInfo, boolean healthCheck, @RpcTimeout Time timeout) {
 //		if (healthCheck) {
-//			String msg = "Forbidden adjusting job's " + sourceControlInfo.getKey().name() + " when healthCheck is true";
+//			String msg = "Forbidden adjusting job's " + dynamicInfo.getKey().name() + " when healthCheck is true";
 //			log.error(msg);
 //			return FutureUtils.completedExceptionally(new FlinkException(msg));
 //		}
 		// healthCheck is not support now, ignore;
 		final CompletableFuture<JobMasterGateway> jobMasterGatewayFuture = getJobMasterGatewayFuture(
-			JobID.fromHexString(sourceControlInfo.getScopeId()));
+			JobID.fromHexString(dynamicInfo.getScopeId()));
 		return jobMasterGatewayFuture.thenCompose(
-			(JobMasterGateway jobMasterGateway) -> jobMasterGateway.notifySourceControl(sourceControlInfo));
+			(JobMasterGateway jobMasterGateway) -> jobMasterGateway.notifyDynamicInfo(dynamicInfo));
 	}
 
 	private CompletableFuture<Acknowledge> changeLogLevel(String level, @RpcTimeout Time timeout) {

@@ -32,7 +32,8 @@ import org.apache.flink.api.java.typeutils.ResultTypeQueryable;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.metrics.Counter;
 import org.apache.flink.metrics.MetricGroup;
-import org.apache.flink.runtime.jobmaster.SourceControlInfo;
+import org.apache.flink.runtime.dispatcher.ReservedDynamicConfig;
+import org.apache.flink.runtime.jobmaster.DynamicInfo;
 import org.apache.flink.runtime.state.CheckpointListener;
 import org.apache.flink.runtime.state.DefaultOperatorStateBackend;
 import org.apache.flink.runtime.state.FunctionInitializationContext;
@@ -1053,10 +1054,14 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 	}
 
 	@Override
-	public void triggerSourceControl(SourceControlInfo sourceControlInfo) {
-		if (kafkaFetcher != null) {
-			String value = sourceControlInfo.getValue();
-			switch (sourceControlInfo.getKey()) {
+	public void triggerSourceControl(DynamicInfo dynamicInfo) {
+		if (ReservedDynamicConfig.get(dynamicInfo.getKey()) == null) {
+			LOG.warn("Unsupported reserved dynamic info {}.", dynamicInfo);
+		} else if (kafkaFetcher == null) {
+			LOG.warn("kafkaFetcher is null when set dynamicInfo.");
+		} else {
+			String value = dynamicInfo.getValue();
+			switch (ReservedDynamicConfig.get(dynamicInfo.getKey())) {
 				case JOB_SOURCE_LIMIT_RATE:
 					kafkaFetcher.resetRateLimiter(Double.parseDouble(value));
 					break;
@@ -1079,7 +1084,7 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 					kafkaFetcher.setProgressRate(Double.parseDouble(value));
 					break;
 				default:
-					String msg = "Unsupported SourceControl " + sourceControlInfo.getKey().name();
+					String msg = "Unsupported SourceControl " + dynamicInfo.getKey();
 					LOG.error(msg);
 					throw new IllegalArgumentException(msg);
 			}

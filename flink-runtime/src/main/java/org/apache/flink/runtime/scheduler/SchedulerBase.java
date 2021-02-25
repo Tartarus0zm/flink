@@ -107,6 +107,8 @@ import org.apache.flink.util.InstantiationUtil;
 import org.apache.flink.util.IterableUtils;
 import org.apache.flink.util.function.FunctionUtils;
 
+import org.apache.flink.shaded.guava18.com.google.common.collect.Iterables;
+
 import org.slf4j.Logger;
 
 import javax.annotation.Nonnull;
@@ -1057,20 +1059,28 @@ public abstract class SchedulerBase implements SchedulerNG {
 
 	@Override
 	public Execution[] getSourceExecutions() throws Exception {
-		ExecutionVertex[] tasksToTrigger = executionGraph.getSourceVertices();
-		Execution[] executions = new Execution[tasksToTrigger.length];
+		return getExecutions(executionGraph.getSourceVertices());
+	}
 
-		for (int i = 0; i < tasksToTrigger.length; i++) {
-			Execution ee = tasksToTrigger[i].getCurrentExecutionAttempt();
+	@Override
+	public Execution[] getAllExecutions() throws Exception {
+		return getExecutions(Iterables.toArray(executionGraph.getAllExecutionVertices(), ExecutionVertex.class));
+	}
+
+	private Execution[] getExecutions(ExecutionVertex[] executionVertices) throws Exception {
+		Execution[] executions = new Execution[executionVertices.length];
+
+		for (int i = 0; i < executionVertices.length; i++) {
+			Execution ee = executionVertices[i].getCurrentExecutionAttempt();
 			if (ee == null) {
 				log.warn("Task {} is not being executed at the moment. Aborting this request.",
-					tasksToTrigger[i].getTaskNameWithSubtaskIndex());
+					executionVertices[i].getTaskNameWithSubtaskIndex());
 				throw new Exception("Not all required tasks are currently running.");
 			} else if (ee.getState() == ExecutionState.RUNNING) {
 				executions[i] = ee;
 			} else {
 				log.warn("Task {} of job is not in state {} but {} instead. Aborting this request.",
-					tasksToTrigger[i].getTaskNameWithSubtaskIndex(),
+					executionVertices[i].getTaskNameWithSubtaskIndex(),
 					ExecutionState.RUNNING,
 					ee.getState());
 				throw new Exception("Not all required tasks are currently running.");

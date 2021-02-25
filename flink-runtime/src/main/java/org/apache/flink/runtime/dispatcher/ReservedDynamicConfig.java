@@ -24,7 +24,7 @@ import java.util.Map;
 /**
  * Dynamic config value.
  */
-public enum DynamicConfig {
+public enum ReservedDynamicConfig {
 	HEALTH_CHECK("healthCheck"),
 	JOB_SOURCE_LIMIT_RATE("jobSourceLimitRate"),
 	JOB_SOURCE_LIMIT_QPS("jobSourceLimitQPS"),
@@ -38,19 +38,19 @@ public enum DynamicConfig {
 
 	private final String name;
 
-	private static final Map<String, DynamicConfig> LOOK_UP = new HashMap<>();
+	private static final Map<String, ReservedDynamicConfig> LOOK_UP = new HashMap<>();
 
 	static {
-		for (DynamicConfig dynamicConfig: DynamicConfig.values()) {
-			LOOK_UP.put(dynamicConfig.toString(), dynamicConfig);
+		for (ReservedDynamicConfig reservedDynamicConfig : ReservedDynamicConfig.values()) {
+			LOOK_UP.put(reservedDynamicConfig.toString(), reservedDynamicConfig);
 		}
 	}
 
-	DynamicConfig(String name) {
+	ReservedDynamicConfig(String name) {
 		this.name = name;
 	}
 
-	public static DynamicConfig get(String name) {
+	public static ReservedDynamicConfig get(String name) {
 		return LOOK_UP.get(name);
 	}
 

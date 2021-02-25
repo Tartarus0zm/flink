@@ -21,8 +21,9 @@ package org.apache.flink.streaming.runtime.tasks;
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.runtime.checkpoint.CheckpointMetaData;
 import org.apache.flink.runtime.checkpoint.CheckpointOptions;
+import org.apache.flink.runtime.dispatcher.ReservedDynamicConfig;
 import org.apache.flink.runtime.execution.Environment;
-import org.apache.flink.runtime.jobmaster.SourceControlInfo;
+import org.apache.flink.runtime.jobmaster.DynamicInfo;
 import org.apache.flink.streaming.api.checkpoint.ExternallyInducedSource;
 import org.apache.flink.streaming.api.functions.source.SourceFunction;
 import org.apache.flink.streaming.api.operators.StreamSource;
@@ -188,9 +189,11 @@ public class SourceStreamTask<OUT, SRC extends SourceFunction<OUT>, OP extends S
 	}
 
 	@Override
-	public void triggerSourceControl(SourceControlInfo sourceControlInfo) {
-		if (headOperator != null) {
-			headOperator.triggerSourceControl(sourceControlInfo);
+	public void notifyDynamicInfo(DynamicInfo dynamicInfo) {
+		super.notifyDynamicInfo(dynamicInfo);
+
+		if (headOperator != null && ReservedDynamicConfig.get(dynamicInfo.getKey()) != null) {
+			headOperator.triggerSourceControl(dynamicInfo);
 		}
 	}
 

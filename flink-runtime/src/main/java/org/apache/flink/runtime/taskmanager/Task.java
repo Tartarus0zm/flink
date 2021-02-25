@@ -60,7 +60,7 @@ import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobgraph.tasks.AbstractInvokable;
 import org.apache.flink.runtime.jobgraph.tasks.InputSplitProvider;
-import org.apache.flink.runtime.jobmaster.SourceControlInfo;
+import org.apache.flink.runtime.jobmaster.DynamicInfo;
 import org.apache.flink.runtime.memory.MemoryManager;
 import org.apache.flink.runtime.metrics.groups.TaskMetricGroup;
 import org.apache.flink.runtime.query.TaskKvStateRegistry;
@@ -1192,12 +1192,12 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 	//  Notifications on the invokable
 	// ------------------------------------------------------------------------
 
-	public void triggerSourceControl(SourceControlInfo sourceControlInfo) {
+	public void notifyDynamicInfo(DynamicInfo dynamicInfo) {
 		final AbstractInvokable invokable = this.invokable;
 		if (executionState == ExecutionState.RUNNING && invokable != null) {
-			invokable.triggerSourceControl(sourceControlInfo);
+			invokable.notifyDynamicInfo(dynamicInfo);
 		} else {
-			LOG.debug("Ignoring source control {} for non-running task {}.", sourceControlInfo.getKey().name(),
+			LOG.debug("Ignoring source control {} for non-running task {}.", dynamicInfo.getKey(),
 				taskNameWithSubtask);
 		}
 	}
