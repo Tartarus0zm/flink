@@ -22,6 +22,8 @@ import org.apache.flink.annotation.Internal;
 import org.apache.flink.annotation.Public;
 import org.apache.flink.annotation.PublicEvolving;
 import org.apache.flink.api.common.restartstrategy.RestartStrategies;
+import org.apache.flink.configuration.ConfigConstants;
+import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.CoreOptions;
 import org.apache.flink.configuration.ExecutionOptions;
 import org.apache.flink.configuration.MetricOptions;
@@ -1218,10 +1220,17 @@ public class ExecutionConfig implements Serializable, Archiveable<ArchivedExecut
 			.map(c -> loadClasses(c, classLoader, "Could not load kryo type to be registered."))
 			.ifPresent(c -> this.registeredKryoTypes = c);
 
-		// TODO: add dynamic.conf.. to dynamicConfig.
-//		if (configuration instanceof Configuration) {
-//			Configuration config = (Configuration) configuration;
-//		}
+		initDynamicConf(configuration);
+	}
+
+	private void initDynamicConf(ReadableConfig configuration) {
+		if (configuration instanceof Configuration) {
+			((Configuration) configuration).toMap().forEach((k, v) -> {
+				if (k.startsWith(ConfigConstants.DEFAULT_DYNAMIC_CONF_PREFIX)) {
+					dynamicConf.put(k, v);
+				}
+			});
+		}
 	}
 
 	private LinkedHashSet<Class<?>> loadClasses(List<String> classNames, ClassLoader classLoader, String errorMessage) {
