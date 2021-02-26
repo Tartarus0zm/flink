@@ -1,5 +1,11 @@
 package org.apache.flink.streaming.connectors.kafka.internals.authorization;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -38,6 +44,68 @@ public class AuthorizationResult {
 
 	public String getKeyName() {
 		return keyName;
+	}
+
+	public static List<AuthorizationResult> parseAuthorizationResult(String response) {
+		if (response == null || response.isEmpty()) {
+			throw new RuntimeException("Authorization center response is null or empty.");
+		}
+
+		List<AuthorizationResult> result = new ArrayList<>();
+		JsonObject rawJsonObject = new JsonParser().parse(response).getAsJsonObject();
+
+		if (rawJsonObject.size() != 3) {
+			throw new IllegalArgumentException("Raw authorization result has wrong number of fields");
+		}
+
+		int code = rawJsonObject.get("code").getAsInt();
+		String message = rawJsonObject.get("message").getAsString();
+
+		if (code != 0) {
+			throw new RuntimeException("Authorization center response has a error message:" + message);
+		}
+
+		JsonArray jsonArray = rawJsonObject.getAsJsonArray("data");
+
+		if (jsonArray == null) {
+			throw new RuntimeException("Authorization result does not have the 'data' field.");
+		}
+
+		for (int i = 0; i < jsonArray.size(); i++) {
+			JsonObject jsonObject = jsonArray.get(i).getAsJsonObject();
+			String[] resourceUrn = jsonObject.get("resourceUrn").getAsString().replaceAll("ks:kafka/topic:", "").split("/");
+
+			if (resourceUrn.length != 2) {
+				throw new IllegalArgumentException("resourceUrn result has wrong number of fields");
+			}
+
+			AuthorizationResult authorizationResult = null;
+
+			if (!jsonObject.get("result").getAsBoolean()) {
+				throw new RuntimeException("Don't have authorization for topic: " + resourceUrn[1] + " in cluster: " + resourceUrn[0] +
+					". Please make sure all of the owners for this application have the authorization for the topic.");
+			}
+
+			if (!jsonObject.has("token")) {
+				throw new RuntimeException("The result is true but doesn't have token for topic: " + resourceUrn[1] + " in cluster: " + resourceUrn[0] +
+					".");
+			}
+
+			if (!jsonObject.has("keyName")) {
+				throw new RuntimeException("The result is true but doesn't have keyName for topic: " + resourceUrn[1] + " in cluster: " + resourceUrn[0] +
+					".");
+			}
+
+			authorizationResult = new AuthorizationResult(resourceUrn[0],
+				resourceUrn[1],
+				jsonObject.get("result").getAsBoolean(),
+				jsonObject.get("token").getAsString(),
+				jsonObject.get("keyName").getAsString());
+
+			result.add(authorizationResult);
+		}
+
+		return result;
 	}
 
 	@Override

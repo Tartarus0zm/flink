@@ -31,6 +31,7 @@ import org.apache.flink.runtime.state.KeyGroupRangeAssignment;
 import org.apache.flink.runtime.state.StateBackend;
 import org.apache.flink.streaming.api.TimeCharacteristic;
 import org.apache.flink.streaming.api.environment.CheckpointConfig;
+import org.apache.flink.streaming.api.functions.source.SourceFunction;
 import org.apache.flink.streaming.api.operators.InputFormatOperatorFactory;
 import org.apache.flink.streaming.api.operators.OutputFormatOperatorFactory;
 import org.apache.flink.streaming.api.operators.StreamOperatorFactory;
@@ -46,6 +47,7 @@ import org.apache.flink.streaming.api.transformations.SourceTransformation;
 import org.apache.flink.streaming.api.transformations.SplitTransformation;
 import org.apache.flink.streaming.api.transformations.TwoInputTransformation;
 import org.apache.flink.streaming.api.transformations.UnionTransformation;
+import org.apache.flink.streaming.util.KafkaUtils;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -59,6 +61,10 @@ import java.util.Map;
 
 import static org.apache.flink.configuration.ConfigConstants.KWAI_FLINK_SQL_PARALLELISM_OPERATOR_PREFIX;
 import static org.apache.flink.configuration.ConfigConstants.KWAI_FLINK_SQL_UID_OPERATOR_PREFIX;
+import static org.apache.flink.streaming.util.KafkaUtils.FLINK_KAFKA_CONSUMER010_CLASS_NAME;
+import static org.apache.flink.streaming.util.KafkaUtils.FLINK_KAFKA_CONSUMER011_CLASS_NAME;
+import static org.apache.flink.streaming.util.KafkaUtils.FLINK_KAFKA_CONSUMER08_CLASS_NAME;
+import static org.apache.flink.streaming.util.KafkaUtils.FLINK_KAFKA_CONSUMER09_CLASS_NAME;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
 /**
@@ -595,10 +601,9 @@ public class StreamGraphGenerator {
 			streamGraph.setInputFormat(source.getId(),
 					((InputFormatOperatorFactory<T>) source.getOperatorFactory()).getInputFormat());
 		}
-		int parallelism = source.getParallelism() != ExecutionConfig.PARALLELISM_DEFAULT ?
-			source.getParallelism() : executionConfig.getParallelism();
-		streamGraph.setParallelism(source.getId(), getIntById(source.getId(), executionConfig.getGlobalJobParameters(),
-			KWAI_FLINK_SQL_PARALLELISM_OPERATOR_PREFIX, parallelism));
+
+		int parallelism = computeSourceParallelism(source);
+		streamGraph.setParallelism(source.getId(), parallelism);
 		streamGraph.setMaxParallelism(source.getId(), source.getMaxParallelism());
 		return Collections.singleton(source.getId());
 	}
@@ -814,5 +819,44 @@ public class StreamGraphGenerator {
 		}
 		LOG.warn("Kwai Flink SQL: String Value {}{} = {}, default value = {}", key, id, returnValue, defaultValue);
 		return returnValue;
+	}
+
+	private <T> int computeSourceParallelism(SourceTransformation<T> source) {
+		int parallelism = getIntById(
+			source.getId(),
+			executionConfig.getGlobalJobParameters(),
+			KWAI_FLINK_SQL_PARALLELISM_OPERATOR_PREFIX,
+			source.getParallelism() != ExecutionConfig.PARALLELISM_DEFAULT ?
+				source.getParallelism() : executionConfig.getParallelism());
+
+		SourceFunction<T> sourceFunction = source.getOperator().getUserFunction();
+		String sourceClassName = sourceFunction.getClass().getSimpleName();
+		String sourceName = sourceFunction.getName();
+
+		if (needSourceParallelismNormalization(sourceClassName)) {
+			int kafkaTopicPartitions = KafkaUtils.getKafkaTopicPartitions(sourceName, executionConfig.getKafkaConfig());
+			if (kafkaTopicPartitions > 0) {
+				if (parallelism > kafkaTopicPartitions) {
+					LOG.info("Optimize source parallelism from {} to {} because "
+						+ "current source parallelism > topic partitions", parallelism, kafkaTopicPartitions);
+					parallelism = kafkaTopicPartitions;
+				} else {
+					LOG.info("Don't need to optimize source parallelism because "
+						+ "current source parallelism: {} <= topic partitions: {}", parallelism, kafkaTopicPartitions);
+				}
+			} else {
+				LOG.warn("Could not get the topic's partitions, so keep the original source parallelism.");
+			}
+		}
+
+		return parallelism;
+	}
+
+	private boolean needSourceParallelismNormalization(String sourceClassName) {
+		return (FLINK_KAFKA_CONSUMER08_CLASS_NAME.equals(sourceClassName) ||
+			FLINK_KAFKA_CONSUMER09_CLASS_NAME.equals(sourceClassName) ||
+			FLINK_KAFKA_CONSUMER010_CLASS_NAME.equals(sourceClassName) ||
+			FLINK_KAFKA_CONSUMER011_CLASS_NAME.equals(sourceClassName)) &&
+			executionConfig.getKafkaConfig().isSourceParallelismNormalization();
 	}
 }

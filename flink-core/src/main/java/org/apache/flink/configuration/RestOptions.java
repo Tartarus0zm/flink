@@ -163,4 +163,9 @@ public class RestOptions {
 		.withDescription("Thread priority of the REST server's executor for processing asynchronous requests. " +
 				"Lowering the thread priority will give Flink's main components more CPU time whereas " +
 				"increasing will allocate more time for the REST server's processing.");
+
+	public static final ConfigOption<String> JOB_RUNNTIME_DOMAIN =
+		key("job.runntime.domain")
+		.stringType()
+		.defaultValue("production");
 }
