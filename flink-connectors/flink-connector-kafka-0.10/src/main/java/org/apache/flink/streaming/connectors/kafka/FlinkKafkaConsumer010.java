@@ -271,13 +271,14 @@ public class FlinkKafkaConsumer010<T> extends FlinkKafkaConsumer09<T> {
 			}
 			for (Map.Entry<TopicPartition, Long> partitionOffsetRequest : partitionOffsetsRequest.entrySet()) {
 				TopicPartition topicPartition = partitionOffsetRequest.getKey();
+				Long offset = null;
 				if (offsetsForTimes.get(topicPartition) != null) {
-					OffsetAndTimestamp offsetAndTimestamp = offsetsForTimes.get(topicPartition);
-					result.put(new KafkaTopicPartition(topicPartition.topic(), topicPartition.partition()), offsetAndTimestamp.offset());
+					offset = offsetsForTimes.get(topicPartition).offset();
 				} else {
 					LOG.warn("There is no message in {}.{} with timestamp greater than or equal to the target timestamp {}!",
 						topicPartition.topic(), topicPartition.partition(), timestampMillis);
 				}
+				result.put(new KafkaTopicPartition(topicPartition.topic(), topicPartition.partition()), offset);
 			}
 		}
 
