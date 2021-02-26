@@ -38,6 +38,9 @@ import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.consumer.OffsetAndTimestamp;
 import org.apache.kafka.common.TopicPartition;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -67,6 +70,7 @@ import java.util.regex.Pattern;
 public class FlinkKafkaConsumer010<T> extends FlinkKafkaConsumer09<T> {
 
 	private static final long serialVersionUID = 2324564345203409112L;
+	private static final Logger LOG = LoggerFactory.getLogger(FlinkKafkaConsumer010.class);
 
 	// ------------------------------------------------------------------------
 
@@ -243,13 +247,16 @@ public class FlinkKafkaConsumer010<T> extends FlinkKafkaConsumer09<T> {
 	@Override
 	protected Map<KafkaTopicPartition, Long> fetchOffsetsWithTimestamp(
 			Collection<KafkaTopicPartition> partitions,
-			long timestamp) {
-
+			long timestampMillis) {
+		long currentTimeMillis = System.currentTimeMillis();
+		if (timestampMillis > currentTimeMillis) {
+			LOG.warn("Given timestamp {} is larger than current timestamp {}!", timestampMillis, currentTimeMillis);
+		}
 		Map<TopicPartition, Long> partitionOffsetsRequest = new HashMap<>(partitions.size());
 		for (KafkaTopicPartition partition : partitions) {
 			partitionOffsetsRequest.put(
 				new TopicPartition(partition.getTopic(), partition.getPartition()),
-				timestamp);
+				timestampMillis);
 		}
 
 		final Map<KafkaTopicPartition, Long> result = new HashMap<>(partitions.size());
@@ -257,12 +264,20 @@ public class FlinkKafkaConsumer010<T> extends FlinkKafkaConsumer09<T> {
 		// use a short-lived consumer to fetch the offsets;
 		// this is ok because this is a one-time operation that happens only on startup
 		try (KafkaConsumer<?, ?> consumer = new KafkaConsumer(properties)) {
-			for (Map.Entry<TopicPartition, OffsetAndTimestamp> partitionToOffset :
-				consumer.offsetsForTimes(partitionOffsetsRequest).entrySet()) {
-
-				result.put(
-					new KafkaTopicPartition(partitionToOffset.getKey().topic(), partitionToOffset.getKey().partition()),
-					(partitionToOffset.getValue() == null) ? null : partitionToOffset.getValue().offset());
+			Map<TopicPartition, OffsetAndTimestamp> offsetsForTimes =
+				consumer.offsetsForTimes(partitionOffsetsRequest);
+			if (offsetsForTimes.size() != partitionOffsetsRequest.size()) {
+				LOG.warn("Lost some partition from returned map!");
+			}
+			for (Map.Entry<TopicPartition, Long> partitionOffsetRequest : partitionOffsetsRequest.entrySet()) {
+				TopicPartition topicPartition = partitionOffsetRequest.getKey();
+				if (offsetsForTimes.get(topicPartition) != null) {
+					OffsetAndTimestamp offsetAndTimestamp = offsetsForTimes.get(topicPartition);
+					result.put(new KafkaTopicPartition(topicPartition.topic(), topicPartition.partition()), offsetAndTimestamp.offset());
+				} else {
+					LOG.warn("There is no message in {}.{} with timestamp greater than or equal to the target timestamp {}!",
+						topicPartition.topic(), topicPartition.partition(), timestampMillis);
+				}
 			}
 		}
 
