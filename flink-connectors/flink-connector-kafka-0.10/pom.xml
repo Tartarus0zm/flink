@@ -74,7 +74,8 @@ under the License.
 		<dependency>
 			<groupId>org.apache.kafka</groupId>
 			<artifactId>kafka-clients</artifactId>
-			<version>0.10.2.1U4.7.1</version>
+			<!--<version>0.10.2.1U4.7.1</version>-->
+			<version>0.10.2.1U4.8.14_flink</version>
 		</dependency>
 
 		<!-- Table ecosystem -->
