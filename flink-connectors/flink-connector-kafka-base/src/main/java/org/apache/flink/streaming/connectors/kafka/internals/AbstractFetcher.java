@@ -192,6 +192,9 @@ public abstract class AbstractFetcher<T, KPH> {
 
 	private SourceStatusReporter sourceStatusReporter;
 
+	private double jobSourceLimitQPS;
+	private int allPartitionNum = -1;
+
 	protected AbstractFetcher(
 			SourceContext<T> sourceContext,
 			Map<KafkaTopicPartition, Long> seedPartitionsWithInitialOffsets,
@@ -288,7 +291,7 @@ public abstract class AbstractFetcher<T, KPH> {
 		sourceAlignInterval = kafkaConfig.getSourceAlignInterval();
 
 		// TODO: Support jobSourceLimitQPS for individual consumer.
-		setRateLimiter(kafkaConfig.getJobSourceLimitQPS() / runtimeContext.getNumberOfParallelSubtasks());
+		jobSourceLimitQPS = kafkaConfig.getJobSourceLimitQPS();
 
 		if ((useWatermark() && maxSourceWatermarkDiff != Long.MAX_VALUE)
 			|| maxKafkaTimestampDiff != Long.MAX_VALUE
@@ -511,7 +514,16 @@ public abstract class AbstractFetcher<T, KPH> {
 		LOG.info("New limitRate is {}, rateLimiter is {}", limitRate, rateLimiter);
 	}
 
-	public void setRateLimiter(double permitsPerSecond) {
+	private void adjustRateLimiter() {
+		if (subscribedPartitionStates == null || subscribedPartitionStates.size() == 0) {
+			LOG.warn("No partition is subscribed and no need to limit qps.");
+			setRateLimiter(-1);
+		} else if (allPartitionNum > 0) {
+			setRateLimiter(jobSourceLimitQPS / allPartitionNum * subscribedPartitionStates.size());
+		}
+	}
+
+	private void setRateLimiter(double permitsPerSecond) {
 		if (permitsPerSecond < 0) {
 			LOG.warn("No need to limit when permitsPerSecond is negative {}.", permitsPerSecond);
 			rateLimiter = null;
@@ -991,6 +1003,20 @@ public abstract class AbstractFetcher<T, KPH> {
 
 	public List<KafkaTopicPartitionState<KPH>> getSubscribedPartitionStates() {
 		return subscribedPartitionStates;
+	}
+
+	public void updateJobSourceLimitQPS(double jobSourceLimitQPS) {
+		if (this.jobSourceLimitQPS != jobSourceLimitQPS) {
+			this.jobSourceLimitQPS = jobSourceLimitQPS;
+			adjustRateLimiter();
+		}
+	}
+
+	public void updateAllPartitionNum(int allPartitionNum) {
+		if (this.allPartitionNum != allPartitionNum) {
+			this.allPartitionNum = allPartitionNum;
+			adjustRateLimiter();
+		}
 	}
 
 	/**

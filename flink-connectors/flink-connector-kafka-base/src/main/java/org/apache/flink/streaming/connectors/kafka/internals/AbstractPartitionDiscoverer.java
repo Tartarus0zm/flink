@@ -266,4 +266,8 @@ public abstract class AbstractPartitionDiscoverer {
 	private boolean isUndiscoveredPartition(KafkaTopicPartition partition) {
 		return !discoveredPartitions.contains(partition);
 	}
+
+	public int getTotalPartitionNum() {
+		return discoveredPartitions.size();
+	}
 }
