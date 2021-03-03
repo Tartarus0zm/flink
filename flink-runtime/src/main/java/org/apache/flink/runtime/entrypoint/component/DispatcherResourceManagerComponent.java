@@ -148,6 +148,7 @@ public class DispatcherResourceManagerComponent implements AutoCloseableAsync {
 
 		terminationFutures.add(dispatcherRunner.closeAsync());
 
+		LOG.info("Begin to close resourceManager async.");
 		terminationFutures.add(resourceManager.closeAsync());
 
 		if (exception != null) {
@@ -158,8 +159,10 @@ public class DispatcherResourceManagerComponent implements AutoCloseableAsync {
 
 		componentTerminationFuture.whenComplete((aVoid, throwable) -> {
 			if (throwable != null) {
+				LOG.info("Fail to close dispatcherRunner or resourceManager.", throwable);
 				terminationFuture.completeExceptionally(throwable);
 			} else {
+				LOG.info("Both dispatcherRunner and resourceManager are completed.");
 				terminationFuture.complete(aVoid);
 			}
 		});

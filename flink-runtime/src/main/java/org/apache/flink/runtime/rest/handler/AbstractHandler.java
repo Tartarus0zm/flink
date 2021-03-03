@@ -245,11 +245,15 @@ public abstract class AbstractHandler<T extends RestfulGateway, R extends Reques
 	@Override
 	public final CompletableFuture<Void> closeAsync() {
 		synchronized (lock) {
+			log.info("Close {} async, terminationFuture is {}.", getClass().getSimpleName(), terminationFuture);
 			if (terminationFuture == null) {
 				this.terminationFuture = FutureUtils.composeAfterwards(closeHandlerAsync(), inFlightRequestTracker::awaitAsync);
 			} else {
 				log.warn("The handler instance for {} had already been closed, but another attempt at closing it was made.", untypedResponseMessageHeaders.getTargetRestEndpointURL());
 			}
+			terminationFuture.whenComplete((Object outerIgnored, Throwable outerThrowable) -> {
+				log.info("Close {} async finished.", getClass().getSimpleName());
+			});
 			return this.terminationFuture;
 		}
 	}
