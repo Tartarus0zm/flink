@@ -881,6 +881,7 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 				getRuntimeContext().getMetricGroup().addGroup(KAFKA_CONSUMER_METRICS_GROUP),
 				useMetrics,
 				kafkaSourceSampleFunction);
+		this.kafkaFetcher.updateAllPartitionNum(partitionDiscoverer.getTotalPartitionNum());
 
 		this.getRuntimeContext().getMetricGroup().gauge(KAFKA_INPUT_TOPIC, () -> getTopicsAllInformation());
 
@@ -957,6 +958,10 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 							"skip this time and reopen partitionDiscover, exception = {}", exception);
 						partitionDiscoverer.reopen();
 						discoveredPartitions = null;
+					}
+
+					if (running) {
+						kafkaFetcher.updateAllPartitionNum(partitionDiscoverer.getTotalPartitionNum());
 					}
 
 					// no need to add the discovered partitions if we were closed during the meantime
@@ -1056,8 +1061,7 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 					kafkaFetcher.resetRateLimiter(Double.parseDouble(value));
 					break;
 				case JOB_SOURCE_LIMIT_QPS:
-					kafkaFetcher.setRateLimiter(
-						Double.parseDouble(value) / getRuntimeContext().getNumberOfParallelSubtasks());
+					kafkaFetcher.updateJobSourceLimitQPS(Double.parseDouble(value));
 					break;
 				case JOB_SOURCE_SAMPLING_LOSS_RATE:
 					kafkaFetcher.setSamplingLossRate(Double.parseDouble(value));
