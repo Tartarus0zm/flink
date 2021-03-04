@@ -49,6 +49,8 @@ import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOption
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.LEVEL0_STOP_WRITES_TRIGGER;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.LOG_LEVEL;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.MAX_BACKGROUND_THREADS;
+import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.MAX_BYTES_LEVEL_MULTIPLIER;
+import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.MAX_COMPACTION_BYTES;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.MAX_OPEN_FILES;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.MAX_SIZE_LEVEL_BASE;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.MAX_WRITE_BUFFER_NUMBER;
@@ -156,6 +158,14 @@ public class DefaultConfigurableOptionsFactory implements ConfigurableRocksDBOpt
 
 		if (isOptionConfigured(TARGET_FILE_SIZE_MULTIPLIER)) {
 			currentOptions.setTargetFileSizeMultiplier(getTargetFileSizeMultiplier());
+		}
+
+		if (isOptionConfigured(MAX_BYTES_LEVEL_MULTIPLIER)) {
+			currentOptions.setMaxBytesForLevelMultiplier(getMaxBytesLevelMultiplier());
+		}
+
+		if (isOptionConfigured(MAX_COMPACTION_BYTES)) {
+			currentOptions.setMaxCompactionBytes(getMaxCompactionBytes());
 		}
 
 		TableFormatConfig tableFormatConfig = currentOptions.tableFormatConfig();
@@ -476,6 +486,37 @@ public class DefaultConfigurableOptionsFactory implements ConfigurableRocksDBOpt
 	}
 
 	//--------------------------------------------------------------------------
+	// Max Bytes Level multiplier for level compaction in RocksDB
+	//--------------------------------------------------------------------------
+
+	private double getMaxBytesLevelMultiplier() {
+		return Double.parseDouble(getInternal(MAX_BYTES_LEVEL_MULTIPLIER.key()));
+	}
+
+	public DefaultConfigurableOptionsFactory setMaxBytesLevelMultiplier(double maxBytesLevelMultiplier) {
+		Preconditions.checkState(maxBytesLevelMultiplier > 0,
+			"Invalid configuration " + maxBytesLevelMultiplier + " for max bytes level multiplier.");
+		setInternal(MAX_BYTES_LEVEL_MULTIPLIER.key(), String.valueOf(maxBytesLevelMultiplier));
+
+		return this;
+	}
+
+	//--------------------------------------------------------------------------
+	// Max Compaction Bytes for level compaction in RocksDB
+	//--------------------------------------------------------------------------
+
+	private long getMaxCompactionBytes() {
+		return MemorySize.parseBytes(getInternal(MAX_COMPACTION_BYTES.key()));
+	}
+
+	public DefaultConfigurableOptionsFactory setMaxCompactionBytes(String maxCompactionBytes) {
+		Preconditions.checkArgument(MemorySize.parseBytes(maxCompactionBytes) > 0,
+			"Invalid configuration " + maxCompactionBytes + " for max compaction bytes.");
+		setInternal(MAX_COMPACTION_BYTES.key(), maxCompactionBytes);
+		return this;
+	}
+
+	//--------------------------------------------------------------------------
 	// Size ratio for Universal compaction in RocksDB
 	//--------------------------------------------------------------------------
 
@@ -545,6 +586,8 @@ public class DefaultConfigurableOptionsFactory implements ConfigurableRocksDBOpt
 		LEVEL0_SLOWDOWN_WRITES_TRIGGER,
 		LEVEL0_STOP_WRITES_TRIGGER,
 		TARGET_FILE_SIZE_MULTIPLIER,
+		MAX_BYTES_LEVEL_MULTIPLIER,
+		MAX_COMPACTION_BYTES,
 		UNIVERSAL_SIZE_RATIO,
 		UNIVERSAL_MERGE_WINDOW_MIN,
 		UNIVERSAL_MERGE_WINDOW_MAX
@@ -571,7 +614,8 @@ public class DefaultConfigurableOptionsFactory implements ConfigurableRocksDBOpt
 		WRITE_BUFFER_SIZE,
 		METADATA_BLOCK_SIZE,
 		BLOCK_SIZE,
-		BLOCK_CACHE_SIZE
+		BLOCK_CACHE_SIZE,
+		MAX_COMPACTION_BYTES
 	));
 
 	/**

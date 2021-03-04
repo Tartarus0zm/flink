@@ -21,6 +21,7 @@ package org.apache.flink.contrib.streaming.state;
 import org.rocksdb.BlockBasedTableConfig;
 import org.rocksdb.BloomFilter;
 import org.rocksdb.ColumnFamilyOptions;
+import org.rocksdb.CompactionOptionsUniversal;
 import org.rocksdb.CompactionStyle;
 import org.rocksdb.DBOptions;
 import org.rocksdb.InfoLogLevel;
@@ -120,6 +121,113 @@ public enum PredefinedOptions {
 					new BlockBasedTableConfig()
 						.setBlockCacheSize(blockCacheSize)
 						.setBlockSize(blockSize)
+				);
+		}
+	},
+
+
+	/**
+	 * HDD-Universal-optimized options for state stored in RocksDB.
+	 *
+	 * <p>These settings will cause RocksDB to consume a lot of memory for
+	 * block caching and compactions. Parameters are all tuned bigger for
+	 * better disk performance.
+	 *
+	 * <p>Note: Because Flink does not rely on RocksDB data on disk for recovery,
+	 * there is no need to sync data to stable storage.
+	 */
+	KWAI_HDD_UNIVERSAL_OPTIMIZED {
+
+		@Override
+		public DBOptions createDBOptions(Collection<AutoCloseable> handlesToClose) {
+			return new DBOptions()
+				.setIncreaseParallelism(4)
+				.setUseFsync(false)
+				.setMaxOpenFiles(-1)
+				.setInfoLogLevel(InfoLogLevel.HEADER_LEVEL)
+				.setStatsDumpPeriodSec(0);
+		}
+
+		@Override
+		public ColumnFamilyOptions createColumnOptions(Collection<AutoCloseable> handlesToClose) {
+			final long metadataBlockSize = 64 * 1024;
+			final long blockSize = 128 * 1024;
+			final long targetFileSize = 64 * 1024 * 1024;
+			final long writeBufferSize = 64 * 1024 * 1024;
+
+			BloomFilter bloomFilter = new BloomFilter(10, false);
+			handlesToClose.add(bloomFilter);
+
+			CompactionOptionsUniversal universal = new CompactionOptionsUniversal();
+			universal.setMaxMergeWidth(6);
+
+			return new ColumnFamilyOptions()
+				.setCompactionStyle(CompactionStyle.UNIVERSAL)
+				.setLevel0FileNumCompactionTrigger(8)
+				.setTargetFileSizeBase(targetFileSize)
+				.setMaxBytesForLevelBase(4 * targetFileSize)
+				.setWriteBufferSize(writeBufferSize)
+				.setMinWriteBufferNumberToMerge(1)
+				.setMaxWriteBufferNumber(3)
+				.setCompactionOptionsUniversal(universal)
+				.setTableFormatConfig(
+					new BlockBasedTableConfig()
+						.setBlockSize(blockSize)
+						.setMetadataBlockSize(metadataBlockSize)
+						.setFilter(bloomFilter)
+				);
+		}
+	},
+
+	/**
+	 * HDD-Level-optimized options for state stored in RocksDB.
+	 *
+	 * <p>These settings will cause RocksDB to consume a lot of memory for
+	 * block caching and compactions. Parameters are all tuned bigger for
+	 * better disk performance.
+	 *
+	 * <p>Note: Because Flink does not rely on RocksDB data on disk for recovery,
+	 * there is no need to sync data to stable storage.
+	 */
+	KWAI_HDD_LEVEL_OPTIMIZED {
+
+		@Override
+		public DBOptions createDBOptions(Collection<AutoCloseable> handlesToClose) {
+			return new DBOptions()
+				.setIncreaseParallelism(4)
+				.setUseFsync(false)
+				.setMaxOpenFiles(-1)
+				.setInfoLogLevel(InfoLogLevel.HEADER_LEVEL)
+				.setStatsDumpPeriodSec(0);
+		}
+
+		@Override
+		public ColumnFamilyOptions createColumnOptions(Collection<AutoCloseable> handlesToClose) {
+			final long metadataBlockSize = 64 * 1024;
+			final long blockSize = 128 * 1024;
+			final long targetFileSize = 64 * 1024 * 1024;
+			final long maxCompactionBytes = 256 * 1024 * 1024;
+			final long writeBufferSize = 64 * 1024 * 1024;
+
+			BloomFilter bloomFilter = new BloomFilter(10, false);
+			handlesToClose.add(bloomFilter);
+
+			return new ColumnFamilyOptions()
+				.setCompactionStyle(CompactionStyle.LEVEL)
+				.setLevelCompactionDynamicLevelBytes(true)
+				.setLevel0FileNumCompactionTrigger(4)
+				.setTargetFileSizeBase(targetFileSize)
+				.setMaxBytesForLevelBase(3 * targetFileSize)
+				.setMaxBytesForLevelMultiplier(3)
+				.setMaxCompactionBytes(maxCompactionBytes)
+				.setWriteBufferSize(writeBufferSize)
+				.setMinWriteBufferNumberToMerge(1)
+				.setMaxWriteBufferNumber(3)
+				.setTableFormatConfig(
+					new BlockBasedTableConfig()
+						.setBlockSize(blockSize)
+						.setMetadataBlockSize(metadataBlockSize)
+						.setFilter(bloomFilter)
 				);
 		}
 	},
