@@ -339,7 +339,7 @@ public abstract class RestServerEndpoint implements AutoCloseableAsync {
 
 		synchronized (lock) {
 
-			log.info("Start to shutdown internal after closeHandlersAsync");
+			log.info("Start to shutdown internal after closeHandlersAsync.");
 
 			CompletableFuture<?> channelFuture = new CompletableFuture<>();
 			if (serverChannel != null) {
@@ -409,7 +409,7 @@ public abstract class RestServerEndpoint implements AutoCloseableAsync {
 					});
 			});
 
-			log.info("End shutDownInternal");
+			log.info("End shutDownInternal.");
 
 			return channelTerminationFuture;
 		}

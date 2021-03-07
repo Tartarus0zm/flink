@@ -718,7 +718,7 @@ public class WebMonitorEndpoint<T extends RestfulGateway> extends RestServerEndp
 
 	@Override
 	protected CompletableFuture<Void> shutDownInternal() {
-		log.info("Begin to shut down WebMonitorEndpoint");
+		log.info("Begin to shut down WebMonitorEndpoint.");
 
 		executionGraphCache.close();
 
