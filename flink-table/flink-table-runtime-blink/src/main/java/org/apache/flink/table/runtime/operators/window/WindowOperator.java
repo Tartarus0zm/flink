@@ -154,7 +154,7 @@ public abstract class WindowOperator<K, W extends Window>
 	/** Flag to prevent duplicate function.close() calls in close() and dispose(). */
 	private transient boolean functionsClosed = false;
 
-	private transient InternalTimerService<W> internalTimerService;
+	protected transient InternalTimerService<W> internalTimerService;
 
 	private transient InternalValueState<K, W, BaseRow> windowState;
 
@@ -417,13 +417,13 @@ public abstract class WindowOperator<K, W extends Window>
 	 *
 	 * @param window the window whose state to discard
 	 */
-	private void registerCleanupTimer(W window) {
+	protected void registerCleanupTimer(W window) {
 		long cleanupTime = cleanupTime(window);
 		if (cleanupTime == Long.MAX_VALUE) {
 			// don't set a GC timer for "end of time"
 			return;
 		}
-
+		triggerContext.window = window;
 		if (windowAssigner.isEventTime()) {
 			triggerContext.registerEventTimeTimer(cleanupTime);
 		} else {

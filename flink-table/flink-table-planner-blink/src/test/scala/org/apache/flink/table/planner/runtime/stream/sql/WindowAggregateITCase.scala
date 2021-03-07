@@ -21,25 +21,17 @@ package org.apache.flink.table.planner.runtime.stream.sql
 import org.apache.flink.api.common.time.Time
 import org.apache.flink.api.common.typeinfo.TypeInformation
 import org.apache.flink.api.scala._
-import org.apache.flink.table.api.config.ExecutionConfigOptions.
-{TABLE_EXEC_WINDOW_AGG_RETRACT_INPUT_STREAM_ENABLED,
-  TABLE_EXEC_WINDOW_AGG_ALLOW_LATENESS_DEPENDS_ON_TLL_ENABLED,
-  TABLE_EXEC_WINDOW_AGG_ALLOW_LATENESS,
-  TABLE_EXEC_WINDOW_AGG_CUMULATIVE_WINDOW_ENABLED,
-  TABLE_EXEC_WINDOW_AGG_CUMULATIVE_WINDOW_STEP,
-  TABLE_EXEC_WINDOW_AGG_WINDOW_START_OFFSET}
+import org.apache.flink.table.api.config.ExecutionConfigOptions.{TABLE_EXEC_WINDOW_AGG_ALLOW_LATENESS, TABLE_EXEC_WINDOW_AGG_ALLOW_LATENESS_DEPENDS_ON_TLL_ENABLED, TABLE_EXEC_WINDOW_AGG_RETRACT_INPUT_STREAM_ENABLED, TABLE_EXEC_WINDOW_AGG_WINDOW_START_OFFSET}
 import org.apache.flink.table.api.scala._
 import org.apache.flink.table.api.{TableConfig, Types}
 import org.apache.flink.table.planner.plan.utils.JavaUserDefinedAggFunctions.{ConcatDistinctAggFunction, WeightedAvg}
-import org.apache.flink.table.planner.plan.utils.WindowEmitStrategy.{
-  TABLE_EXEC_EMIT_EARLY_FIRE_DELAY, TABLE_EXEC_EMIT_EARLY_FIRE_ENABLED,
-  TABLE_EXEC_EMIT_LATE_FIRE_DELAY, TABLE_EXEC_EMIT_LATE_FIRE_ENABLED,
-  TABLE_EXEC_EVENT_TIME_EMIT_EARLY_FIRE_ENABLED}
+import org.apache.flink.table.planner.plan.utils.WindowEmitStrategy.{TABLE_EXEC_EMIT_EARLY_FIRE_DELAY, TABLE_EXEC_EMIT_EARLY_FIRE_ENABLED, TABLE_EXEC_EMIT_LATE_FIRE_DELAY, TABLE_EXEC_EMIT_LATE_FIRE_ENABLED, TABLE_EXEC_EVENT_TIME_EMIT_EARLY_FIRE_ENABLED}
 import org.apache.flink.table.planner.runtime.utils.StreamingWithStateTestBase.StateBackendMode
 import org.apache.flink.table.planner.runtime.utils.TimeTestUtil.TimestampAndWatermarkWithOffset
 import org.apache.flink.table.planner.runtime.utils._
 import org.apache.flink.table.planner.utils.TableConfigUtils.getMillisecondFromConfigDuration
 import org.apache.flink.types.Row
+
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -203,60 +195,6 @@ class WindowAggregateITCase(mode: StateBackendMode)
       "(true,Hello,1970-01-01T00:00:00.005,1970-01-01T00:00:00.010,1)"
     )
     assertEquals(expected, sink.getRawResults)
-  }
-
-  @Test
-  def testCumulativeWindow(): Unit = {
-    tEnv.getConfig.getConfiguration.setBoolean(
-      TABLE_EXEC_WINDOW_AGG_CUMULATIVE_WINDOW_ENABLED, true)
-    tEnv.getConfig.getConfiguration.setString(TABLE_EXEC_WINDOW_AGG_CUMULATIVE_WINDOW_STEP, "1 ms")
-    val stream = failingDataSource(data)
-      .assignTimestampsAndWatermarks(new TimestampAndWatermarkWithOffset
-        [(Long, Int, Double, Float, BigDecimal, String, String)](10L))
-    val table = stream.toTable(tEnv,
-      'rowtime.rowtime, 'int, 'double, 'float, 'bigdec, 'string, 'name)
-    tEnv.registerTable("T1", table)
-
-    val sql =
-      """
-        |  SELECT
-        |  `int`,
-        |  COUNT(DISTINCT `string`) AS cnt,
-        |  TUMBLE_START(rowtime, INTERVAL '0.005' SECOND),
-        |  TUMBLE_END(rowtime, INTERVAL '0.005' SECOND)
-        |  FROM T1
-        |  GROUP BY `int`, TUMBLE(rowtime, INTERVAL '0.005' SECOND)
-        |""".stripMargin
-
-    val sink = new TestingRetractSink
-    tEnv.sqlQuery(sql).toRetractStream[Row].addSink(sink).setParallelism(1)
-    env.execute()
-
-    val expected = Seq(
-      "1,1,1970-01-01T00:00,1970-01-01T00:00:00.002",
-      "1,1,1970-01-01T00:00,1970-01-01T00:00:00.003",
-      "1,1,1970-01-01T00:00,1970-01-01T00:00:00.004",
-      "1,1,1970-01-01T00:00,1970-01-01T00:00:00.005",
-      "2,1,1970-01-01T00:00,1970-01-01T00:00:00.003",
-      "2,2,1970-01-01T00:00,1970-01-01T00:00:00.004",
-      "2,2,1970-01-01T00:00,1970-01-01T00:00:00.005",
-      "3,1,1970-01-01T00:00:00.005,1970-01-01T00:00:00.008",
-      "3,2,1970-01-01T00:00:00.005,1970-01-01T00:00:00.009",
-      "3,2,1970-01-01T00:00:00.005,1970-01-01T00:00:00.010",
-      "4,1,1970-01-01T00:00:00.015,1970-01-01T00:00:00.017",
-      "4,1,1970-01-01T00:00:00.015,1970-01-01T00:00:00.018",
-      "4,1,1970-01-01T00:00:00.015,1970-01-01T00:00:00.019",
-      "4,1,1970-01-01T00:00:00.015,1970-01-01T00:00:00.020",
-      "4,0,1970-01-01T00:00:00.030,1970-01-01T00:00:00.033",
-      "4,0,1970-01-01T00:00:00.030,1970-01-01T00:00:00.034",
-      "4,0,1970-01-01T00:00:00.030,1970-01-01T00:00:00.035",
-      "5,1,1970-01-01T00:00,1970-01-01T00:00:00.005",
-      "5,1,1970-01-01T00:00:00.005,1970-01-01T00:00:00.007",
-      "5,1,1970-01-01T00:00:00.005,1970-01-01T00:00:00.008",
-      "5,1,1970-01-01T00:00:00.005,1970-01-01T00:00:00.009",
-      "5,1,1970-01-01T00:00:00.005,1970-01-01T00:00:00.010"
-    )
-    assertEquals(expected.sorted, sink.getRetractResults.sorted)
   }
 
   @Test
@@ -702,4 +640,56 @@ class WindowAggregateITCase(mode: StateBackendMode)
       "1969-12-31T16:00,1970-01-01T16:00,4,Hello")
     assertEquals(expected.sorted, sink.getRetractResults.sorted)
   }
+
+  @Test
+  def testCumulateWindow(): Unit = {
+    val stream = failingDataSource(data)
+      .assignTimestampsAndWatermarks(new TimestampAndWatermarkWithOffset
+        [(Long, Int, Double, Float, BigDecimal, String, String)](10L))
+    val table = stream.toTable(tEnv,
+      'rowtime.rowtime, 'int, 'double, 'float, 'bigdec, 'string, 'name)
+    tEnv.registerTable("T1", table)
+
+    val sql =
+      """
+        |  SELECT
+        |  `int`,
+        |  COUNT(DISTINCT `string`) AS cnt,
+        |  CUMULATE_START(rowtime, INTERVAL '0.001' SECOND, INTERVAL '0.005' SECOND),
+        |  CUMULATE_END(rowtime, INTERVAL '0.001' SECOND, INTERVAL '0.005' SECOND)
+        |  FROM T1
+        |  GROUP BY `int`, CUMULATE(rowtime, INTERVAL '0.001' SECOND, INTERVAL '0.005' SECOND)
+        |""".stripMargin
+
+    val sink = new TestingRetractSink
+    tEnv.sqlQuery(sql).toRetractStream[Row].addSink(sink).setParallelism(1)
+    env.execute()
+
+    val expected = Seq(
+      "1,1,1970-01-01T00:00,1970-01-01T00:00:00.002",
+      "1,1,1970-01-01T00:00,1970-01-01T00:00:00.003",
+      "1,1,1970-01-01T00:00,1970-01-01T00:00:00.004",
+      "1,1,1970-01-01T00:00,1970-01-01T00:00:00.005",
+      "2,1,1970-01-01T00:00,1970-01-01T00:00:00.003",
+      "2,2,1970-01-01T00:00,1970-01-01T00:00:00.004",
+      "2,2,1970-01-01T00:00,1970-01-01T00:00:00.005",
+      "3,1,1970-01-01T00:00:00.005,1970-01-01T00:00:00.008",
+      "3,2,1970-01-01T00:00:00.005,1970-01-01T00:00:00.009",
+      "3,2,1970-01-01T00:00:00.005,1970-01-01T00:00:00.010",
+      "4,1,1970-01-01T00:00:00.015,1970-01-01T00:00:00.017",
+      "4,1,1970-01-01T00:00:00.015,1970-01-01T00:00:00.018",
+      "4,1,1970-01-01T00:00:00.015,1970-01-01T00:00:00.019",
+      "4,1,1970-01-01T00:00:00.015,1970-01-01T00:00:00.020",
+      "4,0,1970-01-01T00:00:00.030,1970-01-01T00:00:00.033",
+      "4,0,1970-01-01T00:00:00.030,1970-01-01T00:00:00.034",
+      "4,0,1970-01-01T00:00:00.030,1970-01-01T00:00:00.035",
+      "5,1,1970-01-01T00:00,1970-01-01T00:00:00.005",
+      "5,1,1970-01-01T00:00:00.005,1970-01-01T00:00:00.007",
+      "5,1,1970-01-01T00:00:00.005,1970-01-01T00:00:00.008",
+      "5,1,1970-01-01T00:00:00.005,1970-01-01T00:00:00.009",
+      "5,1,1970-01-01T00:00:00.005,1970-01-01T00:00:00.010"
+    )
+    assertEquals(expected.sorted, sink.getRetractResults.sorted)
+  }
+
 }
