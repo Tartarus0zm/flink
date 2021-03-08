@@ -20,6 +20,7 @@ package org.apache.flink.configuration;
 
 import org.apache.flink.annotation.PublicEvolving;
 import org.apache.flink.annotation.docs.Documentation;
+import org.apache.flink.configuration.description.Description;
 
 import static org.apache.flink.configuration.ConfigOptions.key;
 
@@ -238,6 +239,17 @@ public class NettyShuffleEnvironmentOptions {
 			.defaultValue("nio")
 			.withDeprecatedKeys("taskmanager.net.transport")
 			.withDescription("The Netty transport type, either \"nio\" or \"epoll\"");
+
+	public static final ConfigOption<Integer> CLIENT_WRITE_IDLE_RETRY_NUM = ConfigOptions
+		.key("taskmanager.network.netty.client.writerIdleRetryNum")
+		.defaultValue(3)
+		.withDescription(Description.builder().text("The netty client writerIdle retry number").build());
+
+	public static final ConfigOption<Long> CLIENT_WRITE_IDLE_RETRY_SEC = ConfigOptions
+		.key("taskmanager.network.netty.client.writerIdleRetrySec")
+		.defaultValue(20L)
+		.withDescription(Description.builder().text("The netty client writerIdle retry time interval by second")
+			.build());
 
 	// ------------------------------------------------------------------------
 	//  Partition Request Options

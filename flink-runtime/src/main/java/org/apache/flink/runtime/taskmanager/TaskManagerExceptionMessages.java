@@ -16,6 +16,8 @@ public class TaskManagerExceptionMessages {
 
 	public static final String HEARTBEAT_TIMEOUT_MESSAGE = "Heartbeat of TaskManager with id";
 
+	public static final String SERVER_PING_FAIL_MESSAGE = "Fail to ping server";
+
 	// No use in both 1.6.2 and 1.10.0
 	public static final String TASKMANAGER_LOST_MESSAGE3 = "Connection timed out";
 	public static final String SLOT_LOST_MESSAGE = "The assigned slot";
