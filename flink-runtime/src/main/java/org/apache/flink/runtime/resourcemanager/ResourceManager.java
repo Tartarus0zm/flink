@@ -241,6 +241,7 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 
 	@Override
 	public CompletableFuture<Void> onStop() {
+		log.info("Begin to stop ResourceManager.");
 		try {
 			stopResourceManagerServices();
 		} catch (Exception exception) {

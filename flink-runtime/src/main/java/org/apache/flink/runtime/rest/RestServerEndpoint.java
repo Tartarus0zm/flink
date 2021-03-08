@@ -296,7 +296,7 @@ public abstract class RestServerEndpoint implements AutoCloseableAsync {
 	@Override
 	public CompletableFuture<Void> closeAsync() {
 		synchronized (lock) {
-			log.info("Shutting down rest endpoint.");
+			log.info("State is {}. Shutting down rest endpoint.", state);
 
 			if (state == State.RUNNING) {
 				final CompletableFuture<Void> shutDownFuture = FutureUtils.composeAfterwards(
@@ -338,6 +338,8 @@ public abstract class RestServerEndpoint implements AutoCloseableAsync {
 	protected CompletableFuture<Void> shutDownInternal() {
 
 		synchronized (lock) {
+
+			log.info("Start to shutdown internal after closeHandlersAsync.");
 
 			CompletableFuture<?> channelFuture = new CompletableFuture<>();
 			if (serverChannel != null) {
@@ -406,6 +408,8 @@ public abstract class RestServerEndpoint implements AutoCloseableAsync {
 						}
 					});
 			});
+
+			log.info("End shutDownInternal.");
 
 			return channelTerminationFuture;
 		}

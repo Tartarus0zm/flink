@@ -289,6 +289,7 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 
 	@Override
 	public CompletableFuture<Void> onStop() {
+		log.info("Begin to stop YarnResourceManager.");
 		// shut down all components
 		Throwable firstException = null;
 
