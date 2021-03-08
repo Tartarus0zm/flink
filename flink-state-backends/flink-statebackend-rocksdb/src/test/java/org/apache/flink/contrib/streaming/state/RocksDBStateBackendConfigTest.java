@@ -427,6 +427,14 @@ public class RocksDBStateBackendConfigTest {
 		rocksDbBackend = new RocksDBStateBackend(checkpointPath);
 		rocksDbBackend = rocksDbBackend.configure(configuration, getClass().getClassLoader());
 		assertEquals(PredefinedOptions.LARGE_STATE_OPTIMIZED, rocksDbBackend.getPredefinedOptions());
+
+		// verify kwai hdd universal optimized
+		rocksDbBackend.setPredefinedOptions(PredefinedOptions.KWAI_HDD_UNIVERSAL_OPTIMIZED);
+		assertEquals(PredefinedOptions.KWAI_HDD_UNIVERSAL_OPTIMIZED, rocksDbBackend.getPredefinedOptions());
+
+		// verify kwai hdd level optimized
+		rocksDbBackend.setPredefinedOptions(PredefinedOptions.KWAI_HDD_LEVEL_OPTIMIZED);
+		assertEquals(PredefinedOptions.KWAI_HDD_LEVEL_OPTIMIZED, rocksDbBackend.getPredefinedOptions());
 	}
 
 	@Test
@@ -500,6 +508,8 @@ public class RocksDBStateBackendConfigTest {
 			.setWriteBufferSize("128 MB")
 			.setMaxWriteBufferNumber(4)
 			.setMinWriteBufferNumberToMerge(3)
+			.setMaxBytesLevelMultiplier(3)
+			.setMaxCompactionBytes("100 MB")
 			.setBlockSize("64KB")
 			.setMetadataBlockSize("16KB")
 			.setBlockCacheSize("512mb")
@@ -519,6 +529,8 @@ public class RocksDBStateBackendConfigTest {
 			assertEquals(128 * SizeUnit.MB, columnOptions.maxBytesForLevelBase());
 			assertEquals(4, columnOptions.maxWriteBufferNumber());
 			assertEquals(3, columnOptions.minWriteBufferNumberToMerge());
+			assertEquals(3, columnOptions.maxBytesForLevelMultiplier(), 0.01);
+			assertEquals(100 * SizeUnit.MB, columnOptions.maxCompactionBytes());
 
 			BlockBasedTableConfig tableConfig = (BlockBasedTableConfig) columnOptions.tableFormatConfig();
 			assertEquals(64 * SizeUnit.KB, tableConfig.blockSize());
@@ -550,6 +562,7 @@ public class RocksDBStateBackendConfigTest {
 			verifyIllegalArgument(RocksDBConfigurableOptions.METADATA_BLOCK_SIZE, "0MB");
 			verifyIllegalArgument(RocksDBConfigurableOptions.BLOCK_CACHE_SIZE, "0");
 			verifyIllegalArgument(RocksDBConfigurableOptions.BLOCK_CACHE_INDEX, "1");
+			verifyIllegalArgument(RocksDBConfigurableOptions.MAX_COMPACTION_BYTES, "0MB");
 
 			verifyIllegalArgument(RocksDBConfigurableOptions.USE_DYNAMIC_LEVEL_SIZE, "1");
 
@@ -571,6 +584,7 @@ public class RocksDBStateBackendConfigTest {
 			configuration.setString(RocksDBConfigurableOptions.METADATA_BLOCK_SIZE.key(), "8 kb");
 			configuration.setString(RocksDBConfigurableOptions.BLOCK_CACHE_SIZE.key(), "512 mb");
 			configuration.setString(RocksDBConfigurableOptions.BLOCK_CACHE_INDEX.key(), "true");
+			configuration.setString(RocksDBConfigurableOptions.MAX_COMPACTION_BYTES.key(), "100 MB");
 
 			DefaultConfigurableOptionsFactory optionsFactory = new DefaultConfigurableOptionsFactory();
 			optionsFactory.configure(configuration);
@@ -589,6 +603,7 @@ public class RocksDBStateBackendConfigTest {
 				assertEquals(4, columnOptions.maxWriteBufferNumber());
 				assertEquals(2, columnOptions.minWriteBufferNumberToMerge());
 				assertEquals(64 * SizeUnit.MB, columnOptions.writeBufferSize());
+				assertEquals(100 * SizeUnit.MB, columnOptions.maxCompactionBytes());
 
 				BlockBasedTableConfig tableConfig = (BlockBasedTableConfig) columnOptions.tableFormatConfig();
 				assertEquals(4 * SizeUnit.KB, tableConfig.blockSize());

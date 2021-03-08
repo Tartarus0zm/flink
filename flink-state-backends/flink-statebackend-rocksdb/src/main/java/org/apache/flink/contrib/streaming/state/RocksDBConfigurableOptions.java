@@ -198,6 +198,18 @@ public class RocksDBConfigurableOptions implements Serializable {
 			.noDefaultValue()
 			.withDescription("Set targetFileSizeMultiplier.");
 
+	public static final ConfigOption<Double> MAX_BYTES_LEVEL_MULTIPLIER =
+		key("state.backend.rocksdb.max-bytes-level-multiplier")
+			.doubleType()
+			.noDefaultValue()
+			.withDescription("set max-bytes-level-multiplier.");
+
+	public static final ConfigOption<MemorySize> MAX_COMPACTION_BYTES =
+		key("state.backend.rocksdb.max-compaction-bytes")
+			.memoryType()
+			.noDefaultValue()
+			.withDescription("set max-compaction-bytes.");
+
 	// Config for RocksDB universal compaction.
 	public static final ConfigOption<Integer> UNIVERSAL_SIZE_RATIO =
 		key("state.backend.rocksdb.universal.size-ratio")
