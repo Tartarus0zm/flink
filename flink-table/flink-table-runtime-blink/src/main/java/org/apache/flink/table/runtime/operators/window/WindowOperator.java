@@ -30,6 +30,7 @@ import org.apache.flink.metrics.Gauge;
 import org.apache.flink.metrics.Meter;
 import org.apache.flink.metrics.MeterView;
 import org.apache.flink.metrics.MetricGroup;
+import org.apache.flink.runtime.metrics.RecordLatency;
 import org.apache.flink.runtime.state.internal.InternalMergingState;
 import org.apache.flink.runtime.state.internal.InternalValueState;
 import org.apache.flink.streaming.api.operators.AbstractStreamOperator;
@@ -103,6 +104,7 @@ public abstract class WindowOperator<K, W extends Window>
 
 	private static final String LATE_ELEMENTS_DROPPED_METRIC_NAME = "numLateRecordsDropped";
 	private static final String LATE_ELEMENTS_DROPPED_RATE_METRIC_NAME = "lateRecordsDroppedRate";
+	private static final String LATE_ELEMENTS_DROPPED_DELAY_TIME = "windowDroppedDelayTime";
 	private static final String WATERMARK_LATENCY_METRIC_NAME = "watermarkLatency";
 
 	// ------------------------------------------------------------------------
@@ -167,6 +169,7 @@ public abstract class WindowOperator<K, W extends Window>
 	private transient Counter numLateRecordsDropped;
 	private transient Meter lateRecordsDroppedRate;
 	private transient Gauge<Long> watermarkLatency;
+	private transient RecordLatency droppedDelayTime;
 
 	WindowOperator(
 			NamespaceAggsHandleFunctionBase<W> windowAggregator,
@@ -278,6 +281,7 @@ public abstract class WindowOperator<K, W extends Window>
 				return internalTimerService.currentProcessingTime() - watermark;
 			}
 		});
+		this.droppedDelayTime = metrics.gauge(LATE_ELEMENTS_DROPPED_DELAY_TIME, new RecordLatency(128));
 	}
 
 	protected InternalWindowProcessFunction<K, W> initializeWindowFunction() {
@@ -368,6 +372,8 @@ public abstract class WindowOperator<K, W extends Window>
 		if (isElementDropped) {
 			// markEvent will increase numLateRecordsDropped
 			lateRecordsDroppedRate.markEvent();
+			// Record the delay time of recently dropped data
+			droppedDelayTime.update(internalTimerService.currentWatermark() - timestamp);
 		}
 	}
 
