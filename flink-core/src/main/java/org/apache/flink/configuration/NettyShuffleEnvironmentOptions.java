@@ -251,6 +251,11 @@ public class NettyShuffleEnvironmentOptions {
 		.withDescription(Description.builder().text("The netty client writerIdle retry time interval by second")
 			.build());
 
+	public static final ConfigOption<Long> CLIENT_WRITE_IDLE_TIME_SEC = ConfigOptions
+		.key("taskmanager.network.netty.client.writerIdleTimeSec")
+		.defaultValue(60L)
+		.withDescription(Description.builder().text("The netty client writerIdleTime by second").build());
+
 	// ------------------------------------------------------------------------
 	//  Partition Request Options
 	// ------------------------------------------------------------------------
