@@ -89,6 +89,7 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 
 	private volatile boolean connected;
 	private final int writerIdleRetryNum;
+	// If writerIdleRetrySec is zero or negative, disable ping-pong.
 	private final long writerIdleRetrySec;
 
 	// ------------------------------------------------------------------------
@@ -102,7 +103,7 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 		this.writerIdleRetryNum = writerIdleRetryNumStr != null ? Integer.parseInt(writerIdleRetryNumStr)
 			: NettyShuffleEnvironmentOptions.CLIENT_WRITE_IDLE_RETRY_NUM.defaultValue();
 		this.writerIdleRetrySec = writerIdleRetrySecStr != null ? Long.parseLong(writerIdleRetrySecStr)
-			: NettyShuffleEnvironmentOptions.CLIENT_WRITE_IDLE_RETRY_NUM.defaultValue();
+			: NettyShuffleEnvironmentOptions.CLIENT_WRITE_IDLE_RETRY_SEC.defaultValue();
 	}
 
 	@Override
@@ -214,7 +215,7 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 			if (triggerWrite) {
 				writeAndFlushNextMessageIfPossible(ctx.channel());
 			}
-		} else if (msg instanceof IdleStateEvent) {
+		} else if ((msg instanceof IdleStateEvent) && (writerIdleRetrySec > 0)) {
 			detectServerConnection(((IdleStateEvent) msg).state());
 		} else {
 			ctx.fireUserEventTriggered(msg);
