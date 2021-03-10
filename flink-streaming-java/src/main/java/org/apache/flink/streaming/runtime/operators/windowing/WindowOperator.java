@@ -46,6 +46,7 @@ import org.apache.flink.api.java.typeutils.TypeExtractor;
 import org.apache.flink.api.java.typeutils.runtime.TupleSerializer;
 import org.apache.flink.metrics.Counter;
 import org.apache.flink.metrics.MetricGroup;
+import org.apache.flink.runtime.metrics.RecordLatency;
 import org.apache.flink.runtime.state.DefaultKeyedStateStore;
 import org.apache.flink.runtime.state.KeyedStateBackend;
 import org.apache.flink.runtime.state.VoidNamespace;
@@ -139,8 +140,10 @@ public class WindowOperator<K, IN, ACC, OUT, W extends Window>
 	protected final OutputTag<IN> lateDataOutputTag;
 
 	private static final  String LATE_ELEMENTS_DROPPED_METRIC_NAME = "numLateRecordsDropped";
+	private static final String LATE_ELEMENTS_DROPPED_DELAY_TIME = "windowDroppedDelayTime";
 
 	protected transient Counter numLateRecordsDropped;
+	private transient RecordLatency droppedDelayTime;
 
 	// ------------------------------------------------------------------------
 	// State that is not checkpointed
@@ -222,6 +225,7 @@ public class WindowOperator<K, IN, ACC, OUT, W extends Window>
 		super.open();
 
 		this.numLateRecordsDropped = metrics.counter(LATE_ELEMENTS_DROPPED_METRIC_NAME);
+		this.droppedDelayTime = metrics.gauge(LATE_ELEMENTS_DROPPED_DELAY_TIME, new RecordLatency(128));
 		timestampedCollector = new TimestampedCollector<>(output);
 
 		internalTimerService =
@@ -425,6 +429,8 @@ public class WindowOperator<K, IN, ACC, OUT, W extends Window>
 				sideOutput(element);
 			} else {
 				this.numLateRecordsDropped.inc();
+				// Record the delay time of recently dropped data
+				droppedDelayTime.update(internalTimerService.currentWatermark() - element.getTimestamp());
 			}
 		}
 	}
