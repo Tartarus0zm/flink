@@ -252,9 +252,8 @@ public class TaskBalanceSlotSharingStrategy implements SlotSharingStrategy {
 					ExecutionSlotSharingGroup executionSlotSharingGroup = groups.pollFirst();
 					if (executionSlotSharingGroup != null &&
 						isGroupAvailableForVertex(executionSlotSharingGroup, executionVertex.getId())) {
-						group = executionSlotSharingGroup;
 						groups.offerLast(executionSlotSharingGroup);
-						addVertexToExecutionSlotSharingGroup(executionVertex, group);
+						addVertexToExecutionSlotSharingGroup(executionVertex, executionSlotSharingGroup);
 						break;
 					} else {
 						groups.offerLast(executionSlotSharingGroup);
@@ -289,6 +288,8 @@ public class TaskBalanceSlotSharingStrategy implements SlotSharingStrategy {
 					groups.offerLast(group);
 					addVertexToExecutionSlotSharingGroup(executionVertex, group);
 					remaining.remove();
+				} else {
+					break;
 				}
 			}
 		}

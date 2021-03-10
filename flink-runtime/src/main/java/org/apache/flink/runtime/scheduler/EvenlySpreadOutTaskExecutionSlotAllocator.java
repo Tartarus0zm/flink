@@ -20,6 +20,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -90,9 +91,12 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 
 			SharedSlotProfileRetriever sharedSlotProfileRetriever = sharedSlotProfileRetrieverFactory
 				.createFromBulk(new HashSet<>(executionVertexIds));
+
 			Map<ExecutionSlotSharingGroup, List<ExecutionVertexID>> executionsByGroup = executionVertexIds
 				.stream()
-				.collect(Collectors.groupingBy(slotSharingStrategy::getExecutionSlotSharingGroup));
+				.collect(Collectors.groupingBy(
+					slotSharingStrategy::getExecutionSlotSharingGroup, LinkedHashMap::new, Collectors.toList()));
+
 			Map<ExecutionVertexID, SlotExecutionVertexAssignment> assignments =
 				allocateLogicalSlotsFromSharedSlots(sharedSlotProfileRetriever, executionsByGroup);
 
@@ -124,6 +128,7 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 		}
 	}
 
+	// try best to make the number of tasks balance in different taskmanagers with multiple slots
 	private Map<ExecutionVertexID, SlotExecutionVertexAssignment> allocateLogicalSlotsFromSharedSlots(
 		SharedSlotProfileRetriever sharedSlotProfileRetriever,
 		Map<ExecutionSlotSharingGroup, List<ExecutionVertexID>> executionsByGroup) {
@@ -138,6 +143,7 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 		int index = 0;
 		while (!deploys.isEmpty()) {
 			ExecutionSlotSharingGroup group;
+			// A ESSG with more tasks and some ESSGs with less tasks will be in the same taskmanager
 			if (index % numSlotsPerTaskManager == 0) {
 				group = deploys.pollFirst();
 			} else {
