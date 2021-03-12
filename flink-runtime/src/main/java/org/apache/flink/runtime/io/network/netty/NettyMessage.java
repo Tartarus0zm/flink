@@ -249,6 +249,12 @@ public abstract class NettyMessage {
 					case AddCredit.ID:
 						decodedMsg = AddCredit.readFrom(msg);
 						break;
+					case PingMessage.ID:
+						decodedMsg = PingMessage.readFrom(msg);
+						break;
+					case PongMessage.ID:
+						decodedMsg = PongMessage.readFrom(msg);
+						break;
 					default:
 						throw new ProtocolException(
 							"Received unknown message from producer: " + msg);
@@ -698,6 +704,38 @@ public abstract class NettyMessage {
 		@Override
 		public String toString() {
 			return String.format("AddCredit(%s : %d)", receiverId, credit);
+		}
+	}
+
+	static class PingMessage extends NettyMessage {
+		private static final byte ID = 7;
+
+		public PingMessage() {
+		}
+
+		@Override
+		ByteBuf write(ByteBufAllocator allocator) throws Exception {
+			return allocateBuffer(allocator, ID, 0);
+		}
+
+		static PingMessage readFrom(ByteBuf buffer) throws Exception {
+			return new PingMessage();
+		}
+	}
+
+	static class PongMessage extends NettyMessage {
+		private static final byte ID = 8;
+
+		public PongMessage() {
+		}
+
+		@Override
+		ByteBuf write(ByteBufAllocator allocator) throws Exception {
+			return allocateBuffer(allocator, ID, 0);
+		}
+
+		static PongMessage readFrom(ByteBuf buffer) throws Exception {
+			return new PongMessage();
 		}
 	}
 }

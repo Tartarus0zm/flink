@@ -2042,6 +2042,9 @@ public final class ConfigConstants {
 
 	public static final String KWAI_FLINK_SQL_UID_OPERATOR_PREFIX = "kwai.flink.sql.uid.operator.";
 
+	public static final String KWAI_FLINK_PING_PONG_THREAD_SIZE_KEY = "kwai.flink.ping.pong.thread.size";
+	public static final int KWAI_FLINK_PING_PONG_THREAD_SIZE_DEFAULT = 100;
+
 	/**
 	 * Not instantiable.
 	 */

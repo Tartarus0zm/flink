@@ -118,6 +118,9 @@ class PartitionRequestServerHandler extends SimpleChannelInboundHandler<NettyMes
 				AddCredit request = (AddCredit) msg;
 
 				outboundQueue.addCredit(request.receiverId, request.credit);
+			} else if (msgClazz == NettyMessage.PingMessage.class) {
+				LOG.debug("Receive ping from client.");
+				ctx.writeAndFlush(new NettyMessage.PongMessage());
 			} else {
 				LOG.warn("Received unexpected client request: {}", msg);
 			}

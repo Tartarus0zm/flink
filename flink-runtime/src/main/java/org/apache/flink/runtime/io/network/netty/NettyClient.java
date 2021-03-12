@@ -18,6 +18,8 @@
 
 package org.apache.flink.runtime.io.network.netty;
 
+import org.apache.flink.configuration.NettyShuffleEnvironmentOptions;
+
 import org.apache.flink.shaded.netty4.io.netty.bootstrap.Bootstrap;
 import org.apache.flink.shaded.netty4.io.netty.channel.ChannelException;
 import org.apache.flink.shaded.netty4.io.netty.channel.ChannelFuture;
@@ -30,6 +32,7 @@ import org.apache.flink.shaded.netty4.io.netty.channel.nio.NioEventLoopGroup;
 import org.apache.flink.shaded.netty4.io.netty.channel.socket.SocketChannel;
 import org.apache.flink.shaded.netty4.io.netty.channel.socket.nio.NioSocketChannel;
 import org.apache.flink.shaded.netty4.io.netty.handler.ssl.SslHandler;
+import org.apache.flink.shaded.netty4.io.netty.handler.timeout.IdleStateHandler;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,6 +41,7 @@ import javax.annotation.Nullable;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.util.concurrent.TimeUnit;
 
 import static org.apache.flink.util.Preconditions.checkState;
 
@@ -184,6 +188,11 @@ class NettyClient {
 							serverSocketAddress.getPort());
 					channel.pipeline().addLast("ssl", sslHandler);
 				}
+				String writerIdleTimeSecStr = System.getenv(NettyShuffleEnvironmentOptions.CLIENT_WRITE_IDLE_TIME_SEC.key());
+				long writerIdleTimeSec = writerIdleTimeSecStr != null ? Long.parseLong(writerIdleTimeSecStr)
+					: NettyShuffleEnvironmentOptions.CLIENT_WRITE_IDLE_TIME_SEC.defaultValue();
+
+				channel.pipeline().addLast(new IdleStateHandler(0, writerIdleTimeSec, 0, TimeUnit.SECONDS));
 				channel.pipeline().addLast(protocol.getClientChannelHandlers());
 			}
 		});

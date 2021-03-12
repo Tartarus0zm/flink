@@ -18,6 +18,7 @@
 
 package org.apache.flink.runtime.io.network.netty;
 
+import org.apache.flink.configuration.NettyShuffleEnvironmentOptions;
 import org.apache.flink.core.memory.MemorySegment;
 import org.apache.flink.core.memory.MemorySegmentFactory;
 import org.apache.flink.runtime.io.network.NetworkClientHandler;
@@ -31,6 +32,8 @@ import org.apache.flink.runtime.io.network.netty.NettyMessage.AddCredit;
 import org.apache.flink.runtime.io.network.partition.PartitionNotFoundException;
 import org.apache.flink.runtime.io.network.partition.consumer.InputChannelID;
 import org.apache.flink.runtime.io.network.partition.consumer.RemoteInputChannel;
+import org.apache.flink.runtime.taskmanager.TaskManagerExceptionMessages;
+import org.apache.flink.runtime.util.PingPongExecutorService;
 
 import org.apache.flink.shaded.netty4.io.netty.buffer.ByteBuf;
 import org.apache.flink.shaded.netty4.io.netty.channel.Channel;
@@ -38,6 +41,8 @@ import org.apache.flink.shaded.netty4.io.netty.channel.ChannelFuture;
 import org.apache.flink.shaded.netty4.io.netty.channel.ChannelFutureListener;
 import org.apache.flink.shaded.netty4.io.netty.channel.ChannelHandlerContext;
 import org.apache.flink.shaded.netty4.io.netty.channel.ChannelInboundHandlerAdapter;
+import org.apache.flink.shaded.netty4.io.netty.handler.timeout.IdleState;
+import org.apache.flink.shaded.netty4.io.netty.handler.timeout.IdleStateEvent;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -47,6 +52,7 @@ import java.net.SocketAddress;
 import java.util.ArrayDeque;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -81,9 +87,24 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 	 */
 	private volatile ChannelHandlerContext ctx;
 
+	private volatile boolean connected;
+	private final int writerIdleRetryNum;
+	// If writerIdleRetrySec is zero or negative, disable ping-pong.
+	private final long writerIdleRetrySec;
+
 	// ------------------------------------------------------------------------
 	// Input channel/receiver registration
 	// ------------------------------------------------------------------------
+
+	public CreditBasedPartitionRequestClientHandler() {
+		String writerIdleRetryNumStr = System.getenv(NettyShuffleEnvironmentOptions.CLIENT_WRITE_IDLE_RETRY_NUM.key());
+		String writerIdleRetrySecStr = System.getenv(NettyShuffleEnvironmentOptions.CLIENT_WRITE_IDLE_RETRY_SEC.key());
+
+		this.writerIdleRetryNum = writerIdleRetryNumStr != null ? Integer.parseInt(writerIdleRetryNumStr)
+			: NettyShuffleEnvironmentOptions.CLIENT_WRITE_IDLE_RETRY_NUM.defaultValue();
+		this.writerIdleRetrySec = writerIdleRetrySecStr != null ? Long.parseLong(writerIdleRetrySecStr)
+			: NettyShuffleEnvironmentOptions.CLIENT_WRITE_IDLE_RETRY_SEC.defaultValue();
+	}
 
 	@Override
 	public void addInputChannel(RemoteInputChannel listener) throws IOException {
@@ -194,9 +215,39 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 			if (triggerWrite) {
 				writeAndFlushNextMessageIfPossible(ctx.channel());
 			}
+		} else if ((msg instanceof IdleStateEvent) && (writerIdleRetrySec > 0)) {
+			detectServerConnection(((IdleStateEvent) msg).state());
 		} else {
 			ctx.fireUserEventTriggered(msg);
 		}
+	}
+
+	private void detectServerConnection(IdleState state) {
+		LOG.debug("IdleState is {}", state);
+
+		if (state == IdleState.WRITER_IDLE) {
+			connected = false;
+			pingServer(1);
+		}
+	}
+
+	private void pingServer(int retries) {
+		// Write and flush to OS not server.
+		ctx.channel().writeAndFlush(new NettyMessage.PingMessage()).addListener(new IdleChannelListener());
+		PingPongExecutorService.scheduledExecutorService.schedule(() -> {
+			SocketAddress remoteAddr = ctx.channel().remoteAddress();
+
+			if (connected) {
+				LOG.debug("Success ping server {} after idleness", remoteAddr);
+			} else if (retries < writerIdleRetryNum) {
+				LOG.warn("Fail to ping server {} for {} times and retry again.", remoteAddr, retries);
+				pingServer(retries + 1);
+			} else {
+				notifyAllChannelsOfErrorAndClose(
+					new IOException(TaskManagerExceptionMessages.SERVER_PING_FAIL_MESSAGE +
+						" '" + remoteAddr + "' after idleness"));
+			}
+		}, writerIdleRetrySec, TimeUnit.SECONDS);
 	}
 
 	@Override
@@ -284,6 +335,9 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 					}
 				}
 			}
+		} else if (msgClazz == NettyMessage.PongMessage.class) {
+			connected = true;
+			LOG.debug("Get pong response from server");
 		} else {
 			throw new IllegalStateException("Received unknown message from producer: " + msg.getClass());
 		}
@@ -380,6 +434,16 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 				}
 			} catch (Throwable t) {
 				notifyAllChannelsOfErrorAndClose(t);
+			}
+		}
+	}
+
+	private class IdleChannelListener implements ChannelFutureListener {
+		@Override
+		public void operationComplete(ChannelFuture channelFuture) throws Exception {
+			if (!channelFuture.isSuccess()) {
+				notifyAllChannelsOfErrorAndClose(new IOException("Fail to writeAndFlush after idleness.",
+					channelFuture.cause()));
 			}
 		}
 	}
