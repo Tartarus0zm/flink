@@ -49,6 +49,8 @@ public class CheckpointStatsCounts implements Serializable {
 	/** Number of failed checkpoints. */
 	private long numFailedCheckpoints;
 
+	private long numConsecutiveFailedCheckpoints;
+
 	/** Increment of failed checkpoints. */
 	private AtomicLong incrementFailedCheckpoints;
 
@@ -84,12 +86,14 @@ public class CheckpointStatsCounts implements Serializable {
 		checkArgument(numCompletedCheckpoints >= 0, "Negative number of completed checkpoints");
 		checkArgument(numFailedCheckpoints >= 0, "Negative number of failed checkpoints");
 
+
 		this.numRestoredCheckpoints = numRestoredCheckpoints;
 		this.numTotalCheckpoints = numTotalCheckpoints;
 		this.numInProgressCheckpoints = numInProgressCheckpoints;
 		this.numCompletedCheckpoints = numCompletedCheckpoints;
 		this.numFailedCheckpoints = numFailedCheckpoints;
 
+		this.numConsecutiveFailedCheckpoints = 0;
 		this.incrementFailedCheckpoints = new AtomicLong(0);
 		this.incrementTotalCheckpoints = new AtomicLong(0);
 	}
@@ -139,6 +143,10 @@ public class CheckpointStatsCounts implements Serializable {
 		return numFailedCheckpoints;
 	}
 
+	public long getNumberConsecutiveFailedCheckpoints() {
+		return numConsecutiveFailedCheckpoints;
+	}
+
 	public long getIncrementOfFailedCheckpoints() {
 		return incrementFailedCheckpoints.getAndSet(0);
 	}
@@ -174,6 +182,7 @@ public class CheckpointStatsCounts implements Serializable {
 			numInProgressCheckpoints--;
 		}
 		numCompletedCheckpoints++;
+		numConsecutiveFailedCheckpoints = 0;
 	}
 
 	/**
@@ -187,6 +196,7 @@ public class CheckpointStatsCounts implements Serializable {
 			numInProgressCheckpoints--;
 		}
 		numFailedCheckpoints++;
+		numConsecutiveFailedCheckpoints++;
 		incrementFailedCheckpoints.getAndIncrement();
 	}
 
