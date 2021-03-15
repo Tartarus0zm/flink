@@ -333,6 +333,9 @@ public class CheckpointStatsTracker {
 	static final String NUMBER_OF_FAILED_CHECKPOINTS_METRIC = "numberOfFailedCheckpoints";
 
 	@VisibleForTesting
+	static final String NUMBER_OF_CONSECUTIVE_FAILED_CHECKPOINTS_METRIC = "numberConsecutiveFailedCheckpoints";
+
+	@VisibleForTesting
 	public static final String INCREMENT_OF_FAILED_CHECKPOINTS_METRIC = "incrementOfFailedCheckpoints";
 
 	@VisibleForTesting
@@ -363,6 +366,7 @@ public class CheckpointStatsTracker {
 		metricGroup.gauge(NUMBER_OF_IN_PROGRESS_CHECKPOINTS_METRIC, new InProgressCheckpointsCounter());
 		metricGroup.gauge(NUMBER_OF_COMPLETED_CHECKPOINTS_METRIC, new CompletedCheckpointsCounter());
 		metricGroup.gauge(NUMBER_OF_FAILED_CHECKPOINTS_METRIC, new FailedCheckpointsCounter());
+		metricGroup.gauge(NUMBER_OF_CONSECUTIVE_FAILED_CHECKPOINTS_METRIC, new ConsecutiveFailedCheckpointCounter());
 		metricGroup.gauge(INCREMENT_OF_FAILED_CHECKPOINTS_METRIC, new FailedCheckpointsIncrement());
 		metricGroup.gauge(INCREMENT_OF_TOTAL_CHECKPOINTS_METRIC, new TotalCheckpointsIncrement());
 		metricGroup.gauge(LATEST_RESTORED_CHECKPOINT_TIMESTAMP_METRIC, new LatestRestoredCheckpointTimestampGauge());
@@ -397,6 +401,13 @@ public class CheckpointStatsTracker {
 		@Override
 		public Long getValue() {
 			return counts.getNumberOfFailedCheckpoints();
+		}
+	}
+
+	private class ConsecutiveFailedCheckpointCounter implements Gauge<Long> {
+		@Override
+		public Long getValue() {
+			return counts.getNumberConsecutiveFailedCheckpoints();
 		}
 	}
 

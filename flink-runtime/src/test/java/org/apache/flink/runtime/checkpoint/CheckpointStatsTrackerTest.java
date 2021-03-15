@@ -312,6 +312,7 @@ public class CheckpointStatsTrackerTest {
 			CheckpointStatsTracker.NUMBER_OF_IN_PROGRESS_CHECKPOINTS_METRIC,
 			CheckpointStatsTracker.NUMBER_OF_COMPLETED_CHECKPOINTS_METRIC,
 			CheckpointStatsTracker.NUMBER_OF_FAILED_CHECKPOINTS_METRIC,
+			CheckpointStatsTracker.NUMBER_OF_CONSECUTIVE_FAILED_CHECKPOINTS_METRIC,
 			CheckpointStatsTracker.LATEST_RESTORED_CHECKPOINT_TIMESTAMP_METRIC,
 			CheckpointStatsTracker.LATEST_COMPLETED_CHECKPOINT_SIZE_METRIC,
 			CheckpointStatsTracker.LATEST_COMPLETED_CHECKPOINT_DURATION_METRIC,
@@ -320,7 +321,7 @@ public class CheckpointStatsTrackerTest {
 			CheckpointStatsTracker.INCREMENT_OF_FAILED_CHECKPOINTS_METRIC,
 			CheckpointStatsTracker.INCREMENT_OF_TOTAL_CHECKPOINTS_METRIC
 		)));
-		assertEquals(11, registeredGaugeNames.size());
+		assertEquals(12, registeredGaugeNames.size());
 	}
 
 	/**
@@ -351,13 +352,14 @@ public class CheckpointStatsTrackerTest {
 			metricGroup);
 
 		// Make sure to adjust this test if metrics are added/removed
-		assertEquals(11, registeredGauges.size());
+		assertEquals(12, registeredGauges.size());
 
 		// Check initial values
 		Gauge<Long> numCheckpoints = (Gauge<Long>) registeredGauges.get(CheckpointStatsTracker.NUMBER_OF_CHECKPOINTS_METRIC);
 		Gauge<Integer> numInProgressCheckpoints = (Gauge<Integer>) registeredGauges.get(CheckpointStatsTracker.NUMBER_OF_IN_PROGRESS_CHECKPOINTS_METRIC);
 		Gauge<Long> numCompletedCheckpoints = (Gauge<Long>) registeredGauges.get(CheckpointStatsTracker.NUMBER_OF_COMPLETED_CHECKPOINTS_METRIC);
 		Gauge<Long> numFailedCheckpoints = (Gauge<Long>) registeredGauges.get(CheckpointStatsTracker.NUMBER_OF_FAILED_CHECKPOINTS_METRIC);
+		Gauge<Long> numConsecutiveFailedCheckpoints = (Gauge<Long>) registeredGauges.get(CheckpointStatsTracker.NUMBER_OF_CONSECUTIVE_FAILED_CHECKPOINTS_METRIC);
 		Gauge<Long> incrementFailedCheckpoints = (Gauge<Long>) registeredGauges.get(CheckpointStatsTracker.INCREMENT_OF_FAILED_CHECKPOINTS_METRIC);
 		Gauge<Long> incrementTotalCheckpoints = (Gauge<Long>) registeredGauges.get(CheckpointStatsTracker.INCREMENT_OF_TOTAL_CHECKPOINTS_METRIC);
 		Gauge<Long> latestRestoreTimestamp = (Gauge<Long>) registeredGauges.get(CheckpointStatsTracker.LATEST_RESTORED_CHECKPOINT_TIMESTAMP_METRIC);
@@ -370,6 +372,7 @@ public class CheckpointStatsTrackerTest {
 		assertEquals(Integer.valueOf(0), numInProgressCheckpoints.getValue());
 		assertEquals(Long.valueOf(0), numCompletedCheckpoints.getValue());
 		assertEquals(Long.valueOf(0), numFailedCheckpoints.getValue());
+		assertEquals(Long.valueOf(0), numConsecutiveFailedCheckpoints.getValue());
 		assertEquals(Long.valueOf(0), incrementFailedCheckpoints.getValue());
 		assertEquals(Long.valueOf(0), incrementTotalCheckpoints.getValue());
 		assertEquals(Long.valueOf(-1), latestRestoreTimestamp.getValue());
