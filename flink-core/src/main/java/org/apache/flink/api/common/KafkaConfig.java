@@ -15,6 +15,8 @@ public class KafkaConfig implements Serializable {
 	private double progressRate = -1;
 	private double jobSourceLimitQPS = -1;
 	private long sourceAlignInterval = 10_000L;
+	private boolean sourceParallelismNormalization = true;
+	private String jobRuntimeDomain = "";
 
 	public double getSamplingLossRate() {
 		return samplingLossRate;
@@ -88,5 +90,21 @@ public class KafkaConfig implements Serializable {
 
 	public void setSourceAlignInterval(long sourceAlignInterval) {
 		this.sourceAlignInterval = sourceAlignInterval;
+	}
+
+	public boolean isSourceParallelismNormalization() {
+		return sourceParallelismNormalization;
+	}
+
+	public void setSourceParallelismNormalization(boolean sourceParallelismNormalization) {
+		this.sourceParallelismNormalization = sourceParallelismNormalization;
+	}
+
+	public String getJobRuntimeDomain() {
+		return this.jobRuntimeDomain;
+	}
+
+	public void setJobRuntimeDomain(String jobRuntimeDomain) {
+		this.jobRuntimeDomain = jobRuntimeDomain;
 	}
 }

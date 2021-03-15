@@ -15,11 +15,9 @@
  * limitations under the License.
  */
 
-package org.apache.flink.streaming.connectors.kafka.internals;
+package org.apache.flink.streaming.util;
 
-import org.apache.flink.streaming.connectors.kafka.internals.authorization.HttpUtil;
-import org.apache.flink.streaming.connectors.kafka.internals.authorization.JsonUtil;
-import org.apache.flink.streaming.connectors.kafka.internals.authorization.KafkaClusterResult;
+import org.apache.flink.api.common.KafkaConfig;
 
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -28,22 +26,32 @@ import org.slf4j.LoggerFactory;
 import java.util.Properties;
 import java.util.Random;
 
+import static org.apache.flink.streaming.util.HttpUtil.CHECK_KAFKA_TOPIC_PARTITIONS_API;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
 /**
  * Kwai kafka related.
  */
 public class KafkaUtils {
+
 	private static final Logger LOG = LoggerFactory.getLogger(KafkaUtils.class);
 
 	public static final String UNKNOWN = "unknown";
 	public static final String KWAI_KAFKA_TOPIC_CLUSTER = "kwai.kafka.topic.cluster";
 	public static final String DELIMITER = ":";
 	public static final String BOOTSTRAP_SERVERS = "bootstrap.servers";
+	public static final String SOURCE_NAME_PREFIX = "KafkaConsumer";
+
+	public static final String FLINK_KAFKA_CONSUMER08_CLASS_NAME = "FlinkKafkaConsumer08";
+	public static final String FLINK_KAFKA_CONSUMER09_CLASS_NAME = "FlinkKafkaConsumer09";
+	public static final String FLINK_KAFKA_CONSUMER010_CLASS_NAME = "FlinkKafkaConsumer010";
+	public static final String FLINK_KAFKA_CONSUMER011_CLASS_NAME = "FlinkKafkaConsumer011";
+
+	private static final String SOURCE_NAME_REGEX = SOURCE_NAME_PREFIX + "\\(.*;.*;.*\\)";
 
 	private KafkaUtils() {}
 
-	public static KafkaClusterResult getKafkaClusterResult(String brokerList) throws Exception {
+	public static String getKafkaClusterResult(String brokerList) throws Exception {
 		checkNotNull(brokerList);
 		String response  = HttpUtil.sendGet(HttpUtil.QINGTENG_KAFKA_CLUSTER_URL, "/broker/cluster?brokers=" + brokerList);
 		return JsonUtil.parseKafkaClusterResult(response);
@@ -85,14 +93,14 @@ public class KafkaUtils {
 	}
 
 	private static String getTopicCluster(String brokerList) {
-		KafkaClusterResult kafkaClusterResult = null;
+		String cluster = null;
 		try {
-			kafkaClusterResult = getKafkaClusterResult(brokerList);
+			cluster = getKafkaClusterResult(brokerList);
 		} catch (Exception e) {
 			LOG.warn("Fail to get kafka topic's cluster with brokers {}", brokerList, e);
 		}
-		return kafkaClusterResult != null && StringUtils.isNotEmpty(kafkaClusterResult.getCluster())
-			? kafkaClusterResult.getCluster() : UNKNOWN;
+		return StringUtils.isNotEmpty(cluster)
+			? cluster : UNKNOWN;
 	}
 
 	private static void updateBrokersByCluster(Properties properties) {
@@ -109,5 +117,42 @@ public class KafkaUtils {
 				properties.setProperty(BOOTSTRAP_SERVERS, newBrokers);
 			}
 		}
+	}
+
+	/**
+	 * sourceName: KafkaConsumer(cluster;topics;group_id).
+	 * topics: topic1,topic2,topic3.
+	 */
+	public static int getKafkaTopicPartitions(String sourceName, KafkaConfig kafkaConfig) {
+		int finalPartitions = -1;
+		String jobDomain = kafkaConfig.getJobRuntimeDomain();
+		if (StringUtils.isEmpty(jobDomain)) {
+			LOG.warn("getKafkaTopicPartitions got illegal domain:{}", jobDomain);
+			return finalPartitions;
+		}
+
+		if (StringUtils.isEmpty(sourceName) || !sourceName.matches(SOURCE_NAME_REGEX)) {
+			return finalPartitions;
+		}
+
+		String[] sourceNameRaw = sourceName.split(";");
+		if (sourceNameRaw.length < 3) {
+			return finalPartitions;
+		}
+
+		String cluster = sourceNameRaw[0].replaceAll(SOURCE_NAME_PREFIX + "\\(", "");
+		String[] topics = sourceNameRaw[1].split(",");
+		for (String topic : topics) {
+			try {
+				String payload = "cluster=" + cluster + "&topic=" + topic;
+				String response = HttpUtil.qingtengHttpGet(jobDomain , CHECK_KAFKA_TOPIC_PARTITIONS_API + payload);
+				int partitions = JsonUtil.parseKafkaClusterTopicPartitionsResult(response);
+				finalPartitions = Math.max(finalPartitions, partitions);
+			} catch (Throwable t) {
+				LOG.warn("Get kafka cluster: {} topic: {} partitions failed.", cluster, topic, t);
+			}
+		}
+
+		return finalPartitions;
 	}
 }

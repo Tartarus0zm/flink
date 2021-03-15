@@ -379,6 +379,16 @@ public class StreamExecutionEnvironment {
 		return this;
 	}
 
+	public StreamExecutionEnvironment setSourceParallelismNormalization(boolean enable) {
+		getConfig().getKafkaConfig().setSourceParallelismNormalization(enable);
+		return this;
+	}
+
+	public StreamExecutionEnvironment setJobRuntimeDomain(String domain) {
+		getConfig().getKafkaConfig().setJobRuntimeDomain(domain);
+		return this;
+	}
+
 	/**
 	 * Gets the maximum time frequency (milliseconds) for the flushing of the
 	 * output buffers. For clarification on the extremal values see
@@ -826,6 +836,10 @@ public class StreamExecutionEnvironment {
 			.ifPresent(this::setJobSourceLimitQPS);
 		configuration.getOptional(KafkaOptions.SOURCE_ALIGN_INTERVAL)
 			.ifPresent(this::setSourceAlignInterval);
+		configuration.getOptional(KafkaOptions.SOURCE_PARALLELISM_NORMALIZATION)
+			.ifPresent(this::setSourceParallelismNormalization);
+		configuration.getOptional(RestOptions.JOB_RUNNTIME_DOMAIN)
+			.ifPresent(this::setJobRuntimeDomain);
 		configuration.getOptional(PipelineOptions.CACHED_FILES)
 			.ifPresent(f -> {
 				this.cacheFile.clear();

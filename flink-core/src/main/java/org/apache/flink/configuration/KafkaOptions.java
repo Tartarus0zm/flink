@@ -55,4 +55,12 @@ public class KafkaOptions {
 			.doubleType()
 			.defaultValue(-1d)
 			.withDescription("Limit source's total qps. Default value -1 means no limit.");
+
+	public static final ConfigOption<Boolean> SOURCE_PARALLELISM_NORMALIZATION =
+		ConfigOptions.key("kafka.consumer.source.parallelism-normalization")
+			.booleanType()
+			.defaultValue(true)
+			.withDescription("Indicate whether to enable source parallelism normalization. "
+				+ "If true, it will make sure that the source's parallelism is less than or equal to "
+				+ "the number of the kafka topic's partitions which the source consumes.");
 }

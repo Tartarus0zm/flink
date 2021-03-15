@@ -55,7 +55,7 @@ import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartition
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartitionState;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartitionStateSentinel;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicsDescriptor;
-import org.apache.flink.streaming.connectors.kafka.internals.KafkaUtils;
+import org.apache.flink.streaming.util.KafkaUtils;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.SerializedValue;
 
@@ -1089,7 +1089,7 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 	// Since topics are split by ',', use ';' for splitting.
 	@Override
 	public String getName() {
-		return "KafkaConsumer(" + properties.getProperty(KafkaUtils.KWAI_KAFKA_TOPIC_CLUSTER) + ";" + getTopics() +
+		return KafkaUtils.SOURCE_NAME_PREFIX + "(" + properties.getProperty(KafkaUtils.KWAI_KAFKA_TOPIC_CLUSTER) + ";" + getTopics() +
 			";" + properties.getProperty(ConsumerConfig.GROUP_ID_CONFIG) + ")";
 	}
 

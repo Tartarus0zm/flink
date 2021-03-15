@@ -170,6 +170,18 @@ class StreamExecutionEnvironment(javaEnv: JavaEnv) {
     this
   }
 
+  def setSourceParallelismNormalization(enable: Boolean):
+  StreamExecutionEnvironment = {
+    javaEnv.setSourceParallelismNormalization(enable)
+    this
+  }
+
+  def setJobRuntimeDomain(domain: String ):
+  StreamExecutionEnvironment = {
+    javaEnv.setJobRuntimeDomain(domain)
+    this
+  }
+
   /**
    * Gets the default buffer timeout set for this environment
    */

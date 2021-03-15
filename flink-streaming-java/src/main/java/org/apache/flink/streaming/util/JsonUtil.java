@@ -1,4 +1,4 @@
-package org.apache.flink.streaming.connectors.kafka.internals.authorization;
+package org.apache.flink.streaming.util;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
@@ -44,74 +44,12 @@ public class JsonUtil {
 		return jsonObject;
 	}
 
-	public static List<AuthorizationResult> parseAuthorizationResult(String response) {
-		if (response == null || response.isEmpty()) {
-			throw new RuntimeException("Authorization center response is null or empty.");
-		}
-
-		List<AuthorizationResult> result = new ArrayList<>();
-		JsonObject rawJsonObject = new JsonParser().parse(response).getAsJsonObject();
-
-		if (rawJsonObject.size() != 3) {
-			throw new IllegalArgumentException("Raw authorization result has wrong number of fields");
-		}
-
-		int code = rawJsonObject.get("code").getAsInt();
-		String message = rawJsonObject.get("message").getAsString();
-
-		if (code != 0) {
-			throw new RuntimeException("Authorization center response has a error message:" + message);
-		}
-
-		JsonArray jsonArray = rawJsonObject.getAsJsonArray("data");
-
-		if (jsonArray == null) {
-			throw new RuntimeException("Authorization result does not have the 'data' field.");
-		}
-
-		for (int i = 0; i < jsonArray.size(); i++) {
-			JsonObject jsonObject = jsonArray.get(i).getAsJsonObject();
-			String[] resourceUrn = jsonObject.get("resourceUrn").getAsString().replaceAll("ks:kafka/topic:", "").split("/");
-
-			if (resourceUrn.length != 2) {
-				throw new IllegalArgumentException("resourceUrn result has wrong number of fields");
-			}
-
-			AuthorizationResult authorizationResult = null;
-
-			if (!jsonObject.get("result").getAsBoolean()) {
-				throw new RuntimeException("Don't have authorization for topic: " + resourceUrn[1] + " in cluster: " + resourceUrn[0] +
-					". Please make sure all of the owners for this application have the authorization for the topic.");
-			}
-
-			if (!jsonObject.has("token")) {
-				throw new RuntimeException("The result is true but doesn't have token for topic: " + resourceUrn[1] + " in cluster: " + resourceUrn[0] +
-					".");
-			}
-
-			if (!jsonObject.has("keyName")) {
-				throw new RuntimeException("The result is true but doesn't have keyName for topic: " + resourceUrn[1] + " in cluster: " + resourceUrn[0] +
-					".");
-			}
-
-			authorizationResult = new AuthorizationResult(resourceUrn[0],
-				resourceUrn[1],
-				jsonObject.get("result").getAsBoolean(),
-				jsonObject.get("token").getAsString(),
-				jsonObject.get("keyName").getAsString());
-
-			result.add(authorizationResult);
-		}
-
-		return result;
-	}
-
-	public static KafkaClusterResult parseKafkaClusterResult(String response) {
+	public static String parseKafkaClusterResult(String response) {
 		if (response == null || response.isEmpty()) {
 			throw new RuntimeException("Kafka cluster response is null or empty.");
 		}
 
-		KafkaClusterResult kafkaClusterResult = null;
+		String cluster = null;
 		JsonObject rawJsonObject = new JsonParser().parse(response).getAsJsonObject();
 		int result = rawJsonObject.get("result").getAsInt();
 		String errorMessage = rawJsonObject.get("error_msg").getAsString();
@@ -121,13 +59,12 @@ public class JsonUtil {
 		}
 
 		try {
-			String cluster = rawJsonObject.get("data").getAsString();
-			kafkaClusterResult = new KafkaClusterResult(result, errorMessage, cluster);
+			cluster = rawJsonObject.get("data").getAsString();
 		} catch (Exception e) {
 			LOG.warn("Parse kafka cluster result got Exception", e);
 		}
 
-		return kafkaClusterResult;
+		return cluster;
 	}
 
 	public static String parseKafkaClusterBrokers(String response) {
@@ -143,6 +80,32 @@ public class JsonUtil {
 			brokers.add(broker);
 		}
 		return StringUtils.join(brokers, ",");
+	}
+
+
+	/**
+	 * @param response {"code":0,"data":{"cluster":"bjlt-reco1","topic":"joint_reco_log","kpartition":2400,"replica":2,
+	 * 	"messagescnt":134426,"bytesin":9743303828,"bytesout":288933329538,"produceqps":134424,"consumerqps":0,
+	 * 	"kdate":"2020-07-27 20:41:42","kconf":"kuaishou","region":"[{\"region\":\"HB1\",\"az\":\"YZ,ZW\"}]"}}.
+	 */
+	public static int parseKafkaClusterTopicPartitionsResult(String response) {
+		int partitions = -1;
+		if (StringUtils.isEmpty(response)) {
+			return partitions;
+		}
+
+		JsonObject rawJsonObject = new JsonParser()
+				.parse(response)
+				.getAsJsonObject();
+		int resultCode = rawJsonObject.get("code").getAsInt();
+		if (resultCode == 0) {
+			partitions = rawJsonObject.get("data")
+				.getAsJsonObject()
+				.get("kpartition")
+				.getAsInt();
+		}
+
+		return partitions;
 	}
 
 	private static class AuthorizationPayload {

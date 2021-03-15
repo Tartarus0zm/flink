@@ -34,12 +34,12 @@ import org.apache.flink.streaming.api.operators.StreamingRuntimeContext;
 import org.apache.flink.streaming.api.watermark.Watermark;
 import org.apache.flink.streaming.connectors.kafka.config.OffsetCommitMode;
 import org.apache.flink.streaming.connectors.kafka.internals.authorization.AuthorizationResult;
-import org.apache.flink.streaming.connectors.kafka.internals.authorization.HttpUtil;
-import org.apache.flink.streaming.connectors.kafka.internals.authorization.JsonUtil;
-import org.apache.flink.streaming.connectors.kafka.internals.authorization.KafkaClusterResult;
 import org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants;
 import org.apache.flink.streaming.runtime.tasks.ProcessingTimeCallback;
 import org.apache.flink.streaming.runtime.tasks.ProcessingTimeService;
+import org.apache.flink.streaming.util.HttpUtil;
+import org.apache.flink.streaming.util.JsonUtil;
+import org.apache.flink.streaming.util.KafkaUtils;
 import org.apache.flink.util.SerializedValue;
 
 import org.apache.flink.shaded.guava18.com.google.common.util.concurrent.RateLimiter;
@@ -794,12 +794,12 @@ public abstract class AbstractFetcher<T, KPH> {
 
 		this.enableDataDecryption = true;
 
-		KafkaClusterResult kafkaClusterResult = KafkaUtils.getKafkaClusterResult(brokerList);
-		if (kafkaClusterResult == null || StringUtils.isEmpty(kafkaClusterResult.getCluster())) {
+		String cluster = KafkaUtils.getKafkaClusterResult(brokerList);
+		if (StringUtils.isEmpty(cluster)) {
 			throw new RuntimeException("Get Kafka cluster from QingTeng failed.");
 		}
 
-		List<AuthorizationResult> authorizationResults = getAuthorizationResult(kafkaClusterResult.getCluster(), topics, owners, "");
+		List<AuthorizationResult> authorizationResults = getAuthorizationResult(cluster, topics, owners, "");
 
 		if (authorizationResults.isEmpty()) {
 			throw new RuntimeException("Authorization results are empty.");
@@ -825,7 +825,7 @@ public abstract class AbstractFetcher<T, KPH> {
 		String payload = JsonUtil.createPayloadJson(owners, secretKey, resourcesArray);
 		String response = HttpUtil.sendPost(HttpUtil.AUTHORIZATION_CENTER_URL, payload);
 
-		return JsonUtil.parseAuthorizationResult(response);
+		return AuthorizationResult.parseAuthorizationResult(response);
 	}
 
 	public void setBrokerList(String brokerList) {
