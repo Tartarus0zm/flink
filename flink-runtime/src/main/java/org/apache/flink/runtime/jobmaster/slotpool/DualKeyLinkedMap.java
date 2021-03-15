@@ -26,6 +26,8 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Set;
 
+import javax.annotation.Nullable;
+
 /**
  * Map which stores values under two different indices.
  *
@@ -68,6 +70,17 @@ public class DualKeyLinkedMap<A, B, V> {
 		} else {
 			return null;
 		}
+	}
+
+	@Nullable
+	public A getKeyAByKeyB(B bKey) {
+		return bMap.get(bKey);
+	}
+
+	@Nullable
+	public B getKeyBByKeyA(A aKey) {
+		final Tuple2<B, V> value = aMap.get(aKey);
+		return value != null ? value.f0 : null;
 	}
 
 	public V put(A aKey, B bKey, V value) {

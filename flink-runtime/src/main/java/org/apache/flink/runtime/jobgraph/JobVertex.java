@@ -385,6 +385,12 @@ public class JobVertex implements java.io.Serializable {
 	 */
 	@Nullable
 	public SlotSharingGroup getSlotSharingGroup() {
+		if (slotSharingGroup == null) {
+			// create a new slot sharing group for this vertex if it was in no other slot sharing group.
+			// this should only happen in testing cases at the moment because production code path will
+			// always set a value to it before used
+			setSlotSharingGroup(new SlotSharingGroup());
+		}
 		return slotSharingGroup;
 	}
 

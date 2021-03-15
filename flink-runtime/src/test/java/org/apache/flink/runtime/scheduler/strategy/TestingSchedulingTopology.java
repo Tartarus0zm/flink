@@ -39,7 +39,7 @@ import static org.apache.flink.util.Preconditions.checkState;
  * A simple scheduling topology for testing purposes.
  */
 public class TestingSchedulingTopology
-	implements SchedulingTopology<TestingSchedulingExecutionVertex, TestingSchedulingResultPartition> {
+	implements SchedulingTopology {
 
 	// Use linked map here to so we can get the values in inserted order
 	private final Map<ExecutionVertexID, TestingSchedulingExecutionVertex> schedulingExecutionVertices = new LinkedHashMap<>();
@@ -93,6 +93,41 @@ public class TestingSchedulingTopology
 
 	public SchedulingExecutionVerticesBuilder addExecutionVertices() {
 		return new SchedulingExecutionVerticesBuilder();
+	}
+
+	public TestingSchedulingExecutionVertex newExecutionVertex(final JobVertexID jobVertexId, final int subtaskIndex) {
+		final TestingSchedulingExecutionVertex newVertex =
+			TestingSchedulingExecutionVertex.withExecutionVertexID(jobVertexId, subtaskIndex);
+		addSchedulingExecutionVertex(newVertex);
+		return newVertex;
+	}
+
+	public TestingSchedulingTopology connect(
+		final TestingSchedulingExecutionVertex producer,
+		final TestingSchedulingExecutionVertex consumer) {
+
+		return connect(producer, consumer, ResultPartitionType.PIPELINED);
+	}
+
+	public TestingSchedulingTopology connect(
+		TestingSchedulingExecutionVertex producer,
+		TestingSchedulingExecutionVertex consumer,
+		ResultPartitionType resultPartitionType) {
+
+		final TestingSchedulingResultPartition resultPartition = new TestingSchedulingResultPartition.Builder()
+			.withResultPartitionType(resultPartitionType)
+			.build();
+
+		resultPartition.addConsumer(consumer);
+		resultPartition.setProducer(producer);
+
+		producer.addProducedPartition(resultPartition);
+		consumer.addConsumedPartition(resultPartition);
+
+		updateVertexResultPartitions(producer);
+		updateVertexResultPartitions(consumer);
+
+		return this;
 	}
 
 	public ProducerConsumerConnectionBuilder connectPointwise(

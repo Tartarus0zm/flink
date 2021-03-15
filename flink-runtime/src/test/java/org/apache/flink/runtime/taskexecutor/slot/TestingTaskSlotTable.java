@@ -172,6 +172,11 @@ public class TestingTaskSlotTable<T extends TaskSlotPayload> implements TaskSlot
 	}
 
 	@Override
+	public int getNumTasks() {
+		return 0;
+	}
+
+	@Override
 	public AllocationID getCurrentAllocation(int index) {
 		throw new UnsupportedOperationException();
 	}

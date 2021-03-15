@@ -35,7 +35,9 @@ public class DefaultExecutionSlotAllocatorFactory implements ExecutionSlotAlloca
 	}
 
 	@Override
-	public ExecutionSlotAllocator createInstance(final InputsLocationsRetriever inputsLocationsRetriever) {
-		return new DefaultExecutionSlotAllocator(slotProvider, inputsLocationsRetriever);
+	public ExecutionSlotAllocator createInstance(final ExecutionSlotAllocationContext context) {
+		PreferredLocationsRetriever preferredLocationsRetriever =
+			new DefaultPreferredLocationsRetriever(context, context);
+		return new DefaultExecutionSlotAllocator(slotProvider, preferredLocationsRetriever);
 	}
 }

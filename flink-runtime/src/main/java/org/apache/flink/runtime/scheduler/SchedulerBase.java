@@ -58,7 +58,6 @@ import org.apache.flink.runtime.executiongraph.TaskFailureListener;
 import org.apache.flink.runtime.executiongraph.failover.FailoverStrategy;
 import org.apache.flink.runtime.executiongraph.failover.FailoverStrategyLoader;
 import org.apache.flink.runtime.executiongraph.failover.NoOpFailoverStrategy;
-import org.apache.flink.runtime.executiongraph.failover.flip1.FailoverTopology;
 import org.apache.flink.runtime.executiongraph.failover.flip1.ResultPartitionAvailabilityChecker;
 import org.apache.flink.runtime.executiongraph.restart.RestartStrategy;
 import org.apache.flink.runtime.executiongraph.restart.RestartStrategyFactory;
@@ -142,11 +141,11 @@ public abstract class SchedulerBase implements SchedulerNG {
 
 	private final ExecutionGraph executionGraph;
 
-	private final SchedulingTopology<?, ?> schedulingTopology;
+	private final SchedulingTopology schedulingTopology;
 
-	private final FailoverTopology<?, ?> failoverTopology;
+	protected final StateLocationRetriever stateLocationRetriever;
 
-	private final InputsLocationsRetriever inputsLocationsRetriever;
+	protected final InputsLocationsRetriever inputsLocationsRetriever;
 
 	private final BackPressureStatsTracker backPressureStatsTracker;
 
@@ -235,8 +234,9 @@ public abstract class SchedulerBase implements SchedulerNG {
 
 		this.executionGraph = createAndRestoreExecutionGraph(jobManagerJobMetricGroup, checkNotNull(shuffleMaster), checkNotNull(partitionTracker));
 		this.schedulingTopology = executionGraph.getSchedulingTopology();
-		this.failoverTopology = executionGraph.getFailoverTopology();
 
+		this.stateLocationRetriever =
+			executionVertexId -> getExecutionVertex(executionVertexId).getPreferredLocationBasedOnState();
 		this.inputsLocationsRetriever = new ExecutionGraphToInputsLocationsRetrieverAdapter(executionGraph);
 
 		this.operationLogManager = new OperationLogManager(
@@ -420,7 +420,6 @@ public abstract class SchedulerBase implements SchedulerNG {
 	 * execution graph and accessors should be preferred over direct access:
 	 * <ul>
 	 *     <li>{@link #getSchedulingTopology()}
-	 *     <li>{@link #getFailoverTopology()}
 	 *     <li>{@link #getInputsLocationsRetriever()}
 	 *     <li>{@link #getExecutionVertex(ExecutionVertexID)}
 	 *     <li>{@link #getExecutionVertexId(ExecutionAttemptID)}
@@ -506,11 +505,7 @@ public abstract class SchedulerBase implements SchedulerNG {
 		executionGraph.failJob(cause);
 	}
 
-	protected final FailoverTopology<?, ?> getFailoverTopology() {
-		return failoverTopology;
-	}
-
-	protected final SchedulingTopology<?, ?> getSchedulingTopology() {
+	protected final SchedulingTopology getSchedulingTopology() {
 		return schedulingTopology;
 	}
 
