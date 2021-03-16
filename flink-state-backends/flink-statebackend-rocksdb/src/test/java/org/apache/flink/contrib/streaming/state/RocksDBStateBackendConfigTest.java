@@ -56,12 +56,15 @@ import org.rocksdb.InfoLogLevel;
 import org.rocksdb.util.SizeUnit;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.COMPACTION_STYLE;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.LEVEL0_FILE_NUM_COMPACTION_TRIGGER;
+import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.LEVEL0_FILE_NUM_COMPACTION_TRIGGER_MAX;
+import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.LEVEL0_FILE_NUM_COMPACTION_TRIGGER_MIN;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.LEVEL0_SLOWDOWN_WRITES_TRIGGER;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.LEVEL0_STOP_WRITES_TRIGGER;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.LOG_LEVEL;
@@ -493,6 +496,111 @@ public class RocksDBStateBackendConfigTest {
 		assertEquals(compactionOptionsUniversal.sizeRatio(), universalSizeRatio);
 		assertEquals(compactionOptionsUniversal.minMergeWidth(), universalMergeWindowMin);
 		assertEquals(compactionOptionsUniversal.maxMergeWidth(), universalMergerWindowMax);
+	}
+
+	@Test
+	public void testInvalidL0FileNumCompactionTriggerMaxAndMin() throws IOException {
+		int level0FileNum = 10;
+		int level0FileNumMin = 15;
+		int level0FileNumMax = 20;
+		Configuration flinkConfig = new Configuration();
+		flinkConfig.setString(LEVEL0_FILE_NUM_COMPACTION_TRIGGER.key(), String.valueOf(level0FileNum));
+		flinkConfig.setString(LEVEL0_FILE_NUM_COMPACTION_TRIGGER_MIN.key(), String.valueOf(level0FileNumMin));
+		flinkConfig.setString(LEVEL0_FILE_NUM_COMPACTION_TRIGGER_MAX.key(), String.valueOf(level0FileNumMax));
+
+		RocksDBResourceContainer rocksDBResourceContainer = getRocksDBResourceContainer(flinkConfig);
+		ColumnFamilyOptions cfOptions = rocksDBResourceContainer.getColumnOptions();
+		assertEquals(cfOptions.level0FileNumCompactionTrigger(), level0FileNum);
+	}
+
+	@Test
+	public void testValidL0FileNumCompactionTriggerMaxAndMin() throws IOException {
+		int level0FileNumMin = 15;
+		int level0FileNumMax = 20;
+		Configuration flinkConfig = new Configuration();
+		flinkConfig.setString(LEVEL0_FILE_NUM_COMPACTION_TRIGGER_MIN.key(), String.valueOf(level0FileNumMin));
+		flinkConfig.setString(LEVEL0_FILE_NUM_COMPACTION_TRIGGER_MAX.key(), String.valueOf(level0FileNumMax));
+
+		RocksDBResourceContainer rocksDBResourceContainer = getRocksDBResourceContainer(flinkConfig);
+		for (int i = 0; i < 10; i++) {
+			ColumnFamilyOptions cfOptions = rocksDBResourceContainer.getColumnOptions();
+			int level0FileNumCompactionTrigger = cfOptions.level0FileNumCompactionTrigger();
+			assertTrue(level0FileNumCompactionTrigger >= level0FileNumMin &&
+				level0FileNumCompactionTrigger <= level0FileNumMax);
+		}
+	}
+
+	@Test
+	public void testValidL0FileNumCompactionTriggerMaxEqualsMin() throws IOException {
+		int level0FileNumMin = 20;
+		int level0FileNumMax = 20;
+		Configuration flinkConfig = new Configuration();
+		flinkConfig.setString(LEVEL0_FILE_NUM_COMPACTION_TRIGGER_MIN.key(), String.valueOf(level0FileNumMin));
+		flinkConfig.setString(LEVEL0_FILE_NUM_COMPACTION_TRIGGER_MAX.key(), String.valueOf(level0FileNumMax));
+
+		RocksDBResourceContainer rocksDBResourceContainer = getRocksDBResourceContainer(flinkConfig);
+		for (int i = 0; i < 10; i++) {
+			ColumnFamilyOptions cfOptions = rocksDBResourceContainer.getColumnOptions();
+			int level0FileNumCompactionTrigger = cfOptions.level0FileNumCompactionTrigger();
+			assertEquals(level0FileNumCompactionTrigger, level0FileNumMin);
+		}
+	}
+
+	@Test
+	public void testValidL0FileNumCompactionTriggerMissMin() throws IOException {
+		int level0FileNumCompactionTriggerDefault = 4;
+		int level0FileNumMax = 20;
+		Configuration flinkConfig = new Configuration();
+		flinkConfig.setString(LEVEL0_FILE_NUM_COMPACTION_TRIGGER_MAX.key(), String.valueOf(level0FileNumMax));
+
+		RocksDBResourceContainer rocksDBResourceContainer = getRocksDBResourceContainer(flinkConfig);
+		for (int i = 0; i < 10; i++) {
+			ColumnFamilyOptions cfOptions = rocksDBResourceContainer.getColumnOptions();
+			int level0FileNumCompactionTrigger = cfOptions.level0FileNumCompactionTrigger();
+			assertEquals(level0FileNumCompactionTrigger, level0FileNumCompactionTriggerDefault);
+		}
+	}
+
+	@Test
+	public void testL0FileNumCompactionTriggerMaxLessMin() throws IOException {
+		int level0FileNumMin = 21;
+		int level0FileNumMax = 20;
+		Configuration flinkConfig = new Configuration();
+		flinkConfig.setString(LEVEL0_FILE_NUM_COMPACTION_TRIGGER_MIN.key(), String.valueOf(level0FileNumMin));
+		flinkConfig.setString(LEVEL0_FILE_NUM_COMPACTION_TRIGGER_MAX.key(), String.valueOf(level0FileNumMax));
+
+		RocksDBResourceContainer rocksDBResourceContainer = getRocksDBResourceContainer(flinkConfig);
+		try {
+			rocksDBResourceContainer.getColumnOptions();
+			fail("Not throwing expected IllegalArgumentException.");
+		} catch (IllegalArgumentException e) {
+			// expected exception
+		}
+	}
+
+	@Test
+	public void testL0FileNumCompactionTriggerMinNegative() throws IOException {
+		int level0FileNumMin = -1;
+		Configuration flinkConfig = new Configuration();
+		flinkConfig.setString(LEVEL0_FILE_NUM_COMPACTION_TRIGGER_MIN.key(), String.valueOf(level0FileNumMin));
+
+		try {
+			getRocksDBResourceContainer(flinkConfig);
+			fail("Not throwing expected IllegalArgumentException.");
+		} catch (IllegalArgumentException e) {
+			// expected exception
+		}
+	}
+
+	private RocksDBResourceContainer getRocksDBResourceContainer(Configuration flinkConfig) throws IOException {
+		flinkConfig.setString(RocksDBOptions.OPTIONS_FACTORY.key(), DefaultConfigurableOptionsFactory.class.getName());
+		flinkConfig.setString(RocksDBOptions.PREDEFINED_OPTIONS, PredefinedOptions.DEFAULT.name());
+
+		String checkpointPath = tempFolder.newFolder().toURI().toString();
+		RocksDBStateBackend rocksDbBackend = new RocksDBStateBackend(checkpointPath);
+
+		rocksDbBackend = rocksDbBackend.configure(flinkConfig, getClass().getClassLoader());
+		return rocksDbBackend.createOptionsAndResourceContainer();
 	}
 
 	@Test

@@ -70,7 +70,7 @@ public class RocksDBListStatePerformanceTest extends TestLogger {
 	@Rule
 	public final RetryRule retry = new RetryRule();
 
-	@Test(timeout = 2000)
+	@Test(timeout = 5000)
 	@RetryOnFailure(times = 3)
 	public void testRocksDbListStateAPIs() throws Exception {
 		final File rocksDir = tmp.newFolder();

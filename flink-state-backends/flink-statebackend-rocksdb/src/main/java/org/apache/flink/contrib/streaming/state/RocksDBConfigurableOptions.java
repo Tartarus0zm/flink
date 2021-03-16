@@ -180,6 +180,22 @@ public class RocksDBConfigurableOptions implements Serializable {
 		.noDefaultValue()
 		.withDescription("Set level0FileNumCompactionTrigger.");
 
+	public static final ConfigOption<Integer> LEVEL0_FILE_NUM_COMPACTION_TRIGGER_MAX =
+		key("state.backend.rocksdb.l0-file-num-max")
+			.intType()
+			.noDefaultValue()
+			.withDescription(String.format("Set maximum number of level0 file to trigger compaction. " +
+					"If '%s' is configured, the current configuration will be invalid.",
+				LEVEL0_FILE_NUM_COMPACTION_TRIGGER.key()));
+
+	public static final ConfigOption<Integer> LEVEL0_FILE_NUM_COMPACTION_TRIGGER_MIN =
+		key("state.backend.rocksdb.l0-file-num-min")
+			.intType()
+			.noDefaultValue()
+			.withDescription(String.format("Set minimum number of level0 file to trigger compaction. " +
+					"If '%s' is configured, the current configuration will be invalid.",
+				LEVEL0_FILE_NUM_COMPACTION_TRIGGER.key()));
+
 	public static final ConfigOption<Integer> LEVEL0_SLOWDOWN_WRITES_TRIGGER =
 		key("state.backend.rocksdb.level0SlowdownWritesTrigger")
 			.intType()
