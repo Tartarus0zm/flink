@@ -31,6 +31,8 @@ import org.rocksdb.DBOptions;
 import org.rocksdb.InfoLogLevel;
 import org.rocksdb.PlainTableConfig;
 import org.rocksdb.TableFormatConfig;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.Arrays;
 import java.util.Collection;
@@ -38,6 +40,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Random;
 import java.util.Set;
 
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.BLOCK_CACHE_INDEX;
@@ -45,6 +48,8 @@ import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOption
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.BLOCK_SIZE;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.COMPACTION_STYLE;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.LEVEL0_FILE_NUM_COMPACTION_TRIGGER;
+import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.LEVEL0_FILE_NUM_COMPACTION_TRIGGER_MAX;
+import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.LEVEL0_FILE_NUM_COMPACTION_TRIGGER_MIN;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.LEVEL0_SLOWDOWN_WRITES_TRIGGER;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.LEVEL0_STOP_WRITES_TRIGGER;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.LOG_LEVEL;
@@ -73,6 +78,8 @@ public class DefaultConfigurableOptionsFactory implements ConfigurableRocksDBOpt
 	private static final long serialVersionUID = 1L;
 
 	private final Map<String, String> configuredOptions = new HashMap<>();
+
+	private static final Logger LOG = LoggerFactory.getLogger(DefaultConfigurableOptionsFactory.class);
 
 	@Override
 	public DBOptions createDBOptions(DBOptions currentOptions, Collection<AutoCloseable> handlesToClose) {
@@ -146,6 +153,21 @@ public class DefaultConfigurableOptionsFactory implements ConfigurableRocksDBOpt
 
 		if (isOptionConfigured(LEVEL0_FILE_NUM_COMPACTION_TRIGGER)) {
 			currentOptions.setLevel0FileNumCompactionTrigger(getLevel0FileNumTriggerCompaction());
+		} else if (isOptionConfigured(LEVEL0_FILE_NUM_COMPACTION_TRIGGER_MAX) &&
+			isOptionConfigured(LEVEL0_FILE_NUM_COMPACTION_TRIGGER_MIN)) {
+			int l0FileNumMax = getLevel0FileNumTriggerCompactionMax();
+			int l0FileNumMin = getLevel0FileNumTriggerCompactionMin();
+			Preconditions.checkArgument(l0FileNumMax >= l0FileNumMin,
+				"{} must >= {}, {} is {}, {} is {}.",
+				LEVEL0_FILE_NUM_COMPACTION_TRIGGER_MAX.key(),
+				LEVEL0_FILE_NUM_COMPACTION_TRIGGER_MIN.key(),
+				LEVEL0_FILE_NUM_COMPACTION_TRIGGER_MAX.key(), l0FileNumMax,
+				LEVEL0_FILE_NUM_COMPACTION_TRIGGER_MIN.key(), l0FileNumMin);
+
+			int l0FileNumTriggerCompaction = l0FileNumMin +
+				new Random().nextInt(l0FileNumMax - l0FileNumMin + 1);
+			LOG.info("l0FileNumTriggerCompaction is : {}", l0FileNumTriggerCompaction);
+			currentOptions.setLevel0FileNumCompactionTrigger(l0FileNumTriggerCompaction);
 		}
 
 		if (isOptionConfigured(LEVEL0_SLOWDOWN_WRITES_TRIGGER)) {
@@ -436,6 +458,40 @@ public class DefaultConfigurableOptionsFactory implements ConfigurableRocksDBOpt
 	}
 
 	//--------------------------------------------------------------------------
+	// Level0 file number max to trigger compaction
+	//--------------------------------------------------------------------------
+
+	private int getLevel0FileNumTriggerCompactionMax() {
+		return Integer.parseInt(getInternal(LEVEL0_FILE_NUM_COMPACTION_TRIGGER_MAX.key()));
+	}
+
+	public DefaultConfigurableOptionsFactory setLevel0FileNumCompactionTriggerMax(int level0FileNumCompactionTriggerMax) {
+		Preconditions.checkState(level0FileNumCompactionTriggerMax > 0,
+			"Invalid configuration " + level0FileNumCompactionTriggerMax + " for level0 file number max to " +
+				"trigger compaction.");
+		setInternal(LEVEL0_FILE_NUM_COMPACTION_TRIGGER_MAX.key(), String.valueOf(level0FileNumCompactionTriggerMax));
+
+		return this;
+	}
+
+	//--------------------------------------------------------------------------
+	// Level0 file number min to trigger compaction
+	//--------------------------------------------------------------------------
+
+	private int getLevel0FileNumTriggerCompactionMin() {
+		return Integer.parseInt(getInternal(LEVEL0_FILE_NUM_COMPACTION_TRIGGER_MIN.key()));
+	}
+
+	public DefaultConfigurableOptionsFactory setLevel0FileNumCompactionTriggerMin(int level0FileNumCompactionTriggerMin) {
+		Preconditions.checkState(level0FileNumCompactionTriggerMin > 0,
+			"Invalid configuration " + level0FileNumCompactionTriggerMin + " for level0 file number max to " +
+				"trigger compaction.");
+		setInternal(LEVEL0_FILE_NUM_COMPACTION_TRIGGER_MIN.key(), String.valueOf(level0FileNumCompactionTriggerMin));
+
+		return this;
+	}
+
+	//--------------------------------------------------------------------------
 	// Level0 file number to trigger write slow down
 	//--------------------------------------------------------------------------
 
@@ -583,6 +639,8 @@ public class DefaultConfigurableOptionsFactory implements ConfigurableRocksDBOpt
 		BLOCK_CACHE_SIZE,
 		BLOCK_CACHE_INDEX,
 		LEVEL0_FILE_NUM_COMPACTION_TRIGGER,
+		LEVEL0_FILE_NUM_COMPACTION_TRIGGER_MAX,
+		LEVEL0_FILE_NUM_COMPACTION_TRIGGER_MIN,
 		LEVEL0_SLOWDOWN_WRITES_TRIGGER,
 		LEVEL0_STOP_WRITES_TRIGGER,
 		TARGET_FILE_SIZE_MULTIPLIER,
@@ -599,6 +657,8 @@ public class DefaultConfigurableOptionsFactory implements ConfigurableRocksDBOpt
 		MIN_WRITE_BUFFER_NUMBER_TO_MERGE,
 
 		LEVEL0_FILE_NUM_COMPACTION_TRIGGER,
+		LEVEL0_FILE_NUM_COMPACTION_TRIGGER_MAX,
+		LEVEL0_FILE_NUM_COMPACTION_TRIGGER_MIN,
 		LEVEL0_SLOWDOWN_WRITES_TRIGGER,
 		LEVEL0_STOP_WRITES_TRIGGER,
 		TARGET_FILE_SIZE_MULTIPLIER,
