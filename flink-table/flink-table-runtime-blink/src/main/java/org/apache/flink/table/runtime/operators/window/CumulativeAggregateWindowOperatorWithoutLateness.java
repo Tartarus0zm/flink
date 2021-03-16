@@ -111,8 +111,10 @@ public class CumulativeAggregateWindowOperatorWithoutLateness<K> extends Aggrega
 
 	@Override
 	protected void registerCleanupTimer(TimeWindow window) {
-		// skip register cleanup timer because cleanup timer is equals to window trigger timer
-		// which already registered
+		// Does not register cleanup timer because cleanup timer is equals to window trigger timer
+		// which already registered,
+		// Note: the performance improvement only works for WindowOperator which does not allow
+		// lateness and late-fire.
 	}
 
 	@Override
@@ -142,12 +144,16 @@ public class CumulativeAggregateWindowOperatorWithoutLateness<K> extends Aggrega
 			super(windowAssigner, windowAggregator, 0L);
 		}
 
+		/** checks whether the pane is late (e.g. can be / has been cleanup) */
 		@Override
 		protected boolean isPaneLate(TimeWindow pane) {
 			// whether the pane is late if current watermark pass pane end time
 			return isWindowLate(pane);
 		}
 
+		/**
+		 * Returns {@code true} if the watermark is after the end timestamp of the given window.
+		 */
 		@Override
 		protected boolean isWindowLate(TimeWindow window) {
 			return (cumulativeWindowAssigner.isEventTime() && (window.maxTimestamp() <= ctx.currentWatermark()));
@@ -160,25 +166,58 @@ public class CumulativeAggregateWindowOperatorWithoutLateness<K> extends Aggrega
 		 * @return merged state namespace
 		 */
 		private TimeWindow getMergedStateNamespace(TimeWindow window) {
-			// Merged state into first pane
+			// Returns the first pane namespace as merged state namespace here because we merged
+			// all pane state into first pane,
 			return cumulativeWindowAssigner.getFirstPane(window);
 		}
 
+		/**
+		 * For normal data, assigns the input element into the pane namespace which it should be
+		 * accumulated/retracted into.
+		 * For late data, if the last window it belongs to is not late yet, the input element
+		 * should be accumulated/retracted into the merged state, which means it could still
+		 * effect result of windows which have not been triggered yet. If the last window it
+		 * belongs to is already late, the data should be discarded which means it could not
+		 * effect any window result.
+		 *
+		 * @param inputRow  the input element
+		 * @param timestamp the timestamp of the element or the processing time (depends on the type of
+		 *                  assigner)
+		 * @return the state namespace
+		 */
 		@Override
 		public Collection<TimeWindow> assignStateNamespace(BaseRow inputRow, long timestamp) throws Exception {
 			TimeWindow pane = cumulativeWindowAssigner.assignPane(inputRow, timestamp);
 			if (!isWindowLate(pane)) {
+				// If the input element is not late, return pane state namespace which input
+				// element should be accumulated/retracted into.
 				return Collections.singleton(pane);
 			} else {
 				TimeWindow lastWindow = cumulativeWindowAssigner.getLastWindow(pane);
 				if (!isWindowLate(lastWindow)) {
+					// If the last window it belongs to is not late yet, the input data should
+					// be accumulated/retracted into the merged state, which means it could still
+					// effect result of windows which have not been triggered yet.
 					return Collections.singleton(getMergedStateNamespace(lastWindow));
 				} else {
+					// If the last window it belongs to is already late, the input data could not
+					// effect any window result.
 					return Collections.emptyList();
 				}
 			}
 		}
 
+		/**
+		 * Assigns the input element into the actual windows which the {@link Trigger} should trigger
+		 * on.
+		 * Note: Returns collection only contains the first actual window. later window trigger
+		 * timer would be registered after trigger previous window.
+		 *
+		 * @param inputRow  the input element
+		 * @param timestamp the timestamp of the element or the processing time (depends on the type of
+		 *                  assigner)
+		 * @return the actual windows
+		 */
 		@Override
 		public Collection<TimeWindow> assignActualWindows(BaseRow inputRow, long timestamp) throws Exception {
 			Collection<TimeWindow> elementWindows = cumulativeWindowAssigner.assignWindows(inputRow, timestamp);
@@ -194,12 +233,12 @@ public class CumulativeAggregateWindowOperatorWithoutLateness<K> extends Aggrega
 		public void prepareAggregateAccumulatorForEmit(TimeWindow window) throws Exception {
 			// load the merged state
 			TimeWindow mergedStateNamespace = getMergedStateNamespace(window);
-			BaseRow sharedState = ctx.getWindowAccumulators(mergedStateNamespace);
-			if (sharedState == null) {
-				sharedState = windowAggregator.createAccumulators();
+			BaseRow mergedState = ctx.getWindowAccumulators(mergedStateNamespace);
+			if (mergedState == null) {
+				mergedState = windowAggregator.createAccumulators();
 			}
 			// set base accumulator
-			windowAggregator.setAccumulators(mergedStateNamespace, sharedState);
+			windowAggregator.setAccumulators(mergedStateNamespace, mergedState);
 			// if this is the first pane, there is nothing to merge
 			if (mergedStateNamespace.equals(window)) {
 				return;
@@ -218,7 +257,7 @@ public class CumulativeAggregateWindowOperatorWithoutLateness<K> extends Aggrega
 			clearExpiredPanes(window);
 			ctx.clearPreviousState(window);
 
-			// register next timer
+			// register trigger timer of next window
 			TimeWindow nextWindow = cumulativeWindowAssigner.getNextWindow(window);
 			if (nextWindow != null) {
 				long nextTriggerTime = nextWindow.maxTimestamp();
@@ -228,23 +267,22 @@ public class CumulativeAggregateWindowOperatorWithoutLateness<K> extends Aggrega
 					internalTimerService.registerProcessingTimeTimer(nextWindow, nextTriggerTime);
 				}
 			}
-
 		}
 
 		private void clearExpiredPanes(TimeWindow window) throws Exception {
-			TimeWindow firstPane = getMergedStateNamespace(window);
-			if (firstPane.equals(window)) {
-				// we share state in the first pane, skip cleanup for the first pane
+			TimeWindow mergedStateNamespace = getMergedStateNamespace(window);
+			if (mergedStateNamespace.equals(window)) {
+				// we save merged state in the first pane, skip cleanup for the merged state
 				return;
 			}
 			// clean up latest pane state
 			TimeWindow latestPane = cumulativeWindowAssigner.getLastPane(window);
 			ctx.clearWindowState(latestPane);
 
-			// when this is the complete window, we need to cleanup the shared state (i.e. first pane)
+			// when this is the complete window, we need to cleanup the merged state (i.e. first pane)
 			TimeWindow completeWindow = cumulativeWindowAssigner.getCompleteWindow(window);
 			if (completeWindow.equals(window)) {
-				ctx.clearWindowState(firstPane);
+				ctx.clearWindowState(mergedStateNamespace);
 			}
 		}
 	}

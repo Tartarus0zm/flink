@@ -370,11 +370,16 @@ abstract class LogicalWindowAggregateRuleBase(description: String)
 
       case FlinkSqlOperatorTable.CUMULATE =>
         val (step, size) = (getOperandAsLong(windowExpr, 1), getOperandAsLong(windowExpr, 2))
-        CumulatingGroupWindow(
-          windowRef,
-          timeField,
-          intervalOfMillis(step),
-          intervalOfMillis(size))
+        if (step >= size) {
+          throw new TableException(
+            s"Illegal cumulate window, step [$step] is not less than size [$size]!")
+        } else {
+          CumulatingGroupWindow(
+            windowRef,
+            timeField,
+            intervalOfMillis(step),
+            intervalOfMillis(size))
+        }
     }
   }
 

@@ -345,19 +345,17 @@ abstract class StreamExecGroupWindowAggregateBase(
         if isRowtimeAttribute(timeField) =>
         builder.session(toDuration(gap)).withEventTime(timeIdx)
 
-      case CumulatingGroupWindow(_, timeField, step, size)
-        if isProctimeAttribute(timeField) && hasTimeIntervalType(size) =>
-        builder.cumulative(toDuration(size), toDuration(step), offset)
-          .withProcessingTime()
-
-      case CumulatingGroupWindow(_, timeField, step, size)
-        if isRowtimeAttribute(timeField) && hasTimeIntervalType(size) =>
+      case CumulatingGroupWindow(_, timeField, step, size) if hasTimeIntervalType(size) =>
         if (emitStrategy.earlyFireDelayEnabled || emitStrategy.lateFireDelayEnabled) {
           throw new UnsupportedOperationException(
             "Cumulating window with early-fire/late-fire are currently not supported.")
         }
         builder.cumulative(toDuration(size), toDuration(step), offset)
-          .withEventTime(timeIdx)
+        if (isProctimeAttribute(timeField)) {
+          builder.withProcessingTime()
+        }  else {
+          builder.withEventTime(timeIdx)
+        }
     }
 
     if (emitStrategy.produceUpdates) {

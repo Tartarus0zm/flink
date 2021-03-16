@@ -446,6 +446,24 @@ class WindowAggregateTest extends TableTestBase {
   }
 
   // -------------------------------------------------------------------------------
+  // CUMULATE window step must be less than size
+  // -------------------------------------------------------------------------------
+  @Test(expected = classOf[TableException])
+  def testIllegalCumulatingWindow(): Unit = {
+    val sql =
+      s"""
+         |SELECT
+         |  SUM(c),
+         |  COUNT(*),
+         |  CUMULATE_START(rowtime, INTERVAL '1' MINUTE, INTERVAL '1' MINUTE),
+         |  CUMULATE_END(rowtime, INTERVAL '1' MINUTE, INTERVAL '1' MINUTE)
+         |FROM MyTable
+         |GROUP BY CUMULATE(rowtime, INTERVAL '1' MINUTE, INTERVAL '1' MINUTE)
+         |""".stripMargin
+    util.verifyExplain(sql)
+  }
+
+  // -------------------------------------------------------------------------------
   // CUMULATE require 3 args: timeAttr, step, size
   // -------------------------------------------------------------------------------
   @Test(expected = classOf[ValidationException])
