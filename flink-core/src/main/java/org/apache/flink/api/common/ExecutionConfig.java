@@ -43,6 +43,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 import static org.apache.flink.util.Preconditions.checkArgument;
@@ -191,7 +192,7 @@ public class ExecutionConfig implements Serializable, Archiveable<ArchivedExecut
 
 	private LinkedHashSet<Class<?>> registeredPojoTypes = new LinkedHashSet<>();
 
-	private volatile Map<String, String> dynamicConf = new HashMap<>();
+	private Map<String, String> dynamicConf = new ConcurrentHashMap<>();
 
 	// --------------------------------------------------------------------------------------------
 
@@ -1281,8 +1282,17 @@ public class ExecutionConfig implements Serializable, Archiveable<ArchivedExecut
 		}
 	}
 
-	public Map<String, String> getDynamicConf() {
+	// It is used only by flink developers. Any changed by users will not be persisted.
+	public Map<String, String> internalGetDynamicConf() {
 		return dynamicConf;
+	}
+
+	public String getDynamicConf(String key) {
+		return dynamicConf.get(key);
+	}
+
+	public String getDynamicConfOrDefault(String key, String defaultValue) {
+		return dynamicConf.getOrDefault(key, defaultValue);
 	}
 
 	private static class MapBasedJobParameters extends GlobalJobParameters {

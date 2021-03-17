@@ -195,6 +195,7 @@ public class StreamTaskTerminationTest extends TestLogger {
 			mock(PartitionProducerStateChecker.class),
 			true,
 			false,
+			null,
 			Executors.directExecutor());
 
 		CompletableFuture<Void> taskRun = CompletableFuture.runAsync(

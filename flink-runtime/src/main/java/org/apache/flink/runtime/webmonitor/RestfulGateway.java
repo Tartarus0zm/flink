@@ -37,8 +37,10 @@ import org.apache.flink.runtime.rpc.RpcGateway;
 import org.apache.flink.runtime.rpc.RpcTimeout;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Gateway for restful endpoints.
@@ -200,7 +202,7 @@ public interface RestfulGateway extends RpcGateway {
 		throw new UnsupportedOperationException();
 	}
 
-	default Map<Tuple2<String, String>, String> getDynamicConfig(@RpcTimeout Time timeout) {
+	default ConcurrentHashMap<String, ConcurrentHashMap<String, String>> getDynamicConfig(@RpcTimeout Time timeout) {
 		throw new UnsupportedOperationException();
 	}
 }

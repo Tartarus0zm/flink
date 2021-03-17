@@ -270,6 +270,7 @@ public class SynchronousCheckpointITCase {
 				partitionProducerStateChecker,
 				true,
 				false,
+				null,
 				executor);
 	}
 

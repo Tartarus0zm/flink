@@ -966,10 +966,10 @@ public abstract class StreamTask<OUT, OP extends StreamOperator<OUT>>
 			for (StreamOperator<?> streamOperator : operatorChain.getAllOperators()) {
 				if (streamOperator instanceof AbstractUdfStreamOperator) {
 					AbstractUdfStreamOperator udfStreamOperator = (AbstractUdfStreamOperator) streamOperator;
-					udfStreamOperator.getRuntimeContext().getExecutionConfig()
-						.getDynamicConf().put(dynamicInfo.getKey(), dynamicInfo.getValue());
-					LOG.info("New dynamicConfig {}",
-						udfStreamOperator.getRuntimeContext().getExecutionConfig().getDynamicConf());
+					Map<String, String> dynamicConf = udfStreamOperator.getRuntimeContext().getExecutionConfig()
+						.internalGetDynamicConf();
+					dynamicConf.put(dynamicInfo.getKey(), dynamicInfo.getValue());
+					LOG.info("Latest total dynamicConfig {}", dynamicConf);
 				}
 			}
 		}

@@ -1264,6 +1264,7 @@ public class StreamTaskTest extends TestLogger {
 			partitionProducerStateChecker,
 			true,
 			false,
+			null,
 			executor);
 	}
 

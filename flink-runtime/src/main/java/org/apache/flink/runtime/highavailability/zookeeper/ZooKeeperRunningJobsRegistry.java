@@ -23,6 +23,7 @@ import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.HighAvailabilityOptions;
 import org.apache.flink.runtime.highavailability.RunningJobsRegistry;
 
+import com.google.gson.Gson;
 import org.apache.curator.framework.CuratorFramework;
 import org.apache.zookeeper.data.Stat;
 import org.slf4j.Logger;
@@ -31,8 +32,11 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.nio.charset.Charset;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
 
 import static org.apache.flink.util.Preconditions.checkNotNull;
+import static org.apache.flink.util.Preconditions.checkState;
 
 /**
  * A zookeeper based registry for running jobs, highly available.
@@ -48,11 +52,14 @@ public class ZooKeeperRunningJobsRegistry implements RunningJobsRegistry {
 
 	private final String runningJobPath;
 
+	private final String dynamicConfPath;
+
 	private final String runningJobCheckpointSchedulerPath;
 
 	public ZooKeeperRunningJobsRegistry(final CuratorFramework client, final Configuration configuration) {
 		this.client = checkNotNull(client, "client");
 		this.runningJobPath = configuration.getString(HighAvailabilityOptions.ZOOKEEPER_RUNNING_JOB_REGISTRY_PATH);
+		this.dynamicConfPath = configuration.getString(HighAvailabilityOptions.ZOOKEEPER_DYNAMIC_CONF_PATH);
 		this.runningJobCheckpointSchedulerPath = configuration.getString(
 			HighAvailabilityOptions.ZOOKEEPER_RUNNING_JOB_CHECKPOINT_SCHEDULER_PATH);
 	}
@@ -86,20 +93,16 @@ public class ZooKeeperRunningJobsRegistry implements RunningJobsRegistry {
 		checkNotNull(jobID);
 
 		try {
-			final String zkPath = createZkPath(runningJobPath, jobID);
-			final Stat stat = client.checkExists().forPath(zkPath);
-			if (stat != null) {
-				// found some data, try to parse it
-				final byte[] data = client.getData().forPath(zkPath);
-				if (data != null) {
-					try {
-						final String name = new String(data, ENCODING);
-						return JobSchedulingStatus.valueOf(name);
-					}
-					catch (IllegalArgumentException e) {
-						throw new IOException("Found corrupt data in ZooKeeper: " +
-								Arrays.toString(data) + " is no valid job status");
-					}
+			final byte[] data = getStringFromZookeeper(runningJobPath, jobID);
+
+			if (data != null) {
+				try {
+					final String name = new String(data, ENCODING);
+					return JobSchedulingStatus.valueOf(name);
+				}
+				catch (IllegalArgumentException e) {
+					throw new IOException("Found corrupt data in ZooKeeper: " +
+						Arrays.toString(data) + " is no valid job status");
 				}
 			}
 
@@ -108,6 +111,30 @@ public class ZooKeeperRunningJobsRegistry implements RunningJobsRegistry {
 		}
 		catch (Exception e) {
 			throw new IOException("Get finished state from zk fail for job " + jobID.toString(), e);
+		}
+	}
+
+	@Override
+	public void setDynamicConf(JobID jobID, Map<String, String> dynamicConf) throws IOException {
+		checkNotNull(jobID);
+
+		try {
+			writeStringToZooKeeper(jobID, dynamicConfPath, new Gson().toJson(dynamicConf));
+		}
+		catch (Exception e) {
+			throw new IOException("Failed to set dynamicConf in ZooKeeper for job {}" + jobID, e);
+		}
+	}
+
+	@Override
+	public Map<String, String> getDynamicConf(JobID jobID) throws IOException {
+		checkNotNull(jobID);
+
+		try {
+			byte[] value = getStringFromZookeeper(dynamicConfPath, jobID);
+			return value == null ? new HashMap<>() : new Gson().fromJson(new String(value, ENCODING), Map.class);
+		} catch (Exception e) {
+			throw new IOException("Fail to get dynamic conf in zk for " + jobID, e);
 		}
 	}
 
@@ -128,14 +155,9 @@ public class ZooKeeperRunningJobsRegistry implements RunningJobsRegistry {
 		checkNotNull(jobID);
 
 		try {
-			final String zkPath = createZkPath(runningJobCheckpointSchedulerPath, jobID);
-			final Stat stat = client.checkExists().forPath(zkPath);
-			if (stat != null) {
-				// found some data, try to parse it
-				final byte[] data = client.getData().forPath(zkPath);
-				if (data != null) {
-					return Boolean.valueOf(new String(data, ENCODING));
-				}
+			final byte[] data = getStringFromZookeeper(runningJobCheckpointSchedulerPath, jobID);
+			if (data != null) {
+				return Boolean.valueOf(new String(data, ENCODING));
 			}
 
 			// nothing found, assume checkpoint scheduler is enabled
@@ -158,6 +180,9 @@ public class ZooKeeperRunningJobsRegistry implements RunningJobsRegistry {
 
 			final String zkJobCheckpointSchedulerPath = createZkPath(runningJobCheckpointSchedulerPath, jobID);
 			deleteZKPath(zkJobCheckpointSchedulerPath);
+
+			final String zkDynamicConfPath = createZkPath(dynamicConfPath, jobID);
+			deleteZKPath(zkDynamicConfPath);
 		}
 		catch (Exception e) {
 			throw new IOException("Failed to clear job state from ZooKeeper for job " + jobID, e);
@@ -177,5 +202,13 @@ public class ZooKeeperRunningJobsRegistry implements RunningJobsRegistry {
 		final String zkPath = createZkPath(path, jobID);
 		this.client.newNamespaceAwareEnsurePath(zkPath).ensure(client.getZookeeperClient());
 		this.client.setData().forPath(zkPath, content.getBytes(ENCODING));
+	}
+
+	private byte[] getStringFromZookeeper(String pathPrefix, JobID jobID) throws Exception {
+		checkNotNull(jobID);
+
+		final String zkPath = createZkPath(pathPrefix, jobID);
+		final Stat stat = client.checkExists().forPath(zkPath);
+		return stat != null ? client.getData().forPath(zkPath) : null;
 	}
 }

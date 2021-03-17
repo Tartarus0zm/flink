@@ -223,6 +223,7 @@ public final class TestTaskBuilder {
 			partitionProducerStateChecker,
 			true,
 			false,
+			null,
 			executor);
 	}
 

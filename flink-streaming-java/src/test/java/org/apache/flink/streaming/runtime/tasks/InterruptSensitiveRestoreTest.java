@@ -292,6 +292,7 @@ public class InterruptSensitiveRestoreTest {
 			mock(PartitionProducerStateChecker.class),
 			true,
 			false,
+			null,
 			mock(Executor.class));
 	}
 

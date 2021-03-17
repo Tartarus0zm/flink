@@ -117,6 +117,7 @@ import javax.annotation.Nullable;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -1059,34 +1060,34 @@ public abstract class SchedulerBase implements SchedulerNG {
 
 	@Override
 	public Execution[] getSourceExecutions() throws Exception {
-		return getExecutions(executionGraph.getSourceVertices());
+		return getExecutions(Arrays.asList(executionGraph.getSourceVertices()));
 	}
 
 	@Override
 	public Execution[] getAllExecutions() throws Exception {
-		return getExecutions(Iterables.toArray(executionGraph.getAllExecutionVertices(), ExecutionVertex.class));
+		return getExecutions(executionGraph.getAllExecutionVertices());
 	}
 
-	private Execution[] getExecutions(ExecutionVertex[] executionVertices) throws Exception {
-		Execution[] executions = new Execution[executionVertices.length];
+	private Execution[] getExecutions(Iterable<ExecutionVertex> executionVertexIterable) throws Exception {
+		Execution[] executions = new Execution[Iterables.size(executionVertexIterable)];
 
-		for (int i = 0; i < executionVertices.length; i++) {
-			Execution ee = executionVertices[i].getCurrentExecutionAttempt();
+		int index = 0;
+		for (ExecutionVertex executionVertex : executionVertexIterable) {
+			Execution ee = executionVertex.getCurrentExecutionAttempt();
 			if (ee == null) {
 				log.warn("Task {} is not being executed at the moment. Aborting this request.",
-					executionVertices[i].getTaskNameWithSubtaskIndex());
+					executionVertex.getTaskNameWithSubtaskIndex());
 				throw new Exception("Not all required tasks are currently running.");
 			} else if (ee.getState() == ExecutionState.RUNNING) {
-				executions[i] = ee;
+				executions[index++] = ee;
 			} else {
 				log.warn("Task {} of job is not in state {} but {} instead. Aborting this request.",
-					executionVertices[i].getTaskNameWithSubtaskIndex(),
+					executionVertex.getTaskNameWithSubtaskIndex(),
 					ExecutionState.RUNNING,
 					ee.getState());
 				throw new Exception("Not all required tasks are currently running.");
 			}
 		}
-
 		return executions;
 	}
 

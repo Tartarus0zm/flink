@@ -36,6 +36,7 @@ import javax.annotation.Nullable;
 import java.io.IOException;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Builder for {@link TaskDeploymentDescriptor}.
@@ -159,7 +160,8 @@ public class TaskDeploymentDescriptorBuilder {
 			producedPartitions,
 			inputGates,
 			isCheckpointSchedulerEnabled,
-			isDowngradeRecovery);
+			isDowngradeRecovery,
+			new ConcurrentHashMap<>());
 	}
 
 	public static TaskDeploymentDescriptorBuilder newBuilder(JobID jobId, Class<?> invokableClass) throws IOException {

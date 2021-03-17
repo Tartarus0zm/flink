@@ -49,6 +49,7 @@ import org.apache.flink.runtime.heartbeat.HeartbeatServices;
 import org.apache.flink.runtime.heartbeat.HeartbeatTarget;
 import org.apache.flink.runtime.heartbeat.NoOpHeartbeatManager;
 import org.apache.flink.runtime.highavailability.HighAvailabilityServices;
+import org.apache.flink.runtime.highavailability.RunningJobsRegistry;
 import org.apache.flink.runtime.io.network.partition.JobMasterPartitionTracker;
 import org.apache.flink.runtime.io.network.partition.PartitionTrackerFactory;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
@@ -115,6 +116,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeoutException;
@@ -811,6 +813,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 		ReservedDynamicConfig reservedDynamicConfig = ReservedDynamicConfig.get(dynamicInfo.getKey());
 
 		Execution[] executions;
+		// Currently reserved dynamic conf is only used in source and user dynamic conf is used in all rich function.
 		if (reservedDynamicConfig == null) {
 			try {
 				executions = schedulerNG.getAllExecutions();
@@ -828,6 +831,12 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 
 		for (Execution execution : executions) {
 			execution.notifyDynamicInfo(dynamicInfo);
+		}
+
+		if (reservedDynamicConfig == null
+			&& jobGraph.getJobID() != null
+			&& jobGraph.getJobID().toHexString().equals(dynamicInfo.getScopeId())) {
+			jobGraph.getDynamicConf().put(dynamicInfo.getKey(), dynamicInfo.getValue());
 		}
 
 		return CompletableFuture.completedFuture(Acknowledge.get());

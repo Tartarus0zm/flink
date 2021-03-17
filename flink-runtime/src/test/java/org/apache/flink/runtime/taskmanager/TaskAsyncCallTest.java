@@ -219,6 +219,7 @@ public class TaskAsyncCallTest extends TestLogger {
 			partitionProducerStateChecker,
 			true,
 			false,
+			null,
 			executor);
 	}
 

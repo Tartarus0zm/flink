@@ -22,6 +22,8 @@ import org.apache.flink.annotation.PublicEvolving;
 import org.apache.flink.annotation.docs.Documentation;
 import org.apache.flink.configuration.description.Description;
 
+import java.lang.annotation.Documented;
+
 import static org.apache.flink.configuration.ConfigOptions.key;
 
 /**
@@ -204,6 +206,11 @@ public class HighAvailabilityOptions {
 	public static final ConfigOption<String> ZOOKEEPER_RUNNING_JOB_REGISTRY_PATH =
 			key("high-availability.zookeeper.path.running-registry")
 			.defaultValue("/running_job_registry/");
+
+	@Documentation.Section(Documentation.Sections.EXPERT_ZOOKEEPER_HIGH_AVAILABILITY)
+	public static final ConfigOption<String> ZOOKEEPER_DYNAMIC_CONF_PATH =
+		key("high-availability.zookeeper.path.dynamic-conf")
+			.defaultValue("/dynamic-conf/");
 
 	@Documentation.Section(Documentation.Sections.EXPERT_ZOOKEEPER_HIGH_AVAILABILITY)
 	public static final ConfigOption<String> ZOOKEEPER_CLIENT_ACL =

@@ -233,6 +233,7 @@ public class TaskCheckpointingBehaviourTest extends TestLogger {
 				mock(PartitionProducerStateChecker.class),
 				true,
 				false,
+				null,
 				Executors.directExecutor());
 	}
 

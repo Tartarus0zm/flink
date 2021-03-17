@@ -99,6 +99,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
@@ -255,6 +256,8 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 	/** Flag to indicate job category. */
 	private final boolean downgradeRecovery;
 
+	private final ConcurrentHashMap<String, String> dynamicConf;
+
 	// ------------------------------------------------------------------------
 	//  Fields that control the task execution. All these fields are volatile
 	//  (which means that they introduce memory barriers), to establish
@@ -320,6 +323,7 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 		PartitionProducerStateChecker partitionProducerStateChecker,
 		boolean isCheckpointSchedulerEnabled,
 		boolean downgradeRecovery,
+		@Nonnull ConcurrentHashMap<String, String> dynamicConf,
 		Executor executor) {
 
 		Preconditions.checkNotNull(jobInformation);
@@ -377,6 +381,7 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 		this.partitionProducerStateChecker = Preconditions.checkNotNull(partitionProducerStateChecker);
 		this.isCheckpointSchedulerEnabled = isCheckpointSchedulerEnabled;
 		this.downgradeRecovery = downgradeRecovery;
+		this.dynamicConf = dynamicConf;
 		this.executor = Preconditions.checkNotNull(executor);
 
 		// create the reader and writer structures
@@ -654,6 +659,9 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 
 			userCodeClassLoader = createUserCodeClassloader();
 			final ExecutionConfig executionConfig = serializedExecutionConfig.deserializeValue(userCodeClassLoader);
+			LOG.info("Initial executionConfig's dynamicConf is {}, updated is {}",
+				executionConfig.internalGetDynamicConf().toString(), dynamicConf);
+			executionConfig.internalGetDynamicConf().putAll(dynamicConf);
 
 			if (executionConfig.getTaskCancellationInterval() >= 0) {
 				// override task cancellation interval from Flink config if set in ExecutionConfig
