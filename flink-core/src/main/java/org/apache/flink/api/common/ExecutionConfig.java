@@ -22,6 +22,8 @@ import org.apache.flink.annotation.Internal;
 import org.apache.flink.annotation.Public;
 import org.apache.flink.annotation.PublicEvolving;
 import org.apache.flink.api.common.restartstrategy.RestartStrategies;
+import org.apache.flink.configuration.ConfigConstants;
+import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.CoreOptions;
 import org.apache.flink.configuration.ExecutionOptions;
 import org.apache.flink.configuration.MetricOptions;
@@ -40,6 +42,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 import static org.apache.flink.util.Preconditions.checkArgument;
@@ -187,6 +190,8 @@ public class ExecutionConfig implements Serializable, Archiveable<ArchivedExecut
 	private LinkedHashSet<Class<?>> registeredKryoTypes = new LinkedHashSet<>();
 
 	private LinkedHashSet<Class<?>> registeredPojoTypes = new LinkedHashSet<>();
+
+	private Map<String, String> dynamicConf = new ConcurrentHashMap<>();
 
 	// --------------------------------------------------------------------------------------------
 
@@ -1214,6 +1219,18 @@ public class ExecutionConfig implements Serializable, Archiveable<ArchivedExecut
 		configuration.getOptional(PipelineOptions.KRYO_REGISTERED_CLASSES)
 			.map(c -> loadClasses(c, classLoader, "Could not load kryo type to be registered."))
 			.ifPresent(c -> this.registeredKryoTypes = c);
+
+		initDynamicConf(configuration);
+	}
+
+	private void initDynamicConf(ReadableConfig configuration) {
+		if (configuration instanceof Configuration) {
+			((Configuration) configuration).toMap().forEach((k, v) -> {
+				if (k.startsWith(ConfigConstants.DEFAULT_DYNAMIC_CONF_PREFIX)) {
+					dynamicConf.put(k, v);
+				}
+			});
+		}
 	}
 
 	private LinkedHashSet<Class<?>> loadClasses(List<String> classNames, ClassLoader classLoader, String errorMessage) {
@@ -1262,6 +1279,19 @@ public class ExecutionConfig implements Serializable, Archiveable<ArchivedExecut
 		} catch (ClassNotFoundException e) {
 			throw new IllegalArgumentException(errorMessage, e);
 		}
+	}
+
+	// It is used only by flink developers. Any changed by users will not be persisted.
+	public Map<String, String> internalGetDynamicConf() {
+		return dynamicConf;
+	}
+
+	public String getDynamicConf(String key) {
+		return dynamicConf.get(key);
+	}
+
+	public String getDynamicConfOrDefault(String key, String defaultValue) {
+		return dynamicConf.getOrDefault(key, defaultValue);
 	}
 
 	private static class MapBasedJobParameters extends GlobalJobParameters {

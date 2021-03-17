@@ -21,6 +21,8 @@ package org.apache.flink.runtime.highavailability;
 import org.apache.flink.api.common.JobID;
 
 import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * A simple registry that tracks if a certain job is pending execution, running, or completed.
@@ -96,6 +98,14 @@ public interface RunningJobsRegistry {
 	 *                     failed and could not be retried.
 	 */
 	void clearJob(JobID jobID) throws IOException;
+
+	default void setDynamicConf(JobID jobID, Map<String, String> dynamicConf) throws IOException {
+
+	}
+
+	default Map<String, String> getDynamicConf(JobID jobID) throws IOException {
+		return new HashMap<>();
+	}
 
 	default void configureJobCheckpointScheduler(JobID jobID, boolean enable) throws IOException {
 	}

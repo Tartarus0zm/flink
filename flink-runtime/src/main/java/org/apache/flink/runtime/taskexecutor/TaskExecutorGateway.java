@@ -32,8 +32,8 @@ import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.executiongraph.PartitionInfo;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.jobmaster.AllocatedSlotReport;
+import org.apache.flink.runtime.jobmaster.DynamicInfo;
 import org.apache.flink.runtime.jobmaster.JobMasterId;
-import org.apache.flink.runtime.jobmaster.SourceControlInfo;
 import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.messages.TaskBackPressureResponse;
 import org.apache.flink.runtime.resourcemanager.ResourceManagerId;
@@ -227,7 +227,7 @@ public interface TaskExecutorGateway extends RpcGateway {
 
 	CompletableFuture<Acknowledge> configureCommitOffsetsHandler(ExecutionAttemptID executionAttemptID, boolean enable, @RpcTimeout Time timeout);
 
-	void triggerSourceControl(ExecutionAttemptID executionAttemptID, SourceControlInfo sourceControlInfo, @RpcTimeout Time timeout);
+	void notifyDynamicInfo(ExecutionAttemptID executionAttemptID, DynamicInfo dynamicInfo, @RpcTimeout Time timeout);
 
 	CompletableFuture<Acknowledge> changeLogLevel(String level, @RpcTimeout Time timeout);
 }

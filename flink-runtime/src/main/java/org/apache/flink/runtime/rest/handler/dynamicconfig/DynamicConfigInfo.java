@@ -18,15 +18,12 @@
 
 package org.apache.flink.runtime.rest.handler.dynamicconfig;
 
-import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.runtime.rest.messages.ResponseBody;
-
-import org.apache.flink.shaded.jackson2.com.fasterxml.jackson.core.JsonProcessingException;
-import org.apache.flink.shaded.jackson2.com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * All Dynamic configInfo.
@@ -42,18 +39,17 @@ public class DynamicConfigInfo extends ArrayList<String> implements ResponseBody
 		super(initialCapacity);
 	}
 
-	public static DynamicConfigInfo from(Map<Tuple2<String, String>, String> config) {
+	public static DynamicConfigInfo from(ConcurrentHashMap<String, ConcurrentHashMap<String, String>> config) {
 		DynamicConfigInfo dynamicConfigInfo = new DynamicConfigInfo(config.size());
-		ObjectMapper objectMapper = new ObjectMapper();
-		for (Map.Entry<Tuple2<String, String>, String> data: config.entrySet()) {
-			Map<String, String> map = new HashMap<>();
-			map.put("scopeId", data.getKey().f0);
-			map.put("key", data.getKey().f1);
-			map.put("value", data.getValue());
-			try {
-				dynamicConfigInfo.add(objectMapper.writeValueAsString(map));
-			} catch (JsonProcessingException e) {
-				e.printStackTrace();
+		for (Map.Entry<String, ConcurrentHashMap<String, String>> entry: config.entrySet()) {
+			String scopeId = entry.getKey();
+			Map<String, String> kv = entry.getValue();
+			for (Map.Entry<String, String> data: kv.entrySet()) {
+				Map<String, String> map = new HashMap<>();
+				map.put("scopeId", scopeId);
+				map.put("key", data.getKey());
+				map.put("value", data.getValue());
+				dynamicConfigInfo.add(map.toString());
 			}
 		}
 		return dynamicConfigInfo;

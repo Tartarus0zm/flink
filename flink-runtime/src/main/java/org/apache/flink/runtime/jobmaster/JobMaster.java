@@ -34,6 +34,7 @@ import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.clusterframework.types.BlackNode;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.concurrent.FutureUtils;
+import org.apache.flink.runtime.dispatcher.ReservedDynamicConfig;
 import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.executiongraph.ArchivedExecutionGraph;
 import org.apache.flink.runtime.executiongraph.Execution;
@@ -804,20 +805,38 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 	}
 
 	@Override
-	public CompletableFuture<Acknowledge> notifySourceControl(SourceControlInfo sourceControlInfo) {
-		log.info("SourceControlInfo is {}", sourceControlInfo.toString());
+	public CompletableFuture<Acknowledge> notifyDynamicInfo(DynamicInfo dynamicInfo) {
+		log.info("DynamicInfo is {}", dynamicInfo.toString());
 
-		sourceCoordinator.updateControlInfo(sourceControlInfo);
+		ReservedDynamicConfig reservedDynamicConfig = ReservedDynamicConfig.get(dynamicInfo.getKey());
 
-		Execution[] sourceExecutions;
-		try {
-			sourceExecutions = schedulerNG.getSourceExecutions();
-		} catch (Exception e) {
-			return FutureUtils.completedExceptionally(e);
+		Execution[] executions;
+		// Currently reserved dynamic conf is only used in source and user dynamic conf is used in all rich function.
+		if (reservedDynamicConfig == null) {
+			try {
+				executions = schedulerNG.getAllExecutions();
+			} catch (Exception e) {
+				return FutureUtils.completedExceptionally(e);
+			}
+		} else {
+			try {
+				executions = schedulerNG.getSourceExecutions();
+			} catch (Exception e) {
+				return FutureUtils.completedExceptionally(e);
+			}
+			sourceCoordinator.updateDynamicConf(reservedDynamicConfig, dynamicInfo.getValue());
 		}
-		for (Execution sourceExecution : sourceExecutions) {
-			sourceExecution.triggerSourceControl(sourceControlInfo);
+
+		for (Execution execution : executions) {
+			execution.notifyDynamicInfo(dynamicInfo);
 		}
+
+		if (reservedDynamicConfig == null
+			&& jobGraph.getJobID() != null
+			&& jobGraph.getJobID().toHexString().equals(dynamicInfo.getScopeId())) {
+			jobGraph.getDynamicConf().put(dynamicInfo.getKey(), dynamicInfo.getValue());
+		}
+
 		return CompletableFuture.completedFuture(Acknowledge.get());
 	}
 

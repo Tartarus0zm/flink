@@ -97,6 +97,7 @@ import java.io.IOException;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.RunnableFuture;
 
@@ -233,6 +234,7 @@ public class TaskCheckpointingBehaviourTest extends TestLogger {
 				mock(PartitionProducerStateChecker.class),
 				true,
 				false,
+				new ConcurrentHashMap<>(),
 				Executors.directExecutor());
 	}
 

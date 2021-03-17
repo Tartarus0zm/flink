@@ -21,7 +21,7 @@ package org.apache.flink.streaming.api.functions.source;
 import org.apache.flink.annotation.Public;
 import org.apache.flink.annotation.PublicEvolving;
 import org.apache.flink.api.common.functions.Function;
-import org.apache.flink.runtime.jobmaster.SourceControlInfo;
+import org.apache.flink.runtime.jobmaster.DynamicInfo;
 import org.apache.flink.streaming.api.TimeCharacteristic;
 import org.apache.flink.streaming.api.functions.TimestampAssigner;
 import org.apache.flink.streaming.api.watermark.Watermark;
@@ -173,7 +173,7 @@ public interface SourceFunction<T> extends Function, Serializable {
 	default void configureCommitOffsetsHandler(boolean enable) throws Exception {
 	}
 
-	default void triggerSourceControl(SourceControlInfo sourceControlInfo) {
+	default void triggerSourceControl(DynamicInfo dynamicInfo) {
 	}
 
 	default String getName() {

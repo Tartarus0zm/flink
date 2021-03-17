@@ -83,6 +83,7 @@ import java.net.URL;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 
 import static org.apache.flink.runtime.util.NettyShuffleDescriptorBuilder.createRemoteWithIdAndLocation;
@@ -820,7 +821,8 @@ public class TaskExecutorSubmissionTest extends TestLogger {
 			producedPartitions,
 			inputGates,
 			true,
-			false);
+			false,
+			new ConcurrentHashMap<>());
 	}
 
 	/**

@@ -19,7 +19,7 @@
 package org.apache.flink.runtime.rest.handler.dynamicconfig;
 
 import org.apache.flink.api.common.time.Time;
-import org.apache.flink.runtime.dispatcher.DynamicConfig;
+import org.apache.flink.runtime.dispatcher.ReservedDynamicConfig;
 import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.rest.handler.AbstractRestHandler;
 import org.apache.flink.runtime.rest.handler.HandlerRequest;
@@ -48,12 +48,16 @@ import javax.annotation.Nonnull;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
+import static org.apache.flink.configuration.ConfigConstants.DEFAULT_DYNAMIC_CONF_PREFIX;
+
 /**
  * Unified entryPoint for dynamic config.
  */
 public class DynamicConfigHandlers extends AbstractAsynchronousOperationHandlers<OperationKey, Acknowledge> {
 
 	private static final Logger LOG = LoggerFactory.getLogger(DynamicConfigHandlers.class);
+
+	private static final int MAX_KEY_SIZE = 30;
 
 	/**
 	 * @param operationCacheCloseTimeout CompletedOperationCache Asynchronous close via configurable timeout in seconds.
@@ -84,18 +88,26 @@ public class DynamicConfigHandlers extends AbstractAsynchronousOperationHandlers
 		}
 
 		private void check(String scopeId, String key, String value) throws RestHandlerException {
-			if (DynamicConfig.get(key) == null) {
-				throw new RestHandlerException("Unsupported dynamic key " + key, HttpResponseStatus.BAD_REQUEST);
+			if (key == null || ReservedDynamicConfig.get(key) == null
+								&& !key.startsWith(DEFAULT_DYNAMIC_CONF_PREFIX)) {
+				throw new RestHandlerException("Unsupported dynamic key " + key + ". The key should be started with " +
+					DEFAULT_DYNAMIC_CONF_PREFIX + " or reserved.", HttpResponseStatus.BAD_REQUEST);
+			} else if (key.length() > MAX_KEY_SIZE || value != null && value.length() > MAX_KEY_SIZE) {
+				throw new RestHandlerException("key length " + key.length() +
+					" or value length " + value.length() + "is bigger than permitted " + MAX_KEY_SIZE, HttpResponseStatus.BAD_REQUEST);
 			}
-			switch (DynamicConfig.get(key)) {
-				case JOB_SOURCE_LIMIT_RATE:
-					try {
-						Double.parseDouble(value);
-					} catch (NumberFormatException e) {
-						throw new RestHandlerException("jobSourceLimitRate's value type must be double",
-							HttpResponseStatus.BAD_REQUEST);
-					}
-					break;
+
+			if (ReservedDynamicConfig.get(key) != null) {
+				switch (ReservedDynamicConfig.get(key)) {
+					case JOB_SOURCE_LIMIT_RATE:
+						try {
+							Double.parseDouble(value);
+						} catch (NumberFormatException e) {
+							throw new RestHandlerException("jobSourceLimitRate's value type must be double",
+								HttpResponseStatus.BAD_REQUEST);
+						}
+						break;
+				}
 			}
 		}
 

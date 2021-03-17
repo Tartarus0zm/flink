@@ -105,6 +105,7 @@ import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
@@ -330,6 +331,8 @@ public class ExecutionGraph implements AccessExecutionGraph {
 
 	private volatile CompletableFuture<Collection<ExecutionAttemptID>> reconcileFuture;
 
+	private ConcurrentHashMap<String, String> dynamicConf;
+
 	// --------------------------------------------------------------------------------------------
 	//   Constructors
 	// --------------------------------------------------------------------------------------------
@@ -349,7 +352,8 @@ public class ExecutionGraph implements AccessExecutionGraph {
 			PartitionReleaseStrategy.Factory partitionReleaseStrategyFactory,
 			ShuffleMaster<?> shuffleMaster,
 			JobMasterPartitionTracker partitionTracker,
-			ScheduleMode scheduleMode) throws IOException {
+			ScheduleMode scheduleMode,
+			ConcurrentHashMap<String, String> dynamicConf) throws IOException {
 
 		this.jobInformation = Preconditions.checkNotNull(jobInformation);
 
@@ -409,6 +413,7 @@ public class ExecutionGraph implements AccessExecutionGraph {
 		this.resultPartitionAvailabilityChecker = new ExecutionGraphResultPartitionAvailabilityChecker(
 			this::createResultPartitionId,
 			partitionTracker);
+		this.dynamicConf = dynamicConf;
 	}
 
 	public void start(@Nonnull ComponentMainThreadExecutor jobMasterMainThreadExecutor) {
@@ -1894,5 +1899,13 @@ public class ExecutionGraph implements AccessExecutionGraph {
 
 	public void setJobDeployEnd(long jobDeployEnd) {
 		this.jobDeployEnd = jobDeployEnd;
+	}
+
+	public ConcurrentHashMap<String, String> getDynamicConf() {
+		return dynamicConf;
+	}
+
+	public void setDynamicConf(ConcurrentHashMap<String, String> dynamicConf) {
+		this.dynamicConf = dynamicConf;
 	}
 }

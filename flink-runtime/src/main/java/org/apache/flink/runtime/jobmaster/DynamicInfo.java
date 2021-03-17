@@ -18,24 +18,23 @@
 
 package org.apache.flink.runtime.jobmaster;
 
-import org.apache.flink.runtime.dispatcher.DynamicConfig;
-
 import java.util.Objects;
 
 /**
- * Unified entryPoint for master to control sources.
- * Define member here and call Execution's triggerSourceControl function, then get it in the source for control.
- * All null members should be ignored in the sources.
+ * Unified entryPoint for dynamic info. It can be used by both flink system and users.
+ * For flink system, it transferred to SourceFunction's triggerSourceControl method.
+ * Note: All null members should be ignored in the sources.
+ * For users, it can be accessed by RichFunction's getRuntime method.
  */
-public class SourceControlInfo implements java.io.Serializable {
+public class DynamicInfo implements java.io.Serializable {
 	static final long serialVersionUID = 1L;
 
 	// scopeId very likely flink jobId
-	private String scopeId;
-	private DynamicConfig key;
-	private String value;
+	private final String scopeId;
+	private final String key;
+	private final String value;
 
-	public SourceControlInfo(String scopeId, DynamicConfig key, String value) {
+	public DynamicInfo(String scopeId, String key, String value) {
 		this.scopeId = scopeId;
 		this.key = key;
 		this.value = value;
@@ -45,24 +44,12 @@ public class SourceControlInfo implements java.io.Serializable {
 		return scopeId;
 	}
 
-	public void setScopeId(String scopeId) {
-		this.scopeId = scopeId;
-	}
-
-	public DynamicConfig getKey() {
+	public String getKey() {
 		return key;
-	}
-
-	public void setKey(DynamicConfig key) {
-		this.key = key;
 	}
 
 	public String getValue() {
 		return value;
-	}
-
-	public void setValue(String value) {
-		this.value = value;
 	}
 
 	@Override
@@ -73,22 +60,23 @@ public class SourceControlInfo implements java.io.Serializable {
 		if (o == null || getClass() != o.getClass()) {
 			return false;
 		}
-		SourceControlInfo that = (SourceControlInfo) o;
-		return Objects.equals(scopeId, that.getScopeId()) && key == that.getKey()
-			&& Objects.equals(value, that.getValue());
+		DynamicInfo that = (DynamicInfo) o;
+		return Objects.equals(scopeId, that.scopeId) &&
+			Objects.equals(key, that.key) &&
+			Objects.equals(value, that.value);
 	}
 
 	@Override
 	public int hashCode() {
-		return Objects.hash(value);
+		return Objects.hash(scopeId, key, value);
 	}
 
 	@Override
 	public String toString() {
-		return "SourceControlInfo{" +
-			"scopeId =" + scopeId +
-			", key = " + key.name() +
-			", value = " + value +
+		return "DynamicInfo{" +
+			"scopeId='" + scopeId + '\'' +
+			", key='" + key + '\'' +
+			", value='" + value + '\'' +
 			'}';
 	}
 }

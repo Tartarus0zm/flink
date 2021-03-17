@@ -206,6 +206,11 @@ public class HighAvailabilityOptions {
 			.defaultValue("/running_job_registry/");
 
 	@Documentation.Section(Documentation.Sections.EXPERT_ZOOKEEPER_HIGH_AVAILABILITY)
+	public static final ConfigOption<String> ZOOKEEPER_DYNAMIC_CONF_PATH =
+		key("high-availability.zookeeper.path.dynamic-conf")
+			.defaultValue("/dynamic-conf/");
+
+	@Documentation.Section(Documentation.Sections.EXPERT_ZOOKEEPER_HIGH_AVAILABILITY)
 	public static final ConfigOption<String> ZOOKEEPER_CLIENT_ACL =
 			key("high-availability.zookeeper.client.acl")
 			.defaultValue("open")

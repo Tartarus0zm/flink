@@ -36,6 +36,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.Serializable;
 import java.util.Collection;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * A task deployment descriptor contains all the information necessary to deploy a task on a task manager.
@@ -150,6 +151,8 @@ public final class TaskDeploymentDescriptor implements Serializable {
 
 	private final boolean downgradeRecovery;
 
+	private final ConcurrentHashMap<String, String> dynamicConf;
+
 	public TaskDeploymentDescriptor(
 		JobID jobId,
 		MaybeOffloaded<JobInformation> serializedJobInformation,
@@ -163,7 +166,8 @@ public final class TaskDeploymentDescriptor implements Serializable {
 		Collection<ResultPartitionDeploymentDescriptor> resultPartitionDeploymentDescriptors,
 		Collection<InputGateDeploymentDescriptor> inputGateDeploymentDescriptors,
 		boolean isCheckpointSchedulerEnabled,
-		boolean downgradeRecovery) {
+		boolean downgradeRecovery,
+		ConcurrentHashMap<String, String> dynamicConf) {
 
 		this.jobId = Preconditions.checkNotNull(jobId);
 
@@ -188,6 +192,7 @@ public final class TaskDeploymentDescriptor implements Serializable {
 		this.inputGates = Preconditions.checkNotNull(inputGateDeploymentDescriptors);
 		this.isCheckpointSchedulerEnabled = isCheckpointSchedulerEnabled;
 		this.downgradeRecovery = downgradeRecovery;
+		this.dynamicConf = dynamicConf;
 	}
 
 	/**
@@ -287,6 +292,10 @@ public final class TaskDeploymentDescriptor implements Serializable {
 
 	public boolean isDowngradeRecovery() {
 		return downgradeRecovery;
+	}
+
+	public ConcurrentHashMap<String, String> getDynamicConf() {
+		return dynamicConf;
 	}
 
 	/**

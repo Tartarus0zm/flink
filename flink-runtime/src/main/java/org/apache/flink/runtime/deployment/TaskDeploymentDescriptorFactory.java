@@ -49,6 +49,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Factory of {@link TaskDeploymentDescriptor} to deploy {@link org.apache.flink.runtime.taskmanager.Task} from {@link Execution}.
@@ -64,6 +65,7 @@ public class TaskDeploymentDescriptorFactory {
 	private final ExecutionEdge[][] inputEdges;
 	private final boolean isCheckpointSchedulerEnabled;
 	private final boolean isDowngradeRecovery;
+	private final ConcurrentHashMap<String, String> dynamicConf;
 
 	private TaskDeploymentDescriptorFactory(
 			ExecutionAttemptID executionId,
@@ -75,7 +77,8 @@ public class TaskDeploymentDescriptorFactory {
 			int subtaskIndex,
 			ExecutionEdge[][] inputEdges,
 			boolean isCheckpointSchedulerEnabled,
-			boolean isDowngradeRecovery) {
+			boolean isDowngradeRecovery,
+			ConcurrentHashMap<String, String> dynamicConf) {
 		this.executionId = executionId;
 		this.attemptNumber = attemptNumber;
 		this.serializedJobInformation = serializedJobInformation;
@@ -86,6 +89,7 @@ public class TaskDeploymentDescriptorFactory {
 		this.inputEdges = inputEdges;
 		this.isCheckpointSchedulerEnabled = isCheckpointSchedulerEnabled;
 		this.isDowngradeRecovery = isDowngradeRecovery;
+		this.dynamicConf = dynamicConf;
 	}
 
 	public TaskDeploymentDescriptor createDeploymentDescriptor(
@@ -106,7 +110,8 @@ public class TaskDeploymentDescriptorFactory {
 			new ArrayList<>(producedPartitions),
 			createInputGateDeploymentDescriptors(),
 			isCheckpointSchedulerEnabled,
-			isDowngradeRecovery);
+			isDowngradeRecovery,
+			dynamicConf);
 	}
 
 	private List<InputGateDeploymentDescriptor> createInputGateDeploymentDescriptors() {
@@ -158,7 +163,8 @@ public class TaskDeploymentDescriptorFactory {
 			executionVertex.getParallelSubtaskIndex(),
 			executionVertex.getAllInputEdges(),
 			executionGraph.isCheckpointSchedulerEnabled(),
-			executionGraph.isDowngradeRecovery());
+			executionGraph.isDowngradeRecovery(),
+			executionGraph.getDynamicConf());
 	}
 
 	private static MaybeOffloaded<JobInformation> getSerializedJobInformation(ExecutionGraph executionGraph) {

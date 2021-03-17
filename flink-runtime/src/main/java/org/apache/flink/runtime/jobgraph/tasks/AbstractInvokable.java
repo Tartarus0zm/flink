@@ -24,7 +24,7 @@ import org.apache.flink.runtime.checkpoint.CheckpointMetaData;
 import org.apache.flink.runtime.checkpoint.CheckpointMetrics;
 import org.apache.flink.runtime.checkpoint.CheckpointOptions;
 import org.apache.flink.runtime.execution.Environment;
-import org.apache.flink.runtime.jobmaster.SourceControlInfo;
+import org.apache.flink.runtime.jobmaster.DynamicInfo;
 
 import java.util.concurrent.Future;
 
@@ -262,8 +262,8 @@ public abstract class AbstractInvokable {
 		throw new UnsupportedOperationException(String.format("configureCommitOffsetsHandler not supported by %s", this.getClass().getName()));
 	}
 
-	public void triggerSourceControl(SourceControlInfo sourceControlInfo) {
-		throw new UnsupportedOperationException(String.format("SourceControl not supported by %s", this.getClass().getName()));
+	public void notifyDynamicInfo(DynamicInfo dynamicInfo) {
+		throw new UnsupportedOperationException(String.format("notifyDynamicConf not supported by %s", this.getClass().getName()));
 	}
 
 	/**

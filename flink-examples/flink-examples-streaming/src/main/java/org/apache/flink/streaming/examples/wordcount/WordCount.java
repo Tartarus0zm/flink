@@ -50,7 +50,6 @@ public class WordCount {
 	// *************************************************************************
 
 	public static void main(String[] args) throws Exception {
-
 		// Checking input parameters
 		final MultipleParameterTool params = MultipleParameterTool.fromArgs(args);
 

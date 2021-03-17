@@ -46,6 +46,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 import static org.apache.flink.util.Preconditions.checkNotNull;
@@ -109,6 +110,8 @@ public class JobGraph implements Serializable {
 
 	/** List of classpaths required to run this job. */
 	private List<URL> classpaths = Collections.emptyList();
+
+	private ConcurrentHashMap<String, String> dynamicConf = new ConcurrentHashMap<>();
 
 	// --------------------------------------------------------------------------------------------
 
@@ -627,5 +630,13 @@ public class JobGraph implements Serializable {
 				jobConfiguration
 			);
 		}
+	}
+
+	public ConcurrentHashMap<String, String> getDynamicConf() {
+		return dynamicConf;
+	}
+
+	public void setDynamicConf(ConcurrentHashMap<String, String> dynamicConf) {
+		this.dynamicConf = dynamicConf;
 	}
 }

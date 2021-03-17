@@ -283,8 +283,8 @@ public interface JobMasterGateway extends
 
 	/**
 	 * Unified dynamic control entry.
-	 * @param sourceControlInfo
+	 * @param dynamicInfo
 	 * @return
 	 */
-	CompletableFuture<Acknowledge> notifySourceControl(SourceControlInfo sourceControlInfo);
+	CompletableFuture<Acknowledge> notifyDynamicInfo(DynamicInfo dynamicInfo);
 }

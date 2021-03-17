@@ -137,6 +137,8 @@ public interface SchedulerNG {
 
 	Execution[] getSourceExecutions() throws Exception;
 
+	Execution[] getAllExecutions() throws Exception;
+
 	CheckpointCoordinator getCheckpointCoordinator();
 
 	void reconcile() throws Exception;

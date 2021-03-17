@@ -52,7 +52,7 @@ import org.apache.flink.runtime.jobmanager.scheduler.SlotSharingGroup;
 import org.apache.flink.runtime.jobmanager.slots.TaskManagerGateway;
 import org.apache.flink.runtime.jobmaster.LogicalSlot;
 import org.apache.flink.runtime.jobmaster.SlotRequestId;
-import org.apache.flink.runtime.jobmaster.SourceControlInfo;
+import org.apache.flink.runtime.jobmaster.DynamicInfo;
 import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.messages.TaskBackPressureResponse;
 import org.apache.flink.runtime.shuffle.NettyShuffleMaster;
@@ -1089,12 +1089,12 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 		}
 	}
 
-	public void triggerSourceControl(SourceControlInfo sourceControlInfo) {
+	public void notifyDynamicInfo(DynamicInfo dynamicInfo) {
 		final LogicalSlot slot = assignedResource;
 
 		if (slot != null) {
 			final TaskManagerGateway taskManagerGateway = slot.getTaskManagerGateway();
-			taskManagerGateway.triggerSourceControl(attemptId, sourceControlInfo, rpcTimeout);
+			taskManagerGateway.notifyDynamicInfo(attemptId, dynamicInfo, rpcTimeout);
 		} else {
 			LOG.debug("The execution has no slot assigned. This indicates that the execution is no longer running.");
 		}

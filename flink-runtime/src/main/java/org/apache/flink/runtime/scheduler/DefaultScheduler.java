@@ -223,6 +223,7 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 
 	private void maybeRestartTasks(final FailureHandlingResult failureHandlingResult) {
 		if (failureHandlingResult.canRestart()) {
+			getExecutionGraph().setDynamicConf(getJobGraph().getDynamicConf());
 			restartTasksWithDelay(failureHandlingResult);
 		} else {
 			failJob(failureHandlingResult.getError());

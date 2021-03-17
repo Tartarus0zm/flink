@@ -26,7 +26,7 @@ import org.apache.flink.runtime.deployment.TaskDeploymentDescriptor;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.executiongraph.PartitionInfo;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
-import org.apache.flink.runtime.jobmaster.SourceControlInfo;
+import org.apache.flink.runtime.jobmaster.DynamicInfo;
 import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.messages.TaskBackPressureResponse;
 import org.apache.flink.runtime.rpc.RpcTimeout;
@@ -167,8 +167,8 @@ public interface TaskManagerGateway {
 		boolean enable,
 		@RpcTimeout Time timeout);
 
-	void triggerSourceControl(
+	void notifyDynamicInfo(
 		ExecutionAttemptID executionAttemptID,
-		SourceControlInfo sourceControlInfo,
+		DynamicInfo dynamicInfo,
 		@RpcTimeout Time timeout);
 }

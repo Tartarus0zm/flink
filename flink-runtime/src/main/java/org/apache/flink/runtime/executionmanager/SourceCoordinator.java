@@ -1,8 +1,8 @@
 package org.apache.flink.runtime.executionmanager;
 
 import org.apache.flink.api.common.KafkaConfig;
+import org.apache.flink.runtime.dispatcher.ReservedDynamicConfig;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
-import org.apache.flink.runtime.jobmaster.SourceControlInfo;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -66,15 +66,15 @@ public class SourceCoordinator {
 		return maxProgressDiff;
 	}
 
-	public void updateControlInfo(SourceControlInfo sourceControlInfo) {
-		switch (sourceControlInfo.getKey()) {
+	public void updateDynamicConf(ReservedDynamicConfig reservedDynamicConfig, String value) {
+		switch (reservedDynamicConfig) {
 			case MAX_SOURCE_WATERMARK_DIFF:
 			case MAX_KAFKA_TIMESTAMP_DIFF:
-				maxProgressDiff = Long.parseLong(sourceControlInfo.getValue());
+				maxProgressDiff = Long.parseLong(value);
 				checkArgument(maxProgressDiff > 0);
 				break;
 			case SOURCE_PROGRESS_RATE:
-				progressRate = Double.parseDouble(sourceControlInfo.getValue());
+				progressRate = Double.parseDouble(value);
 				checkArgument(progressRate >= 1);
 				maxProgressDiff = (maxProgressDiff != Long.MAX_VALUE ? maxProgressDiff : DEFAULT_MAX_PROGRESS_DIFF);
 				processStart = Long.MIN_VALUE;

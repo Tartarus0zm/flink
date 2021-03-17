@@ -42,13 +42,13 @@ import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.jobgraph.JobVertex;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobmanager.JobGraphWriter;
+import org.apache.flink.runtime.jobmaster.DynamicInfo;
 import org.apache.flink.runtime.jobmaster.JobManagerRunner;
 import org.apache.flink.runtime.jobmaster.JobManagerRunnerImpl;
 import org.apache.flink.runtime.jobmaster.JobManagerSharedServices;
 import org.apache.flink.runtime.jobmaster.JobMasterGateway;
 import org.apache.flink.runtime.jobmaster.JobNotFinishedException;
 import org.apache.flink.runtime.jobmaster.JobResult;
-import org.apache.flink.runtime.jobmaster.SourceControlInfo;
 import org.apache.flink.runtime.jobmaster.factories.DefaultJobManagerJobMetricGroupFactory;
 import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.messages.FlinkJobNotFoundException;
@@ -88,9 +88,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+
+import static org.apache.flink.configuration.ConfigConstants.DEFAULT_DYNAMIC_CONF_PREFIX;
 
 /**
  * Base class for the Dispatcher component. The Dispatcher component is responsible
@@ -101,6 +104,8 @@ import java.util.stream.Collectors;
 public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<DispatcherId> implements DispatcherGateway {
 
 	public static final String DISPATCHER_NAME = "dispatcher";
+
+	private static final int MAX_USER_DYNAMIC_CONF_SIZE = 100;
 
 	private final Configuration configuration;
 
@@ -133,7 +138,8 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 
 	protected final CompletableFuture<ApplicationStatus> shutDownFuture;
 
-	private final Map<Tuple2<String, String>, String> dynamicConfigs;
+	private final ConcurrentHashMap<String, ConcurrentHashMap<String, String>> dynamicConfigs;
+	private final ConcurrentHashMap<String, ConcurrentHashMap<String, String>> userDynamicConf;
 
 	public Dispatcher(
 			RpcService rpcService,
@@ -174,7 +180,8 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 
 		this.recoveredJobs = new HashSet<>(recoveredJobs);
 
-		this.dynamicConfigs = new HashMap<>();
+		this.dynamicConfigs = new ConcurrentHashMap<>();
+		this.userDynamicConf = new ConcurrentHashMap<>();
 	}
 
 	//------------------------------------------------------
@@ -212,6 +219,7 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 
 	private void startRecoveredJobs() {
 		for (JobGraph recoveredJob : recoveredJobs) {
+			recoverDynamicConf(recoveredJob);
 			FutureUtils.assertNoException(runJob(recoveredJob)
 				.handle(handleRecoveredJobStartError(recoveredJob.getJobID())));
 		}
@@ -378,6 +386,21 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 					}
 				},
 				getMainThreadExecutor());
+	}
+
+	private void recoverDynamicConf(JobGraph jobGraph) {
+		ConcurrentHashMap<String, String> dynamicConfInZk = new ConcurrentHashMap<>();
+		try {
+			dynamicConfInZk.putAll(runningJobsRegistry.getDynamicConf(jobGraph.getJobID()));
+		} catch (IOException e) {
+			log.warn("Fail to recover dynamicConf in zk for {}.", jobGraph.getJobID(), e);
+		}
+
+		userDynamicConf.put(jobGraph.getJobID().toHexString(), dynamicConfInZk);
+		dynamicConfigs.put(jobGraph.getJobID().toHexString(), dynamicConfInZk);
+		jobGraph.setDynamicConf(dynamicConfInZk);
+
+		log.info("Restored dynamicConf is {}.", userDynamicConf);
 	}
 
 	private CompletableFuture<JobManagerRunner> createJobManagerRunner(JobGraph jobGraph) {
@@ -651,28 +674,21 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 
 	@Override
 	public CompletableFuture<Acknowledge> triggerDynamicConfig(String scopeId, String key, String value, @RpcTimeout Time timeout) {
+		if (userDynamicConf.get(key) != null && userDynamicConf.get(key).size() > MAX_USER_DYNAMIC_CONF_SIZE) {
+			log.warn("User dynamicConf's size {} is bigger than permitted {}.",
+				userDynamicConf.get(key).size(), MAX_USER_DYNAMIC_CONF_SIZE);
+			return CompletableFuture.completedFuture(Acknowledge.get());
+		}
+
 		log.info("Dynamic config: scopeId {}, key {}, value {}", scopeId, key, value);
 
 		CompletableFuture<Acknowledge> completableFuture;
-		DynamicConfig dynamicConfigKey = DynamicConfig.get(key);
+		ReservedDynamicConfig reservedDynamicConfigKey = ReservedDynamicConfig.get(key);
 		// scopeId very likely flink jobId
-		switch (dynamicConfigKey) {
-			case JOB_SOURCE_LIMIT_RATE:
-			case SEEK_TO_END:
-			case JOB_SOURCE_LIMIT_QPS:
-			case JOB_SOURCE_SAMPLING_LOSS_RATE:
-			case MAX_SOURCE_WATERMARK_DIFF:
-			case MAX_KAFKA_TIMESTAMP_DIFF:
-			case SOURCE_PROGRESS_RATE:
-				completableFuture = notifySourceControl(new SourceControlInfo(scopeId, dynamicConfigKey, value), false, timeout);
-				break;
-			case CHANGE_LOG_LEVEL:
-				completableFuture = changeLogLevel(value, timeout);
-				break;
-			default:
-				String info = "Unsupported dynamic key " + key;
-				log.error(info);
-				throw new CompletionException(new IllegalArgumentException(info));
+		if (ReservedDynamicConfig.CHANGE_LOG_LEVEL.equals(reservedDynamicConfigKey)) {
+			completableFuture = changeLogLevel(value, timeout);
+		} else {
+			completableFuture = notifyDynamicInfo(new DynamicInfo(scopeId, key, value), false, timeout);
 		}
 
 		completableFuture.whenCompleteAsync(
@@ -680,25 +696,29 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 				if (throwable != null) {
 					log.warn("dynamic config(scopeId={}, key={}, value={}) fail", scopeId, key, value);
 				} else {
-					log.info("dynamic config(scopeId={}, key={}, value={}) success", scopeId, key, value);
-					dynamicConfigs.put(Tuple2.of(scopeId, key), value);
+					log.info("dynamic config(scopeId={}, key={}, value={}) success for task", scopeId, key, value);
+					ConcurrentHashMap<String, String> kv = dynamicConfigs.getOrDefault(scopeId, new ConcurrentHashMap<>());
+					kv.put(key, value);
+					dynamicConfigs.put(scopeId, kv);
+
+					persistDynamicConf(scopeId, key, value);
 				}
 			},
 			getMainThreadExecutor());
 		return completableFuture;
 	}
 
-	private CompletableFuture<Acknowledge> notifySourceControl(SourceControlInfo sourceControlInfo, boolean healthCheck, @RpcTimeout Time timeout) {
+	private CompletableFuture<Acknowledge> notifyDynamicInfo(DynamicInfo dynamicInfo, boolean healthCheck, @RpcTimeout Time timeout) {
 //		if (healthCheck) {
-//			String msg = "Forbidden adjusting job's " + sourceControlInfo.getKey().name() + " when healthCheck is true";
+//			String msg = "Forbidden adjusting job's " + dynamicInfo.getKey().name() + " when healthCheck is true";
 //			log.error(msg);
 //			return FutureUtils.completedExceptionally(new FlinkException(msg));
 //		}
 		// healthCheck is not support now, ignore;
 		final CompletableFuture<JobMasterGateway> jobMasterGatewayFuture = getJobMasterGatewayFuture(
-			JobID.fromHexString(sourceControlInfo.getScopeId()));
+			JobID.fromHexString(dynamicInfo.getScopeId()));
 		return jobMasterGatewayFuture.thenCompose(
-			(JobMasterGateway jobMasterGateway) -> jobMasterGateway.notifySourceControl(sourceControlInfo));
+			(JobMasterGateway jobMasterGateway) -> jobMasterGateway.notifyDynamicInfo(dynamicInfo));
 	}
 
 	private CompletableFuture<Acknowledge> changeLogLevel(String level, @RpcTimeout Time timeout) {
@@ -712,8 +732,31 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 		return runResourceManagerCommand(resourceManagerGateway -> resourceManagerGateway.changeLogLevel(level, timeout));
 	}
 
+	// Only user dynamic conf should be persisted for failover.
+	private void persistDynamicConf(String scopeId, String key, String value) {
+		JobID jobID;
+		try {
+			jobID = JobID.fromHexString(scopeId);
+		} catch (Exception e) {
+			log.warn("scopeId {} is not jobID", scopeId);
+			return;
+		}
+
+		if (key.startsWith(DEFAULT_DYNAMIC_CONF_PREFIX)) {
+			ConcurrentHashMap<String, String> dynamicConf = userDynamicConf
+				.getOrDefault(scopeId, new ConcurrentHashMap<>());
+			dynamicConf.put(key, value);
+			userDynamicConf.put(scopeId, dynamicConf);
+			try {
+				runningJobsRegistry.setDynamicConf(jobID, dynamicConf);
+			} catch (IOException e) {
+				log.warn("dynamic config(scopeId={}, key={}, value={}) fail in zookeeper", scopeId, key, value);
+			}
+		}
+	}
+
 	@Override
-	public Map<Tuple2<String, String>, String> getDynamicConfig(@RpcTimeout Time timeout) {
+	public ConcurrentHashMap<String, ConcurrentHashMap<String, String>> getDynamicConfig(@RpcTimeout Time timeout) {
 		return dynamicConfigs;
 	}
 
