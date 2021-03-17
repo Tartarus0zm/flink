@@ -36,12 +36,38 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
+
 import java.math.BigDecimal
 import java.util.concurrent.TimeUnit
+
+import scala.collection.Seq
 
 @RunWith(classOf[Parameterized])
 class WindowAggregateITCase(mode: StateBackendMode)
   extends StreamingWithStateTestBase(mode) {
+
+  // -------------------------------------------------------------------------------
+  // Expected output data for TUMBLE WINDOW tests
+  // Result of CUBE(`int`), ROLLUP(`int`), GROUPING SETS((`int`),()) should be same
+  // -------------------------------------------------------------------------------
+  val TumbleWindowGroupSetExpectedData = Seq(
+    "0,0,0,1970-01-01T00:00:00.003,1,1",
+    "0,0,0,1970-01-01T00:00:00.003,2,1",
+    "0,1,1,1970-01-01T00:00:00.003,null,2",
+    "0,0,0,1970-01-01T00:00:00.006,2,1",
+    "0,0,0,1970-01-01T00:00:00.006,5,1",
+    "0,1,1,1970-01-01T00:00:00.006,null,2",
+    "0,0,0,1970-01-01T00:00:00.009,3,2",
+    "0,0,0,1970-01-01T00:00:00.009,5,1",
+    "0,1,1,1970-01-01T00:00:00.009,null,3",
+    "0,0,0,1970-01-01T00:00:00.018,4,1",
+    "0,1,1,1970-01-01T00:00:00.018,null,1",
+    "0,0,0,1970-01-01T00:00:00.033,4,0",
+    "0,1,1,1970-01-01T00:00:00.033,null,0")
+
+  val TumbleWindowCubeExpectedData = TumbleWindowGroupSetExpectedData
+
+  val TumbleWindowRollupExpectedData = TumbleWindowGroupSetExpectedData
 
   val data = List(
     (1L, 1, 1d, 1f, new BigDecimal("1"), "Hi", "a"),
@@ -557,6 +583,145 @@ class WindowAggregateITCase(mode: StateBackendMode)
       "(true,Hi,a,1,1970-01-01T00:00,1970-01-01T00:00:00.010)",
       "(true,null,null,1,1970-01-01T00:00:00.030,1970-01-01T00:00:00.040)")
     assertEquals(expected.sorted, sink.getRawResults.sorted)
+  }
+
+  @Test
+  def testWindowAggregateWithGroupingSet(): Unit = {
+    val stream = failingDataSource(data)
+      .assignTimestampsAndWatermarks(
+        new TimestampAndWatermarkWithOffset[(
+          Long, Int, Double, Float, BigDecimal, String, String)](10L))
+    val table =
+      stream.toTable(tEnv, 'rowtime.rowtime, 'int, 'double, 'float, 'bigdec, 'string, 'name)
+    tEnv.registerTable("T1", table)
+    val sql =
+      """
+        |SELECT
+        |GROUP_ID(),
+        |GROUPING_ID(`int`),
+        |GROUPING(`int`),
+        |TUMBLE_END(rowtime, INTERVAL '0.003' SECOND), `int`, COUNT(name)
+        |FROM T1
+        |GROUP BY GROUPING SETS (`int`, ()), TUMBLE(rowtime, INTERVAL '0.003' SECOND)
+      """.stripMargin
+    val sink = new TestingRetractSink
+    tEnv.sqlQuery(sql).toRetractStream[Row].addSink(sink)
+    env.execute()
+
+    assertEquals(TumbleWindowGroupSetExpectedData.sorted, sink.getRetractResults.sorted)
+  }
+
+  @Test(expected = classOf[RuntimeException])
+  def testWindowAggregateWithGroupingSetError(): Unit = {
+    // Each grouping by keys must contain same window
+    val stream = env.fromCollection(data)
+      .assignTimestampsAndWatermarks(
+        new TimestampAndWatermarkWithOffset[(
+          Long, Int, Double, Float, BigDecimal, String, String)](10L))
+    val table =
+      stream.toTable(tEnv, 'rowtime.rowtime, 'int, 'double, 'float, 'bigdec, 'string, 'name)
+    tEnv.registerTable("T1", table)
+    val sql =
+      """
+        |SELECT TUMBLE_END(rowtime, INTERVAL '0.003' SECOND), `int`, COUNT(name)
+        |FROM T1
+        |GROUP BY GROUPING SETS ((`int`, TUMBLE(rowtime, INTERVAL '0.003' SECOND)), ())
+      """.stripMargin
+    val sink = new TestingRetractSink
+    tEnv.sqlQuery(sql).toRetractStream[Row].addSink(sink)
+    env.execute()
+  }
+
+  @Test
+  def testWindowAggregateWithCube(): Unit = {
+    val stream = failingDataSource(data)
+      .assignTimestampsAndWatermarks(
+        new TimestampAndWatermarkWithOffset[(
+          Long, Int, Double, Float, BigDecimal, String, String)](10L))
+    val table =
+      stream.toTable(tEnv, 'rowtime.rowtime, 'int, 'double, 'float, 'bigdec, 'string, 'name)
+    tEnv.registerTable("T1", table)
+    val sql =
+      """
+        |SELECT
+        |GROUP_ID(),
+        |GROUPING_ID(`int`),
+        |GROUPING(`int`),
+        |TUMBLE_END(rowtime, INTERVAL '0.003' SECOND), `int`, COUNT(name)
+        |FROM T1
+        |GROUP BY cube (`int`), TUMBLE(rowtime, INTERVAL '0.003' SECOND)
+      """.stripMargin
+    val sink = new TestingRetractSink
+    tEnv.sqlQuery(sql).toRetractStream[Row].addSink(sink)
+    env.execute()
+    assertEquals(TumbleWindowCubeExpectedData.sorted, sink.getRetractResults.sorted)
+  }
+
+  @Test(expected = classOf[RuntimeException])
+  def testWindowAggregateWithCubeError(): Unit = {
+    // Each grouping by keys must contain same window
+    val stream = env.fromCollection(data)
+      .assignTimestampsAndWatermarks(
+        new TimestampAndWatermarkWithOffset[(
+          Long, Int, Double, Float, BigDecimal, String, String)](10L))
+    val table =
+      stream.toTable(tEnv, 'rowtime.rowtime, 'int, 'double, 'float, 'bigdec, 'string, 'name)
+    tEnv.registerTable("T1", table)
+    val sql =
+      """
+        |SELECT TUMBLE_END(rowtime, INTERVAL '0.003' SECOND), `int`, COUNT(name)
+        |FROM T1
+        |GROUP BY cube(`int`, TUMBLE(rowtime, INTERVAL '0.003' SECOND))
+      """.stripMargin
+    val sink = new TestingRetractSink
+    tEnv.sqlQuery(sql).toRetractStream[Row].addSink(sink)
+    env.execute()
+  }
+
+  @Test
+  def testWindowAggregateWithRollup(): Unit = {
+    val stream = failingDataSource(data)
+      .assignTimestampsAndWatermarks(
+        new TimestampAndWatermarkWithOffset[(
+          Long, Int, Double, Float, BigDecimal, String, String)](10L))
+    val table =
+      stream.toTable(tEnv, 'rowtime.rowtime, 'int, 'double, 'float, 'bigdec, 'string, 'name)
+    tEnv.registerTable("T1", table)
+    val sql =
+      """
+        |SELECT
+        |GROUP_ID(),
+        |GROUPING_ID(`int`),
+        |GROUPING(`int`),
+        |TUMBLE_END(rowtime, INTERVAL '0.003' SECOND), `int`, COUNT(name)
+        |FROM T1
+        |GROUP BY rollup (`int`), TUMBLE(rowtime, INTERVAL '0.003' SECOND)
+      """.stripMargin
+    val sink = new TestingRetractSink
+    tEnv.sqlQuery(sql).toRetractStream[Row].addSink(sink)
+    env.execute()
+    assertEquals(TumbleWindowRollupExpectedData.sorted, sink.getRetractResults.sorted)
+  }
+
+  @Test(expected = classOf[RuntimeException])
+  def testWindowAggregateWithRollupError(): Unit = {
+    // Each grouping by keys must contain same window
+    val stream = env.fromCollection(data)
+      .assignTimestampsAndWatermarks(
+        new TimestampAndWatermarkWithOffset[(
+          Long, Int, Double, Float, BigDecimal, String, String)](10L))
+    val table =
+      stream.toTable(tEnv, 'rowtime.rowtime, 'int, 'double, 'float, 'bigdec, 'string, 'name)
+    tEnv.registerTable("T1", table)
+    val sql =
+      """
+        |SELECT TUMBLE_END(rowtime, INTERVAL '0.003' SECOND), `int`, COUNT(name)
+        |FROM T1
+        |GROUP BY rollup(`int`, TUMBLE(rowtime, INTERVAL '0.003' SECOND))
+      """.stripMargin
+    val sink = new TestingRetractSink
+    tEnv.sqlQuery(sql).toRetractStream[Row].addSink(sink)
+    env.execute()
   }
 
   private def withLateFireDelay(tableConfig: TableConfig, interval: Time): Unit = {

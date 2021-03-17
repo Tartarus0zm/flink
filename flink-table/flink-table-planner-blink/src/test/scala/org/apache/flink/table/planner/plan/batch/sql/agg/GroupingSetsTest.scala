@@ -26,7 +26,7 @@ import org.apache.flink.table.planner.utils.{TableTestBase, TableTestUtil}
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-import java.sql.Date
+import java.sql.{Date, Timestamp}
 
 
 class GroupingSetsTest extends TableTestBase {
@@ -40,6 +40,7 @@ class GroupingSetsTest extends TableTestBase {
     'empno, 'name, 'deptno, 'gender, 'city, 'empid, 'age, 'slacker, 'manager, 'joinedat)
   util.addTableSource[(Int, String, String, Int, Date, Double, Double, Int)](
     "scott_emp", 'empno, 'ename, 'job, 'mgr, 'hiredate, 'sal, 'comm, 'deptno)
+  util.addTableSource[(Int, Long, Int, Timestamp)]("MyTable1", 'a, 'b, 'c, 'rowtime)
 
   @Test
   def testGroupingSets(): Unit = {
@@ -445,6 +446,138 @@ class GroupingSetsTest extends TableTestBase {
 
     verifyPlanIdentical(rollupQuery, groupingSetsQuery)
     util.verifyPlan(rollupQuery)
+  }
+
+  @Test
+  def testWindowAggGroupingSets(): Unit = {
+    val sqlQuery =
+      """
+        |SELECT
+        |    a,
+        |    TUMBLE_START(rowtime, INTERVAL '15' MINUTE),
+        |    TUMBLE_END(rowtime, INTERVAL '15' MINUTE),
+        |    COUNT(1)
+        |FROM MyTable1
+        |    GROUP BY GROUPING SETS ((`a`), (`b`)), TUMBLE(rowtime, INTERVAL '15' MINUTE)
+      """.stripMargin
+    util.verifyPlan(sqlQuery)
+  }
+
+  @Test
+  def testWindowAggGroupingSetsAllContainTumbleWindow(): Unit = {
+    val sqlQuery =
+      """
+        |SELECT
+        |    a,
+        |    TUMBLE_START(rowtime, INTERVAL '15' MINUTE),
+        |    TUMBLE_END(rowtime, INTERVAL '15' MINUTE),
+        |    COUNT(1)
+        |FROM MyTable1
+        |    GROUP BY GROUPING SETS (
+        |    (`a`, TUMBLE(rowtime, INTERVAL '15' MINUTE)),
+        |    (TUMBLE(rowtime, INTERVAL '15' MINUTE)))
+      """.stripMargin
+    util.verifyPlan(sqlQuery)
+  }
+
+  @Test
+  def testWindowAggCube(): Unit = {
+    val sqlQuery =
+      """
+        |SELECT
+        |    a,
+        |    b,
+        |    TUMBLE_START(rowtime, INTERVAL '15' MINUTE),
+        |    TUMBLE_END(rowtime, INTERVAL '15' MINUTE),
+        |    COUNT(1)
+        |FROM MyTable1
+        |    GROUP BY CUBE (`a`, `b`), TUMBLE(rowtime, INTERVAL '15' MINUTE)
+      """.stripMargin
+    util.verifyPlan(sqlQuery)
+  }
+
+  @Test
+  def testWindowAggRollup(): Unit = {
+    val sqlQuery =
+      """
+        |SELECT
+        |    a,
+        |    b,
+        |    TUMBLE_START(rowtime, INTERVAL '15' MINUTE),
+        |    TUMBLE_END(rowtime, INTERVAL '15' MINUTE),
+        |    COUNT(1)
+        |FROM MyTable1
+        |    GROUP BY ROLLUP (`a`, `b`), TUMBLE(rowtime, INTERVAL '15' MINUTE)
+      """.stripMargin
+    util.verifyPlan(sqlQuery)
+  }
+
+  // ---------------------------------------------------------------------------------
+  // The following SQL is not valid because contain one or more GroupSet ImmutableSet
+  // does not contain Window clause
+  // ---------------------------------------------------------------------------------
+  @Test(expected = classOf[RuntimeException])
+  def testWindowAggGroupingSetsContainDifferentWindow(): Unit = {
+    val sqlQuery =
+      """
+        |SELECT
+        |    a,
+        |    TUMBLE_START(rowtime, INTERVAL '15' MINUTE),
+        |    TUMBLE_END(rowtime, INTERVAL '15' MINUTE),
+        |    COUNT(1)
+        |FROM MyTable1
+        |    GROUP BY GROUPING SETS (
+        |    (`a`, TUMBLE(rowtime, INTERVAL '10' MINUTE),
+        |    TUMBLE(rowtime, INTERVAL '15' MINUTE))
+      """.stripMargin
+    util.verifyExplain(sqlQuery)
+  }
+
+  @Test(expected = classOf[RuntimeException])
+  def testWindowAggGroupingSetsNotAllContainWindow(): Unit = {
+    val sqlQuery =
+      """
+        |SELECT
+        |    a,
+        |    TUMBLE_START(rowtime, INTERVAL '15' MINUTE),
+        |    TUMBLE_END(rowtime, INTERVAL '15' MINUTE),
+        |    COUNT(1)
+        |FROM MyTable1
+        |    GROUP BY GROUPING SETS (
+        |    `a`,
+        |    TUMBLE(rowtime, INTERVAL '15' MINUTE))
+      """.stripMargin
+    util.verifyExplain(sqlQuery)
+  }
+
+  @Test(expected = classOf[RuntimeException])
+  def testWindowAggCubeNotAllContainWindow(): Unit = {
+    val sqlQuery =
+      """
+        |SELECT
+        |    a,
+        |    TUMBLE_START(rowtime, INTERVAL '15' MINUTE),
+        |    TUMBLE_END(rowtime, INTERVAL '15' MINUTE),
+        |    COUNT(1)
+        |FROM MyTable1
+        |    GROUP BY CUBE (`a`, `b`, TUMBLE(rowtime, INTERVAL '15' MINUTE))
+      """.stripMargin
+    util.verifyExplain(sqlQuery)
+  }
+
+  @Test(expected = classOf[RuntimeException])
+  def testWindowAggRollupNotAllContainWindow(): Unit = {
+    val sqlQuery =
+      """
+        |SELECT
+        |    a,
+        |    TUMBLE_START(rowtime, INTERVAL '15' MINUTE),
+        |    TUMBLE_END(rowtime, INTERVAL '15' MINUTE),
+        |    COUNT(1)
+        |FROM MyTable1
+        |    GROUP BY ROLLUP (`a`, `b`, TUMBLE(rowtime, INTERVAL '15' MINUTE))
+      """.stripMargin
+    util.verifyExplain(sqlQuery)
   }
 
   def verifyPlanIdentical(sql1: String, sql2: String): Unit = {

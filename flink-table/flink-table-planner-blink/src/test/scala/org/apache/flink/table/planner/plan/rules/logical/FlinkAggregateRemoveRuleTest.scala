@@ -68,7 +68,7 @@ class FlinkAggregateRemoveRuleTest extends TableTestBase {
           ProjectToCalcRule.INSTANCE,
           FlinkCalcMergeRule.INSTANCE,
           FlinkAggregateRemoveRule.INSTANCE,
-          DecomposeGroupingSetsRule.INSTANCE,
+          DecomposeGroupingSetsRule.AGGREGATE_INSTANCE,
           AggregateReduceGroupingRule.INSTANCE,
           FlinkLogicalAggregate.BATCH_CONVERTER,
           FlinkLogicalCalc.CONVERTER,
