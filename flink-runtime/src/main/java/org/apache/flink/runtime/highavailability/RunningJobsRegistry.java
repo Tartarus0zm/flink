@@ -20,8 +20,6 @@ package org.apache.flink.runtime.highavailability;
 
 import org.apache.flink.api.common.JobID;
 
-import org.apache.hadoop.util.hash.Hash;
-
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;

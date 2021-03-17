@@ -26,12 +26,6 @@ import org.apache.flink.streaming.examples.wordcount.util.WordCountData;
 import org.apache.flink.util.Collector;
 import org.apache.flink.util.Preconditions;
 
-import com.google.gson.Gson;
-
-import java.nio.charset.Charset;
-import java.util.HashMap;
-import java.util.Map;
-
 /**
  * Implements the "WordCount" program that computes a simple word occurrence
  * histogram over text files in a streaming fashion.

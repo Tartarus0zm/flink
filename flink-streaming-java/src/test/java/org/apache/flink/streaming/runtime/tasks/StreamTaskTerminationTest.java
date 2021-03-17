@@ -96,6 +96,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -195,7 +196,7 @@ public class StreamTaskTerminationTest extends TestLogger {
 			mock(PartitionProducerStateChecker.class),
 			true,
 			false,
-			null,
+			new ConcurrentHashMap<>(),
 			Executors.directExecutor());
 
 		CompletableFuture<Void> taskRun = CompletableFuture.runAsync(

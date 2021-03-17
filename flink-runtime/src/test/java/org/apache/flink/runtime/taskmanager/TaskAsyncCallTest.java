@@ -66,6 +66,7 @@ import org.junit.Test;
 
 import java.util.Collections;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Future;
 
@@ -219,7 +220,7 @@ public class TaskAsyncCallTest extends TestLogger {
 			partitionProducerStateChecker,
 			true,
 			false,
-			null,
+			new ConcurrentHashMap<>(),
 			executor);
 	}
 

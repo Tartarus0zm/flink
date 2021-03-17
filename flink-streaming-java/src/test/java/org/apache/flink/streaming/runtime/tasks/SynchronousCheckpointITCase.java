@@ -69,6 +69,7 @@ import org.junit.Test;
 import org.junit.rules.Timeout;
 
 import java.util.Collections;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -270,7 +271,7 @@ public class SynchronousCheckpointITCase {
 				partitionProducerStateChecker,
 				true,
 				false,
-				null,
+				new ConcurrentHashMap<>(),
 				executor);
 	}
 

@@ -22,8 +22,6 @@ import org.apache.flink.annotation.PublicEvolving;
 import org.apache.flink.annotation.docs.Documentation;
 import org.apache.flink.configuration.description.Description;
 
-import java.lang.annotation.Documented;
-
 import static org.apache.flink.configuration.ConfigOptions.key;
 
 /**

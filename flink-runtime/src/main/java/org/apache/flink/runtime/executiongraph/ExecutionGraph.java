@@ -331,7 +331,7 @@ public class ExecutionGraph implements AccessExecutionGraph {
 
 	private volatile CompletableFuture<Collection<ExecutionAttemptID>> reconcileFuture;
 
-	private ConcurrentHashMap<String, String> dynamicConf = new ConcurrentHashMap<>();
+	private ConcurrentHashMap<String, String> dynamicConf;
 
 	// --------------------------------------------------------------------------------------------
 	//   Constructors
@@ -352,7 +352,8 @@ public class ExecutionGraph implements AccessExecutionGraph {
 			PartitionReleaseStrategy.Factory partitionReleaseStrategyFactory,
 			ShuffleMaster<?> shuffleMaster,
 			JobMasterPartitionTracker partitionTracker,
-			ScheduleMode scheduleMode) throws IOException {
+			ScheduleMode scheduleMode,
+			ConcurrentHashMap<String, String> dynamicConf) throws IOException {
 
 		this.jobInformation = Preconditions.checkNotNull(jobInformation);
 
@@ -412,6 +413,7 @@ public class ExecutionGraph implements AccessExecutionGraph {
 		this.resultPartitionAvailabilityChecker = new ExecutionGraphResultPartitionAvailabilityChecker(
 			this::createResultPartitionId,
 			partitionTracker);
+		this.dynamicConf = dynamicConf;
 	}
 
 	public void start(@Nonnull ComponentMainThreadExecutor jobMasterMainThreadExecutor) {

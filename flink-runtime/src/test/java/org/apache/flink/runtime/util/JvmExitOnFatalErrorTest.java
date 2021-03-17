@@ -76,6 +76,7 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import java.util.Collections;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
@@ -227,7 +228,7 @@ public class JvmExitOnFatalErrorTest {
 						new NoOpPartitionProducerStateChecker(),
 						true,
 						false,
-						null,
+						new ConcurrentHashMap<>(),
 						executor);
 
 				System.err.println("starting task thread");

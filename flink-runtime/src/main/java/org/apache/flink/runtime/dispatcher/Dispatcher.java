@@ -105,6 +105,8 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 
 	public static final String DISPATCHER_NAME = "dispatcher";
 
+	private static final int MAX_USER_DYNAMIC_CONF_SIZE = 100;
+
 	private final Configuration configuration;
 
 	private final JobGraphWriter jobGraphWriter;
@@ -672,6 +674,12 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 
 	@Override
 	public CompletableFuture<Acknowledge> triggerDynamicConfig(String scopeId, String key, String value, @RpcTimeout Time timeout) {
+		if (userDynamicConf.get(key) != null && userDynamicConf.get(key).size() > MAX_USER_DYNAMIC_CONF_SIZE) {
+			log.warn("User dynamicConf's size {} is bigger than permitted {}.",
+				userDynamicConf.get(key).size(), MAX_USER_DYNAMIC_CONF_SIZE);
+			return CompletableFuture.completedFuture(Acknowledge.get());
+		}
+
 		log.info("Dynamic config: scopeId {}, key {}, value {}", scopeId, key, value);
 
 		CompletableFuture<Acknowledge> completableFuture;

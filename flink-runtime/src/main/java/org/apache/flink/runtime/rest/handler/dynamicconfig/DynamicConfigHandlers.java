@@ -57,6 +57,8 @@ public class DynamicConfigHandlers extends AbstractAsynchronousOperationHandlers
 
 	private static final Logger LOG = LoggerFactory.getLogger(DynamicConfigHandlers.class);
 
+	private static final int MAX_KEY_SIZE = 30;
+
 	/**
 	 * @param operationCacheCloseTimeout CompletedOperationCache Asynchronous close via configurable timeout in seconds.
 	 */
@@ -90,6 +92,9 @@ public class DynamicConfigHandlers extends AbstractAsynchronousOperationHandlers
 								&& !key.startsWith(DEFAULT_DYNAMIC_CONF_PREFIX)) {
 				throw new RestHandlerException("Unsupported dynamic key " + key + ". The key should be started with " +
 					DEFAULT_DYNAMIC_CONF_PREFIX + " or reserved.", HttpResponseStatus.BAD_REQUEST);
+			} else if (key.length() > MAX_KEY_SIZE || value != null && value.length() > MAX_KEY_SIZE) {
+				throw new RestHandlerException("key length " + key.length() +
+					" or value length " + value.length() + "is bigger than permitted " + MAX_KEY_SIZE, HttpResponseStatus.BAD_REQUEST);
 			}
 
 			if (ReservedDynamicConfig.get(key) != null) {
