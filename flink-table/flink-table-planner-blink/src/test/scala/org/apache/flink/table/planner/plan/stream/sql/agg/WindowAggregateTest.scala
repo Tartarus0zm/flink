@@ -22,10 +22,10 @@ import org.apache.flink.api.scala._
 import org.apache.flink.table.api.scala._
 import org.apache.flink.table.api.{TableException, ValidationException}
 import org.apache.flink.table.planner.plan.utils.JavaUserDefinedAggFunctions.WeightedAvgWithMerge
+import org.apache.flink.table.planner.plan.utils.WindowEmitStrategy.{TABLE_EXEC_EMIT_EARLY_FIRE_DELAY, TABLE_EXEC_EMIT_EARLY_FIRE_ENABLED}
 import org.apache.flink.table.planner.utils.TableTestBase
 
 import org.junit.Test
-
 
 class WindowAggregateTest extends TableTestBase {
 
@@ -413,5 +413,92 @@ class WindowAggregateTest extends TableTestBase {
       |""".stripMargin
 
     util.verifyPlan(sql)
+  }
+
+  @Test
+  def testCumulateWindowWithProctime(): Unit = {
+    val sql =
+      s"""
+         |SELECT
+         |  SUM(a),
+         |  COUNT(b),
+         |  CUMULATE_START(proctime, INTERVAL '15' MINUTE, INTERVAL '1' HOUR),
+         |  CUMULATE_END(proctime, INTERVAL '15' MINUTE, INTERVAL '1' HOUR)
+         |FROM MyTable
+         |GROUP BY CUMULATE(proctime, INTERVAL '15' MINUTE, INTERVAL '1' HOUR)
+         |""".stripMargin
+    util.verifyPlan(sql)
+  }
+
+  @Test
+  def testCumulateWindowWithRowtime(): Unit = {
+    val sql =
+      s"""
+         |SELECT
+         |  SUM(c),
+         |  COUNT(*),
+         |  CUMULATE_START(rowtime, INTERVAL '1' SECOND, INTERVAL '1' MINUTE),
+         |  CUMULATE_END(rowtime, INTERVAL '1' SECOND, INTERVAL '1' MINUTE)
+         |FROM MyTable
+         |GROUP BY CUMULATE(rowtime, INTERVAL '1' SECOND, INTERVAL '1' MINUTE)
+         |""".stripMargin
+    util.verifyPlan(sql)
+  }
+
+  // -------------------------------------------------------------------------------
+  // CUMULATE window step must be less than size
+  // -------------------------------------------------------------------------------
+  @Test(expected = classOf[TableException])
+  def testIllegalCumulatingWindow(): Unit = {
+    val sql =
+      s"""
+         |SELECT
+         |  SUM(c),
+         |  COUNT(*),
+         |  CUMULATE_START(rowtime, INTERVAL '1' MINUTE, INTERVAL '1' MINUTE),
+         |  CUMULATE_END(rowtime, INTERVAL '1' MINUTE, INTERVAL '1' MINUTE)
+         |FROM MyTable
+         |GROUP BY CUMULATE(rowtime, INTERVAL '1' MINUTE, INTERVAL '1' MINUTE)
+         |""".stripMargin
+    util.verifyExplain(sql)
+  }
+
+  // -------------------------------------------------------------------------------
+  // CUMULATE require 3 args: timeAttr, step, size
+  // -------------------------------------------------------------------------------
+  @Test(expected = classOf[ValidationException])
+  def testCumulateWindowMissArgs(): Unit = {
+    val sql =
+      s"""
+         |SELECT
+         |  SUM(c),
+         |  COUNT(*),
+         |  CUMULATE_START(rowtime, INTERVAL '1' SECOND),
+         |  CUMULATE_END(rowtime, INTERVAL '1' SECOND)
+         |FROM MyTable
+         |GROUP BY CUMULATE(rowtime, INTERVAL '1' SECOND)
+         |""".stripMargin
+    util.verifyPlan(sql)
+  }
+
+  // -------------------------------------------------------------------------------
+  // CUMULATE window does not support early fire/late fire
+  // -------------------------------------------------------------------------------
+  @Test(expected = classOf[UnsupportedOperationException])
+  def testCumulatingWindowWithEarlyFire(): Unit = {
+    util.tableEnv.getConfig.getConfiguration.setBoolean(TABLE_EXEC_EMIT_EARLY_FIRE_ENABLED, true)
+    util.tableEnv.getConfig.getConfiguration.setString(TABLE_EXEC_EMIT_EARLY_FIRE_DELAY, "1 ms")
+
+    val sql =
+      s"""
+         |SELECT
+         |  SUM(c),
+         |  COUNT(*),
+         |  CUMULATE_START(rowtime, INTERVAL '1' SECOND, INTERVAL '1' MINUTE),
+         |  CUMULATE_END(rowtime, INTERVAL '1' SECOND, INTERVAL '1' MINUTE)
+         |FROM MyTable
+         |GROUP BY CUMULATE(rowtime, INTERVAL '1' SECOND, INTERVAL '1' MINUTE)
+         |""".stripMargin
+    util.verifyExplain(sql)
   }
 }

@@ -23,7 +23,7 @@ import org.apache.flink.table.expressions.utils.ApiExpressionUtils.intervalOfMil
 import org.apache.flink.table.planner.calcite.FlinkRelBuilder.PlannerNamedWindowProperty
 import org.apache.flink.table.planner.expressions.PlannerWindowReference
 import org.apache.flink.table.planner.functions.sql.FlinkSqlOperatorTable
-import org.apache.flink.table.planner.plan.logical.{LogicalWindow, SessionGroupWindow, SlidingGroupWindow, TumblingGroupWindow}
+import org.apache.flink.table.planner.plan.logical.{CumulatingGroupWindow, LogicalWindow, SessionGroupWindow, SlidingGroupWindow, TumblingGroupWindow}
 import org.apache.flink.table.planner.plan.nodes.calcite.LogicalWindowAggregate
 import org.apache.flink.table.runtime.types.LogicalTypeDataTypeConverter.fromDataTypeToLogicalType
 
@@ -222,7 +222,8 @@ abstract class LogicalWindowAggregateRuleBase(description: String)
   def isWindowCall(call: RexCall): Boolean = call.getOperator match {
     case FlinkSqlOperatorTable.SESSION |
          FlinkSqlOperatorTable.HOP |
-         FlinkSqlOperatorTable.TUMBLE => true
+         FlinkSqlOperatorTable.TUMBLE |
+         FlinkSqlOperatorTable.CUMULATE => true
     case _ => false
   }
 
@@ -312,6 +313,12 @@ abstract class LogicalWindowAggregateRuleBase(description: String)
               } else {
                 throw new TableException("SESSION window with alignment is not supported yet.")
               }
+            case FlinkSqlOperatorTable.CUMULATE =>
+              if (call.getOperands.size() == 3) {
+                true
+              } else {
+                throw new TableException("CUMULATE window with alignment is not supported yet.")
+              }
             case _ => false
           }
         case _ => false
@@ -360,6 +367,19 @@ abstract class LogicalWindowAggregateRuleBase(description: String)
           windowRef,
           timeField,
           intervalOfMillis(gap))
+
+      case FlinkSqlOperatorTable.CUMULATE =>
+        val (step, size) = (getOperandAsLong(windowExpr, 1), getOperandAsLong(windowExpr, 2))
+        if (step >= size) {
+          throw new TableException(
+            s"Illegal cumulate window, step [$step] is not less than size [$size]!")
+        } else {
+          CumulatingGroupWindow(
+            windowRef,
+            timeField,
+            intervalOfMillis(step),
+            intervalOfMillis(size))
+        }
     }
   }
 

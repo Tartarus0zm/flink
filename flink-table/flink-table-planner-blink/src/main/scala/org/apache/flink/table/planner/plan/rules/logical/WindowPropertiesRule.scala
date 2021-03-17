@@ -226,7 +226,8 @@ object WindowPropertiesRules {
         n.getOperator match {
           case FlinkSqlOperatorTable.TUMBLE_START |
                FlinkSqlOperatorTable.HOP_START |
-               FlinkSqlOperatorTable.SESSION_START
+               FlinkSqlOperatorTable.SESSION_START |
+               FlinkSqlOperatorTable.CUMULATE_START
           => true
           case _ => false
         }
@@ -241,7 +242,8 @@ object WindowPropertiesRules {
         n.getOperator match {
           case FlinkSqlOperatorTable.TUMBLE_END |
                FlinkSqlOperatorTable.HOP_END |
-               FlinkSqlOperatorTable.SESSION_END => true
+               FlinkSqlOperatorTable.SESSION_END |
+               FlinkSqlOperatorTable.CUMULATE_END => true
           case _ => false
         }
       case _ => false
@@ -255,7 +257,8 @@ object WindowPropertiesRules {
         n.getOperator match {
           case FlinkSqlOperatorTable.TUMBLE_ROWTIME |
                FlinkSqlOperatorTable.HOP_ROWTIME |
-               FlinkSqlOperatorTable.SESSION_ROWTIME => true
+               FlinkSqlOperatorTable.SESSION_ROWTIME |
+               FlinkSqlOperatorTable.CUMULATE_ROWTIME => true
           case _ => false
         }
       case _ => false
@@ -269,7 +272,8 @@ object WindowPropertiesRules {
         n.getOperator match {
           case FlinkSqlOperatorTable.TUMBLE_PROCTIME |
                FlinkSqlOperatorTable.HOP_PROCTIME |
-               FlinkSqlOperatorTable.SESSION_PROCTIME => true
+               FlinkSqlOperatorTable.SESSION_PROCTIME |
+               FlinkSqlOperatorTable.CUMULATE_PROCTIME => true
           case _ => false
         }
       case _ => false

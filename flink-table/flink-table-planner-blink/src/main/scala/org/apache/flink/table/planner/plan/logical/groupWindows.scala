@@ -79,3 +79,19 @@ case class SessionGroupWindow(
 
   override def toString: String = s"SessionGroupWindow($alias, $timeField, $gap)"
 }
+
+// ------------------------------------------------------------------------------------------------
+// CUMULATE group windows
+// ------------------------------------------------------------------------------------------------
+
+case class CumulatingGroupWindow(
+    alias: PlannerWindowReference,
+    timeField: FieldReferenceExpression,
+    step: ValueLiteralExpression,
+    size: ValueLiteralExpression)
+  extends LogicalWindow(
+    alias,
+    timeField) {
+
+  override def toString: String = s"CumulatingGroupWindow($alias, $timeField, $step, $size)"
+}

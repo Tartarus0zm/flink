@@ -364,9 +364,8 @@ public class WindowOperatorBuilder {
 		public AggregateWindowOperator build() {
 			checkNotNull(windowOperatorBuilder.trigger, "trigger is not set");
 			if (generatedAggregateFunction != null && generatedEqualiser != null) {
-				if (windowOperatorBuilder.windowAssigner instanceof CumulativeWindowAssigner) {
-					//noinspection unchecked
-					return new CumulativeAggregateWindowOperator(
+				if (windowOperatorBuilder.windowAssigner instanceof CumulativeWindowAssigner && windowOperatorBuilder.allowedLateness == 0L) {
+					return new CumulativeAggregateWindowOperatorWithoutLateness(
 						generatedAggregateFunction,
 						generatedEqualiser,
 						(CumulativeWindowAssigner) windowOperatorBuilder.windowAssigner,
@@ -378,7 +377,6 @@ public class WindowOperatorBuilder {
 						windowOperatorBuilder.windowPropertyTypes,
 						windowOperatorBuilder.rowtimeIndex,
 						windowOperatorBuilder.sendRetraction,
-						windowOperatorBuilder.allowedLateness,
 						enableSkipSameUBUA);
 				} else {
 					//noinspection unchecked
@@ -399,8 +397,8 @@ public class WindowOperatorBuilder {
 				}
 			} else {
 				//noinspection unchecked
-				if (windowOperatorBuilder.windowAssigner instanceof CumulativeWindowAssigner) {
-					return new CumulativeAggregateWindowOperator(
+				if (windowOperatorBuilder.windowAssigner instanceof CumulativeWindowAssigner && windowOperatorBuilder.allowedLateness == 0L) {
+					return new CumulativeAggregateWindowOperatorWithoutLateness(
 						aggregateFunction,
 						equaliser,
 						(CumulativeWindowAssigner) windowOperatorBuilder.windowAssigner,
@@ -412,7 +410,6 @@ public class WindowOperatorBuilder {
 						windowOperatorBuilder.windowPropertyTypes,
 						windowOperatorBuilder.rowtimeIndex,
 						windowOperatorBuilder.sendRetraction,
-						windowOperatorBuilder.allowedLateness,
 						enableSkipSameUBUA);
 				} else {
 					//noinspection unchecked

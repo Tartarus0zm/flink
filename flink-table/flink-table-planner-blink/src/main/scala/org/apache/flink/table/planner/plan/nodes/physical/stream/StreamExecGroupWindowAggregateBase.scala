@@ -41,7 +41,7 @@ import org.apache.flink.table.planner.plan.nodes.exec.{ExecNode, StreamExecNode}
 import org.apache.flink.table.planner.plan.rules.physical.stream.StreamExecRetractionRules
 import org.apache.flink.table.planner.plan.utils.AggregateUtil.{hasRowIntervalType, hasTimeIntervalType, isProctimeAttribute, isRowtimeAttribute, toDuration, toLong, transformToStreamAggregateInfoList}
 import org.apache.flink.table.planner.plan.utils.{AggregateInfoList, AggregateUtil, KeySelectorUtil, RelExplainUtil, WindowEmitStrategy}
-import org.apache.flink.table.planner.utils.TableConfigUtils.{getMillisecondFromConfigDurationAllowNegative, getMillisecondFromConfigDuration}
+import org.apache.flink.table.planner.utils.TableConfigUtils.getMillisecondFromConfigDurationAllowNegative
 import org.apache.flink.table.planner.utils.TableConfigUtils.isSkipSameUBUAEnabled
 import org.apache.flink.table.runtime.generated.{GeneratedClass, GeneratedNamespaceAggsHandleFunction, GeneratedNamespaceTableAggsHandleFunction, GeneratedRecordEqualiser}
 import org.apache.flink.table.runtime.operators.window.{CountWindow, TimeWindow, WindowOperator, WindowOperatorBuilder}
@@ -86,6 +86,8 @@ abstract class StreamExecGroupWindowAggregateBase(
       if isRowtimeAttribute(timeField) && hasTimeIntervalType(size) => true
     case SessionGroupWindow(_, timeField, _)
       if isRowtimeAttribute(timeField) => true
+    case CumulatingGroupWindow(_, timeField, _, size)
+      if isRowtimeAttribute(timeField) && hasTimeIntervalType(size) => true
     case _ => false
   }
 
@@ -226,16 +228,10 @@ abstract class StreamExecGroupWindowAggregateBase(
       relBuilder: RelBuilder,
       fieldTypeInfos: Seq[LogicalType],
       needRetraction: Boolean): GeneratedClass[_] = {
-    val enableCumulativeWindow = config.getConfiguration.getBoolean(
-      ExecutionConfigOptions.TABLE_EXEC_WINDOW_AGG_CUMULATIVE_WINDOW_ENABLED)
     val needMerge = window match {
       case SlidingGroupWindow(_, _, size, _) if hasTimeIntervalType(size) => true
-      case TumblingGroupWindow(_, timeField, size)
-        if (
-          isProctimeAttribute(timeField) || isRowtimeAttribute(timeField)
-          ) && hasTimeIntervalType(size) =>
-        enableCumulativeWindow
       case SessionGroupWindow(_, _, _) => true
+      case CumulatingGroupWindow(_, _, _, size) if hasTimeIntervalType(size) => true
       case _ => false
     }
     val windowClass = window match {
@@ -299,33 +295,15 @@ abstract class StreamExecGroupWindowAggregateBase(
 
     val offset = Duration.ofMillis(getMillisecondFromConfigDurationAllowNegative(
       config, ExecutionConfigOptions.TABLE_EXEC_WINDOW_AGG_WINDOW_START_OFFSET))
-    val enableCumulativeWindow = config.getConfiguration.getBoolean(
-      ExecutionConfigOptions.TABLE_EXEC_WINDOW_AGG_CUMULATIVE_WINDOW_ENABLED)
+
     val newBuilder = window match {
       case TumblingGroupWindow(_, timeField, size)
         if isProctimeAttribute(timeField) && hasTimeIntervalType(size) =>
-        if (enableCumulativeWindow) {
-          val step = Duration.ofMillis(getMillisecondFromConfigDuration(
-            config, ExecutionConfigOptions.TABLE_EXEC_WINDOW_AGG_CUMULATIVE_WINDOW_STEP))
-          builder.cumulative(toDuration(size), step, offset).withProcessingTime()
-        } else {
-          builder.tumble(toDuration(size), offset).withProcessingTime()
-        }
+        builder.tumble(toDuration(size), offset).withProcessingTime()
 
       case TumblingGroupWindow(_, timeField, size)
         if isRowtimeAttribute(timeField) && hasTimeIntervalType(size) =>
-        if (enableCumulativeWindow) {
-          val step = Duration.ofMillis(getMillisecondFromConfigDuration(
-            config, ExecutionConfigOptions.TABLE_EXEC_WINDOW_AGG_CUMULATIVE_WINDOW_STEP))
-          builder.cumulative(toDuration(size), step, offset).withEventTime(timeIdx)
-          val allowedLateness = Duration.ofMillis(emitStrategy.getAllowLateness)
-          if (allowedLateness.toMillis() > 0) {
-            builder.withAllowedLateness(allowedLateness)
-          }
-          builder
-        } else {
-          builder.tumble(toDuration(size), offset).withEventTime(timeIdx)
-        }
+        builder.tumble(toDuration(size), offset).withEventTime(timeIdx)
 
       case TumblingGroupWindow(_, timeField, size)
         if isProctimeAttribute(timeField) && hasRowIntervalType(size) =>
@@ -366,12 +344,18 @@ abstract class StreamExecGroupWindowAggregateBase(
       case SessionGroupWindow(_, timeField, gap)
         if isRowtimeAttribute(timeField) =>
         builder.session(toDuration(gap)).withEventTime(timeIdx)
-    }
 
-    if ((emitStrategy.earlyFireDelayEnabled || emitStrategy.lateFireDelayEnabled)
-      && enableCumulativeWindow) {
-      throw new UnsupportedOperationException(
-        "Cumulative window with early-fire/late-fire are currently not supported.")
+      case CumulatingGroupWindow(_, timeField, step, size) if hasTimeIntervalType(size) =>
+        if (emitStrategy.earlyFireDelayEnabled || emitStrategy.lateFireDelayEnabled) {
+          throw new UnsupportedOperationException(
+            "Cumulating window with early-fire/late-fire are currently not supported.")
+        }
+        builder.cumulative(toDuration(size), toDuration(step), offset)
+        if (isProctimeAttribute(timeField)) {
+          builder.withProcessingTime()
+        }  else {
+          builder.withEventTime(timeIdx)
+        }
     }
 
     if (emitStrategy.produceUpdates) {

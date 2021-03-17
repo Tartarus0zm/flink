@@ -85,15 +85,33 @@ public class CumulativeWindowAssigner extends PanedWindowAssigner<TimeWindow> im
 		return new PanesIterable(window.getStart(), window.getEnd(), step);
 	}
 
+	public TimeWindow getFirstPane(TimeWindow window) {
+		long paneStart = window.getStart();
+		return new TimeWindow(paneStart, paneStart + step);
+	}
+
+	public TimeWindow getLastPane(TimeWindow window) {
+		long paneEnd = window.getEnd();
+		long paneStart = window.getEnd() - step;
+		return new TimeWindow(paneStart, paneEnd);
+	}
+
+	public TimeWindow getNextWindow(TimeWindow window) {
+		long windowStart = window.getStart();
+		long windowEnd = window.getEnd();
+		long lastEnd = windowStart + maxSize;
+		if (windowEnd < lastEnd) {
+			return new TimeWindow(windowStart, windowEnd + step);
+		} else {
+			return null;
+		}
+	}
+
 	@Override
 	public TimeWindow getLastWindow(TimeWindow pane) {
 		long windowStart = TimeWindow.getWindowStartWithOffset(pane.getStart(), offset, maxSize);
 		// the last window is the max size window
 		return new TimeWindow(windowStart, windowStart + maxSize);
-	}
-
-	public boolean isCompleteWindow(TimeWindow window) {
-		return window.getEnd() == window.getStart() + maxSize;
 	}
 
 	public TimeWindow getCompleteWindow(TimeWindow window) {

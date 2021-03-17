@@ -322,18 +322,27 @@ public class WindowOperatorTest {
 		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key1", 3L, 3L, 0L, 1000L, 999L)));
 		expectedOutput.add(new Watermark(999));
 		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
+		// process two late data
+		testHarness.processElement(record("key2", 1, 990L));
+		testHarness.processElement(record("key3", 1, 990L));
 
 		testHarness.processWatermark(new Watermark(1999));
 		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key1", 3L, 3L, 0L, 2000L, 1999L)));
-		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key2", 3L, 3L, 0L, 2000L, 1999L)));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key2", 4L, 4L, 0L, 2000L, 1999L)));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key3", 1L, 1L, 0L, 2000L, 1999L)));
+
 		expectedOutput.add(new Watermark(1999));
 		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
 
 		testHarness.processWatermark(new Watermark(2999));
 		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key1", 3L, 3L, 0L, 3000L, 2999L)));
-		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key2", 4L, 4L, 0L, 3000L, 2999L)));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key2", 5L, 5L, 0L, 3000L, 2999L)));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key3", 1L, 1L, 0L, 3000L, 2999L)));
 		expectedOutput.add(new Watermark(2999));
 		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
+
+		// the data is too late (watermark already pass maxsize), which will be discarded
+		testHarness.processElement(record("key4", 1, 990L));
 
 		// do a snapshot, close and restore again
 		OperatorSubtaskState snapshot = testHarness.snapshot(0L, 0);

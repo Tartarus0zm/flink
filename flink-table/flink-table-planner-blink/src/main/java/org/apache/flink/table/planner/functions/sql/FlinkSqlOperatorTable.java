@@ -824,6 +824,27 @@ public class FlinkSqlOperatorTable extends ReflectiveSqlOperatorTable {
 	public static final SqlGroupedWindowFunction SESSION_PROCTIME =
 			SESSION.auxiliary("SESSION_PROCTIME", SqlKind.OTHER_FUNCTION);
 
+	public static final SqlGroupedWindowFunction CUMULATE = new SqlGroupedWindowFunction(
+		"CUMULATE",
+		SqlKind.OTHER_FUNCTION,
+		null,
+		ReturnTypes.ARG0,
+		null,
+		OperandTypes.or(
+			OperandTypes.DATETIME_INTERVAL_INTERVAL,
+			OperandTypes.DATETIME_INTERVAL_INTERVAL_TIME),
+		SqlFunctionCategory.SYSTEM) {
+		@Override
+		public List<SqlGroupedWindowFunction> getAuxiliaryFunctions() {
+			return Arrays.asList(CUMULATE_START, CUMULATE_END, CUMULATE_ROWTIME, CUMULATE_PROCTIME);
+		}
+	};
+
+	public static final SqlGroupedWindowFunction CUMULATE_START = CUMULATE.auxiliary("CUMULATE_START", SqlKind.OTHER_FUNCTION);
+	public static final SqlGroupedWindowFunction CUMULATE_END = CUMULATE.auxiliary("CUMULATE_END", SqlKind.OTHER_FUNCTION);
+	public static final SqlGroupedWindowFunction CUMULATE_ROWTIME = CUMULATE.auxiliary("CUMULATE_ROWTIME", SqlKind.OTHER_FUNCTION);
+	public static final SqlGroupedWindowFunction CUMULATE_PROCTIME = CUMULATE.auxiliary("CUMULATE_PROCTIME", SqlKind.OTHER_FUNCTION);
+
 	// -----------------------------------------------------------------------------
 	// operators extend from Calcite
 	// -----------------------------------------------------------------------------

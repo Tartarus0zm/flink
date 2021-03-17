@@ -20,22 +20,23 @@ package org.apache.flink.table.planner.runtime.stream.sql
 
 import org.apache.flink.api.common.time.Time
 import org.apache.flink.api.scala._
-import org.apache.flink.table.api.scala._
-import org.apache.flink.table.api.{EnvironmentSettings, Types}
-import org.apache.flink.table.planner.runtime.utils.StreamingWithStateTestBase.StateBackendMode
-import org.apache.flink.table.runtime.util.BaseRowHarnessAssertor
-import org.apache.flink.types.Row
 import org.apache.flink.streaming.api.watermark.Watermark
+import org.apache.flink.table.api.config.ExecutionConfigOptions.TABLE_EXEC_WINDOW_AGG_RETRACT_INPUT_STREAM_ENABLED
+import org.apache.flink.table.api.scala._
 import org.apache.flink.table.api.scala.internal.StreamTableEnvironmentImpl
+import org.apache.flink.table.api.{EnvironmentSettings, Types}
 import org.apache.flink.table.planner.runtime.harness.HarnessTestBase
+import org.apache.flink.table.planner.runtime.utils.StreamingWithStateTestBase.StateBackendMode
+import org.apache.flink.types.Row
+import org.apache.flink.table.runtime.util.BaseRowHarnessAssertor
 import org.apache.flink.table.runtime.util.StreamRecordUtils.{record, retractRecord}
+
 import org.junit.{Assert, Before, Test}
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
+
 import java.lang.{Long => JLong}
 import java.util.concurrent.ConcurrentLinkedQueue
-
-import org.apache.flink.table.api.config.ExecutionConfigOptions.TABLE_EXEC_WINDOW_AGG_RETRACT_INPUT_STREAM_ENABLED
 
 import scala.collection.mutable
 
@@ -119,6 +120,198 @@ class WindowAggregateHarnessTest(mode: StateBackendMode) extends HarnessTestBase
     testHarness.processWatermark(new Watermark(10))
     expectedOutput.clear()
     expectedOutput.add(record("Hello world", 2L: JLong))
+    expectedOutput.add(new Watermark(10L))
+    assertor.assertOutputEqualsSorted("result mismatch", expectedOutput, testHarness.getOutput)
+    testHarness.close()
+  }
+
+  @Test
+  def testCumulateWindowWithProctime(): Unit = {
+    val data = new mutable.MutableList[(String)]
+    val table = env.fromCollection(data).toTable(tEnv, 'string, 'proctime.proctime)
+    tEnv.registerTable("T1", table)
+
+    val sql =
+      """
+        |SELECT
+        |`string`,
+        |COUNT(1) AS cnt
+        |FROM T1
+        |GROUP BY
+        |  `string`,
+        |  CUMULATE(proctime, INTERVAL '0.002' SECOND, INTERVAL '0.010' SECOND)
+        |""".stripMargin
+
+    val t1 = tEnv.sqlQuery(sql)
+
+    val queryConfig = new TestStreamQueryConfig(
+      Time.milliseconds(0),
+      Time.milliseconds(0))
+
+    var testHarness = createHarnessTester(
+      t1.toRetractStream[Row](queryConfig), "GroupWindowAggregate")
+    val assertor = new BaseRowHarnessAssertor(Array(Types.STRING, Types.LONG))
+    testHarness.open()
+
+    // timestamp is ignored in processing time
+    testHarness.setProcessingTime(1L)
+    testHarness.processElement(record("Hi"))
+
+    testHarness.setProcessingTime(2L)
+    testHarness.processElement(record("Hello"))
+    testHarness.processElement(record("Hello world"))
+    testHarness.processElement(record("Hi"))
+    testHarness.processElement(record("Hello"))
+
+    val expectedOutput = new ConcurrentLinkedQueue[Object]()
+    expectedOutput.add(record("Hi", 1L: JLong))
+    assertor.assertOutputEqualsSorted("result mismatch", expectedOutput, testHarness.getOutput)
+
+    testHarness.setProcessingTime(3L)
+    expectedOutput.add(record("Hi", 2L: JLong))
+    expectedOutput.add(record("Hello", 2L: JLong))
+    expectedOutput.add(record("Hello world", 1L: JLong))
+    assertor.assertOutputEqualsSorted("result mismatch", expectedOutput, testHarness.getOutput)
+
+    testHarness.setProcessingTime(8L)
+    expectedOutput.add(record("Hi", 2L: JLong))
+    expectedOutput.add(record("Hi", 2L: JLong))
+    expectedOutput.add(record("Hello", 2L: JLong))
+    expectedOutput.add(record("Hello", 2L: JLong))
+    expectedOutput.add(record("Hello world", 1L: JLong))
+    expectedOutput.add(record("Hello world", 1L: JLong))
+    assertor.assertOutputEqualsSorted("result mismatch", expectedOutput, testHarness.getOutput)
+
+    val snapshot = testHarness.snapshot(0L: JLong, 0)
+    testHarness.close()
+
+    // test snapshot
+    testHarness = createHarnessTester(t1.toRetractStream[Row](queryConfig), "GroupWindowAggregate")
+    testHarness.setup()
+    testHarness.initializeState(snapshot)
+    testHarness.open()
+
+    testHarness.setProcessingTime(10L)
+    expectedOutput.clear()
+    expectedOutput.add(record("Hi", 2L: JLong))
+    expectedOutput.add(record("Hello", 2L: JLong))
+    expectedOutput.add(record("Hello world", 1L: JLong))
+    assertor.assertOutputEqualsSorted("result mismatch", expectedOutput, testHarness.getOutput)
+    testHarness.close()
+  }
+
+  @Test
+  def testCumulateWindowWithRowtime(): Unit = {
+    val data = new mutable.MutableList[(Long, String)]
+    val table = env.fromCollection(data).toTable(tEnv, 'rowtime.rowtime, 'string)
+    tEnv.registerTable("T1", table)
+
+    val sql =
+      """
+        |SELECT
+        |`string`,
+        |COUNT(1) AS cnt
+        |FROM T1
+        |GROUP BY
+        |  `string`,
+        |  CUMULATE(rowtime, INTERVAL '0.001' SECOND, INTERVAL '0.005' SECOND)
+        |""".stripMargin
+
+    val t1 = tEnv.sqlQuery(sql)
+
+    val queryConfig = new TestStreamQueryConfig(
+      Time.milliseconds(0),
+      Time.milliseconds(0))
+
+    var testHarness = createHarnessTester(
+      t1.toRetractStream[Row](queryConfig), "GroupWindowAggregate")
+    val assertor = new BaseRowHarnessAssertor(Array(Types.STRING, Types.LONG))
+    testHarness.open()
+    testHarness.processElement(record( 1L: JLong, "Hi"))
+    testHarness.processElement(record(2L: JLong, "Hello"))
+    testHarness.processWatermark(new Watermark(3L))
+    val expectedOutput = new ConcurrentLinkedQueue[Object]()
+    expectedOutput.add(record("Hi", 1L: JLong))
+    expectedOutput.add(record("Hi", 1L: JLong))
+    expectedOutput.add(record("Hi", 1L: JLong))
+    expectedOutput.add(record("Hello", 1L: JLong))
+    expectedOutput.add(record("Hello", 1L: JLong))
+    expectedOutput.add(new Watermark(3L))
+    assertor.assertOutputEqualsSorted("result mismatch", expectedOutput, testHarness.getOutput)
+
+    // does not drop the late data, the following window result would be effected by this late data
+    testHarness.processElement(record(2L: JLong, "Hello world"))
+    // does not drop the late data, the following window result would be effected by this late data
+    testHarness.processElement(record(2L: JLong, "Hi"))
+    testHarness.processElement(record(4L: JLong, "Hello"))
+    // watermark 4 trigger window emit
+    testHarness.processWatermark(new Watermark(4L))
+    expectedOutput.add(record("Hi", 2L: JLong))
+    expectedOutput.add(record("Hello", 2L: JLong))
+    expectedOutput.add(record("Hello world", 1L: JLong))
+    expectedOutput.add(new Watermark(4L))
+    assertor.assertOutputEqualsSorted("result mismatch", expectedOutput, testHarness.getOutput)
+
+    // the data is too late (watermark already pass maxsize),
+    // the following window result would not be effected by this late data!
+    testHarness.processElement(record(4L: JLong, "Hello world"))
+    testHarness.processElement(record(8L: JLong, "Hello world"))
+    assertor.assertOutputEqualsSorted("result mismatch", expectedOutput, testHarness.getOutput)
+    val snapshot = testHarness.snapshot(0L: JLong, 0)
+    testHarness.close()
+
+    // test snapshot
+    testHarness = createHarnessTester(t1.toRetractStream[Row](queryConfig), "GroupWindowAggregate")
+    testHarness.setup()
+    testHarness.initializeState(snapshot)
+    testHarness.open()
+    testHarness.processElement(record(9L: JLong, "Hello world"))
+    testHarness.processWatermark(new Watermark(10))
+    expectedOutput.clear()
+    expectedOutput.add(record("Hello world", 1L: JLong))
+    expectedOutput.add(record("Hello world", 2L: JLong))
+    expectedOutput.add(new Watermark(10L))
+    assertor.assertOutputEqualsSorted("result mismatch", expectedOutput, testHarness.getOutput)
+    testHarness.close()
+  }
+
+  @Test
+  def testCumulateWindowWithRowtimeHasAllowLateness(): Unit = {
+    val data = new mutable.MutableList[(Long, String)]
+    val table = env.fromCollection(data).toTable(tEnv, 'rowtime.rowtime, 'string)
+    tEnv.registerTable("T1", table)
+
+    val sql =
+      """
+        |SELECT
+        |`string`,
+        |COUNT(1) AS cnt
+        |FROM T1
+        |GROUP BY
+        |  `string`,
+        |  CUMULATE(rowtime, INTERVAL '0.001' SECOND, INTERVAL '0.005' SECOND)
+        |""".stripMargin
+
+    val t1 = tEnv.sqlQuery(sql)
+
+    // wait 10 millisecond for late elements
+    val queryConfig = new TestStreamQueryConfig(
+      Time.milliseconds(5),
+      Time.milliseconds(10))
+
+    var testHarness = createHarnessTester(
+      t1.toRetractStream[Row](queryConfig), "GroupWindowAggregate")
+    val assertor = new BaseRowHarnessAssertor(Array(Types.STRING, Types.LONG))
+    testHarness.open()
+    testHarness.processWatermark(new Watermark(5L))
+    val expectedOutput = new ConcurrentLinkedQueue[Object]()
+    expectedOutput.add(new Watermark(5L))
+    assertor.assertOutputEqualsSorted("result mismatch", expectedOutput, testHarness.getOutput)
+
+    // the data would be count in because allow lateness lateness
+    testHarness.processElement(record(4L: JLong, "Hello world"))
+    testHarness.processWatermark(new Watermark(10L))
+    expectedOutput.add(record("Hello world", 1L: JLong))
     expectedOutput.add(new Watermark(10L))
     assertor.assertOutputEqualsSorted("result mismatch", expectedOutput, testHarness.getOutput)
     testHarness.close()
