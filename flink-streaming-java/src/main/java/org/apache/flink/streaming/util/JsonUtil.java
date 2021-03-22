@@ -97,12 +97,13 @@ public class JsonUtil {
 		JsonObject rawJsonObject = new JsonParser()
 				.parse(response)
 				.getAsJsonObject();
-		int resultCode = rawJsonObject.get("code").getAsInt();
-		if (resultCode == 0) {
-			partitions = rawJsonObject.get("data")
-				.getAsJsonObject()
-				.get("kpartition")
-				.getAsInt();
+		int resultCode = rawJsonObject.has("code") ?
+				rawJsonObject.get("code").getAsInt() : 1;
+		if (resultCode == 0 && rawJsonObject.has("data")) {
+			JsonObject data = rawJsonObject.get("data")
+					.getAsJsonObject();
+			partitions = data.has("kpartition") ?
+					data.get("kpartition").getAsInt() : -1;
 		}
 
 		return partitions;
