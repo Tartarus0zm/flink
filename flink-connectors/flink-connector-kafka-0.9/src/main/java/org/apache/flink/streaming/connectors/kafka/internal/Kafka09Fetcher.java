@@ -64,6 +64,8 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 
 	private static final Logger LOG = LoggerFactory.getLogger(Kafka09Fetcher.class);
 
+	private static final String NULL_DECRYPTOR = "Decryptor is null for topic ";
+
 	// ------------------------------------------------------------------------
 
 	/** The schema to convert between Kafka's byte messages, and Flink's objects. */
@@ -165,14 +167,7 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 							continue;
 						}
 
-						ConsumerRecord<byte[], byte[]> recordDecryption;
-						if (enableDataDecryption) {
-							recordDecryption = new ConsumerRecord<byte[], byte[]>(record.topic(), record.partition(), record.offset(), record.key(), decryptRecordValue(record));
-						} else {
-							recordDecryption = record;
-						}
-
-						T value = deserialize(recordDecryption);
+						T value = deserialize(record);
 
 						if (kafkaSourceSampleFunction != null && !kafkaSourceSampleFunction.isSample(value)) {
 							// No continue here because offset will be set in emitRecord.
@@ -250,11 +245,12 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 			&& currentProgress > sourceAlignInfo.getTargetProgress();
 	}
 
-	private T deserialize(ConsumerRecord<byte[], byte[]> recordDecryption) throws Exception {
+	private T deserialize(ConsumerRecord<byte[], byte[]> record) throws Exception {
 		try {
-			return deserializer.deserialize(recordDecryption);
+			return deserializer.deserialize(decryptRecordValue(record));
 		} catch (Exception e) {
-			if (maxFailDeserializedRecordNum <= 0) {
+			if (maxFailDeserializedRecordNum <= 0
+				|| e instanceof RuntimeException && e.getMessage() != null && e.getMessage().contains(NULL_DECRYPTOR)) {
 				throw e;
 			}
 
@@ -291,14 +287,20 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 		}
 	}
 
-	private byte[] decryptRecordValue(ConsumerRecord<byte[], byte[]> record) throws CoderException {
-		KeyExchangeEncryptor decryptor = decryptors.get(record.topic());
+	private ConsumerRecord<byte[], byte[]> decryptRecordValue(ConsumerRecord<byte[], byte[]> record)
+		throws CoderException {
+		if (enableDataDecryption) {
+			KeyExchangeEncryptor decryptor = decryptors.get(record.topic());
 
-		if (decryptor == null) {
-			throw new RuntimeException("Decryptor for topic: " + record.topic() + " is null.");
+			if (decryptor == null) {
+				throw new RuntimeException(NULL_DECRYPTOR + record.topic());
+			}
+
+			return new ConsumerRecord<>(record.topic(), record.partition(), record.offset(),
+				record.key(), decryptor.decrypt(record.value()));
+		} else {
+			return record;
 		}
-
-		return decryptor.decrypt(record.value());
 	}
 
 	@Override
