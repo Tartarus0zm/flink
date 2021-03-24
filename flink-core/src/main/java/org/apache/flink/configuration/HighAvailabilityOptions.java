@@ -59,6 +59,14 @@ public class HighAvailabilityOptions {
 			.withDescription("The ID of the Flink cluster, used to separate multiple Flink clusters from each other." +
 				" Needs to be set for standalone clusters but is automatically inferred in YARN and Mesos.");
 
+	@Documentation.Section(Documentation.Sections.COMMON_HIGH_AVAILABILITY)
+	public static final ConfigOption<String> CONNECTION_STATE_ERROR_POLICY =
+		key("high-availability.connectionStateErrorPolicy")
+			.defaultValue("session")
+			.withDescription("Set to standard or session. StandardConnectionStateErrorPolicy treats " +
+				"ConnectionState.SUSPENDED and ConnectionState.LOST as errors. SessionConnectionStateErrorPolicy " +
+				"treats only ConnectionState.LOST as an error. If not set session, standard will be used.");
+
 	/**
 	 * File system path (URI) where Flink persists metadata in high-availability setups.
 	 */

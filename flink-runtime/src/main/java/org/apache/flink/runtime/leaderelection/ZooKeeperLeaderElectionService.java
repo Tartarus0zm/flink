@@ -410,8 +410,8 @@ public class ZooKeeperLeaderElectionService implements LeaderElectionService, Le
 				LOG.debug("Connected to ZooKeeper quorum. Leader election can start.");
 				break;
 			case SUSPENDED:
-				LOG.warn("Connection to ZooKeeper suspended. The contender " + leaderContender.getDescription()
-					+ " no longer participates in the leader election.");
+				LOG.warn("Connection to ZooKeeper suspended. Reconnect for the contender {}.",
+					leaderContender.getDescription());
 				break;
 			case RECONNECTED:
 				LOG.info("Connection to ZooKeeper was reconnected. Leader election can be restarted.");
