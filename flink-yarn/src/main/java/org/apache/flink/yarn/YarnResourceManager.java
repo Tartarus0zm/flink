@@ -32,7 +32,6 @@ import org.apache.flink.runtime.clusterframework.ContaineredTaskManagerParameter
 import org.apache.flink.runtime.clusterframework.TaskExecutorProcessUtils;
 import org.apache.flink.runtime.clusterframework.types.BlackNode;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
-import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.entrypoint.ClusterInformation;
 import org.apache.flink.runtime.heartbeat.HeartbeatServices;
 import org.apache.flink.runtime.highavailability.HighAvailabilityServices;
@@ -40,6 +39,7 @@ import org.apache.flink.runtime.metrics.groups.ResourceManagerMetricGroup;
 import org.apache.flink.runtime.resourcemanager.ActiveResourceManager;
 import org.apache.flink.runtime.resourcemanager.JobLeaderIdService;
 import org.apache.flink.runtime.resourcemanager.ResourceManager;
+import org.apache.flink.runtime.resourcemanager.WorkerResourceSpec;
 import org.apache.flink.runtime.resourcemanager.exceptions.ResourceManagerException;
 import org.apache.flink.runtime.resourcemanager.slotmanager.SlotManager;
 import org.apache.flink.runtime.rpc.FatalErrorHandler;
@@ -81,6 +81,7 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -360,17 +361,20 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 	}
 
 	@Override
-	public Collection<ResourceProfile> startNewWorker(ResourceProfile resourceProfile, Map<String, Object> extraInfo) {
-		if (!resourceProfilesPerWorker.iterator().next().isMatching(resourceProfile)
-			|| !isLastPrioritySatisfied(extraInfo)) {
-			return Collections.emptyList();
+	public boolean startNewWorker(WorkerResourceSpec workerResourceSpec, Map<String, Object> extraInfo) {
+		Preconditions.checkArgument(Objects.equals(
+			workerResourceSpec,
+			WorkerResourceSpec.fromTaskExecutorProcessSpec(taskExecutorProcessSpec)));
+
+		if (!isLastPrioritySatisfied(extraInfo)) {
+			return false;
 		}
 
 		if (!hasPendingPreRequestContainers()) {
 			requestYarnContainer(extraInfo);
 		}
 
-		return resourceProfilesPerWorker;
+		return true;
 	}
 
 	private boolean isLastPrioritySatisfied(Map<String, Object> extraInfo) {
@@ -679,15 +683,14 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 	 * Request new container if pending containers cannot satisfy pending slot requests.
 	 */
 	private void requestYarnContainerIfRequired() {
-		if (isRequiredMoreThanPending()) {
+		while (isRequiredMoreThanPending()) {
 			requestYarnContainer(null);
 		}
 	}
 
 	private boolean isRequiredMoreThanPending() {
-		int requiredTaskManagerSlots = getNumberRequiredTaskManagerSlots();
-		int pendingTaskManagerSlots = numPendingContainerRequests.get() * numSlotsPerTaskManager;
-		return requiredTaskManagerSlots > pendingTaskManagerSlots;
+		final int requiredTaskManagers = getNumberRequiredTaskManagers();
+		return requiredTaskManagers > numPendingContainerRequests.get();
 	}
 
 	@Override
@@ -806,7 +809,7 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 		log.debug("TaskManager configuration: {}", taskManagerConfig);
 
 		final ContaineredTaskManagerParameters taskManagerParameters =
-				ContaineredTaskManagerParameters.create(taskManagerConfig, taskExecutorProcessSpec, numSlotsPerTaskManager);
+				ContaineredTaskManagerParameters.create(taskManagerConfig, taskExecutorProcessSpec);
 
 		log.info("TaskExecutor {} will be started on {} with {}.",
 			containerId,

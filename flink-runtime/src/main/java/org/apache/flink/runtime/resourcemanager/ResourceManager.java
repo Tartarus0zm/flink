@@ -1119,15 +1119,15 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 		Optional<String> jobID) throws ResourceManagerException;
 
 	/**
-	 * Allocates a resource using the resource profile.
+	 * Allocates a resource using the worker resource specification.
 	 *
-	 * @param resourceProfile The resource description
-	 * @param extraInfo extra info for scheduler
+	 * @param workerResourceSpec workerResourceSpec specifies the size of the to be allocated resource
+	 * @return whether the resource can be allocated
 	 * @return Collection of {@link ResourceProfile} describing the launched slots
 	 */
 	@VisibleForTesting
-	public abstract Collection<ResourceProfile> startNewWorker(ResourceProfile resourceProfile,
-															   Map<String, Object> extraInfo);
+	public abstract boolean startNewWorker(WorkerResourceSpec workerResourceSpec,
+	                                       Map<String, Object> extraInfo);
 
 	/**
 	 * Callback when a worker was started.
@@ -1165,10 +1165,10 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 		}
 
 		@Override
-		public Collection<ResourceProfile> allocateResource(ResourceProfile resourceProfile,
+		public boolean allocateResource(WorkerResourceSpec workerResourceSpec,
 															Map<String, Object> extraInfo) {
 			validateRunsInMainThread();
-			return startNewWorker(resourceProfile, extraInfo);
+			return startNewWorker(workerResourceSpec, extraInfo);
 		}
 
 		@Override
@@ -1279,6 +1279,14 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 
 	protected int getNumberRequiredTaskManagerSlots() {
 		return slotManager.getNumberPendingTaskManagerSlots();
+	}
+
+	protected int getNumberRequiredTaskManagers() {
+		return getRequiredResources().values().stream().reduce(0, Integer::sum);
+	}
+
+	protected Map<WorkerResourceSpec, Integer> getRequiredResources() {
+		return slotManager.getRequiredResources();
 	}
 
 	public Optional<String> getJobId() {

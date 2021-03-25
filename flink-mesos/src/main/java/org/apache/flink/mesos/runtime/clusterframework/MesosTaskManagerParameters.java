@@ -54,9 +54,6 @@ public class MesosTaskManagerParameters {
 	/** Pattern replaced in the {@link #MESOS_TM_HOSTNAME} by the actual task id of the Mesos task. */
 	public static final Pattern TASK_ID_PATTERN = Pattern.compile("_TASK_", Pattern.LITERAL);
 
-	public static final ConfigOption<Integer> MESOS_RM_TASKS_SLOTS =
-		TaskManagerOptions.NUM_TASK_SLOTS;
-
 	/**
 	 * Total task executor container memory in megabytes to allocate.
 	 *
@@ -419,8 +416,7 @@ public class MesosTaskManagerParameters {
 
 		return ContaineredTaskManagerParameters.create(
 			flinkConfig,
-			taskExecutorProcessSpec,
-			flinkConfig.getInteger(MESOS_RM_TASKS_SLOTS));
+			taskExecutorProcessSpec);
 	}
 
 	private static double getCpuCores(final Configuration configuration) {
