@@ -640,35 +640,36 @@ class AggregateITCase(
     tEnv.sqlQuery(sqlQuery).toRetractStream[Row].addSink(sink).setParallelism(1)
     env.execute()
 
-    val expected = miniBatch match {
-      case MiniBatchOff => List(
-        "(true,1,A)",
-        "(false,1,A)",
-        "(true,1,A)",
-        "(true,2,B)",
-        "(false,2,B)",
-        "(true,2,B)",
-        "(true,3,C)",
-        "(false,3,C)",
-        "(true,3,C)",
-        "(false,3,C)",
-        "(true,3,C#A)",
-        "(true,4,EF)",
-        "(false,4,EF)",
-        "(true,4,EF)",
-        "(false,4,EF)",
-        "(true,4,EF)")
-      case MiniBatchOn => List(
-        "(true,1,A)",
-        "(false,1,A)",
-        "(true,1,A)",
-        "(true,2,B)",
-        "(true,3,C)",
-        "(false,3,C)",
-        "(true,3,C#A)",
-        "(true,4,EF)")
+    val expected = List(
+      "1,A",
+      "2,B",
+      "3,C#A",
+      "4,EF")
+    assertEquals(expected.sorted, sink.getRetractResults.sorted)
+
+    miniBatch match {
+      case MiniBatchOff =>
+        val rawResults = List(
+          "(true,1,A)",
+          "(false,1,A)",
+          "(true,1,A)",
+          "(true,2,B)",
+          "(false,2,B)",
+          "(true,2,B)",
+          "(true,3,C)",
+          "(false,3,C)",
+          "(true,3,C)",
+          "(false,3,C)",
+          "(true,3,C#A)",
+          "(true,4,EF)",
+          "(false,4,EF)",
+          "(true,4,EF)",
+          "(false,4,EF)",
+          "(true,4,EF)")
+        assertEquals(rawResults.sorted, sink.getRawResults.sorted)
+      case _ =>
+        // skip raw results compare if enable miniBatch
     }
-    assertEquals(expected.sorted, sink.getRawResults.sorted)
   }
 
   @Test
