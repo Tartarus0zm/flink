@@ -340,6 +340,11 @@ object FlinkStreamRuleSets {
     CalcRankTransposeRule.INSTANCE,
     // remove output of rank number when it is a constant
     RankNumberColumnRemoveRule.INSTANCE,
+    // reuse distinct-agg map-state
+    ReuseDistinctAggMapStateRule.AGGREGATE_INSTANCE,
+    ReuseDistinctAggMapStateRule.WINDOW_AGGREGATE_INSTANCE,
+    ReuseDistinctAggMapStateRule.DECOMPOSED_AGGREGATE_INSTANCE,
+    ReuseDistinctAggMapStateRule.DECOMPOSED_WINDOW_AGGREGATE_INSTANCE,
     // split distinct aggregate to reduce data skew
     SplitAggregateRule.INSTANCE,
     // transpose calc past snapshot

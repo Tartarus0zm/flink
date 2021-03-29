@@ -74,6 +74,12 @@ abstract class Expand(
       expandIdIndices.foreach { expandIdIndex =>
         project.get(expandIdIndex) match {
           case literal: RexLiteral => expandIds.add(literal.getValue)
+          case rex: RexCall if rex.getKind == SqlKind.CAST =>
+            // takes CAST(Literal AS TYPE) into consideration
+            rex.operands.head match {
+              case literal: RexLiteral => expandIds.add(literal.getValue)
+              case _ => return litmus.fail("expand_id value should not be null.")
+            }
           case _ => return litmus.fail("expand_id value should not be null.")
         }
       }
