@@ -142,6 +142,11 @@ public class KafkaUtils {
 
 		String cluster = sourceNameRaw[0].replaceAll(SOURCE_NAME_PREFIX + "\\(", "");
 		String[] topics = sourceNameRaw[1].split(",");
+
+		if ("null".equals(cluster)) {
+			return finalPartitions;
+		}
+
 		for (String topic : topics) {
 			try {
 				String payload = "cluster=" + cluster + "&topic=" + topic;
