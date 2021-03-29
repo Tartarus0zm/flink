@@ -86,9 +86,9 @@ class FlinkRelBuilder(
   def expand(
       outputRowType: RelDataType,
       projects: util.List[util.List[RexNode]],
-      expandIdIndex: Int): RelBuilder = {
+      expandIdIndices: Int*): RelBuilder = {
     val input = build()
-    val expand = expandFactory.createExpand(input, outputRowType, projects, expandIdIndex)
+    val expand = expandFactory.createExpand(input, outputRowType, projects, expandIdIndices: _*)
     push(expand)
   }
 

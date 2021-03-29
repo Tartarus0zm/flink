@@ -191,12 +191,13 @@ class FlinkRelMdUniqueKeys private extends MetadataHandler[BuiltInMetadata.Uniqu
       ignoreNulls: Boolean): JSet[ImmutableBitSet] = {
     // mapping input column index to output index for non-null value columns
     val mapInputToOutput = new JHashMap[Int, Int]()
-    (0 until rel.getRowType.getFieldCount).filter(_ != rel.expandIdIndex).foreach { column =>
-      val inputRefs = FlinkRelMdUtil.getInputRefIndices(column, rel)
-      // expand columns corresponding to a given index should be same input ref.
-      if (inputRefs.size() == 1 && inputRefs.head >= 0) {
-        mapInputToOutput.put(inputRefs.head, column)
-      }
+    (0 until rel.getRowType.getFieldCount).filterNot(rel.expandIdIndices.contains).foreach {
+      column =>
+        val inputRefs = FlinkRelMdUtil.getInputRefIndices(column, rel)
+        // expand columns corresponding to a given index should be same input ref.
+        if (inputRefs.size() == 1 && inputRefs.head >= 0) {
+          mapInputToOutput.put(inputRefs.head, column)
+        }
     }
     if (mapInputToOutput.isEmpty) {
       return null
@@ -223,7 +224,7 @@ class FlinkRelMdUniqueKeys private extends MetadataHandler[BuiltInMetadata.Uniqu
       }
       if (canOutput) {
         // unique key from input combined with expand id are unique
-        outputUniqueKeyBuilder.set(rel.expandIdIndex)
+        rel.expandIdIndices.foreach(outputUniqueKeyBuilder.set)
         outputUniqueKeys.add(outputUniqueKeyBuilder.build())
       }
     }

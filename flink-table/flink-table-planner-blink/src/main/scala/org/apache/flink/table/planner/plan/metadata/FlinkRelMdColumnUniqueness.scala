@@ -229,11 +229,12 @@ class FlinkRelMdColumnUniqueness private extends MetadataHandler[BuiltInMetadata
       ignoreNulls: Boolean): JBoolean = {
     // values of expand_id are unique in rows expanded from a row,
     // and a input unique key combined with expand_id are also unique
-    val expandIdIndex = rel.expandIdIndex
-    if (!columns.get(expandIdIndex)) {
+    val expandIdIndices = ImmutableBitSet.of(rel.expandIdIndices: _*)
+    if (!columns.contains(expandIdIndices)) {
       return false
     }
-    val columnsSkipExpandId = ImmutableBitSet.builder().addAll(columns).clear(expandIdIndex).build()
+    val columnsSkipExpandId = ImmutableBitSet.builder().addAll(columns).
+      removeAll(expandIdIndices).build()
     if (columnsSkipExpandId.cardinality == 0) {
       return false
     }

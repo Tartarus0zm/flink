@@ -36,11 +36,17 @@ final class LogicalExpand(
     input: RelNode,
     outputRowType: RelDataType,
     projects: util.List[util.List[RexNode]],
-    expandIdIndex: Int)
-  extends Expand(cluster, traits, input, outputRowType, projects, expandIdIndex) {
+    expandIdIndices: Int*)
+  extends Expand(cluster, traits, input, outputRowType, projects, expandIdIndices: _*) {
 
   override def copy(traitSet: RelTraitSet, inputs: util.List[RelNode]): RelNode = {
-    new LogicalExpand(cluster, traitSet, inputs.get(0), outputRowType, projects, expandIdIndex)
+    new LogicalExpand(
+      cluster,
+      traitSet,
+      inputs.get(0),
+      outputRowType,
+      projects,
+      expandIdIndices: _*)
   }
 
 }
@@ -50,9 +56,15 @@ object LogicalExpand {
       input: RelNode,
       outputRowType: RelDataType,
       projects: util.List[util.List[RexNode]],
-      expandIdIndex: Int): LogicalExpand = {
+      expandIdIndices: Int*): LogicalExpand = {
     val traits = input.getCluster.traitSetOf(Convention.NONE)
-    new LogicalExpand(input.getCluster, traits, input, outputRowType, projects, expandIdIndex)
+    new LogicalExpand(
+      input.getCluster,
+      traits,
+      input,
+      outputRowType,
+      projects,
+      expandIdIndices: _*)
   }
 }
 

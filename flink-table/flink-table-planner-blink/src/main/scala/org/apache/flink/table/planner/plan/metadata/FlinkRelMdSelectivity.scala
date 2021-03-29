@@ -57,7 +57,8 @@ class FlinkRelMdSelectivity private extends MetadataHandler[BuiltInMetadata.Sele
   def getSelectivity(rel: Expand, mq: RelMetadataQuery, predicate: RexNode): JDouble = {
     if (predicate == null || predicate.isAlwaysTrue) {
       1.0
-    } else if (RelOptUtil.InputFinder.bits(predicate).toList.contains(rel.expandIdIndex)) {
+    } else if (RelOptUtil.InputFinder.bits(predicate).
+      contains(ImmutableBitSet.of(rel.expandIdIndices: _*))) {
       // sql like:
       // select count(*) as c, from emp group by rollup(deptno, gender) +
       // having grouping(deptno) <= grouping_id(deptno, gender)"

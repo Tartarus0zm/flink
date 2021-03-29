@@ -143,10 +143,11 @@ class FlinkRelMdPopulationSize private extends MetadataHandler[BuiltInMetadata.P
       rel: Expand,
       mq: RelMetadataQuery,
       groupKey: ImmutableBitSet): JDouble = {
-    if (groupKey.toList.contains(rel.expandIdIndex)) {
+    val expandIdIndices = ImmutableBitSet.of(rel.expandIdIndices: _*)
+    if (groupKey.contains(expandIdIndices)) {
       // populationSize of expand = populationSize of project1 + populationSize of project2 + ...
       // + populationSize of projectN-1
-      val groupKeyIgnoreExpandId = groupKey.filter(_ != rel.expandIdIndex)
+      val groupKeyIgnoreExpandId = groupKey.except(expandIdIndices)
       var populationSize = 0D
       rel.projects foreach { project =>
         val groupKeyOfCurrentProject = new JArrayList[Int]()

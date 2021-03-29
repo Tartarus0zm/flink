@@ -53,7 +53,7 @@ object FlinkRelFactories {
         input: RelNode,
         rowType: RelDataType,
         projects: util.List[util.List[RexNode]],
-        expandIdIndex: Int): RelNode
+        expandIdIndices: Int*): RelNode
   }
 
   /**
@@ -64,7 +64,8 @@ object FlinkRelFactories {
         input: RelNode,
         rowType: RelDataType,
         projects: util.List[util.List[RexNode]],
-        expandIdIndex: Int): RelNode = LogicalExpand.create(input, rowType, projects, expandIdIndex)
+        expandIdIndices: Int*): RelNode =
+      LogicalExpand.create(input, rowType, projects, expandIdIndices: _*)
   }
 
   /**

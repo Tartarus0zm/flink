@@ -146,7 +146,7 @@ class FlinkRelMdSize private extends MetadataHandler[BuiltInMetadata.Size] {
     val sizesBuilder = ImmutableNullableList.builder[JDouble]()
     projectNodes.zipWithIndex.foreach {
       case (p, i) =>
-        val size = if (p == null || i == rel.expandIdIndex) {
+        val size = if (p == null || rel.expandIdIndices.contains(i)) {
           // use default value
           FlinkRelMdSize.averageTypeValueSize(rel.getRowType.getFieldList.get(i).getType)
         } else {
