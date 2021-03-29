@@ -335,6 +335,7 @@ public class StateAssignmentOperation {
 		splitManagedAndRawOperatorStates(oldOperatorStates, oldManagedOperatorStates, oldRawOperatorStates);
 		OperatorStateRepartitioner opStateRepartitioner = RoundRobinOperatorStateRepartitioner.INSTANCE;
 
+		long startTime = System.currentTimeMillis();
 		for (int operatorIndex = 0; operatorIndex < newOperatorIDs.size(); operatorIndex++) {
 			OperatorState operatorState = oldOperatorStates.get(operatorIndex);
 			int oldParallelism = operatorState.getParallelism();
@@ -355,6 +356,7 @@ public class StateAssignmentOperation {
 				oldParallelism,
 				newParallelism));
 		}
+		LOG.info("repartition state duration : {} ms.", System.currentTimeMillis() - startTime);
 	}
 
 	private static void splitManagedAndRawOperatorStates(

@@ -26,7 +26,7 @@ import org.apache.flink.runtime.state.filesystem.FsStateBackend;
 import org.apache.flink.runtime.state.memory.MemoryStateBackend;
 import org.apache.flink.streaming.api.TimeCharacteristic;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
-import org.apache.flink.streaming.api.functions.source.ParallelSourceFunction;
+import org.apache.flink.streaming.api.functions.source.RichParallelSourceFunction;
 import org.apache.flink.streaming.api.windowing.time.Time;
 import org.apache.flink.test.util.AbstractTestBase;
 
@@ -232,7 +232,7 @@ public class ManualWindowSpeedITCase extends AbstractTestBase {
 	 * A source that emits elements with a fixed set of keys as fast as possible. Used for
 	 * rough performance estimation.
 	 */
-	public static class InfiniteTupleSource implements ParallelSourceFunction<Tuple2<String, Integer>> {
+	public static class InfiniteTupleSource extends RichParallelSourceFunction<Tuple2<String, Integer>> {
 		private static final long serialVersionUID = 1L;
 
 		private int numKeys;

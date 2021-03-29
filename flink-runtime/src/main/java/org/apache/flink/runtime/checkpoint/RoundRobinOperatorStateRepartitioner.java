@@ -20,20 +20,44 @@ package org.apache.flink.runtime.checkpoint;
 
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.api.java.tuple.Tuple2;
+import org.apache.flink.api.java.tuple.Tuple4;
+import org.apache.flink.configuration.CheckpointingOptions;
+import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.GlobalConfiguration;
+import org.apache.flink.configuration.MemorySize;
+import org.apache.flink.core.fs.Path;
 import org.apache.flink.runtime.state.OperatorStateHandle;
 import org.apache.flink.runtime.state.OperatorStreamStateHandle;
 import org.apache.flink.runtime.state.StreamStateHandle;
+import org.apache.flink.runtime.util.ExecutorThreadFactory;
+import org.apache.flink.util.FlinkRuntimeException;
 import org.apache.flink.util.Preconditions;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
+import javax.annotation.Nullable;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableSet;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.concurrent.CompletionService;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorCompletionService;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+
+import static org.apache.flink.configuration.CheckpointingOptions.UNION_LIST_STATE_MERGE_FILE_THRESHOLD;
 
 /**
  * Current default implementation of {@link OperatorStateRepartitioner} that redistributes state in round robin fashion.
@@ -41,8 +65,11 @@ import java.util.stream.Collectors;
 @Internal
 public class RoundRobinOperatorStateRepartitioner implements OperatorStateRepartitioner {
 
+	private static final Logger LOG = LoggerFactory.getLogger(RoundRobinOperatorStateRepartitioner.class);
+
 	public static final OperatorStateRepartitioner INSTANCE = new RoundRobinOperatorStateRepartitioner();
 	private static final boolean OPTIMIZE_MEMORY_USE = false;
+	private static final String STATE_MERGE_DIR = "state_merge";
 
 	@Override
 	public List<List<OperatorStateHandle>> repartitionState(
@@ -55,23 +82,35 @@ public class RoundRobinOperatorStateRepartitioner implements OperatorStateRepart
 		Preconditions.checkArgument(previousParallelSubtaskStates.size() == oldParallelism,
 			"This method still depends on the order of the new and old operators");
 
+		Configuration config = getConfiguration();
+
+		boolean mergeEnabled = isMergeEnabled(config);
+		LOG.info("union list state mergeEnabled : {}", mergeEnabled);
+
 		// Assemble result from all merge maps
 		List<List<OperatorStateHandle>> result = new ArrayList<>(newParallelism);
 
 		List<Map<StreamStateHandle, OperatorStateHandle>> mergeMapList;
 
 		// We only round-robin repartition UNION state if new parallelism equals to the old one.
-		if (newParallelism == oldParallelism) {
-			Map<String, List<Tuple2<StreamStateHandle, OperatorStateHandle.StateMetaInfo>>> unionStates = collectUnionStates(previousParallelSubtaskStates);
+		Map<String, List<Tuple4<StreamStateHandle, OperatorStateHandle.StateMetaInfo, Long, Long>>> unionStates =
+			collectUnionStates(previousParallelSubtaskStates);
+		OperatorStateHandle mergedOperatorStateHandle = null;
+		if (mergeEnabled && !unionStates.isEmpty()) {
+			try {
+				mergedOperatorStateHandle = mergeToOperatorStateHandle(unionStates, config);
+			} catch (IOException | InterruptedException e) {
+				throw new FlinkRuntimeException(e);
+			}
+		}
 
+		if (newParallelism == oldParallelism) {
 			if (unionStates.isEmpty()) {
 				return previousParallelSubtaskStates;
 			}
 
 			// Initialize
 			mergeMapList = initMergeMapList(previousParallelSubtaskStates);
-
-			repartitionUnionState(unionStates, mergeMapList);
 		} else {
 
 			// Reorganize: group by (State Name -> StreamStateHandle + Offsets)
@@ -85,12 +124,133 @@ public class RoundRobinOperatorStateRepartitioner implements OperatorStateRepart
 			mergeMapList =
 				repartition(nameToStateByMode, newParallelism);
 		}
+		if (!mergeEnabled) {
+			repartitionUnionState(unionStates, mergeMapList);
+		} else if (mergedOperatorStateHandle != null) {
+			repartitionUnionMergedState(mergedOperatorStateHandle, mergeMapList);
+		}
 
 		for (int i = 0; i < mergeMapList.size(); ++i) {
 			result.add(i, new ArrayList<>(mergeMapList.get(i).values()));
 		}
 
 		return result;
+	}
+
+	// if unit test, return null
+	@Nullable
+	private Configuration getConfiguration() {
+		final String workingDirectory = System.getenv("PWD");
+		if (workingDirectory == null) {
+			return null;
+		}
+		try {
+			return GlobalConfiguration.loadConfiguration(workingDirectory);
+		} catch (Exception e) {
+			LOG.warn("loadConfiguration failed.", e);
+		}
+		return null;
+	}
+
+	private OperatorStateHandle mergeToOperatorStateHandle(
+		Map<String, List<Tuple4<StreamStateHandle, OperatorStateHandle.StateMetaInfo, Long, Long>>> unionStates,
+		Configuration config) throws IOException, InterruptedException {
+
+		MergeStateTask.MergeStateHandleOutPutWrapper outPutWrapper = new MergeStateTask.MergeStateHandleOutPutWrapper(
+			getMergeStatePath(config), getFileThresholdBytes(config));
+
+		long startTime = System.currentTimeMillis();
+
+		int stateHandleCount = unionStates.values().stream().mapToInt(List::size).sum();
+
+		int threadCount = CheckpointingOptions.UNION_LIST_STATE_MERGE_THREAD_COUNT.defaultValue();
+		if (config != null) {
+			threadCount = config.getInteger(CheckpointingOptions.UNION_LIST_STATE_MERGE_THREAD_COUNT);
+		}
+
+		ExecutorService executor = new ThreadPoolExecutor(threadCount, threadCount, 0L, TimeUnit.MILLISECONDS,
+			new LinkedBlockingQueue<>(), new ExecutorThreadFactory("merge-state-thread"));
+		CompletionService<Integer> completionService = new ExecutorCompletionService<>(executor);
+
+		for (Map.Entry<String, List<Tuple4<StreamStateHandle, OperatorStateHandle.StateMetaInfo, Long, Long>>>
+			entry : unionStates.entrySet()) {
+			int offsetLength = entry.getValue().stream().mapToInt(tuple -> tuple.f1.getOffsets().length).sum();
+			MergeStateTask.MergeStateWrapper mergeStateWrapper =
+				new MergeStateTask.MergeStateWrapper(entry.getKey(), outPutWrapper, offsetLength);
+
+			for (Tuple4<StreamStateHandle, OperatorStateHandle.StateMetaInfo, Long, Long> tuple : entry.getValue()) {
+				StreamStateHandle streamStateHandle = tuple.f0;
+				OperatorStateHandle.StateMetaInfo stateMetaInfo = tuple.f1;
+				long metadataLength = tuple.f2;
+				long stateEndOffset = tuple.f3;
+
+				MergeStateTask mergeStateTask = new MergeStateTask(mergeStateWrapper, streamStateHandle,
+					stateMetaInfo.getOffsets(), (int) metadataLength, stateEndOffset);
+				completionService.submit(mergeStateTask);
+			}
+		}
+
+		for (int i = 0; i < stateHandleCount; i++) {
+			try {
+				completionService.take().get();
+			} catch (ExecutionException e) {
+				executor.shutdownNow();
+				throw new FlinkRuntimeException("merge state task failed.", e);
+			}
+		}
+
+		OperatorStateHandle operatorStateHandle = outPutWrapper.getOperatorStateHandle();
+		long duration = System.currentTimeMillis() - startTime;
+		LOG.info("mergeToOperatorStateHandle duration : {} ms, mergedStateSize : {}",
+			duration, operatorStateHandle.getDelegateStateHandle().getStateSize());
+
+		executor.shutdownNow();
+		return operatorStateHandle;
+	}
+
+	private long getFileThresholdBytes(Configuration config) {
+		if (config != null && config.contains(CheckpointingOptions.UNION_LIST_STATE_MERGE_FILE_THRESHOLD)) {
+			return config.get(CheckpointingOptions.UNION_LIST_STATE_MERGE_FILE_THRESHOLD).getBytes();
+		}
+		long fileThresholdBytes = UNION_LIST_STATE_MERGE_FILE_THRESHOLD.defaultValue().getBytes();
+		// just for test
+		String fileThresholdStr = System.getProperty(UNION_LIST_STATE_MERGE_FILE_THRESHOLD.key());
+		if (fileThresholdStr != null) {
+			fileThresholdBytes = MemorySize.parse(fileThresholdStr).getBytes();
+		}
+		return fileThresholdBytes;
+	}
+
+	private boolean isMergeEnabled(Configuration config) {
+		if (config != null && config.contains(CheckpointingOptions.UNION_LIST_STATE_MERGE_ENABLED)) {
+			return config.getBoolean(CheckpointingOptions.UNION_LIST_STATE_MERGE_ENABLED);
+		}
+		boolean mergeEnabled = CheckpointingOptions.UNION_LIST_STATE_MERGE_ENABLED.defaultValue();
+		// just for test
+		String mergeEnabledStr = System.getProperty(CheckpointingOptions.UNION_LIST_STATE_MERGE_ENABLED.key());
+		if (mergeEnabledStr != null) {
+			mergeEnabled = Boolean.parseBoolean(mergeEnabledStr);
+		}
+
+		return mergeEnabled;
+	}
+
+	private Path getMergeStatePath(Configuration config) {
+		String pathString = null;
+		if (config != null && config.contains(CheckpointingOptions.CHECKPOINTS_DIRECTORY)) {
+			pathString = config.getString(CheckpointingOptions.CHECKPOINTS_DIRECTORY);
+		}
+
+		// just for test
+		if (pathString == null) {
+			pathString = System.getProperty(CheckpointingOptions.CHECKPOINTS_DIRECTORY.key());
+		}
+
+		if (pathString == null) {
+			throw new IllegalArgumentException(CheckpointingOptions.CHECKPOINTS_DIRECTORY.key() + " must be configured.");
+		}
+
+		return new Path(pathString, STATE_MERGE_DIR);
 	}
 
 	/**
@@ -113,10 +273,10 @@ public class RoundRobinOperatorStateRepartitioner implements OperatorStateRepart
 	/**
 	 * Collect union states from given parallelSubtaskStates.
 	 */
-	private Map<String, List<Tuple2<StreamStateHandle, OperatorStateHandle.StateMetaInfo>>> collectUnionStates(
+	private Map<String, List<Tuple4<StreamStateHandle, OperatorStateHandle.StateMetaInfo, Long, Long>>> collectUnionStates(
 		List<List<OperatorStateHandle>> parallelSubtaskStates) {
 
-		Map<String, List<Tuple2<StreamStateHandle, OperatorStateHandle.StateMetaInfo>>> unionStates =
+		Map<String, List<Tuple4<StreamStateHandle, OperatorStateHandle.StateMetaInfo, Long, Long>>> unionStates =
 			new HashMap<>(parallelSubtaskStates.size());
 
 		for (List<OperatorStateHandle> subTaskState : parallelSubtaskStates) {
@@ -128,18 +288,47 @@ public class RoundRobinOperatorStateRepartitioner implements OperatorStateRepart
 				final Set<Map.Entry<String, OperatorStateHandle.StateMetaInfo>> partitionOffsetEntries =
 					operatorStateHandle.getStateNameToPartitionOffsets().entrySet();
 
+				NavigableSet<Long> stateStartOffsets = getStateStartOffset(partitionOffsetEntries);
+				stateStartOffsets.add(operatorStateHandle.getDelegateStateHandle().getStateSize());
+				final long metadataLength = stateStartOffsets.first();
+
 				partitionOffsetEntries.stream()
 					.filter(entry -> entry.getValue().getDistributionMode().equals(OperatorStateHandle.Mode.UNION))
 					.forEach(entry -> {
-						List<Tuple2<StreamStateHandle, OperatorStateHandle.StateMetaInfo>> stateLocations =
+						long[] offsets = entry.getValue().getOffsets();
+						if (offsets == null || offsets.length == 0) {
+							return;
+						}
+
+						List<Tuple4<StreamStateHandle, OperatorStateHandle.StateMetaInfo, Long, Long>> stateLocations =
 							unionStates.computeIfAbsent(entry.getKey(), k -> new ArrayList<>(parallelSubtaskStates.size() * partitionOffsetEntries.size()));
 
-						stateLocations.add(Tuple2.of(operatorStateHandle.getDelegateStateHandle(), entry.getValue()));
+						Long stateEndOffset = stateStartOffsets.higher(offsets[0]);
+						stateLocations.add(Tuple4.of(operatorStateHandle.getDelegateStateHandle(), entry.getValue(), metadataLength, stateEndOffset));
 					});
+
+				LOG.debug("stateStartOffset :{}", stateStartOffsets.first());
 			}
 		}
 
 		return unionStates;
+	}
+
+	private NavigableSet<Long> getStateStartOffset(
+		Set<Map.Entry<String, OperatorStateHandle.StateMetaInfo>> partitionOffsetEntries) {
+		NavigableSet<Long> result = new TreeSet<>();
+
+		for (Map.Entry<String, OperatorStateHandle.StateMetaInfo> entry : partitionOffsetEntries) {
+			OperatorStateHandle.StateMetaInfo stateMetaInfo = entry.getValue();
+			LOG.debug("state name : {}, offsets : {}, offsets length: {}, mode : {}", entry.getKey(),
+				stateMetaInfo.getOffsets(), stateMetaInfo.getOffsets().length,
+				stateMetaInfo.getDistributionMode());
+			if (stateMetaInfo.getOffsets() == null || stateMetaInfo.getOffsets().length == 0) {
+				continue;
+			}
+			result.add(stateMetaInfo.getOffsets()[0]);
+		}
+		return result;
 	}
 
 	/**
@@ -209,12 +398,6 @@ public class RoundRobinOperatorStateRepartitioner implements OperatorStateRepart
 				nameToStateByMode.getByMode(OperatorStateHandle.Mode.SPLIT_DISTRIBUTE);
 
 		repartitionSplitState(nameToDistributeState, newParallelism, mergeMapList);
-
-		// Now we also add the state handles marked for union to all parallel instances
-		Map<String, List<Tuple2<StreamStateHandle, OperatorStateHandle.StateMetaInfo>>> nameToUnionState =
-				nameToStateByMode.getByMode(OperatorStateHandle.Mode.UNION);
-
-		repartitionUnionState(nameToUnionState, mergeMapList);
 
 		// Now we also add the state handles marked for uniform broadcast to all parallel instances
 		Map<String, List<Tuple2<StreamStateHandle, OperatorStateHandle.StateMetaInfo>>> nameToBroadcastState =
@@ -320,15 +503,39 @@ public class RoundRobinOperatorStateRepartitioner implements OperatorStateRepart
 	/**
 	 * Repartition UNION state.
 	 */
+	private void repartitionUnionMergedState(
+		OperatorStateHandle mergedOperatorStateHandle,
+		List<Map<StreamStateHandle, OperatorStateHandle>> mergeMapList) {
+
+		Set<String> unionStateName = mergedOperatorStateHandle.getStateNameToPartitionOffsets().keySet();
+		for (Map<StreamStateHandle, OperatorStateHandle> mergeMap : mergeMapList) {
+			Iterator<Map.Entry<StreamStateHandle, OperatorStateHandle>> iterator = mergeMap.entrySet().iterator();
+			while (iterator.hasNext()) {
+				Map.Entry<StreamStateHandle, OperatorStateHandle> entry = iterator.next();
+				Map<String, OperatorStateHandle.StateMetaInfo> stateNameToPartitionOffsets =
+					entry.getValue().getStateNameToPartitionOffsets();
+				for (String stateName : unionStateName) {
+					stateNameToPartitionOffsets.remove(stateName);
+				}
+				if (stateNameToPartitionOffsets.size() == 0) {
+					iterator.remove();
+				}
+			}
+			mergeMap.put(mergedOperatorStateHandle.getDelegateStateHandle(), mergedOperatorStateHandle);
+		}
+	}
+
+	/**
+	 * Repartition UNION state.
+	 */
 	private void repartitionUnionState(
-			Map<String, List<Tuple2<StreamStateHandle, OperatorStateHandle.StateMetaInfo>>> unionState,
-			List<Map<StreamStateHandle, OperatorStateHandle>> mergeMapList) {
+		Map<String, List<Tuple4<StreamStateHandle, OperatorStateHandle.StateMetaInfo, Long, Long>>> unionState,
+		List<Map<StreamStateHandle, OperatorStateHandle>> mergeMapList) {
 
 		for (Map<StreamStateHandle, OperatorStateHandle> mergeMap : mergeMapList) {
-			for (Map.Entry<String, List<Tuple2<StreamStateHandle, OperatorStateHandle.StateMetaInfo>>> e :
-					unionState.entrySet()) {
-
-				for (Tuple2<StreamStateHandle, OperatorStateHandle.StateMetaInfo> handleWithMetaInfo : e.getValue()) {
+			for (Map.Entry<String, List<Tuple4<StreamStateHandle, OperatorStateHandle.StateMetaInfo, Long, Long>>> e :
+				unionState.entrySet()) {
+				for (Tuple4<StreamStateHandle, OperatorStateHandle.StateMetaInfo, Long, Long> handleWithMetaInfo : e.getValue()) {
 					OperatorStateHandle operatorStateHandle = mergeMap.get(handleWithMetaInfo.f0);
 					if (operatorStateHandle == null) {
 						operatorStateHandle = new OperatorStreamStateHandle(
