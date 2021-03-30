@@ -1,5 +1,6 @@
 package org.apache.flink.runtime.util;
 
+import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.impl.StaticLoggerBinder;
@@ -20,13 +21,15 @@ public class LogLevelUtil {
 		try {
 			String type = StaticLoggerBinder.getSingleton().getLoggerFactoryClassStr();
 
-			if (LogConstant.LOG4J_LOGGER_FACTORY.equals(type)) {
+			if (StringUtils.isEmpty(type)) {
+				logFrameworkType = LogFrameworkType.UNKNOWN;
+			} else if (type.contains(LogConstant.LOG4J_LOGGER_FACTORY)) {
 				logFrameworkType = LogFrameworkType.LOG4J;
 				rootLogger = org.apache.log4j.LogManager.getRootLogger();
-			} else if (LogConstant.LOGBACK_LOGGER_FACTORY.equals(type)) {
+			} else if (type.contains(LogConstant.LOGBACK_LOGGER_FACTORY)) {
 				logFrameworkType = LogFrameworkType.LOGBACK;
 				rootLogger = LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
-			} else if (LogConstant.KUAISHOU_LOGGER_FACTORY.equals(type)) {
+			} else if (type.contains(LogConstant.KUAISHOU_LOGGER_FACTORY)) {
 				logFrameworkType = LogFrameworkType.KLOGGER;
 				rootLogger = LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
 			} else {
@@ -75,9 +78,9 @@ public class LogLevelUtil {
 	}
 
 	private class LogConstant {
-		public static final String LOGBACK_LOGGER_FACTORY = "ch.qos.logback.classic.util.ContextSelectorStaticBinder";
-		public static final String LOG4J_LOGGER_FACTORY = "org.slf4j.impl.Log4jLoggerFactory";
-		public static final String KUAISHOU_LOGGER_FACTORY = "com.kuaishou.infra.logger.KLoggerFactory";
+		public static final String LOGBACK_LOGGER_FACTORY = "ContextSelectorStaticBinder";
+		public static final String LOG4J_LOGGER_FACTORY = "Log4jLoggerFactory";
+		public static final String KUAISHOU_LOGGER_FACTORY = "KLoggerFactory";
 	}
 
 	private enum LogFrameworkType {
