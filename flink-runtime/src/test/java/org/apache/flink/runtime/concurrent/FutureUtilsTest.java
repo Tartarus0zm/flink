@@ -801,6 +801,24 @@ public class FutureUtilsTest extends TestLogger {
 		assertThat(targetException, is(equalTo(actualException)));
 	}
 
+	@Test
+	public void testForwardAsync() throws Exception {
+		final CompletableFuture<String> source = new CompletableFuture<>();
+		final CompletableFuture<String> target = new CompletableFuture<>();
+		final ManuallyTriggeredScheduledExecutor executor = new ManuallyTriggeredScheduledExecutor();
+
+		FutureUtils.forwardAsync(source, target, executor);
+
+		source.complete("foobar");
+
+		assertThat(target.isDone(), is(false));
+
+		// execute the forward action
+		executor.triggerAll();
+
+		assertThat(target.get(), is(equalTo(source.get())));
+	}
+
 	private static Throwable getThrowable(CompletableFuture<?> completableFuture) {
 		try {
 			completableFuture.join();
