@@ -45,8 +45,8 @@ class StreamExecExpand(
     inputRel: RelNode,
     outputRowType: RelDataType,
     projects: util.List[util.List[RexNode]],
-    expandIdIndex: Int)
-  extends Expand(cluster, traitSet, inputRel, outputRowType, projects, expandIdIndex)
+    expandIdIndices: Int*)
+  extends Expand(cluster, traitSet, inputRel, outputRowType, projects, expandIdIndices: _*)
   with StreamPhysicalRel
   with StreamExecNode[BaseRow] {
 
@@ -61,7 +61,13 @@ class StreamExecExpand(
   override def requireWatermark: Boolean = false
 
   override def copy(traitSet: RelTraitSet, inputs: util.List[RelNode]): RelNode = {
-    new StreamExecExpand(cluster, traitSet, inputs.get(0), outputRowType, projects, expandIdIndex)
+    new StreamExecExpand(
+      cluster,
+      traitSet,
+      inputs.get(0),
+      outputRowType,
+      projects,
+      expandIdIndices: _*)
   }
 
   //~ ExecNode methods -----------------------------------------------------------

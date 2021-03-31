@@ -46,7 +46,7 @@ class BatchExecExpandRule
       newInput,
       rel.getRowType,
       expand.projects,
-      expand.expandIdIndex)
+      expand.expandIdIndices: _*)
   }
 }
 

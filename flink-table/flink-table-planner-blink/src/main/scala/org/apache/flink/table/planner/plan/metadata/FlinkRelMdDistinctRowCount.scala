@@ -199,6 +199,7 @@ class FlinkRelMdDistinctRowCount private extends MetadataHandler[BuiltInMetadata
       mq: RelMetadataQuery,
       groupKey: ImmutableBitSet,
       predicate: RexNode): JDouble = {
+    val expandIdIndices = ImmutableBitSet.of(rel.expandIdIndices: _*)
     val newPredicate = if (predicate == null) {
       null
     } else {
@@ -210,14 +211,14 @@ class FlinkRelMdDistinctRowCount private extends MetadataHandler[BuiltInMetadata
       val conjunctions = RelOptUtil.conjunctions(cnf)
       val conjunctionsWithoutExpandId = conjunctions.filterNot { c =>
         val inputRefs = RelOptUtil.InputFinder.bits(c)
-        inputRefs.toList.contains(rel.expandIdIndex)
+        inputRefs.contains(expandIdIndices)
       }
       // ignore expand_id condition if it exists in predicate
       RexUtil.composeConjunction(rexBuilder, conjunctionsWithoutExpandId, false)
     }
     // ndv of expand = ndv of project1 + ndv of project2 + ... + ndv of projectN-1
-    if (groupKey.toList.contains(rel.expandIdIndex)) {
-      val groupKeySkipExpandId = groupKey.filter(_ != rel.expandIdIndex)
+    if (groupKey.contains(expandIdIndices)) {
+      val groupKeySkipExpandId = groupKey.except(expandIdIndices)
       var ndv = 0D
       rel.projects.foreach { project =>
         val groupKeyOfCurrentProject = new JArrayList[Int]()

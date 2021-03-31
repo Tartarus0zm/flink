@@ -22,8 +22,8 @@ import org.apache.calcite.plan.{RelOptCluster, RelOptCost, RelOptPlanner, RelTra
 import org.apache.calcite.rel.`type`.RelDataType
 import org.apache.calcite.rel.metadata.RelMetadataQuery
 import org.apache.calcite.rel.{RelNode, RelWriter, SingleRel}
-import org.apache.calcite.rex.{RexInputRef, RexLiteral, RexNode}
-import org.apache.calcite.sql.SqlExplainLevel
+import org.apache.calcite.rex.{RexCall, RexInputRef, RexLiteral, RexNode}
+import org.apache.calcite.sql.{SqlExplainLevel, SqlKind}
 import org.apache.calcite.util.Litmus
 
 import java.util
@@ -42,7 +42,7 @@ import scala.collection.JavaConversions._
   * @param outputRowType output row type
   * @param projects      all projects, each project contains list of expressions for
   *                      the output columns
-  * @param expandIdIndex expand_id('$e') field index
+  * @param expandIdIndices expand_identifier field indices
   */
 abstract class Expand(
     cluster: RelOptCluster,
@@ -50,7 +50,7 @@ abstract class Expand(
     input: RelNode,
     outputRowType: RelDataType,
     val projects: util.List[util.List[RexNode]],
-    val expandIdIndex: Int)
+    val expandIdIndices: Int*)
   extends SingleRel(cluster, traits, input) {
 
   isValid(Litmus.THROW, null)
@@ -62,16 +62,28 @@ abstract class Expand(
     if (projects.exists(_.size != outputRowType.getFieldCount)) {
       return litmus.fail("project filed count is not equal to output field count.")
     }
-    if (expandIdIndex < 0 || expandIdIndex >= outputRowType.getFieldCount) {
-      return litmus.fail(
-        "expand_id field index should be greater than 0 and less than output field count.")
-    }
-    val expandIdValues = new util.HashSet[Any]()
-    for (project <- projects) {
-      project.get(expandIdIndex) match {
-        case literal: RexLiteral => expandIdValues.add(literal.getValue)
-        case _ => return litmus.fail("expand_id value should not be null.")
+    expandIdIndices.foreach { expandIdIndex =>
+      if (expandIdIndex < 0 || expandIdIndex >= outputRowType.getFieldCount) {
+        return litmus.fail(
+          "expand_id field index should be greater than 0 and less than output field count.")
       }
+    }
+    val expandIdValues = new util.HashSet[util.ArrayList[Any]]()
+    for (project <- projects) {
+      val expandIds = new util.ArrayList[Any]()
+      expandIdIndices.foreach { expandIdIndex =>
+        project.get(expandIdIndex) match {
+          case literal: RexLiteral => expandIds.add(literal.getValue)
+          case rex: RexCall if rex.getKind == SqlKind.CAST =>
+            // takes CAST(Literal AS TYPE) into consideration
+            rex.operands.head match {
+              case literal: RexLiteral => expandIds.add(literal.getValue)
+              case _ => return litmus.fail("expand_id value should not be null.")
+            }
+          case _ => return litmus.fail("expand_id value should not be null.")
+        }
+      }
+      expandIdValues.add(expandIds)
     }
     if (expandIdValues.size() != projects.size()) {
       return litmus.fail("values of expand_id should be unique.")

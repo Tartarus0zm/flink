@@ -230,8 +230,8 @@ object FlinkLogicalRelFactories {
         input: RelNode,
         rowType: RelDataType,
         projects: util.List[util.List[RexNode]],
-        expandIdIndex: Int): RelNode = {
-      FlinkLogicalExpand.create(input, rowType, projects, expandIdIndex)
+        expandIdIndices: Int*): RelNode = {
+      FlinkLogicalExpand.create(input, rowType, projects, expandIdIndices: _*)
     }
   }
 

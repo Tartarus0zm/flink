@@ -142,7 +142,7 @@ class FlinkRelMdUniqueGroups private extends MetadataHandler[UniqueGroups] {
       columns: ImmutableBitSet): ImmutableBitSet = {
     val columnList = columns.toList
     val fmq = FlinkRelMetadataQuery.reuseOrCreate(mq)
-    val columnsSkipExpandId = columnList.filter(_ != expand.expandIdIndex)
+    val columnsSkipExpandId = columnList.filterNot(expand.expandIdIndices.contains)
     if (columnsSkipExpandId.isEmpty) {
       return columns
     }

@@ -39,12 +39,18 @@ class FlinkLogicalExpand(
     input: RelNode,
     outputRowType: RelDataType,
     projects: util.List[util.List[RexNode]],
-    expandIdIndex: Int)
-  extends Expand(cluster, traits, input, outputRowType, projects, expandIdIndex)
+    expandIdIndices: Int*)
+  extends Expand(cluster, traits, input, outputRowType, projects, expandIdIndices: _*)
   with FlinkLogicalRel {
 
   override def copy(traitSet: RelTraitSet, inputs: util.List[RelNode]): RelNode = {
-    new FlinkLogicalExpand(cluster, traitSet, inputs.get(0), outputRowType, projects, expandIdIndex)
+    new FlinkLogicalExpand(
+      cluster,
+      traitSet,
+      inputs.get(0),
+      outputRowType,
+      projects,
+      expandIdIndices: _*)
   }
 
 }
@@ -63,7 +69,7 @@ private class FlinkLogicalExpandConverter
       newInput,
       expand.getRowType,
       expand.projects,
-      expand.expandIdIndex)
+      expand.expandIdIndices: _*)
   }
 }
 
@@ -74,9 +80,9 @@ object FlinkLogicalExpand {
       input: RelNode,
       outputRowType: RelDataType,
       projects: util.List[util.List[RexNode]],
-      expandIdIndex: Int): FlinkLogicalExpand = {
+      expandIdIndices: Int*): FlinkLogicalExpand = {
     val cluster = input.getCluster
     val traitSet = cluster.traitSetOf(FlinkConventions.LOGICAL).simplify()
-    new FlinkLogicalExpand(cluster, traitSet, input, outputRowType, projects, expandIdIndex)
+    new FlinkLogicalExpand(cluster, traitSet, input, outputRowType, projects, expandIdIndices: _*)
   }
 }

@@ -135,4 +135,12 @@ public class OptimizerConfigOptions {
 		key("table.optimizer.join-reorder-enabled")
 			.defaultValue(false)
 			.withDescription("Enables join reorder in optimizer. Default is disabled.");
+
+	@Documentation.TableOption(execMode = Documentation.ExecMode.STREAMING)
+	public static final ConfigOption<Boolean> TABLE_OPTIMIZER_REUSE_DISTINCT_AGG_MAP_STATE_ENABLED =
+		key(ConfigConstants.KWAI_TABLE_CONF_PREFIX + "table.optimizer.reuse.distinct-agg.map-state.enabled")
+			.defaultValue(false)
+			.withDescription("Tells the optimizer whether to reuse map-state of distinct agg. " +
+				"The optimizer would rewrite aggregate if group key value is enum and enable the config.");
+
 }

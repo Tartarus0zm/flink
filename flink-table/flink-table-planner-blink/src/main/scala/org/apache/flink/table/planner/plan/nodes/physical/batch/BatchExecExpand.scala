@@ -19,7 +19,6 @@ package org.apache.flink.table.planner.plan.nodes.physical.batch
 
 import org.apache.flink.api.dag.Transformation
 import org.apache.flink.runtime.operators.DamBehavior
-import org.apache.flink.streaming.api.transformations.OneInputTransformation
 import org.apache.flink.table.dataformat.BaseRow
 import org.apache.flink.table.planner.calcite.FlinkTypeFactory
 import org.apache.flink.table.planner.codegen.{CodeGeneratorContext, ExpandCodeGenerator}
@@ -47,8 +46,8 @@ class BatchExecExpand(
     input: RelNode,
     outputRowType: RelDataType,
     projects: util.List[util.List[RexNode]],
-    expandIdIndex: Int)
-  extends Expand(cluster, traitSet, input, outputRowType, projects, expandIdIndex)
+    expandIdIndices: Int*)
+  extends Expand(cluster, traitSet, input, outputRowType, projects, expandIdIndices: _*)
   with BatchPhysicalRel
   with BatchExecNode[BaseRow] {
 
@@ -59,7 +58,7 @@ class BatchExecExpand(
       inputs.get(0),
       outputRowType,
       projects,
-      expandIdIndex
+      expandIdIndices: _*
     )
   }
 
