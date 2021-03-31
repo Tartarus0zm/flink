@@ -45,6 +45,9 @@ import org.apache.curator.framework.CuratorFrameworkFactory;
 import org.apache.curator.framework.api.ACLProvider;
 import org.apache.curator.framework.imps.DefaultACLProvider;
 import org.apache.curator.framework.recipes.cache.PathChildrenCache;
+import org.apache.curator.framework.state.ConnectionStateErrorPolicy;
+import org.apache.curator.framework.state.SessionConnectionStateErrorPolicy;
+import org.apache.curator.framework.state.StandardConnectionStateErrorPolicy;
 import org.apache.curator.retry.ExponentialBackoffRetry;
 import org.apache.zookeeper.ZooDefs;
 import org.apache.zookeeper.data.ACL;
@@ -125,6 +128,10 @@ public class ZooKeeperUtils {
 
 		LOG.info("Using '{}' as Zookeeper namespace.", rootWithNamespace);
 
+		ConnectionStateErrorPolicy connectionStateErrorPolicy =
+			"session".equals(configuration.getString(HighAvailabilityOptions.CONNECTION_STATE_ERROR_POLICY)) ?
+				new SessionConnectionStateErrorPolicy() : new StandardConnectionStateErrorPolicy();
+
 		CuratorFramework cf = CuratorFrameworkFactory.builder()
 				.connectString(zkQuorum)
 				.sessionTimeoutMs(sessionTimeout)
@@ -134,6 +141,7 @@ public class ZooKeeperUtils {
 				// namespace starts with a '/'.
 				.namespace(rootWithNamespace.startsWith("/") ? rootWithNamespace.substring(1) : rootWithNamespace)
 				.aclProvider(aclProvider)
+				.connectionStateErrorPolicy(connectionStateErrorPolicy)
 				.build();
 
 		cf.start();
