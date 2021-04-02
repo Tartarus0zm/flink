@@ -276,4 +276,137 @@ class SplitAggregateRuleTest extends TableTestBase {
     val sqlQuery = "SELECT COUNT(DISTINCT c) FROM MyTable"
     util.verifyPlan(sqlQuery)
   }
+
+  @Test
+  def testAggFilterClauseBothWithAvgAndCount(): Unit = {
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_ENABLED, true)
+    val sqlQuery =
+      s"""
+         |SELECT
+         |  a,
+         |  COUNT(DISTINCT b) FILTER (WHERE NOT b = 2),
+         |  SUM(b) FILTER (WHERE NOT b = 5),
+         |  COUNT(b),
+         |  AVG(b),
+         |  SUM(b)
+         |FROM MyTable
+         |GROUP BY a
+         |""".stripMargin
+    util.verifyPlan(sqlQuery)
+  }
+
+  @Test
+  def testSplitWindowAggOutputWithRowtime(): Unit = {
+    util.addTableSource[(Long, Int, String)]("MyTable1", 'a.rowtime, 'b, 'c)
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_WINDOW_PARTIAL_FINAL_ENABLED, true)
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_ENABLED, true)
+    val sqlQuery =
+      s"""
+         |SELECT
+         |  COUNT(DISTINCT b) FILTER (WHERE NOT b = 2),
+         |  SUM(b) FILTER (WHERE NOT b = 5),
+         |  SUM(b) FILTER (WHERE NOT b = 2),
+         |  COUNT(b),
+         |  CAST(AVG(b) as INT),
+         |  SUM(b),
+         |  TUMBLE_START(a, INTERVAL '1' DAY),
+         |  TUMBLE_ROWTIME(a, INTERVAL '1' DAY)
+         |FROM MyTable1
+         |GROUP BY TUMBLE(a, INTERVAL '1' DAY)
+         |""".stripMargin
+    util.verifyPlan(sqlQuery)
+  }
+
+  @Test
+  def testSplitWindowAggExpandOutputWithRowtime(): Unit = {
+    util.addTableSource[(Long, Int, String)]("MyTable1", 'a.rowtime, 'b, 'c)
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_WINDOW_PARTIAL_FINAL_ENABLED, true)
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_ENABLED, true)
+    val sqlQuery =
+      s"""
+         |SELECT
+         |  COUNT(DISTINCT b) FILTER (WHERE NOT b = 2),
+         |  COUNT(DISTINCT c) FILTER (WHERE NOT c = 'c1'),
+         |  SUM(b) FILTER (WHERE NOT b = 5),
+         |  SUM(b) FILTER (WHERE NOT b = 2),
+         |  COUNT(b),
+         |  CAST(AVG(b) as INT),
+         |  SUM(b),
+         |  TUMBLE_START(a, INTERVAL '1' DAY),
+         |  TUMBLE_ROWTIME(a, INTERVAL '1' DAY)
+         |FROM MyTable1
+         |GROUP BY TUMBLE(a, INTERVAL '1' DAY)
+         |""".stripMargin
+    util.verifyPlan(sqlQuery)
+  }
+
+  @Test
+  def testSplitWindowAggOutputWithoutRowtime(): Unit = {
+    util.addTableSource[(Long, Int, String)]("MyTable1", 'a.rowtime, 'b, 'c)
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_WINDOW_PARTIAL_FINAL_ENABLED, true)
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_ENABLED, true)
+    val sqlQuery =
+      s"""
+         |SELECT
+         |  COUNT(DISTINCT b) FILTER (WHERE NOT b = 2),
+         |  SUM(b) FILTER (WHERE NOT b = 5),
+         |  SUM(b) FILTER (WHERE NOT b = 2),
+         |  COUNT(b),
+         |  CAST(AVG(b) as INT),
+         |  SUM(b)
+         |FROM MyTable1
+         |GROUP BY TUMBLE(a, INTERVAL '1' DAY)
+         |""".stripMargin
+    util.verifyPlan(sqlQuery)
+  }
+
+  @Test
+  def testSplitWindowAggExpandOutputWithoutRowtime(): Unit = {
+    util.addTableSource[(Long, Int, String)]("MyTable1", 'a.rowtime, 'b, 'c)
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_WINDOW_PARTIAL_FINAL_ENABLED, true)
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_ENABLED, true)
+    val sqlQuery =
+      s"""
+         |SELECT
+         |  COUNT(DISTINCT b) FILTER (WHERE NOT b = 2),
+         |  COUNT(DISTINCT c) FILTER (WHERE NOT c = 'c1'),
+         |  SUM(b) FILTER (WHERE NOT b = 5),
+         |  SUM(b) FILTER (WHERE NOT b = 2),
+         |  COUNT(b),
+         |  CAST(AVG(b) as INT),
+         |  SUM(b)
+         |FROM MyTable1
+         |GROUP BY TUMBLE(a, INTERVAL '1' DAY)
+         |""".stripMargin
+    util.verifyPlan(sqlQuery)
+  }
+
+  @Test
+  def testSplitWindowMultipleDistinctAggOnSameColumn(): Unit = {
+    util.addTableSource[(Long, Int, String)]("MyTable1", 'a.rowtime, 'b, 'c)
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_WINDOW_PARTIAL_FINAL_ENABLED, true)
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      OptimizerConfigOptions.TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_ENABLED, true)
+    val sqlQuery =
+      s"""
+         |SELECT
+         |  COUNT(DISTINCT b),
+         |  COUNT(DISTINCT b) FILTER(WHERE b <> 5),
+         |  SUM(b),
+         |  AVG(b)
+         |FROM MyTable1
+         |GROUP BY TUMBLE(a, INTERVAL '1' DAY)
+         |""".stripMargin
+    util.verifyPlan(sqlQuery)
+  }
 }

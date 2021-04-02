@@ -341,7 +341,8 @@ object FlinkStreamRuleSets {
     // remove output of rank number when it is a constant
     RankNumberColumnRemoveRule.INSTANCE,
     // split distinct aggregate to reduce data skew
-    SplitAggregateRule.INSTANCE,
+    SplitAggregateRule.AGGREGATE_INSTANCE,
+    SplitAggregateRule.WINDOW_AGGREGATE_INSTANCE,
     // transpose calc past snapshot
     CalcSnapshotTransposeRule.INSTANCE,
     // Rule that splits python ScalarFunctions from join conditions

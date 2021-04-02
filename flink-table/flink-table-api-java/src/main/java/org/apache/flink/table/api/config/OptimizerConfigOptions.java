@@ -103,6 +103,14 @@ public class OptimizerConfigOptions {
 				"which leads to hotspot. So the aggregate needs to be split into partial/final as well.");
 
 	@Documentation.TableOption(execMode = Documentation.ExecMode.STREAMING)
+	public static final ConfigOption<Boolean> TABLE_OPTIMIZER_WINDOW_PARTIAL_FINAL_ENABLED =
+		key(ConfigConstants.KWAI_TABLE_CONF_PREFIX + "table.optimizer.window.partial-final.enabled")
+			.defaultValue(false)
+			.withDescription("We will reuse the partial-final configuration item on non-window. " +
+				"This switch is to allow the engine to distinguish between window partial/final" +
+				" and non-window partial/final.");
+
+	@Documentation.TableOption(execMode = Documentation.ExecMode.STREAMING)
 	public static final ConfigOption<Integer> TABLE_OPTIMIZER_DISTINCT_AGG_SPLIT_BUCKET_NUM =
 		key("table.optimizer.distinct-agg.split.bucket-num")
 			.defaultValue(1024)

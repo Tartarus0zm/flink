@@ -20,22 +20,31 @@ package org.apache.flink.table.planner.plan.rules.logical
 
 import org.apache.flink.table.api.{TableConfig, TableException}
 import org.apache.flink.table.api.config.OptimizerConfigOptions
+import org.apache.flink.table.expressions.FieldReferenceExpression
 import org.apache.flink.table.planner.calcite.{FlinkContext, FlinkLogicalRelFactories, FlinkRelBuilder}
-import org.apache.flink.table.planner.functions.sql.{FlinkSqlOperatorTable, SqlFirstLastValueAggFunction}
+import org.apache.flink.table.planner.calcite.FlinkRelBuilder.PlannerNamedWindowProperty
+import org.apache.flink.table.planner.expressions.{PlannerProctimeAttribute, PlannerRowtimeAttribute, PlannerWindowEnd, PlannerWindowStart}
+import org.apache.flink.table.planner.functions.sql.FlinkSqlOperatorTable
 import org.apache.flink.table.planner.plan.PartialFinalType
 import org.apache.flink.table.planner.plan.nodes.FlinkRelNode
-import org.apache.flink.table.planner.plan.nodes.logical.FlinkLogicalAggregate
-import org.apache.flink.table.planner.plan.utils.AggregateUtil.doAllAggSupportSplit
-import org.apache.flink.table.planner.plan.utils.ExpandUtil
-import com.google.common.collect.ImmutableList
+import org.apache.flink.table.planner.plan.nodes.logical.{FlinkLogicalAggregate, FlinkLogicalWindowAggregate}
+import org.apache.flink.table.planner.plan.utils.AggregateUtil.{doAllAggSupportSplit, isRowtimeAttribute, timeFieldIndex}
+import org.apache.flink.table.planner.plan.utils.{AggregateUtil, ExpandUtil}
+import org.apache.flink.table.planner.plan.logical.TumblingGroupWindow
+import org.apache.flink.table.planner.plan.schema.TimeIndicatorRelDataType
+
 import org.apache.calcite.plan.RelOptRule.{any, operand}
-import org.apache.calcite.plan.{RelOptRule, RelOptRuleCall}
-import org.apache.calcite.rel.core.AggregateCall
+import org.apache.calcite.plan.{RelOptRule, RelOptRuleCall, RelOptRuleOperand}
+import org.apache.calcite.rel.RelNode
+import org.apache.calcite.rel.core.{Aggregate, AggregateCall}
 import org.apache.calcite.rex.{RexInputRef, RexNode}
 import org.apache.calcite.sql.fun.SqlStdOperatorTable._
-import org.apache.calcite.sql.fun.{SqlMinMaxAggFunction, SqlStdOperatorTable}
+import org.apache.calcite.sql.fun.SqlStdOperatorTable
 import org.apache.calcite.sql.{SqlAggFunction, SqlKind}
 import org.apache.calcite.util.{ImmutableBitSet, ImmutableIntList}
+
+import com.google.common.collect.ImmutableList
+
 import java.math.{BigDecimal => JBigDecimal}
 import java.util
 
@@ -105,24 +114,25 @@ import scala.collection.JavaConversions._
   *
   * NOTES: this rule is only used for Stream now.
   */
-class SplitAggregateRule extends RelOptRule(
-  operand(classOf[FlinkLogicalAggregate],
-    operand(classOf[FlinkRelNode], any)),
-  FlinkLogicalRelFactories.FLINK_LOGICAL_REL_BUILDER,
-  "SplitAggregateRule") {
+abstract class SplitAggregateRule[T <: Aggregate](
+    operand: RelOptRuleOperand,
+    description: String) extends RelOptRule(
+  operand, FlinkLogicalRelFactories.FLINK_LOGICAL_REL_BUILDER, description) {
 
   override def matches(call: RelOptRuleCall): Boolean = {
     val tableConfig = call.getPlanner.getContext.unwrap(classOf[FlinkContext]).getTableConfig
-    val agg: FlinkLogicalAggregate = call.rel(0)
+    val agg: T = call.rel(0)
 
     val isAllAggSplittable = doAllAggSupportSplit(agg.getAggCallList)
-    agg.partialFinalType == PartialFinalType.NONE && isAllAggSplittable &&
+    // TableAggregate is not supported.
+    !AggregateUtil.isTableAggregate(agg.getAggCallList) &&
+      enableSplitRule(tableConfig, agg) && isAllAggSplittable &&
       agg.getAggCallList.exists(SplitAggregateRule.needAddHashFields(_, tableConfig))
   }
 
   override def onMatch(call: RelOptRuleCall): Unit = {
     val tableConfig = call.getPlanner.getContext.unwrap(classOf[FlinkContext]).getTableConfig
-    val originalAggregate: FlinkLogicalAggregate = call.rel(0)
+    val originalAggregate: T = call.rel(0)
     val aggCalls = originalAggregate.getAggCallList
     val input: FlinkRelNode = call.rel(1)
     val cluster = originalAggregate.getCluster
@@ -257,11 +267,11 @@ class SplitAggregateRule extends RelOptRule(
     }
 
     // STEP 2.3: construct partial aggregates
-    relBuilder.aggregate(
-      relBuilder.groupKey(fullGroupSet, ImmutableList.of[ImmutableBitSet](fullGroupSet)),
-      newPartialAggCalls)
-    relBuilder.peek().asInstanceOf[FlinkLogicalAggregate]
-      .setPartialFinalType(PartialFinalType.PARTIAL)
+    // Create aggregate node directly to avoid ClassCastException,
+    // Please see https://issues.apache.org/jira/browse/FLINK-21923 for more details.
+    val partialAggregate = createPartialAggregate(call, relBuilder.build(), fullGroupSet,
+      ImmutableList.of[ImmutableBitSet](fullGroupSet), newPartialAggCalls, originalAggregate)
+    relBuilder.push(partialAggregate)
 
     // STEP 3: construct final aggregates
     val finalAggInputOffset = fullGroupSet.cardinality
@@ -269,13 +279,14 @@ class SplitAggregateRule extends RelOptRule(
     val finalAggCalls = new util.ArrayList[AggregateCall]
     var needMergeFinalAggOutput: Boolean = false
     aggCalls.foreach { aggCall =>
-      val newAggCalls = SplitAggregateRule.getFinalAggFunction(aggCall).map { aggFunction =>
-        val newArgList = ImmutableIntList.of(finalAggInputOffset + x)
-        x += 1
+      val newAggCalls = SplitAggregateRule.getFinalAggFunction(aggCall).map {
+        aggFunction =>
+          val newArgList = ImmutableIntList.of(finalAggInputOffset + x)
+          x += 1
 
-        AggregateCall.create(
-          aggFunction, false, aggCall.isApproximate, newArgList, -1,
-          originalAggregate.getGroupCount, relBuilder.peek(), null, null)
+          AggregateCall.create(
+            aggFunction, false, aggCall.isApproximate, newArgList, -1,
+            originalAggregate.getGroupCount, relBuilder.peek(), null, null)
       }
 
       finalAggCalls.addAll(newAggCalls)
@@ -283,13 +294,13 @@ class SplitAggregateRule extends RelOptRule(
         needMergeFinalAggOutput = true
       }
     }
-    relBuilder.aggregate(
-      relBuilder.groupKey(
-        SplitAggregateRule.remap(fullGroupSet, originalAggregate.getGroupSet),
-        SplitAggregateRule.remap(fullGroupSet, Seq(originalAggregate.getGroupSet))),
-      finalAggCalls)
-    val finalAggregate = relBuilder.peek().asInstanceOf[FlinkLogicalAggregate]
-    finalAggregate.setPartialFinalType(PartialFinalType.FINAL)
+    // Create aggregate node directly to avoid ClassCastException,
+    // Please see https://issues.apache.org/jira/browse/FLINK-21923 for more details.
+    val finalAggregate = createFinalAggregate(call, relBuilder.build(),
+      SplitAggregateRule.remap(fullGroupSet, originalAggregate.getGroupSet),
+      SplitAggregateRule.remap(fullGroupSet, Seq(originalAggregate.getGroupSet)),
+      finalAggCalls, originalAggregate)
+    relBuilder.push(finalAggregate)
 
     // STEP 4: convert final aggregation output to the original aggregation output.
     // For example, aggregate function AVG is transformed to SUM0 and COUNT, so the output of
@@ -333,6 +344,9 @@ class SplitAggregateRule extends RelOptRule(
         }
         nodes.add(newNode)
       }
+      // if has avg, then final agg need merge output, such as avg = (sum/count).
+      // At the same time, we need to add time attributes for window.
+      addTopProjectIfNeed(nodes, finalAggregate.asInstanceOf[T])
       relBuilder.project(nodes)
     }
 
@@ -341,10 +355,160 @@ class SplitAggregateRule extends RelOptRule(
     val newRel = relBuilder.build()
     call.transformTo(newRel)
   }
+
+  def enableSplitRule(
+      tableConfig: TableConfig,
+      originalAggregate: T): Boolean
+
+  def createPartialAggregate(
+      call: RelOptRuleCall,
+      input: RelNode,
+      groupSet: ImmutableBitSet,
+      groupSets: util.List[ImmutableBitSet],
+      aggCalls: util.List[AggregateCall],
+      originalAggregate: T): Aggregate
+
+  def createFinalAggregate(
+      call: RelOptRuleCall,
+      input: RelNode,
+      groupSet: ImmutableBitSet,
+      groupSets: util.List[ImmutableBitSet],
+      aggCalls: util.List[AggregateCall],
+      originalAggregate: T): Aggregate
+
+  def addTopProjectIfNeed(
+      nodes: util.ArrayList[RexNode],
+      finalAggregate: T): Unit
+}
+
+class SplitAggregateRuleForAggregate extends SplitAggregateRule[FlinkLogicalAggregate](
+  operand(classOf[FlinkLogicalAggregate],
+    operand(classOf[FlinkRelNode], any)),
+  "SplitUnboundedAggregateRule") {
+
+  override def enableSplitRule(
+      tableConfig: TableConfig,
+      originalAggregate: FlinkLogicalAggregate): Boolean = {
+    originalAggregate.partialFinalType == PartialFinalType.NONE
+  }
+
+  override def createPartialAggregate(
+      call: RelOptRuleCall,
+      input: RelNode,
+      groupSet: ImmutableBitSet,
+      groupSets: util.List[ImmutableBitSet],
+      aggCalls: util.List[AggregateCall],
+      originalAggregate: FlinkLogicalAggregate): Aggregate = {
+    val partialAggregate = FlinkLogicalAggregate.create(input, groupSet, groupSets, aggCalls)
+    partialAggregate.setPartialFinalType(PartialFinalType.PARTIAL)
+    partialAggregate
+  }
+
+  override def createFinalAggregate(
+      call: RelOptRuleCall,
+      input: RelNode,
+      groupSet: ImmutableBitSet,
+      groupSets: util.List[ImmutableBitSet],
+      aggCalls: util.List[AggregateCall],
+      originalAggregate: FlinkLogicalAggregate): Aggregate = {
+    val finalAggregate = FlinkLogicalAggregate.create(input, groupSet, groupSets, aggCalls)
+    finalAggregate.setPartialFinalType(PartialFinalType.FINAL)
+    finalAggregate
+  }
+
+  override def addTopProjectIfNeed(
+      nodes: util.ArrayList[RexNode],
+      finalAggregate: FlinkLogicalAggregate): Unit = {
+    // unbounded agg do nothing.
+  }
+}
+
+class SplitAggregateRuleForWindowAggregate extends SplitAggregateRule[FlinkLogicalWindowAggregate](
+  operand(classOf[FlinkLogicalWindowAggregate],
+    operand(classOf[FlinkRelNode], any)),
+  "SplitWindowAggregateRule") {
+
+  override def enableSplitRule(
+      tableConfig: TableConfig,
+      originalAggregate: FlinkLogicalWindowAggregate): Boolean = {
+    val timeField = originalAggregate.getWindow.timeAttribute
+    originalAggregate.partialFinalType == PartialFinalType.NONE &&
+      tableConfig.getConfiguration.getBoolean(
+        OptimizerConfigOptions.TABLE_OPTIMIZER_WINDOW_PARTIAL_FINAL_ENABLED) &&
+      originalAggregate.getWindow.isInstanceOf[TumblingGroupWindow] &&
+      isRowtimeAttribute(timeField)
+  }
+
+  override def createPartialAggregate(
+      call: RelOptRuleCall,
+      input: RelNode,
+      groupSet: ImmutableBitSet,
+      groupSets: util.List[ImmutableBitSet],
+      aggCalls: util.List[AggregateCall],
+      originalAggregate: FlinkLogicalWindowAggregate): Aggregate = {
+    val partialAggregate = FlinkLogicalAggregate.create(input, groupSet, groupSets, aggCalls)
+    val originalWindow = originalAggregate.getWindow.asInstanceOf[TumblingGroupWindow]
+    val partialNamedProperties = if (originalAggregate.getNamedProperties.isEmpty) {
+      Seq(
+        PlannerNamedWindowProperty("w$start",
+          PlannerWindowStart(originalWindow.aliasAttribute)),
+        PlannerNamedWindowProperty("w$end",
+          PlannerWindowEnd(originalWindow.aliasAttribute)),
+        PlannerNamedWindowProperty("w$rowtime",
+          PlannerRowtimeAttribute(originalWindow.aliasAttribute)),
+        PlannerNamedWindowProperty("w$proctime",
+          PlannerProctimeAttribute(originalWindow.aliasAttribute))
+      )
+    } else {
+      originalAggregate.getNamedProperties
+    }
+    val partialLogicalAgg = FlinkLogicalWindowAggregate.create(originalWindow,
+      partialNamedProperties, partialAggregate)
+    partialLogicalAgg.setPartialFinalType(PartialFinalType.PARTIAL)
+    partialLogicalAgg
+  }
+
+  override def createFinalAggregate(
+      call: RelOptRuleCall,
+      input: RelNode,
+      groupSet: ImmutableBitSet,
+      groupSets: util.List[ImmutableBitSet],
+      aggCalls: util.List[AggregateCall],
+      originalAggregate: FlinkLogicalWindowAggregate): Aggregate = {
+    val finalAggregate = FlinkLogicalAggregate.create(input, groupSet, groupSets, aggCalls)
+    val originalWindow = originalAggregate.getWindow.asInstanceOf[TumblingGroupWindow]
+    // set final window agg timeAttribute
+    val rowTimeField = input.getRowType.getFieldList.find { dataType =>
+      dataType.getType match {
+        case timeIndicator: TimeIndicatorRelDataType if timeIndicator.isEventTime => true
+        case _ => false
+      }
+    }.get
+
+    val finalTimeAttribute = new FieldReferenceExpression(rowTimeField.getName,
+      originalWindow.timeAttribute.getOutputDataType,
+      rowTimeField.getIndex, rowTimeField.getIndex)
+    val finalWindow = TumblingGroupWindow(originalWindow.aliasAttribute,
+      finalTimeAttribute, originalWindow.size)
+    val finalLogicalAgg = FlinkLogicalWindowAggregate.create(finalWindow,
+      originalAggregate.getNamedProperties, finalAggregate)
+    finalLogicalAgg.setPartialFinalType(PartialFinalType.FINAL)
+    finalLogicalAgg
+  }
+
+  override def addTopProjectIfNeed(
+      nodes: util.ArrayList[RexNode],
+      finalAggregate: FlinkLogicalWindowAggregate): Unit = {
+    finalAggregate.getRowType.getFieldList.takeRight(
+      finalAggregate.getNamedProperties.length).foreach(filed => {
+      nodes.add(RexInputRef.of(filed.getIndex, finalAggregate.getRowType))
+    })
+  }
 }
 
 object SplitAggregateRule {
-  val INSTANCE: RelOptRule = new SplitAggregateRule
+  val AGGREGATE_INSTANCE = new SplitAggregateRuleForAggregate
+  val WINDOW_AGGREGATE_INSTANCE = new SplitAggregateRuleForWindowAggregate
 
   // mapping aggFun to (partial aggFun, final aggFun)
   val PARTIAL_FINAL_MAP: Map[SqlAggFunction, (Seq[SqlAggFunction], Seq[SqlAggFunction])] = Map(
