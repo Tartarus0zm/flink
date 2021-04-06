@@ -143,6 +143,36 @@ public class CheckpointingOptions {
 				" inline in the root checkpoint metadata file.");
 
 	/**
+	 * If true, JM will merge all UnionListState to a StreamStateHandle.
+	 */
+	@Documentation.Section(Documentation.Sections.EXPERT_STATE_BACKENDS)
+	public static final ConfigOption<Boolean> UNION_LIST_STATE_MERGE_ENABLED = ConfigOptions
+		.key("state.backend.union-list-state-merge.enabled")
+		.booleanType()
+		.defaultValue(false)
+		.withDescription("If true, JM will merge all UnionListState to a StreamStateHandle.");
+
+	/**
+	 * The thread count of union list state merge.
+	 */
+	@Documentation.Section(Documentation.Sections.EXPERT_STATE_BACKENDS)
+	public static final ConfigOption<Integer> UNION_LIST_STATE_MERGE_THREAD_COUNT = ConfigOptions
+		.key("state.backend.union-list-state-merge.thread.count")
+		.intType()
+		.defaultValue(50)
+		.withDescription("The thread count of union list state merge.");
+
+	/**
+	 * The minimum size of state data files.
+	 */
+	@Documentation.Section(Documentation.Sections.EXPERT_STATE_BACKENDS)
+	public static final ConfigOption<MemorySize> UNION_LIST_STATE_MERGE_FILE_THRESHOLD = ConfigOptions
+		.key("state.backend.union-list-state-merge.fs.memory-threshold")
+		.memoryType()
+		.defaultValue(MemorySize.parse("1 MB"))
+		.withDescription("The minimum size of state data files.");
+
+	/**
 	 * The default size of the write buffer for the checkpoint streams that write to file systems.
 	 */
 	@Documentation.Section(Documentation.Sections.EXPERT_STATE_BACKENDS)
