@@ -52,7 +52,7 @@ public final class DefaultDispatcherRunner implements DispatcherRunner, LeaderCo
 
 	private final CompletableFuture<ApplicationStatus> shutDownFuture;
 
-	private boolean running;
+	private State state;
 
 	private DispatcherLeaderProcess dispatcherLeaderProcess;
 
@@ -68,7 +68,7 @@ public final class DefaultDispatcherRunner implements DispatcherRunner, LeaderCo
 		this.terminationFuture = new CompletableFuture<>();
 		this.shutDownFuture = new CompletableFuture<>();
 
-		this.running = true;
+		this.state = State.RUNNING;
 		this.dispatcherLeaderProcess = StoppedDispatcherLeaderProcess.INSTANCE;
 		this.previousDispatcherLeaderProcessTerminationFuture = CompletableFuture.completedFuture(null);
 	}
@@ -81,10 +81,10 @@ public final class DefaultDispatcherRunner implements DispatcherRunner, LeaderCo
 	@Override
 	public CompletableFuture<Void> closeAsync() {
 		synchronized (lock) {
-			if (!running) {
+			if (state == State.STOPPED) {
 				return terminationFuture;
 			} else {
-				running = false;
+				state = State.STOPPED;
 			}
 		}
 
@@ -140,12 +140,13 @@ public final class DefaultDispatcherRunner implements DispatcherRunner, LeaderCo
 			(applicationStatus, throwable) -> {
 				synchronized (lock) {
 					// ignore if no longer running or if leader processes is no longer valid
-					if (running && this.dispatcherLeaderProcess == newDispatcherLeaderProcess) {
+					if (state == State.RUNNING  && this.dispatcherLeaderProcess == newDispatcherLeaderProcess) {
 						if (throwable != null) {
 							shutDownFuture.completeExceptionally(throwable);
 						} else {
 							shutDownFuture.complete(applicationStatus);
 						}
+						state = State.STOPPING;
 					}
 				}
 			});
@@ -168,7 +169,7 @@ public final class DefaultDispatcherRunner implements DispatcherRunner, LeaderCo
 
 	private void runActionIfRunning(Runnable runnable) {
 		synchronized (lock) {
-			if (running) {
+			if (state == State.RUNNING) {
 				runnable.run();
 			} else {
 				LOG.debug("Ignoring action because {} has already been stopped.", getClass().getSimpleName());
@@ -193,5 +194,11 @@ public final class DefaultDispatcherRunner implements DispatcherRunner, LeaderCo
 			fatalErrorHandler,
 			dispatcherLeaderProcessFactory);
 		return DispatcherRunnerLeaderElectionLifecycleManager.createFor(dispatcherRunner, leaderElectionService);
+	}
+
+	private enum State {
+		RUNNING,
+		STOPPING,
+		STOPPED
 	}
 }

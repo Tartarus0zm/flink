@@ -627,6 +627,7 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 			switch (status) {
 				case SUCCEEDED:
 					return FinalApplicationStatus.SUCCEEDED;
+				case UNKNOWN:
 				case FAILED:
 					return FinalApplicationStatus.FAILED;
 				case CANCELED:

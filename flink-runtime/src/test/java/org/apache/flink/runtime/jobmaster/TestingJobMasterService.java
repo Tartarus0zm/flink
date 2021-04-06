@@ -20,6 +20,7 @@ package org.apache.flink.runtime.jobmaster;
 
 import org.apache.flink.runtime.jobmaster.utils.TestingJobMasterGatewayBuilder;
 import org.apache.flink.runtime.messages.Acknowledge;
+import org.apache.flink.runtime.scheduler.SchedulerNG;
 import org.apache.flink.util.Preconditions;
 
 import javax.annotation.Nonnull;
@@ -83,6 +84,11 @@ public class TestingJobMasterService implements JobMasterService {
 	public JobMasterGateway getGateway() {
 		Preconditions.checkNotNull(jobMasterGateway, "TestingJobMasterService has not been started yet.");
 		return jobMasterGateway;
+	}
+
+	@Override
+	public SchedulerNG getSchedulerNG() {
+		throw new UnsupportedOperationException();
 	}
 
 	@Override

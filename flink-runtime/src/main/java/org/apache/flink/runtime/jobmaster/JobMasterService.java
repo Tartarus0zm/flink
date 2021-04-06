@@ -19,6 +19,7 @@
 package org.apache.flink.runtime.jobmaster;
 
 import org.apache.flink.runtime.messages.Acknowledge;
+import org.apache.flink.runtime.scheduler.SchedulerNG;
 import org.apache.flink.util.AutoCloseableAsync;
 
 import java.util.concurrent.CompletableFuture;
@@ -61,4 +62,6 @@ public interface JobMasterService extends AutoCloseableAsync {
 	 * @return Address of the JobMaster service
 	 */
 	String getAddress();
+
+	SchedulerNG getSchedulerNG();
 }

@@ -794,7 +794,18 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 	private CompletableFuture<Void> removeJob(JobID jobId, CleanupJobState cleanupJobState) {
 		final CompletableFuture<JobManagerRunner> job = checkNotNull(jobManagerRunnerFutures.remove(jobId));
 
-		final CompletableFuture<Void> jobTerminationFuture = job.thenCompose(JobManagerRunner::closeAsync);
+		final CompletableFuture<Void> jobTerminationFuture = job.thenCompose(
+			jobManagerRunner -> {
+				try {
+					jobManagerRunner.getJobMasterService()
+						.getSchedulerNG()
+						.getExecutionGraph()
+						.shutdownCheckpointCoordinator();
+				} catch (Exception e) {
+					log.warn("Could not properly shutdown checkpoint coordinator for job {}.", jobId, e);
+				}
+				return jobManagerRunner.closeAsync();
+		});
 
 		return jobTerminationFuture.thenRunAsync(
 			() -> cleanUpJobData(jobId, cleanupJobState.cleanupHAData),

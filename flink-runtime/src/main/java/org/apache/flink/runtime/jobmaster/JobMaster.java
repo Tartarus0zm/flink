@@ -1235,6 +1235,11 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 		return getSelfGateway(JobMasterGateway.class);
 	}
 
+	@Override
+	public SchedulerNG getSchedulerNG() {
+		return schedulerNG;
+	}
+
 	//----------------------------------------------------------------------------------------------
 	// Utility classes
 	//----------------------------------------------------------------------------------------------

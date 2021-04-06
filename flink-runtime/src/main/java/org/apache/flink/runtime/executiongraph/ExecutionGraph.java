@@ -1510,11 +1510,10 @@ public class ExecutionGraph implements AccessExecutionGraph {
 
 	private void onTerminalState(JobStatus status) {
 		try {
-			CheckpointCoordinator coord = this.checkpointCoordinator;
-			this.checkpointCoordinator = null;
-			if (coord != null) {
-				coord.shutdown(status);
+			if (!status.isGloballyTerminalState()) {
+				shutdownCheckpointCoordinator();
 			}
+
 			if (checkpointCoordinatorTimer != null) {
 				checkpointCoordinatorTimer.shutdownNow();
 				checkpointCoordinatorTimer = null;
@@ -1525,6 +1524,19 @@ public class ExecutionGraph implements AccessExecutionGraph {
 		}
 		finally {
 			terminationFuture.complete(status);
+		}
+	}
+
+	public void shutdownCheckpointCoordinator() {
+		try {
+			CheckpointCoordinator coord = this.checkpointCoordinator;
+			this.checkpointCoordinator = null;
+			if (coord != null) {
+				coord.shutdown(state);
+			}
+		}
+		catch (Exception e) {
+			LOG.error("Error while shutting down CheckpointCoordinator after execution", e);
 		}
 	}
 
