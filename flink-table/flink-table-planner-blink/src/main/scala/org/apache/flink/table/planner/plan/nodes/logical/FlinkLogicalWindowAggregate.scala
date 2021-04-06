@@ -22,6 +22,7 @@ import org.apache.flink.table.planner.calcite.FlinkRelBuilder.PlannerNamedWindow
 import org.apache.flink.table.planner.plan.logical.LogicalWindow
 import org.apache.flink.table.planner.plan.nodes.FlinkConventions
 import org.apache.flink.table.planner.plan.nodes.calcite.{LogicalWindowAggregate, WindowAggregate}
+import org.apache.flink.table.planner.plan.PartialFinalType
 
 import org.apache.calcite.plan._
 import org.apache.calcite.rel.RelNode
@@ -45,7 +46,9 @@ class FlinkLogicalWindowAggregate(
     groupSet: ImmutableBitSet,
     aggCalls: util.List[AggregateCall],
     window: LogicalWindow,
-    namedProperties: Seq[PlannerNamedWindowProperty])
+    namedProperties: Seq[PlannerNamedWindowProperty],
+    /* flag indicating whether to skip SplitAggregateRule */
+    var partialFinalType: PartialFinalType = PartialFinalType.NONE)
   extends WindowAggregate(
     cluster,
     traitSet,
@@ -56,6 +59,10 @@ class FlinkLogicalWindowAggregate(
     window,
     namedProperties)
   with FlinkLogicalRel {
+
+  def setPartialFinalType(partialFinalType: PartialFinalType): Unit = {
+    this.partialFinalType = partialFinalType
+  }
 
   override def copy(
       traitSet: RelTraitSet,
@@ -70,7 +77,8 @@ class FlinkLogicalWindowAggregate(
       groupSet,
       aggCalls,
       window,
-      namedProperties)
+      namedProperties,
+      partialFinalType)
   }
 
   override def computeSelfCost(planner: RelOptPlanner, mq: RelMetadataQuery): RelOptCost = {
@@ -128,4 +136,21 @@ class FlinkLogicalWindowAggregateConverter
 
 object FlinkLogicalWindowAggregate {
   val CONVERTER = new FlinkLogicalWindowAggregateConverter
+
+  def create(
+      window: LogicalWindow,
+      namedProperties: Seq[PlannerNamedWindowProperty],
+      agg: FlinkLogicalAggregate): FlinkLogicalWindowAggregate = {
+    val cluster: RelOptCluster = agg.getCluster
+    val traitSet: RelTraitSet = cluster.traitSetOf(FlinkConventions.LOGICAL).simplify()
+
+    new FlinkLogicalWindowAggregate(
+      cluster,
+      traitSet,
+      agg.getInput,
+      agg.getGroupSet,
+      agg.getAggCallList,
+      window,
+      namedProperties)
+  }
 }

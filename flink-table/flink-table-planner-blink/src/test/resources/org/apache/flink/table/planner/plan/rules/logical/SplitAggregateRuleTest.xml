@@ -559,4 +559,203 @@ FlinkLogicalAggregate(group=[{0}], agg#0=[$SUM0($1)], agg#1=[$SUM0($2)])
 ]]>
     </Resource>
   </TestCase>
+  <TestCase name="testAggFilterClauseBothWithAvgAndCount">
+	<Resource name="sql">
+	  <![CDATA[
+SELECT
+  a,
+  COUNT(DISTINCT b) FILTER (WHERE NOT b = 2),
+  SUM(b) FILTER (WHERE NOT b = 5),
+  COUNT(b),
+  AVG(b),
+  SUM(b)
+FROM MyTable
+GROUP BY a
+]]>
+	</Resource>
+	<Resource name="planBefore">
+	  <![CDATA[
+LogicalAggregate(group=[{0}], EXPR$1=[COUNT(DISTINCT $1) FILTER $2], EXPR$2=[SUM($1) FILTER $3], EXPR$3=[COUNT($1)], EXPR$4=[AVG($1)], EXPR$5=[SUM($1)])
++- LogicalProject(a=[$0], b=[$1], $f2=[IS TRUE(<>($1, 2))], $f3=[IS TRUE(<>($1, 5))])
+   +- LogicalTableScan(table=[[default_catalog, default_database, MyTable, source: [TestTableSource(a, b, c)]]])
+]]>
+	</Resource>
+	<Resource name="planAfter">
+      <![CDATA[
+FlinkLogicalCalc(select=[a, $f1, $f2, $f3, CAST(IF(=($f5, 0:BIGINT), null:INTEGER, /($f4, $f5))) AS $f4, $f6])
++- FlinkLogicalAggregate(group=[{0}], agg#0=[$SUM0($2)], agg#1=[SUM($3)], agg#2=[$SUM0($4)], agg#3=[$SUM0($5)], agg#4=[$SUM0($6)], agg#5=[SUM($7)])
+   +- FlinkLogicalAggregate(group=[{0, 4}], agg#0=[COUNT(DISTINCT $1) FILTER $2], agg#1=[SUM($1) FILTER $3], agg#2=[COUNT($1)], agg#3=[$SUM0($1)], agg#4=[COUNT($1)], agg#5=[SUM($1)])
+      +- FlinkLogicalCalc(select=[a, b, IS TRUE(<>(b, 2)) AS $f2, IS TRUE(<>(b, 5)) AS $f3, MOD(HASH_CODE(b), 1024) AS $f4])
+         +- FlinkLogicalTableSourceScan(table=[[default_catalog, default_database, MyTable, source: [TestTableSource(a, b, c)]]], fields=[a, b, c])
+]]>
+	</Resource>
+  </TestCase>
+  <TestCase name="testSplitWindowAggOutputWithRowtime">
+	<Resource name="sql">
+	  <![CDATA[
+SELECT
+  COUNT(DISTINCT b) FILTER (WHERE NOT b = 2),
+  SUM(b) FILTER (WHERE NOT b = 5),
+  SUM(b) FILTER (WHERE NOT b = 2),
+  COUNT(b),
+  CAST(AVG(b) as INT),
+  SUM(b),
+  TUMBLE_START(a, INTERVAL '1' DAY),
+  TUMBLE_ROWTIME(a, INTERVAL '1' DAY)
+FROM MyTable1
+GROUP BY TUMBLE(a, INTERVAL '1' DAY)
+]]>
+	</Resource>
+	<Resource name="planBefore">
+	  <![CDATA[
+LogicalProject(EXPR$0=[$1], EXPR$1=[$2], EXPR$2=[$3], EXPR$3=[$4], EXPR$4=[$5], EXPR$5=[$6], EXPR$6=[TUMBLE_START($0)], EXPR$7=[TUMBLE_ROWTIME($0)])
++- LogicalAggregate(group=[{0}], EXPR$0=[COUNT(DISTINCT $1) FILTER $2], EXPR$1=[SUM($1) FILTER $3], EXPR$2=[SUM($1) FILTER $2], EXPR$3=[COUNT($1)], agg#4=[AVG($1)], EXPR$5=[SUM($1)])
+   +- LogicalProject($f0=[TUMBLE($0, 86400000:INTERVAL DAY)], b=[$1], $f2=[IS TRUE(<>($1, 2))], $f3=[IS TRUE(<>($1, 5))])
+      +- LogicalTableScan(table=[[default_catalog, default_database, MyTable1, source: [TestTableSource(a, b, c)]]])
+]]>
+	</Resource>
+	<Resource name="planAfter">
+	  <![CDATA[
+FlinkLogicalCalc(select=[$f0 AS EXPR$0, $f1 AS EXPR$1, $f2 AS EXPR$2, $f3 AS EXPR$3, CAST(IF(=($f5, 0:BIGINT), null:INTEGER, /($f4, $f5))) AS EXPR$4, $f6 AS EXPR$5, w$start AS EXPR$6, w$rowtime AS EXPR$7])
++- FlinkLogicalWindowAggregate(group=[{}], agg#0=[$SUM0($1)], agg#1=[SUM($2)], agg#2=[SUM($3)], agg#3=[$SUM0($4)], agg#4=[$SUM0($5)], agg#5=[$SUM0($6)], agg#6=[SUM($7)], window=[TumblingGroupWindow('w$, w$rowtime, 86400000)], properties=[w$start, w$end, w$rowtime, w$proctime])
+   +- FlinkLogicalWindowAggregate(group=[{4}], agg#0=[COUNT(DISTINCT $1) FILTER $2], agg#1=[SUM($1) FILTER $3], agg#2=[SUM($1) FILTER $2], agg#3=[COUNT($1)], agg#4=[$SUM0($1)], agg#5=[COUNT($1)], agg#6=[SUM($1)], window=[TumblingGroupWindow('w$, a, 86400000)], properties=[w$start, w$end, w$rowtime, w$proctime])
+      +- FlinkLogicalCalc(select=[a, b, IS TRUE(<>(b, 2)) AS $f2, IS TRUE(<>(b, 5)) AS $f3, MOD(HASH_CODE(b), 1024) AS $f4])
+         +- FlinkLogicalTableSourceScan(table=[[default_catalog, default_database, MyTable1, source: [TestTableSource(a, b, c)]]], fields=[a, b, c])
+]]>
+	</Resource>
+  </TestCase>
+  <TestCase name="testSplitWindowAggExpandOutputWithRowtime">
+	<Resource name="sql">
+	  <![CDATA[
+SELECT
+  COUNT(DISTINCT b) FILTER (WHERE NOT b = 2),
+  COUNT(DISTINCT c) FILTER (WHERE NOT c = 'c1'),
+  SUM(b) FILTER (WHERE NOT b = 5),
+  SUM(b) FILTER (WHERE NOT b = 2),
+  COUNT(b),
+  CAST(AVG(b) as INT),
+  SUM(b),
+  TUMBLE_START(a, INTERVAL '1' DAY),
+  TUMBLE_ROWTIME(a, INTERVAL '1' DAY)
+FROM MyTable1
+GROUP BY TUMBLE(a, INTERVAL '1' DAY)
+]]>
+	</Resource>
+	<Resource name="planBefore">
+	  <![CDATA[
+LogicalProject(EXPR$0=[$1], EXPR$1=[$2], EXPR$2=[$3], EXPR$3=[$4], EXPR$4=[$5], EXPR$5=[$6], EXPR$6=[$7], EXPR$7=[TUMBLE_START($0)], EXPR$8=[TUMBLE_ROWTIME($0)])
++- LogicalAggregate(group=[{0}], EXPR$0=[COUNT(DISTINCT $1) FILTER $2], EXPR$1=[COUNT(DISTINCT $3) FILTER $4], EXPR$2=[SUM($1) FILTER $5], EXPR$3=[SUM($1) FILTER $2], EXPR$4=[COUNT($1)], agg#5=[AVG($1)], EXPR$6=[SUM($1)])
+   +- LogicalProject($f0=[TUMBLE($0, 86400000:INTERVAL DAY)], b=[$1], $f2=[IS TRUE(<>($1, 2))], c=[$2], $f4=[IS TRUE(<>($2, _UTF-16LE'c1'))], $f5=[IS TRUE(<>($1, 5))])
+      +- LogicalTableScan(table=[[default_catalog, default_database, MyTable1, source: [TestTableSource(a, b, c)]]])
+]]>
+	</Resource>
+	<Resource name="planAfter">
+	  <![CDATA[
+FlinkLogicalCalc(select=[$f0 AS EXPR$0, $f1 AS EXPR$1, $f2 AS EXPR$2, $f3 AS EXPR$3, $f4 AS EXPR$4, CAST(IF(=($f6, 0:BIGINT), null:INTEGER, /($f5, $f6))) AS EXPR$5, $f7 AS EXPR$6, w$start AS EXPR$7, w$rowtime AS EXPR$8])
++- FlinkLogicalWindowAggregate(group=[{}], agg#0=[$SUM0($2)], agg#1=[$SUM0($3)], agg#2=[SUM($4)], agg#3=[SUM($5)], agg#4=[$SUM0($6)], agg#5=[$SUM0($7)], agg#6=[$SUM0($8)], agg#7=[SUM($9)], window=[TumblingGroupWindow('w$, w$rowtime, 86400000)], properties=[w$start, w$end, w$rowtime, w$proctime])
+   +- FlinkLogicalWindowAggregate(group=[{6, 7}], agg#0=[COUNT(DISTINCT $1) FILTER $8], agg#1=[COUNT(DISTINCT $3) FILTER $9], agg#2=[SUM($1) FILTER $10], agg#3=[SUM($1) FILTER $11], agg#4=[COUNT($1) FILTER $12], agg#5=[$SUM0($1) FILTER $12], agg#6=[COUNT($1) FILTER $12], agg#7=[SUM($1) FILTER $12], window=[TumblingGroupWindow('w$, a, 86400000)], properties=[w$start, w$end, w$rowtime, w$proctime])
+      +- FlinkLogicalCalc(select=[a, b, $f2, c, $f4, $f5, $f6, $f7, AND(=($e, 1), $f2) AS $g_1, AND(=($e, 2), $f4) AS $g_2, AND(=($e, 3), $f5) AS $g_3, AND(=($e, 3), $f2) AS $g_30, =($e, 3) AS $g_31])
+         +- FlinkLogicalExpand(projects=[{a=[$0], b=[$1], $f2=[$2], c=[$3], $f4=[$4], $f5=[$5], $f6=[$6], $f7=[null], $e=[1]}, {a=[$0], b=[$1], $f2=[$2], c=[$3], $f4=[$4], $f5=[$5], $f6=[null], $f7=[$7], $e=[2]}, {a=[$0], b=[$1], $f2=[$2], c=[$3], $f4=[$4], $f5=[$5], $f6=[null], $f7=[null], $e=[3]}])
+            +- FlinkLogicalCalc(select=[a, b, IS TRUE(<>(b, 2)) AS $f2, c, IS TRUE(<>(c, _UTF-16LE'c1':VARCHAR(2147483647) CHARACTER SET "UTF-16LE")) AS $f4, IS TRUE(<>(b, 5)) AS $f5, MOD(HASH_CODE(b), 1024) AS $f6, MOD(HASH_CODE(c), 1024) AS $f7])
+               +- FlinkLogicalTableSourceScan(table=[[default_catalog, default_database, MyTable1, source: [TestTableSource(a, b, c)]]], fields=[a, b, c])
+]]>
+	</Resource>
+  </TestCase>
+  <TestCase name="testSplitWindowAggOutputWithoutRowtime">
+	<Resource name="sql">
+	  <![CDATA[
+SELECT
+  COUNT(DISTINCT b) FILTER (WHERE NOT b = 2),
+  SUM(b) FILTER (WHERE NOT b = 5),
+  SUM(b) FILTER (WHERE NOT b = 2),
+  COUNT(b),
+  CAST(AVG(b) as INT),
+  SUM(b)
+FROM MyTable1
+GROUP BY TUMBLE(a, INTERVAL '1' DAY)
+]]>
+	</Resource>
+	<Resource name="planBefore">
+	  <![CDATA[
+LogicalProject(EXPR$0=[$1], EXPR$1=[$2], EXPR$2=[$3], EXPR$3=[$4], EXPR$4=[$5], EXPR$5=[$6])
++- LogicalAggregate(group=[{0}], EXPR$0=[COUNT(DISTINCT $1) FILTER $2], EXPR$1=[SUM($1) FILTER $3], EXPR$2=[SUM($1) FILTER $2], EXPR$3=[COUNT($1)], agg#4=[AVG($1)], EXPR$5=[SUM($1)])
+   +- LogicalProject($f0=[TUMBLE($0, 86400000:INTERVAL DAY)], b=[$1], $f2=[IS TRUE(<>($1, 2))], $f3=[IS TRUE(<>($1, 5))])
+      +- LogicalTableScan(table=[[default_catalog, default_database, MyTable1, source: [TestTableSource(a, b, c)]]])
+]]>
+	</Resource>
+	<Resource name="planAfter">
+	  <![CDATA[
+FlinkLogicalCalc(select=[$f0, $f1, $f2, $f3, CAST(IF(=($f5, 0:BIGINT), null:INTEGER, /($f4, $f5))) AS $f4, $f6])
++- FlinkLogicalWindowAggregate(group=[{}], agg#0=[$SUM0($1)], agg#1=[SUM($2)], agg#2=[SUM($3)], agg#3=[$SUM0($4)], agg#4=[$SUM0($5)], agg#5=[$SUM0($6)], agg#6=[SUM($7)], window=[TumblingGroupWindow('w$, w$rowtime, 86400000)], properties=[])
+   +- FlinkLogicalWindowAggregate(group=[{4}], agg#0=[COUNT(DISTINCT $1) FILTER $2], agg#1=[SUM($1) FILTER $3], agg#2=[SUM($1) FILTER $2], agg#3=[COUNT($1)], agg#4=[$SUM0($1)], agg#5=[COUNT($1)], agg#6=[SUM($1)], window=[TumblingGroupWindow('w$, a, 86400000)], properties=[w$start, w$end, w$rowtime, w$proctime])
+      +- FlinkLogicalCalc(select=[a, b, IS TRUE(<>(b, 2)) AS $f2, IS TRUE(<>(b, 5)) AS $f3, MOD(HASH_CODE(b), 1024) AS $f4])
+         +- FlinkLogicalTableSourceScan(table=[[default_catalog, default_database, MyTable1, source: [TestTableSource(a, b, c)]]], fields=[a, b, c])
+]]>
+	</Resource>
+  </TestCase>
+  <TestCase name="testSplitWindowAggExpandOutputWithoutRowtime">
+	<Resource name="sql">
+	  <![CDATA[
+SELECT
+  COUNT(DISTINCT b) FILTER (WHERE NOT b = 2),
+  COUNT(DISTINCT c) FILTER (WHERE NOT c = 'c1'),
+  SUM(b) FILTER (WHERE NOT b = 5),
+  SUM(b) FILTER (WHERE NOT b = 2),
+  COUNT(b),
+  CAST(AVG(b) as INT),
+  SUM(b)
+FROM MyTable1
+GROUP BY TUMBLE(a, INTERVAL '1' DAY)
+]]>
+	</Resource>
+	<Resource name="planBefore">
+	  <![CDATA[
+LogicalProject(EXPR$0=[$1], EXPR$1=[$2], EXPR$2=[$3], EXPR$3=[$4], EXPR$4=[$5], EXPR$5=[$6], EXPR$6=[$7])
++- LogicalAggregate(group=[{0}], EXPR$0=[COUNT(DISTINCT $1) FILTER $2], EXPR$1=[COUNT(DISTINCT $3) FILTER $4], EXPR$2=[SUM($1) FILTER $5], EXPR$3=[SUM($1) FILTER $2], EXPR$4=[COUNT($1)], agg#5=[AVG($1)], EXPR$6=[SUM($1)])
+   +- LogicalProject($f0=[TUMBLE($0, 86400000:INTERVAL DAY)], b=[$1], $f2=[IS TRUE(<>($1, 2))], c=[$2], $f4=[IS TRUE(<>($2, _UTF-16LE'c1'))], $f5=[IS TRUE(<>($1, 5))])
+      +- LogicalTableScan(table=[[default_catalog, default_database, MyTable1, source: [TestTableSource(a, b, c)]]])
+]]>
+	</Resource>
+	<Resource name="planAfter">
+	  <![CDATA[
+FlinkLogicalCalc(select=[$f0, $f1, $f2, $f3, $f4, CAST(IF(=($f6, 0:BIGINT), null:INTEGER, /($f5, $f6))) AS $f5, $f7])
++- FlinkLogicalWindowAggregate(group=[{}], agg#0=[$SUM0($2)], agg#1=[$SUM0($3)], agg#2=[SUM($4)], agg#3=[SUM($5)], agg#4=[$SUM0($6)], agg#5=[$SUM0($7)], agg#6=[$SUM0($8)], agg#7=[SUM($9)], window=[TumblingGroupWindow('w$, w$rowtime, 86400000)], properties=[])
+   +- FlinkLogicalWindowAggregate(group=[{6, 7}], agg#0=[COUNT(DISTINCT $1) FILTER $8], agg#1=[COUNT(DISTINCT $3) FILTER $9], agg#2=[SUM($1) FILTER $10], agg#3=[SUM($1) FILTER $11], agg#4=[COUNT($1) FILTER $12], agg#5=[$SUM0($1) FILTER $12], agg#6=[COUNT($1) FILTER $12], agg#7=[SUM($1) FILTER $12], window=[TumblingGroupWindow('w$, a, 86400000)], properties=[w$start, w$end, w$rowtime, w$proctime])
+      +- FlinkLogicalCalc(select=[a, b, $f2, c, $f4, $f5, $f6, $f7, AND(=($e, 1), $f2) AS $g_1, AND(=($e, 2), $f4) AS $g_2, AND(=($e, 3), $f5) AS $g_3, AND(=($e, 3), $f2) AS $g_30, =($e, 3) AS $g_31])
+         +- FlinkLogicalExpand(projects=[{a=[$0], b=[$1], $f2=[$2], c=[$3], $f4=[$4], $f5=[$5], $f6=[$6], $f7=[null], $e=[1]}, {a=[$0], b=[$1], $f2=[$2], c=[$3], $f4=[$4], $f5=[$5], $f6=[null], $f7=[$7], $e=[2]}, {a=[$0], b=[$1], $f2=[$2], c=[$3], $f4=[$4], $f5=[$5], $f6=[null], $f7=[null], $e=[3]}])
+            +- FlinkLogicalCalc(select=[a, b, IS TRUE(<>(b, 2)) AS $f2, c, IS TRUE(<>(c, _UTF-16LE'c1':VARCHAR(2147483647) CHARACTER SET "UTF-16LE")) AS $f4, IS TRUE(<>(b, 5)) AS $f5, MOD(HASH_CODE(b), 1024) AS $f6, MOD(HASH_CODE(c), 1024) AS $f7])
+               +- FlinkLogicalTableSourceScan(table=[[default_catalog, default_database, MyTable1, source: [TestTableSource(a, b, c)]]], fields=[a, b, c])
+]]>
+	</Resource>
+  </TestCase>
+  <TestCase name="testSplitWindowMultipleDistinctAggOnSameColumn">
+	<Resource name="sql">
+	  <![CDATA[
+SELECT
+  COUNT(DISTINCT b),
+  COUNT(DISTINCT b) FILTER(WHERE b <> 5),
+  SUM(b),
+  AVG(b)
+FROM MyTable1
+GROUP BY TUMBLE(a, INTERVAL '1' DAY)
+]]>
+	</Resource>
+	<Resource name="planBefore">
+	  <![CDATA[
+LogicalProject(EXPR$0=[$1], EXPR$1=[$2], EXPR$2=[$3], EXPR$3=[$4])
++- LogicalAggregate(group=[{0}], EXPR$0=[COUNT(DISTINCT $1)], EXPR$1=[COUNT(DISTINCT $1) FILTER $2], EXPR$2=[SUM($1)], EXPR$3=[AVG($1)])
+   +- LogicalProject($f0=[TUMBLE($0, 86400000:INTERVAL DAY)], b=[$1], $f2=[IS TRUE(<>($1, 5))])
+      +- LogicalTableScan(table=[[default_catalog, default_database, MyTable1, source: [TestTableSource(a, b, c)]]])
+]]>
+	</Resource>
+	<Resource name="planAfter">
+	  <![CDATA[
+FlinkLogicalCalc(select=[$f0, $f1, $f2, CAST(IF(=($f4, 0:BIGINT), null:INTEGER, /($f3, $f4))) AS $f3])
++- FlinkLogicalWindowAggregate(group=[{}], agg#0=[$SUM0($1)], agg#1=[$SUM0($2)], agg#2=[SUM($3)], agg#3=[$SUM0($4)], agg#4=[$SUM0($5)], window=[TumblingGroupWindow('w$, w$rowtime, 86400000)], properties=[])
+   +- FlinkLogicalWindowAggregate(group=[{3}], agg#0=[COUNT(DISTINCT $1)], agg#1=[COUNT(DISTINCT $1) FILTER $2], agg#2=[SUM($1)], agg#3=[$SUM0($1)], agg#4=[COUNT($1)], window=[TumblingGroupWindow('w$, a, 86400000)], properties=[w$start, w$end, w$rowtime, w$proctime])
+      +- FlinkLogicalCalc(select=[a, b, IS TRUE(<>(b, 5)) AS $f2, MOD(HASH_CODE(b), 1024) AS $f3])
+         +- FlinkLogicalTableSourceScan(table=[[default_catalog, default_database, MyTable1, source: [TestTableSource(a, b, c)]]], fields=[a, b, c])
+]]>
+	</Resource>
+  </TestCase>
 </Root>

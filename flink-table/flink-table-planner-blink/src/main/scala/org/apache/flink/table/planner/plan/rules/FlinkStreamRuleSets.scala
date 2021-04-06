@@ -346,7 +346,8 @@ object FlinkStreamRuleSets {
     ReuseDistinctAggMapStateRule.DECOMPOSED_AGGREGATE_INSTANCE,
     ReuseDistinctAggMapStateRule.DECOMPOSED_WINDOW_AGGREGATE_INSTANCE,
     // split distinct aggregate to reduce data skew
-    SplitAggregateRule.INSTANCE,
+    SplitAggregateRule.AGGREGATE_INSTANCE,
+    SplitAggregateRule.WINDOW_AGGREGATE_INSTANCE,
     // transpose calc past snapshot
     CalcSnapshotTransposeRule.INSTANCE,
     // Rule that splits python ScalarFunctions from join conditions
