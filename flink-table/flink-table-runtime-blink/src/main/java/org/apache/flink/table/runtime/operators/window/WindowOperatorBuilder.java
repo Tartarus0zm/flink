@@ -27,6 +27,7 @@ import org.apache.flink.table.runtime.generated.NamespaceAggsHandleFunction;
 import org.apache.flink.table.runtime.generated.NamespaceAggsHandleFunctionBase;
 import org.apache.flink.table.runtime.generated.NamespaceTableAggsHandleFunction;
 import org.apache.flink.table.runtime.generated.RecordEqualiser;
+import org.apache.flink.table.runtime.operators.bundle.trigger.BundleTrigger;
 import org.apache.flink.table.runtime.operators.window.assigners.CountSlidingWindowAssigner;
 import org.apache.flink.table.runtime.operators.window.assigners.CountTumblingWindowAssigner;
 import org.apache.flink.table.runtime.operators.window.assigners.CumulativeWindowAssigner;
@@ -73,6 +74,7 @@ public class WindowOperatorBuilder {
 	protected boolean sendRetraction = false;
 	protected int rowtimeIndex = -1;
 	protected boolean enableSkipSameUBUA = true;
+	protected BundleTrigger countBundleTrigger;
 
 	public static WindowOperatorBuilder builder() {
 		return new WindowOperatorBuilder();
@@ -204,6 +206,11 @@ public class WindowOperatorBuilder {
 		return this;
 	}
 
+	public WindowOperatorBuilder withMiniBatchBundleTrigger(BundleTrigger countBundleTrigger) {
+		this.countBundleTrigger = countBundleTrigger;
+		return this;
+	}
+
 	protected void aggregate(
 		LogicalType[] accumulatorTypes,
 		LogicalType[] aggResultTypes,
@@ -253,6 +260,52 @@ public class WindowOperatorBuilder {
 
 		aggregate(accumulatorTypes, aggResultTypes, windowPropertyTypes);
 		return new TableAggregateWindowOperatorBuilder(generatedTableAggregateFunction, this);
+	}
+
+	public WindowOperator aggregateAndBuild(
+		GeneratedNamespaceAggsHandleFunction<?> localGeneratedAggregateFunction,
+		GeneratedNamespaceAggsHandleFunction<?> globalGeneratedAggregateFunction,
+		GeneratedRecordEqualiser generatedEqualiser,
+		LogicalType[] accumulatorTypes,
+		LogicalType[] aggResultTypes,
+		LogicalType[] windowPropertyTypes) {
+
+		aggregate(accumulatorTypes, aggResultTypes, windowPropertyTypes);
+
+		if (localGeneratedAggregateFunction != null) {
+			return new AggregateWindowMiniBatchAccOperator(
+				localGeneratedAggregateFunction,
+				globalGeneratedAggregateFunction,
+				generatedEqualiser,
+				windowAssigner,
+				trigger,
+				windowAssigner.getWindowSerializer(new ExecutionConfig()),
+				inputFieldTypes,
+				accumulatorTypes,
+				aggResultTypes,
+				windowPropertyTypes,
+				rowtimeIndex,
+				sendRetraction,
+				allowedLateness,
+				enableSkipSameUBUA,
+				countBundleTrigger);
+		} else {
+			return new AggregateWindowMiniBatchDataOperator(
+				globalGeneratedAggregateFunction,
+				generatedEqualiser,
+				windowAssigner,
+				trigger,
+				windowAssigner.getWindowSerializer(new ExecutionConfig()),
+				inputFieldTypes,
+				accumulatorTypes,
+				aggResultTypes,
+				windowPropertyTypes,
+				rowtimeIndex,
+				sendRetraction,
+				allowedLateness,
+				enableSkipSameUBUA,
+				countBundleTrigger);
+		}
 	}
 
 	@VisibleForTesting

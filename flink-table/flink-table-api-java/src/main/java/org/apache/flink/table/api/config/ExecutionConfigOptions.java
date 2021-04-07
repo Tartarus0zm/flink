@@ -261,6 +261,22 @@ public class ExecutionConfigOptions {
 			.withDescription("Specifies whether to enable deduplicate MiniBatch only retract once optimization. " +
 				"if is enabled, mini-batch bundle only keep the first or last row in memory.");
 
+	public static final ConfigOption<Boolean> TABLE_EXEC_MINIBATCH_WINDOW_AGG_ENABLED =
+		key(KWAI_TABLE_CONF_PREFIX + "table.exec.mini-batch.window-agg.enabled")
+			.defaultValue(false)
+			.withDescription("Specifies whether to enable MiniBatch window-agg optimization. " +
+				"MiniBatch is an optimization to buffer input records to reduce state access. " +
+				"This is disabled by default. To enable this, users should set this config to true.");
+
+	@Documentation.TableOption(execMode = Documentation.ExecMode.STREAMING)
+	public static final ConfigOption<Long> TABLE_OPTIMIZER_WINDOW_AGG_MINIBATCH_SIZE =
+		key(KWAI_TABLE_CONF_PREFIX + "table.optimizer.window.agg.mini-batch.size")
+			.defaultValue(-1L)
+			.withDescription("The maximum number of input records can be buffered for window MiniBatch. " +
+				"MiniBatch is an optimization to buffer input records to reduce state access. " +
+				"MiniBatch is triggered with the allowed latency interval and when the maximum number of buffered records reached. " +
+				"If `kwai.table.conf.table.optimizer.window.agg-phase-strategy` is TWO_PHASE, its value must be positive.");
+
 	// ------------------------------------------------------------------------
 	//  Other Exec Options
 	// ------------------------------------------------------------------------
