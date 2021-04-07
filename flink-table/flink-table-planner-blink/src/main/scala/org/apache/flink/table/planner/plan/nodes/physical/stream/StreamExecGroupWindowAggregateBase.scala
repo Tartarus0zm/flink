@@ -180,10 +180,13 @@ abstract class StreamExecGroupWindowAggregateBase(
 
     // window agg & enable mini-batch & all udaf support merge => acc mini-batch
     // window agg & enable mini-batch & not all udaf support merge => copy data mini-batch
-    val isTableAggregate = AggregateUtil.isTableAggregate(aggInfoList.getActualAggregateCalls.toList)
+    val isTableAggregate = AggregateUtil.isTableAggregate(
+      aggInfoList.getActualAggregateCalls.toList)
     val supportMerge = AggregateUtil.doAllSupportPartialMerge(aggInfoList.aggInfos)
-    val miniBatchEnable = config.getConfiguration.getBoolean(ExecutionConfigOptions.TABLE_EXEC_MINIBATCH_WINDOW_AGG_ENABLED)
-    val miniBatchSize = config.getConfiguration.getLong(ExecutionConfigOptions.TABLE_OPTIMIZER_WINDOW_AGG_MINIBATCH_SIZE)
+    val miniBatchEnable = config.getConfiguration.getBoolean(
+      ExecutionConfigOptions.TABLE_EXEC_MINIBATCH_WINDOW_AGG_ENABLED)
+    val miniBatchSize = config.getConfiguration.getLong(
+      ExecutionConfigOptions.TABLE_OPTIMIZER_WINDOW_AGG_MINIBATCH_SIZE)
     val applyMiniBatchWindowAgg = miniBatchEnable && supportMerge && miniBatchSize > 0
     val isTumbleWindow = window.isInstanceOf[TumblingGroupWindow]
     val aggCodeGenerator = createAggsHandler(

@@ -92,8 +92,10 @@ class WindowAggregateITCase(miniBatchEnable: WindowMiniBatchEnable, mode: StateB
     super.before();
     miniBatchEnable match {
       case MINI_BATCH_ON => {
-        tEnv.getConfig.getConfiguration.setBoolean("kwai.table.conf.table.exec.mini-batch.window-agg.enabled", true)
-        tEnv.getConfig.getConfiguration.setLong("kwai.table.conf.table.optimizer.window.agg.mini-batch.size", 10L)
+        tEnv.getConfig.getConfiguration.setBoolean(
+          "kwai.table.conf.table.exec.mini-batch.window-agg.enabled", true)
+        tEnv.getConfig.getConfiguration.setLong(
+          "kwai.table.conf.table.optimizer.window.agg.mini-batch.size", 10L)
       }
       case _ => {
       }

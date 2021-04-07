@@ -49,8 +49,10 @@ class MiniBatchWindowHarnessTest(mode: StateBackendMode) extends HarnessTestBase
     super.before()
     val setting = EnvironmentSettings.newInstance().useBlinkPlanner().inStreamingMode().build()
     val config = new TestTableConfig
-    config.getConfiguration.setBoolean(ExecutionConfigOptions.TABLE_EXEC_MINIBATCH_WINDOW_AGG_ENABLED, true)
-    config.getConfiguration.setLong(ExecutionConfigOptions.TABLE_OPTIMIZER_WINDOW_AGG_MINIBATCH_SIZE, 10L)
+    config.getConfiguration.setBoolean(
+      ExecutionConfigOptions.TABLE_EXEC_MINIBATCH_WINDOW_AGG_ENABLED, true)
+    config.getConfiguration.setLong(
+      ExecutionConfigOptions.TABLE_OPTIMIZER_WINDOW_AGG_MINIBATCH_SIZE, 10L)
     this.tEnv = StreamTableEnvironmentImpl.create(env, setting, config)
   }
 
@@ -69,7 +71,8 @@ class MiniBatchWindowHarnessTest(mode: StateBackendMode) extends HarnessTestBase
     val t1 = tEnv.sqlQuery(sql)
 
     val queryConfig = new TestStreamQueryConfig(Time.seconds(0), Time.seconds(0))
-    val testHarness = createHarnessTester(t1.toAppendStream[Row](queryConfig), "GroupWindowAggregate")
+    val testHarness = createHarnessTester(t1.toAppendStream[Row](queryConfig),
+      "GroupWindowAggregate")
     val assertor = new BaseRowHarnessAssertor(
       Array(Types.STRING, Types.LONG, Types.LONG))
 
@@ -151,7 +154,8 @@ class MiniBatchWindowHarnessTest(mode: StateBackendMode) extends HarnessTestBase
     val t1 = tEnv.sqlQuery(sql)
 
     val queryConfig = new TestStreamQueryConfig(Time.seconds(0), Time.seconds(0))
-    val testHarness = createHarnessTester(t1.toAppendStream[Row](queryConfig), "GroupWindowAggregate")
+    val testHarness = createHarnessTester(t1.toAppendStream[Row](queryConfig),
+      "GroupWindowAggregate")
     val assertor = new BaseRowHarnessAssertor(
       Array(Types.STRING, Types.LONG, Types.LONG(), Types.LONG))
 
@@ -234,7 +238,8 @@ class MiniBatchWindowHarnessTest(mode: StateBackendMode) extends HarnessTestBase
     val t1 = tEnv.sqlQuery(sql)
 
     val queryConfig = new TestStreamQueryConfig(Time.seconds(0), Time.seconds(0))
-    val testHarness = createHarnessTester(t1.toAppendStream[Row](queryConfig), "GroupWindowAggregate")
+    val testHarness = createHarnessTester(t1.toAppendStream[Row](queryConfig),
+      "GroupWindowAggregate")
     val assertor = new BaseRowHarnessAssertor(
       Array(Types.STRING, Types.LONG, Types.INT()))
 
@@ -315,7 +320,8 @@ class MiniBatchWindowHarnessTest(mode: StateBackendMode) extends HarnessTestBase
     val t1 = tEnv.sqlQuery(sql)
 
     val queryConfig = new TestStreamQueryConfig(Time.seconds(0), Time.seconds(0))
-    val testHarness = createHarnessTester(t1.toAppendStream[Row](queryConfig), "GroupWindowAggregate")
+    val testHarness = createHarnessTester(t1.toAppendStream[Row](queryConfig),
+      "GroupWindowAggregate")
     val assertor = new BaseRowHarnessAssertor(
       Array(Types.STRING, Types.LONG, Types.INT(), Types.LONG))
 
@@ -397,7 +403,8 @@ class MiniBatchWindowHarnessTest(mode: StateBackendMode) extends HarnessTestBase
     val t1 = tEnv.sqlQuery(sql)
 
     val queryConfig = new TestStreamQueryConfig(Time.milliseconds(5), Time.milliseconds(6))
-    val testHarness = createHarnessTester(t1.toRetractStream[Row](queryConfig), "GroupWindowAggregate")
+    val testHarness = createHarnessTester(t1.toRetractStream[Row](queryConfig),
+      "GroupWindowAggregate")
     val assertor = new BaseRowHarnessAssertor(
       Array(Types.STRING, Types.LONG, Types.INT(), Types.LONG))
 
@@ -458,7 +465,8 @@ class MiniBatchWindowHarnessTest(mode: StateBackendMode) extends HarnessTestBase
     val t1 = tEnv.sqlQuery(sql)
 
     val queryConfig = new TestStreamQueryConfig(Time.milliseconds(5), Time.milliseconds(6))
-    val testHarness = createHarnessTester(t1.toRetractStream[Row](queryConfig), "GroupWindowAggregate")
+    val testHarness = createHarnessTester(t1.toRetractStream[Row](queryConfig),
+      "GroupWindowAggregate")
     val assertor = new BaseRowHarnessAssertor(
       Array(Types.STRING, Types.LONG, Types.INT()))
 
