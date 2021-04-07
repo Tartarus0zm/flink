@@ -18,7 +18,7 @@
 package org.apache.flink.table.planner.plan.utils
 
 import org.apache.flink.api.common.typeinfo.Types
-import org.apache.flink.table.api.config.ExecutionConfigOptions
+import org.apache.flink.table.api.config.{ExecutionConfigOptions, OptimizerConfigOptions}
 import org.apache.flink.table.api.{DataTypes, TableConfig, TableException}
 import org.apache.flink.table.dataformat.{BaseRow, BinaryString, Decimal, SqlTimestamp}
 import org.apache.flink.table.dataview.MapViewTypeInfo
@@ -684,6 +684,19 @@ object AggregateUtil extends Enumeration {
     if (size <= 0 ) {
       throw new IllegalArgumentException(
         ExecutionConfigOptions.TABLE_EXEC_MINIBATCH_SIZE + " must be > 0.")
+    }
+    new CountBundleTrigger[BaseRow](size)
+  }
+
+  /**
+    * Creates a window MiniBatch trigger depends on the config.
+    */
+  def createWindowMiniBatchTrigger(tableConfig: TableConfig): CountBundleTrigger[BaseRow] = {
+    val size = tableConfig.getConfiguration.getLong(
+      ExecutionConfigOptions.TABLE_OPTIMIZER_WINDOW_AGG_MINIBATCH_SIZE)
+    if (size <= 0 ) {
+      throw new IllegalArgumentException(
+        ExecutionConfigOptions.TABLE_OPTIMIZER_WINDOW_AGG_MINIBATCH_SIZE + " must be > 0.")
     }
     new CountBundleTrigger[BaseRow](size)
   }

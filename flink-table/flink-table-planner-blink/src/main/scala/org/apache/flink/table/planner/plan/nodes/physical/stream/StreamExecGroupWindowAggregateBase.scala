@@ -178,12 +178,22 @@ abstract class StreamExecGroupWindowAggregateBase(
       needInputCount = needRetraction,
       isStateBackendDataViews = true)
 
+    // window agg & enable mini-batch & all udaf support merge => acc mini-batch
+    // window agg & enable mini-batch & not all udaf support merge => copy data mini-batch
+    val isTableAggregate = AggregateUtil.isTableAggregate(aggInfoList.getActualAggregateCalls.toList)
+    val supportMerge = AggregateUtil.doAllSupportPartialMerge(aggInfoList.aggInfos)
+    val miniBatchEnable = config.getConfiguration.getBoolean(ExecutionConfigOptions.TABLE_EXEC_MINIBATCH_WINDOW_AGG_ENABLED)
+    val miniBatchSize = config.getConfiguration.getLong(ExecutionConfigOptions.TABLE_OPTIMIZER_WINDOW_AGG_MINIBATCH_SIZE)
+    val applyMiniBatchWindowAgg = miniBatchEnable && supportMerge && miniBatchSize > 0
+    val isTumbleWindow = window.isInstanceOf[TumblingGroupWindow]
     val aggCodeGenerator = createAggsHandler(
       aggInfoList,
       config,
       planner.getRelBuilder,
       inputRowTypeInfo.getLogicalTypes,
-      needRetraction)
+      needRetraction,
+      isTumbleWindow,
+      applyMiniBatchWindowAgg)
 
     val aggResultTypes = aggInfoList.getActualValueTypes.map(fromDataTypeToLogicalType)
     val windowPropertyTypes = namedProperties.map(_.property.resultType).toArray
@@ -192,15 +202,48 @@ abstract class StreamExecGroupWindowAggregateBase(
 
     val aggValueTypes = aggInfoList.getActualValueTypes.map(fromDataTypeToLogicalType)
     val accTypes = aggInfoList.getAccTypes.map(fromDataTypeToLogicalType)
-    val operator = createWindowOperator(
-      config,
-      aggCodeGenerator,
-      equaliser,
-      accTypes,
-      windowPropertyTypes,
-      aggValueTypes,
-      inputRowTypeInfo.getLogicalTypes,
-      timeIdx)
+
+    val operator = if (isTumbleWindow && !isTableAggregate && applyMiniBatchWindowAgg) {
+      val localAggInfoList = transformToStreamAggregateInfoList(
+        aggCalls,
+        inputRowType,
+        Array.fill(aggCalls.size)(needRetraction),
+        needInputCount = needRetraction,
+        isStateBackendDataViews = false)
+
+      val localAggCodeGenerator = createAggsHandler(
+        localAggInfoList,
+        config,
+        planner.getRelBuilder,
+        inputRowTypeInfo.getLogicalTypes,
+        needRetraction,
+        isTumbleWindow,
+        applyMiniBatchWindowAgg)
+
+      createWindowOperator(
+        config,
+        localAggCodeGenerator,
+        aggCodeGenerator,
+        equaliser,
+        accTypes,
+        windowPropertyTypes,
+        aggValueTypes,
+        inputRowTypeInfo.getLogicalTypes,
+        timeIdx)
+    } else {
+      createWindowOperator(
+        config,
+        aggCodeGenerator,
+        equaliser,
+        accTypes,
+        windowPropertyTypes,
+        aggValueTypes,
+        inputRowTypeInfo.getLogicalTypes,
+        timeIdx,
+        isTumbleWindow,
+        miniBatchEnable,
+        miniBatchSize)
+    }
 
     val transformation = new OneInputTransformation(
       inputTransform,
@@ -227,7 +270,10 @@ abstract class StreamExecGroupWindowAggregateBase(
       config: TableConfig,
       relBuilder: RelBuilder,
       fieldTypeInfos: Seq[LogicalType],
-      needRetraction: Boolean): GeneratedClass[_] = {
+      needRetraction: Boolean,
+      isTumbleWindow: Boolean,
+      applyMiniBatchWindowAgg: Boolean): GeneratedClass[_] = {
+
     val needMerge = window match {
       case SlidingGroupWindow(_, _, size, _) if hasTimeIntervalType(size) => true
       case SessionGroupWindow(_, _, _) => true
@@ -251,6 +297,10 @@ abstract class StreamExecGroupWindowAggregateBase(
     generator.needAccumulate()
     if (needMerge) {
       generator.needMerge(mergedAccOffset = 0, mergedAccOnHeap = false)
+    }
+    if (isTumbleWindow && applyMiniBatchWindowAgg) {
+      //mergeAccOnHeap for mini-batch
+      generator.needMerge(mergedAccOffset = 0, mergedAccOnHeap = true)
     }
     if (needRetraction) {
       generator.needRetract()
@@ -281,7 +331,60 @@ abstract class StreamExecGroupWindowAggregateBase(
       windowPropertyTypes: Array[LogicalType],
       aggValueTypes: Array[LogicalType],
       inputFields: Seq[LogicalType],
+      timeIdx: Int,
+      isTumbleWindow: Boolean,
+      miniBatchEnable: Boolean,
+      miniBatchSize: Long): WindowOperator[_, _] = {
+
+    val newBuilder = createWindowOperatorBuilder(config, inputFields, timeIdx)
+
+    aggsHandler match {
+      case agg: GeneratedNamespaceAggsHandleFunction[_] =>
+        if (miniBatchEnable && miniBatchSize > 0 && isTumbleWindow) {
+          newBuilder.withMiniBatchBundleTrigger(AggregateUtil.createWindowMiniBatchTrigger(config))
+          newBuilder
+            .aggregateAndBuild(
+              null, agg, recordEqualiser, accTypes, aggValueTypes, windowPropertyTypes)
+        } else {
+          newBuilder
+            .aggregate(agg, recordEqualiser, accTypes, aggValueTypes, windowPropertyTypes)
+            .build()
+        }
+      case tableAgg: GeneratedNamespaceTableAggsHandleFunction[_] =>
+        newBuilder
+          .aggregate(tableAgg, accTypes, aggValueTypes, windowPropertyTypes)
+          .build()
+    }
+  }
+
+  private def createWindowOperator(
+      config: TableConfig,
+      localAggsHandler: GeneratedClass[_],
+      globalAggsHandler: GeneratedClass[_],
+      recordEqualiser: GeneratedRecordEqualiser,
+      accTypes: Array[LogicalType],
+      windowPropertyTypes: Array[LogicalType],
+      aggValueTypes: Array[LogicalType],
+      inputFields: Seq[LogicalType],
       timeIdx: Int): WindowOperator[_, _] = {
+
+    val newBuilder = createWindowOperatorBuilder(config, inputFields, timeIdx)
+
+    newBuilder.withMiniBatchBundleTrigger(AggregateUtil.createWindowMiniBatchTrigger(config))
+
+    newBuilder.aggregateAndBuild(
+      localAggsHandler.asInstanceOf[GeneratedNamespaceAggsHandleFunction[_]],
+      globalAggsHandler.asInstanceOf[GeneratedNamespaceAggsHandleFunction[_]],
+      recordEqualiser,
+      accTypes,
+      aggValueTypes,
+      windowPropertyTypes)
+  }
+
+  private def createWindowOperatorBuilder(
+      config: TableConfig,
+      inputFields: Seq[LogicalType],
+      timeIdx: Int): WindowOperatorBuilder = {
 
     val enableSkipSameUBUA = isSkipSameUBUAEnabled(config)
     val builder = WindowOperatorBuilder
@@ -365,16 +468,6 @@ abstract class StreamExecGroupWindowAggregateBase(
         .triggering(emitStrategy.getTrigger)
         .withAllowedLateness(Duration.ofMillis(emitStrategy.getAllowLateness))
     }
-
-    aggsHandler match {
-      case agg: GeneratedNamespaceAggsHandleFunction[_] =>
-        newBuilder
-          .aggregate(agg, recordEqualiser, accTypes, aggValueTypes, windowPropertyTypes)
-          .build()
-      case tableAgg: GeneratedNamespaceTableAggsHandleFunction[_] =>
-        newBuilder
-          .aggregate(tableAgg, accTypes, aggValueTypes, windowPropertyTypes)
-          .build()
-    }
+    newBuilder
   }
 }

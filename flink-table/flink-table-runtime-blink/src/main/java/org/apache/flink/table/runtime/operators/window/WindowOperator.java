@@ -169,7 +169,7 @@ public abstract class WindowOperator<K, W extends Window>
 	private transient Counter numLateRecordsDropped;
 	private transient Meter lateRecordsDroppedRate;
 	private transient Gauge<Long> watermarkLatency;
-	private transient RecordLatency droppedDelayTime;
+	protected transient RecordLatency droppedDelayTime;
 
 	WindowOperator(
 			NamespaceAggsHandleFunctionBase<W> windowAggregator,

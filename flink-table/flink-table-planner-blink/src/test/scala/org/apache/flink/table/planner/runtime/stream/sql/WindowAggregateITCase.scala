@@ -24,26 +24,33 @@ import org.apache.flink.api.scala._
 import org.apache.flink.table.api.config.ExecutionConfigOptions.{TABLE_EXEC_WINDOW_AGG_ALLOW_LATENESS, TABLE_EXEC_WINDOW_AGG_ALLOW_LATENESS_DEPENDS_ON_TLL_ENABLED, TABLE_EXEC_WINDOW_AGG_RETRACT_INPUT_STREAM_ENABLED, TABLE_EXEC_WINDOW_AGG_WINDOW_START_OFFSET}
 import org.apache.flink.table.api.scala._
 import org.apache.flink.table.api.{TableConfig, Types}
-import org.apache.flink.table.planner.plan.utils.JavaUserDefinedAggFunctions.{ConcatDistinctAggFunction, WeightedAvg}
-import org.apache.flink.table.planner.plan.utils.WindowEmitStrategy.{TABLE_EXEC_EMIT_EARLY_FIRE_DELAY, TABLE_EXEC_EMIT_EARLY_FIRE_ENABLED, TABLE_EXEC_EMIT_LATE_FIRE_DELAY, TABLE_EXEC_EMIT_LATE_FIRE_ENABLED, TABLE_EXEC_EVENT_TIME_EMIT_EARLY_FIRE_ENABLED}
-import org.apache.flink.table.planner.runtime.utils.StreamingWithStateTestBase.StateBackendMode
+import org.apache.flink.table.planner.plan.utils.WindowEmitStrategy.{TABLE_EXEC_EMIT_EARLY_FIRE_DELAY, TABLE_EXEC_EMIT_EARLY_FIRE_ENABLED, TABLE_EXEC_EVENT_TIME_EMIT_EARLY_FIRE_ENABLED}
+import org.apache.flink.table.planner.plan.utils.JavaUserDefinedAggFunctions.{ConcatDistinctAggFunction, WeightedAvg, WeightedAvgWithMerge}
+import org.apache.flink.table.planner.plan.utils.WindowEmitStrategy.{TABLE_EXEC_EMIT_LATE_FIRE_DELAY, TABLE_EXEC_EMIT_LATE_FIRE_ENABLED}
+import org.apache.flink.table.planner.runtime.stream.sql.WindowAggregateITCase.{MINI_BATCH_ON, WindowMiniBatchEnable}
+import org.apache.flink.table.planner.runtime.utils.StreamingWithStateTestBase.{HEAP_BACKEND, ROCKSDB_BACKEND, StateBackendMode}
 import org.apache.flink.table.planner.runtime.utils.TimeTestUtil.TimestampAndWatermarkWithOffset
 import org.apache.flink.table.planner.runtime.utils._
 import org.apache.flink.table.planner.utils.TableConfigUtils.getMillisecondFromConfigDuration
 import org.apache.flink.types.Row
 
 import org.junit.Assert.assertEquals
-import org.junit.Test
+import org.junit.{Before, Test}
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
 
 import java.math.BigDecimal
+import java.util
 import java.util.concurrent.TimeUnit
 
 import scala.collection.Seq
 
+/**
+  * If the UT runs for too long,
+  * we can configure to not run non-Tumble window test cases when MINI_BATCH_ON is turned on.
+  */
 @RunWith(classOf[Parameterized])
-class WindowAggregateITCase(mode: StateBackendMode)
+class WindowAggregateITCase(miniBatchEnable: WindowMiniBatchEnable, mode: StateBackendMode)
   extends StreamingWithStateTestBase(mode) {
 
   // -------------------------------------------------------------------------------
@@ -79,6 +86,19 @@ class WindowAggregateITCase(mode: StateBackendMode)
     (8L, 3, 3d, 3f, new BigDecimal("3"), "Hello world", "a"),
     (16L, 4, 4d, 4f, new BigDecimal("4"), "Hello world", "b"),
     (32L, 4, 4d, 4f, new BigDecimal("4"), null.asInstanceOf[String], null.asInstanceOf[String]))
+
+  @Before
+  override def before(): Unit = {
+    super.before();
+    miniBatchEnable match {
+      case MINI_BATCH_ON => {
+        tEnv.getConfig.getConfiguration.setBoolean("kwai.table.conf.table.exec.mini-batch.window-agg.enabled", true)
+        tEnv.getConfig.getConfiguration.setLong("kwai.table.conf.table.optimizer.window.agg.mini-batch.size", 10L)
+      }
+      case _ => {
+      }
+    }
+  }
 
   @Test
   def testEventTimeSlidingWindow(): Unit = {
@@ -857,4 +877,160 @@ class WindowAggregateITCase(mode: StateBackendMode)
     assertEquals(expected.sorted, sink.getRetractResults.sorted)
   }
 
+  @Test
+  def testEventTimeTumblingWindowMiniBatchNotMergeWithAllowLateness(): Unit = {
+    // wait 10 millisecond for late elements
+    tEnv.getConfig.setIdleStateRetentionTime(
+      Time.milliseconds(10), Time.minutes(6))
+    // emit result without delay after watermark
+    withLateFireDelay(tEnv.getConfig, Time.of(0, TimeUnit.NANOSECONDS))
+
+    val data = List(
+      (1L, 1, "Hi"),
+      (2L, 2, "Hello"),
+      (4L, 2, "Hello"),
+      (8L, 3, "Hello world"),
+      (4L, 3, "Hello"),         // out of order
+      (16L, 3, "Hello world"),
+      (9L, 4, "Hello world"),   // out of order
+      (3L, 1, "Hi"))           // too late, drop
+
+    val stream = failingDataSource(data)
+      .assignTimestampsAndWatermarks(new TimestampAndWatermarkWithOffset[(Long, Int, String)](0L))
+    val table = stream.toTable(tEnv, 'long, 'int, 'string, 'rowtime.rowtime)
+    tEnv.registerTable("T1", table)
+    tEnv.registerFunction("weightAvgFun", new WeightedAvg)
+
+    val sql =
+      """
+        |SELECT
+        |  `string`,
+        |  TUMBLE_START(rowtime, INTERVAL '0.005' SECOND) as w_start,
+        |  TUMBLE_END(rowtime, INTERVAL '0.005' SECOND),
+        |  COUNT(DISTINCT `long`),
+        |  COUNT(`int`),
+        |  CAST(AVG(`int`) AS INT),
+        |  weightAvgFun(`long`, `int`),
+        |  MIN(`int`),
+        |  MAX(`int`),
+        |  SUM(`int`)
+        |FROM T1
+        |GROUP BY `string`, TUMBLE(rowtime, INTERVAL '0.005' SECOND)
+      """.stripMargin
+
+    val result = tEnv.sqlQuery(sql)
+
+    val fieldTypes: Array[TypeInformation[_]] = Array(
+      Types.STRING,
+      Types.LOCAL_DATE_TIME,
+      Types.LOCAL_DATE_TIME,
+      Types.LONG,
+      Types.LONG,
+      Types.INT,
+      Types.LONG,
+      Types.INT,
+      Types.INT,
+      Types.INT)
+    val fieldNames = fieldTypes.indices.map("f" + _).toArray
+
+    val sink = new TestingUpsertTableSink(Array(0, 1)).configure(fieldNames, fieldTypes)
+    tEnv.registerTableSink("MySink", sink)
+    tEnv.insertInto("MySink", result)
+    tEnv.execute("test")
+
+    val expected = Seq(
+      "Hi,1970-01-01T00:00,1970-01-01T00:00:00.005,1,1,1,1,1,1,1",
+      "Hello,1970-01-01T00:00,1970-01-01T00:00:00.005,2,3,2,3,2,3,7",
+      "Hello world,1970-01-01T00:00:00.015,1970-01-01T00:00:00.020,1,1,3,16,3,3,3",
+      "Hello world,1970-01-01T00:00:00.005,1970-01-01T00:00:00.010,2,2,3,8,3,4,7")
+    assertEquals(expected.sorted.mkString("\n"), sink.getUpsertResults.sorted.mkString("\n"))
+  }
+
+  @Test
+  def testEventTimeTumblingWindowMiniBatchMergeWithAllowLateness(): Unit = {
+    // wait 10 millisecond for late elements
+    tEnv.getConfig.setIdleStateRetentionTime(
+      Time.milliseconds(10), Time.minutes(6))
+    // emit result without delay after watermark
+    withLateFireDelay(tEnv.getConfig, Time.of(0, TimeUnit.NANOSECONDS))
+
+    val data = List(
+      (1L, 1, "Hi"),
+      (2L, 2, "Hello"),
+      (4L, 2, "Hello"),
+      (8L, 3, "Hello world"),
+      (4L, 3, "Hello"),         // out of order
+      (16L, 3, "Hello world"),
+      (9L, 4, "Hello world"),   // out of order
+      (3L, 1, "Hi"))           // too late, drop
+
+    val stream = failingDataSource(data)
+      .assignTimestampsAndWatermarks(new TimestampAndWatermarkWithOffset[(Long, Int, String)](0L))
+    val table = stream.toTable(tEnv, 'long, 'int, 'string, 'rowtime.rowtime)
+    tEnv.registerTable("T1", table)
+    tEnv.registerFunction("weightAvgFun", new WeightedAvgWithMerge)
+
+    val sql =
+      """
+        |SELECT
+        |  `string`,
+        |  TUMBLE_START(rowtime, INTERVAL '0.005' SECOND) as w_start,
+        |  TUMBLE_END(rowtime, INTERVAL '0.005' SECOND),
+        |  COUNT(DISTINCT `long`),
+        |  COUNT(`int`),
+        |  CAST(AVG(`int`) AS INT),
+        |  weightAvgFun(`long`, `int`),
+        |  MIN(`int`),
+        |  MAX(`int`),
+        |  SUM(`int`)
+        |FROM T1
+        |GROUP BY `string`, TUMBLE(rowtime, INTERVAL '0.005' SECOND)
+      """.stripMargin
+
+    val result = tEnv.sqlQuery(sql)
+
+    val fieldTypes: Array[TypeInformation[_]] = Array(
+      Types.STRING,
+      Types.LOCAL_DATE_TIME,
+      Types.LOCAL_DATE_TIME,
+      Types.LONG,
+      Types.LONG,
+      Types.INT,
+      Types.LONG,
+      Types.INT,
+      Types.INT,
+      Types.INT)
+    val fieldNames = fieldTypes.indices.map("f" + _).toArray
+
+    val sink = new TestingUpsertTableSink(Array(0, 1)).configure(fieldNames, fieldTypes)
+    tEnv.registerTableSink("MySink", sink)
+    tEnv.insertInto("MySink", result)
+    tEnv.execute("test")
+
+    val expected = Seq(
+      "Hi,1970-01-01T00:00,1970-01-01T00:00:00.005,1,1,1,1,1,1,1",
+      "Hello,1970-01-01T00:00,1970-01-01T00:00:00.005,2,3,2,3,2,3,7",
+      "Hello world,1970-01-01T00:00:00.015,1970-01-01T00:00:00.020,1,1,3,16,3,3,3",
+      "Hello world,1970-01-01T00:00:00.005,1970-01-01T00:00:00.010,2,2,3,8,3,4,7")
+    assertEquals(expected.sorted.mkString("\n"), sink.getUpsertResults.sorted.mkString("\n"))
+  }
+}
+
+object WindowAggregateITCase {
+  case class WindowMiniBatchEnable(miniBatchEnable: Boolean) {
+    override def toString: String = "miniBatchEnable: " + miniBatchEnable
+  }
+
+  val MINI_BATCH_ON = WindowMiniBatchEnable(true)
+  val MINI_BATCH_OFF = WindowMiniBatchEnable(false)
+
+  @Parameterized.Parameters(name = "miniBatchEnable={0}, StateBackend={1}")
+  def parameters(): util.Collection[Array[Any]] = {
+    util.Arrays.asList(
+      Array(MINI_BATCH_ON, HEAP_BACKEND),
+      Array(MINI_BATCH_OFF, HEAP_BACKEND),
+      Array(MINI_BATCH_ON, ROCKSDB_BACKEND),
+      Array(MINI_BATCH_OFF, ROCKSDB_BACKEND)
+    )
+  }
 }
