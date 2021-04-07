@@ -269,6 +269,7 @@ public final class Utils {
 		} else {
 			LOG.debug("No yarn application files directory set. Therefore, cannot clean up the data.");
 		}
+		LOG.info("Success to delete application files.");
 	}
 
 	/**

@@ -293,6 +293,7 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 		// shut down all components
 		Throwable firstException = null;
 
+		long startTime = System.currentTimeMillis();
 		if (resourceManagerClient != null) {
 			try {
 				resourceManagerClient.stop();
@@ -300,7 +301,9 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 				firstException = t;
 			}
 		}
+		log.info("It takes {} milliseconds to stop resourceManagerClient.", System.currentTimeMillis() - startTime);
 
+		startTime = System.currentTimeMillis();
 		if (nodeManagerClient != null) {
 			try {
 				nodeManagerClient.stop();
@@ -308,6 +311,7 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 				firstException = ExceptionUtils.firstOrSuppressed(t, firstException);
 			}
 		}
+		log.info("It takes {} milliseconds to stop nodeManagerClient.", System.currentTimeMillis() - startTime);
 
 		if (executor != null) {
 			try {
@@ -337,6 +341,7 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 
 		try {
 			resourceManagerClient.unregisterApplicationMaster(yarnStatus, diagnostics, appTrackingUrl);
+			log.info("Success to unregister application master.");
 		} catch (Throwable t) {
 			log.error("Could not unregister the application master.", t);
 		}
