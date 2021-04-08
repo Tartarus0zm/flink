@@ -70,12 +70,13 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
+import static org.apache.flink.runtime.resourcemanager.ResourceManagerConstants.RESERVED_MIN_PRIORITY_VALUE;
+
 /**
  * Implementation of {@link SlotManager}.
  */
 public class SlotManagerImpl implements SlotManager {
 	private static final Logger LOG = LoggerFactory.getLogger(SlotManagerImpl.class);
-	private static final int RESERVED_MIN_PRIORITY_VALUE = 10000;
 
 	/** Scheduled executor for timeouts. */
 	private final ScheduledExecutor scheduledExecutor;
@@ -842,14 +843,30 @@ public class SlotManagerImpl implements SlotManager {
 			return Optional.empty();
 		}
 
-		if (!resourceActions.allocateResource(defaultWorkerResourceSpec, null)) {
+		final WorkerResourceSpec localWorkerResourceSpec;
+		final ResourceProfile localSlotResourceProfile;
+
+		localWorkerResourceSpec = defaultWorkerResourceSpec;
+		localSlotResourceProfile = defaultSlotResourceProfile;
+
+//		localWorkerResourceSpec = new WorkerResourceSpec.Builder()
+//				.setCpuCores(2.0)
+//				.setTaskHeapMemoryMB(defaultWorkerResourceSpec.getTaskHeapSize().getMebiBytes())
+//				.setTaskOffHeapMemoryMB(defaultWorkerResourceSpec.getTaskOffHeapSize().getMebiBytes())
+//				.setNetworkMemoryMB(defaultWorkerResourceSpec.getNetworkMemSize().getMebiBytes())
+//				.setManagedMemoryMB(defaultWorkerResourceSpec.getManagedMemSize().getMebiBytes())
+//				.build();
+//		localSlotResourceProfile = generateDefaultSlotResourceProfile(localWorkerResourceSpec, numSlotsPerWorker);
+
+
+		if (!resourceActions.allocateResource(localWorkerResourceSpec, null)) {
 			// resource cannot be allocated
 			return Optional.empty();
 		}
 
 		PendingTaskManagerSlot pendingTaskManagerSlot = null;
 		for (int i = 0; i < numSlotsPerWorker; ++i) {
-			pendingTaskManagerSlot = new PendingTaskManagerSlot(defaultSlotResourceProfile);
+			pendingTaskManagerSlot = new PendingTaskManagerSlot(localSlotResourceProfile);
 			pendingSlots.put(pendingTaskManagerSlot.getTaskManagerSlotId(), pendingTaskManagerSlot);
 		}
 

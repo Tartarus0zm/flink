@@ -46,7 +46,7 @@ public class YarnWorkerResourceSpecFactory extends WorkerResourceSpecFactory {
 		return workerResourceSpecFromConfigAndCpu(configuration, getDefaultCpus(configuration));
 	}
 
-	private static CPUResource getDefaultCpus(final Configuration configuration) {
+	public static CPUResource getDefaultCpus(final Configuration configuration) {
 		int fallback = configuration.getInteger(YarnConfigOptions.VCORES);
 		double cpuCoresDouble = TaskExecutorProcessUtils.getCpuCoresWithFallback(configuration, fallback).getValue().doubleValue();
 		@SuppressWarnings("NumericCastThatLosesPrecision")

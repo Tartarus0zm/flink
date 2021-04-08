@@ -172,6 +172,7 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 			.computeIfAbsent(executionSlotSharingGroup, group -> {
 				SlotRequestId physicalSlotRequestId = new SlotRequestId();
 				ResourceProfile physicalSlotResourceProfile = getPhysicalSlotResourceProfile(group);
+				LOG.info("getOrAllocateSharedSlot physicalSlotResourceProfile {}", physicalSlotResourceProfile);
 				SlotProfile slotProfile = sharedSlotProfileRetriever.getSlotProfile(group, physicalSlotResourceProfile);
 				PhysicalSlotRequest physicalSlotRequest =
 					new PhysicalSlotRequest(physicalSlotRequestId, slotProfile, slotWillBeOccupiedIndefinitely);

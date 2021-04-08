@@ -26,11 +26,18 @@ import org.apache.flink.configuration.MemorySize;
 import org.apache.flink.configuration.NettyShuffleEnvironmentOptions;
 import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
+import org.apache.flink.runtime.resourcemanager.WorkerResourceSpec;
 import org.apache.flink.runtime.util.ConfigurationParserUtils;
 
+import org.apache.flink.runtime.util.config.memory.JvmMetaspaceAndOverheadOptions;
+import org.apache.flink.runtime.util.config.memory.ProcessMemoryOptions;
+import org.apache.flink.runtime.util.config.memory.ProcessMemoryUtils;
+import org.apache.flink.runtime.util.config.memory.taskmanager.TaskExecutorFlinkMemory;
+import org.apache.flink.runtime.util.config.memory.taskmanager.TaskExecutorFlinkMemoryUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -47,6 +54,20 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
  */
 public class TaskExecutorProcessUtils {
 	private static final Logger LOG = LoggerFactory.getLogger(TaskExecutorProcessUtils.class);
+
+	static final ProcessMemoryOptions TM_PROCESS_MEMORY_OPTIONS = new ProcessMemoryOptions(
+		Arrays.asList(TaskManagerOptions.TASK_HEAP_MEMORY, TaskManagerOptions.MANAGED_MEMORY_SIZE),
+		TaskManagerOptions.TOTAL_FLINK_MEMORY,
+		TaskManagerOptions.TOTAL_PROCESS_MEMORY,
+		new JvmMetaspaceAndOverheadOptions(
+			TaskManagerOptions.JVM_METASPACE,
+			TaskManagerOptions.JVM_OVERHEAD_MIN,
+			TaskManagerOptions.JVM_OVERHEAD_MAX,
+			TaskManagerOptions.JVM_OVERHEAD_FRACTION));
+
+	private static final ProcessMemoryUtils<TaskExecutorFlinkMemory> PROCESS_MEMORY_UTILS = new ProcessMemoryUtils<>(
+		TM_PROCESS_MEMORY_OPTIONS,
+		new TaskExecutorFlinkMemoryUtils());
 
 	private TaskExecutorProcessUtils() {}
 
@@ -792,5 +813,26 @@ public class TaskExecutorProcessUtils {
 		}
 
 		return Optional.empty();
+	}
+
+	public static TaskExecutorProcessSpec processSpecFromWorkerResourceSpec(
+		final Configuration config, final WorkerResourceSpec workerResourceSpec) {
+
+		final MemorySize frameworkHeapMemorySize = TaskExecutorFlinkMemoryUtils.getFrameworkHeapMemorySize(config);
+		final MemorySize frameworkOffHeapMemorySize = TaskExecutorFlinkMemoryUtils.getFrameworkOffHeapMemorySize(config);
+
+		final TaskExecutorFlinkMemory flinkMemory = new TaskExecutorFlinkMemory(
+			frameworkHeapMemorySize,
+			frameworkOffHeapMemorySize,
+			workerResourceSpec.getTaskHeapSize(),
+			workerResourceSpec.getTaskOffHeapSize(),
+			workerResourceSpec.getNetworkMemSize(),
+			workerResourceSpec.getManagedMemSize());
+
+		final org.apache.flink.runtime.util.config.memory.JvmMetaspaceAndOverhead jvmMetaspaceAndOverhead =
+			PROCESS_MEMORY_UTILS.deriveJvmMetaspaceAndOverheadFromTotalFlinkMemory(
+				config, flinkMemory.getTotalFlinkMemorySize());
+
+		return new TaskExecutorProcessSpec(workerResourceSpec.getCpuCores(), flinkMemory, jvmMetaspaceAndOverhead);
 	}
 }

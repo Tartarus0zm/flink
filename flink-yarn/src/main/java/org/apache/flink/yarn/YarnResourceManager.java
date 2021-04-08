@@ -29,9 +29,11 @@ import org.apache.flink.configuration.ResourceManagerOptions;
 import org.apache.flink.runtime.clusterframework.ApplicationStatus;
 import org.apache.flink.runtime.clusterframework.BootstrapTools;
 import org.apache.flink.runtime.clusterframework.ContaineredTaskManagerParameters;
+import org.apache.flink.runtime.clusterframework.TaskExecutorProcessSpec;
 import org.apache.flink.runtime.clusterframework.TaskExecutorProcessUtils;
 import org.apache.flink.runtime.clusterframework.types.BlackNode;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
+import org.apache.flink.runtime.concurrent.FutureUtils;
 import org.apache.flink.runtime.entrypoint.ClusterInformation;
 import org.apache.flink.runtime.heartbeat.HeartbeatServices;
 import org.apache.flink.runtime.highavailability.HighAvailabilityServices;
@@ -73,17 +75,14 @@ import javax.annotation.Nullable;
 
 import java.net.URL;
 import java.nio.ByteBuffer;
-import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
+import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -91,6 +90,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 
 import static org.apache.flink.configuration.ConfigConstants.KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME;
 
@@ -100,8 +100,6 @@ import static org.apache.flink.configuration.ConfigConstants.KWAI_FLINK_CLIENT_H
  */
 public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 		implements AMRMClientAsync.CallbackHandler, NMClientAsync.CallbackHandler {
-
-	private static final Priority RM_REQUEST_PRIORITY = Priority.newInstance(1);
 
 	/** YARN container map. Package private for unit test purposes. */
 	private final ConcurrentMap<ResourceID, YarnWorkerNode> workerNodeMap;
@@ -129,11 +127,17 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 	/** Client to communicate with the Resource Manager (YARN's master). */
 	private AMRMClientAsync<AMRMClient.ContainerRequest> resourceManagerClient;
 
+	/** Request resource futures, keyed by container's TaskExecutorProcessSpec. */
+	private final Map<TaskExecutorProcessSpec, Queue<CompletableFuture<YarnWorkerNode>>> requestResourceFutures;
+
+	private final RegisterApplicationMasterResponseReflector registerApplicationMasterResponseReflector;
+
+	protected TaskExecutorProcessSpecContainerResourcePriorityAdapter taskExecutorProcessSpecContainerResourcePriorityAdapter;
+
+	private WorkerResourceSpec defaultWorkerResourceSpec;
+
 	/** Client to communicate with the Node manager and launch TaskExecutor processes. */
 	private NMClientAsync nodeManagerClient;
-
-	/** The number of containers requested, but not yet granted. */
-	private AtomicInteger numPendingContainerRequests;
 
 	private final Resource resource;
 
@@ -143,7 +147,6 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 	private Map<JobID, JobStatus> jobStatusMap = new HashMap<>();
 	private final int maxPreRequestContainers;
 	private int preRequestContainers;
-	private Set<Priority> prioritySet = new HashSet<>();
 
 	private final long slowContainerCheckSec;
 	private final int slowContainerReplaceMaxNum;
@@ -183,6 +186,7 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 			fatalErrorHandler,
 			resourceManagerMetricGroup);
 		this.yarnConfig = new YarnConfiguration();
+		this.requestResourceFutures = new HashMap<>();
 		if (flinkConfig.getBoolean(ResourceManagerOptions.KWAI_FLINK_CLIENT_UPLOAD_HADOOP_CONF)
 			&& FileUtils.fileExistInClassPath(KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME,
 			YarnJobClusterEntrypoint.class)) {
@@ -204,7 +208,10 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 		}
 		yarnHeartbeatIntervalMillis = yarnHeartbeatIntervalMS;
 		containerRequestHeartbeatIntervalMillis = flinkConfig.getInteger(YarnConfigOptions.CONTAINER_REQUEST_HEARTBEAT_INTERVAL_MILLISECONDS);
-		numPendingContainerRequests = new AtomicInteger(0);
+
+		this.registerApplicationMasterResponseReflector = new RegisterApplicationMasterResponseReflector(log);
+
+		this.defaultWorkerResourceSpec = WorkerResourceSpec.fromTaskExecutorProcessSpec(taskExecutorProcessSpec);
 
 		this.webInterfaceUrl = webInterfaceUrl;
 		this.resource = Resource.newInstance(defaultMemoryMB, taskExecutorProcessSpec.getCpuCores().getValue().intValue());
@@ -257,12 +264,17 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 			resourceManagerClient.registerApplicationMaster(hostPort.f0, restPort, webInterfaceUrl);
 		getContainersFromPreviousAttempts(registerApplicationMasterResponse);
 
+		taskExecutorProcessSpecContainerResourcePriorityAdapter =
+			new TaskExecutorProcessSpecContainerResourcePriorityAdapter(
+				registerApplicationMasterResponse.getMaximumResourceCapability(),
+				new HashMap<>());
+
 		return resourceManagerClient;
 	}
 
 	private void getContainersFromPreviousAttempts(final RegisterApplicationMasterResponse registerApplicationMasterResponse) {
 		final List<Container> containersFromPreviousAttempts =
-			new RegisterApplicationMasterResponseReflector(log).getContainersFromPreviousAttempts(registerApplicationMasterResponse);
+			registerApplicationMasterResponseReflector.getContainersFromPreviousAttempts(registerApplicationMasterResponse);
 
 		log.info("Recovered {} containers from previous attempts ({}).", containersFromPreviousAttempts.size(), containersFromPreviousAttempts);
 
@@ -362,23 +374,20 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 
 	@Override
 	public boolean startNewWorker(WorkerResourceSpec workerResourceSpec, Map<String, Object> extraInfo) {
-		Preconditions.checkArgument(Objects.equals(
-			workerResourceSpec,
-			WorkerResourceSpec.fromTaskExecutorProcessSpec(taskExecutorProcessSpec)));
-
 		if (!isLastPrioritySatisfied(extraInfo)) {
 			return false;
 		}
 
 		if (!hasPendingPreRequestContainers()) {
-			requestYarnContainer(extraInfo);
+			requestYarnContainer(workerResourceSpec, extraInfo);
 		}
 
 		return true;
 	}
 
 	private boolean isLastPrioritySatisfied(Map<String, Object> extraInfo) {
-		Object object = extractPriorityValue(extraInfo);
+		checkInitialized();
+		Object object = taskExecutorProcessSpecContainerResourcePriorityAdapter.extractPriorityValue(extraInfo);
 		if (object == null) {
 			// No priority means default RM_REQUEST_PRIORITY and no need to care about last priority.
 			return true;
@@ -441,6 +450,7 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 	@Override
 	public void onContainersCompleted(final List<ContainerStatus> statuses) {
 		runAsync(() -> {
+				checkInitialized();
 				log.debug("YARN ResourceManager reported the following containers completed: {}.", statuses);
 				for (final ContainerStatus containerStatus : statuses) {
 
@@ -453,7 +463,12 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 						}
 						diagnostics = diagnostics + "; NM address is " + yarnWorkerNode.getContainer().getNodeHttpAddress();
 
-						String nodeAndPort = yarnWorkerNode.getContainer().getNodeHttpAddress();
+						Container container = yarnWorkerNode.getContainer();
+
+						taskExecutorProcessSpecContainerResourcePriorityAdapter
+							.removeReservedPriorityTaskExecutorProcessSpecAndResource(container.getPriority());
+
+						String nodeAndPort = container.getNodeHttpAddress();
 						// Report blacklist when container is completed by yarn.
 						// For example, container is started on bad-disk host.
 						if (!taskExecutors.containsKey(resourceId)
@@ -474,70 +489,146 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 	@Override
 	public void onContainersAllocated(List<Container> containers) {
 		runAsync(() -> {
-			log.info("Received {} containers with {} pending container requests.", containers.size(), numPendingContainerRequests.get());
-			final Collection<AMRMClient.ContainerRequest> pendingRequests = getPendingRequests();
-			final Iterator<AMRMClient.ContainerRequest> pendingRequestsIterator = pendingRequests.iterator();
+			checkInitialized();
 
-			// number of allocated containers can be larger than the number of pending container requests
-			final int numAcceptedContainers = Math.min(containers.size(), numPendingContainerRequests.get());
-			final List<Container> requiredContainers = containers.subList(0, numAcceptedContainers);
-			final List<Container> excessContainers = containers.subList(numAcceptedContainers, containers.size());
+			log.info("Received {} containers.", containers.size());
 
-			for (int i = 0; i < requiredContainers.size(); i++) {
-				removeContainerRequest(pendingRequestsIterator.next());
-			}
-
-			excessContainers.forEach(this::returnExcessContainer);
-			requiredContainers.forEach(this::startTaskExecutorInContainer);
-
-			if (slowContainerCheckSec > 0) {
-				executor.schedule(() -> {
-					for (Container container : requiredContainers) {
-						String host = container.getNodeId().getHost();
-						ResourceID resourceId = new ResourceID(container.getId().toString());
-						if (!taskExecutors.containsKey(resourceId)) {
-							log.warn("It takes more than {} seconds to start and register {} in {}.",
-								slowContainerCheckSec, resourceId, host);
-							if (slowContainerReplaceNum.addAndGet(1) <= slowContainerReplaceMaxNum) {
-								blacklist.reportAndUpdateNormalBlacklist(new BlackNode(host, null));
-								requestYarnContainer(null);
-							}
-						}
-					}
-				}, slowContainerCheckSec, TimeUnit.SECONDS);
+			for (Map.Entry<Priority, List<Container>> entry : groupContainerByPriority(containers).entrySet()) {
+				onContainersOfPriorityAllocated(entry.getKey(), entry.getValue());
 			}
 
 			// if we are waiting for no further containers, we can go to the
 			// regular heartbeat interval
-			if (numPendingContainerRequests.get() <= 0) {
+			if (getNumRequestedNotAllocatedWorkers() <= 0) {
 				resourceManagerClient.setHeartbeatInterval(yarnHeartbeatIntervalMillis);
 			}
 		});
 	}
 
-	private void startTaskExecutorInContainer(Container container) {
-		final String containerIdStr = container.getId().toString();
-		final ResourceID resourceId = new ResourceID(containerIdStr);
+	private void onContainersOfPriorityAllocated(Priority priority, List<Container> containers) {
+		final Optional<TaskExecutorProcessSpecContainerResourcePriorityAdapter.TaskExecutorProcessSpecAndResource> taskExecutorProcessSpecAndResourceOpt =
+			taskExecutorProcessSpecContainerResourcePriorityAdapter.getTaskExecutorProcessSpecAndResource(priority);
 
-		workerNodeMap.put(resourceId, new YarnWorkerNode(container));
-		executor.execute(() -> {
-			try {
-				if (workerNodeMap.get(resourceId) == null) {
-					log.info("Skip launching container {}, container doesn't exist in container worker map",
-						containerIdStr);
-					return;
-				}
+		Preconditions.checkState(taskExecutorProcessSpecAndResourceOpt.isPresent(),
+			"Receive %s containers with unrecognized priority %s. This should not happen.",
+			containers.size(), priority.getPriority());
 
-				// Context information used to start a TaskExecutor Java process
-				ContainerLaunchContext taskExecutorLaunchContext = createTaskExecutorLaunchContext(
-					containerIdStr,
-					container.getNodeId().getHost());
+		final TaskExecutorProcessSpec taskExecutorProcessSpec = taskExecutorProcessSpecAndResourceOpt.get().getTaskExecutorProcessSpec();
+		final Resource resource = taskExecutorProcessSpecAndResourceOpt.get().getResource();
 
-				nodeManagerClient.startContainerAsync(container, taskExecutorLaunchContext);
-			} catch (Throwable t) {
-				releaseFailedContainerAndRequestNewContainerIfRequired(container.getId(), t);
+		final Queue<CompletableFuture<YarnWorkerNode>> pendingRequestResourceFutures =
+			requestResourceFutures.getOrDefault(taskExecutorProcessSpec, new LinkedList<>());
+
+		log.info("Received {} containers with priority {}, {} pending container requests.",
+			containers.size(),
+			priority,
+			pendingRequestResourceFutures.size());
+
+		final Iterator<Container> containerIterator = containers.iterator();
+		final Iterator<AMRMClient.ContainerRequest> pendingContainerRequestIterator =
+			getPendingRequestsAndCheckConsistency(priority, resource, pendingRequestResourceFutures.size()).iterator();
+
+		int numAccepted = 0;
+		while (containerIterator.hasNext() && pendingContainerRequestIterator.hasNext()) {
+			final Container container = containerIterator.next();
+			final AMRMClient.ContainerRequest pendingRequest = pendingContainerRequestIterator.next();
+			final ResourceID resourceId = getContainerResourceId(container);
+
+			final CompletableFuture<YarnWorkerNode> requestResourceFuture = pendingRequestResourceFutures.poll();
+			Preconditions.checkState(requestResourceFuture != null);
+
+			if (pendingRequestResourceFutures.isEmpty()) {
+				requestResourceFutures.remove(taskExecutorProcessSpec);
 			}
-		});
+
+			startTaskExecutorInContainerAsync(
+				container, taskExecutorProcessSpec, resourceId, requestResourceFuture);
+			removeContainerRequest(pendingRequest);
+
+			numAccepted++;
+		}
+
+		int numExcess = 0;
+		while (containerIterator.hasNext()) {
+			returnExcessContainer(containerIterator.next());
+			numExcess++;
+		}
+
+		if (slowContainerCheckSec > 0) {
+			executor.schedule(() -> {
+				for (Container container : containers) {
+					String host = container.getNodeId().getHost();
+					ResourceID resourceId = new ResourceID(container.getId().toString());
+					if (!taskExecutors.containsKey(resourceId)) {
+						log.warn("It takes more than {} seconds to start and register {} in {}.",
+							slowContainerCheckSec, resourceId, host);
+						if (slowContainerReplaceNum.addAndGet(1) <= slowContainerReplaceMaxNum) {
+							blacklist.reportAndUpdateNormalBlacklist(new BlackNode(host, null));
+							requestYarnContainer(WorkerResourceSpec.fromTaskExecutorProcessSpec(taskExecutorProcessSpec),null);
+						}
+					}
+				}
+			}, slowContainerCheckSec, TimeUnit.SECONDS);
+		}
+
+		log.info("Accepted {} requested containers, returned {} excess containers, {} pending container requests of resource {} with priority {}.",
+			numAccepted, numExcess, pendingRequestResourceFutures.size(), resource, priority);
+	}
+
+	private Collection<AMRMClient.ContainerRequest> getPendingRequestsAndCheckConsistency(
+		Priority priority, Resource resource, int expectedNum) {
+		final List<AMRMClient.ContainerRequest> matchingRequests =
+			resourceManagerClient.getMatchingRequests(priority, ResourceRequest.ANY, resource)
+				.stream()
+				.flatMap(Collection::stream)
+				.collect(Collectors.toList());
+
+		Preconditions.checkState(
+			matchingRequests.size() == expectedNum,
+			"The RMClient's and YarnResourceManagers internal state about the number of pending container requests for priority %s has diverged. " +
+				"Number client's pending container requests %s != Number RM's pending container requests %s.",
+			priority.getPriority(), matchingRequests.size(), expectedNum);
+
+		return matchingRequests;
+	}
+
+	private void startTaskExecutorInContainerAsync(
+		Container container,
+		TaskExecutorProcessSpec taskExecutorProcessSpec,
+		ResourceID resourceId,
+		CompletableFuture<YarnWorkerNode> requestResourceFuture) {
+
+		final String containerIdStr = container.getId().toString();
+
+		final CompletableFuture<ContainerLaunchContext> containerLaunchContextFuture =
+			FutureUtils.supplyAsync(
+				() ->
+					createTaskExecutorLaunchContext(
+						containerIdStr,
+						container.getNodeId().getHost(),
+						taskExecutorProcessSpec),
+				executor);
+
+		FutureUtils.assertNoException(
+			containerLaunchContextFuture.handleAsync(
+				(context, exception) -> {
+					if (exception != null) {
+						releaseFailedContainerAndRequestNewContainerIfRequired(container.getId(), exception);
+						requestResourceFuture.completeExceptionally(exception);
+						return null;
+					}
+
+					try {
+						nodeManagerClient.startContainerAsync(container, context);
+						requestResourceFuture.complete(new YarnWorkerNode(container, resourceId));
+					} catch (Throwable t) {
+						releaseFailedContainerAndRequestNewContainerIfRequired(container.getId(), t);
+						requestResourceFuture.completeExceptionally(t);
+					}
+
+					return null;
+				},
+				getMainThreadExecutor()));
 	}
 
 	private void releaseFailedContainerAndRequestNewContainerIfRequired(ContainerId containerId, Throwable throwable) {
@@ -554,44 +645,18 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 		requestYarnContainerIfRequired();
 	}
 
+	private int getNumRequestedNotAllocatedWorkers() {
+		return requestResourceFutures.values().stream().mapToInt(Queue::size).sum();
+	}
+
 	private void returnExcessContainer(Container excessContainer) {
 		log.info("Returning excess container {}.", excessContainer.getId());
 		resourceManagerClient.releaseAssignedContainer(excessContainer.getId());
 	}
 
 	private void removeContainerRequest(AMRMClient.ContainerRequest pendingContainerRequest) {
-		numPendingContainerRequests.decrementAndGet();
-
-		log.info("Removing container request {}. Pending container requests {}.", pendingContainerRequest, numPendingContainerRequests.get());
-
+		log.info("Removing container request {}.", pendingContainerRequest);
 		resourceManagerClient.removeContainerRequest(pendingContainerRequest);
-	}
-
-	private Collection<AMRMClient.ContainerRequest> getPendingRequests() {
-		final Collection<AMRMClient.ContainerRequest> matchingContainerRequests = getMatchingContainerRequests();
-
-		Preconditions.checkState(
-			matchingContainerRequests.size() == numPendingContainerRequests.get(),
-			"The RMClient's and YarnResourceManagers internal state about the number of pending container requests has diverged. Number client's pending container requests %s != Number RM's pending container requests %s.", matchingContainerRequests.size(), numPendingContainerRequests.get());
-
-		return matchingContainerRequests;
-	}
-
-	private Collection<AMRMClient.ContainerRequest> getMatchingContainerRequests() {
-		final Collection<AMRMClient.ContainerRequest> matchingContainerRequests = new ArrayList<>(Collections.emptyList());
-
-		for (Priority priority: prioritySet) {
-			final List<? extends Collection<AMRMClient.ContainerRequest>> matchingRequests =
-				resourceManagerClient.getMatchingRequests(
-					priority,
-					ResourceRequest.ANY,
-					getContainerResource());
-			if (!matchingRequests.isEmpty()) {
-				matchingContainerRequests.addAll(matchingRequests.get(0));
-			}
-		}
-
-		return matchingContainerRequests;
 	}
 
 	@Override
@@ -670,6 +735,20 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 		}
 	}
 
+	@VisibleForTesting
+	private static ResourceID getContainerResourceId(Container container) {
+		return new ResourceID(container.getId().toString(), container.getNodeId().toString());
+	}
+
+	private Map<Priority, List<Container>> groupContainerByPriority(List<Container> containers) {
+		return containers.stream().collect(Collectors.groupingBy(Container::getPriority));
+	}
+
+	private void checkInitialized() {
+		Preconditions.checkState(taskExecutorProcessSpecContainerResourcePriorityAdapter != null,
+			"YarnResourceManager not initialized.");
+	}
+
 	// parse the host and port from akka address,
 	// the akka address is like akka.tcp://flink@100.81.153.180:49712/user/$a
 	private static Tuple2<String, Integer> parseHostPort(String address) {
@@ -683,21 +762,26 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 	 * Request new container if pending containers cannot satisfy pending slot requests.
 	 */
 	private void requestYarnContainerIfRequired() {
-		while (isRequiredMoreThanPending()) {
-			requestYarnContainer(null);
+		for (Map.Entry<WorkerResourceSpec, Integer> entry : getRequiredResources().entrySet()) {
+			final WorkerResourceSpec workerResourceSpec = entry.getKey();
+			final int requiredCount = entry.getValue();
+
+			while (requiredCount > getNumPendingWorkersFor(workerResourceSpec)) {
+				requestYarnContainer(workerResourceSpec, null);
+			}
 		}
 	}
 
 	private boolean isRequiredMoreThanPending() {
 		final int requiredTaskManagers = getNumberRequiredTaskManagers();
-		return requiredTaskManagers > numPendingContainerRequests.get();
+		return requiredTaskManagers > getNumPendingWorkersFor(defaultWorkerResourceSpec);
 	}
 
 	@Override
 	protected void preRequestContainerIfRequired(final ResourceID completedResourceId) {
 		// If pending container is allocated fail, allocate another one. This hardly happen.
 		if (isRequiredMoreThanPending()) {
-			requestYarnContainer(null);
+			requestYarnContainer(defaultWorkerResourceSpec, null);
 			return;
 		}
 
@@ -707,7 +791,7 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 				++pendingPreRequestContainers;
 				log.info("Request yarn container in advance. preRequestContainers is {}, limit is {}",
 					preRequestContainers, maxPreRequestContainers);
-				requestYarnContainer(null);
+				requestYarnContainer(defaultWorkerResourceSpec, null);
 			} else {
 				log.info("No job is running in {}. No need to preRequest container", completedResourceId);
 			}
@@ -743,18 +827,76 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 		}
 	}
 
-	private void requestYarnContainer(Map<String, Object> extraInfo) {
+	private void requestYarnContainer(WorkerResourceSpec workerResourceSpec, Map<String, Object> extraInfo) {
+		final TaskExecutorProcessSpec taskExecutorProcessSpec =
+			TaskExecutorProcessUtils.processSpecFromWorkerResourceSpec(flinkConfig, workerResourceSpec);
+
 		updateBlacklist(extraInfo);
-		resourceManagerClient.addContainerRequest(getContainerRequest(extraInfo));
 
-		// make sure we transmit the request fast and receive fast news of granted allocations
-		resourceManagerClient.setHeartbeatInterval(containerRequestHeartbeatIntervalMillis);
-		numPendingContainerRequests.getAndIncrement();
+		int numPendingWorkers = notifyNewWorkerRequested(workerResourceSpec);
+		log.info(
+			"Requesting new worker with resource spec {}, current pending count: {}.",
+			workerResourceSpec,
+			numPendingWorkers);
 
-		log.info("Requesting new TaskExecutor container with resources {}. Number pending requests {}.",
-			resource,
-			numPendingContainerRequests);
+		CompletableFuture<YarnWorkerNode> requestResourceFuture = requestResourceInternal(taskExecutorProcessSpec, extraInfo);
+		FutureUtils.assertNoException(
+			requestResourceFuture.handle(
+				(worker, exception) -> {
+					final int count = notifyNewWorkerAllocated(workerResourceSpec);
+					if (exception != null) {
+						log.warn(
+							"Failed requesting worker with resource spec {}, current pending count: {}",
+							workerResourceSpec,
+							count,
+							exception);
+					} else {
+						final ResourceID resourceId = worker.getResourceID();
+						workerNodeMap.put(resourceId, worker);
+						log.info(
+							"Requested worker {} with resource spec {}.",
+							resourceId.getStringWithMetadata(),
+							workerResourceSpec);
+					}
+					return null;
+				}));
 	}
+
+	private CompletableFuture<YarnWorkerNode> requestResourceInternal(TaskExecutorProcessSpec taskExecutorProcessSpec, Map<String, Object> extraInfo) {
+		checkInitialized();
+
+		final CompletableFuture<YarnWorkerNode> requestResourceFuture = new CompletableFuture<>();
+
+		final Optional<TaskExecutorProcessSpecContainerResourcePriorityAdapter.PriorityAndResource> priorityAndResourceOpt =
+			taskExecutorProcessSpecContainerResourcePriorityAdapter.getPriorityAndResource(taskExecutorProcessSpec, extraInfo);
+
+		if (!priorityAndResourceOpt.isPresent()) {
+			requestResourceFuture.completeExceptionally(
+				new ResourceManagerException(
+					String.format(
+						"Could not compute the container Resource from the given TaskExecutorProcessSpec %s. "
+							+ "This usually indicates the requested resource is larger than Yarn's max container resource limit.",
+						taskExecutorProcessSpec)));
+		} else {
+			final Priority priority = priorityAndResourceOpt.get().getPriority();
+			final Resource resource = priorityAndResourceOpt.get().getResource();
+
+			resourceManagerClient.addContainerRequest(getContainerRequest(resource, priority));
+
+			// make sure we transmit the request fast and receive fast news of granted allocations
+			resourceManagerClient.setHeartbeatInterval(containerRequestHeartbeatIntervalMillis);
+
+			requestResourceFutures.computeIfAbsent(taskExecutorProcessSpec, ignore -> new LinkedList<>()).add(requestResourceFuture);
+
+			log.info(
+				"Requesting new TaskExecutor container with resource {}, priority {}.",
+				taskExecutorProcessSpec,
+				priority);
+		}
+
+		return requestResourceFuture;
+	}
+
 
 	// Yarn can not support batch interface and blacklist is updated incrementally in one heartbeat.
 	// If hostBakContainer and normal container requests are in the same heartbeat, blacklist may be mixed.
@@ -779,24 +921,18 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 
 	@Nonnull
 	@VisibleForTesting
-	AMRMClient.ContainerRequest getContainerRequest(Map<String, Object> extraInfo) {
-		Priority priority = getPriority(extraInfo);
-		prioritySet.add(priority);
-		return new AMRMClient.ContainerRequest(getContainerResource(), null, null, priority);
-	}
-
-	private Priority getPriority(Map<String, Object> extraInfo) {
-		Object object = extractPriorityValue(extraInfo);
-		return object != null ? Priority.newInstance((int) object) : RM_REQUEST_PRIORITY;
-	}
-
-	private Object extractPriorityValue(Map<String, Object> extraInfo) {
-		return Optional.ofNullable(extraInfo).map(info -> info.get(ResourceManager.PRIORITY)).orElse(null);
+	AMRMClient.ContainerRequest getContainerRequest(Resource containerResource, Priority priority) {
+		return new AMRMClient.ContainerRequest(
+			containerResource,
+			null,
+			null,
+			priority);
 	}
 
 	private ContainerLaunchContext createTaskExecutorLaunchContext(
 		String containerId,
-		String host) throws Exception {
+		String host,
+		TaskExecutorProcessSpec taskExecutorProcessSpec) throws Exception {
 
 		// init the ContainerLaunchContext
 		final String currDir = env.get(ApplicationConstants.Environment.PWD.key());
