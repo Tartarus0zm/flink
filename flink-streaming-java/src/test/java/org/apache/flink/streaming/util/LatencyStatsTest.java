@@ -45,6 +45,7 @@ import java.util.function.Consumer;
 public class LatencyStatsTest extends TestLogger {
 
 	private static final OperatorID OPERATOR_ID = new OperatorID();
+	private static final String OPERATOR_NAME = "operator";
 	private static final OperatorID SOURCE_ID_1 = new OperatorID();
 	private static final OperatorID SOURCE_ID_2 = new OperatorID();
 
@@ -128,6 +129,7 @@ public class LatencyStatsTest extends TestLogger {
 			MetricOptions.LATENCY_HISTORY_SIZE.defaultValue(),
 			OPERATOR_SUBTASK_INDEX,
 			OPERATOR_ID,
+			OPERATOR_NAME,
 			granularity);
 
 		latencyStats.reportLatency(new LatencyMarker(0L, SOURCE_ID_1, 0));
@@ -149,6 +151,7 @@ public class LatencyStatsTest extends TestLogger {
 	private static void assertName(final String registrationName) {
 		final String sanitizedName = sanitizeName(registrationName);
 		Assert.assertEquals("operator_id." + OPERATOR_ID +
+			".operator_name." + OPERATOR_NAME +
 			".operator_subtask_index." + OPERATOR_SUBTASK_INDEX +
 			".latency", sanitizedName);
 	}
@@ -157,6 +160,7 @@ public class LatencyStatsTest extends TestLogger {
 		final String sanitizedName = sanitizeName(registrationName);
 		Assert.assertEquals("source_id." + sourceId +
 			".operator_id." + OPERATOR_ID +
+			".operator_name." + OPERATOR_NAME +
 			".operator_subtask_index." + OPERATOR_SUBTASK_INDEX +
 			".latency", sanitizedName);
 	}
@@ -166,6 +170,7 @@ public class LatencyStatsTest extends TestLogger {
 		Assert.assertEquals("source_id." + sourceId +
 			".source_subtask_index." + sourceIndex +
 			".operator_id." + OPERATOR_ID +
+			".operator_name." + OPERATOR_NAME +
 			".operator_subtask_index." + OPERATOR_SUBTASK_INDEX +
 			".latency", sanitizedName);
 	}

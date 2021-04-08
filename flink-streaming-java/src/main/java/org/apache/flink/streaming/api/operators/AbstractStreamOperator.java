@@ -220,6 +220,7 @@ public abstract class AbstractStreamOperator<OUT>
 				historySize,
 				container.getIndexInSubtaskGroup(),
 				getOperatorID(),
+				config.getOperatorName(),
 				granularity);
 			this.recordProcessSamplingInterval = taskManagerConfig.getInteger(MetricOptions.RECORD_PROCESS_TIME_SAMPLING_INTERVAL);
 		} catch (Exception e) {
@@ -229,6 +230,7 @@ public abstract class AbstractStreamOperator<OUT>
 				1,
 				0,
 				new OperatorID(),
+				"",
 				LatencyStats.Granularity.SINGLE);
 		}
 
