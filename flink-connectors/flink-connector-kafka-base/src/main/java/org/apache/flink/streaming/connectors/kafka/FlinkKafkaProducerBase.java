@@ -96,6 +96,8 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 
 	protected KafkaProducerSampleReplayFunction<IN> kafkaProducerSampleReplayFunction;
 
+	private volatile long producerDropRecords;
+
 	/**
 	 * The main constructor for creating a FlinkKafkaProducer.
 	 *
@@ -149,6 +151,13 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 			}
 		});
 
+		this.getRuntimeContext().getMetricGroup().gauge("ProducerDropRecords", new Gauge<Long>() {
+			@Override
+			public Long getValue() {
+				return producerDropRecords;
+			}
+		});
+
 		LOG.info("Starting FlinkKafkaProducer ({}/{}) to produce into default topic {}",
 				ctx.getIndexOfThisSubtask() + 1, ctx.getNumberOfParallelSubtasks(), defaultTopicId);
 
@@ -177,6 +186,7 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 				@Override
 				public void onCompletion(RecordMetadata metadata, Exception e) {
 					if (e != null) {
+						producerDropRecords ++;
 						LOG.error("Error while sending record to Kafka: " + e.getMessage(), e);
 					}
 					acknowledgeMessage();
