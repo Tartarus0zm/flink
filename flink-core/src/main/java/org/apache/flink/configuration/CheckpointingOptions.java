@@ -182,4 +182,12 @@ public class CheckpointingOptions {
 		.withDescription(String.format("The default size of the write buffer for the checkpoint streams that write to file systems. " +
 			"The actual write buffer size is determined to be the maximum of the value of this option and option '%s'.", FS_SMALL_FILE_THRESHOLD.key()));
 
+	/**
+	 * The replication factor for each checkpoint file.
+	 */
+	public static final ConfigOption<Integer> CHECKPOINT_FILE_REPLICATION_FACTOR = ConfigOptions
+		.key("checkpoint.file.replication.factor")
+		.intType()
+		.defaultValue(3);
+
 }

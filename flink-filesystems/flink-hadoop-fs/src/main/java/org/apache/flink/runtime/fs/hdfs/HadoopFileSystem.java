@@ -28,6 +28,8 @@ import org.apache.flink.core.fs.Path;
 import org.apache.flink.core.fs.RecoverableWriter;
 import org.apache.flink.util.Preconditions;
 
+import org.apache.hadoop.fs.CommonConfigurationKeysPublic;
+
 import java.io.IOException;
 import java.net.URI;
 import java.util.Locale;
@@ -160,6 +162,23 @@ public class HadoopFileSystem extends FileSystem {
 	public HadoopDataOutputStream create(final Path f, final WriteMode overwrite) throws IOException {
 		final org.apache.hadoop.fs.FSDataOutputStream fsDataOutputStream =
 				this.fs.create(toHadoopPath(f), overwrite == WriteMode.OVERWRITE);
+		return new HadoopDataOutputStream(fsDataOutputStream);
+	}
+
+	@Override
+	public HadoopDataOutputStream create(final Path f, final WriteMode overwrite, short replication) throws IOException {
+		final org.apache.hadoop.fs.Path hdfsPath = toHadoopPath(f);
+		final int defaultBufferSize =
+				this.fs.getConf().getInt(
+						CommonConfigurationKeysPublic.IO_FILE_BUFFER_SIZE_KEY,
+						CommonConfigurationKeysPublic.IO_FILE_BUFFER_SIZE_DEFAULT);
+
+		final org.apache.hadoop.fs.FSDataOutputStream fsDataOutputStream =
+				this.fs.create(hdfsPath,
+						overwrite == WriteMode.OVERWRITE,
+						defaultBufferSize,
+						replication,
+						this.fs.getDefaultBlockSize(hdfsPath));
 		return new HadoopDataOutputStream(fsDataOutputStream);
 	}
 

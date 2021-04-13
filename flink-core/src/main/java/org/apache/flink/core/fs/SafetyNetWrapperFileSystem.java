@@ -128,6 +128,12 @@ public class SafetyNetWrapperFileSystem extends FileSystem implements WrappingPr
 	}
 
 	@Override
+	public FSDataOutputStream create(Path f, WriteMode writeMode, short replication) throws IOException {
+		FSDataOutputStream innerStream = unsafeFileSystem.create(f, writeMode, replication);
+		return ClosingFSDataOutputStream.wrapSafe(innerStream, registry, String.valueOf(f));
+	}
+
+	@Override
 	public boolean rename(Path src, Path dst) throws IOException {
 		return unsafeFileSystem.rename(src, dst);
 	}

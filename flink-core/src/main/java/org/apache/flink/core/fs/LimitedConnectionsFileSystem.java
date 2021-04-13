@@ -273,6 +273,11 @@ public class LimitedConnectionsFileSystem extends FileSystem {
 	}
 
 	@Override
+	public FSDataOutputStream create(final Path f, final WriteMode overwrite, short replication) throws IOException {
+		return createOutputStream(() -> originalFs.create(f, overwrite, replication));
+	}
+
+	@Override
 	@Deprecated
 	@SuppressWarnings("deprecation")
 	public FSDataOutputStream create(

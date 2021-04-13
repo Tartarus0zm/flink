@@ -274,6 +274,12 @@ public class LocalFileSystem extends FileSystem {
 	}
 
 	@Override
+	public FSDataOutputStream create(final Path f, final WriteMode overwrite, short replication) throws IOException {
+		// for local filesystem, we just ignore the replication
+		return create(f, overwrite);
+	}
+
+	@Override
 	public boolean rename(final Path src, final Path dst) throws IOException {
 		final File srcFile = pathToFile(src);
 		final File dstFile = pathToFile(dst);

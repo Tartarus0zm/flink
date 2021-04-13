@@ -132,6 +132,11 @@ class AnotherDummyFSFileSystem extends FileSystem {
 	}
 
 	@Override
+	public FSDataOutputStream create(Path path, WriteMode overwriteMode, short replication) throws IOException {
+		return create(path, overwriteMode);
+	}
+
+	@Override
 	public boolean rename(final Path src, final Path dst) throws IOException {
 		throw new UnsupportedOperationException("Dummy FS doesn't support rename operation");
 	}

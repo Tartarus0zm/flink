@@ -18,6 +18,7 @@
 
 package org.apache.flink.runtime.state.filesystem;
 
+import org.apache.flink.configuration.CheckpointingOptions;
 import org.apache.flink.core.fs.EntropyInjector;
 import org.apache.flink.core.fs.FSDataOutputStream;
 import org.apache.flink.core.fs.FileSystem;
@@ -38,6 +39,7 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.UUID;
 
+import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
 /**
@@ -81,6 +83,10 @@ public class FsCheckpointStreamFactory implements CheckpointStreamFactory {
 	/** The directory for shared checkpoint data. */
 	private final Path sharedStateDirectory;
 
+	/** Checkpoint file replication factor. */
+	private final int chkFileReplicationFactor;
+
+
 	/** Cached handle to the file system for file operations. */
 	private final FileSystem filesystem;
 
@@ -97,13 +103,15 @@ public class FsCheckpointStreamFactory implements CheckpointStreamFactory {
 	 * @param fileStateSizeThreshold State up to this size will be stored as part of the metadata,
 	 *                             rather than in files
 	 * @param writeBufferSize The write buffer size.
+	 * @param chkFileReplicationFactor replication factor for each checkpoint file.
 	 */
 	public FsCheckpointStreamFactory(
 			FileSystem fileSystem,
 			Path checkpointDirectory,
 			Path sharedStateDirectory,
 			int fileStateSizeThreshold,
-			int writeBufferSize) {
+			int writeBufferSize,
+			int chkFileReplicationFactor) {
 
 		if (fileStateSizeThreshold < 0) {
 			throw new IllegalArgumentException("The threshold for file state size must be zero or larger.");
@@ -118,11 +126,15 @@ public class FsCheckpointStreamFactory implements CheckpointStreamFactory {
 				MAX_FILE_STATE_THRESHOLD);
 		}
 
+		checkArgument(chkFileReplicationFactor > 0,
+			"CheckPoint file replication factor must greater than 0");
+
 		this.filesystem = checkNotNull(fileSystem);
 		this.checkpointDirectory = checkNotNull(checkpointDirectory);
 		this.sharedStateDirectory = checkNotNull(sharedStateDirectory);
 		this.fileStateThreshold = fileStateSizeThreshold;
 		this.writeBufferSize = writeBufferSize;
+		this.chkFileReplicationFactor = chkFileReplicationFactor;
 	}
 
 	// ------------------------------------------------------------------------
@@ -132,7 +144,12 @@ public class FsCheckpointStreamFactory implements CheckpointStreamFactory {
 		Path target = scope == CheckpointedStateScope.EXCLUSIVE ? checkpointDirectory : sharedStateDirectory;
 		int bufferSize = Math.max(writeBufferSize, fileStateThreshold);
 
-		return new FsCheckpointStateOutputStream(target, filesystem, bufferSize, fileStateThreshold);
+		return new FsCheckpointStateOutputStream(target, filesystem,
+				bufferSize, fileStateThreshold, chkFileReplicationFactor);
+	}
+
+	public int getChkFileReplicationFactor() {
+		return chkFileReplicationFactor;
 	}
 
 	// ------------------------------------------------------------------------
@@ -163,6 +180,8 @@ public class FsCheckpointStreamFactory implements CheckpointStreamFactory {
 
 		private final int localStateThreshold;
 
+		private final int chkFileReplicationFactor;
+
 		private final Path basePath;
 
 		private final FileSystem fs;
@@ -173,7 +192,8 @@ public class FsCheckpointStreamFactory implements CheckpointStreamFactory {
 
 		public FsCheckpointStateOutputStream(
 					Path basePath, FileSystem fs,
-					int bufferSize, int localStateThreshold) {
+					int bufferSize, int localStateThreshold,
+					int chkFileReplicationFactor) {
 
 			if (bufferSize < localStateThreshold) {
 				throw new IllegalArgumentException();
@@ -183,6 +203,18 @@ public class FsCheckpointStreamFactory implements CheckpointStreamFactory {
 			this.fs = fs;
 			this.writeBuffer = new byte[bufferSize];
 			this.localStateThreshold = localStateThreshold;
+			this.chkFileReplicationFactor = chkFileReplicationFactor;
+		}
+
+		public FsCheckpointStateOutputStream(
+				Path basePath, FileSystem fs,
+				int bufferSize, int localStateThreshold) {
+			this(basePath, fs, bufferSize, localStateThreshold,
+				CheckpointingOptions.CHECKPOINT_FILE_REPLICATION_FACTOR.defaultValue());
+		}
+
+		public int getChkFileReplicationFactor() {
+			return chkFileReplicationFactor;
 		}
 
 		@Override
@@ -359,7 +391,7 @@ public class FsCheckpointStreamFactory implements CheckpointStreamFactory {
 			for (int attempt = 0; attempt < 10; attempt++) {
 				try {
 					OutputStreamAndPath streamAndPath = EntropyInjector.createEntropyAware(
-							fs, createStatePath(), WriteMode.NO_OVERWRITE);
+							fs, createStatePath(), WriteMode.NO_OVERWRITE, (short)chkFileReplicationFactor);
 					this.outStream = streamAndPath.stream();
 					this.statePath = streamAndPath.path();
 					return;

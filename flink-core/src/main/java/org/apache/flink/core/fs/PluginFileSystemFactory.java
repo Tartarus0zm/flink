@@ -166,6 +166,11 @@ public class PluginFileSystemFactory implements FileSystemFactory {
 		}
 
 		@Override
+		public FSDataOutputStream create(Path f, WriteMode overwriteMode, short replication) throws IOException {
+			return create(f, overwriteMode);
+		}
+
+		@Override
 		public boolean isDistributedFS() {
 			try (TemporaryClassLoaderContext ignored = new TemporaryClassLoaderContext(loader)) {
 				return inner.isDistributedFS();

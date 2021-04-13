@@ -109,6 +109,13 @@ public class FsStateBackend extends AbstractFileStateBackend implements Configur
 	 * A value of '-1' means not yet configured, in which case the default will be used. */
 	private final int fileStateThreshold;
 
+	/** Checkpoint file replication factor. */
+	private final int chkFileReplicationFactor;
+
+	/** A copy of default checkpoint file replication factor. */
+	private static final int DEFAULT_CHECKPOINT_FILE_REPLICATION_FACTOR =
+			CheckpointingOptions.CHECKPOINT_FILE_REPLICATION_FACTOR.defaultValue();
+
 	/** Switch to chose between synchronous and asynchronous snapshots.
 	 * A value of 'undefined' means not yet configured, in which case the default will be used. */
 	private final TernaryBoolean asynchronousSnapshots;
@@ -211,7 +218,8 @@ public class FsStateBackend extends AbstractFileStateBackend implements Configur
 	 *                          and the path to the checkpoint data directory.
 	 */
 	public FsStateBackend(URI checkpointDataUri) {
-		this(checkpointDataUri, null, -1, -1, TernaryBoolean.UNDEFINED);
+		this(checkpointDataUri, null, -1, -1,
+			DEFAULT_CHECKPOINT_FILE_REPLICATION_FACTOR, TernaryBoolean.UNDEFINED);
 	}
 
 	/**
@@ -232,7 +240,8 @@ public class FsStateBackend extends AbstractFileStateBackend implements Configur
 	 * @param defaultSavepointDirectory The default directory to store savepoints to. May be null.
 	 */
 	public FsStateBackend(URI checkpointDataUri, @Nullable URI defaultSavepointDirectory) {
-		this(checkpointDataUri, defaultSavepointDirectory, -1, -1, TernaryBoolean.UNDEFINED);
+		this(checkpointDataUri, defaultSavepointDirectory, -1, -1,
+			DEFAULT_CHECKPOINT_FILE_REPLICATION_FACTOR, TernaryBoolean.UNDEFINED);
 	}
 
 	/**
@@ -252,7 +261,7 @@ public class FsStateBackend extends AbstractFileStateBackend implements Configur
 	 */
 	public FsStateBackend(URI checkpointDataUri, boolean asynchronousSnapshots) {
 		this(checkpointDataUri, null, -1, -1,
-				TernaryBoolean.fromBoolean(asynchronousSnapshots));
+			DEFAULT_CHECKPOINT_FILE_REPLICATION_FACTOR, TernaryBoolean.fromBoolean(asynchronousSnapshots));
 	}
 
 	/**
@@ -272,7 +281,8 @@ public class FsStateBackend extends AbstractFileStateBackend implements Configur
 	 *                             rather than in files
 	 */
 	public FsStateBackend(URI checkpointDataUri, int fileStateSizeThreshold) {
-		this(checkpointDataUri, null, fileStateSizeThreshold, -1, TernaryBoolean.UNDEFINED);
+		this(checkpointDataUri, null, fileStateSizeThreshold, -1,
+			DEFAULT_CHECKPOINT_FILE_REPLICATION_FACTOR, TernaryBoolean.UNDEFINED);
 	}
 
 	/**
@@ -290,15 +300,15 @@ public class FsStateBackend extends AbstractFileStateBackend implements Configur
 	 *                          and the path to the checkpoint data directory.
 	 * @param fileStateSizeThreshold State up to this size will be stored as part of the metadata,
 	 *                             rather than in files (-1 for default value).
-	 * @param asynchronousSnapshots Switch to enable asynchronous snapshots.
+	 * @param chkFileReplicationFactor control replication factor for each checkpoint file.
 	 */
 	public FsStateBackend(
 			URI checkpointDataUri,
 			int fileStateSizeThreshold,
-			boolean asynchronousSnapshots) {
+			int chkFileReplicationFactor) {
 
 		this(checkpointDataUri, null, fileStateSizeThreshold, -1,
-				TernaryBoolean.fromBoolean(asynchronousSnapshots));
+			chkFileReplicationFactor, TernaryBoolean.UNDEFINED);
 	}
 
 	/**
@@ -332,6 +342,7 @@ public class FsStateBackend extends AbstractFileStateBackend implements Configur
 			@Nullable URI defaultSavepointDirectory,
 			int fileStateSizeThreshold,
 			int writeBufferSize,
+			int chkFileReplicationFactor,
 			TernaryBoolean asynchronousSnapshots) {
 
 		super(checkNotNull(checkpointDirectory, "checkpoint directory is null"), defaultSavepointDirectory);
@@ -343,9 +354,12 @@ public class FsStateBackend extends AbstractFileStateBackend implements Configur
 		checkArgument(writeBufferSize >= -1 ,
 			"The write buffer size must be not less than '-1', where '-1' means to use " +
 				"the value from the deployment's configuration.");
+		checkArgument(chkFileReplicationFactor > 0,
+			"The replication factor of checkpoint file must greater than 0");
 
 		this.fileStateThreshold = fileStateSizeThreshold;
 		this.writeBufferSize = writeBufferSize;
+		this.chkFileReplicationFactor = chkFileReplicationFactor;
 		this.asynchronousSnapshots = asynchronousSnapshots;
 	}
 
@@ -386,6 +400,12 @@ public class FsStateBackend extends AbstractFileStateBackend implements Configur
 			configuration.getInteger(CheckpointingOptions.FS_WRITE_BUFFER_SIZE);
 
 		this.writeBufferSize = Math.max(bufferSize, this.fileStateThreshold);
+
+		// for checkpoint file replication factor, we use the config's value first
+		final int chkFileReplicationFactor =
+			configuration.getInteger(CheckpointingOptions.CHECKPOINT_FILE_REPLICATION_FACTOR);
+		this.chkFileReplicationFactor =
+			(chkFileReplicationFactor > 0) ? chkFileReplicationFactor : original.chkFileReplicationFactor;
 	}
 
 	// ------------------------------------------------------------------------
@@ -450,6 +470,14 @@ public class FsStateBackend extends AbstractFileStateBackend implements Configur
 	}
 
 	/**
+	 * Gets the replication factor for each checkpoint file.
+	 * @return The replication factor.
+	 */
+	public int getChkFileReplicationFactor() {
+		return chkFileReplicationFactor;
+	}
+
+	/**
 	 * Gets whether the key/value data structures are asynchronously snapshotted.
 	 *
 	 * <p>If not explicitly configured, this is the default value of
@@ -483,11 +511,13 @@ public class FsStateBackend extends AbstractFileStateBackend implements Configur
 	public CheckpointStorage createCheckpointStorage(JobID jobId) throws IOException {
 		checkNotNull(jobId, "jobId");
 		return new FsCheckpointStorage(
+			getCheckpointPath().getFileSystem(),
 			getCheckpointPath(),
 			getSavepointPath(),
 			jobId,
 			getMinFileSizeThreshold(),
-			getWriteBufferSize());
+			getWriteBufferSize(),
+			chkFileReplicationFactor);
 	}
 
 	// ------------------------------------------------------------------------
