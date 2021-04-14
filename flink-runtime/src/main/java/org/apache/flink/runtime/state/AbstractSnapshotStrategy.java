@@ -76,7 +76,7 @@ public abstract class AbstractSnapshotStrategy<T extends StateObject> implements
 				Thread.currentThread(),
 				duration);
 		} else {
-			LOG.debug(
+			LOG.info(
 				template,
 				description,
 				checkpointOutDescription,

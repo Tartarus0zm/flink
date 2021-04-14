@@ -456,7 +456,7 @@ public class RocksDBKeyedStateBackend<K> extends AbstractKeyedStateBackend<K> {
 		RunnableFuture<SnapshotResult<KeyedStateHandle>> snapshotRunner =
 			chosenSnapshotStrategy.snapshot(checkpointId, timestamp, streamFactory, checkpointOptions);
 
-		chosenSnapshotStrategy.logSyncCompleted(streamFactory, startTime);
+		chosenSnapshotStrategy.logSyncCompleted(checkpointId + "," + streamFactory, startTime);
 
 		return snapshotRunner;
 	}

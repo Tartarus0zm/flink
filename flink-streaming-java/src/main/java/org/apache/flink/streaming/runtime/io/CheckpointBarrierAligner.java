@@ -186,9 +186,7 @@ public class CheckpointBarrierAligner extends CheckpointBarrierHandler {
 
 		startOfAlignmentTimestamp = System.nanoTime();
 
-		if (LOG.isDebugEnabled()) {
-			LOG.debug("{}: Starting stream alignment for checkpoint {}.", taskName, checkpointId);
-		}
+		LOG.info("{}: Starting stream alignment for checkpoint {}.", taskName, checkpointId);
 	}
 
 	/**

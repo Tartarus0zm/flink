@@ -886,7 +886,7 @@ public abstract class StreamTask<OUT, OP extends StreamOperator<OUT>>
 			CheckpointMetrics checkpointMetrics,
 			boolean advanceToEndOfTime) throws Exception {
 
-		LOG.debug("Starting checkpoint ({}) {} on task {}",
+		LOG.info("Starting checkpoint ({}) {} on task {}",
 			checkpointMetaData.getCheckpointId(), checkpointOptions.getCheckpointType(), getName());
 
 		final long checkpointId = checkpointMetaData.getCheckpointId();
@@ -1275,7 +1275,7 @@ public abstract class StreamTask<OUT, OP extends StreamOperator<OUT>>
 				hasAckState ? acknowledgedTaskStateSnapshot : null,
 				hasLocalState ? localTaskStateSnapshot : null);
 
-			LOG.debug("{} - finished asynchronous part of checkpoint {}. Asynchronous duration: {} ms",
+			LOG.info("{} - finished asynchronous part of checkpoint {}. Asynchronous duration: {} ms",
 				owner.getName(), checkpointMetaData.getCheckpointId(), asyncDurationMillis);
 
 			LOG.trace("{} - reported the following states in snapshot for checkpoint {}: {}.",
@@ -1442,13 +1442,11 @@ public abstract class StreamTask<OUT, OP extends StreamOperator<OUT>>
 				owner.cancelables.registerCloseable(asyncCheckpointRunnable);
 				owner.asyncOperationsThreadPool.execute(asyncCheckpointRunnable);
 
-				if (LOG.isDebugEnabled()) {
-					LOG.debug("{} - finished synchronous part of checkpoint {}. " +
-							"Alignment duration: {} ms, snapshot duration {} ms",
-						owner.getName(), checkpointMetaData.getCheckpointId(),
-						checkpointMetrics.getAlignmentDurationNanos() / 1_000_000,
-						checkpointMetrics.getSyncDurationMillis());
-				}
+				LOG.info("{} - finished synchronous part of checkpoint {}. " +
+						"Alignment duration: {} ms, snapshot duration {} ms",
+					owner.getName(), checkpointMetaData.getCheckpointId(),
+					checkpointMetrics.getAlignmentDurationNanos() / 1_000_000,
+					checkpointMetrics.getSyncDurationMillis());
 			} catch (Exception ex) {
 				// Cleanup to release resources
 				for (OperatorSnapshotFutures operatorSnapshotResult : operatorSnapshotsInProgress.values()) {
