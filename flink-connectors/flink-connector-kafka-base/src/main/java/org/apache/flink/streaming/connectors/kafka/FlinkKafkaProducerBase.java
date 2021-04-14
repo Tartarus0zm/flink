@@ -186,7 +186,7 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 				@Override
 				public void onCompletion(RecordMetadata metadata, Exception e) {
 					if (e != null) {
-						producerDropRecords ++;
+						producerDropRecords++;
 						LOG.error("Error while sending record to Kafka: " + e.getMessage(), e);
 					}
 					acknowledgeMessage();
