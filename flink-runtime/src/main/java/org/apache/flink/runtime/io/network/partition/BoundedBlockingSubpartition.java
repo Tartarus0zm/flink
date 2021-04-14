@@ -127,6 +127,11 @@ final class BoundedBlockingSubpartition extends ResultSubpartition {
 	}
 
 	@Override
+	public boolean add(BufferConsumer bufferConsumer, int partialRecordLength) throws IOException {
+		return false;
+	}
+
+	@Override
 	public void flush() {
 		// unfortunately, the signature of flush does not allow for any exceptions, so we
 		// need to do this discouraged pattern of runtime exception wrapping

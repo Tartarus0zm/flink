@@ -23,6 +23,7 @@ import org.apache.flink.runtime.io.network.api.EndOfPartitionEvent;
 import org.apache.flink.runtime.io.network.api.serialization.EventSerializer;
 import org.apache.flink.runtime.io.network.buffer.Buffer;
 import org.apache.flink.runtime.io.network.buffer.BufferConsumer;
+import org.apache.flink.runtime.io.network.buffer.BufferConsumerWithPartialRecordLength;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -59,14 +60,14 @@ class PipelinedSubpartition extends ResultSubpartition {
 	// ------------------------------------------------------------------------
 
 	/** All buffers of this subpartition. Access to the buffers is synchronized on this object. */
-	private final ArrayDeque<BufferConsumer> buffers = new ArrayDeque<>();
+	protected final ArrayDeque<BufferConsumerWithPartialRecordLength> buffers = new ArrayDeque<>();
 
 	/** The number of non-event buffers currently in this subpartition. */
 	@GuardedBy("buffers")
 	private int buffersInBacklog;
 
 	/** The read view to consume this subpartition. */
-	private PipelinedSubpartitionView readView;
+	protected PipelinedSubpartitionView readView;
 
 	/** Flag indicating whether the subpartition has been finished. */
 	private boolean isFinished;
@@ -75,7 +76,7 @@ class PipelinedSubpartition extends ResultSubpartition {
 	private boolean flushRequested;
 
 	/** Flag indicating whether the subpartition has been released. */
-	private volatile boolean isReleased;
+	protected volatile boolean isReleased;
 
 	/** The total number of buffers (both data and event buffers). */
 	private long totalNumberOfBuffers;
@@ -95,8 +96,13 @@ class PipelinedSubpartition extends ResultSubpartition {
 	}
 
 	@Override
+	public boolean add(BufferConsumer bufferConsumer, int partialRecordLength) throws IOException {
+		return add(bufferConsumer, partialRecordLength, false);
+	}
+
+	@Override
 	public void finish() throws IOException {
-		add(EventSerializer.toBufferConsumer(EndOfPartitionEvent.INSTANCE), true);
+		add(EventSerializer.toBufferConsumer(EndOfPartitionEvent.INSTANCE), 0, true);
 		LOG.debug("{}: Finished {}.", parent.getOwningTaskName(), this);
 	}
 
@@ -111,7 +117,33 @@ class PipelinedSubpartition extends ResultSubpartition {
 			}
 
 			// Add the bufferConsumer and update the stats
-			buffers.add(bufferConsumer);
+			buffers.add(new BufferConsumerWithPartialRecordLength(bufferConsumer, 0));
+			updateStatistics(bufferConsumer);
+			increaseBuffersInBacklog(bufferConsumer);
+			notifyDataAvailable = shouldNotifyDataAvailable() || finish;
+
+			isFinished |= finish;
+		}
+
+		if (notifyDataAvailable) {
+			notifyDataAvailable();
+		}
+
+		return true;
+	}
+
+	private boolean add(BufferConsumer bufferConsumer, int partialRecordLength, boolean finish) {
+		checkNotNull(bufferConsumer);
+
+		final boolean notifyDataAvailable;
+		synchronized (buffers) {
+			if (isFinished || isReleased) {
+				bufferConsumer.close();
+				return false;
+			}
+
+			// Add the bufferConsumer and update the stats
+			buffers.add(new BufferConsumerWithPartialRecordLength(bufferConsumer, partialRecordLength));
 			updateStatistics(bufferConsumer);
 			increaseBuffersInBacklog(bufferConsumer);
 			notifyDataAvailable = shouldNotifyDataAvailable() || finish;
@@ -137,8 +169,8 @@ class PipelinedSubpartition extends ResultSubpartition {
 			}
 
 			// Release all available buffers
-			for (BufferConsumer buffer : buffers) {
-				buffer.close();
+			for (BufferConsumerWithPartialRecordLength buffer : buffers) {
+				buffer.getBufferConsumer().close();
 			}
 			buffers.clear();
 
@@ -166,11 +198,11 @@ class PipelinedSubpartition extends ResultSubpartition {
 			}
 
 			while (!buffers.isEmpty()) {
-				BufferConsumer bufferConsumer = buffers.peek();
+				BufferConsumerWithPartialRecordLength bufferConsumer = buffers.peek();
 
-				buffer = bufferConsumer.build();
+				buffer = buildSliceBuffer(bufferConsumer);
 
-				checkState(bufferConsumer.isFinished() || buffers.size() == 1,
+				checkState(bufferConsumer.getBufferConsumer().isFinished() || buffers.size() == 1,
 					"When there are multiple buffers, an unfinished bufferConsumer can not be at the head of the buffers queue.");
 
 				if (buffers.size() == 1) {
@@ -178,9 +210,9 @@ class PipelinedSubpartition extends ResultSubpartition {
 					flushRequested = false;
 				}
 
-				if (bufferConsumer.isFinished()) {
-					buffers.pop().close();
-					decreaseBuffersInBacklogUnsafe(bufferConsumer.isBuffer());
+				if (bufferConsumer.getBufferConsumer().isFinished()) {
+					buffers.pop().getBufferConsumer().close();
+					decreaseBuffersInBacklogUnsafe(bufferConsumer.getBufferConsumer().isBuffer());
 				}
 
 				if (buffer.readableBytes() > 0) {
@@ -188,7 +220,7 @@ class PipelinedSubpartition extends ResultSubpartition {
 				}
 				buffer.recycleBuffer();
 				buffer = null;
-				if (!bufferConsumer.isFinished()) {
+				if (!bufferConsumer.getBufferConsumer().isFinished()) {
 					break;
 				}
 			}
@@ -209,6 +241,10 @@ class PipelinedSubpartition extends ResultSubpartition {
 		}
 	}
 
+	public Buffer buildSliceBuffer(BufferConsumerWithPartialRecordLength bufferConsumerWithPartialRecordLength) {
+		return bufferConsumerWithPartialRecordLength.getBufferConsumer().build();
+	}
+
 	boolean nextBufferIsEvent() {
 		synchronized (buffers) {
 			return nextBufferIsEventUnsafe();
@@ -218,7 +254,7 @@ class PipelinedSubpartition extends ResultSubpartition {
 	private boolean nextBufferIsEventUnsafe() {
 		assert Thread.holdsLock(buffers);
 
-		return !buffers.isEmpty() && !buffers.peekFirst().isBuffer();
+		return !buffers.isEmpty() && !buffers.peekFirst().getBufferConsumer().isBuffer();
 	}
 
 	@Override
@@ -307,7 +343,7 @@ class PipelinedSubpartition extends ResultSubpartition {
 			}
 			// if there is more then 1 buffer, we already notified the reader
 			// (at the latest when adding the second buffer)
-			notifyDataAvailable = !flushRequested && buffers.size() == 1 && buffers.peek().isDataAvailable();
+			notifyDataAvailable = !flushRequested && buffers.size() == 1 && buffers.peek().getBufferConsumer().isDataAvailable();
 			flushRequested = flushRequested || buffers.size() > 1 || notifyDataAvailable;
 		}
 		if (notifyDataAvailable) {
@@ -379,7 +415,7 @@ class PipelinedSubpartition extends ResultSubpartition {
 		return readView != null && !flushRequested && getNumberOfFinishedBuffers() == 1;
 	}
 
-	private void notifyDataAvailable() {
+	protected void notifyDataAvailable() {
 		if (readView != null) {
 			readView.notifyDataAvailable();
 		}
@@ -391,7 +427,7 @@ class PipelinedSubpartition extends ResultSubpartition {
 		// NOTE: isFinished() is not guaranteed to provide the most up-to-date state here
 		// worst-case: a single finished buffer sits around until the next flush() call
 		// (but we do not offer stronger guarantees anyway)
-		if (buffers.size() == 1 && buffers.peekLast().isFinished()) {
+		if (buffers.size() == 1 && buffers.peekLast().getBufferConsumer().isFinished()) {
 			return 1;
 		}
 

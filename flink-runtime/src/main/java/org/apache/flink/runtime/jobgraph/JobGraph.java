@@ -113,6 +113,8 @@ public class JobGraph implements Serializable {
 
 	private ConcurrentHashMap<String, String> dynamicConf = new ConcurrentHashMap<>();
 
+	private boolean approximateLocalRecovery = false;
+
 	// --------------------------------------------------------------------------------------------
 
 	/**
@@ -638,5 +640,13 @@ public class JobGraph implements Serializable {
 
 	public void setDynamicConf(ConcurrentHashMap<String, String> dynamicConf) {
 		this.dynamicConf = dynamicConf;
+	}
+
+	public boolean isApproximateLocalRecovery() {
+		return approximateLocalRecovery;
+	}
+
+	public void setApproximateLocalRecovery(boolean approximateLocalRecovery) {
+		this.approximateLocalRecovery = approximateLocalRecovery;
 	}
 }

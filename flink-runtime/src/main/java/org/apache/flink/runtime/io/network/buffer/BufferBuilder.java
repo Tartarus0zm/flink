@@ -63,6 +63,16 @@ public class BufferBuilder {
 			positionMarker.cachedPosition);
 	}
 
+	public BufferConsumer createBufferConsumerFromBeginning() {
+		checkState(!bufferConsumerCreated, "Two BufferConsumer shouldn't exist for one BufferBuilder");
+		bufferConsumerCreated = true;
+		return new BufferConsumer(
+			memorySegment,
+			recycler,
+			positionMarker,
+			0);
+	}
+
 	/**
 	 * Same as {@link #append(ByteBuffer)} but additionally {@link #commit()} the appending.
 	 */
@@ -119,6 +129,10 @@ public class BufferBuilder {
 	public boolean isFull() {
 		checkState(positionMarker.getCached() <= getMaxCapacity());
 		return positionMarker.getCached() == getMaxCapacity();
+	}
+
+	public boolean isEmpty() {
+		return positionMarker.getCached() == 0;
 	}
 
 	public int getMaxCapacity() {

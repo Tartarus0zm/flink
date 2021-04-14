@@ -151,6 +151,8 @@ public class StreamingJobGraphGenerator {
 	private JobGraph createJobGraph() {
 		preValidate();
 
+		jobGraph.setApproximateLocalRecovery(streamGraph.getCheckpointConfig().isApproximateLocalRecovery());
+
 		// make sure that all vertices start immediately
 		jobGraph.setScheduleMode(streamGraph.getScheduleMode());
 
@@ -570,12 +572,13 @@ public class StreamingJobGraphGenerator {
 				break;
 			case UNDEFINED:
 				resultPartitionType = streamGraph.isBlockingConnectionsBetweenChains() ?
-						ResultPartitionType.BLOCKING : ResultPartitionType.PIPELINED_BOUNDED;
+					ResultPartitionType.BLOCKING : getPipelinedType();
 				break;
 			default:
 				throw new UnsupportedOperationException("Data exchange mode " +
 					edge.getShuffleMode() + " is not supported yet.");
 		}
+		LOG.info("resultPartitionType is {}", resultPartitionType);
 
 		JobEdge jobEdge;
 		if (partitioner instanceof ForwardPartitioner || partitioner instanceof RescalePartitioner) {
@@ -596,6 +599,11 @@ public class StreamingJobGraphGenerator {
 			LOG.debug("CONNECTED: {} - {} -> {}", partitioner.getClass().getSimpleName(),
 					headOfChain, downStreamvertexID);
 		}
+	}
+
+	private ResultPartitionType getPipelinedType() {
+		return streamGraph.getCheckpointConfig().isApproximateLocalRecovery()
+			? ResultPartitionType.PIPELINED_APPROXIMATE : ResultPartitionType.PIPELINED_BOUNDED;
 	}
 
 	public static boolean isChainable(StreamEdge edge, StreamGraph streamGraph) {

@@ -98,6 +98,8 @@ public class CheckpointConfig implements java.io.Serializable {
 	 * */
 	private int tolerableCheckpointFailureNumber = UNDEFINED_TOLERABLE_CHECKPOINT_NUMBER;
 
+	private boolean approximateLocalRecovery;
+
 	// ------------------------------------------------------------------------
 
 	/**
@@ -387,6 +389,14 @@ public class CheckpointConfig implements java.io.Serializable {
 	@PublicEvolving
 	public ExternalizedCheckpointCleanup getExternalizedCheckpointCleanup() {
 		return externalizedCheckpointCleanup;
+	}
+
+	public boolean isApproximateLocalRecovery() {
+		return approximateLocalRecovery;
+	}
+
+	public void setApproximateLocalRecovery(boolean approximateLocalRecovery) {
+		this.approximateLocalRecovery = approximateLocalRecovery;
 	}
 
 	/**

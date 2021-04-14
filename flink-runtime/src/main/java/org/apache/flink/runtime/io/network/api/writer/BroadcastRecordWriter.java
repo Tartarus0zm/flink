@@ -131,18 +131,33 @@ public final class BroadcastRecordWriter<T extends IOReadableWritable> extends R
 		checkState(bufferBuilder == null || bufferBuilder.isFinished());
 
 		BufferBuilder builder = targetPartition.getBufferBuilder();
+//		if (randomTriggered) {
+//			targetPartition.addBufferConsumer(randomTriggeredConsumer = builder.createBufferConsumer(), targetChannel);
+//		} else {
+//			try (BufferConsumer bufferConsumer = builder.createBufferConsumer()) {
+//				for (int channel = 0; channel < numberOfChannels; channel++) {
+//					targetPartition.addBufferConsumer(bufferConsumer.copy(), channel);
+//				}
+//			}
+//		}
+//
+//		bufferBuilder = builder;
+		return builder;
+	}
+
+	@Override
+	void addBufferConsumer(BufferBuilder bufferBuilder, int partialRecordLength, int subpartitionIndex) throws IOException {
 		if (randomTriggered) {
-			targetPartition.addBufferConsumer(randomTriggeredConsumer = builder.createBufferConsumer(), targetChannel);
+			targetPartition.addBufferConsumer(randomTriggeredConsumer = bufferBuilder.createBufferConsumer(), subpartitionIndex);
 		} else {
-			try (BufferConsumer bufferConsumer = builder.createBufferConsumer()) {
+			try (BufferConsumer bufferConsumer = bufferBuilder.createBufferConsumer()) {
 				for (int channel = 0; channel < numberOfChannels; channel++) {
 					targetPartition.addBufferConsumer(bufferConsumer.copy(), channel);
 				}
 			}
 		}
 
-		bufferBuilder = builder;
-		return builder;
+		this.bufferBuilder = bufferBuilder;
 	}
 
 	@Override

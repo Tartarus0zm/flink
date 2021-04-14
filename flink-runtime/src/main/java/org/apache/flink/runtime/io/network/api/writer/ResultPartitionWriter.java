@@ -66,6 +66,8 @@ public interface ResultPartitionWriter extends AutoCloseable, AvailabilityProvid
 	 */
 	boolean addBufferConsumer(BufferConsumer bufferConsumer, int subpartitionIndex) throws IOException;
 
+	boolean addBufferConsumer(BufferConsumer bufferConsumer, int partialRecordLength, int subpartitionIndex) throws IOException;
+
 	/**
 	 * Manually trigger consumption from enqueued {@link BufferConsumer BufferConsumers} in all subpartitions.
 	 */

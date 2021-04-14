@@ -99,6 +99,11 @@ public class ConsumableNotifyingResultPartitionWriterDecorator implements Result
 	}
 
 	@Override
+	public boolean addBufferConsumer(BufferConsumer bufferConsumer, int partialRecordLength, int subpartitionIndex) throws IOException {
+		return false;
+	}
+
+	@Override
 	public void flushAll() {
 		partitionWriter.flushAll();
 	}

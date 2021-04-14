@@ -24,6 +24,7 @@ import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 
 import javax.annotation.Nullable;
 
+import java.io.IOException;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -71,6 +72,11 @@ public class AvailabilityTestResultPartitionWriter implements ResultPartitionWri
 	@Override
 	public boolean addBufferConsumer(BufferConsumer bufferConsumer, int targetChannel) {
 		return true;
+	}
+
+	@Override
+	public boolean addBufferConsumer(BufferConsumer bufferConsumer, int partialRecordLength, int subpartitionIndex) throws IOException {
+		return false;
 	}
 
 	@Override

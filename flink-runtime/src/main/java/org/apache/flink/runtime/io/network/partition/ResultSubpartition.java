@@ -83,6 +83,8 @@ public abstract class ResultSubpartition {
 	 */
 	public abstract boolean add(BufferConsumer bufferConsumer) throws IOException;
 
+	public abstract boolean add(BufferConsumer bufferConsumer, int partialRecordLength) throws IOException;
+
 	public abstract void flush();
 
 	public abstract void finish() throws IOException;

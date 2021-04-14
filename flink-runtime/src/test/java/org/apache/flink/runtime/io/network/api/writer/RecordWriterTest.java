@@ -578,6 +578,11 @@ public class RecordWriterTest {
 		}
 
 		@Override
+		public boolean addBufferConsumer(BufferConsumer bufferConsumer, int partialRecordLength, int subpartitionIndex) throws IOException {
+			return false;
+		}
+
+		@Override
 		public void flushAll() {
 		}
 
@@ -659,6 +664,11 @@ public class RecordWriterTest {
 		}
 
 		@Override
+		public boolean addBufferConsumer(BufferConsumer bufferConsumer, int partialRecordLength, int subpartitionIndex) throws IOException {
+			return false;
+		}
+
+		@Override
 		public void flushAll() {
 		}
 
@@ -722,6 +732,11 @@ public class RecordWriterTest {
 		public boolean addBufferConsumer(BufferConsumer bufferConsumer, int targetChannel) {
 			produced.computeIfAbsent(targetChannel, channel -> new ArrayList<>()).add(bufferConsumer);
 			return true;
+		}
+
+		@Override
+		public boolean addBufferConsumer(BufferConsumer bufferConsumer, int partialRecordLength, int subpartitionIndex) throws IOException {
+			return false;
 		}
 
 		public List<BufferConsumer> getAddedBufferConsumers(int subpartitionIndex) {

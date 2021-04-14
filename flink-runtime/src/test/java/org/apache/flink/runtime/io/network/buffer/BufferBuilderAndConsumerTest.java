@@ -230,7 +230,7 @@ public class BufferBuilderAndConsumerTest {
 		assertTrue(bufferConsumer.isFinished());
 	}
 
-	private static ByteBuffer toByteBuffer(int... data) {
+	public static ByteBuffer toByteBuffer(int... data) {
 		ByteBuffer byteBuffer = ByteBuffer.allocate(data.length * Integer.BYTES);
 		byteBuffer.asIntBuffer().put(data);
 		return byteBuffer;
@@ -245,7 +245,7 @@ public class BufferBuilderAndConsumerTest {
 		buffer.recycleBuffer();
 	}
 
-	private static void assertContent(Buffer actualBuffer, int... expected) {
+	public static void assertContent(Buffer actualBuffer, int... expected) {
 		IntBuffer actualIntBuffer = actualBuffer.getNioBufferReadable().asIntBuffer();
 		int[] actual = new int[actualIntBuffer.limit()];
 		actualIntBuffer.get(actual);

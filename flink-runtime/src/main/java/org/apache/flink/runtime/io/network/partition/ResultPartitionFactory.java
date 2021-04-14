@@ -146,6 +146,7 @@ public class ResultPartitionFactory {
 			ResultPartitionType type,
 			BoundedBlockingSubpartitionType blockingSubpartitionType,
 			ResultSubpartition[] subpartitions) {
+		LOG.info("ResultPartitionType is {}", type);
 		// Create the subpartitions.
 		if (type.isBlocking()) {
 			initializeBoundedBlockingPartitions(
@@ -156,7 +157,8 @@ public class ResultPartitionFactory {
 				channelManager);
 		} else {
 			for (int i = 0; i < subpartitions.length; i++) {
-				subpartitions[i] = new PipelinedSubpartition(i, partition);
+				subpartitions[i] = type.isReconnectable() ? new PipelinedApproximateSubpartition(i, partition)
+					: new PipelinedSubpartition(i, partition);
 			}
 		}
 	}

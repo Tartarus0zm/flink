@@ -129,6 +129,10 @@ public abstract class RecordWriter<T extends IOReadableWritable> implements Avai
 
 		boolean pruneTriggered = false;
 		BufferBuilder bufferBuilder = getBufferBuilder(targetChannel);
+		if (bufferBuilder.isEmpty()) {
+			addBufferConsumer(bufferBuilder, 0, targetChannel);
+		}
+
 		SerializationResult result = serializer.copyToBufferBuilder(bufferBuilder);
 		while (result.isFullBuffer()) {
 			finishBufferBuilder(bufferBuilder);
@@ -144,6 +148,7 @@ public abstract class RecordWriter<T extends IOReadableWritable> implements Avai
 
 			bufferBuilder = requestNewBufferBuilder(targetChannel);
 			result = serializer.copyToBufferBuilder(bufferBuilder);
+			addBufferConsumer(bufferBuilder, bufferBuilder.getCommittedBytes(), targetChannel);
 		}
 		checkState(!serializer.hasSerializedData(), "All data should be written at once");
 
@@ -219,6 +224,8 @@ public abstract class RecordWriter<T extends IOReadableWritable> implements Avai
 	 * Requests a new {@link BufferBuilder} for the target channel and returns it.
 	 */
 	abstract BufferBuilder requestNewBufferBuilder(int targetChannel) throws IOException, InterruptedException;
+
+	abstract void addBufferConsumer(BufferBuilder bufferBuilder, int partialRecordLength, int subpartitionIndex) throws IOException;
 
 	/**
 	 * Marks the current {@link BufferBuilder} as finished if present and clears the state for next one.
