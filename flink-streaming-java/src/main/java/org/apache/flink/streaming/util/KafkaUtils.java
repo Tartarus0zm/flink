@@ -18,6 +18,7 @@
 package org.apache.flink.streaming.util;
 
 import org.apache.flink.api.common.KafkaConfig;
+import org.apache.flink.util.HttpUtil;
 
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -25,7 +26,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.Properties;
 
-import static org.apache.flink.streaming.util.HttpUtil.CHECK_KAFKA_TOPIC_PARTITIONS_API;
+import static org.apache.flink.util.HttpUtil.CHECK_KAFKA_TOPIC_PARTITIONS_API;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
 /**

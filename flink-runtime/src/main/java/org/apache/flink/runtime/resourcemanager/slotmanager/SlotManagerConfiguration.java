@@ -131,10 +131,15 @@ public class SlotManagerConfiguration {
 		boolean waitResultConsumedBeforeRelease =
 			configuration.getBoolean(ResourceManagerOptions.TASK_MANAGER_RELEASE_WHEN_RESULT_CONSUMED);
 
-		boolean evenlySpreadOutSlots = configuration.getBoolean(ClusterOptions.EVENLY_SPREAD_OUT_SLOTS_STRATEGY);
-
-		final SlotMatchingStrategy slotMatchingStrategy = evenlySpreadOutSlots ?
-			LeastUtilizationSlotMatchingStrategy.INSTANCE : AnyMatchingSlotMatchingStrategy.INSTANCE;
+		final SlotMatchingStrategy slotMatchingStrategy;
+		if (ClusterOptions.isCPUSpecResourceManagementEnabled(configuration)) {
+			slotMatchingStrategy = CPUMatchingSlotMatchingStrategy.INSTANCE;
+		} else if (configuration.getBoolean(ClusterOptions.EVENLY_SPREAD_OUT_SLOTS_STRATEGY)) {
+			slotMatchingStrategy = LeastUtilizationSlotMatchingStrategy.INSTANCE;
+		} else {
+			slotMatchingStrategy = AnyMatchingSlotMatchingStrategy.INSTANCE;
+		}
+		LOGGER.info("slot matching strategy {}", slotMatchingStrategy.getClass().getSimpleName());
 
 		int numSlotsPerWorker = configuration.getInteger(TaskManagerOptions.NUM_TASK_SLOTS);
 

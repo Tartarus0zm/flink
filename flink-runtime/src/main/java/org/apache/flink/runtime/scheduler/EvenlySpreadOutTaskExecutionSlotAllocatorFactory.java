@@ -47,6 +47,7 @@ public class EvenlySpreadOutTaskExecutionSlotAllocatorFactory implements Executi
 			preferredLocationsRetriever,
 			context::getPriorAllocationId);
 		return new EvenlySpreadOutTaskExecutionSlotAllocator(
+			flinkConfig,
 			slotProvider,
 			flinkConfig.getInteger(TaskManagerOptions.NUM_TASK_SLOTS),
 			slotWillBeOccupiedIndefinitely,

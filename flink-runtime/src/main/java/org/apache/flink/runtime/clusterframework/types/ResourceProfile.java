@@ -88,7 +88,7 @@ public class ResourceProfile implements Serializable {
 
 	/** How many cpu cores are needed. Can be null only if it is unknown. */
 	@Nullable
-	private final Resource cpuCores;
+	private final CPUResource cpuCores;
 
 	/** How much task heap memory is needed. */
 	@Nullable // can be null only for UNKNOWN
@@ -122,7 +122,7 @@ public class ResourceProfile implements Serializable {
 	 * @param extendedResources The extended resources such as GPU and FPGA
 	 */
 	private ResourceProfile(
-			final Resource cpuCores,
+			final CPUResource cpuCores,
 			final MemorySize taskHeapMemory,
 			final MemorySize taskOffHeapMemory,
 			final MemorySize managedMemory,
@@ -160,7 +160,7 @@ public class ResourceProfile implements Serializable {
 	 *
 	 * @return The cpu cores, 1.0 means a full cpu thread
 	 */
-	public Resource getCpuCores() {
+	public CPUResource getCpuCores() {
 		throwUnsupportedOperationExecptionIfUnknown();
 		return cpuCores;
 	}
@@ -494,6 +494,13 @@ public class ResourceProfile implements Serializable {
 			.build();
 	}
 
+	public static ResourceProfile fromResources(final CPUResource cpuCores, final int taskHeapMemoryMB) {
+		return newBuilder()
+			.setCpuCores(cpuCores)
+			.setTaskHeapMemoryMB(taskHeapMemoryMB)
+			.build();
+	}
+
 	public static Builder newBuilder() {
 		return new Builder();
 	}
@@ -503,7 +510,7 @@ public class ResourceProfile implements Serializable {
 	 */
 	public static class Builder {
 
-		private Resource cpuCores = new CPUResource(0.0);
+		private CPUResource cpuCores = new CPUResource(0.0);
 		private MemorySize taskHeapMemory = MemorySize.ZERO;
 		private MemorySize taskOffHeapMemory = MemorySize.ZERO;
 		private MemorySize managedMemory = MemorySize.ZERO;
@@ -513,7 +520,7 @@ public class ResourceProfile implements Serializable {
 		private Builder() {
 		}
 
-		public Builder setCpuCores(Resource cpuCores) {
+		public Builder setCpuCores(CPUResource cpuCores) {
 			this.cpuCores = cpuCores;
 			return this;
 		}

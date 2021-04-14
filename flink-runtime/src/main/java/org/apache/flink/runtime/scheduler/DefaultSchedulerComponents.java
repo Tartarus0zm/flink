@@ -74,12 +74,14 @@ public class DefaultSchedulerComponents {
 		switch (schedulingStrategy) {
 			case TASK_BALANCE_SCHEDULING:
 				return createTaskBalanceSchedulerComponents(
+					log,
 					scheduleMode,
 					jobMasterConfiguration,
 					slotPool,
 					slotRequestTimeout);
 			case LEGACY_SCHEDULING:
 				return createLegacySchedulerComponents(
+					log,
 					scheduleMode,
 					jobMasterConfiguration,
 					slotPool,
@@ -90,12 +92,14 @@ public class DefaultSchedulerComponents {
 	}
 
 	private static DefaultSchedulerComponents createLegacySchedulerComponents(
+		final Logger log,
 		final ScheduleMode scheduleMode,
 		final Configuration jobMasterConfiguration,
 		final SlotPool slotPool,
 		final Time slotRequestTimeout) {
 
 		final SlotSelectionStrategy slotSelectionStrategy = selectSlotSelectionStrategy(jobMasterConfiguration);
+		log.info("slot selection strategy {}", slotSelectionStrategy.getClass().getSimpleName());
 		final Scheduler scheduler = new SchedulerImpl(slotSelectionStrategy, slotPool);
 		final SlotProviderStrategy slotProviderStrategy = SlotProviderStrategy.from(
 			scheduleMode,
@@ -120,12 +124,14 @@ public class DefaultSchedulerComponents {
 	}
 
 	private static DefaultSchedulerComponents createTaskBalanceSchedulerComponents(
+		final Logger log,
 		final ScheduleMode scheduleMode,
 		final Configuration jobMasterConfiguration,
 		final SlotPool slotPool,
 		final Time slotRequestTimeout) {
 
 		final SlotSelectionStrategy slotSelectionStrategy = selectSlotSelectionStrategy(jobMasterConfiguration);
+		log.info("slot selection strategy {}", slotSelectionStrategy.getClass().getSimpleName());
 		final PhysicalSlotRequestBulkChecker bulkChecker = PhysicalSlotRequestBulkCheckerImpl
 			.createFromSlotPool(slotPool, SystemClock.getInstance());
 		final PhysicalSlotProvider physicalSlotProvider = new PhysicalSlotProviderImpl(slotSelectionStrategy, slotPool);
@@ -142,13 +148,15 @@ public class DefaultSchedulerComponents {
 	}
 
 	public static SlotSelectionStrategy selectSlotSelectionStrategy(final Configuration configuration) {
-		final boolean evenlySpreadOutSlots = configuration.getBoolean(ClusterOptions.EVENLY_SPREAD_OUT_SLOTS_STRATEGY);
-
 		final SlotSelectionStrategy locationPreferenceSlotSelectionStrategy;
 
-		locationPreferenceSlotSelectionStrategy = evenlySpreadOutSlots ?
-			LocationPreferenceSlotSelectionStrategy.createEvenlySpreadOut() :
-			LocationPreferenceSlotSelectionStrategy.createDefault();
+		if (ClusterOptions.isCPUSpecResourceManagementEnabled(configuration)) {
+			locationPreferenceSlotSelectionStrategy = LocationPreferenceSlotSelectionStrategy.createCPUSpec();
+		} else if (configuration.getBoolean(ClusterOptions.EVENLY_SPREAD_OUT_SLOTS_STRATEGY)) {
+			locationPreferenceSlotSelectionStrategy = LocationPreferenceSlotSelectionStrategy.createEvenlySpreadOut();
+		} else {
+			locationPreferenceSlotSelectionStrategy = LocationPreferenceSlotSelectionStrategy.createDefault();
+		}
 
 		return configuration.getBoolean(CheckpointingOptions.LOCAL_RECOVERY) ?
 			PreviousAllocationSlotSelectionStrategy.create(locationPreferenceSlotSelectionStrategy) :

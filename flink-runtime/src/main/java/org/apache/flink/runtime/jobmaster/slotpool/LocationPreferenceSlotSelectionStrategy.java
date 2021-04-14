@@ -123,4 +123,8 @@ public abstract class LocationPreferenceSlotSelectionStrategy implements SlotSel
 	public static LocationPreferenceSlotSelectionStrategy createEvenlySpreadOut() {
 		return new EvenlySpreadOutLocationPreferenceSlotSelectionStrategy();
 	}
+
+	public static LocationPreferenceSlotSelectionStrategy createCPUSpec() {
+		return new CPUSpecLocationPreferenceSlotSelectionStrategy();
+	}
 }

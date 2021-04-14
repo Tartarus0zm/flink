@@ -1,6 +1,10 @@
 package org.apache.flink.runtime.scheduler;
 
 import org.apache.flink.api.common.time.Time;
+import org.apache.flink.configuration.ClusterOptions;
+import org.apache.flink.configuration.ConfigKeys;
+import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.RestOptions;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.clusterframework.types.SlotProfile;
 import org.apache.flink.runtime.jobmaster.LogicalSlot;
@@ -13,6 +17,7 @@ import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.Preconditions;
 
+import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -61,7 +66,10 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 
 	private final Function<ExecutionVertexID, ResourceProfile> resourceProfileRetriever;
 
+	private SlotCPUSpecRetriever slotCPUSpecRetriever;
+
 	EvenlySpreadOutTaskExecutionSlotAllocator(
+		Configuration flinkConfig,
 		PhysicalSlotProvider slotProvider,
 		int numSlotsPerTaskManager,
 		boolean slotWillBeOccupiedIndefinitely,
@@ -79,6 +87,8 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 		this.allocationTimeout = checkNotNull(allocationTimeout);
 		this.resourceProfileRetriever = checkNotNull(resourceProfileRetriever);
 		this.sharedSlots = new IdentityHashMap<>();
+		cpuSpecResourceManagementInit(flinkConfig);
+		LOG.info("enable cpu resource management strategy: {}.", slotCPUSpecRetriever != null);
 	}
 
 	@Override
@@ -172,7 +182,6 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 			.computeIfAbsent(executionSlotSharingGroup, group -> {
 				SlotRequestId physicalSlotRequestId = new SlotRequestId();
 				ResourceProfile physicalSlotResourceProfile = getPhysicalSlotResourceProfile(group);
-				LOG.info("getOrAllocateSharedSlot physicalSlotResourceProfile {}", physicalSlotResourceProfile);
 				SlotProfile slotProfile = sharedSlotProfileRetriever.getSlotProfile(group, physicalSlotResourceProfile);
 				PhysicalSlotRequest physicalSlotRequest =
 					new PhysicalSlotRequest(physicalSlotRequestId, slotProfile, slotWillBeOccupiedIndefinitely);
@@ -202,10 +211,15 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 	}
 
 	private ResourceProfile getPhysicalSlotResourceProfile(ExecutionSlotSharingGroup executionSlotSharingGroup) {
-		return executionSlotSharingGroup
-			.getExecutionVertexIds()
-			.stream()
-			.reduce(ResourceProfile.ZERO, (r, e) -> r.merge(resourceProfileRetriever.apply(e)), ResourceProfile::merge);
+		if (slotCPUSpecRetriever == null) {
+			// default resource strategy with UNKNOWN ResourceProfile
+			return executionSlotSharingGroup
+				.getExecutionVertexIds()
+				.stream()
+				.reduce(ResourceProfile.ZERO, (r, e) -> r.merge(resourceProfileRetriever.apply(e)), ResourceProfile::merge);
+		} else {
+			return slotCPUSpecRetriever.getPhysicalSlotResourceProfile(executionSlotSharingGroup);
+		}
 	}
 
 	private SharingPhysicalSlotRequestBulk createBulk(Map<ExecutionSlotSharingGroup, List<ExecutionVertexID>> executions) {
@@ -235,6 +249,28 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 				bulk.clearPendingRequests();
 				return null;
 			});
+		}
+	}
+
+	private void cpuSpecResourceManagementInit(Configuration flinkConfig) {
+		boolean isEnableCPUSpecResourceManagement = flinkConfig.getBoolean(ClusterOptions.ENABLE_CPU_RESOURCE_MANAGEMENT);
+		String qingtengRunnerRestDomain = flinkConfig.getString(RestOptions.QINGTENG_RUNNER_REST_DOMAIN);
+		String cluster = flinkConfig.get(ClusterOptions.CLUSTER_NAME);
+		String appName = System.getenv(ConfigKeys.ENV_KUAISHOU_APP_NAME);
+		String envCpu = System.getenv(ConfigKeys.ENV_KUAISHOU_CPU);
+
+		if (StringUtils.isEmpty(envCpu) ||
+			StringUtils.isEmpty(qingtengRunnerRestDomain) ||
+			StringUtils.isEmpty(cluster) ||
+			StringUtils.isEmpty(appName) ||
+			!isEnableCPUSpecResourceManagement) {
+			return;
+		}
+
+		try {
+			this.slotCPUSpecRetriever = new SlotCPUSpecRetriever(qingtengRunnerRestDomain, cluster, appName, envCpu, numSlotsPerTaskManager);
+		} catch (Throwable t) {
+			LOG.warn("CPU resource management init got Exception", t);
 		}
 	}
 }

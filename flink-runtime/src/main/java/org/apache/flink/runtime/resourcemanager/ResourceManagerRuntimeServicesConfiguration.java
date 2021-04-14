@@ -19,6 +19,7 @@
 package org.apache.flink.runtime.resourcemanager;
 
 import org.apache.flink.api.common.time.Time;
+import org.apache.flink.configuration.ClusterOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.ResourceManagerOptions;
 import org.apache.flink.runtime.resourcemanager.slotmanager.SlotManagerConfiguration;
@@ -35,9 +36,14 @@ public class ResourceManagerRuntimeServicesConfiguration {
 
 	private final SlotManagerConfiguration slotManagerConfiguration;
 
-	public ResourceManagerRuntimeServicesConfiguration(Time jobTimeout, SlotManagerConfiguration slotManagerConfiguration) {
+	private final boolean enableCPUSpecResourceManagement;
+
+	public ResourceManagerRuntimeServicesConfiguration(Time jobTimeout,
+			SlotManagerConfiguration slotManagerConfiguration,
+			boolean enableCPUSpecResourceManagement) {
 		this.jobTimeout = Preconditions.checkNotNull(jobTimeout);
 		this.slotManagerConfiguration = Preconditions.checkNotNull(slotManagerConfiguration);
+		this.enableCPUSpecResourceManagement = enableCPUSpecResourceManagement;
 	}
 
 	public Time getJobTimeout() {
@@ -46,6 +52,10 @@ public class ResourceManagerRuntimeServicesConfiguration {
 
 	public SlotManagerConfiguration getSlotManagerConfiguration() {
 		return slotManagerConfiguration;
+	}
+
+	public boolean isEnableCPUSpecResourceManagement() {
+		return enableCPUSpecResourceManagement;
 	}
 
 	// ---------------------------- Static methods ----------------------------------
@@ -68,6 +78,11 @@ public class ResourceManagerRuntimeServicesConfiguration {
 		final SlotManagerConfiguration slotManagerConfiguration =
 			SlotManagerConfiguration.fromConfiguration(configuration, defaultWorkerResourceSpec);
 
-		return new ResourceManagerRuntimeServicesConfiguration(jobTimeout, slotManagerConfiguration);
+		final boolean enableCPUSpecificResourceManagement = ClusterOptions.isCPUSpecResourceManagementEnabled(configuration);
+
+		return new ResourceManagerRuntimeServicesConfiguration(
+				jobTimeout,
+				slotManagerConfiguration,
+				enableCPUSpecificResourceManagement);
 	}
 }

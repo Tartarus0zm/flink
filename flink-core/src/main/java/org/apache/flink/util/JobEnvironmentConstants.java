@@ -1,4 +1,4 @@
-package org.apache.flink.streaming.api.environment;
+package org.apache.flink.util;
 
 /**
  * This class contains all constants for the config of job environment. That includes the configuration keys and

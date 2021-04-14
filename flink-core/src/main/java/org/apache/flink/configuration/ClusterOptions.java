@@ -22,6 +22,8 @@ import org.apache.flink.annotation.PublicEvolving;
 import org.apache.flink.annotation.docs.Documentation;
 import org.apache.flink.configuration.description.Description;
 
+import org.apache.commons.lang3.StringUtils;
+
 import static org.apache.flink.configuration.description.TextElement.code;
 
 /**
@@ -69,4 +71,30 @@ public class ClusterOptions {
 				.text("Enable the slot spread out allocation strategy. This strategy tries to spread out " +
 					"the slots evenly across all available %s.", code("TaskExecutors"))
 				.build());
+
+	public static final ConfigOption<String> CLUSTER_NAME = ConfigOptions
+		.key("cluster.name")
+		.stringType()
+		.noDefaultValue()
+		.withDescription("Specify cluster name for the application.");
+
+	public static final ConfigOption<Boolean> ENABLE_CPU_RESOURCE_MANAGEMENT = ConfigOptions
+		.key("cluster.cpu-resource-management.enabled")
+		.booleanType()
+		.defaultValue(false)
+		.withDescription("Defines whether the cluster uses fine-grained resource management.");
+
+	public static boolean isCPUSpecResourceManagementEnabled(Configuration configuration) {
+		boolean isEnableCPUSpecResourceManagement = configuration.getBoolean(ClusterOptions.ENABLE_CPU_RESOURCE_MANAGEMENT);
+		String qingtengRunnerRestDomain = configuration.getString(RestOptions.QINGTENG_RUNNER_REST_DOMAIN);
+		String cluster = configuration.get(ClusterOptions.CLUSTER_NAME);
+		String appName = System.getenv(ConfigKeys.ENV_KUAISHOU_APP_NAME);
+		String envCpu = System.getenv(ConfigKeys.ENV_KUAISHOU_CPU);
+
+		return StringUtils.isNotEmpty(envCpu) &&
+			StringUtils.isNotEmpty(qingtengRunnerRestDomain) &&
+			StringUtils.isNotEmpty(cluster) &&
+			StringUtils.isNotEmpty(appName) &&
+			isEnableCPUSpecResourceManagement;
+	}
 }
