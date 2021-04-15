@@ -253,7 +253,7 @@ public class RocksFullSnapshotStrategy<K> extends RocksDBSnapshotStrategyBase<K>
 
 		@Override
 		protected void logAsyncSnapshotComplete(long startTime) {
-			logAsyncCompleted(checkpointId + "," + logPathString + "," + statePath + "," + asyncCallThreadName, startTime);
+			logAsyncCompleted("checkpointId:" + checkpointId + "," + logPathString + "," + statePath + "," + asyncCallThreadName, startTime);
 		}
 
 		private void writeSnapshotToOutputStream(

@@ -200,7 +200,7 @@ class DefaultOperatorStateBackendSnapshotStrategy extends AbstractSnapshotStrate
 				@Override
 				protected void logAsyncSnapshotComplete(long startTime) {
 					if (asynchronousSnapshots) {
-						logAsyncCompleted(streamFactory + "," + statePath + "," + asyncCallThreadName, startTime);
+						logAsyncCompleted("checkpointId:" + checkpointId + "," + streamFactory + "," + statePath + "," + asyncCallThreadName, startTime);
 					}
 				}
 			};
