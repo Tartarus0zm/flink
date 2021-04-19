@@ -391,7 +391,7 @@ public class RocksIncrementalSnapshotStrategy<K> extends RocksDBSnapshotStrategy
 
 		@Override
 		protected void logAsyncSnapshotComplete(long startTime) {
-			logAsyncCompleted(checkpointStreamFactory + "," + asyncCallThreadName, startTime);
+			logAsyncCompleted("checkpointId:" + checkpointId + "," + checkpointStreamFactory + "," + asyncCallThreadName, startTime);
 		}
 
 		private void cleanupIncompleteSnapshot(@Nonnull List<StateObject> statesToDiscard) {

@@ -302,7 +302,7 @@ public class HeapKeyedStateBackend<K> extends AbstractKeyedStateBackend<K> {
 		final RunnableFuture<SnapshotResult<KeyedStateHandle>> snapshotRunner =
 			snapshotStrategy.snapshot(checkpointId, timestamp, streamFactory, checkpointOptions);
 
-		snapshotStrategy.logSyncCompleted(streamFactory, startTime);
+		snapshotStrategy.logSyncCompleted("checkpointId:" + checkpointId + "," + streamFactory, startTime);
 		return snapshotRunner;
 	}
 

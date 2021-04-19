@@ -117,10 +117,8 @@ public abstract class RocksDBSnapshotStrategyBase<K>
 		@Nonnull CheckpointOptions checkpointOptions) throws Exception {
 
 		if (kvStateInformation.isEmpty()) {
-			if (LOG.isDebugEnabled()) {
-				LOG.debug("Asynchronous RocksDB snapshot performed on empty keyed state at {}. Returning null.",
-					timestamp);
-			}
+			LOG.info("Asynchronous RocksDB snapshot (checkpointId {}) performed on empty keyed state at {}. Returning null.",
+					checkpointId, timestamp);
 			return DoneFuture.of(SnapshotResult.empty());
 		} else {
 			return doSnapshot(checkpointId, timestamp, streamFactory, checkpointOptions);

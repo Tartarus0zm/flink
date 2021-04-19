@@ -219,7 +219,7 @@ class HeapSnapshotStrategy<K>
 				@Override
 				protected void logAsyncSnapshotComplete(long startTime) {
 					if (snapshotStrategySynchronicityTrait.isAsynchronous()) {
-						logAsyncCompleted(primaryStreamFactory + "," + statePath + "," + asyncCallThreadName, startTime);
+						logAsyncCompleted("checkpointId:" + checkpointId + "," + primaryStreamFactory + "," + statePath + "," + asyncCallThreadName, startTime);
 					}
 				}
 			};

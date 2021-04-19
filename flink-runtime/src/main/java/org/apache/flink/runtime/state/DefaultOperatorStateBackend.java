@@ -260,7 +260,7 @@ public class DefaultOperatorStateBackend implements OperatorStateBackend {
 		RunnableFuture<SnapshotResult<OperatorStateHandle>> snapshotRunner =
 			snapshotStrategy.snapshot(checkpointId, timestamp, streamFactory, checkpointOptions);
 
-		snapshotStrategy.logSyncCompleted(streamFactory, syncStartTime);
+		snapshotStrategy.logSyncCompleted("checkpointId:" + checkpointId + "," + streamFactory, syncStartTime);
 		return snapshotRunner;
 	}
 

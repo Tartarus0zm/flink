@@ -136,6 +136,7 @@ public class RocksFullSnapshotStrategy<K> extends RocksDBSnapshotStrategyBase<K>
 
 		final SnapshotAsynchronousPartCallable asyncSnapshotCallable =
 			new SnapshotAsynchronousPartCallable(
+				checkpointId,
 				checkpointStreamSupplier,
 				lease,
 				snapshot,
@@ -176,6 +177,9 @@ public class RocksFullSnapshotStrategy<K> extends RocksDBSnapshotStrategyBase<K>
 	@VisibleForTesting
 	private class SnapshotAsynchronousPartCallable extends AsyncSnapshotCallable<SnapshotResult<KeyedStateHandle>> {
 
+		@Nonnull
+		private final long checkpointId;
+
 		/** Supplier for the stream into which we write the snapshot. */
 		@Nonnull
 		private final SupplierWithException<CheckpointStreamWithResultProvider, Exception> checkpointStreamSupplier;
@@ -202,6 +206,7 @@ public class RocksFullSnapshotStrategy<K> extends RocksDBSnapshotStrategyBase<K>
 		private Path statePath;
 
 		SnapshotAsynchronousPartCallable(
+			@Nonnull long checkpointId,
 			@Nonnull SupplierWithException<CheckpointStreamWithResultProvider, Exception> checkpointStreamSupplier,
 			@Nonnull ResourceGuard.Lease dbLease,
 			@Nonnull Snapshot snapshot,
@@ -209,7 +214,7 @@ public class RocksFullSnapshotStrategy<K> extends RocksDBSnapshotStrategyBase<K>
 			@Nonnull List<RocksDbKvStateInfo> metaDataCopy,
 			@Nonnull String logPathString,
 			String asyncCallThreadName) {
-
+			this.checkpointId = checkpointId;
 			this.checkpointStreamSupplier = checkpointStreamSupplier;
 			this.dbLease = dbLease;
 			this.snapshot = snapshot;
@@ -248,7 +253,7 @@ public class RocksFullSnapshotStrategy<K> extends RocksDBSnapshotStrategyBase<K>
 
 		@Override
 		protected void logAsyncSnapshotComplete(long startTime) {
-			logAsyncCompleted(logPathString + "," + statePath + "," + asyncCallThreadName, startTime);
+			logAsyncCompleted("checkpointId:" + checkpointId + "," + logPathString + "," + statePath + "," + asyncCallThreadName, startTime);
 		}
 
 		private void writeSnapshotToOutputStream(
