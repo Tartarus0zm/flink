@@ -34,6 +34,7 @@ public class LatencyStats {
 	private final int historySize;
 	private final int subtaskIndex;
 	private final OperatorID operatorId;
+	private final String operatorName;
 	private final Granularity granularity;
 
 	public LatencyStats(
@@ -41,11 +42,13 @@ public class LatencyStats {
 			int historySize,
 			int subtaskIndex,
 			OperatorID operatorID,
+			String operatorName,
 			Granularity granularity) {
 		this.metricGroup = metricGroup;
 		this.historySize = historySize;
 		this.subtaskIndex = subtaskIndex;
 		this.operatorId = operatorID;
+		this.operatorName = operatorName;
 		this.granularity = granularity;
 	}
 
@@ -58,6 +61,7 @@ public class LatencyStats {
 			this.latencyStats.put(uniqueName, latencyHistogram);
 			granularity.createSourceMetricGroups(metricGroup, marker, operatorId, subtaskIndex)
 				.addGroup("operator_id", String.valueOf(operatorId))
+				.addGroup("operator_name", operatorName)
 				.addGroup("operator_subtask_index", String.valueOf(subtaskIndex))
 				.histogram("latency", latencyHistogram);
 		}
