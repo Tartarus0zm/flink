@@ -19,6 +19,7 @@
 package org.apache.flink.runtime.state.filesystem;
 
 import org.apache.flink.annotation.VisibleForTesting;
+import org.apache.flink.configuration.CheckpointingOptions;
 import org.apache.flink.core.fs.EntropyInjector;
 import org.apache.flink.core.fs.FileSystem;
 import org.apache.flink.core.fs.Path;
@@ -61,7 +62,22 @@ public class FsCheckpointStorageLocation extends FsCheckpointStreamFactory imple
 			int fileStateSizeThreshold,
 			int writeBufferSize) {
 
-		super(fileSystem, checkpointDir, sharedStateDir, fileStateSizeThreshold, writeBufferSize);
+		this(fileSystem, checkpointDir, sharedStateDir,
+			taskOwnedStateDir, reference, fileStateSizeThreshold, writeBufferSize,
+			CheckpointingOptions.CHECKPOINT_FILE_REPLICATION_FACTOR.defaultValue());
+	}
+
+	public FsCheckpointStorageLocation(
+			FileSystem fileSystem,
+			Path checkpointDir,
+			Path sharedStateDir,
+			Path taskOwnedStateDir,
+			CheckpointStorageLocationReference reference,
+			int fileStateSizeThreshold,
+			int writeBufferSize,
+			int chkFileReplicationFactor) {
+
+		super(fileSystem, checkpointDir, sharedStateDir, fileStateSizeThreshold, writeBufferSize, chkFileReplicationFactor);
 
 		checkArgument(fileStateSizeThreshold >= 0);
 		checkArgument(writeBufferSize >= 0);

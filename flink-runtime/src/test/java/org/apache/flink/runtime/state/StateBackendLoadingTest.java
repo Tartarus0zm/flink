@@ -285,8 +285,10 @@ public class StateBackendLoadingTest {
 
 		final int threshold = 1000000;
 		final int writeBufferSize = 4000000;
+		final int chkFileReplicationFactor = 3;
 
-		final FsStateBackend backend = new FsStateBackend(new URI(appCheckpointDir), null, threshold, writeBufferSize, TernaryBoolean.TRUE);
+		final FsStateBackend backend = new FsStateBackend(new URI(appCheckpointDir), null, threshold,
+			writeBufferSize, chkFileReplicationFactor, TernaryBoolean.TRUE);
 
 		final Configuration config = new Configuration();
 		config.setString(backendKey, "jobmanager"); // this should not be picked up 

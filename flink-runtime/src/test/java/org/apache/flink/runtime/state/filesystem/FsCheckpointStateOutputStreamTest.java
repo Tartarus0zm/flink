@@ -51,6 +51,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.Matchers.any;
 import static org.mockito.Matchers.anyBoolean;
+import static org.mockito.Matchers.anyShort;
 import static org.mockito.Matchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -144,7 +145,7 @@ public class FsCheckpointStateOutputStreamTest {
 
 		final ArgumentCaptor<Path> pathCaptor = ArgumentCaptor.forClass(Path.class);
 
-		when(fs.create(pathCaptor.capture(), any(FileSystem.WriteMode.class))).thenReturn(outputStream);
+		when(fs.create(pathCaptor.capture(), any(FileSystem.WriteMode.class), anyShort())).thenReturn(outputStream);
 
 		CheckpointStreamFactory.CheckpointStateOutputStream stream = new FsCheckpointStreamFactory.FsCheckpointStateOutputStream(
 			Path.fromLocalFile(tempDir.newFolder()),
@@ -155,7 +156,7 @@ public class FsCheckpointStateOutputStreamTest {
 		// this should create the underlying file stream
 		stream.write(new byte[] {1, 2, 3, 4, 5});
 
-		verify(fs).create(any(Path.class), any(FileSystem.WriteMode.class));
+		verify(fs).create(any(Path.class), any(FileSystem.WriteMode.class), anyShort());
 
 		stream.close();
 
@@ -172,7 +173,7 @@ public class FsCheckpointStateOutputStreamTest {
 
 		final ArgumentCaptor<Path>  pathCaptor = ArgumentCaptor.forClass(Path.class);
 
-		when(fs.create(pathCaptor.capture(), any(FileSystem.WriteMode.class))).thenReturn(outputStream);
+		when(fs.create(pathCaptor.capture(), any(FileSystem.WriteMode.class), anyShort())).thenReturn(outputStream);
 		doThrow(new IOException("Test IOException.")).when(outputStream).close();
 
 		CheckpointStreamFactory.CheckpointStateOutputStream stream = new FsCheckpointStreamFactory.FsCheckpointStateOutputStream(
@@ -184,7 +185,7 @@ public class FsCheckpointStateOutputStreamTest {
 		// this should create the underlying file stream
 		stream.write(new byte[] {1, 2, 3, 4, 5});
 
-		verify(fs).create(any(Path.class), any(FileSystem.WriteMode.class));
+		verify(fs).create(any(Path.class), any(FileSystem.WriteMode.class), anyShort());
 
 		try {
 			stream.closeAndGetHandle();

@@ -20,6 +20,7 @@ package org.apache.flink.runtime.state.filesystem;
 
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.JobID;
+import org.apache.flink.configuration.CheckpointingOptions;
 import org.apache.flink.core.fs.FileSystem;
 import org.apache.flink.core.fs.Path;
 import org.apache.flink.runtime.state.CheckpointStorageLocation;
@@ -54,6 +55,8 @@ public class FsCheckpointStorage extends AbstractFsCheckpointStorage {
 
 	private boolean baseLocationsInitialized = false;
 
+	private final int chkFileReplicationFactor;
+
 	public FsCheckpointStorage(
 			Path checkpointBaseDirectory,
 			@Nullable Path defaultSavepointDirectory,
@@ -66,7 +69,8 @@ public class FsCheckpointStorage extends AbstractFsCheckpointStorage {
 				defaultSavepointDirectory,
 				jobId,
 				fileSizeThreshold,
-				writeBufferSize);
+				writeBufferSize,
+				CheckpointingOptions.CHECKPOINT_FILE_REPLICATION_FACTOR.defaultValue());
 	}
 
 	public FsCheckpointStorage(
@@ -75,7 +79,8 @@ public class FsCheckpointStorage extends AbstractFsCheckpointStorage {
 			@Nullable Path defaultSavepointDirectory,
 			JobID jobId,
 			int fileSizeThreshold,
-			int writeBufferSize) throws IOException {
+			int writeBufferSize,
+			int chkFileReplicationFactor) throws IOException {
 
 		super(jobId, defaultSavepointDirectory);
 
@@ -88,6 +93,7 @@ public class FsCheckpointStorage extends AbstractFsCheckpointStorage {
 		this.taskOwnedStateDirectory = new Path(checkpointsDirectory, CHECKPOINT_TASK_OWNED_STATE_DIR);
 		this.fileSizeThreshold = fileSizeThreshold;
 		this.writeBufferSize = writeBufferSize;
+		this.chkFileReplicationFactor = chkFileReplicationFactor;
 	}
 
 	// ------------------------------------------------------------------------
@@ -95,6 +101,10 @@ public class FsCheckpointStorage extends AbstractFsCheckpointStorage {
 	@VisibleForTesting
 	Path getCheckpointsDirectory() {
 		return checkpointsDirectory;
+	}
+
+	public int getChkFileReplicationFactor() {
+		return chkFileReplicationFactor;
 	}
 
 	// ------------------------------------------------------------------------
@@ -131,7 +141,8 @@ public class FsCheckpointStorage extends AbstractFsCheckpointStorage {
 				taskOwnedStateDirectory,
 				CheckpointStorageLocationReference.getDefault(),
 				fileSizeThreshold,
-				writeBufferSize);
+				writeBufferSize,
+				chkFileReplicationFactor);
 	}
 
 	@Override
@@ -150,7 +161,8 @@ public class FsCheckpointStorage extends AbstractFsCheckpointStorage {
 					taskOwnedStateDirectory,
 					reference,
 					fileSizeThreshold,
-					writeBufferSize);
+					writeBufferSize,
+					chkFileReplicationFactor);
 		}
 		else {
 			// location encoded in the reference
@@ -163,7 +175,8 @@ public class FsCheckpointStorage extends AbstractFsCheckpointStorage {
 					path,
 					reference,
 					fileSizeThreshold,
-					writeBufferSize);
+					writeBufferSize,
+					chkFileReplicationFactor);
 		}
 	}
 
@@ -173,12 +186,14 @@ public class FsCheckpointStorage extends AbstractFsCheckpointStorage {
 				taskOwnedStateDirectory,
 				fileSystem,
 				writeBufferSize,
-				fileSizeThreshold);
+				fileSizeThreshold,
+				chkFileReplicationFactor);
 	}
 
 	@Override
 	protected CheckpointStorageLocation createSavepointLocation(FileSystem fs, Path location) {
 		final CheckpointStorageLocationReference reference = encodePathAsReference(location);
-		return new FsCheckpointStorageLocation(fs, location, location, location, reference, fileSizeThreshold, writeBufferSize);
+		return new FsCheckpointStorageLocation(fs, location, location, location, reference, fileSizeThreshold,
+			writeBufferSize, chkFileReplicationFactor);
 	}
 }

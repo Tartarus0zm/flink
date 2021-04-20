@@ -94,9 +94,11 @@ public class RocksDBStateUploaderTest extends TestLogger {
 		FileSystem fileSystem = checkpointPrivateDirectory.getFileSystem();
 		int fileStateSizeThreshold = 1024;
 		int writeBufferSize = 4096;
+		int chkFileReplicationFactor = 2;
 		FsCheckpointStreamFactory checkpointStreamFactory =
 			new FsCheckpointStreamFactory(
-				fileSystem, checkpointPrivateDirectory, checkpointSharedDirectory, fileStateSizeThreshold, writeBufferSize);
+				fileSystem, checkpointPrivateDirectory, checkpointSharedDirectory, fileStateSizeThreshold,
+				writeBufferSize, chkFileReplicationFactor);
 
 		String localFolder = "local";
 		temporaryFolder.newFolder(localFolder);
