@@ -25,10 +25,12 @@ import org.apache.flink.table.runtime.operators.window.Window;
 import org.apache.flink.table.runtime.operators.window.internal.InternalWindowProcessFunction;
 import org.apache.flink.table.runtime.operators.window.triggers.Trigger;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.io.IOException;
 import java.io.Serializable;
 import java.util.Collection;
-
 
 /**
  * A {@code WindowAssigner} assigns zero or more {@link Window Windows} to an element.
@@ -42,6 +44,8 @@ import java.util.Collection;
  */
 public abstract class WindowAssigner<W extends Window> implements Serializable {
 	private static final long serialVersionUID = 1L;
+
+	protected static final Logger LOGGER = LoggerFactory.getLogger(WindowAssigner.class);
 
 	/**
 	 * Initialization method for the function. It is called before the actual working methods.

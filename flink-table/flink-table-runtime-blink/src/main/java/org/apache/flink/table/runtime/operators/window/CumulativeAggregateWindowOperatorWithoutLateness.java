@@ -220,13 +220,14 @@ public class CumulativeAggregateWindowOperatorWithoutLateness<K> extends Aggrega
 		 */
 		@Override
 		public Collection<TimeWindow> assignActualWindows(BaseRow inputRow, long timestamp) throws Exception {
-			Collection<TimeWindow> elementWindows = cumulativeWindowAssigner.assignWindows(inputRow, timestamp);
-			for (TimeWindow window : elementWindows) {
-				if (!isWindowLate(window)) {
-					return Collections.singleton(window);
-				}
+			TimeWindow firstNonLateWindow = cumulativeWindowAssigner.getFirstNotLateAssignedWindow(
+				timestamp,
+				ctx.currentWatermark());
+			if (firstNonLateWindow != null) {
+				return Collections.singleton(firstNonLateWindow);
+			} else {
+				return Collections.emptyList();
 			}
-			return Collections.emptyList();
 		}
 
 		@Override
