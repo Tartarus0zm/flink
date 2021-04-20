@@ -23,6 +23,8 @@ import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.runtime.jobgraph.OperatorID;
 import org.apache.flink.runtime.state.CompletedCheckpointStorageLocation;
+import org.apache.flink.runtime.state.IncrementalRemoteKeyedStateHandle;
+import org.apache.flink.runtime.state.KeyedStateHandle;
 import org.apache.flink.runtime.state.SharedStateRegistry;
 import org.apache.flink.runtime.state.StateUtil;
 import org.apache.flink.runtime.state.StreamStateHandle;
@@ -38,8 +40,10 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
@@ -254,7 +258,7 @@ public class CompletedCheckpoint implements Serializable {
 
 			// discard private state objects
 			try {
-				StateUtil.bestEffortDiscardAllStateObjects(operatorStates.values());
+				StateUtil.bestEffortDiscardAllStateObjects(getSharedStateHandle());
 			} catch (Exception e) {
 				exception = ExceptionUtils.firstOrSuppressed(e, exception);
 			}
@@ -279,6 +283,37 @@ public class CompletedCheckpoint implements Serializable {
 				discardCallback.notifyDiscardedCheckpoint();
 			}
 		}
+	}
+
+	private Set<KeyedStateHandle> getSharedStateHandle() {
+		Set<KeyedStateHandle> sharedStateHandles = new HashSet<>();
+
+		// reference SavepointV2Serializer.serializeKeyedStateHandle
+		operatorStates.values().forEach(operatorState ->
+			operatorState.getStates().forEach(operatorSubtaskState -> {
+				if (operatorSubtaskState == null) {
+					return;
+				}
+				StateObjectCollection<KeyedStateHandle> managedKeyedStates = operatorSubtaskState.getManagedKeyedState();
+				if (managedKeyedStates != null) {
+					for (KeyedStateHandle managedKeyedState : managedKeyedStates) {
+						if (managedKeyedState instanceof IncrementalRemoteKeyedStateHandle) {
+							sharedStateHandles.add(managedKeyedState);
+						}
+					}
+				}
+
+				StateObjectCollection<KeyedStateHandle> rawKeyedStates = operatorSubtaskState.getRawKeyedState();
+				if (rawKeyedStates != null) {
+					for (KeyedStateHandle rawKeyedState : rawKeyedStates) {
+						if (rawKeyedState instanceof IncrementalRemoteKeyedStateHandle) {
+							sharedStateHandles.add(rawKeyedState);
+						}
+					}
+				}
+			}));
+
+		return sharedStateHandles;
 	}
 
 	// ------------------------------------------------------------------------
