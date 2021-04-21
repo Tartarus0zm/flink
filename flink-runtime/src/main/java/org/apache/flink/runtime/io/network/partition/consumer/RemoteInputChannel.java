@@ -35,6 +35,9 @@ import org.apache.flink.runtime.io.network.partition.PartitionNotFoundException;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.util.ExceptionUtils;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import javax.annotation.concurrent.GuardedBy;
@@ -46,6 +49,8 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.Timer;
+import java.util.TimerTask;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -57,6 +62,7 @@ import static org.apache.flink.util.Preconditions.checkState;
  * An input channel, which requests a remote partition queue.
  */
 public class RemoteInputChannel extends InputChannel implements BufferRecycler, BufferListener {
+	private static final Logger LOG = LoggerFactory.getLogger(RemoteInputChannel.class);
 
 	/** ID to distinguish this channel from other channels sharing the same TCP connection. */
 	private final InputChannelID id = new InputChannelID();
@@ -159,6 +165,17 @@ public class RemoteInputChannel extends InputChannel implements BufferRecycler, 
 	@VisibleForTesting
 	@Override
 	public void requestSubpartition(int subpartitionIndex) throws IOException, InterruptedException {
+//		if (partitionRequestClient == null) {
+//			// Create a client and request the partition
+//			try {
+//				partitionRequestClient = connectionManager.createPartitionRequestClient(connectionId);
+//			} catch (IOException e) {
+//				// IOExceptions indicate that we could not open a connection to the remote TaskExecutor
+//				throw new PartitionConnectionException(partitionId, e);
+//			}
+//
+//			partitionRequestClient.requestSubpartition(partitionId, subpartitionIndex, this, 0);
+//		}
 		if (partitionRequestClient == null) {
 			// Create a client and request the partition
 			try {
@@ -167,9 +184,8 @@ public class RemoteInputChannel extends InputChannel implements BufferRecycler, 
 				// IOExceptions indicate that we could not open a connection to the remote TaskExecutor
 				throw new PartitionConnectionException(partitionId, e);
 			}
-
-			partitionRequestClient.requestSubpartition(partitionId, subpartitionIndex, this, 0);
 		}
+		partitionRequestClient.requestSubpartition(partitionId, subpartitionIndex, this, 0);
 	}
 
 	/**
@@ -524,8 +540,10 @@ public class RemoteInputChannel extends InputChannel implements BufferRecycler, 
 				}
 
 				if (expectedSequenceNumber != sequenceNumber) {
-					onError(new BufferReorderingException(expectedSequenceNumber, sequenceNumber));
-					return;
+//					onError(new BufferReorderingException(expectedSequenceNumber, sequenceNumber));
+//					return;
+
+					expectedSequenceNumber = sequenceNumber;
 				}
 
 				wasEmpty = receivedBuffers.isEmpty();

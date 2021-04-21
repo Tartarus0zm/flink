@@ -18,6 +18,7 @@ public class RestartPipelinedApproximateRegionStrategy extends RestartPipelinedR
 
 	@Override
 	public Set<ExecutionVertexID> getTasksNeedingRestart(ExecutionVertexID executionVertexId, Throwable cause) {
+		System.out.println("Restart " + executionVertexId);
 		return new HashSet<>(Collections.singletonList(executionVertexId));
 	}
 

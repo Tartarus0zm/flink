@@ -1,5 +1,6 @@
 package org.apache.flink.test.checkpointing;
 
+import org.apache.flink.api.common.functions.MapFunction;
 import org.apache.flink.api.common.functions.RichMapFunction;
 import org.apache.flink.api.common.restartstrategy.RestartStrategies;
 import org.apache.flink.configuration.Configuration;
@@ -59,6 +60,34 @@ public class ApproximateLocalRecoveryDownstreamITCase extends TestLogger {
 		tryExecute(env, "testThreeTasks");
 	}
 
+	@Test
+	public void localUpperTaskFailureRecovery() throws Exception {
+		final int failAfterElements = 150;
+		final StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
+		env.setParallelism(1)
+			.setBufferTimeout(0)
+			.setMaxParallelism(128)
+			.disableOperatorChaining()
+			.setRestartStrategy(RestartStrategies.fixedDelayRestart(1, 0));
+		env.getCheckpointConfig().setApproximateLocalRecovery(true);
+
+		env.addSource(new AppSourceFunction())
+			.slotSharingGroup("source")
+			.map(new MapFunction<InvertedKeyTuple, InvertedKeyTuple>() {
+				@Override
+				public InvertedKeyTuple map(InvertedKeyTuple value) throws Exception {
+					Thread.sleep(500);
+					System.out.println("map " + value.index);
+
+					return null;
+				}
+			})
+			.slotSharingGroup("map");
+
+		FailingMapper.failedBefore = false;
+		tryExecute(env, "testThreeTasks");
+	}
+
 	private static Configuration createConfig() {
 		Configuration config = new Configuration();
 		config.set(
@@ -69,6 +98,8 @@ public class ApproximateLocalRecoveryDownstreamITCase extends TestLogger {
 	}
 
 	private static class AppSourceFunction extends RichParallelSourceFunction<InvertedKeyTuple> {
+		private static volatile boolean failedBefore;
+
 		private final String shortString =
 			"I am a very long string to test partial records hohoho hahaha ";
 		private final String longOrShortString;
@@ -103,9 +134,17 @@ public class ApproximateLocalRecoveryDownstreamITCase extends TestLogger {
 		public void run(SourceContext<InvertedKeyTuple> ctx) throws Exception {
 			while (running) {
 				synchronized (ctx.getCheckpointLock()) {
-					if (index % 100 == 0) {
-						Thread.sleep(50);
+					System.out.println("source " + index);
+					if (!failedBefore && index == 10) {
+						failedBefore = true;
+						System.out.println("---------------Source failed---------------");
+						throw new RuntimeException("Manual exception");
 					}
+
+//					if (index % 100 == 0) {
+//						Thread.sleep(50);
+//					}
+					Thread.sleep(500);
 					int selectedChannel = index % numberOfChannels;
 					int key = keys[selectedChannel];
 					ctx.collect(
