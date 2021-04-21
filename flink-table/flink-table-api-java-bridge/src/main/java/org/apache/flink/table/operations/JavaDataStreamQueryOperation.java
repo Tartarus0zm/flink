@@ -54,6 +54,9 @@ public class JavaDataStreamQueryOperation<E> implements QueryOperation {
 	private final DataStream<E> dataStream;
 	private final int[] fieldIndices;
 	private final TableSchema tableSchema;
+	//support user define
+	private final boolean isAccRetract;
+	private final boolean producesUpdates;
 
 	public JavaDataStreamQueryOperation(
 			DataStream<E> dataStream,
@@ -63,14 +66,35 @@ public class JavaDataStreamQueryOperation<E> implements QueryOperation {
 	}
 
 	public JavaDataStreamQueryOperation(
+		DataStream<E> dataStream,
+		int[] fieldIndices,
+		TableSchema tableSchema,
+		boolean isAccRetract,
+		boolean producesUpdates) {
+		this(null, dataStream, fieldIndices, tableSchema, isAccRetract, producesUpdates);
+	}
+
+	public JavaDataStreamQueryOperation(
 			ObjectIdentifier identifier,
 			DataStream<E> dataStream,
 			int[] fieldIndices,
 			TableSchema tableSchema) {
+		this(identifier, dataStream, fieldIndices, tableSchema, false, false);
+	}
+
+	public JavaDataStreamQueryOperation(
+		ObjectIdentifier identifier,
+		DataStream<E> dataStream,
+		int[] fieldIndices,
+		TableSchema tableSchema,
+		boolean isAccRetract,
+		boolean producesUpdates) {
 		this.identifier = identifier;
 		this.dataStream = dataStream;
 		this.tableSchema = tableSchema;
 		this.fieldIndices = fieldIndices;
+		this.isAccRetract = isAccRetract;
+		this.producesUpdates = producesUpdates;
 	}
 
 	public DataStream<E> getDataStream() {
@@ -83,6 +107,14 @@ public class JavaDataStreamQueryOperation<E> implements QueryOperation {
 
 	public int[] getFieldIndices() {
 		return fieldIndices;
+	}
+
+	public boolean isAccRetract() {
+		return isAccRetract;
+	}
+
+	public boolean isProducesUpdates() {
+		return producesUpdates;
 	}
 
 	@Override
@@ -99,6 +131,8 @@ public class JavaDataStreamQueryOperation<E> implements QueryOperation {
 			args.put("id", dataStream.getId());
 		}
 		args.put("fields", tableSchema.getFieldNames());
+		args.put("isAccRetract", isAccRetract);
+		args.put("producesUpdates", producesUpdates);
 
 		return OperationUtils.formatWithChildren(
 			"DataStream",

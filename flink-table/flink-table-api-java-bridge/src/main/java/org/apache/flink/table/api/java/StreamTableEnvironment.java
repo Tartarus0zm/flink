@@ -305,6 +305,39 @@ public interface StreamTableEnvironment extends TableEnvironment {
 	<T> void createTemporaryView(String path, DataStream<T> dataStream, String fields);
 
 	/**
+	 * Creates a view from the given {@link DataStream} in a given path with specified field names.
+	 * The given {@link DataStream} can be a Retract DataStream.
+	 * Registered views can be referenced in SQL queries.
+	 *
+	 * <p>Example:
+	 *
+	 * <pre>
+	 * {@code
+	 *   DataStream<Tuple2<String, Long>> stream = ...
+	 *   tableEnv.createTemporaryView("cat.db.myTable", stream, "a, b")
+	 * }
+	 * </pre>
+	 *
+	 * <p>Temporary objects can shadow permanent ones. If a permanent object in a given path exists, it will
+	 * be inaccessible in the current session. To make the permanent object available again you can drop the
+	 * corresponding temporary object.
+	 *
+	 * @param path The path under which the {@link DataStream} is created.
+	 *             See also the {@link TableEnvironment} class description for the format of the path.
+	 * @param dataStream The {@link DataStream} out of which to create the view, this can be Retract DataStream.
+	 * @param fields The field names of the created view.
+	 * @param isAccRetract If true, param dataStream is a retract DataStream.
+	 * @param producesUpdates If true, param dataStream is a retract DataStream.
+	 * @param <T> The type of the {@link DataStream}.
+	 */
+	<T> void createTemporaryViewForRetract(
+			String path,
+			DataStream<T> dataStream,
+			String fields,
+			boolean isAccRetract,
+			boolean producesUpdates);
+
+	/**
 	 * Converts the given {@link Table} into an append {@link DataStream} of a specified type.
 	 *
 	 * <p>The {@link Table} must only have insert (append) changes. If the {@link Table} is also modified

@@ -200,7 +200,9 @@ public final class StreamTableEnvironmentImpl extends TableEnvironmentImpl imple
 	public <T> Table fromDataStream(DataStream<T> dataStream) {
 		JavaDataStreamQueryOperation<T> queryOperation = asQueryOperation(
 			dataStream,
-			Optional.empty());
+			Optional.empty(),
+			false,
+			false);
 
 		return createTable(queryOperation);
 	}
@@ -210,7 +212,24 @@ public final class StreamTableEnvironmentImpl extends TableEnvironmentImpl imple
 		List<Expression> expressions = ExpressionParser.parseExpressionList(fields);
 		JavaDataStreamQueryOperation<T> queryOperation = asQueryOperation(
 			dataStream,
-			Optional.of(expressions));
+			Optional.of(expressions),
+			false,
+			false);
+
+		return createTable(queryOperation);
+	}
+
+	private <T> Table fromDataStreamForRetract(
+			DataStream<T> dataStream,
+			String fields,
+			boolean isAccRetract,
+			boolean producesUpdates) {
+		List<Expression> expressions = ExpressionParser.parseExpressionList(fields);
+		JavaDataStreamQueryOperation<T> queryOperation = asQueryOperation(
+			dataStream,
+			Optional.of(expressions),
+			isAccRetract,
+			producesUpdates);
 
 		return createTable(queryOperation);
 	}
@@ -236,6 +255,16 @@ public final class StreamTableEnvironmentImpl extends TableEnvironmentImpl imple
 	}
 
 	@Override
+	public <T> void createTemporaryViewForRetract(
+			String path,
+			DataStream<T> dataStream,
+			String fields,
+			boolean isAccRetract,
+			boolean producesUpdates) {
+		createTemporaryView(path, fromDataStreamForRetract(dataStream, fields, isAccRetract, producesUpdates));
+	}
+
+	@Override
 	protected QueryOperation qualifyQueryOperation(ObjectIdentifier identifier, QueryOperation queryOperation) {
 		if (queryOperation instanceof JavaDataStreamQueryOperation) {
 			JavaDataStreamQueryOperation<?> operation = (JavaDataStreamQueryOperation) queryOperation;
@@ -243,7 +272,9 @@ public final class StreamTableEnvironmentImpl extends TableEnvironmentImpl imple
 				identifier,
 				operation.getDataStream(),
 				operation.getFieldIndices(),
-				operation.getTableSchema()
+				operation.getTableSchema(),
+				operation.isAccRetract(),
+				operation.isProducesUpdates()
 			);
 		} else {
 			return queryOperation;
@@ -413,7 +444,9 @@ public final class StreamTableEnvironmentImpl extends TableEnvironmentImpl imple
 
 	private <T> JavaDataStreamQueryOperation<T> asQueryOperation(
 			DataStream<T> dataStream,
-			Optional<List<Expression>> fields) {
+			Optional<List<Expression>> fields,
+			boolean isAccRetract,
+			boolean producesUpdates) {
 		TypeInformation<T> streamType = dataStream.getType();
 
 		// get field names and types for all non-replaced fields
@@ -430,7 +463,8 @@ public final class StreamTableEnvironmentImpl extends TableEnvironmentImpl imple
 		return new JavaDataStreamQueryOperation<>(
 			dataStream,
 			typeInfoSchema.getIndices(),
-			typeInfoSchema.toTableSchema());
+			typeInfoSchema.toTableSchema(),
+			isAccRetract, producesUpdates);
 	}
 
 	private void validateTimeCharacteristic(boolean isRowtimeDefined) {

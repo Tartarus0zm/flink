@@ -326,7 +326,9 @@ public class QueryOperationConverter extends QueryOperationDefaultVisitor<RelNod
 					dataStreamQueryOperation.getDataStream(),
 					dataStreamQueryOperation.getFieldIndices(),
 					dataStreamQueryOperation.getTableSchema(),
-					dataStreamQueryOperation.getIdentifier());
+					dataStreamQueryOperation.getIdentifier(),
+					dataStreamQueryOperation.isAccRetract(),
+					dataStreamQueryOperation.isProducesUpdates());
 			} else if (other instanceof ScalaDataStreamQueryOperation) {
 				ScalaDataStreamQueryOperation dataStreamQueryOperation = (ScalaDataStreamQueryOperation<?>) other;
 				return convertToDataStreamScan(
@@ -419,7 +421,22 @@ public class QueryOperationConverter extends QueryOperationDefaultVisitor<RelNod
 				DataStream<?> dataStream,
 				int[] fieldIndices,
 				TableSchema tableSchema,
-				Optional<ObjectIdentifier> identifier) {
+				Optional<ObjectIdentifier> identifier){
+			return convertToDataStreamScan(dataStream,
+				fieldIndices,
+				tableSchema,
+				identifier,
+				false,
+				false);
+		}
+
+		private RelNode convertToDataStreamScan(
+				DataStream<?> dataStream,
+				int[] fieldIndices,
+				TableSchema tableSchema,
+				Optional<ObjectIdentifier> identifier,
+				boolean isAccRetract,
+				boolean producesUpdates) {
 			List<String> names;
 			if (identifier.isPresent()) {
 				names = Arrays.asList(
@@ -441,8 +458,8 @@ public class QueryOperationConverter extends QueryOperationDefaultVisitor<RelNod
 				names,
 				rowType,
 				dataStream,
-				false,
-				false,
+				producesUpdates,
+				isAccRetract,
 				fieldIndices,
 				tableSchema.getFieldNames(),
 				FlinkStatistic.UNKNOWN(),
