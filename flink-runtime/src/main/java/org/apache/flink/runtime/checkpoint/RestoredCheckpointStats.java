@@ -40,6 +40,9 @@ public class RestoredCheckpointStats implements Serializable {
 	/** Timestamp when the checkpoint was restored at the coordinator. */
 	private final long restoreTimestamp;
 
+	/** Duration when the checkpoint was JM restored at the coordinator. */
+	private final long restoreDurationOfJM;
+
 	/** Optional external path. */
 	@Nullable
 	private final String externalPath;
@@ -58,9 +61,29 @@ public class RestoredCheckpointStats implements Serializable {
 			long restoreTimestamp,
 			@Nullable String externalPath) {
 
+		this(checkpointId, props, restoreTimestamp, 0, externalPath);
+	}
+
+	/**
+	 * Creates a new restored checkpoint stats.
+	 *
+	 * @param checkpointId        ID of the checkpoint.
+	 * @param props               Checkpoint properties of the checkpoint.
+	 * @param restoreTimestamp    Timestamp when the checkpoint was restored.
+	 * @param restoreDurationOfJM Duration when the checkpoint was JM restored.
+	 * @param externalPath        Optional external path if persisted externally.
+	 */
+	RestoredCheckpointStats(
+		long checkpointId,
+		CheckpointProperties props,
+		long restoreTimestamp,
+		long restoreDurationOfJM,
+		@Nullable String externalPath) {
+
 		this.checkpointId = checkpointId;
 		this.props = checkNotNull(props, "Checkpoint Properties");
 		this.restoreTimestamp = restoreTimestamp;
+		this.restoreDurationOfJM = restoreDurationOfJM;
 		this.externalPath = externalPath;
 	}
 
@@ -89,6 +112,15 @@ public class RestoredCheckpointStats implements Serializable {
 	 */
 	public long getRestoreTimestamp() {
 		return restoreTimestamp;
+	}
+
+	/**
+	 * Returns the duration when the checkpoint was JM restored.
+	 *
+	 * @return Duration when the checkpoint was JM restored.
+	 */
+	public long getRestoreDurationOfJM() {
+		return restoreDurationOfJM;
 	}
 
 	/**

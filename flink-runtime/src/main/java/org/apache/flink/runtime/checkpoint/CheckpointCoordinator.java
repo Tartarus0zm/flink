@@ -1109,6 +1109,7 @@ public class CheckpointCoordinator {
 			}
 
 			LOG.info("Restoring job {} from latest valid checkpoint: {}.", job, latest);
+			long startTime = System.currentTimeMillis();
 
 			// re-assign the task states
 			final Map<OperatorID, OperatorState> operatorStates = latest.getOperatorStates();
@@ -1131,10 +1132,13 @@ public class CheckpointCoordinator {
 
 			if (statsTracker != null) {
 				long restoreTimestamp = System.currentTimeMillis();
+				long restoreDurationOfJM = restoreTimestamp - startTime;
+				LOG.info("JM checkpoint restore duration : {} ms", restoreDurationOfJM);
 				RestoredCheckpointStats restored = new RestoredCheckpointStats(
 					latest.getCheckpointID(),
 					latest.getProperties(),
 					restoreTimestamp,
+					restoreDurationOfJM,
 					latest.getExternalPointer());
 
 				statsTracker.reportRestoredCheckpoint(restored);
