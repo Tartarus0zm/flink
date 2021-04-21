@@ -116,6 +116,8 @@ class CompletedOperationCache<K extends OperationKey, R> implements AutoCloseabl
 			final CompletableFuture<R> operationResultFuture) {
 		final ResultAccessTracker<R> inProgress = ResultAccessTracker.inProgress();
 		registeredOperationTriggers.put(operationKey, inProgress);
+		LOGGER.info("Put {} in registeredOperationTriggers, current size = {}", operationKey,
+			registeredOperationTriggers.size());
 		operationResultFuture.whenComplete((result, error) -> {
 			if (error == null) {
 				completedOperations.put(operationKey, inProgress.finishOperation(Either.Right(result)));
@@ -123,6 +125,8 @@ class CompletedOperationCache<K extends OperationKey, R> implements AutoCloseabl
 				completedOperations.put(operationKey, inProgress.finishOperation(Either.Left(error)));
 			}
 			registeredOperationTriggers.remove(operationKey);
+			LOGGER.info("Remove {} in registeredOperationTriggers, current size = {}", operationKey,
+				registeredOperationTriggers.size());
 		});
 	}
 
@@ -150,7 +154,9 @@ class CompletedOperationCache<K extends OperationKey, R> implements AutoCloseabl
 		return FutureUtils.orTimeout(
 			asyncWaitForResultsToBeAccessed(),
 			operationCacheCloseTimeout,
-			TimeUnit.SECONDS);
+			TimeUnit.SECONDS,
+			"wait for registeredOperationTriggers[" + registeredOperationTriggers.size() +
+				"] and completedOperations[" + completedOperations.size() + "] finish");
 	}
 
 	private CompletableFuture<Void> asyncWaitForResultsToBeAccessed() {

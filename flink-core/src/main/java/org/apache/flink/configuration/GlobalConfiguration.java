@@ -79,6 +79,25 @@ public final class GlobalConfiguration {
 	}
 
 	/**
+	 * Loads the global configuration.
+	 * if called by JM, then load `flink-conf.yaml` from `PWD`;
+	 * if called by TM, then load from envs;
+	 * if called by UT, then load from envs, equivalent to an empty Configuration;
+	 *
+	 * @return Returns the configuration
+	 */
+	public static Configuration getConfiguration() {
+		String currentWorkDir = System.getenv("PWD");
+		if (new File(currentWorkDir, FLINK_CONF_FILENAME).exists()) {
+			//called by JM
+			return loadConfiguration(currentWorkDir);
+		} else {
+			//called by TM or UT
+			return loadConfigurationByEnv(null);
+		}
+	}
+
+	/**
 	 * Loads the configuration files from the specified directory.
 	 *
 	 * <p>YAML files are supported as configuration files.
