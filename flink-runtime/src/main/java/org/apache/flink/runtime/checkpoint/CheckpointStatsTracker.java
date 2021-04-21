@@ -345,6 +345,9 @@ public class CheckpointStatsTracker {
 	static final String LATEST_RESTORED_CHECKPOINT_TIMESTAMP_METRIC = "lastCheckpointRestoreTimestamp";
 
 	@VisibleForTesting
+	static final String LATEST_JM_RESTORED_CHECKPOINT_DURATION_METRIC = "lastCheckpointJMRestoreDuration";
+
+	@VisibleForTesting
 	static final String LATEST_COMPLETED_CHECKPOINT_SIZE_METRIC = "lastCheckpointSize";
 
 	@VisibleForTesting
@@ -370,6 +373,7 @@ public class CheckpointStatsTracker {
 		metricGroup.gauge(INCREMENT_OF_FAILED_CHECKPOINTS_METRIC, new FailedCheckpointsIncrement());
 		metricGroup.gauge(INCREMENT_OF_TOTAL_CHECKPOINTS_METRIC, new TotalCheckpointsIncrement());
 		metricGroup.gauge(LATEST_RESTORED_CHECKPOINT_TIMESTAMP_METRIC, new LatestRestoredCheckpointTimestampGauge());
+		metricGroup.gauge(LATEST_JM_RESTORED_CHECKPOINT_DURATION_METRIC, new LatestJMRestoredCheckpointDurationGauge());
 		metricGroup.gauge(LATEST_COMPLETED_CHECKPOINT_SIZE_METRIC, new LatestCompletedCheckpointSizeGauge());
 		metricGroup.gauge(LATEST_COMPLETED_CHECKPOINT_DURATION_METRIC, new LatestCompletedCheckpointDurationGauge());
 		metricGroup.gauge(LATEST_COMPLETED_CHECKPOINT_ALIGNMENT_BUFFERED_METRIC, new LatestCompletedCheckpointAlignmentBufferedGauge());
@@ -431,6 +435,18 @@ public class CheckpointStatsTracker {
 			RestoredCheckpointStats restored = latestRestoredCheckpoint;
 			if (restored != null) {
 				return restored.getRestoreTimestamp();
+			} else {
+				return -1L;
+			}
+		}
+	}
+
+	private class LatestJMRestoredCheckpointDurationGauge implements Gauge<Long> {
+		@Override
+		public Long getValue() {
+			RestoredCheckpointStats restored = latestRestoredCheckpoint;
+			if (restored != null) {
+				return restored.getRestoreDurationOfJM();
 			} else {
 				return -1L;
 			}

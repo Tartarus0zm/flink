@@ -33,17 +33,20 @@ public class RestoredCheckpointStatsTest {
 		long triggerTimestamp = Integer.MAX_VALUE + 1L;
 		CheckpointProperties props = new CheckpointProperties(true, CheckpointType.SAVEPOINT, false, false, true, false, true);
 		long restoreTimestamp = Integer.MAX_VALUE + 1L;
+		long restoreDurationOfJM = Integer.MAX_VALUE + 1L;
 		String externalPath = "external-path";
 
 		RestoredCheckpointStats restored = new RestoredCheckpointStats(
-				checkpointId,
-				props,
-				restoreTimestamp,
+			checkpointId,
+			props,
+			restoreTimestamp,
+			restoreDurationOfJM,
 			externalPath);
 
 		assertEquals(checkpointId, restored.getCheckpointId());
 		assertEquals(props, restored.getProperties());
 		assertEquals(restoreTimestamp, restored.getRestoreTimestamp());
+		assertEquals(restoreDurationOfJM, restored.getRestoreDurationOfJM());
 		assertEquals(externalPath, restored.getExternalPath());
 	}
 }
