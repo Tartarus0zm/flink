@@ -87,8 +87,8 @@ public class StandaloneResourceManager extends ResourceManager<ResourceID> {
 	}
 
 	@Override
-	public boolean startNewWorker(WorkerResourceSpec resourceProfile, Map<String, Object> extraInfo) {
-		return false;
+	public AllocateResourceResult startNewWorker(WorkerResourceSpec resourceProfile, Map<String, Object> extraInfo) {
+		return AllocateResourceResult.FAILED;
 	}
 
 	@Override

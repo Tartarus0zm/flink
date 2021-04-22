@@ -24,7 +24,15 @@ class CPUSpecLocationPreferenceSlotSelectionStrategy extends LocationPreferenceS
 		}
 
 		return potentialSlots
-				.min(Comparator.comparing(candidate -> candidate.getRemainingResources().getCpuCores().getValue()))
+				.min((slot1, slot2) -> {
+					int compareResource = slot1.getRemainingResources().getCpuCores().getValue()
+						.compareTo(slot2.getRemainingResources().getCpuCores().getValue());
+					if (compareResource != 0) {
+						return compareResource;
+					}
+
+					return Double.compare(slot2.getTaskExecutorUtilization(), slot1.getTaskExecutorUtilization());
+				})
 				.map(candidate -> SlotInfoAndLocality.of(candidate.getSlotInfo(), Locality.UNCONSTRAINED));
 	}
 

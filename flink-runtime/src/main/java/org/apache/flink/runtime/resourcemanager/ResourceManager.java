@@ -1126,7 +1126,7 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 	 * @return Collection of {@link ResourceProfile} describing the launched slots
 	 */
 	@VisibleForTesting
-	public abstract boolean startNewWorker(WorkerResourceSpec workerResourceSpec,
+	public abstract AllocateResourceResult startNewWorker(WorkerResourceSpec workerResourceSpec,
 	                                       Map<String, Object> extraInfo);
 
 	/**
@@ -1165,7 +1165,7 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 		}
 
 		@Override
-		public boolean allocateResource(WorkerResourceSpec workerResourceSpec,
+		public AllocateResourceResult allocateResource(WorkerResourceSpec workerResourceSpec,
 															Map<String, Object> extraInfo) {
 			validateRunsInMainThread();
 			return startNewWorker(workerResourceSpec, extraInfo);

@@ -143,8 +143,18 @@ public class WorkerResourceSpec implements Serializable {
 			return this;
 		}
 
+		public Builder setTaskHeapMemoryMB(MemorySize taskHeapMemoryMB) {
+			this.taskHeapSize = taskHeapMemoryMB;
+			return this;
+		}
+
 		public Builder setTaskOffHeapMemoryMB(int taskOffHeapMemoryMB) {
 			this.taskOffHeapSize = MemorySize.ofMebiBytes(taskOffHeapMemoryMB);
+			return this;
+		}
+
+		public Builder setTaskOffHeapMemoryMB(MemorySize taskOffHeapMemoryMB) {
+			this.taskOffHeapSize = taskOffHeapMemoryMB;
 			return this;
 		}
 
@@ -153,8 +163,18 @@ public class WorkerResourceSpec implements Serializable {
 			return this;
 		}
 
+		public Builder setNetworkMemoryMB(MemorySize networkMemoryMB) {
+			this.networkMemSize = networkMemoryMB;
+			return this;
+		}
+
 		public Builder setManagedMemoryMB(int managedMemoryMB) {
 			this.managedMemSize = MemorySize.ofMebiBytes(managedMemoryMB);
+			return this;
+		}
+
+		public Builder setManagedMemoryMB(MemorySize managedMemoryMB) {
+			this.managedMemSize = managedMemoryMB;
 			return this;
 		}
 

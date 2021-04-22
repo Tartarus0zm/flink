@@ -32,6 +32,7 @@ import org.apache.flink.runtime.concurrent.FutureUtils;
 import org.apache.flink.runtime.concurrent.ScheduledExecutor;
 import org.apache.flink.runtime.instance.InstanceID;
 import org.apache.flink.runtime.messages.Acknowledge;
+import org.apache.flink.runtime.resourcemanager.AllocateResourceResult;
 import org.apache.flink.runtime.resourcemanager.ResourceManagerId;
 import org.apache.flink.runtime.resourcemanager.SlotRequest;
 import org.apache.flink.runtime.resourcemanager.WorkerResourceSpec;
@@ -236,7 +237,7 @@ public class SlotManagerImplTest extends TestLogger {
 			"localhost");
 
 		ResourceActions resourceManagerActions = new TestingResourceActionsBuilder()
-			.setAllocateResourceFunction(value -> false)
+			.setAllocateResourceFunction(value -> AllocateResourceResult.FAILED)
 			.build();
 
 		try (SlotManager slotManager = createSlotManager(resourceManagerId, resourceManagerActions)) {
@@ -1326,7 +1327,7 @@ public class SlotManagerImplTest extends TestLogger {
 		final TestingResourceActions testingResourceActions = new TestingResourceActionsBuilder()
 			.setAllocateResourceFunction(ignored -> {
 					resourceRequests.incrementAndGet();
-					return true;
+					return AllocateResourceResult.SUCCESS;
 				})
 			.build();
 

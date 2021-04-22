@@ -1,7 +1,6 @@
 package org.apache.flink.runtime.scheduler;
 
 import org.apache.flink.api.common.time.Time;
-import org.apache.flink.configuration.Configuration;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.clusterframework.types.SlotProfile;
@@ -454,7 +453,6 @@ public class EvenlySpreadOutTaskExecutionSlotAllocatorTest extends TestLogger {
 					new TestingSharedSlotProfileRetrieverFactory();
 				TestingSlotSharingStrategy slotSharingStrategy = TestingSlotSharingStrategy.createWithGroups(groups);
 				EvenlySpreadOutTaskExecutionSlotAllocator allocator = new EvenlySpreadOutTaskExecutionSlotAllocator(
-					new Configuration(),
 					slotProvider,
 					1,
 					slotWillBeOccupiedIndefinitely,
@@ -462,7 +460,8 @@ public class EvenlySpreadOutTaskExecutionSlotAllocatorTest extends TestLogger {
 					sharedSlotProfileRetrieverFactory,
 					bulkChecker,
 					ALLOCATION_TIMEOUT,
-					executionVertexID -> RESOURCE_PROFILE);
+					executionVertexID -> RESOURCE_PROFILE,
+					null);
 				return new AllocationContext(
 					slotProvider,
 					slotSharingStrategy,

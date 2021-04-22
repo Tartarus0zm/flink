@@ -76,8 +76,8 @@ public class TestingResourceManager extends ResourceManager<ResourceID> {
 	}
 
 	@Override
-	public boolean startNewWorker(WorkerResourceSpec workerResourceSpec, Map<String, Object> extraInfo) {
-		return false;
+	public AllocateResourceResult startNewWorker(WorkerResourceSpec workerResourceSpec, Map<String, Object> extraInfo) {
+		return AllocateResourceResult.FAILED;
 	}
 
 	@Override

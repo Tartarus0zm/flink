@@ -25,6 +25,7 @@ import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.clusterframework.types.SlotID;
 import org.apache.flink.runtime.concurrent.Executors;
+import org.apache.flink.runtime.resourcemanager.AllocateResourceResult;
 import org.apache.flink.runtime.resourcemanager.ResourceManagerId;
 import org.apache.flink.runtime.resourcemanager.SlotRequest;
 import org.apache.flink.runtime.resourcemanager.WorkerResourceSpec;
@@ -182,20 +183,20 @@ public class SlotManagerFailUnfulfillableTest extends TestLogger {
 	// ------------------------------------------------------------------------
 
 	private static SlotManager createSlotManagerNotStartingNewTMs() {
-		return createSlotManager(new ArrayList<>(), false);
+		return createSlotManager(new ArrayList<>(), AllocateResourceResult.FAILED);
 	}
 
 	private static SlotManager createSlotManagerNotStartingNewTMs(List<Tuple3<JobID, AllocationID, Exception>> notifiedAllocationFailures) {
-		return createSlotManager(notifiedAllocationFailures, false);
+		return createSlotManager(notifiedAllocationFailures, AllocateResourceResult.FAILED);
 	}
 
 	private static SlotManager createSlotManagerStartingNewTMs() {
-		return createSlotManager(new ArrayList<>(), true);
+		return createSlotManager(new ArrayList<>(), AllocateResourceResult.SUCCESS);
 	}
 
 	private static SlotManager createSlotManager(
 			List<Tuple3<JobID, AllocationID, Exception>> notifiedAllocationFailures,
-			boolean startNewTMs) {
+			AllocateResourceResult startNewTMs) {
 
 		final ResourceActions resourceManagerActions = new TestingResourceActionsBuilder()
 			.setAllocateResourceFunction(ignored -> startNewTMs)

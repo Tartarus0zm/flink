@@ -40,6 +40,7 @@ import org.apache.flink.runtime.heartbeat.HeartbeatServices;
 import org.apache.flink.runtime.highavailability.HighAvailabilityServices;
 import org.apache.flink.runtime.metrics.groups.ResourceManagerMetricGroup;
 import org.apache.flink.runtime.resourcemanager.ActiveResourceManager;
+import org.apache.flink.runtime.resourcemanager.AllocateResourceResult;
 import org.apache.flink.runtime.resourcemanager.JobLeaderIdService;
 import org.apache.flink.runtime.resourcemanager.ResourceManager;
 import org.apache.flink.runtime.resourcemanager.WorkerResourceSpec;
@@ -167,13 +168,13 @@ public class KubernetesResourceManager extends ActiveResourceManager<KubernetesW
 	}
 
 	@Override
-	public boolean startNewWorker(WorkerResourceSpec workerResourceSpec, Map<String, Object> extraInfo) {
+	public AllocateResourceResult startNewWorker(WorkerResourceSpec workerResourceSpec, Map<String, Object> extraInfo) {
 		Preconditions.checkArgument(Objects.equals(
 			workerResourceSpec,
 			WorkerResourceSpec.fromTaskExecutorProcessSpec(taskExecutorProcessSpec)));
 		LOG.info("Starting new worker with worker resource spec, {}", workerResourceSpec);
 		requestKubernetesPod();
-		return true;
+		return AllocateResourceResult.SUCCESS;
 	}
 
 	@Override

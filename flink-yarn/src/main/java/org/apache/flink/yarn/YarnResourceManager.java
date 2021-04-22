@@ -39,6 +39,7 @@ import org.apache.flink.runtime.heartbeat.HeartbeatServices;
 import org.apache.flink.runtime.highavailability.HighAvailabilityServices;
 import org.apache.flink.runtime.metrics.groups.ResourceManagerMetricGroup;
 import org.apache.flink.runtime.resourcemanager.ActiveResourceManager;
+import org.apache.flink.runtime.resourcemanager.AllocateResourceResult;
 import org.apache.flink.runtime.resourcemanager.JobLeaderIdService;
 import org.apache.flink.runtime.resourcemanager.ResourceManager;
 import org.apache.flink.runtime.resourcemanager.WorkerResourceSpec;
@@ -373,16 +374,17 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 	}
 
 	@Override
-	public boolean startNewWorker(WorkerResourceSpec workerResourceSpec, Map<String, Object> extraInfo) {
+	public AllocateResourceResult startNewWorker(WorkerResourceSpec workerResourceSpec, Map<String, Object> extraInfo) {
 		if (!isLastPrioritySatisfied(extraInfo)) {
-			return false;
+			return AllocateResourceResult.FAILED;
 		}
 
 		if (!hasPendingPreRequestContainers()) {
 			requestYarnContainer(workerResourceSpec, extraInfo);
+			return AllocateResourceResult.SUCCESS;
+		} else {
+			return AllocateResourceResult.PRE_ALLOCATE;
 		}
-
-		return true;
 	}
 
 	private boolean isLastPrioritySatisfied(Map<String, Object> extraInfo) {
@@ -555,8 +557,9 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 		}
 
 		if (slowContainerCheckSec > 0) {
+			final List<Container> requiredContainers = containers.subList(0, numAccepted);
 			executor.schedule(() -> {
-				for (Container container : containers) {
+				for (Container container : requiredContainers) {
 					String host = container.getNodeId().getHost();
 					ResourceID resourceId = new ResourceID(container.getId().toString());
 					if (!taskExecutors.containsKey(resourceId)) {
@@ -564,7 +567,7 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 							slowContainerCheckSec, resourceId, host);
 						if (slowContainerReplaceNum.addAndGet(1) <= slowContainerReplaceMaxNum) {
 							blacklist.reportAndUpdateNormalBlacklist(new BlackNode(host, null));
-							requestYarnContainer(WorkerResourceSpec.fromTaskExecutorProcessSpec(taskExecutorProcessSpec),null);
+							requestYarnContainer(WorkerResourceSpec.fromTaskExecutorProcessSpec(taskExecutorProcessSpec), null);
 						}
 					}
 				}
@@ -782,6 +785,7 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 		// If pending container is allocated fail, allocate another one. This hardly happen.
 		if (isRequiredMoreThanPending()) {
 			requestYarnContainer(defaultWorkerResourceSpec, null);
+			log.warn("Required taskmanagers are more than pending taskmanagers");
 			return;
 		}
 
@@ -854,9 +858,10 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 						final ResourceID resourceId = worker.getResourceID();
 						workerNodeMap.put(resourceId, worker);
 						log.info(
-							"Requested worker {} with resource spec {}.",
+							"Requested worker {} with resource spec {}, current pending count: {}",
 							resourceId.getStringWithMetadata(),
-							workerResourceSpec);
+							workerResourceSpec,
+							count);
 					}
 					return null;
 				}));

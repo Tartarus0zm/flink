@@ -143,6 +143,8 @@ public class TaskExecutorProcessSpecContainerResourcePriorityAdapter {
 			taskExecutorProcessSpec.getTotalProcessMemorySize().getMebiBytes(),
 			taskExecutorProcessSpec.getCpuCores().getValue().intValue());
 
+//		LOG.info("tryAdaptResource cpu: {}", taskExecutorProcessSpec.getCpuCores().getValue().doubleValue());
+
 		if (resource.getMemory() > maxContainerResource.getMemory() ||
 			resource.getVirtualCores() > maxContainerResource.getVirtualCores()) {
 			LOG.warn("Requested container resource ({}) exceeds the max limitation of the Yarn cluster ({}). Will not allocate resource.",

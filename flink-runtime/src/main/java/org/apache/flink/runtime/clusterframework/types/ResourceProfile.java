@@ -283,6 +283,42 @@ public class ResourceProfile implements Serializable {
 		return false;
 	}
 
+	public boolean isCPUEqualAndMemoryMatching(final ResourceProfile required) {
+		checkNotNull(required, "Cannot check matching with null resources");
+
+		if (this.equals(ANY)) {
+			return true;
+		}
+
+		if (this.equals(required)) {
+			return true;
+		}
+
+		if (this.equals(UNKNOWN)) {
+			return false;
+		}
+
+		if (required.equals(UNKNOWN)) {
+			return true;
+		}
+
+		if (cpuCores.getValue().equals(required.cpuCores.getValue()) &&
+			taskHeapMemory.compareTo(required.taskHeapMemory) >= 0 &&
+			taskOffHeapMemory.compareTo(required.taskOffHeapMemory) >= 0 &&
+			managedMemory.compareTo(required.managedMemory) >= 0 &&
+			networkMemory.compareTo(required.networkMemory) >= 0) {
+
+			for (Map.Entry<String, Resource> resource : required.extendedResources.entrySet()) {
+				if (!extendedResources.containsKey(resource.getKey()) ||
+					extendedResources.get(resource.getKey()).getValue().compareTo(resource.getValue().getValue()) < 0) {
+					return false;
+				}
+			}
+			return true;
+		}
+		return false;
+	}
+
 	// ------------------------------------------------------------------------
 
 	@Override

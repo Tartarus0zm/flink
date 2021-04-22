@@ -2,6 +2,8 @@ package org.apache.flink.runtime.scheduler;
 
 import org.apache.flink.api.common.resources.CPUResource;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
+import org.apache.flink.runtime.jobgraph.JobGraph;
+import org.apache.flink.runtime.jobgraph.JobVertex;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 import org.apache.flink.runtime.util.JsonUtil;
 import org.apache.flink.util.HttpUtil;
@@ -12,6 +14,8 @@ import org.slf4j.LoggerFactory;
 import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
@@ -23,27 +27,42 @@ public class SlotCPUSpecRetriever {
 
 	private static final Logger LOG = LoggerFactory.getLogger(SlotCPUSpecRetriever.class);
 
-	private int numSlotsPerTaskManager;
-	private double defaultCpu;
+	private static final String SLOT_KEY = "slot";
+	private static final String DEFAULT_PARALLELISM_KEY = "defaultParallelism";
 
-	private String qingtengRunnerRestDomain;
-	private String cluster;
-	private String appName;
+	private final int defaultParallelism;
+	private final int numSlotsPerTaskManager;
+	private final double defaultCpu;
 
-	Map<String, Double> taskIdAndSubIndexToCpu;
+	private final String qingtengRunnerRestDomain;
+	private final String cluster;
+	private final String appName;
 
-	public SlotCPUSpecRetriever(String qingtengRunnerRestDomain,
+	private final Map<String, Double> taskIdAndSubIndexToCpu;
+	private final boolean useCpuProfile;
+
+	public SlotCPUSpecRetriever(JobGraph jobGraph,
+			String qingtengRunnerRestDomain,
 			String cluster,
 			String appName,
 			String envCpu,
+			int defaultParallelism,
 			int numSlotsPerTaskManager) {
+		checkArgument(defaultParallelism > 0, "defaultParallelism must be greater than 0");
+		checkArgument(numSlotsPerTaskManager > 0, "numSlotsPerTaskManager must be greater than 0");
+
 		this.qingtengRunnerRestDomain = checkNotNull(qingtengRunnerRestDomain);
 		this.cluster = checkNotNull(cluster);
 		this.appName = checkNotNull(appName);
+		this.defaultParallelism = defaultParallelism;
 		this.numSlotsPerTaskManager = numSlotsPerTaskManager;
 		this.taskIdAndSubIndexToCpu = getTaskIdAndSubIndexToCpuMapping();
 		this.defaultCpu = Double.parseDouble(checkNotNull(envCpu));
-		checkArgument(defaultCpu > 0, "defaultCpu must be greater than 0");
+		checkArgument(Double.compare(defaultCpu, 0.0) > 0, "defaultCpu must be greater than 0.0");
+		this.useCpuProfile = checkCpuProfileValid(jobGraph);
+
+		LOG.info("SlotCPUSpecRetriever got defaultParallelism: {}, numSlotsPerTaskManager: {}, defaultCpu: {}, useCpuProfile: {}",
+			defaultParallelism, numSlotsPerTaskManager, defaultCpu, useCpuProfile);
 	}
 
 	private Map<String, Double> getTaskIdAndSubIndexToCpuMapping() {
@@ -55,8 +74,8 @@ public class SlotCPUSpecRetriever {
 
 			LOG.debug("Get taskId and subIndex to CPU mapping domain {} cluster {} appName {} result {}",
 				qingtengRunnerRestDomain, cluster, appName, taskIdAndSubIndexToCpu);
-		} catch (Exception e) {
-			LOG.warn("Get taskId and subIndex to CPU mapping got Exception", e);
+		} catch (Throwable t) {
+			LOG.warn("Get taskId and subIndex to CPU mapping got Exception", t);
 		}
 
 		if (taskIdAndSubIndexToCpu.isEmpty()) {
@@ -67,29 +86,64 @@ public class SlotCPUSpecRetriever {
 	}
 
 	public ResourceProfile getPhysicalSlotResourceProfile(ExecutionSlotSharingGroup executionSlotSharingGroup) {
-		double targetCpu = computeTargetCpu(executionSlotSharingGroup);
+		ExecutionVertexID executionVertexID = executionSlotSharingGroup.getExecutionVertexIds().iterator().next();
 
-		targetCpu = Double.compare(targetCpu, defaultCpu) > 0 || targetCpu <= 0 ? defaultCpu : targetCpu;
+		double targetCpu = computeTargetCpu(executionVertexID);
+		targetCpu = isTargetCpuValid(targetCpu) ? targetCpu : defaultCpu;
+
 		return ResourceProfile.fromResources(
 			new CPUResource(targetCpu).divide(numSlotsPerTaskManager), 0);
 	}
 
-	private double computeTargetCpu(ExecutionSlotSharingGroup executionSlotSharingGroup) {
-		ExecutionVertexID ev = executionSlotSharingGroup.getExecutionVertexIds().iterator().next();
-
-		// The number of slot should not be changed
-		if (ev == null ||
-			taskIdAndSubIndexToCpu == null ||
-			taskIdAndSubIndexToCpu.isEmpty() ||
-			!taskIdAndSubIndexToCpu.containsKey("slot") ||
-			taskIdAndSubIndexToCpu.get("slot").intValue() != numSlotsPerTaskManager) {
+	private double computeTargetCpu(ExecutionVertexID executionVertexID) {
+		if (!useCpuProfile || executionVertexID == null) {
 			return defaultCpu;
 		}
-		String taskIdAndSubIndex = ev.getJobVertexId().toString() + ":" + ev.getSubtaskIndex();
+
+		String taskIdAndSubIndex = executionVertexID.getJobVertexId().toString() + ":" + executionVertexID.getSubtaskIndex();
 
 		// TODO: adapt to decimal cpu resource
+//		LOG.info("taskIdAndSubIndex cpu: {}", new BigDecimal(taskIdAndSubIndexToCpu.getOrDefault(taskIdAndSubIndex, defaultCpu))
+//			.setScale(1, BigDecimal.ROUND_UP).doubleValue());
+
 		return new BigDecimal(taskIdAndSubIndexToCpu.getOrDefault(taskIdAndSubIndex, defaultCpu))
 			.setScale(0, BigDecimal.ROUND_UP)
 			.doubleValue();
+	}
+
+	private boolean isTargetCpuValid(double targetCpu) {
+		return targetCpu > 0 && Double.compare(targetCpu, defaultCpu) < 0;
+	}
+
+	private boolean isCpuProfileValid() {
+		return taskIdAndSubIndexToCpu != null &&
+			!taskIdAndSubIndexToCpu.isEmpty() &&
+			taskIdAndSubIndexToCpu.containsKey(SLOT_KEY) &&
+			taskIdAndSubIndexToCpu.get(SLOT_KEY).intValue() == numSlotsPerTaskManager &&
+			taskIdAndSubIndexToCpu.containsKey(DEFAULT_PARALLELISM_KEY) &&
+			taskIdAndSubIndexToCpu.get(DEFAULT_PARALLELISM_KEY).intValue() == defaultParallelism;
+	}
+
+	private boolean checkCpuProfileValid(JobGraph jobGraph) {
+		// The number of slot and default parallelism should not change compared with the past
+		if (!isCpuProfileValid()) {
+			return false;
+		}
+
+		// jobGraph or jobVertex's parallelism should not change compared with the past
+		Map<String, Integer> taskToParallelism = taskIdAndSubIndexToCpu.keySet().stream()
+				.filter(taskIdAndSubIndex -> taskIdAndSubIndex.split(":").length == 2)
+				.map(taskIdAndSubIndex -> taskIdAndSubIndex.split(":")[0])
+				.collect(Collectors.groupingBy(Function.identity(), Collectors.summingInt(e -> 1)));
+
+		for (JobVertex jobVertex : jobGraph.getVertices()) {
+			String jobVertexId = jobVertex.getID().toString();
+			if (!taskToParallelism.containsKey(jobVertexId) ||
+				taskToParallelism.get(jobVertexId) != jobVertex.getParallelism()) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 }

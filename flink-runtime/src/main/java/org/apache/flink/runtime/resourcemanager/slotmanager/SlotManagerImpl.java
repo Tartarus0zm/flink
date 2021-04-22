@@ -27,6 +27,7 @@ import org.apache.flink.runtime.clusterframework.types.SlotID;
 import org.apache.flink.runtime.concurrent.ScheduledExecutor;
 import org.apache.flink.runtime.instance.InstanceID;
 import org.apache.flink.runtime.messages.Acknowledge;
+import org.apache.flink.runtime.resourcemanager.AllocateResourceResult;
 import org.apache.flink.runtime.resourcemanager.ResourceManager;
 import org.apache.flink.runtime.resourcemanager.ResourceManagerId;
 import org.apache.flink.runtime.resourcemanager.SlotRequest;
@@ -843,7 +844,7 @@ public class SlotManagerImpl implements SlotManager {
 			return Optional.empty();
 		}
 
-		if (!resourceActions.allocateResource(defaultWorkerResourceSpec, null)) {
+		if (resourceActions.allocateResource(defaultWorkerResourceSpec, null) == AllocateResourceResult.FAILED) {
 			// resource cannot be allocated
 			return Optional.empty();
 		}

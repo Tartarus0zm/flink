@@ -215,7 +215,9 @@ public final class MathUtils {
 	 * @return the quotient rounding up to integer
 	 */
 	public static int divideRoundUp(int dividend, int divisor) {
-		return (dividend - 1) / divisor + 1;
+		Preconditions.checkArgument(dividend >= 0, "Negative dividend is not supported.");
+		Preconditions.checkArgument(divisor > 0, "Negative or zero divisor is not supported.");
+		return dividend == 0 ? 0 : (dividend - 1) / divisor + 1;
 	}
 
 	// ============================================================================================

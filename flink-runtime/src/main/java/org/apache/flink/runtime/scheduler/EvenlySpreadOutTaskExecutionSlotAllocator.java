@@ -1,10 +1,6 @@
 package org.apache.flink.runtime.scheduler;
 
 import org.apache.flink.api.common.time.Time;
-import org.apache.flink.configuration.ClusterOptions;
-import org.apache.flink.configuration.ConfigKeys;
-import org.apache.flink.configuration.Configuration;
-import org.apache.flink.configuration.RestOptions;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.clusterframework.types.SlotProfile;
 import org.apache.flink.runtime.jobmaster.LogicalSlot;
@@ -17,9 +13,10 @@ import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.Preconditions;
 
-import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import javax.annotation.Nullable;
 
 import java.util.Collections;
 import java.util.HashMap;
@@ -33,6 +30,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
 /**
@@ -69,7 +67,6 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 	private SlotCPUSpecRetriever slotCPUSpecRetriever;
 
 	EvenlySpreadOutTaskExecutionSlotAllocator(
-		Configuration flinkConfig,
 		PhysicalSlotProvider slotProvider,
 		int numSlotsPerTaskManager,
 		boolean slotWillBeOccupiedIndefinitely,
@@ -77,7 +74,10 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 		SharedSlotProfileRetriever.SharedSlotProfileRetrieverFactory sharedSlotProfileRetrieverFactory,
 		PhysicalSlotRequestBulkChecker bulkChecker,
 		Time allocationTimeout,
-		Function<ExecutionVertexID, ResourceProfile> resourceProfileRetriever) {
+		Function<ExecutionVertexID, ResourceProfile> resourceProfileRetriever,
+		@Nullable SlotCPUSpecRetriever slotCPUSpecRetriever) {
+		checkArgument(numSlotsPerTaskManager > 0, "numSlotsPerTaskManager must be greater than 0");
+
 		this.slotProvider = checkNotNull(slotProvider);
 		this.numSlotsPerTaskManager = numSlotsPerTaskManager;
 		this.slotWillBeOccupiedIndefinitely = slotWillBeOccupiedIndefinitely;
@@ -87,8 +87,9 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 		this.allocationTimeout = checkNotNull(allocationTimeout);
 		this.resourceProfileRetriever = checkNotNull(resourceProfileRetriever);
 		this.sharedSlots = new IdentityHashMap<>();
-		cpuSpecResourceManagementInit(flinkConfig);
-		LOG.info("enable cpu resource management strategy: {}.", slotCPUSpecRetriever != null);
+		this.slotCPUSpecRetriever = slotCPUSpecRetriever;
+
+		LOG.info("Enable cpu resource management strategy: {}.", slotCPUSpecRetriever != null);
 	}
 
 	@Override
@@ -152,13 +153,7 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 
 		int index = 0;
 		while (!deploys.isEmpty()) {
-			ExecutionSlotSharingGroup group;
-			// A ESSG with more tasks and some ESSGs with less tasks will be in the same taskmanager
-			if (index % numSlotsPerTaskManager == 0) {
-				group = deploys.pollFirst();
-			} else {
-				group = deploys.pollLast();
-			}
+			ExecutionSlotSharingGroup group = getNextExecutionSlotSharingGroup(deploys, index);
 
 			List<ExecutionVertexID> executionIds = executionsByGroup.get(group);
 			SharedSlot sharedSlot = getOrAllocateSharedSlot(group, sharedSlotProfileRetriever);
@@ -173,6 +168,19 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 		}
 
 		return assignments;
+	}
+
+	private ExecutionSlotSharingGroup getNextExecutionSlotSharingGroup(LinkedList<ExecutionSlotSharingGroup> deploys, int index) {
+		if (slotCPUSpecRetriever != null) {
+			return deploys.pollFirst();
+		}
+
+		// A ESSG with more tasks and some ESSGs with less tasks will be in the same taskmanager
+		if (index % numSlotsPerTaskManager == 0) {
+			return deploys.pollFirst();
+		} else {
+			return deploys.pollLast();
+		}
 	}
 
 	private SharedSlot getOrAllocateSharedSlot(
@@ -249,28 +257,6 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 				bulk.clearPendingRequests();
 				return null;
 			});
-		}
-	}
-
-	private void cpuSpecResourceManagementInit(Configuration flinkConfig) {
-		boolean isEnableCPUSpecResourceManagement = flinkConfig.getBoolean(ClusterOptions.ENABLE_CPU_RESOURCE_MANAGEMENT);
-		String qingtengRunnerRestDomain = flinkConfig.getString(RestOptions.QINGTENG_RUNNER_REST_DOMAIN);
-		String cluster = flinkConfig.get(ClusterOptions.CLUSTER_NAME);
-		String appName = System.getenv(ConfigKeys.ENV_KUAISHOU_APP_NAME);
-		String envCpu = System.getenv(ConfigKeys.ENV_KUAISHOU_CPU);
-
-		if (StringUtils.isEmpty(envCpu) ||
-			StringUtils.isEmpty(qingtengRunnerRestDomain) ||
-			StringUtils.isEmpty(cluster) ||
-			StringUtils.isEmpty(appName) ||
-			!isEnableCPUSpecResourceManagement) {
-			return;
-		}
-
-		try {
-			this.slotCPUSpecRetriever = new SlotCPUSpecRetriever(qingtengRunnerRestDomain, cluster, appName, envCpu, numSlotsPerTaskManager);
-		} catch (Throwable t) {
-			LOG.warn("CPU resource management init got Exception", t);
 		}
 	}
 }

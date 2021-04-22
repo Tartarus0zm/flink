@@ -10,6 +10,7 @@ import org.apache.flink.runtime.clusterframework.types.SlotID;
 import org.apache.flink.runtime.concurrent.ScheduledExecutor;
 import org.apache.flink.runtime.instance.InstanceID;
 import org.apache.flink.runtime.messages.Acknowledge;
+import org.apache.flink.runtime.resourcemanager.AllocateResourceResult;
 import org.apache.flink.runtime.resourcemanager.ResourceManager;
 import org.apache.flink.runtime.resourcemanager.ResourceManagerId;
 import org.apache.flink.runtime.resourcemanager.SlotRequest;
@@ -37,7 +38,6 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -95,7 +95,7 @@ public class CPUSpecSlotManager implements SlotManager {
 	private final HashMap<AllocationID, SlotID> fulfilledSlotRequests;
 
 	/** Map of pending/unfulfilled slot allocation requests. */
-	private final HashMap<AllocationID, PendingSlotRequest> pendingSlotRequests;
+	private final LinkedHashMap<AllocationID, PendingSlotRequest> pendingSlotRequests;
 
 	private final LinkedHashMap<TaskManagerSlotId, PendingTaskManagerSlot> pendingSlots;
 
@@ -158,7 +158,7 @@ public class CPUSpecSlotManager implements SlotManager {
 		freeSlots = new LinkedHashMap<>(16);
 		taskManagerRegistrations = new HashMap<>(4);
 		fulfilledSlotRequests = new HashMap<>(16);
-		pendingSlotRequests = new HashMap<>(16);
+		pendingSlotRequests = new LinkedHashMap<>(16);
 		pendingSlots = new LinkedHashMap<>(16);
 
 		resourceManagerId = null;
@@ -240,6 +240,17 @@ public class CPUSpecSlotManager implements SlotManager {
 	@VisibleForTesting
 	public int getNumberAssignedPendingTaskManagerSlots() {
 		return (int) pendingSlots.values().stream().filter(slot -> slot.getAssignedPendingSlotRequest() != null).count();
+	}
+
+	private void removePendingTaskManagerSlotsBecauseOfPreRequest() {
+		Iterator<TaskManagerSlotId> pendingSlotIterator = pendingSlots.keySet().iterator();
+		for (int i = 0; i < numSlotsPerWorker; i++) {
+			if (pendingSlotIterator.hasNext()) {
+				pendingSlotIterator.next();
+				pendingSlotIterator.remove();
+			}
+		}
+		LOG.info("Remove pending TaskManager slots because of pre-request, current pending slots {}", pendingSlots.size());
 	}
 
 	// ---------------------------------------------------------------------------------------------
@@ -655,7 +666,9 @@ public class CPUSpecSlotManager implements SlotManager {
 			final PendingSlotRequest assignedPendingSlotRequest = pendingTaskManagerSlot.getAssignedPendingSlotRequest();
 
 			if (assignedPendingSlotRequest == null) {
-				handleFreeSlot(slot);
+				// For redundant pending slot request of multiple slots taskmanager,
+				// we don't need to find a matching pending slot request to assign this slot in the CPU control use case.
+				handleFreeSlot(slot, false);
 			} else {
 				assignedPendingSlotRequest.unassignPendingTaskManagerSlot();
 				allocateSlot(slot, assignedPendingSlotRequest);
@@ -772,7 +785,7 @@ public class CPUSpecSlotManager implements SlotManager {
 			// no allocation reported
 			switch (slot.getState()) {
 				case FREE:
-					handleFreeSlot(slot);
+					handleFreeSlot(slot, true);
 					break;
 				case PENDING:
 					// don't do anything because we still have a pending slot request
@@ -783,7 +796,7 @@ public class CPUSpecSlotManager implements SlotManager {
 					fulfilledSlotRequests.remove(oldAllocation);
 					taskManagerRegistration.freeSlot();
 
-					handleFreeSlot(slot);
+					handleFreeSlot(slot, true);
 					break;
 			}
 		}
@@ -836,8 +849,8 @@ public class CPUSpecSlotManager implements SlotManager {
 
 		return pendingSlots.values().stream()
 			.filter(pendingTaskManagerSlot -> pendingTaskManagerSlot.getAssignedPendingSlotRequest() == null &&
-				pendingTaskManagerSlot.getResourceProfile().isMatching(requiredResourceProfile))
-			.min(Comparator.comparing(pendingTaskManagerSlot -> pendingTaskManagerSlot.getResourceProfile().getCpuCores().getValue()));
+				pendingTaskManagerSlot.getResourceProfile().isCPUEqualAndMemoryMatching(requiredResourceProfile))
+			.findFirst();
 	}
 
 	private boolean isFulfillableByRegisteredSlots(ResourceProfile resourceProfile) {
@@ -866,7 +879,9 @@ public class CPUSpecSlotManager implements SlotManager {
 			localSlotResourceProfile = generateSpecificSlotResourceProfile(localWorkerResourceSpec, requestedSlotResourceProfile.getCpuCores(), numSlotsPerWorker);
 		}
 
-		if (!resourceActions.allocateResource(localWorkerResourceSpec, null)) {
+		AllocateResourceResult allocateResourceResult = resourceActions.allocateResource(localWorkerResourceSpec, null);
+
+		if (allocateResourceResult == AllocateResourceResult.FAILED) {
 			// resource cannot be allocated
 			return Optional.empty();
 		}
@@ -875,6 +890,10 @@ public class CPUSpecSlotManager implements SlotManager {
 		for (int i = 0; i < numSlotsPerWorker; ++i) {
 			pendingTaskManagerSlot = new PendingTaskManagerSlot(localSlotResourceProfile);
 			pendingSlots.put(pendingTaskManagerSlot.getTaskManagerSlotId(), pendingTaskManagerSlot);
+		}
+
+		if (allocateResourceResult == AllocateResourceResult.PRE_ALLOCATE) {
+			removePendingTaskManagerSlotsBecauseOfPreRequest();
 		}
 
 		return Optional.of(Preconditions.checkNotNull(pendingTaskManagerSlot,
@@ -903,13 +922,19 @@ public class CPUSpecSlotManager implements SlotManager {
 	}
 
 	private WorkerResourceSpec generateWorkerResourceSpec(ResourceProfile resourceProfile, int numSlotsPerWorker) {
+//		LOG.info("generateWorkerResourceSpec oc1: {}, oc2: {}, cpu: {}",
+//			resourceProfile.getCpuCores().getValue().doubleValue(),
+//			resourceProfile.getCpuCores().multiply(numSlotsPerWorker).getValue().doubleValue(),
+//			resourceProfile.getCpuCores().multiply(numSlotsPerWorker).getValue().
+//			setScale(1, BigDecimal.ROUND_HALF_EVEN).doubleValue());
+
 		return new WorkerResourceSpec.Builder()
 			.setCpuCores(resourceProfile.getCpuCores().multiply(numSlotsPerWorker).getValue().
 				setScale(0, BigDecimal.ROUND_UP).doubleValue())
-			.setTaskHeapMemoryMB(defaultWorkerResourceSpec.getTaskHeapSize().getMebiBytes())
-			.setTaskOffHeapMemoryMB(defaultWorkerResourceSpec.getTaskOffHeapSize().getMebiBytes())
-			.setNetworkMemoryMB(defaultWorkerResourceSpec.getNetworkMemSize().getMebiBytes())
-			.setManagedMemoryMB(defaultWorkerResourceSpec.getManagedMemSize().getMebiBytes())
+			.setTaskHeapMemoryMB(defaultWorkerResourceSpec.getTaskHeapSize())
+			.setTaskOffHeapMemoryMB(defaultWorkerResourceSpec.getTaskOffHeapSize())
+			.setNetworkMemoryMB(defaultWorkerResourceSpec.getNetworkMemSize())
+			.setManagedMemoryMB(defaultWorkerResourceSpec.getManagedMemSize())
 			.build();
 	}
 
@@ -1009,8 +1034,13 @@ public class CPUSpecSlotManager implements SlotManager {
 	 *
 	 * @param freeSlot to find a new slot request for
 	 */
-	private void handleFreeSlot(TaskManagerSlot freeSlot) {
+	private void handleFreeSlot(TaskManagerSlot freeSlot, boolean needFindPendingSlotRequest) {
 		Preconditions.checkState(freeSlot.getState() == TaskManagerSlot.State.FREE);
+
+		if (!needFindPendingSlotRequest) {
+			freeSlots.put(freeSlot.getSlotId(), freeSlot);
+			return;
+		}
 
 		PendingSlotRequest pendingSlotRequest = findMatchingRequest(freeSlot.getResourceProfile());
 
