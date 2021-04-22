@@ -21,6 +21,7 @@ package org.apache.flink.runtime.io.network.partition.consumer;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.core.memory.MemorySegment;
 import org.apache.flink.core.memory.MemorySegmentProvider;
+import org.apache.flink.metrics.Counter;
 import org.apache.flink.runtime.event.TaskEvent;
 import org.apache.flink.runtime.io.network.ConnectionID;
 import org.apache.flink.runtime.io.network.ConnectionManager;
@@ -49,8 +50,6 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
-import java.util.Timer;
-import java.util.TimerTask;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -134,6 +133,32 @@ public class RemoteInputChannel extends InputChannel implements BufferRecycler, 
 		this.memorySegmentProvider = memorySegmentProvider;
 	}
 
+	public RemoteInputChannel(
+		SingleInputGate inputGate,
+		int channelIndex,
+		ResultPartitionID partitionId,
+		ConnectionID connectionId,
+		ConnectionManager connectionManager,
+		int initialBackOff,
+		int maxBackoff,
+		Counter numBytesIn,
+		Counter numBuffersIn,
+		@Nonnull MemorySegmentProvider memorySegmentProvider) {
+
+		super(inputGate, channelIndex, partitionId, initialBackOff, maxBackoff,
+			numBytesIn, numBuffersIn);
+
+		this.connectionId = checkNotNull(connectionId);
+		this.connectionManager = checkNotNull(connectionManager);
+		this.memorySegmentProvider = memorySegmentProvider;
+	}
+
+	public RemoteInputChannel newInputChannel(ResultPartitionID partitionId, ConnectionID producerAddress) {
+		return new RemoteInputChannel(inputGate, channelIndex, partitionId,
+			checkNotNull(producerAddress), connectionManager, initialBackoff,
+			maxBackoff, numBytesIn, numBytesIn, memorySegmentProvider);
+	}
+
 	/**
 	 * Assigns exclusive buffers to this input channel, and this method should be called only once
 	 * after this input channel is created.
@@ -165,17 +190,6 @@ public class RemoteInputChannel extends InputChannel implements BufferRecycler, 
 	@VisibleForTesting
 	@Override
 	public void requestSubpartition(int subpartitionIndex) throws IOException, InterruptedException {
-//		if (partitionRequestClient == null) {
-//			// Create a client and request the partition
-//			try {
-//				partitionRequestClient = connectionManager.createPartitionRequestClient(connectionId);
-//			} catch (IOException e) {
-//				// IOExceptions indicate that we could not open a connection to the remote TaskExecutor
-//				throw new PartitionConnectionException(partitionId, e);
-//			}
-//
-//			partitionRequestClient.requestSubpartition(partitionId, subpartitionIndex, this, 0);
-//		}
 		if (partitionRequestClient == null) {
 			// Create a client and request the partition
 			try {
@@ -184,8 +198,9 @@ public class RemoteInputChannel extends InputChannel implements BufferRecycler, 
 				// IOExceptions indicate that we could not open a connection to the remote TaskExecutor
 				throw new PartitionConnectionException(partitionId, e);
 			}
+
+			partitionRequestClient.requestSubpartition(partitionId, subpartitionIndex, this, 0);
 		}
-		partitionRequestClient.requestSubpartition(partitionId, subpartitionIndex, this, 0);
 	}
 
 	/**
@@ -540,6 +555,7 @@ public class RemoteInputChannel extends InputChannel implements BufferRecycler, 
 				}
 
 				if (expectedSequenceNumber != sequenceNumber) {
+					// TODO: when reconnect, the sequenceNumber may change.
 //					onError(new BufferReorderingException(expectedSequenceNumber, sequenceNumber));
 //					return;
 
@@ -593,6 +609,8 @@ public class RemoteInputChannel extends InputChannel implements BufferRecycler, 
 	public void onError(Throwable cause) {
 		setError(cause);
 	}
+
+
 
 	private static class BufferReorderingException extends IOException {
 

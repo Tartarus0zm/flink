@@ -60,6 +60,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.apache.flink.runtime.execution.ExecutionState.FINISHED;
 
@@ -98,6 +99,8 @@ public class ExecutionVertex implements AccessExecutionVertex, Archiveable<Archi
 	private volatile Execution currentExecution;	// this field must never be null
 
 	private final ArrayList<InputSplit> inputSplits;
+
+	private final AtomicBoolean isFailover = new AtomicBoolean(false);
 
 	// --------------------------------------------------------------------------------------------
 
@@ -926,5 +929,9 @@ public class ExecutionVertex implements AccessExecutionVertex, Archiveable<Archi
 			case DEPLOYING:
 				currentExecution.recoverState(state);
 		}
+	}
+
+	public AtomicBoolean getIsFailover() {
+		return isFailover;
 	}
 }

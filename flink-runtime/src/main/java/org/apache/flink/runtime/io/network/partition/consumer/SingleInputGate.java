@@ -23,6 +23,7 @@ import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.event.AbstractEvent;
 import org.apache.flink.runtime.event.TaskEvent;
 import org.apache.flink.runtime.execution.CancelTaskException;
+import org.apache.flink.runtime.io.network.ConnectionID;
 import org.apache.flink.runtime.io.network.api.EndOfPartitionEvent;
 import org.apache.flink.runtime.io.network.api.serialization.EventSerializer;
 import org.apache.flink.runtime.io.network.buffer.Buffer;
@@ -244,14 +245,6 @@ public class SingleInputGate extends InputGate {
 
 				for (InputChannel inputChannel : inputChannels.values()) {
 					inputChannel.requestSubpartition(consumedSubpartitionIndex);
-
-					// Just for test
-					PingPongExecutorService.scheduledExecutorService.schedule(() -> {
-						try {
-							LOG.info("Timer begin to request subpartition.");
-							inputChannel.requestSubpartition(consumedSubpartitionIndex);							} catch (Throwable t) {
-						}
-					}, 30, TimeUnit.SECONDS);
 				}
 			}
 
@@ -386,8 +379,36 @@ public class SingleInputGate extends InputGate {
 				if (--numberOfUninitializedChannels == 0) {
 					pendingEvents.clear();
 				}
+			} else {
+				reconnectToUpTask(localLocation, shuffleDescriptor);
 			}
 		}
+	}
+
+	private void reconnectToUpTask(ResourceID localLocation, NettyShuffleDescriptor shuffleDescriptor)
+		throws IOException, InterruptedException {
+		ResultPartitionID resultPartitionID = shuffleDescriptor.getResultPartitionID();
+		IntermediateResultPartitionID partitionId = resultPartitionID.getPartitionId();
+		InputChannel current = inputChannels.get(partitionId);
+		ConnectionID connectionID = shuffleDescriptor.getConnectionId();
+		boolean isLocal = shuffleDescriptor.isLocalTo(localLocation);
+
+		LOG.info("New partitionId is {}, ConnectionID is {}, isLocal is {}.", partitionId, connectionID, isLocal);
+
+		// TODO: Release and new channel or reuse the previous channel?
+		current.releaseAllResources();
+		InputChannel newChannel;
+		if (isLocal) {
+			newChannel = ((LocalInputChannel) current).newInputChannel(resultPartitionID, connectionID);
+		} else {
+			RemoteInputChannel remoteInputChannel = ((RemoteInputChannel) current)
+				.newInputChannel(resultPartitionID, connectionID);
+			remoteInputChannel.assignExclusiveSegments();
+			newChannel = remoteInputChannel;
+		}
+
+		inputChannels.put(partitionId, newChannel);
+		newChannel.requestSubpartition(consumedSubpartitionIndex);
 	}
 
 	/**

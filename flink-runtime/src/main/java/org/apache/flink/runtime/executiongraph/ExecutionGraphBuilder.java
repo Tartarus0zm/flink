@@ -183,7 +183,8 @@ public class ExecutionGraphBuilder {
 					shuffleMaster,
 					partitionTracker,
 					jobGraph.getScheduleMode(),
-					jobGraph.getDynamicConf());
+					jobGraph.getDynamicConf(),
+					jobGraph.isApproximateLocalRecovery());
 		} catch (IOException e) {
 			throw new JobException("Could not create the ExecutionGraph.", e);
 		}

@@ -61,17 +61,11 @@ public class ResultPartitionManager implements ResultPartitionProvider {
 			BufferAvailabilityListener availabilityListener) throws IOException {
 
 		synchronized (registeredPartitions) {
-//			final ResultPartition partition = registeredPartitions.get(partitionId);
-			ResultPartition partition = registeredPartitions.get(partitionId);
+			final ResultPartition partition = registeredPartitions.get(partitionId);
 
+			// ExecutionAttemptID change should be notified to down task, or partition will be null.
 			if (partition == null) {
-//				throw new PartitionNotFoundException(partitionId);
-				for (ResultPartition resultPartition: registeredPartitions.values()) {
-					if (partitionId.getPartitionId().equals(resultPartition.getPartitionId().getPartitionId())) {
-						partition = resultPartition;
-						break;
-					}
-				}
+				throw new PartitionNotFoundException(partitionId);
 			}
 
 			LOG.debug("Requesting subpartition {} of {}.", subpartitionIndex, partition);

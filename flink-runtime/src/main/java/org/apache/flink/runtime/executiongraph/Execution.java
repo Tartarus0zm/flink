@@ -88,6 +88,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReferenceFieldUpdater;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -198,6 +199,8 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 	private Map<IntermediateResultPartitionID, ResultPartitionDeploymentDescriptor> producedPartitions;
 
 	private CompletableFuture<ExecutionAttemptID> reconcileFuture;
+
+	private AtomicBoolean failed = new AtomicBoolean(false);
 
 	// --------------------------------------------------------------------------------------------
 
@@ -1264,7 +1267,7 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 		partitionInfos.add(partitionInfo);
 	}
 
-	private void sendPartitionInfos() {
+	public void sendPartitionInfos() {
 		if (!partitionInfos.isEmpty()) {
 			sendUpdatePartitionInfoRpcCall(new ArrayList<>(partitionInfos));
 
@@ -1368,6 +1371,7 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 	boolean switchToRunning() {
 
 		if (transitionState(DEPLOYING, RUNNING)) {
+			notifyDownTaskPartitionInfoChange();
 			sendPartitionInfos();
 			return true;
 		}
@@ -1406,6 +1410,27 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 			}
 
 			return false;
+		}
+	}
+
+	private void notifyDownTaskPartitionInfoChange() {
+		if (getVertex().getExecutionGraph().isApproximateLocalRecovery()
+			&& getVertex().getIsFailover().get()) {
+			LOG.info("Notify down tasks when up task's partitionInfo change.");
+			getVertex().getIsFailover().compareAndSet(true, false);
+
+			for (IntermediateResultPartition intermediateResultPartition: getVertex().getProducedPartitions().values()) {
+				for (ExecutionEdge edge : intermediateResultPartition.getConsumers().get(0)) {
+					PartitionInfo partitionInfo = createPartitionInfo(edge);
+					final ExecutionVertex consumerVertex = edge.getTarget();
+					final Execution consumer = consumerVertex.getCurrentExecutionAttempt();
+					final ExecutionState consumerState = consumer.getState();
+					if (consumerState == RUNNING) {
+						consumer.cachePartitionInfo(partitionInfo);
+						consumer.sendPartitionInfos();
+					}
+				}
+			}
 		}
 	}
 
@@ -1611,6 +1636,12 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 		// sanity check
 		if (currentState.isTerminal()) {
 			throw new IllegalStateException("Cannot leave terminal state " + currentState + " to transition to " + targetState + '.');
+		}
+
+		if (FAILED.equals(targetState)) {
+			ExecutionVertex executionVertex = getVertex();
+			LOG.info("{} is in failover.", executionVertex);
+			getVertex().getIsFailover().compareAndSet(false, true);
 		}
 
 		if (STATE_UPDATER.compareAndSet(this, currentState, targetState)) {
