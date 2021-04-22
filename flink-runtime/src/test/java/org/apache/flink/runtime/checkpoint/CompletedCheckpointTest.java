@@ -41,6 +41,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
@@ -220,7 +221,7 @@ public class CompletedCheckpointTest {
 		// Subsume
 		checkpoint.discardOnSubsume();
 
-		verify(state, times(1)).discardState();
+		verify(state, never()).discardState();
 		assertTrue(location.isDisposed());
 		assertTrue(metadata.isDisposed());
 	}
@@ -276,7 +277,7 @@ public class CompletedCheckpointTest {
 
 			checkpoint.discardOnShutdown(status);
 
-			verify(state, times(1)).discardState();
+			verify(state, never()).discardState();
 			assertTrue(discardLocation.isDisposed());
 			assertTrue(discardHandle.isDisposed());
 		}
