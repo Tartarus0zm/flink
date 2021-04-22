@@ -47,15 +47,22 @@ public class CumulativeWindowAssigner extends PanedWindowAssigner<TimeWindow> im
 	private final boolean isEventTime;
 
 	protected CumulativeWindowAssigner(long maxSize, long step, long offset, boolean isEventTime) {
-		if (maxSize <= 0 || step <= 0) {
+		if (maxSize <= 0 || step <= 0 || maxSize < step) {
 			throw new IllegalArgumentException(
-				"CumulativeWindowAssigner parameters must satisfy step > 0 and size > 0");
+				"CumulativeWindowAssigner parameters must satisfy step > 0 and size > 0 and size > step");
 		}
 		if (maxSize % step != 0) {
 			throw new IllegalArgumentException(
 				"CumulativeWindowAssigner requires size must be an integral multiple of step.");
 		}
 
+		if (Math.abs(offset) >= step) {
+			LOGGER.warn("Offset [{}}] is equals to or bigger than step [{}]!", Math.abs(offset), step);
+		}
+
+		if (Math.abs(offset) >= maxSize) {
+			LOGGER.warn("Offset [{}}] is equals to or bigger than size [{}]!", Math.abs(offset), maxSize);
+		}
 		this.maxSize = maxSize;
 		this.step = step;
 		this.offset = offset;
@@ -72,6 +79,22 @@ public class CumulativeWindowAssigner extends PanedWindowAssigner<TimeWindow> im
 			windows.add(new TimeWindow(start, end));
 		}
 		return windows;
+	}
+
+	public TimeWindow getFirstNotLateAssignedWindow(long timestamp, long watermark) {
+		long start = TimeWindow.getWindowStartWithOffset(timestamp, offset, maxSize);
+		long lastEnd = start + maxSize;
+		long firstEnd = TimeWindow.getWindowStartWithOffset(timestamp, offset, step) + step;
+		long firstNonLateWindowEnd = firstEnd;
+		// if first window is late, then calculate the first non-late window
+		if (isEventTime && firstEnd - 1 <= watermark) {
+			firstNonLateWindowEnd = ((watermark + 1 - firstEnd) / step  + 1) * step + firstEnd;
+		}
+		if (firstNonLateWindowEnd <= lastEnd) {
+			return new TimeWindow(start, firstNonLateWindowEnd);
+		} else {
+			return null;
+		}
 	}
 
 	@Override

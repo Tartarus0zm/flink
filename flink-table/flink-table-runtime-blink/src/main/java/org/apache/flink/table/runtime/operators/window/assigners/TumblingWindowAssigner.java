@@ -48,9 +48,12 @@ public class TumblingWindowAssigner extends WindowAssigner<TimeWindow> implement
 	private final boolean isEventTime;
 
 	protected TumblingWindowAssigner(long size, long offset, boolean isEventTime) {
-		if (Math.abs(offset) >= size || size <= 0) {
-			throw new IllegalArgumentException
-				("TumblingWindowAssigner parameters must satisfy abs(offset) < size and size > 0");
+		if (size <= 0) {
+			throw new IllegalArgumentException("TumblingWindowAssigner parameters must satisfy size > 0");
+		}
+
+		if (Math.abs(offset) >= size) {
+			LOGGER.warn("Offset [{}}] is equals to or bigger than size [{}]!", Math.abs(offset), size);
 		}
 		this.size = size;
 		this.offset = offset;
