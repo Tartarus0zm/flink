@@ -276,11 +276,13 @@ class PartitionRequestQueue extends ChannelInboundHandlerAdapter {
 
 	@Override
 	public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) throws Exception {
+		LOG.error("Encountered error by netty");
 		handleException(ctx.channel(), cause);
 	}
 
 	private void handleException(Channel channel, Throwable cause) throws IOException {
-		LOG.error("Encountered error while consuming partitions, channel localAddress:{}, remoteAddress:{}", channel.localAddress(), channel.remoteAddress(), cause);
+		LOG.error("Encountered error while consuming partitions, channel localAddress:{}, remoteAddress:{}," +
+				" channel active: {}", channel.localAddress(), channel.remoteAddress(), channel.isActive(), cause);
 
 		fatalError = true;
 		releaseAllResources();
@@ -316,6 +318,7 @@ class PartitionRequestQueue extends ChannelInboundHandlerAdapter {
 				if (future.isSuccess()) {
 					writeAndFlushNextMessageIfPossible(future.channel());
 				} else if (future.cause() != null) {
+					LOG.error("Encountered error in write.");
 					handleException(future.channel(), future.cause());
 				} else {
 					handleException(future.channel(), new IllegalStateException("Sending cancelled by user."));
