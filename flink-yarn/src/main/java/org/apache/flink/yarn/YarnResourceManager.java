@@ -21,6 +21,7 @@ package org.apache.flink.yarn;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
+import org.apache.flink.api.common.time.Time;
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.GlobalConfiguration;
@@ -88,6 +89,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.apache.flink.configuration.ConfigConstants.KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME;
@@ -142,6 +144,10 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 	private final int maxPreRequestContainers;
 	private int preRequestContainers;
 	private Set<Priority> prioritySet = new HashSet<>();
+
+	private final long slowContainerCheckSec;
+	private final int slowContainerReplaceMaxNum;
+	private AtomicInteger slowContainerReplaceNum = new AtomicInteger(0);
 
 	/**
 	 * executor for start yarn container.
@@ -212,6 +218,9 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 		this.maxPreRequestContainers = flinkConfig.getBoolean(ResourceManagerOptions.ENABLE_HOST_REDUNDANT_TASKMANAGERS)
 			? 0 : flinkConfig.getInteger(ResourceManagerOptions.MAX_PRE_REQUEST_CONTAINERS);
 		this.preRequestContainers = 0;
+
+		this.slowContainerCheckSec = flinkConfig.getLong(YarnConfigOptions.SLOW_CONTAINER_CHECK_SEC);
+		this.slowContainerReplaceMaxNum = flinkConfig.getInteger(YarnConfigOptions.SLOW_CONTAINER_REPLACE_MAX_NUM);
 	}
 
 	protected AMRMClientAsync<AMRMClient.ContainerRequest> createAndStartResourceManagerClient(
@@ -485,6 +494,7 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 	}
 
 	private void startTaskExecutorInContainer(Container container) {
+		final String hostName = container.getNodeId().getHost();
 		final String containerIdStr = container.getId().toString();
 		final ResourceID resourceId = new ResourceID(containerIdStr);
 
@@ -499,13 +509,26 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 				// Context information used to start a TaskExecutor Java process
 				ContainerLaunchContext taskExecutorLaunchContext = createTaskExecutorLaunchContext(
 					containerIdStr,
-					container.getNodeId().getHost());
+					hostName);
 
 				nodeManagerClient.startContainerAsync(container, taskExecutorLaunchContext);
 			} catch (Throwable t) {
 				releaseFailedContainerAndRequestNewContainerIfRequired(container.getId(), t);
 			}
 		});
+		executor.schedule(() -> {
+			if (!taskExecutors.containsKey(resourceId)) {
+				log.warn("It takes more than {} seconds to start and register {} in {}.", slowContainerCheckSec,
+					resourceId, hostName);
+				if (!isAllJobsRunning() && slowContainerReplaceNum.addAndGet(1) <= slowContainerReplaceMaxNum) {
+					requestYarnContainer(null);
+				}
+			}
+		}, slowContainerCheckSec, TimeUnit.SECONDS);
+	}
+
+	private boolean isAllJobsRunning() {
+		return jobStatusMap.values().stream().allMatch(JobStatus.RUNNING::equals);
 	}
 
 	private void releaseFailedContainerAndRequestNewContainerIfRequired(ContainerId containerId, Throwable throwable) {
@@ -705,6 +728,9 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 		if (JobStatus.RUNNING.equals(newJobStatus)) {
 			log.info("Reset preRequestContainers to 0 when job becomes running");
 			preRequestContainers = 0;
+		}
+		if (isAllJobsRunning()) {
+			slowContainerReplaceNum.set(0);
 		}
 	}
 

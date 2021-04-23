@@ -271,6 +271,16 @@ public class YarnConfigOptions {
 				"they doesn't need to be downloaded every time for each application. An example could be " +
 				"hdfs://$namenode_address/path/of/flink/lib");
 
+	public static final ConfigOption<Long> SLOW_CONTAINER_CHECK_SEC =
+		key("yarn.slow-container.check.sec")
+			.defaultValue(60L)
+			.withDescription("Define the check time to determine whether a container is slow.");
+
+	public static final ConfigOption<Integer> SLOW_CONTAINER_REPLACE_MAX_NUM =
+		key("yarn.slow-container.replace.max-num")
+			.defaultValue(3)
+			.withDescription("Max number of containers to replace the slow ones.");
+
 	// ------------------------------------------------------------------------
 
 	/** This class is not meant to be instantiated. */
