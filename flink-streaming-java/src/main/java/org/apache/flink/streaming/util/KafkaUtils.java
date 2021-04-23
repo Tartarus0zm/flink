@@ -48,7 +48,7 @@ public class KafkaUtils {
 
 	private static final String SOURCE_NAME_REGEX = SOURCE_NAME_PREFIX + "\\(.*;.*;.*\\)";
 
-	public KafkaUtils() {}
+	private KafkaUtils() {}
 
 	public static String getKafkaClusterResult(String brokerList) throws Exception {
 		checkNotNull(brokerList);
