@@ -27,12 +27,14 @@ import org.apache.flink.streaming.util.OneInputStreamOperatorTestHarness;
 import org.apache.flink.table.dataformat.BaseRow;
 import org.apache.flink.table.dataformat.GenericRow;
 import org.apache.flink.table.dataformat.JoinedRow;
+import org.apache.flink.table.dataformat.SqlTimestamp;
 import org.apache.flink.table.dataformat.util.BaseRowUtil;
 import org.apache.flink.table.runtime.dataview.StateDataViewStore;
 import org.apache.flink.table.runtime.generated.NamespaceAggsHandleFunction;
 import org.apache.flink.table.runtime.generated.NamespaceAggsHandleFunctionBase;
 import org.apache.flink.table.runtime.generated.NamespaceTableAggsHandleFunction;
 import org.apache.flink.table.runtime.generated.RecordEqualiser;
+import org.apache.flink.table.runtime.operators.bundle.trigger.CountBundleTrigger;
 import org.apache.flink.table.runtime.operators.window.assigners.SessionWindowAssigner;
 import org.apache.flink.table.runtime.operators.window.assigners.TumblingWindowAssigner;
 import org.apache.flink.table.runtime.operators.window.assigners.WindowAssigner;
@@ -49,10 +51,12 @@ import org.apache.flink.table.types.logical.LogicalType;
 import org.apache.flink.table.types.logical.VarCharType;
 import org.apache.flink.util.Collector;
 
+import org.junit.Assume;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized;
 
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collection;
@@ -562,6 +566,103 @@ public class WindowOperatorTest {
 
 		testHarness.processWatermark(new Watermark(5999));
 		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key2", 2L, 2L, 3000L, 6000L, 5999L)));
+		expectedOutput.add(new Watermark(5999));
+		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
+
+		// those don't have any effect...
+		testHarness.processWatermark(new Watermark(6999));
+		testHarness.processWatermark(new Watermark(7999));
+		expectedOutput.add(new Watermark(6999));
+		expectedOutput.add(new Watermark(7999));
+
+		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
+
+		testHarness.close();
+
+		// we close once in the rest...
+		assertEquals("Close was not called.", 2, closeCalled.get());
+	}
+
+	/*
+	 * window two stage is not support table agg now.
+	 */
+	@Test
+	public void testEventTimeTumblingWindowsTwoStage() throws Exception {
+		closeCalled.set(0);
+		Assume.assumeTrue("Two-Stage window not support table aggregate.", !isTableAggregate);
+
+		LocalGlobalAggregateWindowOperator operator = LocalGlobalWindowOperatorBuilder
+			.builder()
+			.withInputFields(inputFieldTypes)
+			.tumble(Duration.ofSeconds(3))
+			.withEventTime(2)
+			.withCountBundleTrigger(new CountBundleTrigger(3))
+			.aggregateAndBuild(getTimeWindowAggFunction(), equaliser, accTypes, aggResultTypes, windowTypes);
+
+		OneInputStreamOperatorTestHarness<BaseRow, BaseRow> testHarness = createTestHarness(operator);
+
+		ConcurrentLinkedQueue<Object> expectedOutput = new ConcurrentLinkedQueue<>();
+
+		testHarness.open();
+
+		// add elements out-of-order
+		testHarness.processElement(record("key2", 1, SqlTimestamp.fromTimestamp(new Timestamp(3999L))));
+		testHarness.processElement(record("key2", 1, SqlTimestamp.fromTimestamp(new Timestamp(3000L))));
+
+		testHarness.processElement(record("key1", 1, SqlTimestamp.fromTimestamp(new Timestamp(20L))));
+		// sum , count
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key2", 2L, 2L)));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key1", 1L, 1L)));
+
+		testHarness.processElement(record("key1", 1, SqlTimestamp.fromTimestamp(new Timestamp(0L))));
+		testHarness.processElement(record("key1", 1, SqlTimestamp.fromTimestamp(new Timestamp(999L))));
+
+		testHarness.processElement(record("key2", 1, SqlTimestamp.fromTimestamp(new Timestamp(1998L))));
+
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key1", 2L, 2L)));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key2", 1L, 1L)));
+
+		testHarness.processElement(record("key2", 1, SqlTimestamp.fromTimestamp(new Timestamp(1999L))));
+		testHarness.processElement(record("key2", 1, SqlTimestamp.fromTimestamp(new Timestamp(1000L))));
+
+		testHarness.processWatermark(new Watermark(999));
+		expectedOutput.add(new Watermark(999));
+		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
+
+		testHarness.processWatermark(new Watermark(1999));
+		expectedOutput.add(new Watermark(1999));
+		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
+
+		testHarness.prepareSnapshotPreBarrier(0L);
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key2", 2L, 2L)));
+
+		// do a snapshot, close and restore again
+		OperatorSubtaskState snapshot = testHarness.snapshot(0L, 0);
+
+		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
+
+		testHarness.close();
+		expectedOutput.clear();
+
+		testHarness = createTestHarness(operator);
+		testHarness.setup();
+		testHarness.initializeState(snapshot);
+		testHarness.open();
+
+		testHarness.processWatermark(new Watermark(2999));
+		expectedOutput.add(new Watermark(2999));
+
+		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
+
+		testHarness.processWatermark(new Watermark(3999));
+		expectedOutput.add(new Watermark(3999));
+		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
+
+		testHarness.processWatermark(new Watermark(4999));
+		expectedOutput.add(new Watermark(4999));
+		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
+
+		testHarness.processWatermark(new Watermark(5999));
 		expectedOutput.add(new Watermark(5999));
 		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
 
@@ -1618,6 +1719,13 @@ public class WindowOperatorTest {
 			throws Exception {
 		return new KeyedOneInputStreamOperatorTestHarness<BaseRow, BaseRow, BaseRow>(
 				operator, keySelector, keyType);
+	}
+
+	private OneInputStreamOperatorTestHarness<BaseRow, BaseRow> createTestHarness(
+		LocalGlobalAggregateWindowOperator operator)
+		throws Exception {
+		return new KeyedOneInputStreamOperatorTestHarness<BaseRow, BaseRow, BaseRow>(
+			operator, keySelector, keyType);
 	}
 
 }

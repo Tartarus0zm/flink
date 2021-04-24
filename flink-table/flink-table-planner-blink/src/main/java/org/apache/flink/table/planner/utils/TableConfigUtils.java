@@ -35,6 +35,7 @@ import scala.concurrent.duration.Duration;
 import static org.apache.flink.table.api.config.ExecutionConfigOptions.TABLE_EXEC_DISABLED_OPERATORS;
 import static org.apache.flink.table.api.config.ExecutionConfigOptions.TABLE_EXEC_SKIP_SAME_UB_UA_ENABLED;
 import static org.apache.flink.table.api.config.OptimizerConfigOptions.TABLE_OPTIMIZER_AGG_PHASE_STRATEGY;
+import static org.apache.flink.table.api.config.OptimizerConfigOptions.TABLE_OPTIMIZER_WINDOW_AGG_PHASE_STRATEGY;
 
 /**
  * Utility class for {@link TableConfig} related helper functions.
@@ -82,6 +83,21 @@ public class TableConfigUtils {
 		String aggPhaseConf = tableConfig.getConfiguration().getString(TABLE_OPTIMIZER_AGG_PHASE_STRATEGY).trim();
 		if (aggPhaseConf.isEmpty()) {
 			return AggregatePhaseStrategy.AUTO;
+		} else {
+			return AggregatePhaseStrategy.valueOf(aggPhaseConf);
+		}
+	}
+
+	/**
+	 * Returns the aggregate phase strategy configuration.
+	 *
+	 * @param tableConfig TableConfig object
+	 * @return the aggregate phase strategy
+	 */
+	public static AggregatePhaseStrategy getWindowAggPhaseStrategy(TableConfig tableConfig) {
+		String aggPhaseConf = tableConfig.getConfiguration().getString(TABLE_OPTIMIZER_WINDOW_AGG_PHASE_STRATEGY).trim();
+		if (aggPhaseConf.isEmpty()) {
+			return AggregatePhaseStrategy.ONE_PHASE;
 		} else {
 			return AggregatePhaseStrategy.valueOf(aggPhaseConf);
 		}

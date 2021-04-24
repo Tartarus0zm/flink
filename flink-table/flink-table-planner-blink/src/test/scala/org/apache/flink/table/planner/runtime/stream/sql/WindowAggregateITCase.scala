@@ -22,23 +22,25 @@ import org.apache.flink.api.common.time.Time
 import org.apache.flink.api.common.typeinfo.TypeInformation
 import org.apache.flink.api.scala._
 import org.apache.flink.table.api.config.ExecutionConfigOptions.{TABLE_EXEC_WINDOW_AGG_ALLOW_LATENESS, TABLE_EXEC_WINDOW_AGG_ALLOW_LATENESS_DEPENDS_ON_TLL_ENABLED, TABLE_EXEC_WINDOW_AGG_RETRACT_INPUT_STREAM_ENABLED, TABLE_EXEC_WINDOW_AGG_WINDOW_START_OFFSET}
+import org.apache.flink.table.api.config.ExecutionConfigOptions
+import org.apache.flink.table.api.config.OptimizerConfigOptions
 import org.apache.flink.table.api.scala._
 import org.apache.flink.table.api.{TableConfig, Types}
 import org.apache.flink.table.planner.plan.utils.WindowEmitStrategy.{TABLE_EXEC_EMIT_EARLY_FIRE_DELAY, TABLE_EXEC_EMIT_EARLY_FIRE_ENABLED, TABLE_EXEC_EVENT_TIME_EMIT_EARLY_FIRE_ENABLED}
 import org.apache.flink.table.planner.plan.utils.JavaUserDefinedAggFunctions.{ConcatDistinctAggFunction, WeightedAvg, WeightedAvgWithMerge}
 import org.apache.flink.table.planner.plan.utils.WindowEmitStrategy.{TABLE_EXEC_EMIT_LATE_FIRE_DELAY, TABLE_EXEC_EMIT_LATE_FIRE_ENABLED}
-import org.apache.flink.table.planner.runtime.stream.sql.WindowAggregateITCase.{MINI_BATCH_ON, WindowMiniBatchEnable}
+import org.apache.flink.table.planner.runtime.stream.sql.WindowAggregateITCase.{LocalGlobalOff, MINI_BATCH_OFF, MINI_BATCH_ON, WindowMiniBatchEnable}
+import org.apache.flink.table.planner.runtime.utils.StreamingWithAggTestBase.AggMode
 import org.apache.flink.table.planner.runtime.utils.StreamingWithStateTestBase.{HEAP_BACKEND, ROCKSDB_BACKEND, StateBackendMode}
 import org.apache.flink.table.planner.runtime.utils.TimeTestUtil.TimestampAndWatermarkWithOffset
 import org.apache.flink.table.planner.runtime.utils._
+import org.apache.flink.table.planner.utils.AggregatePhaseStrategy
 import org.apache.flink.table.planner.utils.TableConfigUtils.getMillisecondFromConfigDuration
 import org.apache.flink.types.Row
-
 import org.junit.Assert.assertEquals
-import org.junit.{Before, Test}
+import org.junit.{Assume, Before, Test}
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
-
 import java.math.BigDecimal
 import java.util
 import java.util.concurrent.TimeUnit
@@ -46,11 +48,11 @@ import java.util.concurrent.TimeUnit
 import scala.collection.Seq
 
 /**
-  * If the UT runs for too long,
-  * we can configure to not run non-Tumble window test cases when MINI_BATCH_ON is turned on.
+  * UT runs for too long,
+  * we not run non-Tumble window test cases when MINI_BATCH_ON and LocalGlobalOn is turned on.
   */
 @RunWith(classOf[Parameterized])
-class WindowAggregateITCase(miniBatchEnable: WindowMiniBatchEnable, mode: StateBackendMode)
+class WindowAggregateITCase(miniBatchEnable: WindowMiniBatchEnable, mode: StateBackendMode, aggMode: AggMode)
   extends StreamingWithStateTestBase(mode) {
 
   // -------------------------------------------------------------------------------
@@ -98,10 +100,20 @@ class WindowAggregateITCase(miniBatchEnable: WindowMiniBatchEnable, mode: StateB
       case _ => {
       }
     }
+    if (aggMode.isLocalAggEnabled) {
+      tEnv.getConfig.getConfiguration.setBoolean(
+        ExecutionConfigOptions.TABLE_EXEC_MINIBATCH_WINDOW_AGG_ENABLED, true)
+      tEnv.getConfig.getConfiguration.setString(OptimizerConfigOptions.TABLE_OPTIMIZER_WINDOW_AGG_PHASE_STRATEGY,
+        AggregatePhaseStrategy.TWO_PHASE.toString)
+      tEnv.getConfig.getConfiguration.setLong(ExecutionConfigOptions.TABLE_OPTIMIZER_WINDOW_AGG_MINIBATCH_SIZE,
+        10L)
+    }
   }
 
   @Test
   def testEventTimeSlidingWindow(): Unit = {
+    Assume.assumeTrue("Not Tumble Window Skip mini-batch & two-stage test.",
+      miniBatchEnable == MINI_BATCH_OFF && aggMode == LocalGlobalOff)
     tEnv.registerFunction("concat_distinct_agg", new ConcatDistinctAggFunction())
 
     val stream = failingDataSource(data)
@@ -147,6 +159,8 @@ class WindowAggregateITCase(miniBatchEnable: WindowMiniBatchEnable, mode: StateB
 
   @Test
   def testEventTimeSlidingWindowWithOffset(): Unit = {
+    Assume.assumeTrue("Not Tumble Window Skip mini-batch & two-stage test.",
+      miniBatchEnable == MINI_BATCH_OFF && aggMode == LocalGlobalOff)
     tEnv.getConfig.getConfiguration.setString(TABLE_EXEC_WINDOW_AGG_WINDOW_START_OFFSET, "-8 h")
     tEnv.registerFunction("concat_distinct_agg", new ConcatDistinctAggFunction())
 
@@ -306,6 +320,8 @@ class WindowAggregateITCase(miniBatchEnable: WindowMiniBatchEnable, mode: StateB
 
   @Test
   def testEventTimeSessionWindow(): Unit = {
+    Assume.assumeTrue("Not Tumble Window Skip mini-batch & two-stage test.",
+      miniBatchEnable == MINI_BATCH_OFF && aggMode == LocalGlobalOff)
     //To verify the "merge" functionality, we create this test with the following characteristics:
     // 1. set the Parallelism to 1, and have the test data out of order
     // 2. create a waterMark with 10ms offset to delay the window emission by 10ms
@@ -419,6 +435,8 @@ class WindowAggregateITCase(miniBatchEnable: WindowMiniBatchEnable, mode: StateB
 
   @Test
   def testDistinctAggWithMergeOnEventTimeSessionGroupWindow(): Unit = {
+    Assume.assumeTrue("Not Tumble Window Skip mini-batch & two-stage test.",
+      miniBatchEnable == MINI_BATCH_OFF && aggMode == LocalGlobalOff)
     // create a watermark with 10ms offset to delay the window emission by 10ms to verify merge
     val sessionWindowTestData = List(
       (1L, 2, "Hello"),       // (1, Hello)       - window
@@ -828,6 +846,8 @@ class WindowAggregateITCase(miniBatchEnable: WindowMiniBatchEnable, mode: StateB
 
   @Test
   def testCumulateWindow(): Unit = {
+    Assume.assumeTrue("Not Tumble Window Skip mini-batch & two-stage test.",
+      miniBatchEnable == MINI_BATCH_OFF && aggMode == LocalGlobalOff)
     val stream = failingDataSource(data)
       .assignTimestampsAndWatermarks(new TimestampAndWatermarkWithOffset
         [(Long, Int, Double, Float, BigDecimal, String, String)](10L))
@@ -1014,6 +1034,69 @@ class WindowAggregateITCase(miniBatchEnable: WindowMiniBatchEnable, mode: StateB
       "Hello world,1970-01-01T00:00:00.005,1970-01-01T00:00:00.010,2,2,3,8,3,4,7")
     assertEquals(expected.sorted.mkString("\n"), sink.getUpsertResults.sorted.mkString("\n"))
   }
+
+  @Test
+  def testEventTimeTumblingWindowWithoutLateness(): Unit = {
+    val data = List(
+      (1L, 1, "Hi"),
+      (2L, 2, "Hello"),
+      (4L, 2, "Hello"),
+      (8L, 3, "Hello world"),
+      (4L, 3, "Hello"),         // out of order, but will be complete in a new window, because failing DataSource
+      (16L, 3, "Hello world"),
+      (9L, 4, "Hello world"),   // out of order
+      (3L, 1, "Hi"))           // too late, drop
+
+    val stream = failingDataSource(data)
+      .assignTimestampsAndWatermarks(new TimestampAndWatermarkWithOffset[(Long, Int, String)](0L))
+    val table = stream.toTable(tEnv, 'long, 'int, 'string, 'rowtime.rowtime)
+    tEnv.registerTable("T1", table)
+    tEnv.registerFunction("weightAvgFun", new WeightedAvgWithMerge)
+
+    val sql =
+      """
+        |SELECT
+        |  `string`,
+        |  TUMBLE_START(rowtime, INTERVAL '0.005' SECOND) as w_start,
+        |  TUMBLE_END(rowtime, INTERVAL '0.005' SECOND),
+        |  COUNT(DISTINCT `long`),
+        |  COUNT(`int`),
+        |  CAST(AVG(`int`) AS INT),
+        |  weightAvgFun(`long`, `int`),
+        |  MIN(`int`),
+        |  MAX(`int`),
+        |  SUM(`int`)
+        |FROM T1
+        |GROUP BY `string`, TUMBLE(rowtime, INTERVAL '0.005' SECOND)
+      """.stripMargin
+
+    val result = tEnv.sqlQuery(sql)
+
+    val fieldTypes: Array[TypeInformation[_]] = Array(
+      Types.STRING,
+      Types.LOCAL_DATE_TIME,
+      Types.LOCAL_DATE_TIME,
+      Types.LONG,
+      Types.LONG,
+      Types.INT,
+      Types.LONG,
+      Types.INT,
+      Types.INT,
+      Types.INT)
+    val fieldNames = fieldTypes.indices.map("f" + _).toArray
+
+    val sink = new TestingUpsertTableSink(Array(0, 1)).configure(fieldNames, fieldTypes)
+    tEnv.registerTableSink("MySink", sink)
+    tEnv.insertInto("MySink", result)
+    tEnv.execute("test two/one stage window")
+
+    val expected = Seq(
+      "Hello world,1970-01-01T00:00:00.005,1970-01-01T00:00:00.010,1,1,3,8,3,3,3",
+      "Hello world,1970-01-01T00:00:00.015,1970-01-01T00:00:00.020,1,1,3,16,3,3,3",
+      "Hello,1970-01-01T00:00,1970-01-01T00:00:00.005,1,1,3,4,3,3,3",
+      "Hi,1970-01-01T00:00,1970-01-01T00:00:00.005,1,1,1,1,1,1,1")
+    assertEquals(expected.sorted.mkString("\n"), sink.getUpsertResults.sorted.mkString("\n"))
+  }
 }
 
 object WindowAggregateITCase {
@@ -1024,13 +1107,20 @@ object WindowAggregateITCase {
   val MINI_BATCH_ON = WindowMiniBatchEnable(true)
   val MINI_BATCH_OFF = WindowMiniBatchEnable(false)
 
-  @Parameterized.Parameters(name = "miniBatchEnable={0}, StateBackend={1}")
+  val LocalGlobalOn = AggMode(isLocalAggEnabled = true)
+  val LocalGlobalOff = AggMode(isLocalAggEnabled = false)
+
+  @Parameterized.Parameters(name = "miniBatchEnable={0}, StateBackend={1}, LocalGlobal={2}")
   def parameters(): util.Collection[Array[Any]] = {
     util.Arrays.asList(
-      Array(MINI_BATCH_ON, HEAP_BACKEND),
-      Array(MINI_BATCH_OFF, HEAP_BACKEND),
-      Array(MINI_BATCH_ON, ROCKSDB_BACKEND),
-      Array(MINI_BATCH_OFF, ROCKSDB_BACKEND)
+      Array(MINI_BATCH_ON, HEAP_BACKEND, LocalGlobalOff),
+      Array(MINI_BATCH_ON, HEAP_BACKEND, LocalGlobalOn),
+      Array(MINI_BATCH_OFF, HEAP_BACKEND, LocalGlobalOff),
+      Array(MINI_BATCH_OFF, HEAP_BACKEND, LocalGlobalOn),
+      Array(MINI_BATCH_ON, ROCKSDB_BACKEND, LocalGlobalOff),
+      Array(MINI_BATCH_ON, ROCKSDB_BACKEND, LocalGlobalOn),
+      Array(MINI_BATCH_OFF, ROCKSDB_BACKEND, LocalGlobalOff),
+      Array(MINI_BATCH_OFF, ROCKSDB_BACKEND, LocalGlobalOn)
     )
   }
 }

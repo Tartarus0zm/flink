@@ -503,6 +503,16 @@ class FlinkRelMdColumnInterval private extends MetadataHandler[ColumnInterval] {
     mq: RelMetadataQuery,
     index: Int): ValueInterval = estimateColumnIntervalOfAggregate(agg, mq, index)
 
+  def getColumnInterval(
+     agg: StreamExecLocalGroupWindowAggregate,
+     mq: RelMetadataQuery,
+     index: Int): ValueInterval = estimateColumnIntervalOfAggregate(agg, mq, index)
+
+  def getColumnInterval(
+     agg: StreamExecGlobalGroupWindowAggregate,
+     mq: RelMetadataQuery,
+     index: Int): ValueInterval = estimateColumnIntervalOfAggregate(agg, mq, index)
+
   private def estimateColumnIntervalOfAggregate(
       aggregate: SingleRel,
       mq: RelMetadataQuery,
@@ -515,6 +525,8 @@ class FlinkRelMdColumnInterval private extends MetadataHandler[ColumnInterval] {
       case agg: StreamExecGlobalGroupAggregate => agg.grouping
       case agg: StreamExecIncrementalGroupAggregate => agg.partialAggGrouping
       case agg: StreamExecGroupWindowAggregate => agg.getGrouping
+      case agg: StreamExecLocalGroupWindowAggregate => agg.getGrouping
+      case agg: StreamExecGlobalGroupWindowAggregate => agg.getGrouping
       case agg: BatchExecGroupAggregateBase => agg.getGrouping ++ agg.getAuxGrouping
       case agg: Aggregate => AggregateUtil.checkAndGetFullGroupSet(agg)
       case agg: BatchExecLocalSortWindowAggregate =>
@@ -589,6 +601,17 @@ class FlinkRelMdColumnInterval private extends MetadataHandler[ColumnInterval] {
             agg.partialAggInfoList.getActualAggregateCalls(aggCallIndex)
           case agg: StreamExecGroupWindowAggregate if agg.aggCalls.length > aggCallIndex =>
             agg.aggCalls(aggCallIndex)
+          case agg: StreamExecGlobalGroupWindowAggregate if agg.aggCalls.length > aggCallIndex =>
+            val aggCallIndexInLocalAgg = getAggCallIndexInLocalAgg(
+              aggCallIndex, agg.globalAggInfoList.getActualAggregateCalls, agg.getInputRowType)
+            if (aggCallIndexInLocalAgg != null) {
+              return fmq.getColumnInterval(agg.getInput, groupSet.length + aggCallIndexInLocalAgg)
+            } else {
+              null
+            }
+          case agg: StreamExecLocalGroupWindowAggregate if agg.aggCalls.length > aggCallIndex =>
+            getAggCallFromLocalAgg(
+              aggCallIndex, agg.localAggInfoList.getActualAggregateCalls, agg.getInput.getRowType)
           case agg: BatchExecLocalHashAggregate =>
             getAggCallFromLocalAgg(aggCallIndex, agg.getAggCallList, agg.getInput.getRowType)
           case agg: BatchExecHashAggregate if agg.isMerge =>

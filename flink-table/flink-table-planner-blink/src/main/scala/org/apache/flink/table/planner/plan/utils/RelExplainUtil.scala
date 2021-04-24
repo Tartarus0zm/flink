@@ -844,4 +844,71 @@ object RelExplainUtil {
       case (k, v) => s"$k = (${v.mkString(", ")})"
     }.mkString(", ")
 
+  def streamWindowGroupAggregationToString(
+    inputRowType: RelDataType,
+    outputRowType: RelDataType,
+    aggInfoList: AggregateInfoList,
+    grouping: Array[Int],
+    namedProperties: Seq[PlannerNamedWindowProperty],
+    shuffleKey: Option[Array[Int]] = None,
+    isLocal: Boolean = false,
+    isGlobal: Boolean = false): String = {
+
+    val aggInfos = aggInfoList.aggInfos
+    val distinctInfos = aggInfoList.distinctInfos
+    val distinctFieldNames = distinctInfos.indices.map(index => s"distinct$$$index")
+    // aggIndex -> distinctFieldName
+    val distinctAggs = distinctInfos.zip(distinctFieldNames)
+      .flatMap(f => f._1.aggIndexes.map(i => (i, f._2)))
+      .toMap
+    val aggFilters = {
+      val distinctAggFilters = distinctInfos
+        .flatMap(d => d.aggIndexes.zip(d.filterArgs))
+        .toMap
+      val otherAggFilters = aggInfos
+        .map(info => (info.aggIndex, info.agg.filterArg))
+        .toMap
+      otherAggFilters ++ distinctAggFilters
+    }
+
+    val inFieldNames = inputRowType.getFieldNames.toList.toArray
+    val outFieldNames = outputRowType.getFieldNames.toList.toArray
+    val groupingNames = grouping.map(inFieldNames(_))
+    val aggOffset = shuffleKey match {
+      case None => grouping.length
+      case Some(k) => k.length
+    }
+    val isIncremental: Boolean = shuffleKey.isDefined
+
+    // TODO output local/global agg call names like Partial_XXX, Final_XXX
+    val aggStrings = if (isLocal) {
+      stringifyLocalAggregates(aggInfos, distinctInfos, distinctAggs, aggFilters, inFieldNames)
+    } else if (isGlobal || isIncremental) {
+      val accFieldNames = inputRowType.getFieldNames.toList.toArray
+      val aggOutputFieldNames = localAggOutputFieldNames(aggOffset, aggInfos, accFieldNames)
+      stringifyGlobalAggregates(aggInfos, distinctAggs, aggOutputFieldNames)
+    } else {
+      stringifyAggregates(aggInfos, distinctAggs, aggFilters, inFieldNames)
+    }
+
+    val isTableAggregate =
+      AggregateUtil.isTableAggregate(aggInfoList.getActualAggregateCalls.toList)
+    val outputFieldNames = if (isLocal) {
+      grouping.map(inFieldNames(_)) ++ localAggOutputFieldNames(aggOffset, aggInfos, outFieldNames)
+    } else if (isIncremental) {
+      val accFieldNames = inputRowType.getFieldNames.toList.toArray
+      grouping.map(inFieldNames(_)) ++ localAggOutputFieldNames(aggOffset, aggInfos, accFieldNames)
+    } else if (isTableAggregate) {
+      outFieldNames.slice(0, grouping.length) ++
+        Seq(s"(${outFieldNames.drop(grouping.length).mkString(", ")})")
+    } else {
+      outFieldNames
+    }
+    val propStrings = namedProperties.map(_.property.toString)
+    (groupingNames ++ aggStrings ++ propStrings).zip(outputFieldNames).map {
+      case (f, o) if f == o => f
+      case (f, o) => s"$f AS $o"
+    }.mkString(", ")
+  }
+
 }
