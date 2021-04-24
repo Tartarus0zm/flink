@@ -24,7 +24,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.Properties;
-import java.util.Random;
 
 import static org.apache.flink.streaming.util.HttpUtil.CHECK_KAFKA_TOPIC_PARTITIONS_API;
 import static org.apache.flink.util.Preconditions.checkNotNull;
@@ -63,7 +62,7 @@ public class KafkaUtils {
 		return JsonUtil.parseKafkaClusterBrokers(response);
 	}
 
-	public static void updateClusterAndBrokers(Properties properties) {
+	public static void updateCluster(Properties properties) {
 		String brokers = properties.getProperty(BOOTSTRAP_SERVERS);
 		if (brokers == null) {
 			LOG.warn("Brokers should not be null.");
@@ -73,26 +72,13 @@ public class KafkaUtils {
 			return;
 		}
 
-		String topicCluster = getTopicCluster(brokers); // Meanwhile, test brokers' validation.
-
-		if (UNKNOWN.equals(topicCluster)) {
-			// Brokers may change.
-			updateCluster(properties);
-			updateBrokersByCluster(properties);
-		} else {
+		if (!properties.contains(KWAI_KAFKA_TOPIC_CLUSTER)){
+			String topicCluster = getTopicCluster(brokers);
 			properties.setProperty(KWAI_KAFKA_TOPIC_CLUSTER, topicCluster);
 		}
 	}
 
-	private static void updateCluster(Properties properties) {
-		if (!properties.contains(KWAI_KAFKA_TOPIC_CLUSTER)) {
-			String[] singleBrokers = properties.getProperty(BOOTSTRAP_SERVERS).split(",");
-			properties.setProperty(KWAI_KAFKA_TOPIC_CLUSTER,
-				getTopicCluster(singleBrokers[new Random().nextInt(singleBrokers.length)]));
-		}
-	}
-
-	private static String getTopicCluster(String brokerList) {
+	public static String getTopicCluster(String brokerList) {
 		String cluster = null;
 		try {
 			cluster = getKafkaClusterResult(brokerList);
@@ -101,22 +87,6 @@ public class KafkaUtils {
 		}
 		return StringUtils.isNotEmpty(cluster)
 			? cluster : UNKNOWN;
-	}
-
-	private static void updateBrokersByCluster(Properties properties) {
-		String topicCluster = properties.getProperty(KWAI_KAFKA_TOPIC_CLUSTER);
-		if (!UNKNOWN.equals(topicCluster)) {
-			String newBrokers = null;
-			try {
-				newBrokers = getKafkaClusterBrokers(topicCluster);
-				LOG.info("FlinkKafkaConsumer get cluster:{} newBrokers:{}", topicCluster, newBrokers);
-			} catch (Exception e2) {
-				LOG.warn("FlinkKafkaConsumer get cluster:{} newBrokers got Exception.", topicCluster, e2);
-			}
-			if (!StringUtils.isEmpty(newBrokers)) {
-				properties.setProperty(BOOTSTRAP_SERVERS, newBrokers);
-			}
-		}
 	}
 
 	/**

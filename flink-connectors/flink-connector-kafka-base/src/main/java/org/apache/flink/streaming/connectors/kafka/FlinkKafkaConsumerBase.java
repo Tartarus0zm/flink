@@ -30,6 +30,7 @@ import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.api.java.tuple.Tuple3;
 import org.apache.flink.api.java.typeutils.ResultTypeQueryable;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.GlobalConfiguration;
 import org.apache.flink.metrics.Counter;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.runtime.dispatcher.ReservedDynamicConfig;
@@ -84,6 +85,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 
+import static org.apache.flink.streaming.connectors.kafka.config.KafkaConnectorConfig.CONNECTOR_CALL_QINGTENG_KAFKA_REST;
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.COMMITS_FAILED_METRICS_COUNTER;
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.COMMITS_SUCCEEDED_METRICS_COUNTER;
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.FLINK_KAFKA_CONSUMER_VERSION;
@@ -314,6 +316,12 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 
 		checkGroupId(props);
 		this.properties = props;
+
+		Configuration conf = GlobalConfiguration.loadConfiguration();
+		if (conf.get(CONNECTOR_CALL_QINGTENG_KAFKA_REST)) {
+			LOG.info("Kafka consumer ready to call qingteng rest to updateCluster.");
+			KafkaUtils.updateCluster(properties);
+		}
 	}
 
 	/**
@@ -605,7 +613,6 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 			LOG.warn("Set flink kafka consumer version got exception", e);
 		}
 
-		KafkaUtils.updateClusterAndBrokers(this.properties);
 		topicCluster = this.properties.getProperty(KafkaUtils.KWAI_KAFKA_TOPIC_CLUSTER);
 
 		LOG.info("Flink kafka consumer version: {}, topic cluster: {}, brokers: {}",

@@ -20,6 +20,7 @@ package org.apache.flink.streaming.connectors.kafka;
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.api.common.functions.RuntimeContext;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.GlobalConfiguration;
 import org.apache.flink.metrics.Gauge;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.runtime.state.FunctionSnapshotContext;
@@ -48,6 +49,7 @@ import java.util.Properties;
 import java.util.Set;
 
 import static java.util.Objects.requireNonNull;
+import static org.apache.flink.streaming.connectors.kafka.config.KafkaConnectorConfig.CONNECTOR_CALL_QINGTENG_KAFKA_REST;
 import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 import static org.apache.flink.util.PropertiesUtil.getLong;
@@ -121,6 +123,12 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 			partitionDiscoveryIntervalMillis == PARTITION_DISCOVERY_DISABLED || partitionDiscoveryIntervalMillis > 0,
 			"Cannot define a negative or zero value for the topic / partition discovery interval.");
 		LOG.info("FlinkKafkaProducerBase partitionDiscoveryIntervalMillis: {}", partitionDiscoveryIntervalMillis);
+
+		Configuration conf = GlobalConfiguration.loadConfiguration();
+		if (conf.get(CONNECTOR_CALL_QINGTENG_KAFKA_REST)) {
+			LOG.info("Kafka producer ready to call qingteng rest to updateCluster.");
+			KafkaUtils.updateCluster(this.producerConfig);
+		}
 	}
 
 	// ----------------------------------- Utilities --------------------------
@@ -130,8 +138,8 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 	 */
 	@Override
 	public void open(Configuration configuration) {
-		KafkaUtils.updateClusterAndBrokers(producerConfig);
 		checkAndAddDefaultClientID(this.producerConfig);
+
 		producer = getKafkaProducer(this.producerConfig);
 
 		RuntimeContext ctx = getRuntimeContext();
