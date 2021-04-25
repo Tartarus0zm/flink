@@ -431,7 +431,7 @@ public abstract class SchedulerBase implements SchedulerNG {
 	 * Currently, only {@link LegacyScheduler} requires direct access to the execution graph.
 	 */
 	@Deprecated
-	protected ExecutionGraph getExecutionGraph() {
+	public ExecutionGraph getExecutionGraph() {
 		return executionGraph;
 	}
 

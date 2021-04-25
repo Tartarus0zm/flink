@@ -75,6 +75,11 @@ public class TestingJobManagerRunner implements JobManagerRunner {
 	}
 
 	@Override
+	public JobMasterService getJobMasterService() {
+		throw new UnsupportedOperationException();
+	}
+
+	@Override
 	public CompletableFuture<Void> closeAsync() {
 		closeAsyncLatch.trigger();
 		if (!blockingTermination) {

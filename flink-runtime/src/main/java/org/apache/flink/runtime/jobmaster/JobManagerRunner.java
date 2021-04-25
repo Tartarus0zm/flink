@@ -58,4 +58,6 @@ public interface JobManagerRunner extends AutoCloseableAsync {
 	 * @return job id of the executed job
 	 */
 	JobID getJobID();
+
+	JobMasterService getJobMasterService();
 }

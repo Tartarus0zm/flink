@@ -33,6 +33,7 @@ import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.executiongraph.ArchivedExecutionGraph;
 import org.apache.flink.runtime.executiongraph.Execution;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
+import org.apache.flink.runtime.executiongraph.ExecutionGraph;
 import org.apache.flink.runtime.executiongraph.JobStatusListener;
 import org.apache.flink.runtime.executiongraph.TaskFailureListener;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
@@ -147,4 +148,6 @@ public interface SchedulerNG {
 																			RpcTaskManagerGateway rpcTaskManagerGateway,
 																			List<TaskExecutionStatus> taskExecutionStatusList,
 																			Time timeout);
+
+	ExecutionGraph getExecutionGraph();
 }

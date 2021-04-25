@@ -172,6 +172,11 @@ public class JobManagerRunnerImpl implements LeaderContender, OnCompletionAction
 		return jobGraph.getJobID();
 	}
 
+	@Override
+	public JobMasterService getJobMasterService() {
+		return jobMasterService;
+	}
+
 	//----------------------------------------------------------------------------------------------
 	// Lifecycle management
 	//----------------------------------------------------------------------------------------------

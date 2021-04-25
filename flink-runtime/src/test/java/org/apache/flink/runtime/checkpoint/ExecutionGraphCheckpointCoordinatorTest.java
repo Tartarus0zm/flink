@@ -68,6 +68,7 @@ public class ExecutionGraphCheckpointCoordinatorTest extends TestLogger {
 		assertThat(checkpointCoordinator.isShutdown(), is(false));
 
 		graph.failGlobal(new Exception("Test Exception"));
+		graph.shutdownCheckpointCoordinator();
 
 		assertThat(checkpointCoordinator.isShutdown(), is(true));
 		assertThat(counterShutdownFuture.get(), is(JobStatus.FAILED));
@@ -125,6 +126,8 @@ public class ExecutionGraphCheckpointCoordinatorTest extends TestLogger {
 		}
 
 		assertThat(graph.getTerminationFuture().get(), is(JobStatus.FINISHED));
+
+		graph.shutdownCheckpointCoordinator();
 
 		assertThat(checkpointCoordinator.isShutdown(), is(true));
 		assertThat(counterShutdownFuture.get(), is(JobStatus.FINISHED));
