@@ -21,7 +21,6 @@ package org.apache.flink.yarn;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
-import org.apache.flink.api.common.time.Time;
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.GlobalConfiguration;
@@ -485,6 +484,22 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 			excessContainers.forEach(this::returnExcessContainer);
 			requiredContainers.forEach(this::startTaskExecutorInContainer);
 
+			executor.schedule(() -> {
+				for (Container container: requiredContainers) {
+					String host = container.getNodeId().getHost();
+					ResourceID resourceId = new ResourceID(container.getId().toString());
+					if (!taskExecutors.containsKey(resourceId)) {
+						log.warn("It takes more than {} seconds to start and register {} in {}.", slowContainerCheckSec,
+							resourceId, host);
+						if (!isAllJobsRunning()
+							&& slowContainerReplaceNum.addAndGet(1) <= slowContainerReplaceMaxNum) {
+							blacklist.reportAndUpdateNormalBlacklist(new BlackNode(host, null));
+							requestYarnContainer(null);
+						}
+					}
+				}
+			}, slowContainerCheckSec, TimeUnit.SECONDS);
+
 			// if we are waiting for no further containers, we can go to the
 			// regular heartbeat interval
 			if (numPendingContainerRequests.get() <= 0) {
@@ -494,7 +509,6 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 	}
 
 	private void startTaskExecutorInContainer(Container container) {
-		final String hostName = container.getNodeId().getHost();
 		final String containerIdStr = container.getId().toString();
 		final ResourceID resourceId = new ResourceID(containerIdStr);
 
@@ -509,22 +523,13 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 				// Context information used to start a TaskExecutor Java process
 				ContainerLaunchContext taskExecutorLaunchContext = createTaskExecutorLaunchContext(
 					containerIdStr,
-					hostName);
+					container.getNodeId().getHost());
 
 				nodeManagerClient.startContainerAsync(container, taskExecutorLaunchContext);
 			} catch (Throwable t) {
 				releaseFailedContainerAndRequestNewContainerIfRequired(container.getId(), t);
 			}
 		});
-		executor.schedule(() -> {
-			if (!taskExecutors.containsKey(resourceId)) {
-				log.warn("It takes more than {} seconds to start and register {} in {}.", slowContainerCheckSec,
-					resourceId, hostName);
-				if (!isAllJobsRunning() && slowContainerReplaceNum.addAndGet(1) <= slowContainerReplaceMaxNum) {
-					requestYarnContainer(null);
-				}
-			}
-		}, slowContainerCheckSec, TimeUnit.SECONDS);
 	}
 
 	private boolean isAllJobsRunning() {
