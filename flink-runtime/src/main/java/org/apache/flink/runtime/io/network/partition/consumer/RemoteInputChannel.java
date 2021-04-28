@@ -610,8 +610,6 @@ public class RemoteInputChannel extends InputChannel implements BufferRecycler, 
 		setError(cause);
 	}
 
-
-
 	private static class BufferReorderingException extends IOException {
 
 		private static final long serialVersionUID = -888282210356266816L;

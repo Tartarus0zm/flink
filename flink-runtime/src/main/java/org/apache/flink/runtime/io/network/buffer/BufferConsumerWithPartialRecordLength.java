@@ -29,7 +29,15 @@ public class BufferConsumerWithPartialRecordLength {
 	}
 
 	public boolean cleanupPartialRecord() {
+		// TODO: more cases to consider.
+		if (partialRecordLength == 0 || !bufferConsumer.isStartOfDataBuffer()) {
+			return true;
+		}
 		bufferConsumer.skip(partialRecordLength);
-		return true;
+		if (partialRecordLength < bufferConsumer.getBufferMaxCapacity()) {
+			return true;
+		} else {
+			return false;
+		}
 	}
 }

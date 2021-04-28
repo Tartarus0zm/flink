@@ -62,7 +62,6 @@ public class ApproximateLocalRecoveryDownstreamITCase extends TestLogger {
 
 	@Test
 	public void localUpperTaskFailureRecovery() throws Exception {
-		final int failAfterElements = 150;
 		final StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
 		env.setParallelism(1)
 			.setBufferTimeout(0)
@@ -83,6 +82,28 @@ public class ApproximateLocalRecoveryDownstreamITCase extends TestLogger {
 				}
 			})
 			.slotSharingGroup("map");
+
+		FailingMapper.failedBefore = false;
+		tryExecute(env, "testThreeTasks");
+	}
+
+	@Test
+	public void testSingleTaskFailover() throws Exception {
+		final int failAfterElements = 57;
+		final StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
+		env.setParallelism(1)
+			.setBufferTimeout(0)
+			.setMaxParallelism(128)
+			.disableOperatorChaining()
+			.setRestartStrategy(RestartStrategies.fixedDelayRestart(1, 0));
+		env.getCheckpointConfig().setApproximateLocalRecovery(true);
+
+		env.addSource(new AppSourceFunction())
+			.slotSharingGroup("source")
+			.map(new FailingMapper<>(failAfterElements))
+			.slotSharingGroup("map")
+			.addSink(new ValidatingAtMostOnceSink(300))
+			.slotSharingGroup("sink");
 
 		FailingMapper.failedBefore = false;
 		tryExecute(env, "testThreeTasks");
@@ -135,11 +156,11 @@ public class ApproximateLocalRecoveryDownstreamITCase extends TestLogger {
 			while (running) {
 				synchronized (ctx.getCheckpointLock()) {
 					System.out.println("source " + index);
-					if (!failedBefore && index == 10) {
-						failedBefore = true;
-						System.out.println("---------------Source failed---------------");
-						throw new RuntimeException("Manual exception");
-					}
+//					if (!failedBefore && index == 10) {
+//						failedBefore = true;
+//						System.out.println("---------------Source failed---------------");
+//						throw new RuntimeException("Manual exception");
+//					}
 
 //					if (index % 100 == 0) {
 //						Thread.sleep(50);
@@ -224,13 +245,14 @@ public class ApproximateLocalRecoveryDownstreamITCase extends TestLogger {
 		@Override
 		public T map(T value) throws Exception {
 			numElementsTotal++;
-			System.out.println(numElementsTotal + " " + ((InvertedKeyTuple) value).index);
+			System.out.println("map " + ((InvertedKeyTuple) value).index);
 
 			if (!failedBefore) {
 				Thread.sleep(10);
 
 				if (failer && numElementsTotal >= failCount) {
 					failedBefore = true;
+					System.out.println("-----------------map fail---------------");
 					throw new Exception("Artificial Test Failure");
 				}
 			}
@@ -262,6 +284,7 @@ public class ApproximateLocalRecoveryDownstreamITCase extends TestLogger {
 
 		@Override
 		public void invoke(InvertedKeyTuple tuple, SinkFunction.Context ctx) throws Exception {
+			System.out.println("sink " + tuple.index);
 			assert tuple.selectedChannel < numberOfInputChannels;
 			numElements[tuple.selectedChannel]++;
 
@@ -276,6 +299,7 @@ public class ApproximateLocalRecoveryDownstreamITCase extends TestLogger {
 			if (allReachNumElementsTotal) {
 				assert Collections.max(Arrays.asList(indexReachingNumElements))
 					>= numElementsTotal * numberOfInputChannels;
+				System.out.println("-----------------sink fail-----------------");
 				throw new SuccessException();
 			}
 		}

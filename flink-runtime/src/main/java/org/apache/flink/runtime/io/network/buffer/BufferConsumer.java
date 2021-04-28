@@ -115,6 +115,10 @@ public class BufferConsumer implements Closeable {
 		currentReaderPosition += partialRecordLength;
 	}
 
+	boolean isStartOfDataBuffer() {
+		return buffer.isBuffer() && currentReaderPosition == 0;
+	}
+
 	/**
 	 * Returns a retained copy with separate indexes. This allows to read from the same {@link MemorySegment} twice.
 	 *

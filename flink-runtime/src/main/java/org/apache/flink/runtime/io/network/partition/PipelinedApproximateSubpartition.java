@@ -41,8 +41,7 @@ public class PipelinedApproximateSubpartition extends PipelinedSubpartition {
 	@Override
 	public Buffer buildSliceBuffer(BufferConsumerWithPartialRecordLength bufferConsumerWithPartialRecordLength) {
 		if (cleanupPartialRecord) {
-			bufferConsumerWithPartialRecordLength.cleanupPartialRecord();
-			cleanupPartialRecord = false;
+			cleanupPartialRecord = !bufferConsumerWithPartialRecordLength.cleanupPartialRecord();
 		}
 		return bufferConsumerWithPartialRecordLength.getBufferConsumer().build();
 	}
