@@ -25,6 +25,7 @@ import { JobManagerComponent } from './job-manager.component';
 import { JobManagerConfigurationComponent } from './configuration/job-manager-configuration.component';
 import { JobManagerLogsComponent } from './logs/job-manager-logs.component';
 import { JobManagerStdoutComponent } from './stdout/job-manager-stdout.component';
+import {JobManagerThreadDumpComponent} from "./thread-dump/job-manager-thread-dump.component";
 
 @NgModule({
   imports: [CommonModule, ShareModule, JobManagerRoutingModule],
@@ -32,7 +33,8 @@ import { JobManagerStdoutComponent } from './stdout/job-manager-stdout.component
     JobManagerComponent,
     JobManagerConfigurationComponent,
     JobManagerLogsComponent,
-    JobManagerStdoutComponent
+    JobManagerStdoutComponent,
+    JobManagerThreadDumpComponent
   ]
 })
 export class JobManagerModule {}

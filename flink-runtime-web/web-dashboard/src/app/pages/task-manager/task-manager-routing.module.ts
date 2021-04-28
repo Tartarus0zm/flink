@@ -23,6 +23,7 @@ import { TaskManagerListComponent } from './list/task-manager-list.component';
 import { TaskManagerLogsComponent } from './logs/task-manager-logs.component';
 import { TaskManagerMetricsComponent } from './metrics/task-manager-metrics.component';
 import { TaskManagerStdoutComponent } from './stdout/task-manager-stdout.component';
+import { TaskManagerThreadDumpComponent } from './thread-dump/task-manager-thread-dump.component';
 
 const routes: Routes = [
   {
@@ -52,6 +53,13 @@ const routes: Routes = [
         component: TaskManagerStdoutComponent,
         data: {
           path: 'stdout'
+        }
+      },
+      {
+        path: 'thread-dump',
+        component: TaskManagerThreadDumpComponent,
+        data: {
+            path: 'thread-dump'
         }
       },
       {
