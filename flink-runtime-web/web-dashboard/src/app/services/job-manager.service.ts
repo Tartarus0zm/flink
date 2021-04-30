@@ -19,6 +19,8 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { BASE_URL } from 'config';
+import { map } from "rxjs/operators";
+import { JobManagerThreadDumpInterface } from "../interfaces/job-manager";
 
 @Injectable({
   providedIn: 'root'
@@ -49,6 +51,18 @@ export class JobManagerService {
       responseType: 'text',
       headers: new HttpHeaders().append('Cache-Control', 'no-cache')
     });
+  }
+
+  /**
+   * Load JM thread dump
+   */
+  loadThreadDump() {
+    return this.httpClient
+        .get<JobManagerThreadDumpInterface>(`${BASE_URL}/jobmanager/thread-dump`)
+        .pipe(
+            map(jobManagerThreadDump => {
+              return jobManagerThreadDump.threadInfos.map(threadInfo => threadInfo.stringifiedThreadInfo).join('');
+            }));
   }
 
   constructor(private httpClient: HttpClient) {}
