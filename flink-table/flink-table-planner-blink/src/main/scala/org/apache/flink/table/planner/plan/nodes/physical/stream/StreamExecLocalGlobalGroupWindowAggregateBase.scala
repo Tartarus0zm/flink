@@ -18,12 +18,6 @@
 
 package org.apache.flink.table.planner.plan.nodes.physical.stream
 
-import java.util
-
-import org.apache.calcite.plan.{RelOptCluster, RelTraitSet}
-import org.apache.calcite.rel.`type`.RelDataType
-import org.apache.calcite.rel.core.AggregateCall
-import org.apache.calcite.rel.{RelNode, SingleRel}
 import org.apache.flink.table.api.{TableConfig, TableException}
 import org.apache.flink.table.dataformat.BaseRow
 import org.apache.flink.table.planner.calcite.FlinkRelBuilder.PlannerNamedWindowProperty
@@ -36,6 +30,13 @@ import org.apache.flink.table.planner.plan.utils._
 import org.apache.flink.table.runtime.operators.window.LocalGlobalWindowOperatorBuilder
 import org.apache.flink.table.types.logical.LogicalType
 
+import org.apache.calcite.plan.{RelOptCluster, RelTraitSet}
+import org.apache.calcite.rel.`type`.RelDataType
+import org.apache.calcite.rel.core.AggregateCall
+import org.apache.calcite.rel.{RelNode, SingleRel}
+
+import java.util
+
 import scala.collection.JavaConversions._
 
 /**
@@ -44,6 +45,7 @@ import scala.collection.JavaConversions._
   * <p> Only support Event-time.
   * <p> Not support allow lateness.
   * <p> Not support early-fire and later-fire.
+  * <p> Not support Table Aggregate.
   */
 abstract class StreamExecLocalGlobalGroupWindowAggregateBase(
     cluster: RelOptCluster,
@@ -127,18 +129,6 @@ abstract class StreamExecLocalGlobalGroupWindowAggregateBase(
           "please re-check sql grammar. \n" +
           s"Note: Windowed GroupBy $aggType should not follow a" +
           "non-windowed GroupBy aggregation.")
-    }
-
-    val isCountWindow = window match {
-      case TumblingGroupWindow(_, _, size) if hasRowIntervalType(size) => true
-      case _ => false
-    }
-
-    if (isCountWindow && grouping.length > 0 && config.getMinIdleStateRetentionTime < 0) {
-      LOG.warn(
-        "No state retention interval configured for a query which accumulates state. " +
-          "Please provide a query configuration with valid retention interval to prevent " +
-          "excessive state size. You may specify a retention time of 0 to not clean up the state.")
     }
 
     val timeIdx = if (isRowtimeAttribute(window.timeAttribute)) {

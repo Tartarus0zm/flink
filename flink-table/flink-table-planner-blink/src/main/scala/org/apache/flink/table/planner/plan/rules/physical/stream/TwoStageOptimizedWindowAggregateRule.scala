@@ -18,11 +18,6 @@
 
 package org.apache.flink.table.planner.plan.rules.physical.stream
 
-import java.util
-
-import org.apache.calcite.plan.RelOptRule.{any, operand}
-import org.apache.calcite.plan.{RelOptRule, RelOptRuleCall}
-import org.apache.calcite.rel.RelNode
 import org.apache.flink.table.api.config.ExecutionConfigOptions
 import org.apache.flink.table.planner.calcite.{FlinkContext, FlinkTypeFactory}
 import org.apache.flink.table.planner.plan.`trait`.{AccMode, AccModeTrait, FlinkRelDistribution, FlinkRelDistributionTraitDef}
@@ -36,6 +31,14 @@ import org.apache.flink.table.planner.plan.utils.{AggregateInfoList, AggregateUt
 import org.apache.flink.table.planner.utils.AggregatePhaseStrategy
 import org.apache.flink.table.planner.utils.TableConfigUtils.getWindowAggPhaseStrategy
 
+import org.apache.calcite.plan.RelOptRule.{any, operand}
+import org.apache.calcite.plan.{RelOptRule, RelOptRuleCall}
+import org.apache.calcite.rel.RelNode
+
+import java.util
+
+import scala.collection.JavaConversions._
+
 /**
   * Rule that matches [[StreamExecGroupWindowAggregate]] on [[StreamExecExchange]]
   * with the following condition:
@@ -46,6 +49,7 @@ import org.apache.flink.table.planner.utils.TableConfigUtils.getWindowAggPhaseSt
   * 5. only support event-time tumble window,
   * 6. not allow lateness,
   * 7. not support early-fire and later-fire,
+  * 8. not support Table Aggregate.
   *
   * and converts them to
   * {{{
@@ -81,13 +85,17 @@ class TwoStageOptimizedWindowAggregateRule extends RelOptRule(
 
     val isMiniBatchEnabled = tableConfig.getConfiguration.getBoolean(
       ExecutionConfigOptions.TABLE_EXEC_MINIBATCH_WINDOW_AGG_ENABLED)
-    val isTwoPhaseEnabled = getWindowAggPhaseStrategy(tableConfig) != AggregatePhaseStrategy.ONE_PHASE
+    val isTwoPhaseEnabled =
+      getWindowAggPhaseStrategy(tableConfig) == AggregatePhaseStrategy.TWO_PHASE
     val emitStrategy = WindowEmitStrategy(tableConfig, agg.window)
+    val isTableAggregate =
+      AggregateUtil.isTableAggregate(aggInfoList.getActualAggregateCalls.toList)
 
     isMiniBatchEnabled && isTwoPhaseEnabled && isRowtimeAttribute(agg.window.timeAttribute) &&
       AggregateUtil.doAllSupportPartialMerge(aggInfoList.aggInfos) &&
       !isInputSatisfyRequiredDistribution(realInput, agg.getGrouping) &&
-      agg.window.isInstanceOf[TumblingGroupWindow] && !emitStrategy.produceUpdates
+      agg.window.isInstanceOf[TumblingGroupWindow] && !emitStrategy.produceUpdates &&
+      !isTableAggregate
   }
 
   private def isInputSatisfyRequiredDistribution(input: RelNode, keys: Array[Int]): Boolean = {

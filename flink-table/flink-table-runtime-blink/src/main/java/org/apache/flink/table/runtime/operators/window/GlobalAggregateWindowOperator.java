@@ -33,7 +33,6 @@ import org.apache.flink.table.runtime.dataview.PerWindowStateDataViewStore;
 import org.apache.flink.table.runtime.generated.GeneratedNamespaceAggsHandleFunction;
 import org.apache.flink.table.runtime.generated.GeneratedRecordEqualiser;
 import org.apache.flink.table.runtime.generated.NamespaceAggsHandleFunction;
-import org.apache.flink.table.runtime.generated.RecordEqualiser;
 import org.apache.flink.table.runtime.operators.bundle.trigger.CountBundleTrigger;
 import org.apache.flink.table.runtime.operators.window.assigners.WindowAssigner;
 import org.apache.flink.table.runtime.operators.window.internal.InternalWindowProcessFunction;
@@ -68,16 +67,8 @@ public class GlobalAggregateWindowOperator<K, W extends Window> extends LocalGlo
 	private GeneratedNamespaceAggsHandleFunction<W> localGeneratedAggWindowAggregator;
 	private GeneratedNamespaceAggsHandleFunction<W> globalGeneratedAggWindowAggregator;
 
-	/** only for global window agg. */
 	private transient InternalValueState<K, W, BaseRow> windowState;
 	private transient InternalValueState<K, W, BaseRow> previousState;
-
-	/**
-	 * The util to compare two BaseRow equals to each other.
-	 * As different BaseRow can't be equals directly, we use a code generated util to handle this.
-	 */
-	protected RecordEqualiser equaliser;
-	private GeneratedRecordEqualiser generatedEqualiser;
 
 	GlobalAggregateWindowOperator(
 		GeneratedNamespaceAggsHandleFunction<W> localGeneratedAggWindowAggregator,

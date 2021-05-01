@@ -48,11 +48,14 @@ import java.util.concurrent.TimeUnit
 import scala.collection.Seq
 
 /**
-  * UT runs for too long,
+  * <p>UT runs for too long,
   * we not run non-Tumble window test cases when MINI_BATCH_ON and LocalGlobalOn is turned on.
   */
 @RunWith(classOf[Parameterized])
-class WindowAggregateITCase(miniBatchEnable: WindowMiniBatchEnable, mode: StateBackendMode, aggMode: AggMode)
+class WindowAggregateITCase(
+       miniBatchEnable: WindowMiniBatchEnable,
+       mode: StateBackendMode,
+       aggMode: AggMode)
   extends StreamingWithStateTestBase(mode) {
 
   // -------------------------------------------------------------------------------
@@ -94,8 +97,10 @@ class WindowAggregateITCase(miniBatchEnable: WindowMiniBatchEnable, mode: StateB
     super.before();
     miniBatchEnable match {
       case MINI_BATCH_ON => {
-        tEnv.getConfig.getConfiguration.setBoolean("kwai.table.conf.table.exec.mini-batch.window-agg.enabled", true)
-        tEnv.getConfig.getConfiguration.setLong("kwai.table.conf.table.optimizer.window.agg.mini-batch.size", 10L)
+        tEnv.getConfig.getConfiguration.setBoolean(
+          "kwai.table.conf.table.exec.mini-batch.window-agg.enabled", true)
+        tEnv.getConfig.getConfiguration.setLong(
+          "kwai.table.conf.table.optimizer.window.agg.mini-batch.size", 10L)
       }
       case _ => {
       }
@@ -103,9 +108,11 @@ class WindowAggregateITCase(miniBatchEnable: WindowMiniBatchEnable, mode: StateB
     if (aggMode.isLocalAggEnabled) {
       tEnv.getConfig.getConfiguration.setBoolean(
         ExecutionConfigOptions.TABLE_EXEC_MINIBATCH_WINDOW_AGG_ENABLED, true)
-      tEnv.getConfig.getConfiguration.setString(OptimizerConfigOptions.TABLE_OPTIMIZER_WINDOW_AGG_PHASE_STRATEGY,
+      tEnv.getConfig.getConfiguration.setString(
+        OptimizerConfigOptions.TABLE_OPTIMIZER_WINDOW_AGG_PHASE_STRATEGY,
         AggregatePhaseStrategy.TWO_PHASE.toString)
-      tEnv.getConfig.getConfiguration.setLong(ExecutionConfigOptions.TABLE_OPTIMIZER_WINDOW_AGG_MINIBATCH_SIZE,
+      tEnv.getConfig.getConfiguration.setLong(
+        ExecutionConfigOptions.TABLE_OPTIMIZER_WINDOW_AGG_MINIBATCH_SIZE,
         10L)
     }
   }
@@ -1042,10 +1049,11 @@ class WindowAggregateITCase(miniBatchEnable: WindowMiniBatchEnable, mode: StateB
       (2L, 2, "Hello"),
       (4L, 2, "Hello"),
       (8L, 3, "Hello world"),
-      (4L, 3, "Hello"),         // out of order, but will be complete in a new window, because failing DataSource
+      //out of order, but will be complete in a new window, because failing DataSource
+      (4L, 3, "Hello"),
       (16L, 3, "Hello world"),
-      (9L, 4, "Hello world"),   // out of order
-      (3L, 1, "Hi"))           // too late, drop
+      (9L, 4, "Hello world"),// out of order
+      (3L, 1, "Hi"))// too late, drop
 
     val stream = failingDataSource(data)
       .assignTimestampsAndWatermarks(new TimestampAndWatermarkWithOffset[(Long, Int, String)](0L))

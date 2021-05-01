@@ -309,9 +309,11 @@ class FlinkRelMdModifiedMonotonicity private extends MetadataHandler[ModifiedMon
   def getRelModifiedMonotonicity(
       rel: StreamExecGlobalGroupWindowAggregate,
       mq: RelMetadataQuery): RelModifiedMonotonicity = {
-    // global and local agg should have same update monotonicity
-    val fmq = FlinkRelMetadataQuery.reuseOrCreate(mq)
-    fmq.getRelModifiedMonotonicity(rel.getInput)
+    if (allAppend(mq, rel.getInput)) {
+      constants(rel.getRowType.getFieldCount)
+    } else {
+      null
+    }
   }
 
   def getRelModifiedMonotonicity(

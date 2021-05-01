@@ -37,7 +37,9 @@ import org.apache.flink.streaming.api.operators.TimestampedCollector;
 import org.apache.flink.streaming.api.operators.Triggerable;
 import org.apache.flink.table.dataformat.BaseRow;
 import org.apache.flink.table.dataformat.JoinedRow;
+import org.apache.flink.table.runtime.generated.GeneratedRecordEqualiser;
 import org.apache.flink.table.runtime.generated.NamespaceAggsHandleFunction;
+import org.apache.flink.table.runtime.generated.RecordEqualiser;
 import org.apache.flink.table.runtime.operators.bundle.trigger.BundleTrigger;
 import org.apache.flink.table.runtime.operators.bundle.trigger.BundleTriggerCallback;
 import org.apache.flink.table.runtime.operators.bundle.trigger.CountBundleTrigger;
@@ -141,6 +143,13 @@ public abstract class LocalGlobalAggregateWindowOperator<K, W extends Window>
 	protected transient TriggerContext triggerContext;
 
 	protected transient JoinedRow reuseOutput;
+
+	/**
+	 * The util to compare two BaseRow equals to each other.
+	 * As different BaseRow can't be equals directly, we use a code generated util to handle this.
+	 */
+	protected RecordEqualiser equaliser;
+	protected GeneratedRecordEqualiser generatedEqualiser;
 
 	// ------------------------------------------------------------------------
 	// Metrics

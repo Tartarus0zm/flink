@@ -18,11 +18,6 @@
 
 package org.apache.flink.table.planner.plan.nodes.physical.stream
 
-import org.apache.calcite.plan.{RelOptCluster, RelTraitSet}
-import org.apache.calcite.rel.{RelNode, RelWriter}
-import org.apache.calcite.rel.`type`.RelDataType
-import org.apache.calcite.rel.core.AggregateCall
-import org.apache.calcite.tools.RelBuilder
 import org.apache.flink.api.dag.Transformation
 import org.apache.flink.streaming.api.transformations.OneInputTransformation
 import org.apache.flink.table.api.TableConfig
@@ -33,22 +28,29 @@ import org.apache.flink.table.planner.codegen.{CodeGeneratorContext, EqualiserCo
 import org.apache.flink.table.planner.codegen.agg.AggsHandlerCodeGenerator
 import org.apache.flink.table.planner.delegation.StreamPlanner
 import org.apache.flink.table.planner.plan.logical._
-import org.apache.flink.table.planner.plan.utils.AggregateUtil.hasRowIntervalType
-import org.apache.flink.table.planner.plan.utils.{AggregateInfoList, AggregateUtil, KeySelectorUtil, RelExplainUtil}
-import org.apache.flink.table.runtime.generated.{GeneratedClass, GeneratedNamespaceAggsHandleFunction, GeneratedNamespaceTableAggsHandleFunction, GeneratedRecordEqualiser}
-import org.apache.flink.table.runtime.operators.window.{CountWindow, LocalGlobalAggregateWindowOperator, TimeWindow}
+import org.apache.flink.table.planner.plan.utils.{AggregateInfoList, KeySelectorUtil, RelExplainUtil}
+import org.apache.flink.table.runtime.generated.{GeneratedClass, GeneratedNamespaceAggsHandleFunction, GeneratedRecordEqualiser}
+import org.apache.flink.table.runtime.operators.window.{LocalGlobalAggregateWindowOperator, TimeWindow}
 import org.apache.flink.table.runtime.types.LogicalTypeDataTypeConverter.fromDataTypeToLogicalType
 import org.apache.flink.table.runtime.typeutils.BaseRowTypeInfo
 import org.apache.flink.table.types.logical.LogicalType
 
+import org.apache.calcite.plan.{RelOptCluster, RelTraitSet}
+import org.apache.calcite.rel.{RelNode, RelWriter}
+import org.apache.calcite.rel.`type`.RelDataType
+import org.apache.calcite.rel.core.AggregateCall
+import org.apache.calcite.tools.RelBuilder
+
 import scala.collection.JavaConversions._
 
 /**
-  * Streaming group two stage window aggregate physical node which will be translate to global window operator.
+  * Streaming group two stage window aggregate physical node which will be translate to
+  * global window operator.
   * <p> Only support Tumble window.
   * <p> Only support Event-time.
   * <p> Not support allow lateness.
   * <p> Not support early-fire and later-fire.
+  * <p> Not support Table Aggregate.
   */
 class StreamExecGlobalGroupWindowAggregate(
     cluster: RelOptCluster,
@@ -180,12 +182,6 @@ class StreamExecGlobalGroupWindowAggregate(
      fieldTypeInfos: Seq[LogicalType],
      needRetraction: Boolean): GeneratedClass[_] = {
 
-    val windowClass = window match {
-      case TumblingGroupWindow(_, _, size) if hasRowIntervalType(size) =>
-        classOf[CountWindow]
-      case _ => classOf[TimeWindow]
-    }
-
     val generator = new AggsHandlerCodeGenerator(
       CodeGeneratorContext(config),
       relBuilder,
@@ -203,18 +199,11 @@ class StreamExecGlobalGroupWindowAggregate(
       generator.needRetract()
     }
 
-    val isTableAggregate =
-      AggregateUtil.isTableAggregate(aggInfoList.getActualAggregateCalls.toList)
-    if (isTableAggregate) {
-      throw new UnsupportedOperationException(
-        "window local global agg not support table aggregate now!")
-    } else {
-      generator.generateNamespaceAggsHandler(
-        "GlobalGroupingWindowAggsHandler",
-        aggInfoList,
-        namedProperties.map(_.property),
-        windowClass)
-    }
+    generator.generateNamespaceAggsHandler(
+      "GlobalGroupingWindowAggsHandler",
+      aggInfoList,
+      namedProperties.map(_.property),
+      classOf[TimeWindow])
   }
 
   def createLocalAggsHandler(
@@ -223,12 +212,6 @@ class StreamExecGlobalGroupWindowAggregate(
      relBuilder: RelBuilder,
      fieldTypeInfos: Seq[LogicalType],
      needRetraction: Boolean): GeneratedClass[_] = {
-
-    val windowClass = window match {
-      case TumblingGroupWindow(_, _, size) if hasRowIntervalType(size) =>
-        classOf[CountWindow]
-      case _ => classOf[TimeWindow]
-    }
 
     val generator = new AggsHandlerCodeGenerator(
       CodeGeneratorContext(config),
@@ -247,18 +230,11 @@ class StreamExecGlobalGroupWindowAggregate(
       generator.needRetract()
     }
 
-    val isTableAggregate =
-      AggregateUtil.isTableAggregate(aggInfoList.getActualAggregateCalls.toList)
-    if (isTableAggregate) {
-      throw new UnsupportedOperationException(
-        "window local global agg not support table aggregate now!")
-    } else {
-      generator.generateNamespaceAggsHandler(
-        "LocalGroupingWindowAggsHandler",
-        aggInfoList,
-        namedProperties.map(_.property),
-        windowClass)
-    }
+    generator.generateNamespaceAggsHandler(
+      "LocalGroupingWindowAggsHandler",
+      aggInfoList,
+      namedProperties.map(_.property),
+      classOf[TimeWindow])
   }
 
   private def createWindowOperator(
@@ -274,15 +250,10 @@ class StreamExecGlobalGroupWindowAggregate(
 
     val newBuilder = createLocalGlobalWindowOperatorBuilder(config, inputFields, timeIdx)
 
-    globalAggsHandler match {
-      case agg: GeneratedNamespaceAggsHandleFunction[_] =>
-        newBuilder
-          .aggregate(localAggsHandler.asInstanceOf[GeneratedNamespaceAggsHandleFunction[_]], agg,
-            recordEqualiser, accTypes, aggValueTypes, windowPropertyTypes)
-          .build()
-      case tableAgg: GeneratedNamespaceTableAggsHandleFunction[_] =>
-        throw new UnsupportedOperationException(
-          "window local global agg not support table aggregate now!")
-    }
+    newBuilder
+      .aggregate(localAggsHandler.asInstanceOf[GeneratedNamespaceAggsHandleFunction[_]],
+        globalAggsHandler.asInstanceOf[GeneratedNamespaceAggsHandleFunction[_]],
+        recordEqualiser, accTypes, aggValueTypes, windowPropertyTypes)
+      .build()
   }
 }

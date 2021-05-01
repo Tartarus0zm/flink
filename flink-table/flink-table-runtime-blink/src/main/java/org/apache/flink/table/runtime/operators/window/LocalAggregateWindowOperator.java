@@ -18,6 +18,7 @@
 
 package org.apache.flink.table.runtime.operators.window;
 
+import org.apache.flink.api.common.functions.RuntimeContext;
 import org.apache.flink.api.common.state.State;
 import org.apache.flink.api.common.state.StateDescriptor;
 import org.apache.flink.api.common.typeutils.TypeSerializer;
@@ -28,7 +29,11 @@ import org.apache.flink.streaming.runtime.streamrecord.StreamRecord;
 import org.apache.flink.table.dataformat.BaseRow;
 import org.apache.flink.table.dataformat.JoinedRow;
 import org.apache.flink.table.dataformat.util.BaseRowUtil;
-import org.apache.flink.table.runtime.dataview.LocalAggregatePerWindowStateDataViewStore;
+import org.apache.flink.table.dataview.ListViewTypeInfo;
+import org.apache.flink.table.dataview.MapViewTypeInfo;
+import org.apache.flink.table.runtime.dataview.StateDataViewStore;
+import org.apache.flink.table.runtime.dataview.StateListView;
+import org.apache.flink.table.runtime.dataview.StateMapView;
 import org.apache.flink.table.runtime.generated.GeneratedNamespaceAggsHandleFunction;
 import org.apache.flink.table.runtime.generated.GeneratedRecordEqualiser;
 import org.apache.flink.table.runtime.generated.NamespaceAggsHandleFunction;
@@ -65,13 +70,6 @@ public class LocalAggregateWindowOperator<K, W extends Window> extends LocalGlob
 
 	private NamespaceAggsHandleFunction<W> localAggWindowAggregator;
 	private GeneratedNamespaceAggsHandleFunction<W> localGeneratedAggWindowAggregator;
-
-	/**
-	 * The util to compare two BaseRow equals to each other.
-	 * As different BaseRow can't be equals directly, we use a code generated util to handle this.
-	 */
-	protected RecordEqualiser equaliser;
-	private GeneratedRecordEqualiser generatedEqualiser;
 
 	private transient K currentKey;
 	private transient long currentWatermark;
@@ -149,10 +147,7 @@ public class LocalAggregateWindowOperator<K, W extends Window> extends LocalGlob
 		compileGeneratedCode();
 
 		LocalWindowContext windowContext = new LocalWindowContext();
-		localAggWindowAggregator.open(new LocalAggregatePerWindowStateDataViewStore(
-			getKeyedStateBackend(),
-			windowSerializer,
-			getRuntimeContext()));
+		localAggWindowAggregator.open(new LocalAggregatePerWindowStateDataViewStore(getRuntimeContext()));
 
 		initAndOpenWindowFunction(localAggWindowAggregator, windowContext);
 		//local window agg not use Timer & TimerService.
@@ -440,6 +435,34 @@ public class LocalAggregateWindowOperator<K, W extends Window> extends LocalGlob
 		@Override
 		public void deleteEventTimeTimer(long time) {
 			// do nothing
+		}
+	}
+
+	/**
+	 * An implementation of StateDataViewStore for local window aggregates.
+	 * Local window not use state, this is an empty implementation.
+	 */
+	private class LocalAggregatePerWindowStateDataViewStore implements StateDataViewStore {
+
+		private final RuntimeContext ctx;
+
+		protected LocalAggregatePerWindowStateDataViewStore(RuntimeContext ctx) {
+			this.ctx = ctx;
+		}
+
+		@Override
+		public <N, UK, UV> StateMapView<N, UK, UV> getStateMapView(String stateName, MapViewTypeInfo<UK, UV> mapViewTypeInfo) throws Exception {
+			throw new UnsupportedOperationException("Two-Stage local window not use map state!");
+		}
+
+		@Override
+		public <N, V> StateListView<N, V> getStateListView(String stateName, ListViewTypeInfo<V> listViewTypeInfo) throws Exception {
+			throw new UnsupportedOperationException("Two-Stage local window not use list state!");
+		}
+
+		@Override
+		public RuntimeContext getRuntimeContext() {
+			return ctx;
 		}
 	}
 }
