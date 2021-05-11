@@ -123,4 +123,12 @@ public class ExecutionCheckpointingOptions {
 					TextElement.code(MAX_CONCURRENT_CHECKPOINTS.key()),
 					TextElement.code(MIN_PAUSE_BETWEEN_CHECKPOINTS.key()))
 				.build());
+
+	// TODO: Set default value to false later.
+	public static final ConfigOption<Boolean> APPROXIMATE_LOCAL_RECOVERY =
+		ConfigOptions.key("execution.checkpointing.approximate-local-recovery")
+			.booleanType()
+			.defaultValue(true)
+			.withDescription("If enabled, a job can recover the failed task without failing the whole job." +
+				" Exactly-once is not guaranteed in this way.");
 }

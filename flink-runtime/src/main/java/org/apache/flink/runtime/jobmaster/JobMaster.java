@@ -49,6 +49,7 @@ import org.apache.flink.runtime.heartbeat.HeartbeatServices;
 import org.apache.flink.runtime.heartbeat.HeartbeatTarget;
 import org.apache.flink.runtime.heartbeat.NoOpHeartbeatManager;
 import org.apache.flink.runtime.highavailability.HighAvailabilityServices;
+import org.apache.flink.runtime.io.network.ConnectionInfo;
 import org.apache.flink.runtime.io.network.partition.JobMasterPartitionTracker;
 import org.apache.flink.runtime.io.network.partition.PartitionTrackerFactory;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
@@ -104,6 +105,7 @@ import org.slf4j.Logger;
 import javax.annotation.Nullable;
 
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.util.Collection;
 import java.util.HashMap;
@@ -509,6 +511,29 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 			log.info("Error while requesting partition state", e);
 			return FutureUtils.completedExceptionally(e);
 		}
+	}
+
+	@Override
+	public CompletableFuture<Void> notifyConnectionChange(ConnectionInfo connectionInfo) {
+		if (connectionInfo.getErrorInfo() != null) {
+			//Map<ResourceID, Tuple2<TaskManagerLocation, TaskExecutorGateway>>
+			for (Map.Entry<ResourceID, Tuple2<TaskManagerLocation, TaskExecutorGateway>> entry:
+				registeredTaskManagers.entrySet()) {
+				ResourceID resourceID = entry.getKey();
+				TaskManagerLocation taskManagerLocation = entry.getValue().f0;
+
+				InetSocketAddress inetSocketAddress = connectionInfo.getConnectionID().getAddress();
+				log.info("ljg TaskManagerLocation is {}, reported {}", taskManagerLocation, inetSocketAddress);
+
+				if (taskManagerLocation.getFQDNHostname().equals(inetSocketAddress.getHostName())
+					&& taskManagerLocation.getDataPort() == inetSocketAddress.getPort()) {
+					log.info("ljg container {} lost.", resourceID);
+					// infer the failed task, maybe other reporter happens.
+					disconnectTaskManager(resourceID, new FlinkException("Container killed " + resourceID));
+				}
+			}
+		}
+		return null;
 	}
 
 	@Override

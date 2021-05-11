@@ -69,6 +69,7 @@ import org.apache.flink.runtime.shuffle.ShuffleIOOwnerContext;
 import org.apache.flink.runtime.state.CheckpointListener;
 import org.apache.flink.runtime.state.TaskStateManager;
 import org.apache.flink.runtime.taskexecutor.BackPressureSampleableTask;
+import org.apache.flink.runtime.taskexecutor.ConnectionReporter;
 import org.apache.flink.runtime.taskexecutor.GlobalAggregateManager;
 import org.apache.flink.runtime.taskexecutor.KvStateService;
 import org.apache.flink.runtime.taskexecutor.PartitionProducerStateChecker;
@@ -240,6 +241,8 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 	/** Partition producer state checker to request partition states from. */
 	private final PartitionProducerStateChecker partitionProducerStateChecker;
 
+	private final ConnectionReporter connectionReporter;
+
 	/** Whether to check partition producer state if the task requests a partition failed and wants to
 	 * re-trigger the partition request. The task will re-trigger the partition request
 	 * if the producer is healthy or fail otherwise. */
@@ -321,6 +324,7 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 		@Nonnull TaskMetricGroup metricGroup,
 		ResultPartitionConsumableNotifier resultPartitionConsumableNotifier,
 		PartitionProducerStateChecker partitionProducerStateChecker,
+		ConnectionReporter connectionReporter,
 		boolean isCheckpointSchedulerEnabled,
 		boolean downgradeRecovery,
 		@Nonnull ConcurrentHashMap<String, String> dynamicConf,
@@ -379,6 +383,7 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 		this.metrics = metricGroup;
 
 		this.partitionProducerStateChecker = Preconditions.checkNotNull(partitionProducerStateChecker);
+		this.connectionReporter = connectionReporter;
 		this.isCheckpointSchedulerEnabled = isCheckpointSchedulerEnabled;
 		this.downgradeRecovery = downgradeRecovery;
 		this.dynamicConf = dynamicConf;
@@ -412,6 +417,8 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 		this.inputGates = new InputGate[gates.length];
 		int counter = 0;
 		for (InputGate gate : gates) {
+			// TODO: Trick way to set connectionReporter for test.
+			gate.setConnectionReporter(connectionReporter);
 			inputGates[counter++] = new InputGateWithMetrics(gate, metrics.getIOMetricGroup().getNumBytesInCounter());
 		}
 

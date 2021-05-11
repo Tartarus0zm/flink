@@ -24,6 +24,7 @@ import org.apache.flink.runtime.event.AbstractEvent;
 import org.apache.flink.runtime.event.TaskEvent;
 import org.apache.flink.runtime.execution.CancelTaskException;
 import org.apache.flink.runtime.io.network.ConnectionID;
+import org.apache.flink.runtime.io.network.TaskEventPublisher;
 import org.apache.flink.runtime.io.network.api.EndOfPartitionEvent;
 import org.apache.flink.runtime.io.network.api.serialization.EventSerializer;
 import org.apache.flink.runtime.io.network.buffer.Buffer;
@@ -32,12 +33,14 @@ import org.apache.flink.runtime.io.network.buffer.BufferPool;
 import org.apache.flink.runtime.io.network.buffer.BufferProvider;
 import org.apache.flink.runtime.io.network.partition.PartitionProducerStateProvider;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
+import org.apache.flink.runtime.io.network.partition.ResultPartitionManager;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionType;
 import org.apache.flink.runtime.io.network.partition.consumer.InputChannel.BufferAndAvailability;
 import org.apache.flink.runtime.jobgraph.DistributionPattern;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
 import org.apache.flink.runtime.jobgraph.IntermediateResultPartitionID;
 import org.apache.flink.runtime.shuffle.NettyShuffleDescriptor;
+import org.apache.flink.runtime.taskexecutor.ConnectionReporter;
 import org.apache.flink.runtime.taskmanager.TaskManagerExceptionMessages;
 import org.apache.flink.runtime.util.PingPongExecutorService;
 import org.apache.flink.util.function.SupplierWithException;
@@ -179,6 +182,9 @@ public class SingleInputGate extends InputGate {
 
 	@Nullable
 	private final BufferDecompressor bufferDecompressor;
+
+	private ResultPartitionManager partitionManager;
+	private TaskEventPublisher taskEventPublisher;
 
 	public SingleInputGate(
 		String owningTaskName,
@@ -396,10 +402,15 @@ public class SingleInputGate extends InputGate {
 		LOG.info("New partitionId is {}, ConnectionID is {}, isLocal is {}.", partitionId, connectionID, isLocal);
 
 		// TODO: Release and new channel or reuse the previous channel?
-		current.releaseAllResources();
+		// TODO: If released, java.lang.IllegalStateException: Queried for a buffer after channel has been closed.
+//		current.releaseAllResources();
 		InputChannel newChannel;
 		if (isLocal) {
-			newChannel = ((LocalInputChannel) current).newInputChannel(resultPartitionID, connectionID);
+			if (current instanceof LocalInputChannel) {
+				newChannel = ((LocalInputChannel) current).newInputChannel(resultPartitionID, connectionID);
+			} else {
+				newChannel = (((RemoteInputChannel) current)).newLocalInputChannel(partitionManager, taskEventPublisher);
+			}
 		} else {
 			RemoteInputChannel remoteInputChannel = ((RemoteInputChannel) current)
 				.newInputChannel(resultPartitionID, connectionID);
@@ -539,6 +550,11 @@ public class SingleInputGate extends InputGate {
 				return Optional.empty();
 			}
 
+			// ljg
+			if (inputChannel.get().isReleased()) {
+				return Optional.empty();
+			}
+
 			// Do not query inputChannel under the lock, to avoid potential deadlocks coming from
 			// notifications.
 			Optional<BufferAndAvailability> result = inputChannel.get().getNextBuffer();
@@ -641,6 +657,14 @@ public class SingleInputGate extends InputGate {
 				pendingEvents.add(event);
 			}
 		}
+	}
+
+	public void setPartitionManager(ResultPartitionManager partitionManager) {
+		this.partitionManager = partitionManager;
+	}
+
+	public void setTaskEventPublisher(TaskEventPublisher taskEventPublisher) {
+		this.taskEventPublisher = taskEventPublisher;
 	}
 
 	// ------------------------------------------------------------------------

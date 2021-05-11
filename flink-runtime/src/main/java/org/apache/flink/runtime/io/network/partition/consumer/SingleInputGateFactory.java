@@ -132,6 +132,8 @@ public class SingleInputGateFactory {
 			partitionProducerStateProvider,
 			bufferPoolFactory,
 			bufferDecompressor);
+		inputGate.setPartitionManager(partitionManager);
+		inputGate.setTaskEventPublisher(taskEventPublisher);
 
 		createInputChannels(owningTaskName, igdd, inputGate, metrics);
 		return inputGate;

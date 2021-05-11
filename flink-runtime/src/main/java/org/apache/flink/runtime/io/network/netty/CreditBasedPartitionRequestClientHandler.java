@@ -18,9 +18,11 @@
 
 package org.apache.flink.runtime.io.network.netty;
 
+import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.configuration.NettyShuffleEnvironmentOptions;
 import org.apache.flink.core.memory.MemorySegment;
 import org.apache.flink.core.memory.MemorySegmentFactory;
+import org.apache.flink.runtime.io.network.ConnectionInfo;
 import org.apache.flink.runtime.io.network.NetworkClientHandler;
 import org.apache.flink.runtime.io.network.buffer.Buffer;
 import org.apache.flink.runtime.io.network.buffer.FreeingBufferRecycler;
@@ -91,6 +93,7 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 	private final int writerIdleRetryNum;
 	// If writerIdleRetrySec is zero or negative, disable ping-pong.
 	private final long writerIdleRetrySec;
+	private final boolean approximateLocalRecovery;
 
 	// ------------------------------------------------------------------------
 	// Input channel/receiver registration
@@ -99,11 +102,14 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 	public CreditBasedPartitionRequestClientHandler() {
 		String writerIdleRetryNumStr = System.getenv(NettyShuffleEnvironmentOptions.CLIENT_WRITE_IDLE_RETRY_NUM.key());
 		String writerIdleRetrySecStr = System.getenv(NettyShuffleEnvironmentOptions.CLIENT_WRITE_IDLE_RETRY_SEC.key());
+		String approximateLocalRecoveryStr = System.getenv(JobManagerOptions.EXECUTION_FAILOVER_STRATEGY.key());
 
 		this.writerIdleRetryNum = writerIdleRetryNumStr != null ? Integer.parseInt(writerIdleRetryNumStr)
 			: NettyShuffleEnvironmentOptions.CLIENT_WRITE_IDLE_RETRY_NUM.defaultValue();
 		this.writerIdleRetrySec = writerIdleRetrySecStr != null ? Long.parseLong(writerIdleRetrySecStr)
 			: NettyShuffleEnvironmentOptions.CLIENT_WRITE_IDLE_RETRY_SEC.defaultValue();
+//		this.approximateLocalRecovery = "task".equals(approximateLocalRecoveryStr);
+		this.approximateLocalRecovery = true;
 	}
 
 	@Override
@@ -154,9 +160,20 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 		if (!inputChannels.isEmpty()) {
 			final SocketAddress remoteAddr = ctx.channel().remoteAddress();
 
-			notifyAllChannelsOfErrorAndClose(new RemoteTransportException(
-				"Connection unexpectedly closed by remote task manager '" + remoteAddr + "'. "
-					+ "This might indicate that the remote task manager was lost.", remoteAddr));
+			if (approximateLocalRecovery) {
+				for (RemoteInputChannel inputChannel: inputChannels.values()) {
+					LOG.info("ljg input channel address {}, remote address {}",
+						inputChannel.getConnectionId().getAddress(), remoteAddr);
+
+					if (inputChannel.getConnectionId().getAddress().equals(remoteAddr)) {
+						inputChannel.notifyConnectionChange("channelInactive");
+					}
+				}
+			} else {
+				notifyAllChannelsOfErrorAndClose(new RemoteTransportException(
+					"Connection unexpectedly closed by remote task manager '" + remoteAddr + "'. "
+						+ "This might indicate that the remote task manager was lost.", remoteAddr));
+			}
 		}
 
 		super.channelInactive(ctx);

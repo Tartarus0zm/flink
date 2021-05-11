@@ -475,5 +475,7 @@ public class CheckpointConfig implements java.io.Serializable {
 			.ifPresent(this::setTolerableCheckpointFailureNumber);
 		configuration.getOptional(ExecutionCheckpointingOptions.EXTERNALIZED_CHECKPOINT)
 			.ifPresent(this::enableExternalizedCheckpoints);
+		configuration.getOptional(ExecutionCheckpointingOptions.APPROXIMATE_LOCAL_RECOVERY)
+			.ifPresent(this::setApproximateLocalRecovery);
 	}
 }

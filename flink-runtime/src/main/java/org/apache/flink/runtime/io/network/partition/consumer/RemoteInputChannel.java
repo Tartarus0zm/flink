@@ -24,8 +24,10 @@ import org.apache.flink.core.memory.MemorySegmentProvider;
 import org.apache.flink.metrics.Counter;
 import org.apache.flink.runtime.event.TaskEvent;
 import org.apache.flink.runtime.io.network.ConnectionID;
+import org.apache.flink.runtime.io.network.ConnectionInfo;
 import org.apache.flink.runtime.io.network.ConnectionManager;
 import org.apache.flink.runtime.io.network.PartitionRequestClient;
+import org.apache.flink.runtime.io.network.TaskEventPublisher;
 import org.apache.flink.runtime.io.network.buffer.Buffer;
 import org.apache.flink.runtime.io.network.buffer.BufferListener;
 import org.apache.flink.runtime.io.network.buffer.BufferProvider;
@@ -34,6 +36,7 @@ import org.apache.flink.runtime.io.network.buffer.NetworkBuffer;
 import org.apache.flink.runtime.io.network.metrics.InputChannelMetrics;
 import org.apache.flink.runtime.io.network.partition.PartitionNotFoundException;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
+import org.apache.flink.runtime.io.network.partition.ResultPartitionManager;
 import org.apache.flink.util.ExceptionUtils;
 
 import org.slf4j.Logger;
@@ -156,7 +159,13 @@ public class RemoteInputChannel extends InputChannel implements BufferRecycler, 
 	public RemoteInputChannel newInputChannel(ResultPartitionID partitionId, ConnectionID producerAddress) {
 		return new RemoteInputChannel(inputGate, channelIndex, partitionId,
 			checkNotNull(producerAddress), connectionManager, initialBackoff,
-			maxBackoff, numBytesIn, numBytesIn, memorySegmentProvider);
+			maxBackoff, numBytesIn, numBuffersIn, memorySegmentProvider);
+	}
+
+	public LocalInputChannel newLocalInputChannel(ResultPartitionManager partitionManager,
+												  TaskEventPublisher taskEventPublisher) {
+		return new LocalInputChannel(inputGate, channelIndex, partitionId, partitionManager, taskEventPublisher,
+			initialBackoff, maxBackoff, numBytesIn, numBuffersIn);
 	}
 
 	/**
@@ -608,6 +617,18 @@ public class RemoteInputChannel extends InputChannel implements BufferRecycler, 
 
 	public void onError(Throwable cause) {
 		setError(cause);
+	}
+
+	public ConnectionID getConnectionId() {
+		return connectionId;
+	}
+
+	public void notifyConnectionChange(String errorInfo) {
+		if (inputGate.connectionReporter != null) {
+			inputGate.connectionReporter.notifyConnectionChange(new ConnectionInfo(connectionId, partitionId, errorInfo));
+		} else {
+			LOG.warn("Fail to notifyConnectionChange because connectionReporter is null.");
+		}
 	}
 
 	private static class BufferReorderingException extends IOException {
