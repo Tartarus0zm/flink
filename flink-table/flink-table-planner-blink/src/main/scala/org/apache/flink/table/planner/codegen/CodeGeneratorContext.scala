@@ -22,6 +22,7 @@ import org.apache.flink.api.common.ExecutionConfig
 import org.apache.flink.api.common.functions.{Function, RuntimeContext}
 import org.apache.flink.api.common.typeutils.TypeSerializer
 import org.apache.flink.table.api.TableConfig
+import org.apache.flink.table.codegen.ReusableSubExprs
 import org.apache.flink.table.dataformat.GenericRow
 import org.apache.flink.table.functions.{FunctionContext, UserDefinedFunction}
 import org.apache.flink.table.planner.codegen.CodeGenUtils._
@@ -34,6 +35,7 @@ import org.apache.flink.table.types.logical._
 import org.apache.flink.util.InstantiationUtil
 
 import org.apache.calcite.avatica.util.DateTimeUtils
+import org.apache.calcite.rex.{RexCall, RexNode}
 
 import java.util.TimeZone
 
@@ -47,6 +49,12 @@ class CodeGeneratorContext(val tableConfig: TableConfig) {
 
   // holding a list of objects that could be used passed into generated class
   val references: mutable.ArrayBuffer[AnyRef] = new mutable.ArrayBuffer[AnyRef]()
+
+  private val reusableSubExprs = new ReusableSubExprs
+
+  // used for common subExpression elimination in condition.
+  private val reusableGenExprs: mutable.Map[Int, GeneratedExpression] =
+    mutable.Map[Int, GeneratedExpression]()
 
   // set of member statements that will be added only once
   // we use a LinkedHashSet to keep the insertion order
@@ -132,6 +140,31 @@ class CodeGeneratorContext(val tableConfig: TableConfig) {
 
   def getReusableInputUnboxingExprs(inputTerm: String, index: Int): Option[GeneratedExpression] =
     reusableInputUnboxingExprs.get((inputTerm, index))
+
+  def getReusableGenExpr(call: RexCall): Option[GeneratedExpression] = {
+    val reusedExprId = reusableSubExprs.getReusedSubExpr(call)
+    if (reusedExprId.isDefined && reusableGenExprs.contains(reusedExprId.get)) {
+      Some(reusableGenExprs(reusedExprId.get))
+    } else {
+      None
+    }
+  }
+
+  def addReusedGenExpr(expr: RexCall, genExpr: GeneratedExpression): Unit = {
+    reusableGenExprs.put(System.identityHashCode(expr), genExpr)
+  }
+
+  def validateReusableSubExprs(): Unit = reusableSubExprs.validateAndClear()
+
+  /**
+   * find reusable subexpressions in `expr`.
+   */
+  def buildReusableExpr(expr: RexNode): Unit = reusableSubExprs.addExpr(expr)
+
+  /**
+   * check whether the given expression can be reused by other expressions.
+   */
+  def isReusableExpr(expr: RexCall): Boolean = reusableSubExprs.isReusableSubExpr(expr)
 
   def nullCheck: Boolean = tableConfig.getNullCheck
 

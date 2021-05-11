@@ -19,6 +19,7 @@ package org.apache.flink.table.planner.codegen
 
 import org.apache.flink.api.common.functions.{FlatMapFunction, Function}
 import org.apache.flink.api.dag.Transformation
+import org.apache.flink.table.api.config.ExecutionConfigOptions
 import org.apache.flink.table.api.{TableConfig, TableException}
 import org.apache.flink.table.dataformat.{BaseRow, BoxedWrapperRow}
 import org.apache.flink.table.runtime.generated.GeneratedFunction
@@ -124,6 +125,19 @@ object CalcCodeGenerator {
       allowSplit: Boolean = false): String = {
 
     val projection = calcProgram.getProjectList.map(calcProgram.expandLocalRef)
+
+    val subExprEliminateEnabled = config.getConfiguration.getBoolean(
+      ExecutionConfigOptions.TABLE_EXEC_SQL_CODEGEN_SUBEXPRESSION_ELIMINATION)
+    if (subExprEliminateEnabled) {
+      if (condition.isDefined) {
+        // find common subExpression among condition exprs.
+        ctx.buildReusableExpr(condition.get)
+      }
+      // find common subExpression among project exprs.
+      projection.foreach(p => ctx.buildReusableExpr(p))
+      ctx.validateReusableSubExprs()
+    }
+
     val exprGenerator = new ExprCodeGenerator(ctx, false)
         .bindInput(inputType, inputTerm = inputTerm)
 

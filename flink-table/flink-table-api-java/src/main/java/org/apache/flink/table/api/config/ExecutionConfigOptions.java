@@ -305,4 +305,10 @@ public class ExecutionConfigOptions {
 			.defaultValue(true)
 			.withDescription("Sets whether to skip output (UB, UA) when UB is same with UA. Default behavior is skip " +
 				"send UB, UA when UB is same with UA.");
+
+	@Documentation.TableOption(execMode = Documentation.ExecMode.STREAMING)
+	public static final ConfigOption<Boolean> TABLE_EXEC_SQL_CODEGEN_SUBEXPRESSION_ELIMINATION =
+		key(ConfigConstants.KWAI_TABLE_CONF_PREFIX + "table.exec.sql.codegen.subexpression.elimination")
+			.defaultValue(false)
+			.withDescription("Whether to eliminate common subexpressions of a `Calc`.");
 }
