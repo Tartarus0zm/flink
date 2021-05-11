@@ -111,6 +111,7 @@ under the License.
 							<exclude>org.apache.flink.streaming.api.functions.source.SourceFunction#triggerSourceControl(org.apache.flink.runtime.jobmaster.DynamicInfo)</exclude>
 							<exclude>org.apache.flink.streaming.api.functions.source.SourceFunction#configureCommitOffsetsHandler(boolean)</exclude>
 							<exclude>org.apache.flink.streaming.api.functions.source.SourceFunction#getName()</exclude>
+							<exclude>org.apache.flink.streaming.api.datastream.DataStream#assignTimestamps(org.apache.flink.streaming.api.functions.TimestampExtractor)</exclude>
 						</excludes>
 					</parameter>
 				</configuration>
