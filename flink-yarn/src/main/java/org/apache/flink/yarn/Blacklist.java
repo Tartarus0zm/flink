@@ -59,6 +59,15 @@ public class Blacklist {
 		this.factor = flinkConfig.getDouble(ResourceManagerOptions.CONTAINER_FAILED_TIMES_FACTOR);
 	}
 
+	// Add node multi times to make it the actual blackNode.
+	public void reportAndUpdateNormalBlacklist(BlackNode node) {
+		long currentTime = System.currentTimeMillis();
+		for (int i = 0; i < containerFailedTimesThreshold; ++i) {
+			reportPendingBlackNode(node);
+		}
+		updatePendingBlacklist(currentTime);
+	}
+
 	public void reportAndUpdatePendingBlacklist(@Nullable BlackNode node) {
 		long currentTime = System.currentTimeMillis();
 

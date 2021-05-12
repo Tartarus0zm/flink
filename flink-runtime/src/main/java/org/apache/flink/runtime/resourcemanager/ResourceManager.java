@@ -83,6 +83,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
@@ -189,7 +190,7 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 
 		this.jobManagerRegistrations = new HashMap<>(4);
 		this.jmResourceIdRegistrations = new HashMap<>(4);
-		this.taskExecutors = new HashMap<>(8);
+		this.taskExecutors = new ConcurrentHashMap<>(8);
 		this.taskExecutorGatewayFutures = new HashMap<>(8);
 
 		this.jobManagerHeartbeatManager = NoOpHeartbeatManager.getInstance();
