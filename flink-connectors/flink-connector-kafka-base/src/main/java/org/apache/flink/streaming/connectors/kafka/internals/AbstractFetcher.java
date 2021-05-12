@@ -172,9 +172,11 @@ public abstract class AbstractFetcher<T, KPH> {
 	 */
 	private final MetricGroup consumerMetricGroup;
 
+	@SuppressWarnings("DeprecatedIsStillUsed")
 	@Deprecated
 	private final MetricGroup legacyCurrentOffsetsMetricGroup;
 
+	@SuppressWarnings("DeprecatedIsStillUsed")
 	@Deprecated
 	private final MetricGroup legacyCommittedOffsetsMetricGroup;
 
@@ -599,7 +601,7 @@ public abstract class AbstractFetcher<T, KPH> {
 		return offsets.entrySet()
 			.stream()
 			.filter(entry -> !KafkaTopicPartitionStateSentinel.isSentinel(entry.getValue()))
-			.collect(Collectors.toMap(entry -> entry.getKey(), entry -> entry.getValue()));
+			.collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
 	}
 
 	/**
