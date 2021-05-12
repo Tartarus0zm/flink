@@ -19,6 +19,7 @@
 package org.apache.flink.streaming.connectors.kafka;
 
 import org.apache.flink.api.common.ExecutionConfig;
+import org.apache.flink.api.common.eventtime.WatermarkStrategy;
 import org.apache.flink.api.common.state.BroadcastState;
 import org.apache.flink.api.common.state.KeyedStateStore;
 import org.apache.flink.api.common.state.ListState;
@@ -1144,12 +1145,10 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 		}
 
 		@Override
-		@SuppressWarnings("unchecked")
 		protected AbstractFetcher<T, ?> createFetcher(
 				SourceContext<T> sourceContext,
 				Map<KafkaTopicPartition, Long> thisSubtaskPartitionsWithStartOffsets,
-				SerializedValue<AssignerWithPeriodicWatermarks<T>> watermarksPeriodic,
-				SerializedValue<AssignerWithPunctuatedWatermarks<T>> watermarksPunctuated,
+				SerializedValue<WatermarkStrategy<T>> watermarkStrategy,
 				long partitionIdleTimeout,
 				StreamingRuntimeContext runtimeContext,
 				OffsetCommitMode offsetCommitMode,
@@ -1313,8 +1312,7 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 			super(
 					new TestSourceContext<>(),
 					new HashMap<>(),
-					null,
-					null,
+					null /* watermark strategy */,
 					FlinkKafkaConsumerBase.PARTITION_IDLE_DISABLED,
 					streamingRuntimeContext,
 					new UnregisteredMetricsGroup(),

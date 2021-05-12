@@ -125,8 +125,7 @@ public class Kafka010FetcherTest {
 		final Kafka010Fetcher<String> fetcher = new Kafka010Fetcher<>(
 				sourceContext,
 				partitionsWithInitialOffsets,
-				null, /* periodic assigner */
-				null, /* punctuated assigner */
+				null, /* watermark strategy */
 				FlinkKafkaConsumerBase.PARTITION_IDLE_DISABLED,
 				getMockStreamingRuntimeContext(),
 				schema,
@@ -263,8 +262,7 @@ public class Kafka010FetcherTest {
 		final Kafka010Fetcher<String> fetcher = new Kafka010Fetcher<>(
 				sourceContext,
 				partitionsWithInitialOffsets,
-				null, /* periodic assigner */
-				null, /* punctuated assigner */
+				null, /* watermark strategy */
 				FlinkKafkaConsumerBase.PARTITION_IDLE_DISABLED,
 				getMockStreamingRuntimeContext(),
 				schema,
@@ -379,8 +377,7 @@ public class Kafka010FetcherTest {
 		final Kafka010Fetcher<String> fetcher = new Kafka010Fetcher<>(
 				sourceContext,
 				partitionsWithInitialOffsets,
-				null, /* periodic watermark extractor */
-				null, /* punctuated watermark extractor */
+				null, /* watermark strategy */
 				FlinkKafkaConsumerBase.PARTITION_IDLE_DISABLED,
 				getMockStreamingRuntimeContext(),
 				schema,
