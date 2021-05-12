@@ -21,6 +21,7 @@ package org.apache.flink.streaming.connectors.kafka.internals;
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.api.common.KafkaConfig;
 import org.apache.flink.api.common.eventtime.WatermarkOutput;
+import org.apache.flink.api.common.eventtime.WatermarkOutputMultiplexer;
 import org.apache.flink.api.common.eventtime.WatermarkStrategy;
 import org.apache.flink.metrics.Gauge;
 import org.apache.flink.metrics.MetricGroup;
@@ -711,65 +712,65 @@ public abstract class AbstractFetcher<T, KPH> {
 		}
 	}
 
-	/**
-	 * Record emission, if a timestamp will be attached from an assigner that is
-	 * also a periodic watermark generator.
-	 */
-	private void emitRecordWithTimestampAndPeriodicWatermark(
-			T record, KafkaTopicPartitionState<T, KPH> partitionState, long offset, long kafkaEventTimestamp) {
-		@SuppressWarnings("unchecked")
-		final KafkaTopicPartitionStateWithPeriodicWatermarks<T, KPH> withWatermarksState =
-				(KafkaTopicPartitionStateWithPeriodicWatermarks<T, KPH>) partitionState;
-
-		// extract timestamp - this accesses/modifies the per-partition state inside the
-		// watermark generator instance, so we need to lock the access on the
-		// partition state. concurrent access can happen from the periodic emitter
-		final long timestamp;
-		//noinspection SynchronizationOnLocalVariableOrMethodParameter
-		synchronized (withWatermarksState) {
-			timestamp = withWatermarksState.getTimestampForRecord(record, kafkaEventTimestamp);
-		}
-
-		// emit the record with timestamp, using the usual checkpoint lock to guarantee
-		// atomicity of record emission and offset state update
-		synchronized (checkpointLock) {
-			if (running) {
-				sourceContext.collectWithTimestamp(record, timestamp);
-				partitionState.setOffset(offset);
-			}
-		}
-	}
-
-	/**
-	 * Record emission, if a timestamp will be attached from an assigner that is
-	 * also a punctuated watermark generator.
-	 */
-	private void emitRecordWithTimestampAndPunctuatedWatermark(
-			T record, KafkaTopicPartitionState<T, KPH> partitionState, long offset, long kafkaEventTimestamp) {
-		@SuppressWarnings("unchecked")
-		final KafkaTopicPartitionStateWithPunctuatedWatermarks<T, KPH> withWatermarksState =
-				(KafkaTopicPartitionStateWithPunctuatedWatermarks<T, KPH>) partitionState;
-
-		// only one thread ever works on accessing timestamps and watermarks
-		// from the punctuated extractor
-		final long timestamp = withWatermarksState.getTimestampForRecord(record, kafkaEventTimestamp);
-		final Watermark newWatermark = withWatermarksState.checkAndGetNewWatermark(record, timestamp);
-
-		// emit the record with timestamp, using the usual checkpoint lock to guarantee
-		// atomicity of record emission and offset state update
-		synchronized (checkpointLock) {
-			if (running) {
-				sourceContext.collectWithTimestamp(record, timestamp);
-				partitionState.setOffset(offset);
-			}
-		}
-
-		// if we also have a new per-partition watermark, check if that is also a
-		// new cross-partition watermark
-		if (newWatermark != null) {
-			updateMinPunctuatedWatermark(newWatermark);
-		}
-	}
+//	/**
+//	 * Record emission, if a timestamp will be attached from an assigner that is
+//	 * also a periodic watermark generator.
+//	 */
+//	private void emitRecordWithTimestampAndPeriodicWatermark(
+//			T record, KafkaTopicPartitionState<T, KPH> partitionState, long offset, long kafkaEventTimestamp) {
+//		@SuppressWarnings("unchecked")
+//		final KafkaTopicPartitionStateWithPeriodicWatermarks<T, KPH> withWatermarksState =
+//				(KafkaTopicPartitionStateWithPeriodicWatermarks<T, KPH>) partitionState;
+//
+//		// extract timestamp - this accesses/modifies the per-partition state inside the
+//		// watermark generator instance, so we need to lock the access on the
+//		// partition state. concurrent access can happen from the periodic emitter
+//		final long timestamp;
+//		//noinspection SynchronizationOnLocalVariableOrMethodParameter
+//		synchronized (withWatermarksState) {
+//			timestamp = withWatermarksState.getTimestampForRecord(record, kafkaEventTimestamp);
+//		}
+//
+//		// emit the record with timestamp, using the usual checkpoint lock to guarantee
+//		// atomicity of record emission and offset state update
+//		synchronized (checkpointLock) {
+//			if (running) {
+//				sourceContext.collectWithTimestamp(record, timestamp);
+//				partitionState.setOffset(offset);
+//			}
+//		}
+//	}
+//
+//	/**
+//	 * Record emission, if a timestamp will be attached from an assigner that is
+//	 * also a punctuated watermark generator.
+//	 */
+//	private void emitRecordWithTimestampAndPunctuatedWatermark(
+//			T record, KafkaTopicPartitionState<T, KPH> partitionState, long offset, long kafkaEventTimestamp) {
+//		@SuppressWarnings("unchecked")
+//		final KafkaTopicPartitionStateWithPunctuatedWatermarks<T, KPH> withWatermarksState =
+//				(KafkaTopicPartitionStateWithPunctuatedWatermarks<T, KPH>) partitionState;
+//
+//		// only one thread ever works on accessing timestamps and watermarks
+//		// from the punctuated extractor
+//		final long timestamp = withWatermarksState.getTimestampForRecord(record, kafkaEventTimestamp);
+//		final Watermark newWatermark = withWatermarksState.checkAndGetNewWatermark(record, timestamp);
+//
+//		// emit the record with timestamp, using the usual checkpoint lock to guarantee
+//		// atomicity of record emission and offset state update
+//		synchronized (checkpointLock) {
+//			if (running) {
+//				sourceContext.collectWithTimestamp(record, timestamp);
+//				partitionState.setOffset(offset);
+//			}
+//		}
+//
+//		// if we also have a new per-partition watermark, check if that is also a
+//		// new cross-partition watermark
+//		if (newWatermark != null) {
+//			updateMinPunctuatedWatermark(newWatermark);
+//		}
+//	}
 
 	private void emitRecordWithTimestampAndWatermark(
 		T record, KafkaTopicPartitionState<T, KPH> partitionState, long offset, long kafkaEventTimestamp) {
