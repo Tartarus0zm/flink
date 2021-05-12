@@ -167,6 +167,10 @@ public class WatermarkOutputMultiplexer {
 		}
 	}
 
+	public long getCombinedWatermark() {
+		return combinedWatermark;
+	}
+
 	/**
 	 * Per-output watermark state.
 	 */
