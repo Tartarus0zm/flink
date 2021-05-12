@@ -868,14 +868,15 @@ public class DataStream<T> {
 	// ------------------------------------------------------------------------
 
 	/**
-	 * Assigns timestamps to the elements in the data stream and generates watermarks to
-	 * signal event time progress.
+	 * Assigns timestamps to the elements in the data stream and generates watermarks to signal
+	 * event time progress. The given {@link WatermarkStrategy} is used to create a {@link
+	 * TimestampAssigner} and {@link WatermarkGenerator}.
 	 *
-	 * <p>For each event in the data stream, the {@link TimestampAssigner#extractTimestamp(Object, long)}
-	 * method is called to assign an event timestamp.
+	 * <p>For each event in the data stream, the {@link TimestampAssigner#extractTimestamp(Object,
+	 * long)} method is called to assign an event timestamp.
 	 *
-	 * <p>For each event in the data stream, the {@link WatermarkGenerator#onEvent(Object, long, WatermarkOutput)}
-	 * will be called.
+	 * <p>For each event in the data stream, the {@link WatermarkGenerator#onEvent(Object, long,
+	 * WatermarkOutput)} will be called.
 	 *
 	 * <p>Periodically (defined by the {@link ExecutionConfig#getAutoWatermarkInterval()}), the
 	 * {@link WatermarkGenerator#onPeriodicEmit(WatermarkOutput)} method will be called.
@@ -883,18 +884,16 @@ public class DataStream<T> {
 	 * <p>Common watermark generation patterns can be found in the
 	 * {@link org.apache.flink.api.common.eventtime.WatermarkStrategies} class.
 	 *
-	 * @param timestampAssigner The function to assign timestamps to events.
 	 * @param watermarkStrategy The strategy to generate watermarks based on event timestamps.
 	 * @return The stream after the transformation, with assigned timestamps and watermarks.
 	 */
 	public SingleOutputStreamOperator<T> assignTimestampsAndWatermarks(
-			TimestampAssigner<T> timestampAssigner,
 			WatermarkStrategy<T> watermarkStrategy) {
 
-		final TimestampAssigner<T> cleanedAssigner = clean(timestampAssigner);
+		final WatermarkStrategy<T> cleanedStrategy = clean(watermarkStrategy);
 
 		final TimestampsAndWatermarksOperator<T> operator =
-			new TimestampsAndWatermarksOperator<>(cleanedAssigner, watermarkStrategy);
+			new TimestampsAndWatermarksOperator<>(cleanedStrategy);
 
 		// match parallelism to input, to have a 1:1 source -> timestamps/watermarks relationship and chain
 		final int inputParallelism = getTransformation().getParallelism();
