@@ -274,12 +274,13 @@ public class YarnConfigOptions {
 	public static final ConfigOption<Long> SLOW_CONTAINER_CHECK_SEC =
 		key("yarn.slow-container.check.sec")
 			.defaultValue(60L)
-			.withDescription("Define the check time to determine whether a container is slow.");
+			.withDescription("Define the check time to determine whether a container is slow. " +
+				"Set zero or negative value to disable the feature.");
 
 	public static final ConfigOption<Integer> SLOW_CONTAINER_REPLACE_MAX_NUM =
 		key("yarn.slow-container.replace.max-num")
 			.defaultValue(3)
-			.withDescription("Max number of containers to replace the slow ones.");
+			.withDescription("Max number of containers to replace the slow ones. It should be bigger than zero.");
 
 	// ------------------------------------------------------------------------
 

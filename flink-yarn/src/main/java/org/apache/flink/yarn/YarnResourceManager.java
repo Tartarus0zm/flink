@@ -146,7 +146,7 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 
 	private final long slowContainerCheckSec;
 	private final int slowContainerReplaceMaxNum;
-	private AtomicInteger slowContainerReplaceNum = new AtomicInteger(0);
+	private final AtomicInteger slowContainerReplaceNum = new AtomicInteger(0);
 
 	/**
 	 * executor for start yarn container.
@@ -218,6 +218,8 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 			? 0 : flinkConfig.getInteger(ResourceManagerOptions.MAX_PRE_REQUEST_CONTAINERS);
 		this.preRequestContainers = 0;
 
+		Preconditions.checkArgument(flinkConfig.getInteger(YarnConfigOptions.SLOW_CONTAINER_REPLACE_MAX_NUM) > 0,
+			"yarn.slow-container.replace.max-num should be bigger than 0.");
 		this.slowContainerCheckSec = flinkConfig.getLong(YarnConfigOptions.SLOW_CONTAINER_CHECK_SEC);
 		this.slowContainerReplaceMaxNum = flinkConfig.getInteger(YarnConfigOptions.SLOW_CONTAINER_REPLACE_MAX_NUM);
 	}
@@ -484,21 +486,22 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 			excessContainers.forEach(this::returnExcessContainer);
 			requiredContainers.forEach(this::startTaskExecutorInContainer);
 
-			executor.schedule(() -> {
-				for (Container container: requiredContainers) {
-					String host = container.getNodeId().getHost();
-					ResourceID resourceId = new ResourceID(container.getId().toString());
-					if (!taskExecutors.containsKey(resourceId)) {
-						log.warn("It takes more than {} seconds to start and register {} in {}.", slowContainerCheckSec,
-							resourceId, host);
-						if (!isAllJobsRunning()
-							&& slowContainerReplaceNum.addAndGet(1) <= slowContainerReplaceMaxNum) {
-							blacklist.reportAndUpdateNormalBlacklist(new BlackNode(host, null));
-							requestYarnContainer(null);
+			if (slowContainerCheckSec > 0) {
+				executor.schedule(() -> {
+					for (Container container : requiredContainers) {
+						String host = container.getNodeId().getHost();
+						ResourceID resourceId = new ResourceID(container.getId().toString());
+						if (!taskExecutors.containsKey(resourceId)) {
+							log.warn("It takes more than {} seconds to start and register {} in {}.",
+								slowContainerCheckSec, resourceId, host);
+							if (slowContainerReplaceNum.addAndGet(1) <= slowContainerReplaceMaxNum) {
+								blacklist.reportAndUpdateNormalBlacklist(new BlackNode(host, null));
+								requestYarnContainer(null);
+							}
 						}
 					}
-				}
-			}, slowContainerCheckSec, TimeUnit.SECONDS);
+				}, slowContainerCheckSec, TimeUnit.SECONDS);
+			}
 
 			// if we are waiting for no further containers, we can go to the
 			// regular heartbeat interval
@@ -520,6 +523,7 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 						containerIdStr);
 					return;
 				}
+
 				// Context information used to start a TaskExecutor Java process
 				ContainerLaunchContext taskExecutorLaunchContext = createTaskExecutorLaunchContext(
 					containerIdStr,
@@ -530,10 +534,6 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 				releaseFailedContainerAndRequestNewContainerIfRequired(container.getId(), t);
 			}
 		});
-	}
-
-	private boolean isAllJobsRunning() {
-		return jobStatusMap.values().stream().allMatch(JobStatus.RUNNING::equals);
 	}
 
 	private void releaseFailedContainerAndRequestNewContainerIfRequired(ContainerId containerId, Throwable throwable) {
@@ -733,8 +733,8 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 		if (JobStatus.RUNNING.equals(newJobStatus)) {
 			log.info("Reset preRequestContainers to 0 when job becomes running");
 			preRequestContainers = 0;
-		}
-		if (isAllJobsRunning()) {
+		} else if (JobStatus.RESTARTING.equals(newJobStatus)) {
+			log.info("Reset slowContainerReplaceNum to 0 when job restarts.");
 			slowContainerReplaceNum.set(0);
 		}
 	}
