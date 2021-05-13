@@ -437,6 +437,7 @@ object FlinkStreamRuleSets {
   val PHYSICAL_REWRITE: RuleSet = RuleSets.ofList(
     //optimize agg rule
     TwoStageOptimizedAggregateRule.INSTANCE,
+    TwoStageOptimizedWindowAggregateRule.INSTANCE,
     // incremental agg rule
     IncrementalAggregateRule.INSTANCE
   )

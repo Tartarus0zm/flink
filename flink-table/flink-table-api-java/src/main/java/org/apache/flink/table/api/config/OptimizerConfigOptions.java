@@ -22,6 +22,7 @@ import org.apache.flink.annotation.docs.Documentation;
 import org.apache.flink.configuration.ConfigConstants;
 import org.apache.flink.configuration.ConfigOption;
 
+import static org.apache.flink.configuration.ConfigConstants.KWAI_TABLE_CONF_PREFIX;
 import static org.apache.flink.configuration.ConfigOptions.key;
 
 /**
@@ -44,6 +45,15 @@ public class OptimizerConfigOptions {
 				"AUTO: No special enforcer for aggregate stage. Whether to choose two stage aggregate or one" +
 				" stage aggregate depends on cost. \n" +
 				"TWO_PHASE: Enforce to use two stage aggregate which has localAggregate and globalAggregate. " +
+				"Note that if aggregate call does not support optimize into two phase, we will still use one stage aggregate.\n" +
+				"ONE_PHASE: Enforce to use one stage aggregate which only has CompleteGlobalAggregate.");
+
+	@Documentation.TableOption(execMode = Documentation.ExecMode.STREAMING)
+	public static final ConfigOption<String> TABLE_OPTIMIZER_WINDOW_AGG_PHASE_STRATEGY =
+		key(KWAI_TABLE_CONF_PREFIX + "table.optimizer.window.agg-phase-strategy")
+			.defaultValue("ONE_PHASE")
+			.withDescription("Strategy for aggregate phase. Only TWO_PHASE or ONE_PHASE can be set.\n" +
+				"TWO_PHASE: Enforce to use two stage aggregate which has localWindowAggregate and globalWindowAggregate. " +
 				"Note that if aggregate call does not support optimize into two phase, we will still use one stage aggregate.\n" +
 				"ONE_PHASE: Enforce to use one stage aggregate which only has CompleteGlobalAggregate.");
 
