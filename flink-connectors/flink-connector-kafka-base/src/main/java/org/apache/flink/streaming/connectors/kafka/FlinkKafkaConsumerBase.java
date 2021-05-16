@@ -32,6 +32,7 @@ import org.apache.flink.api.java.tuple.Tuple3;
 import org.apache.flink.api.java.typeutils.ResultTypeQueryable;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.GlobalConfiguration;
+import org.apache.flink.configuration.RestOptions;
 import org.apache.flink.metrics.Counter;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.runtime.dispatcher.ReservedDynamicConfig;
@@ -58,9 +59,9 @@ import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartition
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartitionState;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartitionStateSentinel;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicsDescriptor;
+import org.apache.flink.streaming.connectors.kafka.internals.util.KafkaUtils;
 import org.apache.flink.streaming.runtime.operators.util.AssignerWithPeriodicWatermarksAdapter;
 import org.apache.flink.streaming.runtime.operators.util.AssignerWithPunctuatedWatermarksAdapter;
-import org.apache.flink.streaming.util.KafkaUtils;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.SerializedValue;
 
@@ -322,7 +323,7 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 		conf = GlobalConfiguration.loadConfiguration();
 		if (conf.get(CONNECTOR_CALL_QINGTENG_KAFKA_REST)) {
 			LOG.info("Kafka consumer ready to call qingteng rest to updateCluster.");
-			KafkaUtils.updateCluster(properties);
+			KafkaUtils.updateCluster(properties, conf.get(RestOptions.JOB_RUNNTIME_DOMAIN));
 		}
 	}
 
@@ -949,7 +950,7 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 		if (enableDataDecryption) {
 			String owners = checkAppAuthorizationAndOwners();
 			checkTopicsDescriptor();
-			kafkaFetcher.enableDataDecryption(owners, getTopics());
+			kafkaFetcher.enableDataDecryption(owners, properties.getProperty(KafkaUtils.KWAI_KAFKA_TOPIC_CLUSTER), getTopics());
 			LOG.info("Init kafka data decryption environment success.");
 		}
 
@@ -1150,7 +1151,7 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 	// Since topics are split by ',', use ';' for splitting.
 	@Override
 	public String getName() {
-		return KafkaUtils.SOURCE_NAME_PREFIX + "(" + properties.getProperty(KafkaUtils.KWAI_KAFKA_TOPIC_CLUSTER) + ";" + getTopics() +
+		return org.apache.flink.streaming.util.KafkaUtils.SOURCE_NAME_PREFIX + "(" + properties.getProperty(KafkaUtils.KWAI_KAFKA_TOPIC_CLUSTER) + ";" + getTopics() +
 			";" + properties.getProperty(ConsumerConfig.GROUP_ID_CONFIG) + ")";
 	}
 

@@ -16,7 +16,7 @@ public class KafkaConfig implements Serializable {
 	private double jobSourceLimitQPS = -1;
 	private long sourceAlignInterval = 10_000L;
 	private boolean sourceParallelismNormalization = true;
-	private String jobRuntimeDomain = "";
+	private String jobRuntimeDomain = "production";
 
 	public double getSamplingLossRate() {
 		return samplingLossRate;

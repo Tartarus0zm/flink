@@ -38,7 +38,6 @@ import org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsum
 import org.apache.flink.streaming.runtime.tasks.ProcessingTimeCallback;
 import org.apache.flink.streaming.runtime.tasks.ProcessingTimeService;
 import org.apache.flink.streaming.util.JsonUtil;
-import org.apache.flink.streaming.util.KafkaUtils;
 import org.apache.flink.util.HttpUtil;
 import org.apache.flink.util.SerializedValue;
 
@@ -721,13 +720,10 @@ public abstract class AbstractFetcher<T, KPH> {
 		}
 	}
 
-	public void enableDataDecryption(String owners, String topics) throws Exception {
+	public void enableDataDecryption(String owners, String cluster, String topics) throws Exception {
 		checkNotNull(owners);
 		checkNotNull(topics);
 
-		this.enableDataDecryption = true;
-
-		String cluster = KafkaUtils.getKafkaClusterResult(brokerList);
 		if (StringUtils.isEmpty(cluster)) {
 			throw new RuntimeException("Get Kafka cluster from QingTeng failed.");
 		}
@@ -737,6 +733,8 @@ public abstract class AbstractFetcher<T, KPH> {
 		if (authorizationResults.isEmpty()) {
 			throw new RuntimeException("Authorization results are empty.");
 		}
+
+		this.enableDataDecryption = true;
 
 		for (AuthorizationResult authorizationResult : authorizationResults) {
 			KeyExchangeEncryptor encryptor = KeyExchangeEncryptor.newBuilder()
