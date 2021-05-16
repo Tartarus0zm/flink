@@ -27,6 +27,7 @@ import org.apache.flink.runtime.io.network.NetworkClientHandler;
 import org.apache.flink.runtime.io.network.buffer.Buffer;
 import org.apache.flink.runtime.io.network.buffer.FreeingBufferRecycler;
 import org.apache.flink.runtime.io.network.buffer.NetworkBuffer;
+import org.apache.flink.runtime.io.network.netty.exception.ConnectionException;
 import org.apache.flink.runtime.io.network.netty.exception.LocalTransportException;
 import org.apache.flink.runtime.io.network.netty.exception.RemoteTransportException;
 import org.apache.flink.runtime.io.network.netty.exception.TransportException;
@@ -52,10 +53,12 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.net.SocketAddress;
 import java.util.ArrayDeque;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 
 /**
  * Channel handler to read the messages of buffer response or error response from the
@@ -108,6 +111,7 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 			: NettyShuffleEnvironmentOptions.CLIENT_WRITE_IDLE_RETRY_NUM.defaultValue();
 		this.writerIdleRetrySec = writerIdleRetrySecStr != null ? Long.parseLong(writerIdleRetrySecStr)
 			: NettyShuffleEnvironmentOptions.CLIENT_WRITE_IDLE_RETRY_SEC.defaultValue();
+		// TODO: reset later.
 //		this.approximateLocalRecovery = "task".equals(approximateLocalRecoveryStr);
 		this.approximateLocalRecovery = true;
 	}
@@ -159,21 +163,9 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 		// channels have been removed. This indicates a problem with the remote task manager.
 		if (!inputChannels.isEmpty()) {
 			final SocketAddress remoteAddr = ctx.channel().remoteAddress();
-
-			if (approximateLocalRecovery) {
-				for (RemoteInputChannel inputChannel: inputChannels.values()) {
-					LOG.info("ljg input channel address {}, remote address {}",
-						inputChannel.getConnectionId().getAddress(), remoteAddr);
-
-					if (inputChannel.getConnectionId().getAddress().equals(remoteAddr)) {
-						inputChannel.notifyConnectionChange("channelInactive");
-					}
-				}
-			} else {
-				notifyAllChannelsOfErrorAndClose(new RemoteTransportException(
-					"Connection unexpectedly closed by remote task manager '" + remoteAddr + "'. "
-						+ "This might indicate that the remote task manager was lost.", remoteAddr));
-			}
+			checkAndNotifyAllChannelsOfErrorAndClose(new RemoteTransportException(
+				"Connection unexpectedly closed by remote task manager '" + remoteAddr + "'. "
+					+ "This might indicate that the remote task manager was lost.", remoteAddr));
 		}
 
 		super.channelInactive(ctx);
@@ -187,7 +179,7 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 	@Override
 	public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) throws Exception {
 		if (cause instanceof TransportException) {
-			notifyAllChannelsOfErrorAndClose(cause);
+			checkAndNotifyAllChannelsOfErrorAndClose(cause);
 		} else {
 			final SocketAddress remoteAddr = ctx.channel().remoteAddress();
 
@@ -203,7 +195,7 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 					String.format("%s (connection to '%s')", cause.getMessage(), remoteAddr), localAddr, cause);
 			}
 
-			notifyAllChannelsOfErrorAndClose(tex);
+			checkAndNotifyAllChannelsOfErrorAndClose(tex);
 		}
 	}
 
@@ -212,7 +204,7 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 		try {
 			decodeMsg(msg);
 		} catch (Throwable t) {
-			notifyAllChannelsOfErrorAndClose(t);
+			checkAndNotifyAllChannelsOfErrorAndClose(t);
 		}
 	}
 
@@ -260,7 +252,7 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 				LOG.warn("Fail to ping server {} for {} times and retry again.", remoteAddr, retries);
 				pingServer(retries + 1);
 			} else {
-				notifyAllChannelsOfErrorAndClose(
+				checkAndNotifyAllChannelsOfErrorAndClose(
 					new IOException(TaskManagerExceptionMessages.SERVER_PING_FAIL_MESSAGE +
 						" '" + remoteAddr + "' after idleness"));
 			}
@@ -272,11 +264,38 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 		writeAndFlushNextMessageIfPossible(ctx.channel());
 	}
 
-	private void notifyAllChannelsOfErrorAndClose(Throwable cause) {
-		if (channelError.compareAndSet(null, cause)) {
+	private void checkAndNotifyAllChannelsOfErrorAndClose(Throwable cause) {
+		ConnectionException connectionException = new ConnectionException(cause);
+		if (approximateLocalRecovery && cause instanceof RemoteTransportException) {
+			final SocketAddress remoteAddr = ((RemoteTransportException) cause).getAddress();
+
+			List<RemoteInputChannel> inactiveInputChannelList = inputChannels.values().stream()
+				.filter(inputChannel -> inputChannel.getConnectionId().getAddress().equals(remoteAddr))
+				.collect(Collectors.toList());
+
+			LOG.info("Found {} inactive input channels for remoteAddr {} when approximate local recovery.",
+				inactiveInputChannelList.size(), remoteAddr);
+
+			if (inactiveInputChannelList.size() == 0) {
+				// Found no input channel, just notify master about the error.
+				inputChannels.values().iterator().next().notifyConnectionChange(new ConnectionInfo(null, null, cause));
+			} else if (inactiveInputChannelList.size() == 1) {
+				// Fount just one input channel, notify master the detail info.
+				inactiveInputChannelList.get(0).notifyConnectionChange(cause);
+			} else {
+				// This should not happen.
+				notifyAllChannelsOfErrorAndClose(connectionException);
+			}
+		} else {
+			notifyAllChannelsOfErrorAndClose(connectionException);
+		}
+	}
+
+	private void notifyAllChannelsOfErrorAndClose(ConnectionException connectionException) {
+		if (channelError.compareAndSet(null, connectionException)) {
 			try {
 				for (RemoteInputChannel inputChannel : inputChannels.values()) {
-					inputChannel.onError(cause);
+					inputChannel.onError(connectionException);
 				}
 			} catch (Throwable t) {
 				// We can only swallow the Exception at this point. :(
@@ -334,7 +353,7 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 			SocketAddress remoteAddr = ctx.channel().remoteAddress();
 
 			if (error.isFatalError()) {
-				notifyAllChannelsOfErrorAndClose(new RemoteTransportException(
+				checkAndNotifyAllChannelsOfErrorAndClose(new RemoteTransportException(
 					"Fatal error at remote task manager '" + remoteAddr + "'.",
 					remoteAddr,
 					error.cause));
@@ -445,12 +464,12 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 				if (future.isSuccess()) {
 					writeAndFlushNextMessageIfPossible(future.channel());
 				} else if (future.cause() != null) {
-					notifyAllChannelsOfErrorAndClose(future.cause());
+					checkAndNotifyAllChannelsOfErrorAndClose(future.cause());
 				} else {
-					notifyAllChannelsOfErrorAndClose(new IllegalStateException("Sending cancelled by user."));
+					checkAndNotifyAllChannelsOfErrorAndClose(new IllegalStateException("Sending cancelled by user."));
 				}
 			} catch (Throwable t) {
-				notifyAllChannelsOfErrorAndClose(t);
+				checkAndNotifyAllChannelsOfErrorAndClose(t);
 			}
 		}
 	}
@@ -459,7 +478,7 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 		@Override
 		public void operationComplete(ChannelFuture channelFuture) throws Exception {
 			if (!channelFuture.isSuccess()) {
-				notifyAllChannelsOfErrorAndClose(new IOException("Fail to writeAndFlush after idleness.",
+				checkAndNotifyAllChannelsOfErrorAndClose(new IOException("Fail to writeAndFlush after idleness.",
 					channelFuture.cause()));
 			}
 		}

@@ -4,6 +4,9 @@ import javax.annotation.concurrent.NotThreadSafe;
 
 import static org.apache.flink.util.Preconditions.checkArgument;
 
+/**
+ * A wrapper for BufferConsumer to deal with partial record.
+ */
 @NotThreadSafe
 public class BufferConsumerWithPartialRecordLength {
 	private final BufferConsumer bufferConsumer;

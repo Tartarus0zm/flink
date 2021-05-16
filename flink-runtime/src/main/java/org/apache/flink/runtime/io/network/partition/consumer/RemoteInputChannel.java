@@ -156,18 +156,6 @@ public class RemoteInputChannel extends InputChannel implements BufferRecycler, 
 		this.memorySegmentProvider = memorySegmentProvider;
 	}
 
-	public RemoteInputChannel newInputChannel(ResultPartitionID partitionId, ConnectionID producerAddress) {
-		return new RemoteInputChannel(inputGate, channelIndex, partitionId,
-			checkNotNull(producerAddress), connectionManager, initialBackoff,
-			maxBackoff, numBytesIn, numBuffersIn, memorySegmentProvider);
-	}
-
-	public LocalInputChannel newLocalInputChannel(ResultPartitionManager partitionManager,
-												  TaskEventPublisher taskEventPublisher) {
-		return new LocalInputChannel(inputGate, channelIndex, partitionId, partitionManager, taskEventPublisher,
-			initialBackoff, maxBackoff, numBytesIn, numBuffersIn);
-	}
-
 	/**
 	 * Assigns exclusive buffers to this input channel, and this method should be called only once
 	 * after this input channel is created.
@@ -243,6 +231,11 @@ public class RemoteInputChannel extends InputChannel implements BufferRecycler, 
 
 		numBytesIn.inc(next.getSize());
 		numBuffersIn.inc();
+
+		if (expired && !moreAvailable) {
+			releaseAllResources();
+		}
+
 		return Optional.of(new BufferAndAvailability(next, moreAvailable, getSenderBacklog()));
 	}
 
@@ -306,6 +299,41 @@ public class RemoteInputChannel extends InputChannel implements BufferRecycler, 
 				connectionManager.closeOpenChannelConnections(connectionId);
 			}
 		}
+	}
+
+	@Override
+	void consumeAndReleaseAllResources() throws IOException {
+		synchronized (receivedBuffers) {
+			if (receivedBuffers.isEmpty()) {
+				LOG.info("Release all resources when receivedBuffers is empty.");
+				releaseAllResources();
+			} else {
+				LOG.info("Release all resources after {} receivedBuffers are consumed.", receivedBuffers.size());
+				expired = true;
+				while (!isReleased.get()) {
+
+				}
+				LOG.info("ljg consumed and release.");
+			}
+		}
+	}
+
+	@Override
+	RemoteInputChannel toRemoteInputChannel(MemorySegmentProvider memorySegmentProvider,
+											ConnectionManager connectionManager,
+											ResultPartitionID partitionId,
+											ConnectionID producerAddress) {
+		return new RemoteInputChannel(inputGate, channelIndex, partitionId,
+			checkNotNull(producerAddress), connectionManager, initialBackoff,
+			maxBackoff, numBytesIn, numBuffersIn, memorySegmentProvider);
+	}
+
+	@Override
+	LocalInputChannel toLocalInputChannel(ResultPartitionManager partitionManager,
+										TaskEventPublisher taskEventPublisher,
+										ResultPartitionID partitionId) {
+		return new LocalInputChannel(inputGate, channelIndex, partitionId, partitionManager, taskEventPublisher,
+			initialBackoff, maxBackoff, numBytesIn, numBuffersIn);
 	}
 
 	private void failPartitionRequest() {
@@ -623,9 +651,13 @@ public class RemoteInputChannel extends InputChannel implements BufferRecycler, 
 		return connectionId;
 	}
 
-	public void notifyConnectionChange(String errorInfo) {
+	public void notifyConnectionChange(Throwable throwable) {
+		notifyConnectionChange(new ConnectionInfo(connectionId, partitionId, throwable));
+	}
+
+	public void notifyConnectionChange(ConnectionInfo connectionInfo) {
 		if (inputGate.connectionReporter != null) {
-			inputGate.connectionReporter.notifyConnectionChange(new ConnectionInfo(connectionId, partitionId, errorInfo));
+			inputGate.connectionReporter.notifyConnectionChange(connectionInfo);
 		} else {
 			LOG.warn("Fail to notifyConnectionChange because connectionReporter is null.");
 		}

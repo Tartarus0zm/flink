@@ -17,11 +17,11 @@ import org.slf4j.LoggerFactory;
 
 import javax.annotation.Nullable;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 
 /**
  * Shared slot implementation for the {@link EvenlySpreadOutTaskExecutionSlotAllocator}.
@@ -204,10 +204,13 @@ class SharedSlot implements SlotOwner, PhysicalSlot.Payload {
 		// copy the logical slot collection to avoid ConcurrentModificationException
 		// if logical slot releases cause cancellation of other executions
 		// which will try to call returnLogicalSlot and modify requestedLogicalSlots collection
-		Map<ExecutionVertexID, CompletableFuture<SingleLogicalSlot>> logicalSlotFutures = requestedLogicalSlots
-			.keySetA()
-			.stream()
-			.collect(Collectors.toMap(executionVertexId -> executionVertexId, requestedLogicalSlots::getKeyA));
+
+		// Trick way to ensure the order in topology when restart.
+		LinkedHashMap<ExecutionVertexID, CompletableFuture<SingleLogicalSlot>> logicalSlotFutures = new LinkedHashMap<>();
+		for (ExecutionVertexID executionVertexID: requestedLogicalSlots.keySetA()) {
+			logicalSlotFutures.put(executionVertexID, requestedLogicalSlots.getKeyA(executionVertexID));
+		}
+
 		for (Map.Entry<ExecutionVertexID, CompletableFuture<SingleLogicalSlot>> entry : logicalSlotFutures.entrySet()) {
 			LOG.debug("Release {}", getLogicalSlotString(entry.getKey()));
 			CompletableFuture<SingleLogicalSlot> logicalSlotFuture =

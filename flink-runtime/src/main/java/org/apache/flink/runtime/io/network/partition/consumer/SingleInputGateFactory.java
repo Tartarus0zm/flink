@@ -134,6 +134,8 @@ public class SingleInputGateFactory {
 			bufferDecompressor);
 		inputGate.setPartitionManager(partitionManager);
 		inputGate.setTaskEventPublisher(taskEventPublisher);
+		inputGate.setConnectionManager(connectionManager);
+		inputGate.setNetworkBufferPool(networkBufferPool);
 
 		createInputChannels(owningTaskName, igdd, inputGate, metrics);
 		return inputGate;

@@ -9,13 +9,15 @@ import java.nio.ByteBuffer;
 import java.util.ArrayDeque;
 
 import static java.util.Objects.requireNonNull;
-import static org.apache.flink.runtime.io.network.buffer.BufferBuilderAndConsumerTest.toByteBuffer;
 import static org.apache.flink.runtime.io.network.buffer.BufferBuilderAndConsumerTest.assertContent;
-
+import static org.apache.flink.runtime.io.network.buffer.BufferBuilderAndConsumerTest.toByteBuffer;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
+/**
+ * Test for BufferConsumerWithPartialRecordLength.
+ */
 public class BufferConsumerWithPartialRecordLengthTest {
 	private static final int BUFFER_INT_SIZE = 4;
 	private static final int BUFFER_SIZE = BUFFER_INT_SIZE * Integer.BYTES;

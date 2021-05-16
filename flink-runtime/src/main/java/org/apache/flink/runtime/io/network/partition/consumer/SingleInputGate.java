@@ -24,6 +24,7 @@ import org.apache.flink.runtime.event.AbstractEvent;
 import org.apache.flink.runtime.event.TaskEvent;
 import org.apache.flink.runtime.execution.CancelTaskException;
 import org.apache.flink.runtime.io.network.ConnectionID;
+import org.apache.flink.runtime.io.network.ConnectionManager;
 import org.apache.flink.runtime.io.network.TaskEventPublisher;
 import org.apache.flink.runtime.io.network.api.EndOfPartitionEvent;
 import org.apache.flink.runtime.io.network.api.serialization.EventSerializer;
@@ -31,6 +32,7 @@ import org.apache.flink.runtime.io.network.buffer.Buffer;
 import org.apache.flink.runtime.io.network.buffer.BufferDecompressor;
 import org.apache.flink.runtime.io.network.buffer.BufferPool;
 import org.apache.flink.runtime.io.network.buffer.BufferProvider;
+import org.apache.flink.runtime.io.network.buffer.NetworkBufferPool;
 import org.apache.flink.runtime.io.network.partition.PartitionProducerStateProvider;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionManager;
@@ -40,9 +42,6 @@ import org.apache.flink.runtime.jobgraph.DistributionPattern;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
 import org.apache.flink.runtime.jobgraph.IntermediateResultPartitionID;
 import org.apache.flink.runtime.shuffle.NettyShuffleDescriptor;
-import org.apache.flink.runtime.taskexecutor.ConnectionReporter;
-import org.apache.flink.runtime.taskmanager.TaskManagerExceptionMessages;
-import org.apache.flink.runtime.util.PingPongExecutorService;
 import org.apache.flink.util.function.SupplierWithException;
 
 import org.slf4j.Logger;
@@ -51,7 +50,6 @@ import org.slf4j.LoggerFactory;
 import javax.annotation.Nullable;
 
 import java.io.IOException;
-import java.net.SocketAddress;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.BitSet;
@@ -60,10 +58,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Timer;
-import java.util.TimerTask;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 
 import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
@@ -185,6 +180,8 @@ public class SingleInputGate extends InputGate {
 
 	private ResultPartitionManager partitionManager;
 	private TaskEventPublisher taskEventPublisher;
+	private ConnectionManager connectionManager;
+	private NetworkBufferPool networkBufferPool;
 
 	public SingleInputGate(
 		String owningTaskName,
@@ -363,10 +360,10 @@ public class SingleInputGate extends InputGate {
 				boolean isLocal = shuffleDescriptor.isLocalTo(localLocation);
 				InputChannel newChannel;
 				if (isLocal) {
-					newChannel = unknownChannel.toLocalInputChannel();
+					newChannel = unknownChannel.toLocalInputChannel(null, null, null);
 				} else {
 					RemoteInputChannel remoteInputChannel =
-						unknownChannel.toRemoteInputChannel(shuffleDescriptor.getConnectionId());
+						unknownChannel.toRemoteInputChannel(null, null, null, shuffleDescriptor.getConnectionId());
 					remoteInputChannel.assignExclusiveSegments();
 					newChannel = remoteInputChannel;
 				}
@@ -386,12 +383,13 @@ public class SingleInputGate extends InputGate {
 					pendingEvents.clear();
 				}
 			} else {
-				reconnectToUpTask(localLocation, shuffleDescriptor);
+				// TODO: Code duplicate with upper if, refactor code when single task failver stable.
+				reconnectToUpperTask(localLocation, shuffleDescriptor);
 			}
 		}
 	}
 
-	private void reconnectToUpTask(ResourceID localLocation, NettyShuffleDescriptor shuffleDescriptor)
+	private void reconnectToUpperTask(ResourceID localLocation, NettyShuffleDescriptor shuffleDescriptor)
 		throws IOException, InterruptedException {
 		ResultPartitionID resultPartitionID = shuffleDescriptor.getResultPartitionID();
 		IntermediateResultPartitionID partitionId = resultPartitionID.getPartitionId();
@@ -403,17 +401,20 @@ public class SingleInputGate extends InputGate {
 
 		// TODO: Release and new channel or reuse the previous channel?
 		// TODO: If released, java.lang.IllegalStateException: Queried for a buffer after channel has been closed.
+
 //		current.releaseAllResources();
+		current.consumeAndReleaseAllResources();
+
 		InputChannel newChannel;
 		if (isLocal) {
-			if (current instanceof LocalInputChannel) {
-				newChannel = ((LocalInputChannel) current).newInputChannel(resultPartitionID, connectionID);
-			} else {
-				newChannel = (((RemoteInputChannel) current)).newLocalInputChannel(partitionManager, taskEventPublisher);
-			}
+			checkNotNull(partitionManager);
+			checkNotNull(taskEventPublisher);
+			newChannel = current.toLocalInputChannel(partitionManager, taskEventPublisher, resultPartitionID);
 		} else {
-			RemoteInputChannel remoteInputChannel = ((RemoteInputChannel) current)
-				.newInputChannel(resultPartitionID, connectionID);
+			checkNotNull(networkBufferPool);
+			checkNotNull(connectionManager);
+			RemoteInputChannel remoteInputChannel = current.toRemoteInputChannel(networkBufferPool, connectionManager,
+				resultPartitionID, connectionID);
 			remoteInputChannel.assignExclusiveSegments();
 			newChannel = remoteInputChannel;
 		}
@@ -550,7 +551,6 @@ public class SingleInputGate extends InputGate {
 				return Optional.empty();
 			}
 
-			// ljg
 			if (inputChannel.get().isReleased()) {
 				return Optional.empty();
 			}
@@ -665,6 +665,14 @@ public class SingleInputGate extends InputGate {
 
 	public void setTaskEventPublisher(TaskEventPublisher taskEventPublisher) {
 		this.taskEventPublisher = taskEventPublisher;
+	}
+
+	public void setConnectionManager(ConnectionManager connectionManager) {
+		this.connectionManager = connectionManager;
+	}
+
+	public void setNetworkBufferPool(NetworkBufferPool networkBufferPool) {
+		this.networkBufferPool = networkBufferPool;
 	}
 
 	// ------------------------------------------------------------------------

@@ -18,12 +18,17 @@
 
 package org.apache.flink.runtime.io.network.partition.consumer;
 
+import org.apache.flink.core.memory.MemorySegmentProvider;
 import org.apache.flink.metrics.Counter;
 import org.apache.flink.runtime.event.TaskEvent;
 import org.apache.flink.runtime.execution.CancelTaskException;
+import org.apache.flink.runtime.io.network.ConnectionID;
+import org.apache.flink.runtime.io.network.ConnectionManager;
+import org.apache.flink.runtime.io.network.TaskEventPublisher;
 import org.apache.flink.runtime.io.network.buffer.Buffer;
 import org.apache.flink.runtime.io.network.partition.PartitionException;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
+import org.apache.flink.runtime.io.network.partition.ResultPartitionManager;
 import org.apache.flink.runtime.io.network.partition.ResultSubpartitionView;
 
 import java.io.IOException;
@@ -69,6 +74,8 @@ public abstract class InputChannel {
 
 	/** The current backoff (in ms). */
 	private int currentBackoff;
+
+	protected volatile boolean expired = false;
 
 	protected InputChannel(
 			SingleInputGate inputGate,
@@ -168,6 +175,16 @@ public abstract class InputChannel {
 	 * Releases all resources of the channel.
 	 */
 	abstract void releaseAllResources() throws IOException;
+
+	abstract void consumeAndReleaseAllResources() throws IOException;
+
+	// ------------------------------------------------------------------------
+	// Transfer when single task failover.
+	// ------------------------------------------------------------------------
+
+	abstract RemoteInputChannel toRemoteInputChannel(MemorySegmentProvider memorySegmentProvider, ConnectionManager connectionManager, ResultPartitionID partitionId, ConnectionID producerAddress);
+
+	abstract LocalInputChannel toLocalInputChannel(ResultPartitionManager partitionManager, TaskEventPublisher taskEventPublisher, ResultPartitionID partitionId);
 
 	// ------------------------------------------------------------------------
 	// Error notification

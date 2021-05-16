@@ -11,6 +11,9 @@ import java.io.IOException;
 
 import static org.apache.flink.util.Preconditions.checkState;
 
+/**
+ * PipelinedSubpartition for single task failOver.
+ */
 public class PipelinedApproximateSubpartition extends PipelinedSubpartition {
 	protected static final Logger LOG = LoggerFactory.getLogger(PipelinedApproximateSubpartition.class);
 

@@ -25,6 +25,9 @@ import java.util.Collections;
 
 import static org.apache.flink.test.util.TestUtils.tryExecute;
 
+/**
+ * ITCase for ApproximateLocalRecovery.
+ */
 public class ApproximateLocalRecoveryDownstreamITCase extends TestLogger {
 	private static final int BUFFER_SIZE = 4096;
 

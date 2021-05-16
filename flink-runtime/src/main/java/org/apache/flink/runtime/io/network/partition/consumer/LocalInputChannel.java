@@ -18,10 +18,12 @@
 
 package org.apache.flink.runtime.io.network.partition.consumer;
 
+import org.apache.flink.core.memory.MemorySegmentProvider;
 import org.apache.flink.metrics.Counter;
 import org.apache.flink.runtime.event.TaskEvent;
 import org.apache.flink.runtime.execution.CancelTaskException;
 import org.apache.flink.runtime.io.network.ConnectionID;
+import org.apache.flink.runtime.io.network.ConnectionManager;
 import org.apache.flink.runtime.io.network.TaskEventPublisher;
 import org.apache.flink.runtime.io.network.metrics.InputChannelMetrics;
 import org.apache.flink.runtime.io.network.partition.BufferAvailabilityListener;
@@ -104,11 +106,6 @@ public class LocalInputChannel extends InputChannel implements BufferAvailabilit
 
 		this.partitionManager = checkNotNull(partitionManager);
 		this.taskEventPublisher = checkNotNull(taskEventPublisher);
-	}
-
-	public LocalInputChannel newInputChannel(ResultPartitionID partitionId, ConnectionID producerAddress) {
-		return new LocalInputChannel(inputGate, channelIndex, partitionId, partitionManager, taskEventPublisher,
-			initialBackoff, maxBackoff, numBytesIn, numBuffersIn);
 	}
 
 	// ------------------------------------------------------------------------
@@ -272,6 +269,29 @@ public class LocalInputChannel extends InputChannel implements BufferAvailabilit
 				subpartitionView = null;
 			}
 		}
+	}
+
+	@Override
+	void consumeAndReleaseAllResources() throws IOException {
+		releaseAllResources();
+	}
+
+	@Override
+	RemoteInputChannel toRemoteInputChannel(MemorySegmentProvider memorySegmentProvider,
+											ConnectionManager connectionManager,
+											ResultPartitionID partitionId,
+											ConnectionID producerAddress) {
+		return new RemoteInputChannel(inputGate, channelIndex, partitionId,
+			checkNotNull(producerAddress), connectionManager, initialBackoff,
+			maxBackoff, numBytesIn, numBuffersIn, memorySegmentProvider);
+	}
+
+	@Override
+	LocalInputChannel toLocalInputChannel(ResultPartitionManager partitionManager,
+										TaskEventPublisher taskEventPublisher,
+										ResultPartitionID partitionId) {
+		return new LocalInputChannel(inputGate, channelIndex, partitionId, partitionManager, taskEventPublisher,
+			initialBackoff, maxBackoff, numBytesIn, numBuffersIn);
 	}
 
 	@Override

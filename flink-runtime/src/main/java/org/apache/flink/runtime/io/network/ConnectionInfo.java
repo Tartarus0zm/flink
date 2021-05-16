@@ -4,15 +4,18 @@ import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 
 import java.io.Serializable;
 
+/**
+ * Connected taskManager information.
+ */
 public class ConnectionInfo implements Serializable {
 	private ConnectionID connectionID;
 	private ResultPartitionID partitionId;
-	private String errorInfo;
+	private Throwable throwable;
 
-	public ConnectionInfo(ConnectionID connectionID, ResultPartitionID partitionId, String errorInfo) {
+	public ConnectionInfo(ConnectionID connectionID, ResultPartitionID partitionId, Throwable throwable) {
 		this.connectionID = connectionID;
 		this.partitionId = partitionId;
-		this.errorInfo = errorInfo;
+		this.throwable = throwable;
 	}
 
 	public ConnectionID getConnectionID() {
@@ -31,11 +34,11 @@ public class ConnectionInfo implements Serializable {
 		this.partitionId = partitionId;
 	}
 
-	public String getErrorInfo() {
-		return errorInfo;
+	public Throwable getThrowable() {
+		return throwable;
 	}
 
-	public void setErrorInfo(String errorInfo) {
-		this.errorInfo = errorInfo;
+	public void setThrowable(Throwable throwable) {
+		this.throwable = throwable;
 	}
 }

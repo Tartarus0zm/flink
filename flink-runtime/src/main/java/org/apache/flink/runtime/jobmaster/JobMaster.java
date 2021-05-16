@@ -105,7 +105,6 @@ import org.slf4j.Logger;
 import javax.annotation.Nullable;
 
 import java.io.IOException;
-import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.util.Collection;
 import java.util.HashMap;
@@ -515,23 +514,22 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 
 	@Override
 	public CompletableFuture<Void> notifyConnectionChange(ConnectionInfo connectionInfo) {
-		if (connectionInfo.getErrorInfo() != null) {
-			//Map<ResourceID, Tuple2<TaskManagerLocation, TaskExecutorGateway>>
+		if (connectionInfo != null && connectionInfo.getConnectionID() != null) {
 			for (Map.Entry<ResourceID, Tuple2<TaskManagerLocation, TaskExecutorGateway>> entry:
 				registeredTaskManagers.entrySet()) {
 				ResourceID resourceID = entry.getKey();
 				TaskManagerLocation taskManagerLocation = entry.getValue().f0;
 
 				InetSocketAddress inetSocketAddress = connectionInfo.getConnectionID().getAddress();
-				log.info("ljg TaskManagerLocation is {}, reported {}", taskManagerLocation, inetSocketAddress);
 
 				if (taskManagerLocation.getFQDNHostname().equals(inetSocketAddress.getHostName())
 					&& taskManagerLocation.getDataPort() == inetSocketAddress.getPort()) {
-					log.info("ljg container {} lost.", resourceID);
 					// infer the failed task, maybe other reporter happens.
 					disconnectTaskManager(resourceID, new FlinkException("Container killed " + resourceID));
 				}
 			}
+		} else {
+			// TODO: check all the upper task to detect whether container is lost.
 		}
 		return null;
 	}
@@ -786,6 +784,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 		}
 	}
 
+	// TODO: for container lost, the restart order is needed.
 	@Override
 	public void notifyAllocationFailure(AllocationID allocationID, Exception cause) {
 		internalFailAllocation(allocationID, cause);

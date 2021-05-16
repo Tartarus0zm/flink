@@ -1,5 +1,6 @@
 package org.apache.flink.runtime.executiongraph.failover.flip1;
 
+import org.apache.flink.runtime.io.network.netty.exception.ConnectionException;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 import org.apache.flink.runtime.scheduler.strategy.SchedulingTopology;
 
@@ -18,11 +19,15 @@ public class RestartPipelinedApproximateRegionStrategy extends RestartPipelinedR
 
 	@Override
 	public Set<ExecutionVertexID> getTasksNeedingRestart(ExecutionVertexID executionVertexId, Throwable cause) {
-		return new HashSet<>(Collections.singletonList(executionVertexId));
+		// TODO: For some uncertain situations, fall back to the previous strategy. More cases to consider.
+		if (cause instanceof ConnectionException) {
+			return super.getTasksNeedingRestart(executionVertexId, cause);
+		} else {
+			return new HashSet<>(Collections.singletonList(executionVertexId));
+		}
 	}
 
 	public static class Factory implements FailoverStrategy.Factory {
-
 		@Override
 		public FailoverStrategy create(
 			final SchedulingTopology topology,
