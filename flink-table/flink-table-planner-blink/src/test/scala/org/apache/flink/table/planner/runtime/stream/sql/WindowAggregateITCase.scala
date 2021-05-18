@@ -1105,6 +1105,40 @@ class WindowAggregateITCase(
       "Hi,1970-01-01T00:00,1970-01-01T00:00:00.005,1,1,1,1,1,1,1")
     assertEquals(expected.sorted.mkString("\n"), sink.getUpsertResults.sorted.mkString("\n"))
   }
+
+  @Test
+  def testInfiniteCumulateWindowHasAllowLateness(): Unit = {
+    thrown.expect(classOf[UnsupportedOperationException])
+    thrown.expectMessage(
+      "Infinite cumulating window with allow lateness are currently not supported.")
+
+    // wait 10 millisecond for late elements
+    tEnv.getConfig.setIdleStateRetentionTime(
+      Time.milliseconds(10), Time.minutes(6))
+    val stream = failingDataSource(data)
+      .assignTimestampsAndWatermarks(new TimestampAndWatermarkWithOffset
+        [(Long, Int, Double, Float, BigDecimal, String, String)](10L))
+    val table = stream.toTable(tEnv,
+      'rowtime.rowtime, 'int, 'double, 'float, 'bigdec, 'string, 'name)
+    tEnv.registerTable("T1", table)
+
+    val sql =
+      """
+        |  SELECT
+        |  `int`,
+        |  COUNT(DISTINCT `string`) AS cnt,
+        |  INFINITE_CUMULATE_START(rowtime, INTERVAL '0.001' SECOND),
+        |  INFINITE_CUMULATE_END(rowtime, INTERVAL '0.001' SECOND)
+        |  FROM T1
+        |  GROUP BY `int`, INFINITE_CUMULATE(rowtime, INTERVAL '0.001' SECOND)
+        |""".stripMargin
+
+    val sink = new TestingRetractSink
+    tEnv.sqlQuery(sql).toRetractStream[Row].addSink(sink).setParallelism(1)
+    env.execute()
+  }
+
+  override def after(): Unit = {}
 }
 
 object WindowAggregateITCase {

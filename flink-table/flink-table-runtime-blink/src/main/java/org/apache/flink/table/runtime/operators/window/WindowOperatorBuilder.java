@@ -31,6 +31,7 @@ import org.apache.flink.table.runtime.operators.bundle.trigger.BundleTrigger;
 import org.apache.flink.table.runtime.operators.window.assigners.CountSlidingWindowAssigner;
 import org.apache.flink.table.runtime.operators.window.assigners.CountTumblingWindowAssigner;
 import org.apache.flink.table.runtime.operators.window.assigners.CumulativeWindowAssigner;
+import org.apache.flink.table.runtime.operators.window.assigners.InfiniteCumulativeWindowAssigner;
 import org.apache.flink.table.runtime.operators.window.assigners.InternalTimeWindowAssigner;
 import org.apache.flink.table.runtime.operators.window.assigners.SessionWindowAssigner;
 import org.apache.flink.table.runtime.operators.window.assigners.SlidingWindowAssigner;
@@ -111,9 +112,9 @@ public class WindowOperatorBuilder {
 		return this;
 	}
 
-	public WindowOperatorBuilder cumulative(Duration size, Duration step) {
+	public WindowOperatorBuilder infiniteCumulative(Duration step, Duration offset) {
 		checkArgument(windowAssigner == null);
-		this.windowAssigner = CumulativeWindowAssigner.of(size, step);
+		this.windowAssigner = InfiniteCumulativeWindowAssigner.of(step).withOffset(offset);
 		return this;
 	}
 
@@ -349,6 +350,9 @@ public class WindowOperatorBuilder {
 
 		public WindowOperator build() {
 			checkNotNull(windowOperatorBuilder.trigger, "trigger is not set");
+			if (windowOperatorBuilder.windowAssigner instanceof InfiniteCumulativeWindowAssigner) {
+				throw new UnsupportedOperationException("Infinite cumulating window are currently not supported on TableAggregate Window.");
+			}
 			if (generatedTableAggregateFunction != null) {
 				//noinspection unchecked
 				return new TableAggregateWindowOperator(
@@ -416,6 +420,10 @@ public class WindowOperatorBuilder {
 
 		public AggregateWindowOperator build() {
 			checkNotNull(windowOperatorBuilder.trigger, "trigger is not set");
+			if (windowOperatorBuilder.windowAssigner instanceof InfiniteCumulativeWindowAssigner &&
+				windowOperatorBuilder.allowedLateness > 0L) {
+				throw new UnsupportedOperationException("Infinite cumulating window with allow lateness are currently not supported.");
+			}
 			if (generatedAggregateFunction != null && generatedEqualiser != null) {
 				if (windowOperatorBuilder.windowAssigner instanceof CumulativeWindowAssigner && windowOperatorBuilder.allowedLateness == 0L) {
 					return new CumulativeAggregateWindowOperatorWithoutLateness(

@@ -244,7 +244,7 @@ public class CumulativeAggregateWindowOperatorWithoutLateness<K> extends Aggrega
 			if (mergedStateNamespace.equals(window)) {
 				return;
 			}
-			// merge the latest pane state into first pane state
+			// merge the latest pane state into merged state
 			TimeWindow toBeMergedPane = cumulativeWindowAssigner.getLastPane(window);
 			BaseRow toBeMergedPaneAcc = ctx.getWindowAccumulators(toBeMergedPane);
 			if (toBeMergedPaneAcc != null) {

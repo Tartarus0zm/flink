@@ -299,7 +299,7 @@ class WindowAggregateHarnessTest(mode: StateBackendMode) extends HarnessTestBase
       Time.milliseconds(5),
       Time.milliseconds(10))
 
-    var testHarness = createHarnessTester(
+    val testHarness = createHarnessTester(
       t1.toRetractStream[Row](queryConfig), "GroupWindowAggregate")
     val assertor = new BaseRowHarnessAssertor(Array(Types.STRING, Types.LONG))
     testHarness.open()
@@ -312,6 +312,95 @@ class WindowAggregateHarnessTest(mode: StateBackendMode) extends HarnessTestBase
     testHarness.processElement(record(4L: JLong, "Hello world"))
     testHarness.processWatermark(new Watermark(10L))
     expectedOutput.add(record("Hello world", 1L: JLong))
+    expectedOutput.add(new Watermark(10L))
+    assertor.assertOutputEqualsSorted("result mismatch", expectedOutput, testHarness.getOutput)
+    testHarness.close()
+  }
+
+  @Test
+  def testInfiniteCumulateWindowWithRowtime(): Unit = {
+    val data = new mutable.MutableList[(Long, String)]
+    val table = env.fromCollection(data).toTable(tEnv, 'rowtime.rowtime, 'string)
+    tEnv.registerTable("T1", table)
+
+    val sql =
+      """
+        |SELECT
+        |`string`,
+        |COUNT(1) AS cnt
+        |FROM T1
+        |GROUP BY
+        |  `string`,
+        |  INFINITE_CUMULATE(rowtime, INTERVAL '0.001' SECOND)
+        |""".stripMargin
+
+    val t1 = tEnv.sqlQuery(sql)
+
+    val queryConfig = new TestStreamQueryConfig(
+      Time.milliseconds(0),
+      Time.milliseconds(0))
+
+    var testHarness = createHarnessTester(
+      t1.toRetractStream[Row](queryConfig), "GroupWindowAggregate")
+    val assertor = new BaseRowHarnessAssertor(Array(Types.STRING, Types.LONG))
+    testHarness.open()
+    testHarness.processElement(record( 1L: JLong, "Hi"))
+    testHarness.processElement(record(2L: JLong, "Hello"))
+    testHarness.processWatermark(new Watermark(3L))
+    val expectedOutput = new ConcurrentLinkedQueue[Object]()
+    expectedOutput.add(record("Hi", 1L: JLong))
+    expectedOutput.add(record("Hi", 1L: JLong))
+    expectedOutput.add(record("Hi", 1L: JLong))
+    expectedOutput.add(record("Hello", 1L: JLong))
+    expectedOutput.add(record("Hello", 1L: JLong))
+    expectedOutput.add(new Watermark(3L))
+    assertor.assertOutputEqualsSorted("result mismatch", expectedOutput, testHarness.getOutput)
+
+    // does not drop the late data, the following window result would be effected by this late data
+    testHarness.processElement(record(2L: JLong, "Hello world"))
+    // does not drop the late data, the following window result would be effected by this late data
+    testHarness.processElement(record(2L: JLong, "Hi"))
+    testHarness.processElement(record(4L: JLong, "Hello"))
+    // watermark 4 trigger window emit
+    testHarness.processWatermark(new Watermark(4L))
+    expectedOutput.add(record("Hi", 2L: JLong))
+    expectedOutput.add(record("Hello", 2L: JLong))
+    expectedOutput.add(record("Hello world", 1L: JLong))
+    expectedOutput.add(new Watermark(4L))
+    assertor.assertOutputEqualsSorted("result mismatch", expectedOutput, testHarness.getOutput)
+
+    testHarness.processElement(record(4L: JLong, "Hello world"))
+    testHarness.processElement(record(8L: JLong, "Hello world"))
+    assertor.assertOutputEqualsSorted("result mismatch", expectedOutput, testHarness.getOutput)
+    val snapshot = testHarness.snapshot(0L: JLong, 0)
+    testHarness.close()
+
+    // test snapshot
+    testHarness = createHarnessTester(t1.toRetractStream[Row](queryConfig), "GroupWindowAggregate")
+    testHarness.setup()
+    testHarness.initializeState(snapshot)
+    testHarness.open()
+    testHarness.processElement(record(9L: JLong, "Hello world"))
+    testHarness.processWatermark(new Watermark(10))
+    expectedOutput.clear()
+    expectedOutput.add(record("Hi", 2L: JLong))
+    expectedOutput.add(record("Hi", 2L: JLong))
+    expectedOutput.add(record("Hi", 2L: JLong))
+    expectedOutput.add(record("Hi", 2L: JLong))
+    expectedOutput.add(record("Hi", 2L: JLong))
+    expectedOutput.add(record("Hi", 2L: JLong))
+    expectedOutput.add(record("Hello", 2L: JLong))
+    expectedOutput.add(record("Hello", 2L: JLong))
+    expectedOutput.add(record("Hello", 2L: JLong))
+    expectedOutput.add(record("Hello", 2L: JLong))
+    expectedOutput.add(record("Hello", 2L: JLong))
+    expectedOutput.add(record("Hello", 2L: JLong))
+    expectedOutput.add(record("Hello world", 2L: JLong))
+    expectedOutput.add(record("Hello world", 2L: JLong))
+    expectedOutput.add(record("Hello world", 2L: JLong))
+    expectedOutput.add(record("Hello world", 3L: JLong))
+    expectedOutput.add(record("Hello world", 4L: JLong))
+    expectedOutput.add(record("Hello world", 4L: JLong))
     expectedOutput.add(new Watermark(10L))
     assertor.assertOutputEqualsSorted("result mismatch", expectedOutput, testHarness.getOutput)
     testHarness.close()

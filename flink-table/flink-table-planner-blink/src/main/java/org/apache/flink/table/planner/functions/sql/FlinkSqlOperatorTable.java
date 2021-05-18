@@ -845,6 +845,27 @@ public class FlinkSqlOperatorTable extends ReflectiveSqlOperatorTable {
 	public static final SqlGroupedWindowFunction CUMULATE_ROWTIME = CUMULATE.auxiliary("CUMULATE_ROWTIME", SqlKind.OTHER_FUNCTION);
 	public static final SqlGroupedWindowFunction CUMULATE_PROCTIME = CUMULATE.auxiliary("CUMULATE_PROCTIME", SqlKind.OTHER_FUNCTION);
 
+	public static final SqlGroupedWindowFunction INFINITE_CUMULATE = new SqlGroupedWindowFunction(
+		"INFINITE_CUMULATE",
+		SqlKind.OTHER_FUNCTION,
+		null,
+		ReturnTypes.ARG0,
+		null,
+		OperandTypes.or(
+			OperandTypes.DATETIME_INTERVAL,
+			OperandTypes.DATETIME_INTERVAL_TIME),
+		SqlFunctionCategory.SYSTEM) {
+		@Override
+		public List<SqlGroupedWindowFunction> getAuxiliaryFunctions() {
+			return Arrays.asList(INFINITE_CUMULATE_START, INFINITE_CUMULATE_END, INFINITE_CUMULATE_ROWTIME, INFINITE_CUMULATE_PROCTIME);
+		}
+	};
+
+	public static final SqlGroupedWindowFunction INFINITE_CUMULATE_START = INFINITE_CUMULATE.auxiliary("INFINITE_CUMULATE_START", SqlKind.OTHER_FUNCTION);
+	public static final SqlGroupedWindowFunction INFINITE_CUMULATE_END = INFINITE_CUMULATE.auxiliary("INFINITE_CUMULATE_END", SqlKind.OTHER_FUNCTION);
+	public static final SqlGroupedWindowFunction INFINITE_CUMULATE_ROWTIME = INFINITE_CUMULATE.auxiliary("INFINITE_CUMULATE_ROWTIME", SqlKind.OTHER_FUNCTION);
+	public static final SqlGroupedWindowFunction INFINITE_CUMULATE_PROCTIME = INFINITE_CUMULATE.auxiliary("INFINITE_CUMULATE_PROCTIME", SqlKind.OTHER_FUNCTION);
+
 	// -----------------------------------------------------------------------------
 	// operators extend from Calcite
 	// -----------------------------------------------------------------------------
