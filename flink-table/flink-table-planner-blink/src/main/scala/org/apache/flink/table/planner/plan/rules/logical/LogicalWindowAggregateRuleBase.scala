@@ -23,7 +23,7 @@ import org.apache.flink.table.expressions.utils.ApiExpressionUtils.intervalOfMil
 import org.apache.flink.table.planner.calcite.FlinkRelBuilder.PlannerNamedWindowProperty
 import org.apache.flink.table.planner.expressions.PlannerWindowReference
 import org.apache.flink.table.planner.functions.sql.FlinkSqlOperatorTable
-import org.apache.flink.table.planner.plan.logical.{CumulatingGroupWindow, LogicalWindow, SessionGroupWindow, SlidingGroupWindow, TumblingGroupWindow}
+import org.apache.flink.table.planner.plan.logical.{CumulatingGroupWindow, InfiniteCumulatingGroupWindow, LogicalWindow, SessionGroupWindow, SlidingGroupWindow, TumblingGroupWindow}
 import org.apache.flink.table.planner.plan.nodes.calcite.LogicalWindowAggregate
 import org.apache.flink.table.runtime.types.LogicalTypeDataTypeConverter.fromDataTypeToLogicalType
 
@@ -220,7 +220,8 @@ abstract class LogicalWindowAggregateRuleBase(description: String)
     case FlinkSqlOperatorTable.SESSION |
          FlinkSqlOperatorTable.HOP |
          FlinkSqlOperatorTable.TUMBLE |
-         FlinkSqlOperatorTable.CUMULATE => true
+         FlinkSqlOperatorTable.CUMULATE |
+         FlinkSqlOperatorTable.INFINITE_CUMULATE => true
     case _ => false
   }
 
@@ -317,6 +318,12 @@ abstract class LogicalWindowAggregateRuleBase(description: String)
               } else {
                 throw new TableException("CUMULATE window with alignment is not supported yet.")
               }
+            case FlinkSqlOperatorTable.INFINITE_CUMULATE =>
+              if (call.getOperands.size() == 2) {
+                true
+              } else {
+                throw new TableException("INFINITE CUMULATE window with alignment is not supported yet.")
+              }
             case _ => false
           }
         case _ => false
@@ -378,6 +385,13 @@ abstract class LogicalWindowAggregateRuleBase(description: String)
             intervalOfMillis(step),
             intervalOfMillis(size))
         }
+
+      case FlinkSqlOperatorTable.INFINITE_CUMULATE =>
+        val step = getOperandAsLong(windowExpr, 1)
+        InfiniteCumulatingGroupWindow(
+          windowRef,
+          timeField,
+          intervalOfMillis(step))
     }
   }
 

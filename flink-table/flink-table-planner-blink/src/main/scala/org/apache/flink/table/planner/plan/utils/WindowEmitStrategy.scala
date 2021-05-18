@@ -193,7 +193,7 @@ object WindowEmitStrategy {
           case _ =>
             -1L
         }
-        (windowSize > earlyFireDelay)
+        windowSize > earlyFireDelay
       } else {
         true
       }

@@ -95,9 +95,36 @@ public class CumulativeWindowAssignerTest {
 				timeWindow(6000, 7000),
 				timeWindow(7000, 8000)));
 
-		assertEquals(assigner.getLastWindow(new TimeWindow(4000, 5000)), new TimeWindow(0, 5000));
-		assertEquals(assigner.getLastWindow(new TimeWindow(2000, 3000)), new TimeWindow(0, 5000));
-		assertEquals(assigner.getLastWindow(new TimeWindow(7000, 8000)), new TimeWindow(5000, 10000));
+		// test getFirstNotLateAssignedWindow
+		assertEquals(new TimeWindow(0, 2000), assigner.getFirstNotLateAssignedWindow(100L, 1000L));
+		assertEquals(new TimeWindow(5000, 6000), assigner.getFirstNotLateAssignedWindow(5099L, 5100L));
+		assertEquals(new TimeWindow(0, 4000), assigner.getFirstNotLateAssignedWindow(2100L, 3000L));
+		assertEquals(new TimeWindow(5000, 7000), assigner.getFirstNotLateAssignedWindow(5100L, 6000L));
+
+		// test getNextWindow
+		assertEquals(null, assigner.getNextWindow(new TimeWindow(0, 5000)));
+		assertEquals(new TimeWindow(0, 4000), assigner.getNextWindow(new TimeWindow(0, 3000)));
+		assertEquals(new TimeWindow(5000, 9000), assigner.getNextWindow(new TimeWindow(5000, 8000)));
+
+		// test getLastWindow
+		assertEquals(new TimeWindow(0, 5000), assigner.getLastWindow(new TimeWindow(4000, 5000)));
+		assertEquals(new TimeWindow(0, 5000), assigner.getLastWindow(new TimeWindow(2000, 3000)));
+		assertEquals(new TimeWindow(5000, 10000), assigner.getLastWindow(new TimeWindow(7000, 8000)));
+
+		// test getCompleteWindow
+		assertEquals(new TimeWindow(0, 5000), assigner.getCompleteWindow(new TimeWindow(0, 5000)));
+		assertEquals(new TimeWindow(0, 5000), assigner.getCompleteWindow(new TimeWindow(0, 3000)));
+		assertEquals(new TimeWindow(5000, 10000), assigner.getCompleteWindow(new TimeWindow(5000, 8000)));
+
+		// test getFirstPane
+		assertEquals(new TimeWindow(0, 1000), assigner.getFirstPane(new TimeWindow(0, 5000)));
+		assertEquals(new TimeWindow(0, 1000), assigner.getFirstPane(new TimeWindow(0, 3000)));
+		assertEquals(new TimeWindow(0, 1000), assigner.getFirstPane(new TimeWindow(0, 8000)));
+
+		// test getLastPane
+		assertEquals(new TimeWindow(4000, 5000), assigner.getLastPane(new TimeWindow(0, 5000)));
+		assertEquals(new TimeWindow(2000, 3000), assigner.getLastPane(new TimeWindow(0, 3000)));
+		assertEquals(new TimeWindow(7000, 8000), assigner.getLastPane(new TimeWindow(0, 8000)));
 	}
 
 	@SuppressWarnings("unchecked")
@@ -150,9 +177,36 @@ public class CumulativeWindowAssignerTest {
 				timeWindow(6100, 7100),
 				timeWindow(7100, 8100)));
 
+		// test getFirstNotLateAssignedWindow
+		assertEquals(new TimeWindow(100, 1100), assigner.getFirstNotLateAssignedWindow(100L, 1000L));
+		assertEquals(null, assigner.getFirstNotLateAssignedWindow(5099L, 5100L));
+		assertEquals(new TimeWindow(100, 3100), assigner.getFirstNotLateAssignedWindow(2100L, 3000L));
+		assertEquals(new TimeWindow(5100, 6100), assigner.getFirstNotLateAssignedWindow(5100L, 6000L));
+
+		// test getNextWindow
+		assertEquals(new TimeWindow(5100, 6100), assigner.getNextWindow(new TimeWindow(5100, 5100)));
+		assertEquals(new TimeWindow(100, 4100), assigner.getNextWindow(new TimeWindow(100, 3100)));
+		assertEquals(new TimeWindow(5100, 9100), assigner.getNextWindow(new TimeWindow(5100, 8100)));
+
+		// test getLastWindow
 		assertEquals(assigner.getLastWindow(new TimeWindow(4100, 5100)), new TimeWindow(100, 5100));
 		assertEquals(assigner.getLastWindow(new TimeWindow(2100, 3100)), new TimeWindow(100, 5100));
 		assertEquals(assigner.getLastWindow(new TimeWindow(7100, 8100)), new TimeWindow(5100, 10100));
+
+		// test getCompleteWindow
+		assertEquals(new TimeWindow(100, 5100), assigner.getCompleteWindow(new TimeWindow(100, 5100)));
+		assertEquals(new TimeWindow(100, 5100), assigner.getCompleteWindow(new TimeWindow(100, 3100)));
+		assertEquals(new TimeWindow(5100, 10100), assigner.getCompleteWindow(new TimeWindow(5100, 8100)));
+
+		// test getFirstPane
+		assertEquals(new TimeWindow(100, 1100), assigner.getFirstPane(new TimeWindow(100, 5100)));
+		assertEquals(new TimeWindow(100, 1100), assigner.getFirstPane(new TimeWindow(100, 3100)));
+		assertEquals(new TimeWindow(100, 1100), assigner.getFirstPane(new TimeWindow(100, 8100)));
+
+		// test getLastPane
+		assertEquals(new TimeWindow(4100, 5100), assigner.getLastPane(new TimeWindow(100, 5100)));
+		assertEquals(new TimeWindow(2100, 3100), assigner.getLastPane(new TimeWindow(100, 3100)));
+		assertEquals(new TimeWindow(7100, 8100), assigner.getLastPane(new TimeWindow(100, 8100)));
 	}
 
 	@Test

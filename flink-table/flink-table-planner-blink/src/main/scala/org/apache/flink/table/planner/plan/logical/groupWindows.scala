@@ -95,3 +95,13 @@ case class CumulatingGroupWindow(
 
   override def toString: String = s"CumulatingGroupWindow($alias, $timeField, $step, $size)"
 }
+
+case class InfiniteCumulatingGroupWindow(
+    alias: PlannerWindowReference,
+    timeField: FieldReferenceExpression,
+    step: ValueLiteralExpression)
+  extends LogicalWindow(
+    alias,
+    timeField) {
+  override def toString: String = s"InfiniteCumulatingGroupWindow($alias, $timeField, $step)"
+}

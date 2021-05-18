@@ -40,13 +40,22 @@ public class CumulativeWindowAssigner extends PanedWindowAssigner<TimeWindow> im
 
 	private final long maxSize;
 
-	private final long step;
 
-	private final long offset;
+	protected final long step;
 
-	private final boolean isEventTime;
+	protected final long offset;
+
+	protected final boolean isEventTime;
 
 	protected CumulativeWindowAssigner(long maxSize, long step, long offset, boolean isEventTime) {
+		validate(maxSize, step, offset);
+		this.maxSize = maxSize;
+		this.step = step;
+		this.offset = offset;
+		this.isEventTime = isEventTime;
+	}
+
+	protected void validate(long maxSize, long step, long offset) {
 		if (maxSize <= 0 || step <= 0 || maxSize < step) {
 			throw new IllegalArgumentException(
 				"CumulativeWindowAssigner parameters must satisfy step > 0 and size > 0 and size > step");
@@ -63,10 +72,6 @@ public class CumulativeWindowAssigner extends PanedWindowAssigner<TimeWindow> im
 		if (Math.abs(offset) >= maxSize) {
 			LOGGER.warn("Offset [{}}] is equals to or bigger than size [{}]!", Math.abs(offset), maxSize);
 		}
-		this.maxSize = maxSize;
-		this.step = step;
-		this.offset = offset;
-		this.isEventTime = isEventTime;
 	}
 
 	@Override
@@ -88,7 +93,7 @@ public class CumulativeWindowAssigner extends PanedWindowAssigner<TimeWindow> im
 		long firstNonLateWindowEnd = firstEnd;
 		// if first window is late, then calculate the first non-late window
 		if (isEventTime && firstEnd - 1 <= watermark) {
-			firstNonLateWindowEnd = ((watermark + 1 - firstEnd) / step  + 1) * step + firstEnd;
+			firstNonLateWindowEnd = ((watermark + 1 - firstEnd) / step + 1) * step + firstEnd;
 		}
 		if (firstNonLateWindowEnd <= lastEnd) {
 			return new TimeWindow(start, firstNonLateWindowEnd);
@@ -198,8 +203,8 @@ public class CumulativeWindowAssigner extends PanedWindowAssigner<TimeWindow> im
 	 * Creates a new {@link CumulativeWindowAssigner} that assigns
 	 * elements to cumulative time windows based on the element timestamp.
 	 *
-	 * @param maxSize  The max size of the generated windows.
-	 * @param step The step interval for window size to increase of the generated windows.
+	 * @param maxSize The max size of the generated windows.
+	 * @param step    The step interval for window size to increase of the generated windows.
 	 * @return The time policy.
 	 */
 	public static CumulativeWindowAssigner of(Duration maxSize, Duration step) {

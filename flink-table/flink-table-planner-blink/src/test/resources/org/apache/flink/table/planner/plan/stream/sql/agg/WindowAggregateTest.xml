@@ -218,6 +218,66 @@ GroupWindowAggregate(window=[SlidingGroupWindow('w$, $f2, 60000, 1000)], select=
 ]]>
     </Resource>
   </TestCase>
+  <TestCase name="testInfiniteCumulateWindowWithProctime">
+    <Resource name="sql">
+      <![CDATA[
+SELECT
+  SUM(a),
+  COUNT(b),
+  INFINITE_CUMULATE_START(proctime, INTERVAL '15' MINUTE),
+  INFINITE_CUMULATE_END(proctime, INTERVAL '15' MINUTE)
+FROM MyTable
+GROUP BY INFINITE_CUMULATE(proctime, INTERVAL '15' MINUTE)
+]]>
+    </Resource>
+    <Resource name="planBefore">
+      <![CDATA[
+LogicalProject(EXPR$0=[$1], EXPR$1=[$2], EXPR$2=[INFINITE_CUMULATE_START($0)], EXPR$3=[INFINITE_CUMULATE_END($0)])
++- LogicalAggregate(group=[{0}], EXPR$0=[SUM($1)], EXPR$1=[COUNT($2)])
+   +- LogicalProject($f0=[INFINITE_CUMULATE($3, 900000:INTERVAL MINUTE)], a=[$0], b=[$1])
+      +- LogicalTableScan(table=[[default_catalog, default_database, MyTable]])
+]]>
+    </Resource>
+    <Resource name="planAfter">
+      <![CDATA[
+Calc(select=[EXPR$0, EXPR$1, w$start AS EXPR$2, w$end AS EXPR$3])
++- GroupWindowAggregate(window=[InfiniteCumulatingGroupWindow('w$, proctime, 900000)], properties=[w$start, w$end, w$proctime], select=[SUM(a) AS EXPR$0, COUNT(b) AS EXPR$1, start('w$) AS w$start, end('w$) AS w$end, proctime('w$) AS w$proctime])
+   +- Exchange(distribution=[single])
+      +- Calc(select=[proctime, a, b])
+         +- DataStreamScan(table=[[default_catalog, default_database, MyTable]], fields=[a, b, c, proctime, rowtime])
+]]>
+    </Resource>
+  </TestCase>
+  <TestCase name="testInfiniteCumulateWindowWithRowtime">
+    <Resource name="sql">
+      <![CDATA[
+SELECT
+  SUM(c),
+  COUNT(*),
+  INFINITE_CUMULATE_START(rowtime, INTERVAL '1' SECOND),
+  INFINITE_CUMULATE_END(rowtime, INTERVAL '1' SECOND)
+FROM MyTable
+GROUP BY INFINITE_CUMULATE(rowtime, INTERVAL '1' SECOND)
+]]>
+    </Resource>
+    <Resource name="planBefore">
+      <![CDATA[
+LogicalProject(EXPR$0=[$1], EXPR$1=[$2], EXPR$2=[INFINITE_CUMULATE_START($0)], EXPR$3=[INFINITE_CUMULATE_END($0)])
++- LogicalAggregate(group=[{0}], EXPR$0=[SUM($1)], EXPR$1=[COUNT()])
+   +- LogicalProject($f0=[INFINITE_CUMULATE($4, 1000:INTERVAL SECOND)], c=[$2])
+      +- LogicalTableScan(table=[[default_catalog, default_database, MyTable]])
+]]>
+    </Resource>
+    <Resource name="planAfter">
+      <![CDATA[
+Calc(select=[EXPR$0, EXPR$1, w$start AS EXPR$2, w$end AS EXPR$3])
++- GroupWindowAggregate(window=[InfiniteCumulatingGroupWindow('w$, rowtime, 1000)], properties=[w$start, w$end, w$rowtime, w$proctime], select=[SUM(c) AS EXPR$0, COUNT(*) AS EXPR$1, start('w$) AS w$start, end('w$) AS w$end, rowtime('w$) AS w$rowtime, proctime('w$) AS w$proctime])
+   +- Exchange(distribution=[single])
+      +- Calc(select=[rowtime, c])
+         +- DataStreamScan(table=[[default_catalog, default_database, MyTable]], fields=[a, b, c, proctime, rowtime])
+]]>
+    </Resource>
+  </TestCase>
   <TestCase name="testIntervalDay">
     <Resource name="sql">
       <![CDATA[SELECT COUNT(*) FROM MyTable GROUP BY TUMBLE(proctime, INTERVAL '35' DAY)]]>

@@ -595,7 +595,8 @@ class RexTimeIndicatorMaterializer(
       case FlinkSqlOperatorTable.SESSION |
            FlinkSqlOperatorTable.HOP |
            FlinkSqlOperatorTable.TUMBLE |
-           FlinkSqlOperatorTable.CUMULATE =>
+           FlinkSqlOperatorTable.CUMULATE |
+           FlinkSqlOperatorTable.INFINITE_CUMULATE =>
         updatedCall.getOperands.toList
 
       case _ =>
@@ -637,6 +638,8 @@ class RexTimeIndicatorMaterializer(
            FlinkSqlOperatorTable.SESSION_PROCTIME |
            FlinkSqlOperatorTable.CUMULATE_ROWTIME |
            FlinkSqlOperatorTable.CUMULATE_PROCTIME |
+           FlinkSqlOperatorTable.INFINITE_CUMULATE_ROWTIME |
+           FlinkSqlOperatorTable.INFINITE_CUMULATE_PROCTIME |
            FlinkSqlOperatorTable.MATCH_ROWTIME |
            FlinkSqlOperatorTable.MATCH_PROCTIME
         // since we materialize groupings on time indicators,

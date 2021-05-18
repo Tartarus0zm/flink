@@ -227,7 +227,8 @@ object WindowPropertiesRules {
           case FlinkSqlOperatorTable.TUMBLE_START |
                FlinkSqlOperatorTable.HOP_START |
                FlinkSqlOperatorTable.SESSION_START |
-               FlinkSqlOperatorTable.CUMULATE_START
+               FlinkSqlOperatorTable.CUMULATE_START |
+               FlinkSqlOperatorTable.INFINITE_CUMULATE_START
           => true
           case _ => false
         }
@@ -243,7 +244,8 @@ object WindowPropertiesRules {
           case FlinkSqlOperatorTable.TUMBLE_END |
                FlinkSqlOperatorTable.HOP_END |
                FlinkSqlOperatorTable.SESSION_END |
-               FlinkSqlOperatorTable.CUMULATE_END => true
+               FlinkSqlOperatorTable.CUMULATE_END |
+               FlinkSqlOperatorTable.INFINITE_CUMULATE_END => true
           case _ => false
         }
       case _ => false
@@ -258,7 +260,8 @@ object WindowPropertiesRules {
           case FlinkSqlOperatorTable.TUMBLE_ROWTIME |
                FlinkSqlOperatorTable.HOP_ROWTIME |
                FlinkSqlOperatorTable.SESSION_ROWTIME |
-               FlinkSqlOperatorTable.CUMULATE_ROWTIME => true
+               FlinkSqlOperatorTable.CUMULATE_ROWTIME |
+               FlinkSqlOperatorTable.INFINITE_CUMULATE_ROWTIME => true
           case _ => false
         }
       case _ => false
@@ -273,7 +276,8 @@ object WindowPropertiesRules {
           case FlinkSqlOperatorTable.TUMBLE_PROCTIME |
                FlinkSqlOperatorTable.HOP_PROCTIME |
                FlinkSqlOperatorTable.SESSION_PROCTIME |
-               FlinkSqlOperatorTable.CUMULATE_PROCTIME => true
+               FlinkSqlOperatorTable.CUMULATE_PROCTIME |
+               FlinkSqlOperatorTable.INFINITE_CUMULATE_PROCTIME => true
           case _ => false
         }
       case _ => false

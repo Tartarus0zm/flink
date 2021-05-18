@@ -30,7 +30,8 @@ import org.junit.{Before, Test}
 
 /**
  * Note: This is heavily inspired by the CodeGenCommonSubexpressionEliminationITCase from Blink,
- * https://github.com/apache/flink/blob/blink/flink-libraries/flink-table/src/test/scala/org/apache/flink/table/codegen/CodeGenCommonSubexpressionEliminationITCase.scala
+ * https://github.com/apache/flink/blob/blink/flink-libraries/flink-table/src/test/scala/
+ * org/apache/flink/table/codegen/CodeGenCommonSubexpressionEliminationITCase.scala
  */
 class CodeGenCommonSubexpressionEliminationITCase extends StreamingTestBase {
 
