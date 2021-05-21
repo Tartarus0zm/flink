@@ -36,6 +36,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -284,7 +285,12 @@ public abstract class AbstractFlinkKafkaProducerBase<IN> extends RichSinkFunctio
 	public void addTopicPartitions(Map<String, int[]> topics) {
 		rwLock.writeLock().lock();
 		for (Map.Entry<String, int[]> entry : topics.entrySet()) {
-			topicPartitionsMap.put(entry.getKey(), entry.getValue());
+			int[] previous = topicPartitionsMap.put(entry.getKey(), entry.getValue());
+			// Order is guaranteed when fetch.
+			if (!Arrays.equals(previous, entry.getValue())) {
+				LOG.info("For {}, new partitions are {} to replace old ones {}.",
+					entry.getKey(), entry.getValue(), previous);
+			}
 		}
 		rwLock.writeLock().unlock();
 	}

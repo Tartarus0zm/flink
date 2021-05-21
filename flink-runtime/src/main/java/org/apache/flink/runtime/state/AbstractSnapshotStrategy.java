@@ -37,7 +37,7 @@ public abstract class AbstractSnapshotStrategy<T extends StateObject> implements
 	private static final String LOG_SYNC_COMPLETED_TEMPLATE = "{} ({}, synchronous part) in thread {} took {} ms.";
 	private static final String LOG_ASYNC_COMPLETED_TEMPLATE = "{} ({}, asynchronous part) in thread {} took {} ms.";
 
-	private static final long ATTENTION_THRESHOLD = TimeUnit.SECONDS.toMillis(30);
+	private static final long ATTENTION_THRESHOLD = TimeUnit.SECONDS.toMillis(10);
 
 	/** Descriptive name of the snapshot strategy that will appear in the log outputs and {@link #toString()}. */
 	@Nonnull
@@ -76,7 +76,7 @@ public abstract class AbstractSnapshotStrategy<T extends StateObject> implements
 				Thread.currentThread(),
 				duration);
 		} else {
-			LOG.info(
+			LOG.debug(
 				template,
 				description,
 				checkpointOutDescription,
