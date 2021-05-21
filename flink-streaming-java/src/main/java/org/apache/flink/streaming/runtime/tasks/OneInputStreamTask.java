@@ -101,6 +101,8 @@ public class OneInputStreamTask<IN, OUT> extends StreamTask<OUT, OneInputStreamO
 
 			DataOutput<IN> output = createDataOutput();
 			statusWatermarkValve = new StatusWatermarkValve(inputGate.getNumberOfInputChannels(), output);
+			taskIOMetricGroup.gauge("watermarkAlignedChannelNum", statusWatermarkValve::getWatermarkAlignedChannelNum);
+			taskIOMetricGroup.gauge("watermarkActiveChannelNum", statusWatermarkValve::getActiveChannelNum);
 			StreamTaskInput<IN> input = createTaskInput(inputGate, output, statusWatermarkValve);
 			taskIOMetricGroup.gauge("watermarkMaxDiffTime", () -> statusWatermarkValve.getWatermarkDifference());
 			inputProcessor = new StreamOneInputProcessor<>(

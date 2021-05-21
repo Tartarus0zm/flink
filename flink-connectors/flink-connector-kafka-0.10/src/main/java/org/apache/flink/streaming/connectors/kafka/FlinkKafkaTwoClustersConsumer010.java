@@ -1,12 +1,17 @@
 package org.apache.flink.streaming.connectors.kafka;
 
+import org.apache.flink.api.common.ExecutionConfig;
+import org.apache.flink.api.common.eventtime.WatermarkStrategy;
 import org.apache.flink.api.common.serialization.DeserializationSchema;
+import org.apache.flink.api.java.ClosureCleaner;
 import org.apache.flink.streaming.api.functions.AssignerWithPeriodicWatermarks;
 import org.apache.flink.streaming.api.functions.source.MultipleSourceFunctions;
 import org.apache.flink.streaming.api.functions.source.SourceFunction;
 import org.apache.flink.streaming.connectors.kafka.internal.KafkaConsumerThread;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartition;
+import org.apache.flink.streaming.runtime.operators.util.AssignerWithPeriodicWatermarksAdapter;
 
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -19,10 +24,11 @@ import java.util.Properties;
  * @param <T>
  */
 public class FlinkKafkaTwoClustersConsumer010<T> extends MultipleSourceFunctions<T> {
-	private static final long DEFAULT_PARTITION_IDLE_TIMEOUT = 60 * 1000;
+	private static final Duration DEFAULT_PARTITION_IDLE_TIMEOUT = Duration.ofMillis(60 * 1000L);
 
 	private FlinkKafkaConsumer010<T> kafkaConsumer0;
 	private FlinkKafkaConsumer010<T> kafkaConsumer1;
+	private Duration idleTimeout;
 
 	public FlinkKafkaTwoClustersConsumer010(String topic, DeserializationSchema<T> deserializer,
 											Properties props0, Properties props1, int parallelism) {
@@ -67,13 +73,17 @@ public class FlinkKafkaTwoClustersConsumer010<T> extends MultipleSourceFunctions
 
 	public FlinkKafkaTwoClustersConsumer010<T> assignTimestampsAndWatermarks(
 		AssignerWithPeriodicWatermarks<T> assigner) {
-		kafkaConsumer0.assignTimestampsAndWatermarks(assigner);
-		kafkaConsumer1.assignTimestampsAndWatermarks(assigner);
 
-		if (kafkaConsumer0.getPartitionIdleTimeout() == FlinkKafkaConsumerBase.PARTITION_IDLE_DISABLED
-			&& kafkaConsumer1.getPartitionIdleTimeout() == FlinkKafkaConsumerBase.PARTITION_IDLE_DISABLED) {
-			setPartitionIdleTimeout(DEFAULT_PARTITION_IDLE_TIMEOUT);
+		ClosureCleaner.clean(assigner, ExecutionConfig.ClosureCleanerLevel.RECURSIVE, true);
+		final WatermarkStrategy<T> wmsWithoutIdle = new AssignerWithPeriodicWatermarksAdapter.Strategy<>(assigner);
+		final WatermarkStrategy<T> wms;
+		if (idleTimeout != null) {
+			wms = wmsWithoutIdle.withIdleness(idleTimeout);
+		} else {
+			wms = wmsWithoutIdle.withIdleness(DEFAULT_PARTITION_IDLE_TIMEOUT);
 		}
+		kafkaConsumer0.assignTimestampsAndWatermarks(wms);
+		kafkaConsumer1.assignTimestampsAndWatermarks(wms);
 		return this;
 	}
 
@@ -117,8 +127,7 @@ public class FlinkKafkaTwoClustersConsumer010<T> extends MultipleSourceFunctions
 	}
 
 	public FlinkKafkaTwoClustersConsumer010<T> setPartitionIdleTimeout(long partitionIdleTimeout) {
-		kafkaConsumer0.setPartitionIdleTimeout(partitionIdleTimeout);
-		kafkaConsumer1.setPartitionIdleTimeout(partitionIdleTimeout);
+		idleTimeout = Duration.ofMillis(partitionIdleTimeout);
 		return this;
 	}
 

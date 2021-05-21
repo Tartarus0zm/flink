@@ -72,7 +72,6 @@ public class KafkaFetcher<T> extends AbstractFetcher<T, TopicPartition> {
 		SourceFunction.SourceContext<T> sourceContext,
 		Map<KafkaTopicPartition, Long> assignedPartitionsWithInitialOffsets,
 		SerializedValue<WatermarkStrategy<T>> watermarkStrategy,
-		long partitionIdleTimeout,
 		StreamingRuntimeContext runtimeContext,
 		KafkaDeserializationSchema<T> deserializer,
 		Properties kafkaProperties,
@@ -84,7 +83,6 @@ public class KafkaFetcher<T> extends AbstractFetcher<T, TopicPartition> {
 			sourceContext,
 			assignedPartitionsWithInitialOffsets,
 			watermarkStrategy,
-			partitionIdleTimeout,
 			runtimeContext,
 			consumerMetricGroup,
 			useMetrics);
@@ -169,7 +167,7 @@ public class KafkaFetcher<T> extends AbstractFetcher<T, TopicPartition> {
 
 	protected void emitRecord(
 		T record,
-		KafkaTopicPartitionState<TopicPartition> partition,
+		KafkaTopicPartitionState<T, TopicPartition> partition,
 		long offset,
 		ConsumerRecord<?, ?> consumerRecord) throws Exception {
 

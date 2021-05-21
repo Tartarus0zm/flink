@@ -18,18 +18,21 @@
 
 package org.apache.flink.streaming.connectors.kafka.internals;
 
+import org.apache.flink.api.common.ExecutionConfig;
 import org.apache.flink.api.common.eventtime.WatermarkGenerator;
 import org.apache.flink.api.common.eventtime.WatermarkOutput;
 import org.apache.flink.api.common.eventtime.WatermarkStrategy;
 import org.apache.flink.metrics.groups.UnregisteredMetricsGroup;
+import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
+import org.apache.flink.runtime.taskexecutor.TestGlobalAggregateManager;
 import org.apache.flink.streaming.api.functions.AssignerWithPeriodicWatermarks;
 import org.apache.flink.streaming.api.functions.AssignerWithPunctuatedWatermarks;
 import org.apache.flink.streaming.api.functions.source.SourceFunction.SourceContext;
+import org.apache.flink.streaming.api.operators.StreamingRuntimeContext;
 import org.apache.flink.streaming.api.watermark.Watermark;
 import org.apache.flink.streaming.connectors.kafka.testutils.TestSourceContext;
 import org.apache.flink.streaming.runtime.operators.util.AssignerWithPeriodicWatermarksAdapter;
 import org.apache.flink.streaming.runtime.operators.util.AssignerWithPunctuatedWatermarksAdapter;
-import org.apache.flink.streaming.runtime.tasks.ProcessingTimeService;
 import org.apache.flink.streaming.runtime.tasks.TestProcessingTimeService;
 import org.apache.flink.util.SerializedValue;
 
@@ -37,6 +40,7 @@ import org.junit.Test;
 import org.junit.experimental.runners.Enclosed;
 import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized;
+import org.mockito.Mockito;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -202,8 +206,8 @@ public class AbstractFetcherWatermarksTest {
 			assertEquals(3L, sourceContext.getLatestWatermark().getTimestamp());
 
 			// emit no records
-			fetcher.emitRecordsWithTimestamps(
-					emptyQueue(),
+			fetcher.emitRecordWithTimestamp(
+					null,
 					partitionStateHolder,
 					4L,
 					Long.MIN_VALUE);
@@ -290,7 +294,7 @@ public class AbstractFetcherWatermarksTest {
 			assertEquals(3L, partitionStateHolder.getOffset());
 
 			// emit no records
-			fetcher.emitRecordsWithTimestamps(emptyQueue(), partitionStateHolder, 4L, -1L);
+			fetcher.emitRecordWithTimestamp(null, partitionStateHolder, 4L, -1L);
 
 			// no elements or watermarks should have been collected
 			assertEquals(3L, sourceContext.getLatestElement().getValue().longValue());
@@ -391,15 +395,13 @@ public class AbstractFetcherWatermarksTest {
 				SourceContext<T> sourceContext,
 				Map<KafkaTopicPartition, Long> assignedPartitionsWithStartOffsets,
 				SerializedValue<WatermarkStrategy<T>> watermarkStrategy,
-				ProcessingTimeService processingTimeProvider,
+				TestProcessingTimeService processingTimeProvider,
 				long autoWatermarkInterval) throws Exception {
 			super(
 					sourceContext,
 					assignedPartitionsWithStartOffsets,
 					watermarkStrategy,
-					processingTimeProvider,
-					autoWatermarkInterval,
-					TestFetcher.class.getClassLoader(),
+					getMockStreamingRuntimeContext(autoWatermarkInterval, processingTimeProvider),
 					new UnregisteredMetricsGroup(),
 					false);
 		}
@@ -430,12 +432,9 @@ public class AbstractFetcherWatermarksTest {
 			AbstractFetcher<T, KPH> fetcher,
 			T record,
 			KafkaTopicPartitionState<T, KPH> partitionState,
-			long offset) {
-		ArrayDeque<T> recordQueue = new ArrayDeque<>();
-		recordQueue.add(record);
-
-		fetcher.emitRecordsWithTimestamps(
-				recordQueue,
+			long offset) throws Exception {
+		fetcher.emitRecordWithTimestamp(
+				record,
 				partitionState,
 				offset,
 				Long.MIN_VALUE);
@@ -445,14 +444,14 @@ public class AbstractFetcherWatermarksTest {
 			AbstractFetcher<T, KPH> fetcher,
 			List<T> records,
 			KafkaTopicPartitionState<T, KPH> partitionState,
-			long offset) {
-		ArrayDeque<T> recordQueue = new ArrayDeque<>(records);
-
-		fetcher.emitRecordsWithTimestamps(
-				recordQueue,
+			long offset) throws Exception {
+		for (T record : records) {
+			fetcher.emitRecordWithTimestamp(
+				record,
 				partitionState,
 				offset,
 				Long.MIN_VALUE);
+		}
 	}
 
 	private static <T> Queue<T> emptyQueue() {
@@ -506,5 +505,21 @@ public class AbstractFetcherWatermarksTest {
 		public void onPeriodicEmit(WatermarkOutput output) {
 			output.emitWatermark(new org.apache.flink.api.common.eventtime.Watermark(maxTimestamp));
 		}
+	}
+
+	private static StreamingRuntimeContext getMockStreamingRuntimeContext() {
+		return getMockStreamingRuntimeContext(0, new TestProcessingTimeService());
+	}
+
+	private static StreamingRuntimeContext getMockStreamingRuntimeContext(long autoWatermarkInterval, TestProcessingTimeService processingTimeProvider) {
+		StreamingRuntimeContext streamingRuntimeContext = Mockito.mock(StreamingRuntimeContext.class);
+
+		Mockito.when(streamingRuntimeContext.getGlobalAggregateManager()).thenReturn(new TestGlobalAggregateManager());
+		Mockito.when(streamingRuntimeContext.getExecutionId()).thenReturn(new ExecutionAttemptID());
+		Mockito.when(streamingRuntimeContext.getProcessingTimeService()).thenReturn(processingTimeProvider);
+		Mockito.when(streamingRuntimeContext.getUserCodeClassLoader()).thenReturn(TestFetcher.class.getClassLoader());
+		Mockito.when(streamingRuntimeContext.getExecutionConfig()).thenReturn(
+			new ExecutionConfig().setAutoWatermarkInterval(autoWatermarkInterval));
+		return streamingRuntimeContext;
 	}
 }

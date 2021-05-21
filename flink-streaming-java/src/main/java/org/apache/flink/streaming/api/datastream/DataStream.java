@@ -880,21 +880,22 @@ public class DataStream<T> {
 	 * <p>Periodically (defined by the {@link ExecutionConfig#getAutoWatermarkInterval()}), the
 	 * {@link WatermarkGenerator#onPeriodicEmit(WatermarkOutput)} method will be called.
 	 *
-	 * <p>Common watermark generation patterns can be found as static methods in the
-	 * {@link org.apache.flink.api.common.eventtime.WatermarkStrategy} class.
+	 * <p>Common watermark generation patterns can be found as static methods in the {@link
+	 * org.apache.flink.api.common.eventtime.WatermarkStrategy} class.
 	 *
 	 * @param watermarkStrategy The strategy to generate watermarks based on event timestamps.
 	 * @return The stream after the transformation, with assigned timestamps and watermarks.
 	 */
 	public SingleOutputStreamOperator<T> assignTimestampsAndWatermarks(
-			WatermarkStrategy<T> watermarkStrategy) {
+		WatermarkStrategy<T> watermarkStrategy) {
 
 		final WatermarkStrategy<T> cleanedStrategy = clean(watermarkStrategy);
 
 		final TimestampsAndWatermarksOperator<T> operator =
 			new TimestampsAndWatermarksOperator<>(cleanedStrategy);
 
-		// match parallelism to input, to have a 1:1 source -> timestamps/watermarks relationship and chain
+		// match parallelism to input, to have a 1:1 source -> timestamps/watermarks relationship
+		// and chain
 		final int inputParallelism = getTransformation().getParallelism();
 
 		return transform("Timestamps/Watermarks", getTransformation().getOutputType(), operator)
@@ -902,45 +903,49 @@ public class DataStream<T> {
 	}
 
 	/**
-	 * Assigns timestamps to the elements in the data stream and periodically creates
-	 * watermarks to signal event time progress.
+	 * Assigns timestamps to the elements in the data stream and periodically creates watermarks to
+	 * signal event time progress.
 	 *
-	 * <p>This method uses the deprecated watermark generator interfaces. Please switch to
-	 * {@link #assignTimestampsAndWatermarks(TimestampAssigner, WatermarkStrategy)} to use the
-	 * new interfaces instead. The new interfaces support watermark idleness and no longer need
-	 * to differentiate between "periodic" and "punctuated" watermarks.
+	 * <p>This method uses the deprecated watermark generator interfaces. Please switch to {@link
+	 * #assignTimestampsAndWatermarks(WatermarkStrategy)} to use the new interfaces instead. The new
+	 * interfaces support watermark idleness and no longer need to differentiate between "periodic"
+	 * and "punctuated" watermarks.
 	 *
-	 * @deprecated Please use {@link #assignTimestampsAndWatermarks(TimestampAssigner, WatermarkStrategy)} instead.
+	 * @deprecated Please use {@link #assignTimestampsAndWatermarks(WatermarkStrategy)} instead.
 	 */
 	@Deprecated
 	public SingleOutputStreamOperator<T> assignTimestampsAndWatermarks(
-			AssignerWithPeriodicWatermarks<T> timestampAndWatermarkAssigner) {
+		AssignerWithPeriodicWatermarks<T> timestampAndWatermarkAssigner) {
 
-		final AssignerWithPeriodicWatermarks<T> cleanedAssigner = clean(timestampAndWatermarkAssigner);
-		final WatermarkStrategy<T> wms = new AssignerWithPeriodicWatermarksAdapter.Strategy<>(cleanedAssigner);
+		final AssignerWithPeriodicWatermarks<T> cleanedAssigner =
+			clean(timestampAndWatermarkAssigner);
+		final WatermarkStrategy<T> wms =
+			new AssignerWithPeriodicWatermarksAdapter.Strategy<>(cleanedAssigner);
 
-		return assignTimestampsAndWatermarks(cleanedAssigner, wms);
+		return assignTimestampsAndWatermarks(wms);
 	}
 
 	/**
 	 * Assigns timestamps to the elements in the data stream and creates watermarks based on events,
 	 * to signal event time progress.
 	 *
-	 * <p>This method uses the deprecated watermark generator interfaces. Please switch to
-	 * {@link #assignTimestampsAndWatermarks(TimestampAssigner, WatermarkStrategy)} to use the
-	 * new interfaces instead. The new interfaces support watermark idleness and no longer need
-	 * to differentiate between "periodic" and "punctuated" watermarks.
+	 * <p>This method uses the deprecated watermark generator interfaces. Please switch to {@link
+	 * #assignTimestampsAndWatermarks(WatermarkStrategy)} to use the new interfaces instead. The new
+	 * interfaces support watermark idleness and no longer need to differentiate between "periodic"
+	 * and "punctuated" watermarks.
 	 *
-	 * @deprecated Please use {@link #assignTimestampsAndWatermarks(TimestampAssigner, WatermarkStrategy)} instead.
+	 * @deprecated Please use {@link #assignTimestampsAndWatermarks(WatermarkStrategy)} instead.
 	 */
 	@Deprecated
 	public SingleOutputStreamOperator<T> assignTimestampsAndWatermarks(
-			AssignerWithPunctuatedWatermarks<T> timestampAndWatermarkAssigner) {
+		AssignerWithPunctuatedWatermarks<T> timestampAndWatermarkAssigner) {
 
-		final AssignerWithPunctuatedWatermarks<T> cleanedAssigner = clean(timestampAndWatermarkAssigner);
-		final WatermarkStrategy<T> wms = new AssignerWithPunctuatedWatermarksAdapter.Strategy<>(cleanedAssigner);
+		final AssignerWithPunctuatedWatermarks<T> cleanedAssigner =
+			clean(timestampAndWatermarkAssigner);
+		final WatermarkStrategy<T> wms =
+			new AssignerWithPunctuatedWatermarksAdapter.Strategy<>(cleanedAssigner);
 
-		return assignTimestampsAndWatermarks(cleanedAssigner, wms);
+		return assignTimestampsAndWatermarks(wms);
 	}
 
 	// ------------------------------------------------------------------------

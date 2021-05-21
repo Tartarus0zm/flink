@@ -89,7 +89,6 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 			SourceContext<T> sourceContext,
 			Map<KafkaTopicPartition, Long> assignedPartitionsWithInitialOffsets,
 			SerializedValue<WatermarkStrategy<T>> watermarkStrategy,
-			long partitionIdleTimeout,
 			StreamingRuntimeContext runtimeContext,
 			KafkaDeserializationSchema<T> deserializer,
 			Properties kafkaProperties,
@@ -103,7 +102,6 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 				sourceContext,
 				assignedPartitionsWithInitialOffsets,
 				watermarkStrategy,
-				partitionIdleTimeout,
 				runtimeContext,
 				consumerMetricGroup,
 				useMetrics);

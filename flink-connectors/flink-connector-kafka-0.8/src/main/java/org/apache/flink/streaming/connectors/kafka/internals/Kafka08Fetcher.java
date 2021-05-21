@@ -19,10 +19,9 @@
 package org.apache.flink.streaming.connectors.kafka.internals;
 
 import org.apache.flink.annotation.Internal;
+import org.apache.flink.api.common.eventtime.WatermarkStrategy;
 import org.apache.flink.api.common.functions.RuntimeContext;
 import org.apache.flink.metrics.MetricGroup;
-import org.apache.flink.streaming.api.functions.AssignerWithPeriodicWatermarks;
-import org.apache.flink.streaming.api.functions.AssignerWithPunctuatedWatermarks;
 import org.apache.flink.streaming.api.functions.source.SourceFunction.SourceContext;
 import org.apache.flink.streaming.api.operators.StreamingRuntimeContext;
 import org.apache.flink.streaming.connectors.kafka.KafkaDeserializationSchema;
@@ -60,7 +59,7 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
 @Internal
 public class Kafka08Fetcher<T> extends AbstractFetcher<T, TopicAndPartition> {
 
-	static final KafkaTopicPartitionState<TopicAndPartition> MARKER =
+	final KafkaTopicPartitionState<T, TopicAndPartition> marker =
 			new KafkaTopicPartitionState<>(new KafkaTopicPartition("n/a", -1), new TopicAndPartition("n/a", -1));
 
 	private static final Logger LOG = LoggerFactory.getLogger(Kafka08Fetcher.class);
@@ -88,9 +87,7 @@ public class Kafka08Fetcher<T> extends AbstractFetcher<T, TopicAndPartition> {
 	public Kafka08Fetcher(
 			SourceContext<T> sourceContext,
 			Map<KafkaTopicPartition, Long> seedPartitionsWithInitialOffsets,
-			SerializedValue<AssignerWithPeriodicWatermarks<T>> watermarksPeriodic,
-			SerializedValue<AssignerWithPunctuatedWatermarks<T>> watermarksPunctuated,
-			long partitionIdleTimeout,
+			SerializedValue<WatermarkStrategy<T>> watermarkStrategy,
 			StreamingRuntimeContext runtimeContext,
 			KafkaDeserializationSchema<T> deserializer,
 			Properties kafkaProperties,
@@ -100,9 +97,7 @@ public class Kafka08Fetcher<T> extends AbstractFetcher<T, TopicAndPartition> {
 		super(
 				sourceContext,
 				seedPartitionsWithInitialOffsets,
-				watermarksPeriodic,
-				watermarksPunctuated,
-				partitionIdleTimeout,
+				watermarkStrategy,
 				runtimeContext,
 				consumerMetricGroup,
 				useMetrics);
@@ -136,7 +131,7 @@ public class Kafka08Fetcher<T> extends AbstractFetcher<T, TopicAndPartition> {
 			// offsets in the state may still be placeholder sentinel values if we are starting fresh, or the
 			// checkpoint / savepoint state we were restored with had not completely been replaced with actual offset
 			// values yet; replace those with actual offsets, according to what the sentinel value represent.
-			for (KafkaTopicPartitionState<TopicAndPartition> partition : subscribedPartitionStates()) {
+			for (KafkaTopicPartitionState<T, TopicAndPartition> partition : subscribedPartitionStates()) {
 				if (partition.getOffset() == KafkaTopicPartitionStateSentinel.EARLIEST_OFFSET) {
 					// this will be replaced by an actual offset in SimpleConsumerThread
 					partition.setOffset(OffsetRequest.EarliestTime());
@@ -184,21 +179,21 @@ public class Kafka08Fetcher<T> extends AbstractFetcher<T, TopicAndPartition> {
 				// wait for max 5 seconds trying to get partitions to assign
 				// if threads shut down, this poll returns earlier, because the threads inject the
 				// special marker into the queue
-				List<KafkaTopicPartitionState<TopicAndPartition>> partitionsToAssign =
+				List<KafkaTopicPartitionState<T, TopicAndPartition>> partitionsToAssign =
 						unassignedPartitionsQueue.getBatchBlocking(5000);
 				// note: if there are more markers, remove them all
-				partitionsToAssign.removeIf(MARKER::equals);
+				partitionsToAssign.removeIf(marker::equals);
 
 				if (!partitionsToAssign.isEmpty()) {
 					LOG.info("Assigning {} partitions to broker threads", partitionsToAssign.size());
-					Map<Node, List<KafkaTopicPartitionState<TopicAndPartition>>> partitionsWithLeaders =
+					Map<Node, List<KafkaTopicPartitionState<T, TopicAndPartition>>> partitionsWithLeaders =
 							findLeaderForPartitions(partitionsToAssign, kafkaConfig);
 
 					// assign the partitions to the leaders (maybe start the threads)
-					for (Map.Entry<Node, List<KafkaTopicPartitionState<TopicAndPartition>>> partitionsWithLeader :
+					for (Map.Entry<Node, List<KafkaTopicPartitionState<T, TopicAndPartition>>> partitionsWithLeader :
 							partitionsWithLeaders.entrySet()) {
 						final Node leader = partitionsWithLeader.getKey();
-						final List<KafkaTopicPartitionState<TopicAndPartition>> partitions = partitionsWithLeader.getValue();
+						final List<KafkaTopicPartitionState<T, TopicAndPartition>> partitions = partitionsWithLeader.getValue();
 						SimpleConsumerThread<T> brokerThread = brokerToThread.get(leader);
 
 						if (!running) {
@@ -212,15 +207,15 @@ public class Kafka08Fetcher<T> extends AbstractFetcher<T, TopicAndPartition> {
 						}
 						else {
 							// put elements into queue of thread
-							ClosableBlockingQueue<KafkaTopicPartitionState<TopicAndPartition>> newPartitionsQueue =
+							ClosableBlockingQueue<KafkaTopicPartitionState<T, TopicAndPartition>> newPartitionsQueue =
 									brokerThread.getNewPartitionsQueue();
 
-							for (KafkaTopicPartitionState<TopicAndPartition> fp : partitions) {
+							for (KafkaTopicPartitionState<T, TopicAndPartition> fp : partitions) {
 								if (!newPartitionsQueue.addIfOpen(fp)) {
 									// we were unable to add the partition to the broker's queue
 									// the broker has closed in the meantime (the thread will shut down)
 									// create a new thread for connecting to this broker
-									List<KafkaTopicPartitionState<TopicAndPartition>> seedPartitions = new ArrayList<>();
+									List<KafkaTopicPartitionState<T, TopicAndPartition>> seedPartitions = new ArrayList<>();
 									seedPartitions.add(fp);
 									brokerThread = createAndStartSimpleConsumerThread(seedPartitions, leader, errorHandler);
 									brokerToThread.put(leader, brokerThread);
@@ -327,7 +322,7 @@ public class Kafka08Fetcher<T> extends AbstractFetcher<T, TopicAndPartition> {
 		this.running = false;
 
 		// make sure the main thread wakes up soon
-		this.unassignedPartitionsQueue.addIfOpen(MARKER);
+		this.unassignedPartitionsQueue.addIfOpen(marker);
 	}
 
 	// ------------------------------------------------------------------------
@@ -366,7 +361,7 @@ public class Kafka08Fetcher<T> extends AbstractFetcher<T, TopicAndPartition> {
 		}
 
 		// Set committed offsets in topic partition state
-		for (KafkaTopicPartitionState<TopicAndPartition> partition : subscribedPartitionStates()) {
+		for (KafkaTopicPartitionState<T, TopicAndPartition> partition : subscribedPartitionStates()) {
 			Long offset = offsets.get(partition.getKafkaTopicPartition());
 			if (offset != null) {
 				partition.setCommittedOffset(offset);
@@ -379,7 +374,7 @@ public class Kafka08Fetcher<T> extends AbstractFetcher<T, TopicAndPartition> {
 	// ------------------------------------------------------------------------
 
 	private SimpleConsumerThread<T> createAndStartSimpleConsumerThread(
-			List<KafkaTopicPartitionState<TopicAndPartition>> seedPartitions,
+			List<KafkaTopicPartitionState<T, TopicAndPartition>> seedPartitions,
 			Node leader,
 			ExceptionProxy errorHandler) throws IOException, ClassNotFoundException {
 		// each thread needs its own copy of the deserializer, because the deserializer is
@@ -407,9 +402,9 @@ public class Kafka08Fetcher<T> extends AbstractFetcher<T, TopicAndPartition> {
 	 * @param partitions A the partitions
 	 * @return A list of unique topics
 	 */
-	private static List<String> getTopics(List<KafkaTopicPartitionState<TopicAndPartition>> partitions) {
+	private static<T> List<String> getTopics(List<KafkaTopicPartitionState<T, TopicAndPartition>> partitions) {
 		HashSet<String> uniqueTopics = new HashSet<>();
-		for (KafkaTopicPartitionState<TopicAndPartition> fp: partitions) {
+		for (KafkaTopicPartitionState<T, TopicAndPartition> fp: partitions) {
 			uniqueTopics.add(fp.getTopic());
 		}
 		return new ArrayList<>(uniqueTopics);
@@ -426,8 +421,8 @@ public class Kafka08Fetcher<T> extends AbstractFetcher<T, TopicAndPartition> {
 	 * @param partitionsToAssign fetch partitions list
 	 * @return leader to partitions map
 	 */
-	private static Map<Node, List<KafkaTopicPartitionState<TopicAndPartition>>> findLeaderForPartitions(
-			List<KafkaTopicPartitionState<TopicAndPartition>> partitionsToAssign,
+	private static<T> Map<Node, List<KafkaTopicPartitionState<T, TopicAndPartition>>> findLeaderForPartitions(
+			List<KafkaTopicPartitionState<T, TopicAndPartition>> partitionsToAssign,
 			Properties kafkaProperties) throws Exception {
 		if (partitionsToAssign.isEmpty()) {
 			throw new IllegalArgumentException("Leader request for empty partitions list");
@@ -450,10 +445,10 @@ public class Kafka08Fetcher<T> extends AbstractFetcher<T, TopicAndPartition> {
 		List<KafkaTopicPartitionLeader> topicPartitionWithLeaderList = infoFetcher.getPartitions();
 
 		// copy list to track unassigned partitions
-		List<KafkaTopicPartitionState<TopicAndPartition>> unassignedPartitions = new ArrayList<>(partitionsToAssign);
+		List<KafkaTopicPartitionState<T, TopicAndPartition>> unassignedPartitions = new ArrayList<>(partitionsToAssign);
 
 		// final mapping from leader -> list(fetchPartition)
-		Map<Node, List<KafkaTopicPartitionState<TopicAndPartition>>> leaderToPartitions = new HashMap<>();
+		Map<Node, List<KafkaTopicPartitionState<T, TopicAndPartition>>> leaderToPartitions = new HashMap<>();
 
 		for (KafkaTopicPartitionLeader partitionLeader: topicPartitionWithLeaderList) {
 			if (unassignedPartitions.size() == 0) {
@@ -461,15 +456,15 @@ public class Kafka08Fetcher<T> extends AbstractFetcher<T, TopicAndPartition> {
 				break;
 			}
 
-			Iterator<KafkaTopicPartitionState<TopicAndPartition>> unassignedPartitionsIterator = unassignedPartitions.iterator();
+			Iterator<KafkaTopicPartitionState<T, TopicAndPartition>> unassignedPartitionsIterator = unassignedPartitions.iterator();
 			while (unassignedPartitionsIterator.hasNext()) {
-				KafkaTopicPartitionState<TopicAndPartition> unassignedPartition = unassignedPartitionsIterator.next();
+				KafkaTopicPartitionState<T, TopicAndPartition> unassignedPartition = unassignedPartitionsIterator.next();
 
 				if (unassignedPartition.getKafkaTopicPartition().equals(partitionLeader.getTopicPartition())) {
 					// we found the leader for one of the fetch partitions
 					Node leader = partitionLeader.getLeader();
 
-					List<KafkaTopicPartitionState<TopicAndPartition>> partitionsOfLeader = leaderToPartitions.get(leader);
+					List<KafkaTopicPartitionState<T, TopicAndPartition>> partitionsOfLeader = leaderToPartitions.get(leader);
 					if (partitionsOfLeader == null) {
 						partitionsOfLeader = new ArrayList<>();
 						leaderToPartitions.put(leader, partitionsOfLeader);

@@ -54,6 +54,9 @@ public class StatusWatermarkValve {
 	/** The last stream status emitted from the valve. */
 	private StreamStatus lastOutputStreamStatus;
 
+	private int watermarkAlignedChannelNum = 0;
+	private int activeChannelNum = 0;
+
 	/**
 	 * Returns a new {@code StatusWatermarkValve}.
 	 *
@@ -164,13 +167,21 @@ public class StatusWatermarkValve {
 		long newMinWatermark = Long.MAX_VALUE;
 		boolean hasAlignedChannels = false;
 
+		int alignedNum = 0;
+		int activeNum = 0;
 		// determine new overall watermark by considering only watermark-aligned channels across all channels
 		for (InputChannelStatus channelStatus : channelStatuses) {
 			if (channelStatus.isWatermarkAligned) {
+				alignedNum++;
 				hasAlignedChannels = true;
 				newMinWatermark = Math.min(channelStatus.watermark, newMinWatermark);
 			}
+			if (channelStatus.streamStatus.isActive()) {
+				activeNum++;
+			}
 		}
+		watermarkAlignedChannelNum = alignedNum;
+		activeChannelNum = activeNum;
 
 		// we acknowledge and output the new overall watermark if it really is aggregated
 		// from some remaining aligned channel, and is also larger than the last output watermark
@@ -270,5 +281,13 @@ public class StatusWatermarkValve {
 		}
 
 		return minWatermark;
+	}
+
+	public int getWatermarkAlignedChannelNum() {
+		return watermarkAlignedChannelNum;
+	}
+
+	public int getActiveChannelNum() {
+		return activeChannelNum;
 	}
 }

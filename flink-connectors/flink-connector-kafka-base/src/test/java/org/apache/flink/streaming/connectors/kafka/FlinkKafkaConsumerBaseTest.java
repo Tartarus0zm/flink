@@ -996,13 +996,12 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 
 		protected TestingFetcher(SourceFunction.SourceContext<T> sourceContext,
 								Map<KafkaTopicPartition, Long> seedPartitionsWithInitialOffsets,
-								SerializedValue<AssignerWithPeriodicWatermarks<T>> watermarksPeriodic,
-								SerializedValue<AssignerWithPunctuatedWatermarks<T>> watermarksPunctuated,
+								SerializedValue<WatermarkStrategy<T>> watermarkStrategy,
 								StreamingRuntimeContext runtimeContext, MetricGroup consumerMetricGroup,
 								boolean useMetrics)
 			throws Exception {
-			super(sourceContext, seedPartitionsWithInitialOffsets, watermarksPeriodic, watermarksPunctuated,
-				FlinkKafkaConsumerBase.PARTITION_IDLE_DISABLED, runtimeContext, consumerMetricGroup, useMetrics);
+			super(sourceContext, seedPartitionsWithInitialOffsets, watermarkStrategy,
+				runtimeContext, consumerMetricGroup, useMetrics);
 		}
 
 		@Override
@@ -1149,7 +1148,6 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 				SourceContext<T> sourceContext,
 				Map<KafkaTopicPartition, Long> thisSubtaskPartitionsWithStartOffsets,
 				SerializedValue<WatermarkStrategy<T>> watermarkStrategy,
-				long partitionIdleTimeout,
 				StreamingRuntimeContext runtimeContext,
 				OffsetCommitMode offsetCommitMode,
 				MetricGroup consumerMetricGroup,
@@ -1205,14 +1203,13 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 		@Override
 		protected AbstractFetcher<T, ?> createFetcher(SourceContext<T> sourceContext,
 													Map<KafkaTopicPartition, Long> thisSubtaskPartitionsWithStartOffsets,
-													SerializedValue<AssignerWithPeriodicWatermarks<T>> watermarksPeriodic,
-													SerializedValue<AssignerWithPunctuatedWatermarks<T>> watermarksPunctuated,
-													long partitionIdleTimeout, StreamingRuntimeContext runtimeContext,
+													SerializedValue<WatermarkStrategy<T>> watermarkStrategy,
+													StreamingRuntimeContext runtimeContext,
 													OffsetCommitMode offsetCommitMode, MetricGroup consumerMetricGroup,
 													boolean useMetrics,
 													KafkaSourceSampleFunction<T> kafkaSourceSampleFunction) throws Exception {
-			return new TestingFetcher<T, String>(sourceContext, thisSubtaskPartitionsWithStartOffsets, watermarksPeriodic,
-				watermarksPunctuated, runtimeContext, consumerMetricGroup, useMetrics);
+			return new TestingFetcher<T, String>(sourceContext, thisSubtaskPartitionsWithStartOffsets, watermarkStrategy,
+				runtimeContext, consumerMetricGroup, useMetrics);
 
 		}
 
@@ -1313,7 +1310,6 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 					new TestSourceContext<>(),
 					new HashMap<>(),
 					null /* watermark strategy */,
-					FlinkKafkaConsumerBase.PARTITION_IDLE_DISABLED,
 					streamingRuntimeContext,
 					new UnregisteredMetricsGroup(),
 					false);

@@ -134,8 +134,6 @@ public abstract class AbstractFetcher<T, KPH> {
 	 */
 	private final SerializedValue<WatermarkStrategy<T>> watermarkStrategy;
 
-	private final long partitionIdleTimeout;
-
 	/** User class loader used to deserialize watermark assigners. */
 	private final ClassLoader userCodeClassLoader;
 
@@ -199,7 +197,6 @@ public abstract class AbstractFetcher<T, KPH> {
 			SourceContext<T> sourceContext,
 			Map<KafkaTopicPartition, Long> seedPartitionsWithInitialOffsets,
 			SerializedValue<WatermarkStrategy<T>> watermarkStrategy,
-			long partitionIdleTimeout,
 			StreamingRuntimeContext runtimeContext,
 			MetricGroup consumerMetricGroup,
 			boolean useMetrics) throws Exception {
@@ -215,7 +212,6 @@ public abstract class AbstractFetcher<T, KPH> {
 		this.legacyCommittedOffsetsMetricGroup = consumerMetricGroup.addGroup(LEGACY_COMMITTED_OFFSETS_METRICS_GROUP);
 
 		this.watermarkStrategy = watermarkStrategy;
-		this.partitionIdleTimeout = partitionIdleTimeout;
 
 		processingTimeService = runtimeContext.getProcessingTimeService();
 
@@ -711,67 +707,7 @@ public abstract class AbstractFetcher<T, KPH> {
 		}
 	}
 
-//	/**
-//	 * Record emission, if a timestamp will be attached from an assigner that is
-//	 * also a periodic watermark generator.
-//	 */
-//	private void emitRecordWithTimestampAndPeriodicWatermark(
-//			T record, KafkaTopicPartitionState<T, KPH> partitionState, long offset, long kafkaEventTimestamp) {
-//		@SuppressWarnings("unchecked")
-//		final KafkaTopicPartitionStateWithPeriodicWatermarks<T, KPH> withWatermarksState =
-//				(KafkaTopicPartitionStateWithPeriodicWatermarks<T, KPH>) partitionState;
-//
-//		// extract timestamp - this accesses/modifies the per-partition state inside the
-//		// watermark generator instance, so we need to lock the access on the
-//		// partition state. concurrent access can happen from the periodic emitter
-//		final long timestamp;
-//		//noinspection SynchronizationOnLocalVariableOrMethodParameter
-//		synchronized (withWatermarksState) {
-//			timestamp = withWatermarksState.getTimestampForRecord(record, kafkaEventTimestamp);
-//		}
-//
-//		// emit the record with timestamp, using the usual checkpoint lock to guarantee
-//		// atomicity of record emission and offset state update
-//		synchronized (checkpointLock) {
-//			if (running) {
-//				sourceContext.collectWithTimestamp(record, timestamp);
-//				partitionState.setOffset(offset);
-//			}
-//		}
-//	}
-//
-//	/**
-//	 * Record emission, if a timestamp will be attached from an assigner that is
-//	 * also a punctuated watermark generator.
-//	 */
-//	private void emitRecordWithTimestampAndPunctuatedWatermark(
-//			T record, KafkaTopicPartitionState<T, KPH> partitionState, long offset, long kafkaEventTimestamp) {
-//		@SuppressWarnings("unchecked")
-//		final KafkaTopicPartitionStateWithPunctuatedWatermarks<T, KPH> withWatermarksState =
-//				(KafkaTopicPartitionStateWithPunctuatedWatermarks<T, KPH>) partitionState;
-//
-//		// only one thread ever works on accessing timestamps and watermarks
-//		// from the punctuated extractor
-//		final long timestamp = withWatermarksState.getTimestampForRecord(record, kafkaEventTimestamp);
-//		final Watermark newWatermark = withWatermarksState.checkAndGetNewWatermark(record, timestamp);
-//
-//		// emit the record with timestamp, using the usual checkpoint lock to guarantee
-//		// atomicity of record emission and offset state update
-//		synchronized (checkpointLock) {
-//			if (running) {
-//				sourceContext.collectWithTimestamp(record, timestamp);
-//				partitionState.setOffset(offset);
-//			}
-//		}
-//
-//		// if we also have a new per-partition watermark, check if that is also a
-//		// new cross-partition watermark
-//		if (newWatermark != null) {
-//			updateMinPunctuatedWatermark(newWatermark);
-//		}
-//	}
-
-	private void emitRecordWithTimestampAndWatermark(
+	protected void emitRecordWithTimestampAndWatermark(
 		T record, KafkaTopicPartitionState<T, KPH> partitionState, long offset, long kafkaEventTimestamp) {
 		// emit the records, using the checkpoint lock to guarantee
 		// atomicity of record emission and offset state update
@@ -829,33 +765,6 @@ public abstract class AbstractFetcher<T, KPH> {
 		this.brokerList = brokerList;
 	}
 
-//	/**
-//	 *Checks whether a new per-partition watermark is also a new cross-partition watermark.
-//	 */
-//	private void updateMinPunctuatedWatermark(Watermark nextWatermark) {
-//		if (nextWatermark.getTimestamp() > maxWatermarkSoFar) {
-//			long newMin = Long.MAX_VALUE;
-//
-//			for (KafkaTopicPartitionState<?> state : subscribedPartitionStates) {
-//				@SuppressWarnings("unchecked")
-//				final KafkaTopicPartitionStateWithPunctuatedWatermarks<T, KPH> withWatermarksState =
-//						(KafkaTopicPartitionStateWithPunctuatedWatermarks<T, KPH>) state;
-//
-//				newMin = Math.min(newMin, withWatermarksState.getCurrentPartitionWatermark());
-//			}
-//
-//			// double-check locking pattern
-//			if (newMin > maxWatermarkSoFar) {
-//				synchronized (checkpointLock) {
-//					if (newMin > maxWatermarkSoFar) {
-//						maxWatermarkSoFar = newMin;
-//						sourceContext.emitWatermark(new Watermark(newMin));
-//					}
-//				}
-//			}
-//		}
-//	}
-
 	// ------------------------------------------------------------------------
 	//  Utilities
 	// ------------------------------------------------------------------------
@@ -875,62 +784,60 @@ public abstract class AbstractFetcher<T, KPH> {
 		List<KafkaTopicPartitionState<T, KPH>> partitionStates = new CopyOnWriteArrayList<>();
 
 		switch (timestampWatermarkMode) {
-			case NO_TIMESTAMPS_WATERMARKS:
-				{
-					for (Map.Entry<KafkaTopicPartition, Long> partitionEntry :
+			case NO_TIMESTAMPS_WATERMARKS: {
+				for (Map.Entry<KafkaTopicPartition, Long> partitionEntry :
+					partitionsToInitialOffsets.entrySet()) {
+					// create the kafka version specific partition handle
+					KPH kafkaHandle = createKafkaPartitionHandle(partitionEntry.getKey());
+
+					KafkaTopicPartitionState<T, KPH> partitionState =
+						new KafkaTopicPartitionState<>(
+							partitionEntry.getKey(), kafkaHandle);
+					partitionState.setOffset(partitionEntry.getValue());
+
+					partitionStates.add(partitionState);
+				}
+
+				return partitionStates;
+			}
+
+			case WITH_WATERMARK_GENERATOR: {
+				for (Map.Entry<KafkaTopicPartition, Long> partitionEntry :
 						partitionsToInitialOffsets.entrySet()) {
-						// create the kafka version specific partition handle
-						KPH kafkaHandle = createKafkaPartitionHandle(partitionEntry.getKey());
+					final KafkaTopicPartition kafkaTopicPartition = partitionEntry.getKey();
+					KPH kafkaHandle = createKafkaPartitionHandle(kafkaTopicPartition);
+					WatermarkStrategy<T> deserializedWatermarkStrategy =
+						watermarkStrategy.deserializeValue(userCodeClassLoader);
 
-						KafkaTopicPartitionState<T, KPH> partitionState =
-							new KafkaTopicPartitionState<>(
-								partitionEntry.getKey(), kafkaHandle);
-						partitionState.setOffset(partitionEntry.getValue());
+					// the format of the ID does not matter, as long as it is unique
+					final String partitionId =
+						kafkaTopicPartition.getTopic()
+							+ '-'
+							+ kafkaTopicPartition.getPartition();
+					watermarkOutputMultiplexer.registerNewOutput(partitionId);
+					WatermarkOutput immediateOutput =
+						watermarkOutputMultiplexer.getImmediateOutput(partitionId);
+					WatermarkOutput deferredOutput =
+						watermarkOutputMultiplexer.getDeferredOutput(partitionId);
 
-						partitionStates.add(partitionState);
-					}
+					KafkaTopicPartitionStateWithWatermarkGenerator<T, KPH> partitionState =
+						new KafkaTopicPartitionStateWithWatermarkGenerator<>(
+							partitionEntry.getKey(),
+							kafkaHandle,
+							deserializedWatermarkStrategy.createTimestampAssigner(
+								() -> consumerMetricGroup),
+							deserializedWatermarkStrategy.createWatermarkGenerator(
+								() -> consumerMetricGroup),
+							immediateOutput,
+							deferredOutput);
 
-					return partitionStates;
+					partitionState.setOffset(partitionEntry.getValue());
+
+					partitionStates.add(partitionState);
 				}
 
-			case WITH_WATERMARK_GENERATOR:
-				{
-					for (Map.Entry<KafkaTopicPartition, Long> partitionEntry :
-							partitionsToInitialOffsets.entrySet()) {
-						final KafkaTopicPartition kafkaTopicPartition = partitionEntry.getKey();
-						KPH kafkaHandle = createKafkaPartitionHandle(kafkaTopicPartition);
-						WatermarkStrategy<T> deserializedWatermarkStrategy =
-							watermarkStrategy.deserializeValue(userCodeClassLoader);
-
-						// the format of the ID does not matter, as long as it is unique
-						final String partitionId =
-							kafkaTopicPartition.getTopic()
-								+ '-'
-								+ kafkaTopicPartition.getPartition();
-						watermarkOutputMultiplexer.registerNewOutput(partitionId);
-						WatermarkOutput immediateOutput =
-							watermarkOutputMultiplexer.getImmediateOutput(partitionId);
-						WatermarkOutput deferredOutput =
-							watermarkOutputMultiplexer.getDeferredOutput(partitionId);
-
-						KafkaTopicPartitionStateWithWatermarkGenerator<T, KPH> partitionState =
-							new KafkaTopicPartitionStateWithWatermarkGenerator<>(
-								partitionEntry.getKey(),
-								kafkaHandle,
-								deserializedWatermarkStrategy.createTimestampAssigner(
-									() -> consumerMetricGroup),
-								deserializedWatermarkStrategy.createWatermarkGenerator(
-									() -> consumerMetricGroup),
-								immediateOutput,
-								deferredOutput);
-
-						partitionState.setOffset(partitionEntry.getValue());
-
-						partitionStates.add(partitionState);
-					}
-
-					return partitionStates;
-				}
+				return partitionStates;
+			}
 
 			default:
 				// cannot happen, add this as a guard for the future
@@ -939,7 +846,7 @@ public abstract class AbstractFetcher<T, KPH> {
 	}
 
 	/**
-	 * Shortcut variant of {@link #createPartitionStateHolders(Map, int, SerializedValue, SerializedValue, ClassLoader)}
+	 * Shortcut variant of {@link #createPartitionStateHolders(Map, int, SerializedValue, ClassLoader)}
 	 * that uses the same offset for all partitions when creating their state holders.
 	 */
 	private List<KafkaTopicPartitionState<T, KPH>> createPartitionStateHolders(

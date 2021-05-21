@@ -172,7 +172,6 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 	 */
 	private SerializedValue<WatermarkStrategy<T>> watermarkStrategy;
 
-	private long partitionIdleTimeout = PARTITION_IDLE_DISABLED;
 	/**
 	 * User-set flag determining whether or not to commit on checkpoints.
 	 * Note: this flag does not represent the final offset commit mode.
@@ -474,14 +473,6 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 	public FlinkKafkaConsumerBase<T> setCommitOffsetsOnCheckpoints(boolean commitOnCheckpoints) {
 		this.enableCommitOnCheckpoints = commitOnCheckpoints;
 		return this;
-	}
-
-	public long getPartitionIdleTimeout() {
-		return partitionIdleTimeout;
-	}
-
-	public void setPartitionIdleTimeout(long partitionIdleTimeout) {
-		this.partitionIdleTimeout = partitionIdleTimeout;
 	}
 
 	/**
@@ -935,7 +926,6 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 				sourceContext,
 				subscribedPartitionsToStartOffsets,
 				watermarkStrategy,
-				partitionIdleTimeout,
 				(StreamingRuntimeContext) getRuntimeContext(),
 				offsetCommitMode,
 				getRuntimeContext().getMetricGroup().addGroup(KAFKA_CONSUMER_METRICS_GROUP),
@@ -1426,7 +1416,6 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 		SourceContext<T> sourceContext,
 		Map<KafkaTopicPartition, Long> subscribedPartitionsToStartOffsets,
 		SerializedValue<WatermarkStrategy<T>> watermarkStrategy,
-		long partitionIdleTimeout,
 		StreamingRuntimeContext runtimeContext,
 		OffsetCommitMode offsetCommitMode,
 		MetricGroup kafkaMetricGroup,

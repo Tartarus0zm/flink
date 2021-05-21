@@ -26,8 +26,6 @@ import org.apache.flink.runtime.metrics.IncrementRecordLatency;
 import org.apache.flink.runtime.metrics.IncrementRecordLatencyDistributions;
 import org.apache.flink.runtime.metrics.MetricNames;
 import org.apache.flink.runtime.metrics.RecordLatency;
-import org.apache.flink.streaming.api.functions.AssignerWithPeriodicWatermarks;
-import org.apache.flink.streaming.api.functions.AssignerWithPunctuatedWatermarks;
 import org.apache.flink.streaming.api.functions.source.SourceFunction.SourceContext;
 import org.apache.flink.streaming.api.operators.StreamingRuntimeContext;
 import org.apache.flink.streaming.connectors.kafka.ExtractTimestampFunction;
@@ -76,7 +74,6 @@ public class Kafka010Fetcher<T> extends Kafka09Fetcher<T> {
 			SourceContext<T> sourceContext,
 			Map<KafkaTopicPartition, Long> assignedPartitionsWithInitialOffsets,
 			SerializedValue<WatermarkStrategy<T>> watermarkStrategy,
-			long partitionIdleTimeout,
 			StreamingRuntimeContext runtimeContext,
 			KafkaDeserializationSchema<T> deserializer,
 			Properties kafkaProperties,
@@ -91,7 +88,6 @@ public class Kafka010Fetcher<T> extends Kafka09Fetcher<T> {
 				sourceContext,
 				assignedPartitionsWithInitialOffsets,
 				watermarkStrategy,
-				partitionIdleTimeout,
 				runtimeContext,
 				deserializer,
 				kafkaProperties,

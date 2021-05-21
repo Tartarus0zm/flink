@@ -422,7 +422,6 @@ public class FlinkKafkaConsumerBaseMigrationTest {
 				SourceContext<T> sourceContext,
 				Map<KafkaTopicPartition, Long> thisSubtaskPartitionsWithStartOffsets,
 				SerializedValue<WatermarkStrategy<T>> watermarkStrategy,
-				long partitionIdleTimeout,
 				StreamingRuntimeContext runtimeContext,
 				OffsetCommitMode offsetCommitMode,
 				MetricGroup consumerMetricGroup,
