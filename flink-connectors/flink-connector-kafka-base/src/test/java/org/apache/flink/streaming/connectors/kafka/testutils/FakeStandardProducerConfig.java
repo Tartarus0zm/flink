@@ -32,6 +32,7 @@ public class FakeStandardProducerConfig {
 		p.setProperty("bootstrap.servers", "localhost:12345");
 		p.setProperty("key.serializer", ByteArraySerializer.class.getName());
 		p.setProperty("value.serializer", ByteArraySerializer.class.getName());
+		p.setProperty("kwai.kafka.topic.cluster", "dummy");
 		return p;
 	}
 

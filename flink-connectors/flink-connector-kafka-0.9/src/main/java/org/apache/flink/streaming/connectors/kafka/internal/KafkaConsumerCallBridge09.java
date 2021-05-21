@@ -19,7 +19,9 @@
 package org.apache.flink.streaming.connectors.kafka.internal;
 
 import org.apache.flink.annotation.Internal;
+import org.apache.flink.runtime.metrics.RecordLatency;
 
+import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.TopicPartition;
 
@@ -51,4 +53,8 @@ public class KafkaConsumerCallBridge09 {
 	}
 
 	public void getTopicMetadata(KafkaConsumer<?, ?> consumer, String topic) {}
+
+	public ConsumerRecords<byte[], byte[]> pollRecords(KafkaConsumer<?, ?> consumer, long pollTimeout, RecordLatency kafkaPollCostFetchedRecords1, RecordLatency kafkaPollCostFetchedRecords2, RecordLatency kafkaPollCostCoordinatorPoll, RecordLatency kafkaPollCostSendFetches){
+		return (ConsumerRecords<byte[], byte[]>) consumer.poll(pollTimeout);
+	}
 }

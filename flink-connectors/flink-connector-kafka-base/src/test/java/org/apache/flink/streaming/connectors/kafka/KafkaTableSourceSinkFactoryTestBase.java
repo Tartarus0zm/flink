@@ -96,6 +96,7 @@ public abstract class KafkaTableSourceSinkFactoryTestBase extends TestLogger {
 		KAFKA_PROPERTIES.setProperty("zookeeper.connect", "dummy");
 		KAFKA_PROPERTIES.setProperty("group.id", "flink-dummy");
 		KAFKA_PROPERTIES.setProperty("bootstrap.servers", "dummy");
+		KAFKA_PROPERTIES.setProperty("kwai.kafka.topic.cluster", "dummy");
 	}
 
 	private static final Map<Integer, Long> OFFSETS = new HashMap<>();
@@ -225,6 +226,7 @@ public abstract class KafkaTableSourceSinkFactoryTestBase extends TestLogger {
 		legacyPropertiesMap.remove("connector.properties.zookeeper.connect");
 		legacyPropertiesMap.remove("connector.properties.bootstrap.servers");
 		legacyPropertiesMap.remove("connector.properties.group.id");
+		legacyPropertiesMap.remove("connector.properties.kwai.kafka.topic.cluster");
 
 		// keep compatible with a specified update-mode
 		legacyPropertiesMap.put("update-mode", "append");
@@ -240,6 +242,8 @@ public abstract class KafkaTableSourceSinkFactoryTestBase extends TestLogger {
 		legacyPropertiesMap.put("connector.properties.1.value", "dummy");
 		legacyPropertiesMap.put("connector.properties.2.key", "group.id");
 		legacyPropertiesMap.put("connector.properties.2.value", "flink-dummy");
+		legacyPropertiesMap.put("connector.properties.3.key", "kwai.kafka.topic.cluster");
+		legacyPropertiesMap.put("connector.properties.3.value", "dummy");
 
 		final TableSource<?> actualSource = TableFactoryService.find(StreamTableSourceFactory.class, legacyPropertiesMap)
 			.createStreamTableSource(legacyPropertiesMap);
@@ -346,6 +350,8 @@ public abstract class KafkaTableSourceSinkFactoryTestBase extends TestLogger {
 		legacyPropertiesMap.put("connector.properties.1.value", "dummy");
 		legacyPropertiesMap.put("connector.properties.2.key", "group.id");
 		legacyPropertiesMap.put("connector.properties.2.value", "flink-dummy");
+		legacyPropertiesMap.put("connector.properties.3.key", "kwai.kafka.topic.cluster");
+		legacyPropertiesMap.put("connector.properties.3.value", "dummy");
 
 		final TableSink<?> actualSink = TableFactoryService.find(StreamTableSinkFactory.class, legacyPropertiesMap)
 			.createStreamTableSink(legacyPropertiesMap);

@@ -56,4 +56,14 @@ public class KafkaConsumerMetricConstants {
 	public static final String LEGACY_CURRENT_OFFSETS_METRICS_GROUP = "current-offsets";
 	public static final String LEGACY_COMMITTED_OFFSETS_METRICS_GROUP = "committed-offsets";
 
+	// ------------------------------------------------------------------------
+	//  Poll metrics
+	// ------------------------------------------------------------------------
+	public static final String KAFKA_FETCHER_FETCHEDRECORDS1_RECORD_LATENCY = "fetcher_fetchedRecords1";
+	public static final String KAFKA_FETCHER_FETCHEDRECORDS2_RECORD_LATENCY = "fetcher_fetchedRecords2";
+	public static final String KAFKA_COORDINATOR_POLL_RECORD_LATENCY = "coordinator_poll";
+	public static final String KAFKA_FETCHER_SENDFETCHES_RECORD_LATENCY = "fetcher_sendFetches";
+
+
+
 }

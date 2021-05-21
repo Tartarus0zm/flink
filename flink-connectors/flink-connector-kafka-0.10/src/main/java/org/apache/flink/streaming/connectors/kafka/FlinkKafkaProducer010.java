@@ -31,7 +31,11 @@ import org.apache.flink.streaming.connectors.kafka.partitioner.FlinkKafkaPartiti
 import org.apache.flink.streaming.connectors.kafka.partitioner.KafkaPartitioner;
 import org.apache.flink.streaming.util.serialization.KeyedSerializationSchema;
 
+import org.apache.kafka.clients.producer.Callback;
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.clients.producer.RecordMetadata;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import javax.annotation.Nullable;
 
@@ -42,6 +46,7 @@ import java.util.Properties;
  */
 @PublicEvolving
 public class FlinkKafkaProducer010<T> extends FlinkKafkaProducer09<T> {
+	private static final Logger LOG = LoggerFactory.getLogger(FlinkKafkaProducer010.class);
 
 	private static final long serialVersionUID = 1L;
 
@@ -394,6 +399,8 @@ public class FlinkKafkaProducer010<T> extends FlinkKafkaProducer09<T> {
 			}
 		}
 
+		callback = new CallbackWithTime(System.nanoTime(), logFailuresOnly);
+
 		if (enableSendWithUnlimitedRetry) {
 			producer.sendWithUnlimitedRetry(record, callback);
 		} else {
@@ -505,6 +512,35 @@ public class FlinkKafkaProducer010<T> extends FlinkKafkaProducer09<T> {
 		public DataStreamSink<T> slotSharingGroup(String slotSharingGroup) {
 			transformation.setSlotSharingGroup(slotSharingGroup);
 			return this;
+		}
+	}
+
+	private class CallbackWithTime implements Callback {
+		private long start;
+		private long duration;
+		private boolean logFailuresOnly;
+
+		public CallbackWithTime(long start, boolean logFailuresOnly) {
+			this.start = start;
+			this.logFailuresOnly = logFailuresOnly;
+		}
+
+		@Override
+		public void onCompletion(RecordMetadata metadata, Exception e) {
+			this.duration = (System.nanoTime() - start) / 1000000;
+			producerSendLatency.update(duration);
+
+			if (logFailuresOnly) {
+				if (e != null) {
+					producerDropRecords++;
+					LOG.error("Error while sending record to Kafka:{}", e);
+				}
+			} else {
+				if (e != null && asyncException == null) {
+					asyncException = e;
+				}
+			}
+			acknowledgeMessage();
 		}
 	}
 }

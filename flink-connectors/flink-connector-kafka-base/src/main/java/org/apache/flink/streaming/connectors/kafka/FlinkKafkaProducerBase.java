@@ -23,6 +23,7 @@ import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.GlobalConfiguration;
 import org.apache.flink.metrics.Gauge;
 import org.apache.flink.metrics.MetricGroup;
+import org.apache.flink.runtime.metrics.RecordLatency;
 import org.apache.flink.runtime.state.FunctionSnapshotContext;
 import org.apache.flink.streaming.api.operators.StreamingRuntimeContext;
 import org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaMetricWrapper;
@@ -98,7 +99,8 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 
 	protected KafkaProducerSampleReplayFunction<IN> kafkaProducerSampleReplayFunction;
 
-	private volatile long producerDropRecords;
+	protected volatile long producerDropRecords;
+	protected volatile RecordLatency producerSendLatency;
 
 	/**
 	 * The main constructor for creating a FlinkKafkaProducer.
@@ -165,6 +167,8 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 				return producerDropRecords;
 			}
 		});
+
+		producerSendLatency = this.getRuntimeContext().getMetricGroup().gauge("producerSendLatency", new RecordLatency(128));
 
 		LOG.info("Starting FlinkKafkaProducer ({}/{}) to produce into default topic {}",
 				ctx.getIndexOfThisSubtask() + 1, ctx.getNumberOfParallelSubtasks(), defaultTopicId);
