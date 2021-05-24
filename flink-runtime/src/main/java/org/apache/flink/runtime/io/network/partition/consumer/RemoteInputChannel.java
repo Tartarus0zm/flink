@@ -93,8 +93,9 @@ public class RemoteInputChannel extends InputChannel implements BufferRecycler, 
 	/**
 	 * The next expected sequence number for the next buffer. This is modified by the network
 	 * I/O thread only.
+	 * The initial value -1 means that it is not used.
 	 */
-	private int expectedSequenceNumber = 0;
+	private int expectedSequenceNumber = -1;
 
 	/** The initial number of exclusive buffers assigned to this channel. */
 	private int initialCredit;
@@ -591,12 +592,10 @@ public class RemoteInputChannel extends InputChannel implements BufferRecycler, 
 					return;
 				}
 
+				checkAndInitExpectedSequenceNumber(sequenceNumber);
 				if (expectedSequenceNumber != sequenceNumber) {
-					// TODO: when reconnect, the sequenceNumber may change.
-//					onError(new BufferReorderingException(expectedSequenceNumber, sequenceNumber));
-//					return;
-
-					expectedSequenceNumber = sequenceNumber;
+					onError(new BufferReorderingException(expectedSequenceNumber, sequenceNumber));
+					return;
 				}
 
 				wasEmpty = receivedBuffers.isEmpty();
@@ -620,11 +619,19 @@ public class RemoteInputChannel extends InputChannel implements BufferRecycler, 
 		}
 	}
 
+	private void checkAndInitExpectedSequenceNumber(int sequenceNumber) {
+		if (expectedSequenceNumber == -1) {
+			LOG.info("expectedSequenceNumber is initialed to {}", sequenceNumber);
+			expectedSequenceNumber = sequenceNumber;
+		}
+	}
+
 	public void onEmptyBuffer(int sequenceNumber, int backlog) throws IOException {
 		boolean success = false;
 
 		synchronized (receivedBuffers) {
 			if (!isReleased.get()) {
+				checkAndInitExpectedSequenceNumber(sequenceNumber);
 				if (expectedSequenceNumber == sequenceNumber) {
 					expectedSequenceNumber++;
 					success = true;
