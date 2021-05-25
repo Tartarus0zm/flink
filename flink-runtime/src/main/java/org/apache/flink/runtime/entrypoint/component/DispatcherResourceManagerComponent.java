@@ -122,8 +122,9 @@ public class DispatcherResourceManagerComponent implements AutoCloseableAsync {
 			final ApplicationStatus applicationStatus,
 			final @Nullable String diagnostics,
 			Optional<String> jobID) {
-
+		LOG.info("Begin deregisterApplication.");
 		final ResourceManagerGateway selfGateway = resourceManager.getSelfGateway(ResourceManagerGateway.class);
+		LOG.info("ResourceManagerGateway is {}, address is {}.", selfGateway, selfGateway.getAddress());
 		return selfGateway.deregisterApplication(applicationStatus, diagnostics, jobID).thenApply(ack -> null);
 	}
 
