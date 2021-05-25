@@ -34,8 +34,8 @@ public abstract class AbstractSnapshotStrategy<T extends StateObject> implements
 
 	private static final Logger LOG = LoggerFactory.getLogger(AbstractSnapshotStrategy.class);
 
-	private static final String LOG_SYNC_COMPLETED_TEMPLATE = "{} ({}, synchronous part) in thread {} took {} ms.";
-	private static final String LOG_ASYNC_COMPLETED_TEMPLATE = "{} ({}, asynchronous part) in thread {} took {} ms.";
+	private static final String LOG_SYNC_COMPLETED_TEMPLATE = "{} ({}, synchronous part) took {} ms.";
+	private static final String LOG_ASYNC_COMPLETED_TEMPLATE = "{} ({}, asynchronous part) took {} ms.";
 
 	private static final long ATTENTION_THRESHOLD = TimeUnit.SECONDS.toMillis(10);
 
@@ -73,14 +73,12 @@ public abstract class AbstractSnapshotStrategy<T extends StateObject> implements
 				template,
 				description,
 				checkpointOutDescription,
-				Thread.currentThread(),
 				duration);
 		} else {
-			LOG.debug(
+			LOG.info(
 				template,
 				description,
 				checkpointOutDescription,
-				Thread.currentThread(),
 				duration);
 		}
 	}
