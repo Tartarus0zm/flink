@@ -393,7 +393,7 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 			Map<String, int[]> partitions = new HashMap<>();
 			while (iter.hasNext()) {
 				String topic = iter.next();
-				LOG.info("ProducerPartitionDiscoverer start to probe topic = {}", topic);
+				LOG.debug("ProducerPartitionDiscoverer start to probe topic = {}", topic);
 				partitions.put(topic, getPartitionsByTopic(topic, kafkaProducer));
 			}
 			return partitions;
