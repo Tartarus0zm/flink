@@ -402,7 +402,6 @@ public class SingleInputGate extends InputGate {
 		// TODO: Release and new channel or reuse the previous channel?
 		// TODO: If released, java.lang.IllegalStateException: Queried for a buffer after channel has been closed.
 
-//		current.releaseAllResources();
 		current.consumeAndReleaseAllResources();
 
 		InputChannel newChannel;

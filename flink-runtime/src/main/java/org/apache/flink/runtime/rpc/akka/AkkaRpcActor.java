@@ -361,7 +361,7 @@ class AkkaRpcActor<T extends RpcEndpoint & RpcGateway> extends AbstractActor {
 			}
 		} catch (IOException e) {
 			return Either.Right(new AkkaRpcException(
-				"Failed to serialize the result for RPC call : " + methodName + '.', e));
+				result + " Failed to serialize the result for RPC call : " + methodName + '.', e));
 		}
 	}
 

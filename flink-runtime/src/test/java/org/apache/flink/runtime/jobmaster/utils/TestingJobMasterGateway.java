@@ -239,7 +239,7 @@ public class TestingJobMasterGateway implements JobMasterGateway {
 	}
 
 	@Override
-	public CompletableFuture<Void> notifyConnectionChange(ConnectionInfo connectionInfo) {
+	public CompletableFuture<Acknowledge> notifyConnectionChange(ConnectionInfo connectionInfo) {
 		return null;
 	}
 

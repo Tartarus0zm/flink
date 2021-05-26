@@ -19,7 +19,8 @@ public class RestartPipelinedApproximateRegionStrategy extends RestartPipelinedR
 
 	@Override
 	public Set<ExecutionVertexID> getTasksNeedingRestart(ExecutionVertexID executionVertexId, Throwable cause) {
-		// TODO: For some uncertain situations, fall back to the previous strategy. More cases to consider.
+		// TODO: For some uncertain situations, fall back to the previous strategy.
+		// TODO: More cases to consider.
 		if (cause instanceof ConnectionException) {
 			return super.getTasksNeedingRestart(executionVertexId, cause);
 		} else {

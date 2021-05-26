@@ -41,4 +41,13 @@ public class ConnectionInfo implements Serializable {
 	public void setThrowable(Throwable throwable) {
 		this.throwable = throwable;
 	}
+
+	@Override
+	public String toString() {
+		return "ConnectionInfo{" +
+			"connectionID=" + connectionID +
+			", partitionId=" + partitionId +
+			", throwable=" + throwable +
+			'}';
+	}
 }

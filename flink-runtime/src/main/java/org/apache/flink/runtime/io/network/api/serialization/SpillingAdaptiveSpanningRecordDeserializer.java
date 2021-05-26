@@ -169,6 +169,11 @@ public class SpillingAdaptiveSpanningRecordDeserializer<T extends IOReadableWrit
 		return this.nonSpanningWrapper.remaining() > 0 || this.spanningWrapper.getNumGatheredBytes() > 0;
 	}
 
+	@Override
+	public String[] getTmpDirectories() {
+		return spanningWrapper.tempDirs;
+	}
+
 
 	// -----------------------------------------------------------------------------------------------------------------
 

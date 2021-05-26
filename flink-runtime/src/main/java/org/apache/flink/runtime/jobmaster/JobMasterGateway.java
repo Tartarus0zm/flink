@@ -110,7 +110,7 @@ public interface JobMasterGateway extends
 			final IntermediateDataSetID intermediateResultId,
 			final ResultPartitionID partitionId);
 
-	CompletableFuture<Void> notifyConnectionChange(ConnectionInfo connectionInfo);
+	CompletableFuture<Acknowledge> notifyConnectionChange(ConnectionInfo connectionInfo);
 
 	/**
 	 * Notifies the JobManager about available data for a produced partition.

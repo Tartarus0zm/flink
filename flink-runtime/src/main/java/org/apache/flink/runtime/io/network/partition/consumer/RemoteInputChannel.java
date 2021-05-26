@@ -33,6 +33,7 @@ import org.apache.flink.runtime.io.network.buffer.BufferListener;
 import org.apache.flink.runtime.io.network.buffer.BufferProvider;
 import org.apache.flink.runtime.io.network.buffer.BufferRecycler;
 import org.apache.flink.runtime.io.network.buffer.NetworkBuffer;
+import org.apache.flink.runtime.io.network.buffer.UnavailableBuffer;
 import org.apache.flink.runtime.io.network.metrics.InputChannelMetrics;
 import org.apache.flink.runtime.io.network.partition.PartitionNotFoundException;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
@@ -268,6 +269,7 @@ public class RemoteInputChannel extends InputChannel implements BufferRecycler, 
 	 */
 	@Override
 	void releaseAllResources() throws IOException {
+		LOG.info("Release current channel's resources.");
 		if (isReleased.compareAndSet(false, true)) {
 
 			// Gather all exclusive buffers and recycle them to global pool in batch, because
@@ -304,19 +306,32 @@ public class RemoteInputChannel extends InputChannel implements BufferRecycler, 
 
 	@Override
 	void consumeAndReleaseAllResources() throws IOException {
+		final boolean wasEmpty;
 		synchronized (receivedBuffers) {
-			if (receivedBuffers.isEmpty()) {
-				LOG.info("Release all resources when receivedBuffers is empty.");
-				releaseAllResources();
-			} else {
-				LOG.info("Release all resources after {} receivedBuffers are consumed.", receivedBuffers.size());
-				expired = true;
-				while (!isReleased.get()) {
+			wasEmpty = receivedBuffers.isEmpty();
+			receivedBuffers.add(new UnavailableBuffer());
 
-				}
-				LOG.info("ljg consumed and release.");
-			}
+			LOG.info("Release all resources after {} receivedBuffers are consumed.", receivedBuffers.size());
+			expired = true;
+//			if (receivedBuffers.isEmpty()) {
+//				LOG.info("Release all resources when receivedBuffers is empty.");
+//				releaseAllResources();
+//			} else {
+//				LOG.info("Release all resources after {} receivedBuffers are consumed.", receivedBuffers.size());
+//				expired = true;
+//				while (!isReleased.get()) {
+//
+//				}
+//				LOG.info("ljg consumed and release.");
+//			}
 		}
+
+//		while (!isReleased.get()) {}
+		if (wasEmpty) {
+			LOG.info("ljg notifyChannelNonEmpty");
+			notifyChannelNonEmpty();
+		}
+		LOG.info("ljg consumed and release.");
 	}
 
 	@Override

@@ -513,7 +513,8 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 	}
 
 	@Override
-	public CompletableFuture<Void> notifyConnectionChange(ConnectionInfo connectionInfo) {
+	public CompletableFuture<Acknowledge> notifyConnectionChange(ConnectionInfo connectionInfo) {
+		log.info("Received connectionInfo is {}", connectionInfo);
 		if (connectionInfo != null && connectionInfo.getConnectionID() != null) {
 			for (Map.Entry<ResourceID, Tuple2<TaskManagerLocation, TaskExecutorGateway>> entry:
 				registeredTaskManagers.entrySet()) {
@@ -531,7 +532,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 		} else {
 			// TODO: check all the upper task to detect whether container is lost.
 		}
-		return null;
+		return CompletableFuture.completedFuture(Acknowledge.get());
 	}
 
 	@Override
