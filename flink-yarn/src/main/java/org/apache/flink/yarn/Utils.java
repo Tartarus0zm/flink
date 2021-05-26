@@ -19,6 +19,7 @@
 package org.apache.flink.yarn;
 
 import org.apache.flink.api.java.tuple.Tuple2;
+import org.apache.flink.configuration.ClusterOptions;
 import org.apache.flink.configuration.ConfigKeys;
 import org.apache.flink.configuration.ResourceManagerOptions;
 import org.apache.flink.runtime.clusterframework.BootstrapTools;
@@ -61,6 +62,7 @@ import java.io.IOException;
 import java.io.UnsupportedEncodingException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.math.BigDecimal;
 import java.net.URLDecoder;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -612,6 +614,11 @@ public final class Utils {
 			containerEnv.put(YarnConfigKeys.KEYTAB_PRINCIPAL, remoteKeytabPrincipal);
 		}
 
+		if (ClusterOptions.isCPUSpecResourceManagementEnabled(flinkConfig)) {
+			double targetCgroupCpu = calculateTaskMangerTargetCgroupCpu(tmParams);
+			containerEnv.put(YarnConfigKeys.ENV_KUAISHOU_YARN_CONTAINER_CGROUP_TARGET, String.valueOf(targetCgroupCpu));
+		}
+
 		String clusterNamePath = yarnConfig.get("fs.defaultFS", "");
 
 		containerEnv.putAll(getKuaishouEnv(clusterNamePath, queue, appName, appId, yarnClientUsername, appOwners, qingTengToken, log));
@@ -689,6 +696,25 @@ public final class Utils {
 		newEnv.put(YarnConfigKeys.ENV_KUAISHOU_APPTYPE, "FLINK");
 
 		return newEnv;
+	}
+
+	private static double calculateTaskMangerTargetCgroupCpu(ContaineredTaskManagerParameters tmParams) {
+		final double cpu = tmParams.getTaskExecutorProcessSpec()
+				.getCpuCores()
+				.getValue()
+				.doubleValue();
+		final BigDecimal targetCgroupCpu;
+		if (Double.compare(cpu, 1.0) <= 0) {
+			targetCgroupCpu = new BigDecimal(1.5);
+		} else if (Double.compare(cpu, 5.0) <= 0) {
+			targetCgroupCpu =  new BigDecimal(cpu * 1.2);
+
+		} else {
+			targetCgroupCpu = new BigDecimal(cpu + 1.0);
+		}
+
+		return targetCgroupCpu.setScale(1, BigDecimal.ROUND_HALF_EVEN)
+				.doubleValue();
 	}
 
 	static Map<String, FileStatus> getAllFilesInProvidedLibDirs(final List<Path> providedLibDirs, FileSystem fileSystem) {

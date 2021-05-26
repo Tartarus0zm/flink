@@ -55,6 +55,9 @@ public class YarnConfigKeys {
 	public static final String ENV_KUAISHOU_FLINK_QINGTENG_TOKEN = "kuaishou.bigdata.token.FLINK_QINGTENG";
 	public static final String ENV_KUAISHOU_FLINK_APP_OWNERS = "KUAISHOU_FLINK_APP_OWNERS";
 
+	// Yarn CGroup
+	public static final String ENV_KUAISHOU_YARN_CONTAINER_CGROUP_TARGET = "YARN_CONTAINER_CGROUP_TARGET";
+
 	public static final String LOCAL_RESOURCE_DESCRIPTOR_SEPARATOR = ";";
 
 	// ------------------------------------------------------------------------

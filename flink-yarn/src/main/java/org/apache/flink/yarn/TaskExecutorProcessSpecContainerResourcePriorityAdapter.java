@@ -131,7 +131,10 @@ public class TaskExecutorProcessSpecContainerResourcePriorityAdapter {
 						taskExecutorProcessSpec, new PriorityAndResource(priority, resource));
 					priorityToTaskExecutorProcessSpec.put(priority, taskExecutorProcessSpec);
 				});
-		} else if (reservedPriority != null) {
+		}
+
+		if (reservedPriority != null &&
+			taskExecutorProcessSpecToPriorityAndResource.containsKey(taskExecutorProcessSpec)) {
 			PriorityAndResource priorityAndResource = taskExecutorProcessSpecToPriorityAndResource.get(taskExecutorProcessSpec);
 			reservedPriorityToPriorityAndResource.put(reservedPriority, new PriorityAndResource(reservedPriority, priorityAndResource.getResource()));
 			priorityToTaskExecutorProcessSpec.put(reservedPriority, taskExecutorProcessSpec);

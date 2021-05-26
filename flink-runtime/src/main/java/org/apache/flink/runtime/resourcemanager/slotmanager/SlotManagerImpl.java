@@ -110,9 +110,9 @@ public class SlotManagerImpl implements SlotManager {
 	private final HashMap<AllocationID, SlotID> fulfilledSlotRequests;
 
 	/** Map of pending/unfulfilled slot allocation requests. */
-	private final HashMap<AllocationID, PendingSlotRequest> pendingSlotRequests;
+	protected final Map<AllocationID, PendingSlotRequest> pendingSlotRequests;
 
-	private final LinkedHashMap<TaskManagerSlotId, PendingTaskManagerSlot> pendingSlots;
+	protected final LinkedHashMap<TaskManagerSlotId, PendingTaskManagerSlot> pendingSlots;
 
 	private final SlotMatchingStrategy slotMatchingStrategy;
 
@@ -123,7 +123,7 @@ public class SlotManagerImpl implements SlotManager {
 	private Executor mainThreadExecutor;
 
 	/** Callbacks for resource (de-)allocations. */
-	private ResourceActions resourceActions;
+	protected ResourceActions resourceActions;
 
 	private ScheduledFuture<?> taskManagerValidCheck;
 
@@ -140,20 +140,24 @@ public class SlotManagerImpl implements SlotManager {
 	 * A slot request is considered unfulfillable if it cannot be fulfilled by neither a slot that is already registered
 	 * (including allocated ones) nor a pending slot that the {@link ResourceActions} can allocate.
 	 * */
-	private boolean failUnfulfillableRequest = true;
+	protected boolean failUnfulfillableRequest = true;
 
 	/**
 	 * The default resource spec of workers to request.
 	 */
-	private final WorkerResourceSpec defaultWorkerResourceSpec;
+	protected final WorkerResourceSpec defaultWorkerResourceSpec;
 
-	private final int numSlotsPerWorker;
+	protected final int numSlotsPerWorker;
 
-	private final ResourceProfile defaultSlotResourceProfile;
+	protected final ResourceProfile defaultSlotResourceProfile;
+
+	private final boolean needFindPendingSlotRequest;
 
 	public SlotManagerImpl(
 			ScheduledExecutor scheduledExecutor,
-			SlotManagerConfiguration slotManagerConfiguration) {
+			SlotManagerConfiguration slotManagerConfiguration,
+			Map<AllocationID, PendingSlotRequest> pendingSlotRequestsMap,
+			boolean needFindPendingSlotRequest) {
 
 		this.scheduledExecutor = Preconditions.checkNotNull(scheduledExecutor);
 
@@ -168,12 +172,13 @@ public class SlotManagerImpl implements SlotManager {
 		this.defaultWorkerResourceSpec = slotManagerConfiguration.getDefaultWorkerResourceSpec();
 		this.numSlotsPerWorker = slotManagerConfiguration.getNumSlotsPerWorker();
 		this.defaultSlotResourceProfile = generateDefaultSlotResourceProfile(defaultWorkerResourceSpec, numSlotsPerWorker);
+		this.needFindPendingSlotRequest = needFindPendingSlotRequest;
 
 		slots = new HashMap<>(16);
 		freeSlots = new LinkedHashMap<>(16);
 		taskManagerRegistrations = new HashMap<>(4);
 		fulfilledSlotRequests = new HashMap<>(16);
-		pendingSlotRequests = new HashMap<>(16);
+		pendingSlotRequests = pendingSlotRequestsMap;
 		pendingSlots = new LinkedHashMap<>(16);
 
 		resourceManagerId = null;
@@ -185,6 +190,16 @@ public class SlotManagerImpl implements SlotManager {
 		started = false;
 
 		checkRedundantTaskManagerConfig(redundantTaskManagerNum, enableHostRedundantTaskManagers);
+	}
+
+	public SlotManagerImpl(
+			ScheduledExecutor scheduledExecutor,
+			SlotManagerConfiguration slotManagerConfiguration) {
+
+		this(scheduledExecutor,
+			slotManagerConfiguration,
+			new HashMap<>(16),
+			true);
 	}
 
 	private void checkRedundantTaskManagerConfig(int redundantTaskManagerNum, boolean enableHostRedundantTaskManagers) {
@@ -261,7 +276,7 @@ public class SlotManagerImpl implements SlotManager {
 	 */
 	@Override
 	public void start(ResourceManagerId newResourceManagerId, Executor newMainThreadExecutor, ResourceActions newResourceActions) {
-		LOG.info("Starting the SlotManager.");
+		LOG.info("Starting the {}.", getClass().getSimpleName());
 
 		this.resourceManagerId = Preconditions.checkNotNull(newResourceManagerId);
 		mainThreadExecutor = Preconditions.checkNotNull(newMainThreadExecutor);
@@ -289,7 +304,7 @@ public class SlotManagerImpl implements SlotManager {
 	 */
 	@Override
 	public void suspend() {
-		LOG.info("Suspending the SlotManager.");
+		LOG.info("Suspending the {}.", getClass().getSimpleName());
 
 		// stop the timeout checks for the TaskManagers and the SlotRequests
 		if (taskManagerValidCheck != null) {
@@ -326,7 +341,7 @@ public class SlotManagerImpl implements SlotManager {
 	 */
 	@Override
 	public void close() throws Exception {
-		LOG.info("Closing the SlotManager.");
+		LOG.info("Closing the {}.", getClass().getSimpleName());
 
 		suspend();
 	}
@@ -560,7 +575,7 @@ public class SlotManagerImpl implements SlotManager {
 	 * @return A matching slot request which can be deployed in a slot with the given resource
 	 * profile. Null if there is no such slot request pending.
 	 */
-	private PendingSlotRequest findMatchingRequest(ResourceProfile slotResourceProfile) {
+	protected PendingSlotRequest findMatchingRequest(ResourceProfile slotResourceProfile) {
 
 		for (PendingSlotRequest pendingSlotRequest : pendingSlotRequests.values()) {
 			if (!pendingSlotRequest.isAssigned() && slotResourceProfile.isMatching(pendingSlotRequest.getResourceProfile())) {
@@ -650,7 +665,7 @@ public class SlotManagerImpl implements SlotManager {
 			final PendingSlotRequest assignedPendingSlotRequest = pendingTaskManagerSlot.getAssignedPendingSlotRequest();
 
 			if (assignedPendingSlotRequest == null) {
-				handleFreeSlot(slot);
+				handleFreeSlot(slot, needFindPendingSlotRequest);
 			} else {
 				assignedPendingSlotRequest.unassignPendingTaskManagerSlot();
 				allocateSlot(slot, assignedPendingSlotRequest);
@@ -767,7 +782,7 @@ public class SlotManagerImpl implements SlotManager {
 			// no allocation reported
 			switch (slot.getState()) {
 				case FREE:
-					handleFreeSlot(slot);
+					handleFreeSlot(slot, true);
 					break;
 				case PENDING:
 					// don't do anything because we still have a pending slot request
@@ -778,7 +793,7 @@ public class SlotManagerImpl implements SlotManager {
 					fulfilledSlotRequests.remove(oldAllocation);
 					taskManagerRegistration.freeSlot();
 
-					handleFreeSlot(slot);
+					handleFreeSlot(slot, true);
 					break;
 			}
 		}
@@ -800,7 +815,7 @@ public class SlotManagerImpl implements SlotManager {
 			.ifNotPresent(() -> fulfillPendingSlotRequestWithPendingTaskManagerSlot(pendingSlotRequest));
 	}
 
-	private void fulfillPendingSlotRequestWithPendingTaskManagerSlot(PendingSlotRequest pendingSlotRequest) throws ResourceManagerException {
+	protected void fulfillPendingSlotRequestWithPendingTaskManagerSlot(PendingSlotRequest pendingSlotRequest) throws ResourceManagerException {
 		ResourceProfile resourceProfile = pendingSlotRequest.getResourceProfile();
 		Optional<PendingTaskManagerSlot> pendingTaskManagerSlotOptional = findFreeMatchingPendingTaskManagerSlot(resourceProfile);
 
@@ -819,7 +834,7 @@ public class SlotManagerImpl implements SlotManager {
 			});
 	}
 
-	private Optional<PendingTaskManagerSlot> findFreeMatchingPendingTaskManagerSlot(ResourceProfile requiredResourceProfile) {
+	protected Optional<PendingTaskManagerSlot> findFreeMatchingPendingTaskManagerSlot(ResourceProfile requiredResourceProfile) {
 		for (PendingTaskManagerSlot pendingTaskManagerSlot : pendingSlots.values()) {
 			if (pendingTaskManagerSlot.getAssignedPendingSlotRequest() == null && pendingTaskManagerSlot.getResourceProfile().isMatching(requiredResourceProfile)) {
 				return Optional.of(pendingTaskManagerSlot);
@@ -829,7 +844,7 @@ public class SlotManagerImpl implements SlotManager {
 		return Optional.empty();
 	}
 
-	private boolean isFulfillableByRegisteredSlots(ResourceProfile resourceProfile) {
+	protected boolean isFulfillableByRegisteredSlots(ResourceProfile resourceProfile) {
 		for (TaskManagerSlot slot : slots.values()) {
 			if (slot.getResourceProfile().isMatching(resourceProfile)) {
 				return true;
@@ -838,7 +853,7 @@ public class SlotManagerImpl implements SlotManager {
 		return false;
 	}
 
-	private Optional<PendingTaskManagerSlot> allocateResource(ResourceProfile requestedSlotResourceProfile) {
+	protected Optional<PendingTaskManagerSlot> allocateResource(ResourceProfile requestedSlotResourceProfile) {
 		if (!defaultSlotResourceProfile.isMatching(requestedSlotResourceProfile)) {
 			// requested resource profile is unfulfillable
 			return Optional.empty();
@@ -870,7 +885,7 @@ public class SlotManagerImpl implements SlotManager {
 			.build();
 	}
 
-	private void assignPendingTaskManagerSlot(PendingSlotRequest pendingSlotRequest, PendingTaskManagerSlot pendingTaskManagerSlot) {
+	protected void assignPendingTaskManagerSlot(PendingSlotRequest pendingSlotRequest, PendingTaskManagerSlot pendingTaskManagerSlot) {
 		pendingTaskManagerSlot.assignPendingSlotRequest(pendingSlotRequest);
 		pendingSlotRequest.assignPendingTaskManagerSlot(pendingTaskManagerSlot);
 	}
@@ -966,8 +981,13 @@ public class SlotManagerImpl implements SlotManager {
 	 *
 	 * @param freeSlot to find a new slot request for
 	 */
-	private void handleFreeSlot(TaskManagerSlot freeSlot) {
+	private void handleFreeSlot(TaskManagerSlot freeSlot, boolean needFindPendingSlotRequest) {
 		Preconditions.checkState(freeSlot.getState() == TaskManagerSlot.State.FREE);
+
+		if (!needFindPendingSlotRequest) {
+			freeSlots.put(freeSlot.getSlotId(), freeSlot);
+			return;
+		}
 
 		PendingSlotRequest pendingSlotRequest = findMatchingRequest(freeSlot.getResourceProfile());
 
