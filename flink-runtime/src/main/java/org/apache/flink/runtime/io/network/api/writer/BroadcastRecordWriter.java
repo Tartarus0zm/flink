@@ -38,6 +38,7 @@ import static org.apache.flink.util.Preconditions.checkState;
  *
  * @param <T> the type of the record that can be emitted with this record writer
  */
+// TODO: add partial record to support single task failover
 public final class BroadcastRecordWriter<T extends IOReadableWritable> extends RecordWriter<T> {
 
 	/** The current buffer builder shared for all the channels. */
@@ -86,7 +87,7 @@ public final class BroadcastRecordWriter<T extends IOReadableWritable> extends R
 		if (bufferBuilder != null) {
 			for (int index = 0; index < numberOfChannels; index++) {
 				if (index != targetChannelIndex) {
-					targetPartition.addBufferConsumer(randomTriggeredConsumer.copyWithReaderPosition(bufferBuilder.getCommittedBytes()), index);
+					targetPartition.addBufferConsumer(randomTriggeredConsumer.copyWithReaderPosition(bufferBuilder.getCommittedBytes()), -1, index);
 				}
 			}
 		}
@@ -130,29 +131,17 @@ public final class BroadcastRecordWriter<T extends IOReadableWritable> extends R
 	public BufferBuilder requestNewBufferBuilder(int targetChannel) throws IOException, InterruptedException {
 		checkState(bufferBuilder == null || bufferBuilder.isFinished());
 
-		BufferBuilder builder = targetPartition.getBufferBuilder();
-//		if (randomTriggered) {
-//			targetPartition.addBufferConsumer(randomTriggeredConsumer = builder.createBufferConsumer(), targetChannel);
-//		} else {
-//			try (BufferConsumer bufferConsumer = builder.createBufferConsumer()) {
-//				for (int channel = 0; channel < numberOfChannels; channel++) {
-//					targetPartition.addBufferConsumer(bufferConsumer.copy(), channel);
-//				}
-//			}
-//		}
-//
-//		bufferBuilder = builder;
-		return builder;
+		return targetPartition.getBufferBuilder();
 	}
 
 	@Override
 	void addBufferConsumer(BufferBuilder bufferBuilder, int partialRecordLength, int subpartitionIndex) throws IOException {
 		if (randomTriggered) {
-			targetPartition.addBufferConsumer(randomTriggeredConsumer = bufferBuilder.createBufferConsumer(), subpartitionIndex);
+			targetPartition.addBufferConsumer(randomTriggeredConsumer = bufferBuilder.createBufferConsumer(), -1, subpartitionIndex);
 		} else {
 			try (BufferConsumer bufferConsumer = bufferBuilder.createBufferConsumer()) {
 				for (int channel = 0; channel < numberOfChannels; channel++) {
-					targetPartition.addBufferConsumer(bufferConsumer.copy(), channel);
+					targetPartition.addBufferConsumer(bufferConsumer.copy(), partialRecordLength, channel);
 				}
 			}
 		}

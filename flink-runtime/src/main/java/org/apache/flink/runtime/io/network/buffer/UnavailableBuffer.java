@@ -7,6 +7,9 @@ import org.apache.flink.shaded.netty4.io.netty.buffer.ByteBufAllocator;
 
 import java.nio.ByteBuffer;
 
+/**
+ * It indicates that channel is reset and all remaining partial data should be discarded.
+ */
 public class UnavailableBuffer implements Buffer {
 	@Override
 	public boolean isBuffer() {

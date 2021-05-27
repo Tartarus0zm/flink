@@ -48,6 +48,7 @@ import org.apache.flink.runtime.taskexecutor.slot.SlotOffer;
 import org.apache.flink.runtime.taskmanager.TaskExecutionState;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
 
+import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
 import java.util.Collection;
@@ -110,7 +111,7 @@ public interface JobMasterGateway extends
 			final IntermediateDataSetID intermediateResultId,
 			final ResultPartitionID partitionId);
 
-	CompletableFuture<Acknowledge> notifyConnectionChange(ConnectionInfo connectionInfo);
+	CompletableFuture<Acknowledge> notifyConnectionChange(@Nonnull ConnectionInfo connectionInfo);
 
 	/**
 	 * Notifies the JobManager about available data for a produced partition.

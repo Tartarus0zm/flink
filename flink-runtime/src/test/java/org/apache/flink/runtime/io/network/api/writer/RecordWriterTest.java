@@ -573,13 +573,8 @@ public class RecordWriterTest {
 		}
 
 		@Override
-		public boolean addBufferConsumer(BufferConsumer buffer, int targetChannel) throws IOException {
-			return queues[targetChannel].add(buffer);
-		}
-
-		@Override
 		public boolean addBufferConsumer(BufferConsumer bufferConsumer, int partialRecordLength, int subpartitionIndex) throws IOException {
-			return false;
+			return queues[subpartitionIndex].add(bufferConsumer);
 		}
 
 		@Override
@@ -658,14 +653,9 @@ public class RecordWriterTest {
 		}
 
 		@Override
-		public boolean addBufferConsumer(BufferConsumer bufferConsumer, int targetChannel) throws IOException {
+		public boolean addBufferConsumer(BufferConsumer bufferConsumer, int partialRecordLength, int subpartitionIndex) throws IOException {
 			bufferConsumer.close();
 			return true;
-		}
-
-		@Override
-		public boolean addBufferConsumer(BufferConsumer bufferConsumer, int partialRecordLength, int subpartitionIndex) throws IOException {
-			return false;
 		}
 
 		@Override
@@ -729,14 +719,9 @@ public class RecordWriterTest {
 		}
 
 		@Override
-		public boolean addBufferConsumer(BufferConsumer bufferConsumer, int targetChannel) {
-			produced.computeIfAbsent(targetChannel, channel -> new ArrayList<>()).add(bufferConsumer);
-			return true;
-		}
-
-		@Override
 		public boolean addBufferConsumer(BufferConsumer bufferConsumer, int partialRecordLength, int subpartitionIndex) throws IOException {
-			return false;
+			produced.computeIfAbsent(subpartitionIndex, channel -> new ArrayList<>()).add(bufferConsumer);
+			return true;
 		}
 
 		public List<BufferConsumer> getAddedBufferConsumers(int subpartitionIndex) {

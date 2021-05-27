@@ -122,7 +122,7 @@ public class PartialConsumePipelinedResultTest extends TestLogger {
 
 			for (int i = 0; i < 8; i++) {
 				final BufferBuilder bufferBuilder = writer.getBufferBuilder();
-				writer.addBufferConsumer(bufferBuilder.createBufferConsumer(), 0);
+				writer.addBufferConsumer(bufferBuilder.createBufferConsumer(), -1, 0);
 				Thread.sleep(50);
 				bufferBuilder.finish();
 			}

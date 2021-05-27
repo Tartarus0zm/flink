@@ -129,8 +129,7 @@ public class JobManagerOptions {
 	@Documentation.OverrideDefault("region")
 	public static final ConfigOption<String> EXECUTION_FAILOVER_STRATEGY =
 		key("jobmanager.execution.failover-strategy")
-//			.defaultValue("region")
-			.defaultValue("task") // TODO: set to region later.
+			.defaultValue("region")
 			.withDescription(Description.builder()
 				.text("This option specifies how the job computation recovers from task failures. " +
 					"Accepted values are:")

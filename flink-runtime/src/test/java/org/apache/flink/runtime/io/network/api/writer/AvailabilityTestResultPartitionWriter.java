@@ -70,13 +70,8 @@ public class AvailabilityTestResultPartitionWriter implements ResultPartitionWri
 	}
 
 	@Override
-	public boolean addBufferConsumer(BufferConsumer bufferConsumer, int targetChannel) {
-		return true;
-	}
-
-	@Override
 	public boolean addBufferConsumer(BufferConsumer bufferConsumer, int partialRecordLength, int subpartitionIndex) throws IOException {
-		return false;
+		return true;
 	}
 
 	@Override

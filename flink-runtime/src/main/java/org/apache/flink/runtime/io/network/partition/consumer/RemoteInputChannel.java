@@ -234,7 +234,9 @@ public class RemoteInputChannel extends InputChannel implements BufferRecycler, 
 		numBytesIn.inc(next.getSize());
 		numBuffersIn.inc();
 
-		if (expired && !moreAvailable) {
+		if (next instanceof UnavailableBuffer && !moreAvailable) {
+			LOG.info("Last buffer is unavailable. Release resources for task {}, channel {}",
+				inputGate.getOwningTaskName(), channelIndex);
 			releaseAllResources();
 		}
 
@@ -269,7 +271,6 @@ public class RemoteInputChannel extends InputChannel implements BufferRecycler, 
 	 */
 	@Override
 	void releaseAllResources() throws IOException {
-		LOG.info("Release current channel's resources.");
 		if (isReleased.compareAndSet(false, true)) {
 
 			// Gather all exclusive buffers and recycle them to global pool in batch, because
@@ -308,30 +309,15 @@ public class RemoteInputChannel extends InputChannel implements BufferRecycler, 
 	void consumeAndReleaseAllResources() throws IOException {
 		final boolean wasEmpty;
 		synchronized (receivedBuffers) {
+			LOG.info("There remain {} received buffers before adding unavailable buffer.", receivedBuffers.size());
 			wasEmpty = receivedBuffers.isEmpty();
 			receivedBuffers.add(new UnavailableBuffer());
-
-			LOG.info("Release all resources after {} receivedBuffers are consumed.", receivedBuffers.size());
 			expired = true;
-//			if (receivedBuffers.isEmpty()) {
-//				LOG.info("Release all resources when receivedBuffers is empty.");
-//				releaseAllResources();
-//			} else {
-//				LOG.info("Release all resources after {} receivedBuffers are consumed.", receivedBuffers.size());
-//				expired = true;
-//				while (!isReleased.get()) {
-//
-//				}
-//				LOG.info("ljg consumed and release.");
-//			}
 		}
 
-//		while (!isReleased.get()) {}
 		if (wasEmpty) {
-			LOG.info("ljg notifyChannelNonEmpty");
 			notifyChannelNonEmpty();
 		}
-		LOG.info("ljg consumed and release.");
 	}
 
 	@Override
@@ -674,10 +660,10 @@ public class RemoteInputChannel extends InputChannel implements BufferRecycler, 
 	}
 
 	public void notifyConnectionChange(Throwable throwable) {
-		notifyConnectionChange(new ConnectionInfo(connectionId, partitionId, throwable));
+		notifyConnectionChange(new ConnectionInfo(connectionId, throwable));
 	}
 
-	public void notifyConnectionChange(ConnectionInfo connectionInfo) {
+	public void notifyConnectionChange(@Nonnull ConnectionInfo connectionInfo) {
 		if (inputGate.connectionReporter != null) {
 			inputGate.connectionReporter.notifyConnectionChange(connectionInfo);
 		} else {

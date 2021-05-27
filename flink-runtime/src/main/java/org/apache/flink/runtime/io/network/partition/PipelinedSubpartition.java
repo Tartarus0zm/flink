@@ -40,7 +40,7 @@ import static org.apache.flink.util.Preconditions.checkState;
 /**
  * A pipelined in-memory only subpartition, which can be consumed once.
  *
- * <p>Whenever {@link #add(BufferConsumer)} adds a finished {@link BufferConsumer} or a second
+ * <p>Whenever {@link #add(BufferConsumer, Integer)} adds a finished {@link BufferConsumer} or a second
  * {@link BufferConsumer} (in which case we will assume the first one finished), we will
  * {@link PipelinedSubpartitionView#notifyDataAvailable() notify} a read view created via
  * {@link #createReadView(BufferAvailabilityListener)} of new data availability. Except by calling
@@ -91,12 +91,7 @@ class PipelinedSubpartition extends ResultSubpartition {
 	}
 
 	@Override
-	public boolean add(BufferConsumer bufferConsumer) {
-		return add(bufferConsumer, false);
-	}
-
-	@Override
-	public boolean add(BufferConsumer bufferConsumer, int partialRecordLength) throws IOException {
+	public boolean add(BufferConsumer bufferConsumer, int partialRecordLength) {
 		return add(bufferConsumer, partialRecordLength, false);
 	}
 
@@ -104,32 +99,6 @@ class PipelinedSubpartition extends ResultSubpartition {
 	public void finish() throws IOException {
 		add(EventSerializer.toBufferConsumer(EndOfPartitionEvent.INSTANCE), 0, true);
 		LOG.debug("{}: Finished {}.", parent.getOwningTaskName(), this);
-	}
-
-	private boolean add(BufferConsumer bufferConsumer, boolean finish) {
-		checkNotNull(bufferConsumer);
-
-		final boolean notifyDataAvailable;
-		synchronized (buffers) {
-			if (isFinished || isReleased) {
-				bufferConsumer.close();
-				return false;
-			}
-
-			// Add the bufferConsumer and update the stats
-			buffers.add(new BufferConsumerWithPartialRecordLength(bufferConsumer, 0));
-			updateStatistics(bufferConsumer);
-			increaseBuffersInBacklog(bufferConsumer);
-			notifyDataAvailable = shouldNotifyDataAvailable() || finish;
-
-			isFinished |= finish;
-		}
-
-		if (notifyDataAvailable) {
-			notifyDataAvailable();
-		}
-
-		return true;
 	}
 
 	private boolean add(BufferConsumer bufferConsumer, int partialRecordLength, boolean finish) {

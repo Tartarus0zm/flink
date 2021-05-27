@@ -164,7 +164,7 @@ public abstract class RecordWriter<T extends IOReadableWritable> implements Avai
 				tryFinishCurrentBufferBuilder(targetChannel);
 
 				// Retain the buffer so that it can be recycled by each channel of targetPartition
-				targetPartition.addBufferConsumer(eventBufferConsumer.copy(), targetChannel);
+				targetPartition.addBufferConsumer(eventBufferConsumer.copy(), -1, targetChannel);
 			}
 
 			if (flushAlways) {
@@ -225,6 +225,9 @@ public abstract class RecordWriter<T extends IOReadableWritable> implements Avai
 	 */
 	abstract BufferBuilder requestNewBufferBuilder(int targetChannel) throws IOException, InterruptedException;
 
+	/**
+	 * It is separated from getBufferBuilder and requestNewBufferBuilder. The function should be used after them.
+	 */
 	abstract void addBufferConsumer(BufferBuilder bufferBuilder, int partialRecordLength, int subpartitionIndex) throws IOException;
 
 	/**

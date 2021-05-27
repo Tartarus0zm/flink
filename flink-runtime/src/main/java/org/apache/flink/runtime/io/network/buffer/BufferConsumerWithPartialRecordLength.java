@@ -13,8 +13,8 @@ public class BufferConsumerWithPartialRecordLength {
 	private final int partialRecordLength;
 
 	public BufferConsumerWithPartialRecordLength(BufferConsumer bufferConsumer, int partialRecordLength) {
-		checkArgument(partialRecordLength >= 0 && partialRecordLength <= bufferConsumer.getBufferMaxCapacity(),
-			"partialRecordLength should be in [0, bufferMaxCapacity].");
+		checkArgument(partialRecordLength >= -1 && partialRecordLength <= bufferConsumer.getBufferMaxCapacity(),
+			"partialRecordLength should be less than bufferMaxCapacity. -1 means no need for cleanup.");
 		this.bufferConsumer = bufferConsumer;
 		this.partialRecordLength = partialRecordLength;
 	}
@@ -32,6 +32,8 @@ public class BufferConsumerWithPartialRecordLength {
 	}
 
 	public boolean cleanupPartialRecord() {
+		checkArgument(partialRecordLength >= 0,
+			"partialRecordLength must be equal or bigger than zero when cleanup.");
 		// TODO: more cases to consider.
 		if (partialRecordLength == 0 || !bufferConsumer.isStartOfDataBuffer()) {
 			return true;

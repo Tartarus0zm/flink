@@ -72,7 +72,7 @@ public abstract class SubpartitionTestBase extends TestLogger {
 
 			BufferConsumer bufferConsumer = createFilledFinishedBufferConsumer(4096);
 
-			assertFalse(subpartition.add(bufferConsumer));
+			assertFalse(subpartition.add(bufferConsumer, -1));
 			assertTrue(bufferConsumer.isRecycled());
 
 			assertEquals(1, subpartition.getTotalNumberOfBuffers());
@@ -93,7 +93,7 @@ public abstract class SubpartitionTestBase extends TestLogger {
 
 			BufferConsumer bufferConsumer = createFilledFinishedBufferConsumer(4096);
 
-			assertFalse(subpartition.add(bufferConsumer));
+			assertFalse(subpartition.add(bufferConsumer, -1));
 			assertTrue(bufferConsumer.isRecycled());
 
 		} finally {
@@ -106,7 +106,7 @@ public abstract class SubpartitionTestBase extends TestLogger {
 	@Test
 	public void testReleasingReaderDoesNotReleasePartition() throws Exception {
 		final ResultSubpartition partition = createSubpartition();
-		partition.add(createFilledFinishedBufferConsumer(BufferBuilderTestUtils.BUFFER_SIZE));
+		partition.add(createFilledFinishedBufferConsumer(BufferBuilderTestUtils.BUFFER_SIZE), -1);
 		partition.finish();
 
 		final ResultSubpartitionView reader = partition.createReadView(new NoOpBufferAvailablityListener());
@@ -125,7 +125,7 @@ public abstract class SubpartitionTestBase extends TestLogger {
 	@Test
 	public void testReleaseIsIdempotent() throws Exception {
 		final ResultSubpartition partition = createSubpartition();
-		partition.add(createFilledFinishedBufferConsumer(BufferBuilderTestUtils.BUFFER_SIZE));
+		partition.add(createFilledFinishedBufferConsumer(BufferBuilderTestUtils.BUFFER_SIZE), -1);
 		partition.finish();
 
 		partition.release();
@@ -136,7 +136,7 @@ public abstract class SubpartitionTestBase extends TestLogger {
 	@Test
 	public void testReadAfterDispose() throws Exception {
 		final ResultSubpartition partition = createSubpartition();
-		partition.add(createFilledFinishedBufferConsumer(BufferBuilderTestUtils.BUFFER_SIZE));
+		partition.add(createFilledFinishedBufferConsumer(BufferBuilderTestUtils.BUFFER_SIZE), -1);
 		partition.finish();
 
 		final ResultSubpartitionView reader = partition.createReadView(new NoOpBufferAvailablityListener());
@@ -157,7 +157,7 @@ public abstract class SubpartitionTestBase extends TestLogger {
 			final BufferConsumer consumer = BufferBuilderTestUtils.createFilledFinishedBufferConsumer(100);
 
 			try {
-				subpartition.add(consumer);
+				subpartition.add(consumer, -1);
 				subpartition.flush();
 				fail("should fail with an exception");
 			}

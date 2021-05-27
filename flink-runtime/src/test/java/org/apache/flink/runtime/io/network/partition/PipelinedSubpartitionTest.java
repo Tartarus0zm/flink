@@ -256,8 +256,8 @@ public class PipelinedSubpartitionTest extends SubpartitionTestBase {
 		boolean buffer1Recycled;
 		boolean buffer2Recycled;
 		try {
-			partition.add(buffer1);
-			partition.add(buffer2);
+			partition.add(buffer1, -1);
+			partition.add(buffer2, -1);
 			// create the read view first
 			ResultSubpartitionView view = null;
 			if (createView) {
@@ -308,7 +308,7 @@ public class PipelinedSubpartitionTest extends SubpartitionTestBase {
 	private void verifyViewReleasedAfterParentRelease(ResultSubpartition partition) throws Exception {
 		// Add a bufferConsumer
 		BufferConsumer bufferConsumer = createFilledFinishedBufferConsumer(BufferBuilderTestUtils.BUFFER_SIZE);
-		partition.add(bufferConsumer);
+		partition.add(bufferConsumer, -1);
 		partition.finish();
 
 		// Create the view

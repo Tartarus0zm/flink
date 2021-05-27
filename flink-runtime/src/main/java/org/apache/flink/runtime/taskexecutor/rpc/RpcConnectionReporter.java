@@ -5,6 +5,8 @@ import org.apache.flink.runtime.jobmaster.JobMasterGateway;
 import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.taskexecutor.ConnectionReporter;
 
+import javax.annotation.Nonnull;
+
 import java.util.concurrent.CompletableFuture;
 
 public class RpcConnectionReporter implements ConnectionReporter {
@@ -15,7 +17,7 @@ public class RpcConnectionReporter implements ConnectionReporter {
 	}
 
 	@Override
-	public CompletableFuture<Acknowledge> notifyConnectionChange(ConnectionInfo connectionInfo) {
+	public CompletableFuture<Acknowledge> notifyConnectionChange(@Nonnull ConnectionInfo connectionInfo) {
 		return jobMasterGateway.notifyConnectionChange(connectionInfo);
 	}
 

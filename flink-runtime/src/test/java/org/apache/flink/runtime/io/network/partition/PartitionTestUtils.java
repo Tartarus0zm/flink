@@ -129,7 +129,7 @@ public enum PartitionTestUtils {
 			int numberOfBuffers,
 			int bufferSize) throws IOException {
 		for (int i = 0; i < numberOfBuffers; i++) {
-			partition.addBufferConsumer(createFilledFinishedBufferConsumer(bufferSize), 0);
+			partition.addBufferConsumer(createFilledFinishedBufferConsumer(bufferSize), -1, 0);
 		}
 		partition.finish();
 	}

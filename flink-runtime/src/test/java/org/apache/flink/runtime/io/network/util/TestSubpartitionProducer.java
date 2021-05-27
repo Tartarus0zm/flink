@@ -72,7 +72,7 @@ public class TestSubpartitionProducer implements Callable<Boolean> {
 			BufferConsumerAndChannel consumerAndChannel;
 
 			while ((consumerAndChannel = source.getNextBufferConsumer()) != null) {
-				subpartition.add(consumerAndChannel.getBufferConsumer());
+				subpartition.add(consumerAndChannel.getBufferConsumer(), -1);
 
 				// Check for interrupted flag after adding data to prevent resource leaks
 				if (Thread.interrupted()) {

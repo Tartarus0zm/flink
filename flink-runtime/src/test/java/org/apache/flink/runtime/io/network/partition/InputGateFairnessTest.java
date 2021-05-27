@@ -78,7 +78,7 @@ public class InputGateFairnessTest {
 			PipelinedSubpartition partition = new PipelinedSubpartition(0, resultPartition);
 
 			for (int p = 0; p < buffersPerChannel; p++) {
-				partition.add(bufferConsumer.copy());
+				partition.add(bufferConsumer.copy(), -1);
 			}
 
 			partition.finish();
@@ -143,7 +143,7 @@ public class InputGateFairnessTest {
 			}
 
 			// seed one initial buffer
-			sources[12].add(bufferConsumer.copy());
+			sources[12].add(bufferConsumer.copy(), -1);
 
 			gate.setup();
 
@@ -289,7 +289,7 @@ public class InputGateFairnessTest {
 		Collections.shuffle(poss);
 
 		for (Integer i : poss) {
-			partitions[i].add(buffer.copy());
+			partitions[i].add(buffer.copy(), -1);
 		}
 	}
 

@@ -111,9 +111,7 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 			: NettyShuffleEnvironmentOptions.CLIENT_WRITE_IDLE_RETRY_NUM.defaultValue();
 		this.writerIdleRetrySec = writerIdleRetrySecStr != null ? Long.parseLong(writerIdleRetrySecStr)
 			: NettyShuffleEnvironmentOptions.CLIENT_WRITE_IDLE_RETRY_SEC.defaultValue();
-		// TODO: reset later.
-//		this.approximateLocalRecovery = "task".equals(approximateLocalRecoveryStr);
-		this.approximateLocalRecovery = true;
+		this.approximateLocalRecovery = "task".equals(approximateLocalRecoveryStr);
 	}
 
 	@Override
@@ -264,35 +262,28 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 		writeAndFlushNextMessageIfPossible(ctx.channel());
 	}
 
+	// TODO: It is hard to distinguish between lost container and network error.
 	private void checkAndNotifyAllChannelsOfErrorAndClose(Throwable cause) {
-//		ConnectionException connectionException = new ConnectionException(cause);
-//		// Caused by: org.apache.flink.runtime.io.network.netty.exception.ConnectionException: java.io.IOException: Connection reset by peer
-//		if (approximateLocalRecovery && cause instanceof RemoteTransportException) {
-//			final SocketAddress remoteAddr = ((RemoteTransportException) cause).getAddress();
-//
-//			List<RemoteInputChannel> inactiveInputChannelList = inputChannels.values().stream()
-//				.filter(inputChannel -> inputChannel.getConnectionId().getAddress().equals(remoteAddr))
-//				.collect(Collectors.toList());
-//
-//			LOG.info("Found {} inactive input channels for remoteAddr {} when approximate local recovery.",
-//				inactiveInputChannelList.size(), remoteAddr);
-//
-//			if (inactiveInputChannelList.size() == 0) {
-//				// Found no input channel, just notify master about the error.
-//				inputChannels.values().iterator().next().notifyConnectionChange(new ConnectionInfo(null, null, cause));
-//			} else {
-//				inactiveInputChannelList.get(0).notifyConnectionChange(cause);
-//			}
-////			} else if (inactiveInputChannelList.size() == 1) {
-////				// Fount just one input channel, notify master the detail info.
-////				inactiveInputChannelList.get(0).notifyConnectionChange(cause);
-////			} else {
-////				// This should not happen.
-////				notifyAllChannelsOfErrorAndClose(connectionException);
-////			}
-//		} else {
-//			notifyAllChannelsOfErrorAndClose(connectionException);
-//		}
+		ConnectionException connectionException = new ConnectionException(cause);
+		if (approximateLocalRecovery && cause instanceof TransportException) {
+			final SocketAddress remoteAddr = ((TransportException) cause).getAddress();
+
+			List<RemoteInputChannel> inactiveInputChannelList = inputChannels.values().stream()
+				.filter(inputChannel -> inputChannel.getConnectionId().getAddress().equals(remoteAddr))
+				.collect(Collectors.toList());
+
+			LOG.info("Found {} inactive input channels for remoteAddr {} when approximate local recovery.",
+				inactiveInputChannelList.size(), remoteAddr);
+
+			if (inactiveInputChannelList.size() == 0) {
+				// Found no input channel, just notify master about the error.
+				inputChannels.values().iterator().next().notifyConnectionChange(new ConnectionInfo(null, cause));
+			} else {
+				inactiveInputChannelList.get(0).notifyConnectionChange(cause);
+			}
+		} else {
+			notifyAllChannelsOfErrorAndClose(connectionException);
+		}
 	}
 
 	private void notifyAllChannelsOfErrorAndClose(ConnectionException connectionException) {

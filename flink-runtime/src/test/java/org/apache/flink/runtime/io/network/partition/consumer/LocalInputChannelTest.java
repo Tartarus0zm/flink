@@ -452,7 +452,7 @@ public class LocalInputChannelTest {
 			bufferSize);
 		ResultSubpartition subpartition = parent.getAllPartitions()[0];
 		if (addBuffer) {
-			subpartition.add(BufferBuilderTestUtils.createFilledFinishedBufferConsumer(bufferSize));
+			subpartition.add(BufferBuilderTestUtils.createFilledFinishedBufferConsumer(bufferSize), -1);
 		}
 		return subpartition.createReadView(() -> {});
 	}

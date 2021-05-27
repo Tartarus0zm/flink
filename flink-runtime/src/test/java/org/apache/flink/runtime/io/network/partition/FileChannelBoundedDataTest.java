@@ -173,7 +173,7 @@ public class FileChannelBoundedDataTest extends BoundedDataTestBase {
 
 	private static void writeBuffers(ResultSubpartition subpartition, int numberOfBuffers) throws IOException {
 		for (int i = 0; i < numberOfBuffers; i++) {
-			subpartition.add(createFilledFinishedBufferConsumer(BUFFER_SIZE));
+			subpartition.add(createFilledFinishedBufferConsumer(BUFFER_SIZE), -1);
 		}
 		subpartition.finish();
 	}

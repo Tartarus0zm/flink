@@ -1,7 +1,5 @@
 package org.apache.flink.runtime.io.network;
 
-import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
-
 import java.io.Serializable;
 
 /**
@@ -9,12 +7,10 @@ import java.io.Serializable;
  */
 public class ConnectionInfo implements Serializable {
 	private ConnectionID connectionID;
-	private ResultPartitionID partitionId;
 	private Throwable throwable;
 
-	public ConnectionInfo(ConnectionID connectionID, ResultPartitionID partitionId, Throwable throwable) {
+	public ConnectionInfo(ConnectionID connectionID, Throwable throwable) {
 		this.connectionID = connectionID;
-		this.partitionId = partitionId;
 		this.throwable = throwable;
 	}
 
@@ -24,14 +20,6 @@ public class ConnectionInfo implements Serializable {
 
 	public void setConnectionID(ConnectionID connectionID) {
 		this.connectionID = connectionID;
-	}
-
-	public ResultPartitionID getPartitionId() {
-		return partitionId;
-	}
-
-	public void setPartitionId(ResultPartitionID partitionId) {
-		this.partitionId = partitionId;
 	}
 
 	public Throwable getThrowable() {
@@ -46,7 +34,6 @@ public class ConnectionInfo implements Serializable {
 	public String toString() {
 		return "ConnectionInfo{" +
 			"connectionID=" + connectionID +
-			", partitionId=" + partitionId +
 			", throwable=" + throwable +
 			'}';
 	}

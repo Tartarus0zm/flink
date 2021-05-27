@@ -172,11 +172,10 @@ public final class StreamTaskNetworkInput<T> implements StreamTaskInput<T> {
 			checkState(lastChannel != StreamTaskInput.UNSPECIFIED);
 
 			if (bufferOrEvent.getBuffer() instanceof UnavailableBuffer) {
-				LOG.info("ljg0 received UnavailableBuffer");
+				LOG.info("Receive UnavailableBuffer and reset the deserializer to avoid partial record.");
 				RecordDeserializer<DeserializationDelegate<StreamElement>> deserializer = recordDeserializers[lastChannel];
 				deserializer.clear();
 				recordDeserializers[lastChannel] = new SpillingAdaptiveSpanningRecordDeserializer<>(deserializer.getTmpDirectories());
-				LOG.info("ljg1 received UnavailableBuffer and new one.");
 			} else {
 				currentRecordDeserializer = recordDeserializers[lastChannel];
 				checkState(currentRecordDeserializer != null,

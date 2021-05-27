@@ -399,9 +399,6 @@ public class SingleInputGate extends InputGate {
 
 		LOG.info("New partitionId is {}, ConnectionID is {}, isLocal is {}.", partitionId, connectionID, isLocal);
 
-		// TODO: Release and new channel or reuse the previous channel?
-		// TODO: If released, java.lang.IllegalStateException: Queried for a buffer after channel has been closed.
-
 		current.consumeAndReleaseAllResources();
 
 		InputChannel newChannel;
@@ -672,6 +669,10 @@ public class SingleInputGate extends InputGate {
 
 	public void setNetworkBufferPool(NetworkBufferPool networkBufferPool) {
 		this.networkBufferPool = networkBufferPool;
+	}
+
+	public String getOwningTaskName() {
+		return owningTaskName;
 	}
 
 	// ------------------------------------------------------------------------

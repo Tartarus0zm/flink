@@ -89,18 +89,13 @@ public class ConsumableNotifyingResultPartitionWriterDecorator implements Result
 	}
 
 	@Override
-	public boolean addBufferConsumer(BufferConsumer bufferConsumer, int subpartitionIndex) throws IOException {
-		boolean success = partitionWriter.addBufferConsumer(bufferConsumer, subpartitionIndex);
+	public boolean addBufferConsumer(BufferConsumer bufferConsumer, int partialRecordLength, int subpartitionIndex) throws IOException {
+		boolean success = partitionWriter.addBufferConsumer(bufferConsumer, partialRecordLength, subpartitionIndex);
 		if (success) {
 			notifyPipelinedConsumers();
 		}
 
 		return success;
-	}
-
-	@Override
-	public boolean addBufferConsumer(BufferConsumer bufferConsumer, int partialRecordLength, int subpartitionIndex) throws IOException {
-		return false;
 	}
 
 	@Override

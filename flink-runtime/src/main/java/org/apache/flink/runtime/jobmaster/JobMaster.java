@@ -102,6 +102,7 @@ import org.apache.flink.util.InstantiationUtil;
 
 import org.slf4j.Logger;
 
+import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
 import java.io.IOException;
@@ -512,10 +513,10 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 		}
 	}
 
+	// Yarn may notify the lost container first.
 	@Override
-	public CompletableFuture<Acknowledge> notifyConnectionChange(ConnectionInfo connectionInfo) {
-		log.info("Received connectionInfo is {}", connectionInfo);
-		if (connectionInfo != null && connectionInfo.getConnectionID() != null) {
+	public CompletableFuture<Acknowledge> notifyConnectionChange(@Nonnull ConnectionInfo connectionInfo) {
+		if (connectionInfo.getConnectionID() != null) {
 			for (Map.Entry<ResourceID, Tuple2<TaskManagerLocation, TaskExecutorGateway>> entry:
 				registeredTaskManagers.entrySet()) {
 				ResourceID resourceID = entry.getKey();
@@ -523,9 +524,9 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 
 				InetSocketAddress inetSocketAddress = connectionInfo.getConnectionID().getAddress();
 
+				// TODO: check whether the taskManager is alive and then disconnect.
 				if (taskManagerLocation.getFQDNHostname().equals(inetSocketAddress.getHostName())
 					&& taskManagerLocation.getDataPort() == inetSocketAddress.getPort()) {
-					// infer the failed task, maybe other reporter happens.
 					disconnectTaskManager(resourceID, new FlinkException("Container killed " + resourceID));
 				}
 			}

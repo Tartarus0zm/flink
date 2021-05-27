@@ -92,7 +92,7 @@ public class ResultPartitionTest {
 				taskActions,
 				jobId,
 				notifier);
-			consumableNotifyingPartitionWriter.addBufferConsumer(createFilledFinishedBufferConsumer(BufferBuilderTestUtils.BUFFER_SIZE), 0);
+			consumableNotifyingPartitionWriter.addBufferConsumer(createFilledFinishedBufferConsumer(BufferBuilderTestUtils.BUFFER_SIZE), -1, 0);
 			verify(notifier, times(1))
 				.notifyPartitionConsumable(eq(jobId), eq(consumableNotifyingPartitionWriter.getPartitionId()), eq(taskActions));
 		}
@@ -105,7 +105,7 @@ public class ResultPartitionTest {
 				taskActions,
 				jobId,
 				notifier);
-			partition.addBufferConsumer(createFilledFinishedBufferConsumer(BufferBuilderTestUtils.BUFFER_SIZE), 0);
+			partition.addBufferConsumer(createFilledFinishedBufferConsumer(BufferBuilderTestUtils.BUFFER_SIZE), -1, 0);
 			verify(notifier, never()).notifyPartitionConsumable(eq(jobId), eq(partition.getPartitionId()), eq(taskActions));
 		}
 	}
@@ -166,7 +166,7 @@ public class ResultPartitionTest {
 			consumableNotifyingPartitionWriter.finish();
 			reset(notifier);
 			// partition.add() should fail
-			consumableNotifyingPartitionWriter.addBufferConsumer(bufferConsumer, 0);
+			consumableNotifyingPartitionWriter.addBufferConsumer(bufferConsumer, -1, 0);
 			Assert.fail("exception expected");
 		} catch (IllegalStateException e) {
 			// expected => ignored
@@ -214,7 +214,7 @@ public class ResultPartitionTest {
 		try {
 			partition.release();
 			// partition.add() silently drops the bufferConsumer but recycles it
-			consumableNotifyingPartitionWriter.addBufferConsumer(bufferConsumer, 0);
+			consumableNotifyingPartitionWriter.addBufferConsumer(bufferConsumer, -1, 0);
 			assertTrue(partition.isReleased());
 		} finally {
 			if (!bufferConsumer.isRecycled()) {
@@ -256,7 +256,7 @@ public class ResultPartitionTest {
 	}
 
 	/**
-	 * Tests {@link ResultPartition#addBufferConsumer(BufferConsumer, int)} on a working partition.
+	 * Tests {@link ResultPartition#addBufferConsumer(BufferConsumer, int, int)} on a working partition.
 	 *
 	 * @param partitionType the result partition type to set up
 	 */
@@ -272,7 +272,7 @@ public class ResultPartitionTest {
 		BufferConsumer bufferConsumer = createFilledFinishedBufferConsumer(BufferBuilderTestUtils.BUFFER_SIZE);
 		try {
 			// partition.add() adds the bufferConsumer without recycling it (if not spilling)
-			consumableNotifyingPartitionWriter.addBufferConsumer(bufferConsumer, 0);
+			consumableNotifyingPartitionWriter.addBufferConsumer(bufferConsumer, -1, 0);
 			assertFalse("bufferConsumer should not be recycled (still in the queue)", bufferConsumer.isRecycled());
 		} finally {
 			if (!bufferConsumer.isRecycled()) {
@@ -307,7 +307,7 @@ public class ResultPartitionTest {
 			// take all buffers (more than the minimum required)
 			for (int i = 0; i < numAllBuffers; ++i) {
 				BufferBuilder bufferBuilder = resultPartition.getBufferPool().requestBufferBuilderBlocking();
-				resultPartition.addBufferConsumer(bufferBuilder.createBufferConsumer(), 0);
+				resultPartition.addBufferConsumer(bufferBuilder.createBufferConsumer(), -1, 0);
 			}
 			resultPartition.finish();
 

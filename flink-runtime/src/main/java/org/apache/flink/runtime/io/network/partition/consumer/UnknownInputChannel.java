@@ -130,15 +130,15 @@ class UnknownInputChannel extends InputChannel {
 											ConnectionManager connectionManager,
 											ResultPartitionID partitionId,
 											ConnectionID producerAddress) {
-		return new RemoteInputChannel(inputGate, channelIndex, partitionId, checkNotNull(producerAddress),
-			connectionManager, initialBackoff, maxBackoff, metrics, memorySegmentProvider);
+		return new RemoteInputChannel(inputGate, channelIndex, this.partitionId, checkNotNull(producerAddress),
+			this.connectionManager, initialBackoff, maxBackoff, metrics, this.memorySegmentProvider);
 	}
 
 	@Override
 	LocalInputChannel toLocalInputChannel(ResultPartitionManager partitionManager,
 										TaskEventPublisher taskEventPublisher,
 										ResultPartitionID partitionId) {
-		return new LocalInputChannel(inputGate, channelIndex, partitionId, partitionManager, taskEventPublisher,
-			initialBackoff, maxBackoff, metrics);
+		return new LocalInputChannel(inputGate, channelIndex, this.partitionId, this.partitionManager,
+			this.taskEventPublisher, initialBackoff, maxBackoff, metrics);
 	}
 }
