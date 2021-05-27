@@ -517,7 +517,6 @@ public class FlinkKafkaProducer010<T> extends FlinkKafkaProducer09<T> {
 
 	private class CallbackWithTime implements Callback {
 		private long start;
-		private long duration;
 		private boolean logFailuresOnly;
 
 		public CallbackWithTime(long start, boolean logFailuresOnly) {
@@ -527,13 +526,13 @@ public class FlinkKafkaProducer010<T> extends FlinkKafkaProducer09<T> {
 
 		@Override
 		public void onCompletion(RecordMetadata metadata, Exception e) {
-			this.duration = (System.nanoTime() - start) / 1000000;
+			long duration = (System.nanoTime() - start) / 1000000;
 			producerSendLatency.update(duration);
 
 			if (logFailuresOnly) {
 				if (e != null) {
 					producerDropRecords++;
-					LOG.error("Error while sending record to Kafka:{}", e);
+					LOG.error("Error while sending record to Kafka.", e);
 				}
 			} else {
 				if (e != null && asyncException == null) {

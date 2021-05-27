@@ -709,7 +709,7 @@ public class KafkaConsumerThreadTest {
 		assertEquals(0, unassignedPartitionsQueue.size());
 	}
 
-	@Test(timeout = 50000)
+	@Test(timeout = 10000)
 	public void testRatelimiting() throws Exception {
 		final String testTopic = "test-topic-ratelimit";
 
