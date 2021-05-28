@@ -139,7 +139,7 @@ public final class BroadcastRecordWriter<T extends IOReadableWritable> extends R
 		if (randomTriggered) {
 			targetPartition.addBufferConsumer(randomTriggeredConsumer = bufferBuilder.createBufferConsumer(), -1, subpartitionIndex);
 		} else {
-			try (BufferConsumer bufferConsumer = bufferBuilder.createBufferConsumer()) {
+			try (BufferConsumer bufferConsumer = bufferBuilder.createBufferConsumerFromBeginning()) {
 				for (int channel = 0; channel < numberOfChannels; channel++) {
 					targetPartition.addBufferConsumer(bufferConsumer.copy(), partialRecordLength, channel);
 				}

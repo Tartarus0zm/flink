@@ -23,8 +23,10 @@ import org.apache.flink.runtime.io.network.NetworkClientHandler;
 import org.apache.flink.runtime.io.network.PartitionRequestClient;
 import org.apache.flink.runtime.io.network.TaskEventDispatcher;
 import org.apache.flink.runtime.io.network.netty.NettyTestUtil.NettyServerAndClient;
+import org.apache.flink.runtime.io.network.netty.exception.ConnectionException;
 import org.apache.flink.runtime.io.network.netty.exception.LocalTransportException;
 import org.apache.flink.runtime.io.network.netty.exception.RemoteTransportException;
+import org.apache.flink.runtime.io.network.netty.exception.TransportException;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionProvider;
 import org.apache.flink.runtime.io.network.partition.consumer.InputChannelID;
@@ -57,6 +59,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Matchers.any;
 import static org.mockito.Matchers.isA;
 import static org.mockito.Mockito.doAnswer;
@@ -198,8 +201,8 @@ public class ClientTransportErrorHandlingTest {
 					+ "was not handled correctly by the last handler.");
 		}
 
-		verify(rich[0], times(2)).onError(isA(RemoteTransportException.class));
-		verify(rich[1], times(1)).onError(isA(RemoteTransportException.class));
+		verify(rich[0], times(1)).onError(isA(RemoteTransportException.class));
+		verify(rich[1], times(1)).onError(argThat((ConnectionException e) -> e.getCause() instanceof RemoteTransportException));
 	}
 
 	/**
@@ -265,7 +268,7 @@ public class ClientTransportErrorHandlingTest {
 
 		// All the registered channels should be notified.
 		for (RemoteInputChannel r : rich) {
-			verify(r).onError(isA(RemoteTransportException.class));
+			verify(r).onError(argThat((ConnectionException e) -> e.getCause() instanceof RemoteTransportException));
 		}
 
 		shutdown(serverAndClient);
@@ -302,7 +305,7 @@ public class ClientTransportErrorHandlingTest {
 
 		// ...but all the registered channels should be notified.
 		for (RemoteInputChannel r : rich) {
-			verify(r).onError(isA(LocalTransportException.class));
+			 verify(r).onError(argThat((ConnectionException e) -> e.getCause() instanceof LocalTransportException));
 		}
 	}
 
@@ -327,11 +330,11 @@ public class ClientTransportErrorHandlingTest {
 				Throwable cause = (Throwable) invocation.getArguments()[0];
 
 				try {
-					assertEquals(RemoteTransportException.class, cause.getClass());
+					assertEquals(RemoteTransportException.class, cause.getCause().getClass());
 					assertNotEquals("Connection reset by peer", cause.getMessage());
 
-					assertEquals(IOException.class, cause.getCause().getClass());
-					assertEquals("Connection reset by peer", cause.getCause().getMessage());
+					assertEquals(IOException.class, cause.getCause().getCause().getClass());
+					assertEquals("Connection reset by peer", cause.getCause().getCause().getMessage());
 				}
 				catch (Throwable t) {
 					error[0] = t;

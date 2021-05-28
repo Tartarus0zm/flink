@@ -21,6 +21,7 @@ package org.apache.flink.streaming.api.environment;
 import org.apache.flink.annotation.Public;
 import org.apache.flink.annotation.PublicEvolving;
 import org.apache.flink.api.common.JobStatus;
+import org.apache.flink.configuration.CheckpointingOptions;
 import org.apache.flink.configuration.ReadableConfig;
 import org.apache.flink.streaming.api.CheckpointingMode;
 
@@ -475,7 +476,7 @@ public class CheckpointConfig implements java.io.Serializable {
 			.ifPresent(this::setTolerableCheckpointFailureNumber);
 		configuration.getOptional(ExecutionCheckpointingOptions.EXTERNALIZED_CHECKPOINT)
 			.ifPresent(this::enableExternalizedCheckpoints);
-		configuration.getOptional(ExecutionCheckpointingOptions.APPROXIMATE_LOCAL_RECOVERY)
+		configuration.getOptional(CheckpointingOptions.APPROXIMATE_LOCAL_RECOVERY)
 			.ifPresent(this::setApproximateLocalRecovery);
 	}
 }

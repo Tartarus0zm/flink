@@ -18,7 +18,7 @@
 
 package org.apache.flink.runtime.io.network.netty;
 
-import org.apache.flink.configuration.JobManagerOptions;
+import org.apache.flink.configuration.CheckpointingOptions;
 import org.apache.flink.configuration.NettyShuffleEnvironmentOptions;
 import org.apache.flink.core.memory.MemorySegment;
 import org.apache.flink.core.memory.MemorySegmentFactory;
@@ -105,13 +105,13 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 	public CreditBasedPartitionRequestClientHandler() {
 		String writerIdleRetryNumStr = System.getenv(NettyShuffleEnvironmentOptions.CLIENT_WRITE_IDLE_RETRY_NUM.key());
 		String writerIdleRetrySecStr = System.getenv(NettyShuffleEnvironmentOptions.CLIENT_WRITE_IDLE_RETRY_SEC.key());
-		String approximateLocalRecoveryStr = System.getenv(JobManagerOptions.EXECUTION_FAILOVER_STRATEGY.key());
+		String approximateLocalRecoveryStr = System.getenv(CheckpointingOptions.APPROXIMATE_LOCAL_RECOVERY.key());
 
 		this.writerIdleRetryNum = writerIdleRetryNumStr != null ? Integer.parseInt(writerIdleRetryNumStr)
 			: NettyShuffleEnvironmentOptions.CLIENT_WRITE_IDLE_RETRY_NUM.defaultValue();
 		this.writerIdleRetrySec = writerIdleRetrySecStr != null ? Long.parseLong(writerIdleRetrySecStr)
 			: NettyShuffleEnvironmentOptions.CLIENT_WRITE_IDLE_RETRY_SEC.defaultValue();
-		this.approximateLocalRecovery = "task".equals(approximateLocalRecoveryStr);
+		this.approximateLocalRecovery = "true".equals(approximateLocalRecoveryStr);
 	}
 
 	@Override

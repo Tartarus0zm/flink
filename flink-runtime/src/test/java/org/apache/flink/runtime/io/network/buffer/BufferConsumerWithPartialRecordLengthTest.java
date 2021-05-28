@@ -12,6 +12,7 @@ import static java.util.Objects.requireNonNull;
 import static org.apache.flink.runtime.io.network.buffer.BufferBuilderAndConsumerTest.assertContent;
 import static org.apache.flink.runtime.io.network.buffer.BufferBuilderAndConsumerTest.toByteBuffer;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -86,7 +87,7 @@ public class BufferConsumerWithPartialRecordLengthTest {
 		buffers.poll();
 		BufferConsumerWithPartialRecordLength consumer = buffers.poll();
 		assertEquals(16, requireNonNull(consumer).getPartialRecordLength());
-		assertTrue(requireNonNull(consumer).cleanupPartialRecord());
+		assertFalse(requireNonNull(consumer).cleanupPartialRecord());
 		assertEquals(consumer.build().readableBytes(), 0);
 	}
 

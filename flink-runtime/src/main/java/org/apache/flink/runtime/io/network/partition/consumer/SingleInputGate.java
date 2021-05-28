@@ -19,6 +19,7 @@
 package org.apache.flink.runtime.io.network.partition.consumer;
 
 import org.apache.flink.annotation.VisibleForTesting;
+import org.apache.flink.configuration.CheckpointingOptions;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.event.AbstractEvent;
 import org.apache.flink.runtime.event.TaskEvent;
@@ -182,6 +183,7 @@ public class SingleInputGate extends InputGate {
 	private TaskEventPublisher taskEventPublisher;
 	private ConnectionManager connectionManager;
 	private NetworkBufferPool networkBufferPool;
+	private final boolean approximateLocalRecovery;
 
 	public SingleInputGate(
 		String owningTaskName,
@@ -214,6 +216,8 @@ public class SingleInputGate extends InputGate {
 		this.bufferDecompressor = bufferDecompressor;
 
 		this.closeFuture = new CompletableFuture<>();
+
+		this.approximateLocalRecovery = "true".equals(System.getenv(CheckpointingOptions.APPROXIMATE_LOCAL_RECOVERY.key()));
 	}
 
 	@Override
@@ -382,7 +386,7 @@ public class SingleInputGate extends InputGate {
 				if (--numberOfUninitializedChannels == 0) {
 					pendingEvents.clear();
 				}
-			} else {
+			} else if (approximateLocalRecovery) {
 				// TODO: Code duplicate with upper if, refactor code when single task failver stable.
 				reconnectToUpperTask(localLocation, shuffleDescriptor);
 			}

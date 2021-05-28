@@ -51,6 +51,7 @@ public class PipelinedApproximateSubpartition extends PipelinedSubpartition {
 
 	private void releaseView() {
 		if (readView != null) {
+			LOG.info("Release old readView {}", readView);
 			readView.releaseAllResources();
 			readView = null;
 			cleanupPartialRecord = true;
