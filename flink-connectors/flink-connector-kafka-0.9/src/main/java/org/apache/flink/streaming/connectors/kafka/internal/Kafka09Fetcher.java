@@ -19,11 +19,10 @@
 package org.apache.flink.streaming.connectors.kafka.internal;
 
 import org.apache.flink.annotation.Internal;
+import org.apache.flink.api.common.eventtime.WatermarkStrategy;
 import org.apache.flink.api.common.io.ratelimiting.FlinkConnectorRateLimiter;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.runtime.util.ReservedGlobalAggregateName;
-import org.apache.flink.streaming.api.functions.AssignerWithPeriodicWatermarks;
-import org.apache.flink.streaming.api.functions.AssignerWithPunctuatedWatermarks;
 import org.apache.flink.streaming.api.functions.source.SourceFunction.SourceContext;
 import org.apache.flink.streaming.api.operators.StreamingRuntimeContext;
 import org.apache.flink.streaming.connectors.kafka.KafkaDeserializationSchema;
@@ -89,9 +88,7 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 	public Kafka09Fetcher(
 			SourceContext<T> sourceContext,
 			Map<KafkaTopicPartition, Long> assignedPartitionsWithInitialOffsets,
-			SerializedValue<AssignerWithPeriodicWatermarks<T>> watermarksPeriodic,
-			SerializedValue<AssignerWithPunctuatedWatermarks<T>> watermarksPunctuated,
-			long partitionIdleTimeout,
+			SerializedValue<WatermarkStrategy<T>> watermarkStrategy,
 			StreamingRuntimeContext runtimeContext,
 			KafkaDeserializationSchema<T> deserializer,
 			Properties kafkaProperties,
@@ -104,9 +101,7 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 		super(
 				sourceContext,
 				assignedPartitionsWithInitialOffsets,
-				watermarksPeriodic,
-				watermarksPunctuated,
-				partitionIdleTimeout,
+				watermarkStrategy,
 				runtimeContext,
 				consumerMetricGroup,
 				useMetrics);
@@ -155,7 +150,7 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 				final ConsumerRecords<byte[], byte[]> records = handover.pollNext();
 
 				// get the records for each topic partition
-				for (KafkaTopicPartitionState<TopicPartition> partition : subscribedPartitionStates()) {
+				for (KafkaTopicPartitionState<T, TopicPartition> partition : subscribedPartitionStates()) {
 
 					List<ConsumerRecord<byte[], byte[]>> partitionRecords =
 							records.records(partition.getKafkaPartitionHandle());
@@ -318,7 +313,7 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 
 	protected void emitRecord(
 			T record,
-			KafkaTopicPartitionState<TopicPartition> partition,
+			KafkaTopicPartitionState<T, TopicPartition> partition,
 			long offset,
 			@SuppressWarnings("UnusedParameters") ConsumerRecord<?, ?> consumerRecord) throws Exception {
 
@@ -352,11 +347,11 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 			@Nonnull KafkaCommitCallback commitCallback) throws Exception {
 
 		@SuppressWarnings("unchecked")
-		List<KafkaTopicPartitionState<TopicPartition>> partitions = subscribedPartitionStates();
+		List<KafkaTopicPartitionState<T, TopicPartition>> partitions = subscribedPartitionStates();
 
 		Map<TopicPartition, OffsetAndMetadata> offsetsToCommit = new HashMap<>(partitions.size());
 
-		for (KafkaTopicPartitionState<TopicPartition> partition : partitions) {
+		for (KafkaTopicPartitionState<T, TopicPartition> partition : partitions) {
 			Long lastProcessedOffset = offsets.get(partition.getKafkaTopicPartition());
 			if (lastProcessedOffset != null) {
 				checkState(lastProcessedOffset >= 0, "Illegal offset value to commit");

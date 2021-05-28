@@ -56,6 +56,7 @@ import org.apache.flink.util.TestLogger;
 import org.junit.Test;
 
 import javax.annotation.Nonnull;
+
 import java.io.IOException;
 import java.io.Serializable;
 import java.util.Collection;

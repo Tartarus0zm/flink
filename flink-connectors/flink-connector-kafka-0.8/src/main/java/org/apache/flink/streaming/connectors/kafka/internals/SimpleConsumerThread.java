@@ -63,7 +63,8 @@ class SimpleConsumerThread<T> extends Thread {
 
 	private static final Logger LOG = LoggerFactory.getLogger(SimpleConsumerThread.class);
 
-	private static final KafkaTopicPartitionState<TopicAndPartition> MARKER = Kafka08Fetcher.MARKER;
+	private final KafkaTopicPartitionState<T, TopicAndPartition> marker =
+		new KafkaTopicPartitionState<>(new KafkaTopicPartition("n/a", -1), new TopicAndPartition("n/a", -1));
 
 	// ------------------------------------------------------------------------
 
@@ -71,14 +72,14 @@ class SimpleConsumerThread<T> extends Thread {
 
 	private final KafkaDeserializationSchema<T> deserializer;
 
-	private final List<KafkaTopicPartitionState<TopicAndPartition>> partitions;
+	private final List<KafkaTopicPartitionState<T, TopicAndPartition>> partitions;
 
 	private final Node broker;
 
 	/** Queue containing new fetch partitions for the consumer thread. */
-	private final ClosableBlockingQueue<KafkaTopicPartitionState<TopicAndPartition>> newPartitionsQueue;
+	private final ClosableBlockingQueue<KafkaTopicPartitionState<T, TopicAndPartition>> newPartitionsQueue;
 
-	private final ClosableBlockingQueue<KafkaTopicPartitionState<TopicAndPartition>> unassignedPartitions;
+	private final ClosableBlockingQueue<KafkaTopicPartitionState<T, TopicAndPartition>> unassignedPartitions;
 
 	private final ExceptionProxy errorHandler;
 
@@ -103,8 +104,8 @@ class SimpleConsumerThread<T> extends Thread {
 			ExceptionProxy errorHandler,
 			Properties config,
 			Node broker,
-			List<KafkaTopicPartitionState<TopicAndPartition>> seedPartitions,
-			ClosableBlockingQueue<KafkaTopicPartitionState<TopicAndPartition>> unassignedPartitions,
+			List<KafkaTopicPartitionState<T, TopicAndPartition>> seedPartitions,
+			ClosableBlockingQueue<KafkaTopicPartitionState<T, TopicAndPartition>> unassignedPartitions,
 			KafkaDeserializationSchema<T> deserializer,
 			long invalidOffsetBehavior) {
 		this.owner = owner;
@@ -129,7 +130,7 @@ class SimpleConsumerThread<T> extends Thread {
 		this.clientId = config.getProperty("client.id", groupId);
 	}
 
-	public ClosableBlockingQueue<KafkaTopicPartitionState<TopicAndPartition>> getNewPartitionsQueue() {
+	public ClosableBlockingQueue<KafkaTopicPartitionState<T, TopicAndPartition>> getNewPartitionsQueue() {
 		return newPartitionsQueue;
 	}
 
@@ -159,7 +160,7 @@ class SimpleConsumerThread<T> extends Thread {
 				// ----------------------------------- partitions list maintenance ----------------------------
 
 				// check queue for new partitions to read from:
-				List<KafkaTopicPartitionState<TopicAndPartition>> newPartitions = newPartitionsQueue.pollBatch();
+				List<KafkaTopicPartitionState<T, TopicAndPartition>> newPartitions = newPartitionsQueue.pollBatch();
 				if (newPartitions != null) {
 					// found some new partitions for this thread's broker
 
@@ -170,7 +171,7 @@ class SimpleConsumerThread<T> extends Thread {
 					requestAndSetEarliestOrLatestOffsetsFromKafka(consumer, newPartitions);
 
 					// add the new partitions (and check they are not already in there)
-					for (KafkaTopicPartitionState<TopicAndPartition> newPartition: newPartitions) {
+					for (KafkaTopicPartitionState<T, TopicAndPartition> newPartition: newPartitions) {
 						if (partitions.contains(newPartition)) {
 							throw new IllegalStateException("Adding partition " + newPartition +
 									" to subscribed partitions even though it is already subscribed");
@@ -192,7 +193,7 @@ class SimpleConsumerThread<T> extends Thread {
 
 						// add the wake-up marker into the queue to make the main thread
 						// immediately wake up and termination faster
-						unassignedPartitions.add(MARKER);
+						unassignedPartitions.add(marker);
 
 						break;
 					} else {
@@ -209,7 +210,7 @@ class SimpleConsumerThread<T> extends Thread {
 				frb.maxWait(maxWait);
 				frb.minBytes(minBytes);
 
-				for (KafkaTopicPartitionState<?> partition : partitions) {
+				for (KafkaTopicPartitionState<?, ?> partition : partitions) {
 					frb.addFetch(
 							partition.getKafkaTopicPartition().getTopic(),
 							partition.getKafkaTopicPartition().getPartition(),
@@ -234,7 +235,7 @@ class SimpleConsumerThread<T> extends Thread {
 						// retry a few times, then return ALL partitions for new leader lookup
 						if (++reconnects >= reconnectLimit) {
 							LOG.warn("Unable to reach broker after {} retries. Returning all current partitions", reconnectLimit);
-							for (KafkaTopicPartitionState<TopicAndPartition> fp: this.partitions) {
+							for (KafkaTopicPartitionState<T, TopicAndPartition> fp: this.partitions) {
 								unassignedPartitions.add(fp);
 							}
 							this.partitions.clear();
@@ -263,14 +264,14 @@ class SimpleConsumerThread<T> extends Thread {
 
 				if (fetchResponse.hasError()) {
 					String exception = "";
-					List<KafkaTopicPartitionState<TopicAndPartition>> partitionsToGetOffsetsFor = new ArrayList<>();
+					List<KafkaTopicPartitionState<T, TopicAndPartition>> partitionsToGetOffsetsFor = new ArrayList<>();
 
 					// iterate over partitions to get individual error codes
-					Iterator<KafkaTopicPartitionState<TopicAndPartition>> partitionsIterator = partitions.iterator();
+					Iterator<KafkaTopicPartitionState<T, TopicAndPartition>> partitionsIterator = partitions.iterator();
 					boolean partitionsRemoved = false;
 
 					while (partitionsIterator.hasNext()) {
-						final KafkaTopicPartitionState<TopicAndPartition> fp = partitionsIterator.next();
+						final KafkaTopicPartitionState<T, TopicAndPartition> fp = partitionsIterator.next();
 						short code = fetchResponse.errorCode(fp.getTopic(), fp.getPartition());
 
 						if (code == ErrorMapping.OffsetOutOfRangeCode()) {
@@ -325,11 +326,11 @@ class SimpleConsumerThread<T> extends Thread {
 
 				int messagesInFetch = 0;
 				int deletedMessages = 0;
-				Iterator<KafkaTopicPartitionState<TopicAndPartition>> partitionsIterator = partitions.iterator();
+				Iterator<KafkaTopicPartitionState<T, TopicAndPartition>> partitionsIterator = partitions.iterator();
 
 				partitionsLoop:
 				while (partitionsIterator.hasNext()) {
-					final KafkaTopicPartitionState<TopicAndPartition> currentPartition = partitionsIterator.next();
+					final KafkaTopicPartitionState<T, TopicAndPartition> currentPartition = partitionsIterator.next();
 
 					final ByteBufferMessageSet messageSet = fetchResponse.messageSet(
 							currentPartition.getTopic(), currentPartition.getPartition());
@@ -439,12 +440,12 @@ class SimpleConsumerThread<T> extends Thread {
 	 * @param partitions The list of partitions we need offsets for
 	 * @param whichTime The type of time we are requesting. -1 and -2 are special constants (See OffsetRequest)
 	 */
-	private static void requestAndSetSpecificTimeOffsetsFromKafka(
+	private static<T> void requestAndSetSpecificTimeOffsetsFromKafka(
 			SimpleConsumer consumer,
-			List<KafkaTopicPartitionState<TopicAndPartition>> partitions,
+			List<KafkaTopicPartitionState<T, TopicAndPartition>> partitions,
 			long whichTime) throws IOException {
 		Map<TopicAndPartition, PartitionOffsetRequestInfo> requestInfo = new HashMap<>();
-		for (KafkaTopicPartitionState<TopicAndPartition> part : partitions) {
+		for (KafkaTopicPartitionState<T, TopicAndPartition> part : partitions) {
 			requestInfo.put(part.getKafkaPartitionHandle(), new PartitionOffsetRequestInfo(whichTime, 1));
 		}
 
@@ -458,11 +459,11 @@ class SimpleConsumerThread<T> extends Thread {
 	 * @param consumer The consumer connected to lead broker
 	 * @param partitions The list of partitions we need offsets for
 	 */
-	private static void requestAndSetEarliestOrLatestOffsetsFromKafka(
+	private static<T> void requestAndSetEarliestOrLatestOffsetsFromKafka(
 			SimpleConsumer consumer,
-			List<KafkaTopicPartitionState<TopicAndPartition>> partitions) throws Exception {
+			List<KafkaTopicPartitionState<T, TopicAndPartition>> partitions) throws Exception {
 		Map<TopicAndPartition, PartitionOffsetRequestInfo> requestInfo = new HashMap<>();
-		for (KafkaTopicPartitionState<TopicAndPartition> part : partitions) {
+		for (KafkaTopicPartitionState<T, TopicAndPartition> part : partitions) {
 			if (part.getOffset() == OffsetRequest.EarliestTime() || part.getOffset() == OffsetRequest.LatestTime()) {
 				requestInfo.put(part.getKafkaPartitionHandle(), new PartitionOffsetRequestInfo(part.getOffset(), 1));
 			}
@@ -481,9 +482,9 @@ class SimpleConsumerThread<T> extends Thread {
 	 * @param partitionStates the partition states, will be set with offsets fetched from Kafka request
 	 * @param partitionToRequestInfo map of each partition to its offset request info
 	 */
-	private static void requestAndSetOffsetsFromKafka(
+	private static<T> void requestAndSetOffsetsFromKafka(
 			SimpleConsumer consumer,
-			List<KafkaTopicPartitionState<TopicAndPartition>> partitionStates,
+			List<KafkaTopicPartitionState<T, TopicAndPartition>> partitionStates,
 			Map<TopicAndPartition, PartitionOffsetRequestInfo> partitionToRequestInfo) throws IOException {
 		int retries = 0;
 		OffsetResponse response;
@@ -494,7 +495,7 @@ class SimpleConsumerThread<T> extends Thread {
 
 			if (response.hasError()) {
 				StringBuilder exception = new StringBuilder();
-				for (KafkaTopicPartitionState<TopicAndPartition> part : partitionStates) {
+				for (KafkaTopicPartitionState<T, TopicAndPartition> part : partitionStates) {
 					short code;
 					if ((code = response.errorCode(part.getTopic(), part.getPartition())) != ErrorMapping.NoError()) {
 						exception.append("\nException for topic=").append(part.getTopic())
@@ -513,7 +514,7 @@ class SimpleConsumerThread<T> extends Thread {
 			}
 		}
 
-		for (KafkaTopicPartitionState<TopicAndPartition> part: partitionStates) {
+		for (KafkaTopicPartitionState<T, TopicAndPartition> part: partitionStates) {
 			// there will be offsets only for partitions that were requested for
 			if (partitionToRequestInfo.containsKey(part.getKafkaPartitionHandle())) {
 				final long offset = response.offsets(part.getTopic(), part.getPartition())[0];
@@ -525,9 +526,9 @@ class SimpleConsumerThread<T> extends Thread {
 		}
 	}
 
-	private static void checkAllPartitionsHaveDefinedStartingOffsets(
-		List<KafkaTopicPartitionState<TopicAndPartition>> partitions) {
-		for (KafkaTopicPartitionState<TopicAndPartition> part : partitions) {
+	private static<T> void checkAllPartitionsHaveDefinedStartingOffsets(
+		List<KafkaTopicPartitionState<T, TopicAndPartition>> partitions) {
+		for (KafkaTopicPartitionState<T, TopicAndPartition> part : partitions) {
 			if (!part.isOffsetDefined()) {
 				throw new IllegalArgumentException("SimpleConsumerThread received a partition with undefined starting offset");
 			}

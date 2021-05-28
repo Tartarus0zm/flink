@@ -19,14 +19,13 @@
 package org.apache.flink.streaming.connectors.kafka.internal;
 
 import org.apache.flink.annotation.Internal;
+import org.apache.flink.api.common.eventtime.WatermarkStrategy;
 import org.apache.flink.api.common.io.ratelimiting.FlinkConnectorRateLimiter;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.runtime.metrics.IncrementRecordLatency;
 import org.apache.flink.runtime.metrics.IncrementRecordLatencyDistributions;
 import org.apache.flink.runtime.metrics.MetricNames;
 import org.apache.flink.runtime.metrics.RecordLatency;
-import org.apache.flink.streaming.api.functions.AssignerWithPeriodicWatermarks;
-import org.apache.flink.streaming.api.functions.AssignerWithPunctuatedWatermarks;
 import org.apache.flink.streaming.api.functions.source.SourceFunction.SourceContext;
 import org.apache.flink.streaming.api.operators.StreamingRuntimeContext;
 import org.apache.flink.streaming.connectors.kafka.ExtractTimestampFunction;
@@ -74,9 +73,7 @@ public class Kafka010Fetcher<T> extends Kafka09Fetcher<T> {
 	public Kafka010Fetcher(
 			SourceContext<T> sourceContext,
 			Map<KafkaTopicPartition, Long> assignedPartitionsWithInitialOffsets,
-			SerializedValue<AssignerWithPeriodicWatermarks<T>> watermarksPeriodic,
-			SerializedValue<AssignerWithPunctuatedWatermarks<T>> watermarksPunctuated,
-			long partitionIdleTimeout,
+			SerializedValue<WatermarkStrategy<T>> watermarkStrategy,
 			StreamingRuntimeContext runtimeContext,
 			KafkaDeserializationSchema<T> deserializer,
 			Properties kafkaProperties,
@@ -90,9 +87,7 @@ public class Kafka010Fetcher<T> extends Kafka09Fetcher<T> {
 		super(
 				sourceContext,
 				assignedPartitionsWithInitialOffsets,
-				watermarksPeriodic,
-				watermarksPunctuated,
-				partitionIdleTimeout,
+				watermarkStrategy,
 				runtimeContext,
 				deserializer,
 				kafkaProperties,
@@ -109,7 +104,7 @@ public class Kafka010Fetcher<T> extends Kafka09Fetcher<T> {
 	@Override
 	protected void emitRecord(
 			T record,
-			KafkaTopicPartitionState<TopicPartition> partition,
+			KafkaTopicPartitionState<T, TopicPartition> partition,
 			long offset,
 			ConsumerRecord<?, ?> consumerRecord) throws Exception {
 		partition.setKafkaTimestamp(consumerRecord.timestamp());

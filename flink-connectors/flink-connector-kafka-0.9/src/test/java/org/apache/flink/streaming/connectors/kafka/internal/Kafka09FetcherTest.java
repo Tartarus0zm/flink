@@ -28,7 +28,6 @@ import org.apache.flink.runtime.taskexecutor.TestGlobalAggregateManager;
 import org.apache.flink.streaming.api.functions.source.SourceFunction.SourceContext;
 import org.apache.flink.streaming.api.operators.StreamingRuntimeContext;
 import org.apache.flink.streaming.api.watermark.Watermark;
-import org.apache.flink.streaming.connectors.kafka.FlinkKafkaConsumerBase;
 import org.apache.flink.streaming.connectors.kafka.KafkaDeserializationSchema;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaCommitCallback;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaDeserializationSchemaWrapper;
@@ -125,9 +124,7 @@ public class Kafka09FetcherTest {
 		final Kafka09Fetcher<String> fetcher = new Kafka09Fetcher<>(
 				sourceContext,
 				partitionsWithInitialOffsets,
-				null, /* periodic watermark extractor */
-				null, /* punctuated watermark extractor */
-				FlinkKafkaConsumerBase.PARTITION_IDLE_DISABLED,
+				null,
 				getMockStreamingRuntimeContext(),
 				schema,
 				new Properties(),
@@ -260,9 +257,7 @@ public class Kafka09FetcherTest {
 		final Kafka09Fetcher<String> fetcher = new Kafka09Fetcher<>(
 				sourceContext,
 				partitionsWithInitialOffsets,
-				null, /* periodic watermark extractor */
-				null, /* punctuated watermark extractor */
-				FlinkKafkaConsumerBase.PARTITION_IDLE_DISABLED,
+				null,
 				getMockStreamingRuntimeContext(),
 				schema,
 				new Properties(),
@@ -374,9 +369,7 @@ public class Kafka09FetcherTest {
 		final Kafka09Fetcher<String> fetcher = new Kafka09Fetcher<>(
 				sourceContext,
 				partitionsWithInitialOffsets,
-				null, /* periodic watermark extractor */
-				null, /* punctuated watermark extractor */
-				FlinkKafkaConsumerBase.PARTITION_IDLE_DISABLED,
+				null,
 				getMockStreamingRuntimeContext(),
 				schema,
 				new Properties(),

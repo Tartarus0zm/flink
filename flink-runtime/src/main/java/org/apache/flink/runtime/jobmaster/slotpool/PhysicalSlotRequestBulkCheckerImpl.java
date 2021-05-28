@@ -8,7 +8,7 @@ import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor.DummyComponentMainThreadExecutor;
 import org.apache.flink.runtime.jobmanager.scheduler.NoResourceAvailableException;
 import org.apache.flink.runtime.jobmaster.SlotInfo;
-import org.apache.flink.runtime.util.clock.Clock;
+import org.apache.flink.util.clock.Clock;
 
 import java.util.Collection;
 import java.util.HashSet;

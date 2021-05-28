@@ -32,12 +32,12 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
  * A thread that periodically writes the current Kafka partition offsets to Zookeeper.
  */
 @Internal
-public class PeriodicOffsetCommitter extends Thread {
+public class PeriodicOffsetCommitter<T> extends Thread {
 
 	/** The ZooKeeper handler. */
 	private final ZookeeperOffsetHandler offsetHandler;
 
-	private final List<KafkaTopicPartitionState<TopicAndPartition>> partitionStates;
+	private final List<KafkaTopicPartitionState<T, TopicAndPartition>> partitionStates;
 
 	/** The proxy to forward exceptions to the main thread. */
 	private final ExceptionProxy errorHandler;
@@ -49,7 +49,7 @@ public class PeriodicOffsetCommitter extends Thread {
 	private volatile boolean running = true;
 
 	PeriodicOffsetCommitter(ZookeeperOffsetHandler offsetHandler,
-			List<KafkaTopicPartitionState<TopicAndPartition>> partitionStates,
+			List<KafkaTopicPartitionState<T, TopicAndPartition>> partitionStates,
 			ExceptionProxy errorHandler,
 			long commitInterval) {
 		this.offsetHandler = checkNotNull(offsetHandler);
@@ -68,7 +68,7 @@ public class PeriodicOffsetCommitter extends Thread {
 
 				// create copy a deep copy of the current offsets
 				HashMap<KafkaTopicPartition, Long> offsetsToCommit = new HashMap<>(partitionStates.size());
-				for (KafkaTopicPartitionState<?> partitionState : partitionStates) {
+				for (KafkaTopicPartitionState<?, ?> partitionState : partitionStates) {
 					offsetsToCommit.put(partitionState.getKafkaTopicPartition(), partitionState.getOffset());
 				}
 

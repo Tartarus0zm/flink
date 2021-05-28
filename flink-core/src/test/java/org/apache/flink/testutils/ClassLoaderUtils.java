@@ -98,6 +98,9 @@ public class ClassLoaderUtils {
 		}
 	}
 
+	/**
+	 * ClassLoaderBuilder.
+	 */
 	public static class ClassLoaderBuilder {
 
 		private final File root;
