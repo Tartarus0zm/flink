@@ -57,6 +57,7 @@ public class KafkaProducer09Test extends TestLogger {
 			properties.setProperty(ProducerConfig.RETRIES_CONFIG, retries);
 			properties.setProperty(ProducerConfig.RETRY_BACKOFF_MS_CONFIG, retryBackOffMS);
 			properties.setProperty(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, fakeBootStrapServerList);
+			properties.setProperty("kwai.kafka.topic.cluster", "dummy");
 
 			FlinkKafkaProducer09<String> producer09 =
 				new FlinkKafkaProducer09<String>(fakeTopicID, new SimpleStringSchema(), properties);

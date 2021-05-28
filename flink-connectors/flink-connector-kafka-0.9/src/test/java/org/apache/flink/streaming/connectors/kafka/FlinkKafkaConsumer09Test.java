@@ -47,6 +47,7 @@ public class FlinkKafkaConsumer09Test {
 			Properties properties = new Properties();
 			properties.setProperty(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, fakeBootstrapServer);
 			properties.setProperty(ConsumerConfig.GROUP_ID_CONFIG, "flink-test");
+			properties.setProperty("kwai.kafka.topic.cluster", "dummy");
 			FlinkKafkaConsumer09<String> consumer09 =
 				new FlinkKafkaConsumer09<String>(fakeTopicName, new FakeDeserializationSchema(), properties);
 
@@ -64,6 +65,7 @@ public class FlinkKafkaConsumer09Test {
 			properties.setProperty(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, fakeBootstrapServer);
 			properties.setProperty(ConsumerConfig.CLIENT_ID_CONFIG, "");
 			properties.setProperty(ConsumerConfig.GROUP_ID_CONFIG, "flink-test");
+			properties.setProperty("kwai.kafka.topic.cluster", "dummy");
 			FlinkKafkaConsumer09<String> consumer09 =
 				new FlinkKafkaConsumer09<String>(fakeTopicName, new FakeDeserializationSchema(), properties);
 
@@ -83,6 +85,7 @@ public class FlinkKafkaConsumer09Test {
 			properties.setProperty(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, fakeBootstrapServer);
 			properties.setProperty(ConsumerConfig.CLIENT_ID_CONFIG, clientID);
 			properties.setProperty(ConsumerConfig.GROUP_ID_CONFIG, "flink-test");
+			properties.setProperty("kwai.kafka.topic.cluster", "dummy");
 			FlinkKafkaConsumer09<String> consumer09 =
 				new FlinkKafkaConsumer09<String>(fakeTopicName, new FakeDeserializationSchema(), properties);
 

@@ -93,7 +93,7 @@ public class Kafka010FetcherTest {
 		final MultiShotLatch blockerLatch = new MultiShotLatch();
 
 		KafkaConsumer<?, ?> mockConsumer = mock(KafkaConsumer.class);
-		when(mockConsumer.poll(anyLong())).thenAnswer(new Answer<ConsumerRecords<?, ?>>() {
+		when(mockConsumer.pollWithCostInfo(anyLong())).thenAnswer(new Answer<ConsumerRecords<?, ?>>() {
 
 			@Override
 			public ConsumerRecords<?, ?> answer(InvocationOnMock invocation) throws InterruptedException {
@@ -216,7 +216,7 @@ public class Kafka010FetcherTest {
 
 		KafkaConsumer<?, ?> mockConsumer = mock(KafkaConsumer.class);
 
-		when(mockConsumer.poll(anyLong())).thenAnswer(new Answer<ConsumerRecords<?, ?>>() {
+		when(mockConsumer.pollWithCostInfo(anyLong())).thenAnswer(new Answer<ConsumerRecords<?, ?>>() {
 			@Override
 			public ConsumerRecords<?, ?> answer(InvocationOnMock invocation) throws InterruptedException {
 				blockerLatch.await();
@@ -360,7 +360,7 @@ public class Kafka010FetcherTest {
 		// ----- the test consumer -----
 
 		final KafkaConsumer<?, ?> mockConsumer = mock(KafkaConsumer.class);
-		when(mockConsumer.poll(anyLong())).thenAnswer(new Answer<ConsumerRecords<?, ?>>() {
+		when(mockConsumer.pollWithCostInfo(anyLong())).thenAnswer(new Answer<ConsumerRecords<?, ?>>() {
 			@Override
 			public ConsumerRecords<?, ?> answer(InvocationOnMock invocation) {
 				return consumerRecords;

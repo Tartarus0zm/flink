@@ -66,13 +66,13 @@ public class KafkaUtils {
 		String brokers = properties.getProperty(BOOTSTRAP_SERVERS);
 		if (brokers == null) {
 			LOG.warn("Brokers should not be null.");
-			if (!properties.contains(KWAI_KAFKA_TOPIC_CLUSTER)) {
+			if (!properties.containsKey(KWAI_KAFKA_TOPIC_CLUSTER)) {
 				properties.setProperty(KWAI_KAFKA_TOPIC_CLUSTER, UNKNOWN);
 			}
 			return;
 		}
 
-		if (!properties.contains(KWAI_KAFKA_TOPIC_CLUSTER)){
+		if (!properties.containsKey(KWAI_KAFKA_TOPIC_CLUSTER)){
 			String topicCluster = getTopicCluster(brokers);
 			properties.setProperty(KWAI_KAFKA_TOPIC_CLUSTER, topicCluster);
 		}

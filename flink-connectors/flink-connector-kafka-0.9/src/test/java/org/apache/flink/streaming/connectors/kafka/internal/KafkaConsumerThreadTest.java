@@ -754,7 +754,7 @@ public class KafkaConsumerThreadTest {
 		StreamingRuntimeContext mockRuntimeContext = mock(StreamingRuntimeContext.class);
 		when(mockRuntimeContext.getNumberOfParallelSubtasks()).thenReturn(1);
 		Properties properties = new Properties();
-		KafkaConsumerCallBridge09 mockBridge = mock(KafkaConsumerCallBridge09.class);
+		KafkaConsumerCallBridge09 mockBridge = new KafkaConsumerCallBridge09();
 
 		// -- mock Handover and logger ---
 		Handover mockHandover = PowerMockito.mock(Handover.class);
@@ -1006,7 +1006,7 @@ public class KafkaConsumerThreadTest {
 		}
 
 		@Override
-		public KafkaConsumer getConsumer(Properties properties) {
+		public KafkaConsumer<byte[], byte[]> getConsumer(Properties properties) {
 			return mockConsumer;
 		}
 	}

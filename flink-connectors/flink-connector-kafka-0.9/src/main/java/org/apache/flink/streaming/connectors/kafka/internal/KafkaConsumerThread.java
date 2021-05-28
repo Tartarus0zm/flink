@@ -62,6 +62,10 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.KAFKA_COORDINATOR_POLL_RECORD_LATENCY;
+import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.KAFKA_FETCHER_FETCHEDRECORDS1_RECORD_LATENCY;
+import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.KAFKA_FETCHER_FETCHEDRECORDS2_RECORD_LATENCY;
+import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.KAFKA_FETCHER_SENDFETCHES_RECORD_LATENCY;
 import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
@@ -147,7 +151,11 @@ public class KafkaConsumerThread extends Thread {
 	private FlinkConnectorRateLimiter rateLimiter;
 
 	/**Metric to calculate kafka poll latency. */
-	private RecordLatency kafkaPollLatency;
+	private RecordLatency kafkaPollCostFetchedRecords1;
+	private RecordLatency kafkaPollCostFetchedRecords2;
+	private RecordLatency kafkaPollCostCoordinatorPoll;
+	private RecordLatency kafkaPollCostSendFetches;
+
 	private boolean seekToEnd = false;
 	private final GlobalAggregateManager globalAggregateManager;
 	private final String doubleTopicName;
@@ -193,7 +201,10 @@ public class KafkaConsumerThread extends Thread {
 		if (rateLimiter != null) {
 			this.rateLimiter = rateLimiter;
 		}
-		kafkaPollLatency = subtaskMetricGroup.gauge("kafkaPollLatency", new RecordLatency(128));
+		kafkaPollCostFetchedRecords1 = consumerMetricGroup.gauge(KAFKA_FETCHER_FETCHEDRECORDS1_RECORD_LATENCY, new RecordLatency(128));
+		kafkaPollCostFetchedRecords2 = consumerMetricGroup.gauge(KAFKA_FETCHER_FETCHEDRECORDS2_RECORD_LATENCY, new RecordLatency(128));
+		kafkaPollCostCoordinatorPoll = consumerMetricGroup.gauge(KAFKA_COORDINATOR_POLL_RECORD_LATENCY, new RecordLatency(128));
+		kafkaPollCostSendFetches = consumerMetricGroup.gauge(KAFKA_FETCHER_SENDFETCHES_RECORD_LATENCY, new RecordLatency(128));
 
 		this.enableFailRetries = "true".equals(kafkaProperties.getProperty(FlinkKafkaConsumerBase.TWO_CLUSTERS_CONSUMER));
 		this.globalAggregateManager = globalAggregateManager;
@@ -671,9 +682,8 @@ public class KafkaConsumerThread extends Thread {
 	 */
 	@VisibleForTesting
 	protected ConsumerRecords<byte[], byte[]> getRecordsFromKafka() {
-		long start = System.currentTimeMillis();
-		ConsumerRecords<byte[], byte[]> records = consumer.poll(pollTimeout);
-		kafkaPollLatency.update(System.currentTimeMillis() - start);
+		ConsumerRecords<byte[], byte[]> records = consumerCallBridge.pollRecords(consumer, pollTimeout, kafkaPollCostFetchedRecords1, kafkaPollCostFetchedRecords2, kafkaPollCostCoordinatorPoll, kafkaPollCostSendFetches);
+
 		if (rateLimiter != null) {
 			int bytesRead = getRecordBatchSize(records);
 			rateLimiter.acquire(bytesRead);

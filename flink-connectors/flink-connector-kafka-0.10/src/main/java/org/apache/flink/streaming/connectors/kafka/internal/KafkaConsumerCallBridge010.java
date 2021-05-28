@@ -19,12 +19,15 @@
 package org.apache.flink.streaming.connectors.kafka.internal;
 
 import org.apache.flink.annotation.Internal;
+import org.apache.flink.runtime.metrics.RecordLatency;
 
+import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.TopicPartition;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The ConsumerCallBridge simply calls the {@link KafkaConsumer#assign(java.util.Collection)} method.
@@ -56,4 +59,29 @@ public class KafkaConsumerCallBridge010 extends KafkaConsumerCallBridge09 {
 	public void getTopicMetadata(KafkaConsumer<?, ?> consumer, String topic) {
 		consumer.getTopicMetadata(topic);
 	}
+
+	@Override
+	public ConsumerRecords<byte[], byte[]> pollRecords(KafkaConsumer<?, ?> consumer, long pollTimeout, RecordLatency kafkaPollCostFetchedRecords1, RecordLatency kafkaPollCostFetchedRecords2, RecordLatency kafkaPollCostCoordinatorPoll, RecordLatency kafkaPollCostSendFetches){
+		ConsumerRecords<byte[], byte[]> records = (ConsumerRecords<byte[], byte[]>) consumer.pollWithCostInfo(pollTimeout);
+		Optional.ofNullable(records.getTimeCostMap()).ifPresent(map -> map.forEach((item, cost) -> {
+			if (item != null && cost != null) {
+				switch (item) {
+					case fetcher_fetchedRecords1:
+						kafkaPollCostFetchedRecords1.update(cost);
+						break;
+					case fetcher_fetchedRecords2:
+						kafkaPollCostFetchedRecords2.update(cost);
+						break;
+					case coordinator_poll:
+						kafkaPollCostCoordinatorPoll.update(cost);
+						break;
+					case fetcher_sendFetches:
+						kafkaPollCostSendFetches.update(cost);
+						break;
+				}
+			}
+		}));
+		return  records;
+	}
+
 }
