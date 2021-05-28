@@ -27,6 +27,8 @@ import org.apache.flink.util.function.RunnableWithException;
 import org.apache.flink.util.function.SupplierWithException;
 
 import akka.dispatch.OnComplete;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import javax.annotation.Nullable;
 
@@ -62,6 +64,8 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
  * A collection of utilities that expand the usage of {@link CompletableFuture}.
  */
 public class FutureUtils {
+
+	private static final Logger LOG = LoggerFactory.getLogger(FutureUtils.class);
 
 	private static final CompletableFuture<Void> COMPLETED_VOID_FUTURE = CompletableFuture.completedFuture(null);
 
@@ -581,6 +585,8 @@ public class FutureUtils {
 
 		future.whenComplete(
 			(Object outerIgnored, Throwable outerThrowable) -> {
+				LOG.info("Complete {}, start {}", future, composedAction, outerThrowable);
+
 				final CompletableFuture<?> composedActionFuture = composedAction.get();
 
 				composedActionFuture.whenComplete(
