@@ -21,9 +21,13 @@ import org.apache.flink.annotation.Internal;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.ExecutionConfig;
 import org.apache.flink.api.java.ClosureCleaner;
+import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.GlobalConfiguration;
+import org.apache.flink.configuration.KafkaOptions;
 import org.apache.flink.runtime.state.FunctionInitializationContext;
 import org.apache.flink.streaming.api.checkpoint.CheckpointedFunction;
 import org.apache.flink.streaming.api.functions.sink.RichSinkFunction;
+import org.apache.flink.streaming.connectors.kafka.internals.util.KafkaUtils;
 import org.apache.flink.streaming.connectors.kafka.partitioner.FlinkKafkaPartitioner;
 import org.apache.flink.streaming.util.serialization.KeyedSerializationSchema;
 import org.apache.flink.util.SerializableObject;
@@ -141,10 +145,12 @@ public abstract class AbstractFlinkKafkaProducerBase<IN> extends RichSinkFunctio
 		requireNonNull(defaultTopicId, "TopicID not set");
 		requireNonNull(serializationSchema, "serializationSchema not set");
 
+		Configuration conf = GlobalConfiguration.loadConfiguration();
+
 		ClosureCleaner.clean(customPartitioner, ExecutionConfig.ClosureCleanerLevel.RECURSIVE, true);
 		ClosureCleaner.ensureSerializable(serializationSchema);
 
-		this.defaultTopicId = defaultTopicId;
+		this.defaultTopicId = KafkaUtils.getFinalTopic(conf, KafkaOptions.KAFKA_PRODUCER_TOPIC.key(), defaultTopicId);
 		this.schema = serializationSchema;
 		this.flinkKafkaPartitioner = customPartitioner;
 

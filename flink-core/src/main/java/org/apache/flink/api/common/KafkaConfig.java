@@ -1,11 +1,15 @@
 package org.apache.flink.api.common;
 
+import org.apache.flink.configuration.Configuration;
+
 import java.io.Serializable;
 
 import static org.apache.flink.util.Preconditions.checkArgument;
 
 public class KafkaConfig implements Serializable {
 	private static final long serialVersionUID = 1L;
+
+	public static final String KAFKA_FINAL_PREFIX = Configuration.FORCE_OVERRIDE_PREFIX + "kafka.";
 
 	private double samplingLossRate;
 	private int maxFailDeserializedRecordNum;

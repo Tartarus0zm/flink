@@ -80,6 +80,9 @@ public class Configuration extends ExecutionConfig.GlobalJobParameters
 	private static final String DEFAULT_USER_FINAL_PREFIX = "kwai.flink.user.final.";
 	private static final String FLINK_DEFAULT_CONF_FILENAME = "flink-default.yaml";
 	private static final String ENV_KWAI_FLINK_CLUSTER_NAME = "KWAI_FLINK_CLUSTER_NAME";
+	// Config defined in yaml with this prefix can override all others including user's config.
+	// Only support certain configs, such as kafka properties, topic and groupId.
+	public static final String FORCE_OVERRIDE_PREFIX = "final.";
 
 	// --------------------------------------------------------------------------------------------
 
@@ -854,6 +857,19 @@ public class Configuration extends ExecutionConfig.GlobalJobParameters
 				"Could not parse value '%s' for key '%s'.",
 				rawValue.map(Object::toString).orElse(""),
 				option.key()), e);
+		}
+	}
+
+	@Override
+	public Map<String, String> getFromPrefix(String prefix) {
+		synchronized (this.confData) {
+			Map<String, String> result = new HashMap<>();
+			for (Map.Entry<String, Object> entry : confData.entrySet()) {
+				if (entry.getKey().startsWith(prefix)) {
+					result.put(entry.getKey(), entry.getValue().toString());
+				}
+			}
+			return result;
 		}
 	}
 

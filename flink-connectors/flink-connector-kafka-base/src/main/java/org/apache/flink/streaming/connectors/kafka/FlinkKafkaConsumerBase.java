@@ -20,6 +20,7 @@ package org.apache.flink.streaming.connectors.kafka;
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.ExecutionConfig;
+import org.apache.flink.api.common.KafkaConfig;
 import org.apache.flink.api.common.eventtime.WatermarkStrategy;
 import org.apache.flink.api.common.state.ListState;
 import org.apache.flink.api.common.state.ListStateDescriptor;
@@ -32,7 +33,7 @@ import org.apache.flink.api.java.tuple.Tuple3;
 import org.apache.flink.api.java.typeutils.ResultTypeQueryable;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.GlobalConfiguration;
-import org.apache.flink.configuration.RestOptions;
+import org.apache.flink.configuration.KafkaOptions;
 import org.apache.flink.metrics.Counter;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.runtime.dispatcher.ReservedDynamicConfig;
@@ -307,6 +308,13 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 			long discoveryIntervalMillis,
 			boolean useMetrics,
 			Properties props) {
+		conf = GlobalConfiguration.loadConfiguration();
+
+		// Force override process
+		Map<String, String> finalKafkaConf = conf.getFromPrefix(KafkaConfig.KAFKA_FINAL_PREFIX);
+		topics = KafkaUtils.getFinalTopics(conf, KafkaOptions.KAFKA_CONSUMER_TOPIC.key(), topics);
+		props = KafkaUtils.getFinalProps(conf, KafkaOptions.KAFKA_CONSUMER_PROPERTY_PREFIX.key(), props);
+
 		this.topicsDescriptor = new KafkaTopicsDescriptor(topics, topicPattern);
 		this.deserializer = checkNotNull(deserializer, "valueDeserializer");
 
@@ -320,10 +328,10 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 		checkGroupId(props);
 		this.properties = props;
 
-		conf = GlobalConfiguration.loadConfiguration();
 		if (conf.get(CONNECTOR_CALL_QINGTENG_KAFKA_REST)) {
 			LOG.info("Kafka consumer ready to call qingteng rest to updateCluster.");
-			KafkaUtils.updateCluster(properties, conf.get(RestOptions.JOB_RUNNTIME_DOMAIN));
+//			KafkaUtils.updateCluster(properties, conf.get(RestOptions.JOB_RUNNTIME_DOMAIN));
+			KafkaUtils.updateClusterAndBrokers(conf, KafkaOptions.KAFKA_CONSUMER_CLUSTER.key(), properties);
 		}
 	}
 

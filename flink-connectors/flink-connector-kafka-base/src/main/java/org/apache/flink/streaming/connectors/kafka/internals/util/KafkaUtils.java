@@ -1,12 +1,18 @@
 package org.apache.flink.streaming.connectors.kafka.internals.util;
 
 import org.apache.flink.annotation.Internal;
+import org.apache.flink.api.common.KafkaConfig;
+import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.RestOptions;
 import org.apache.flink.util.HttpUtil;
 
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 
 import static org.apache.flink.streaming.connectors.kafka.internals.util.HttpUtil.GET_KAFKA_TOPIC_CLUSTER_BY_BROKERS_API;
@@ -65,5 +71,62 @@ public class KafkaUtils {
 		}
 		return StringUtils.isNotEmpty(cluster)
 			? cluster : UNKNOWN;
+	}
+
+	public static String getFinalTopic(Configuration conf, String topicKey, String defaultTopic) {
+		return getFinalTopics(conf, topicKey, Collections.singletonList(defaultTopic)).get(0);
+	}
+
+	public static List<String> getFinalTopics(Configuration conf, String topicKey,
+											  List<String> defaultTopics) {
+		Map<String, String> finalKafkaConf = conf.getFromPrefix(KafkaConfig.KAFKA_FINAL_PREFIX);
+		String finalTopic = finalKafkaConf.get(topicKey);
+		if (finalTopic != null) {
+			LOG.warn("{} is set {} to override previous {}", topicKey, finalTopic, defaultTopics);
+			return Collections.singletonList(finalTopic);
+		} else {
+			return defaultTopics;
+		}
+	}
+
+	public static Properties getFinalProps(Configuration conf, String propertyPrefix,
+										   Properties defaultProps) {
+		Map<String, String> finalKafkaConf = conf.getFromPrefix(KafkaConfig.KAFKA_FINAL_PREFIX);
+
+		for (Map.Entry<String, String> entry: finalKafkaConf.entrySet()) {
+			String key = entry.getKey();
+			String value = entry.getValue();
+			if (key.startsWith(propertyPrefix)) {
+				String finalKey = key.replace(propertyPrefix, "");
+				LOG.warn("{} is set {} to override previous {}", key, value, defaultProps.getProperty(finalKey));
+				defaultProps.put(finalKey, value);
+			}
+		}
+		return defaultProps;
+	}
+
+	// Call url may be heavy for constructor.
+	public static void updateClusterAndBrokers(Configuration conf, String clusterKey,
+											   Properties defaultProperties) {
+		Map<String, String> finalKafkaConf = conf.getFromPrefix(KafkaConfig.KAFKA_FINAL_PREFIX);
+		String finalCluster = finalKafkaConf.get(clusterKey);
+		String defaultCluster = defaultProperties.getProperty(KWAI_KAFKA_TOPIC_CLUSTER);
+		if (finalCluster != null && !finalCluster.equals(defaultCluster)) {
+			LOG.warn("{} is set {} to override previous {}", clusterKey, finalCluster, defaultCluster);
+			defaultProperties.put(KWAI_KAFKA_TOPIC_CLUSTER, finalCluster);
+			try {
+				defaultProperties.put(BOOTSTRAP_SERVERS, getKafkaClusterBrokers(finalCluster));
+			} catch (Exception e) {
+				throw new RuntimeException("Fail to get kafka brokers for cluster " + finalCluster, e);
+			}
+		} else {
+			updateCluster(defaultProperties, conf.get(RestOptions.JOB_RUNNTIME_DOMAIN));
+		}
+	}
+
+	private static String getKafkaClusterBrokers(String cluster) throws Exception {
+		checkNotNull(cluster);
+		String response = HttpUtil.sendGet(HttpUtil.QINGTENG_KAFKA_CLUSTER_URL, "/brokers_c?clusterName=" + cluster);
+		return JsonUtil.parseKafkaClusterBrokers(response);
 	}
 }

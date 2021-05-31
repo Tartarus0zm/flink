@@ -1,5 +1,7 @@
 package org.apache.flink.configuration;
 
+import org.apache.flink.api.common.KafkaConfig;
+
 /**
  * Kafka config.
  */
@@ -69,4 +71,52 @@ public class KafkaOptions {
 			.booleanType()
 			.defaultValue(true)
 			.withDescription("Whether to check kafka consumer topic compatibility.");
+
+	/**
+	 * Prefix with 'final.kafka.consumer.property.' can override kafka consumer property by force.
+	 */
+	public static final ConfigOption<String> KAFKA_CONSUMER_PROPERTY_PREFIX =
+		ConfigOptions.key(KafkaConfig.KAFKA_FINAL_PREFIX + "consumer.property.")
+		.stringType()
+		.noDefaultValue();
+
+	/**
+	 * 'final.kafka.consumer.topic' can override consumer's topic by force.
+	 */
+	public static final ConfigOption<String> KAFKA_CONSUMER_TOPIC =
+		ConfigOptions.key(KafkaConfig.KAFKA_FINAL_PREFIX + "consumer.topic")
+			.stringType()
+			.noDefaultValue();
+
+	/**
+	 * 'final.kafka.consumer.cluster' can override consumer's topic by force.
+	 */
+	public static final ConfigOption<String> KAFKA_CONSUMER_CLUSTER =
+		ConfigOptions.key(KafkaConfig.KAFKA_FINAL_PREFIX + "consumer.cluster")
+			.stringType()
+			.noDefaultValue();
+
+	/**
+	 * Prefix with 'final.kafka.producer.property.' can override kafka producer's property by force.
+	 */
+	public static final ConfigOption<String> KAFKA_PRODUCER_PROPERTY_PREFIX =
+		ConfigOptions.key(KafkaConfig.KAFKA_FINAL_PREFIX + "producer.property.")
+			.stringType()
+			.noDefaultValue();
+
+	/**
+	 * 'final.kafka.producer.topic' can override producer's topic by force.
+	 */
+	public static final ConfigOption<String> KAFKA_PRODUCER_TOPIC =
+		ConfigOptions.key(KafkaConfig.KAFKA_FINAL_PREFIX + "producer.topic")
+			.stringType()
+			.noDefaultValue();
+
+	/**
+	 * 'final.kafka.producer.cluster' can override producer's cluster by force.
+	 */
+	public static final ConfigOption<String> KAFKA_PRODUCER_CLUSTER =
+		ConfigOptions.key(KafkaConfig.KAFKA_FINAL_PREFIX + "producer.cluster")
+			.stringType()
+			.noDefaultValue();
 }

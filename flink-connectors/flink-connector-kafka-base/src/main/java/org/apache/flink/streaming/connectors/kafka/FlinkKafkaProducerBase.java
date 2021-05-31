@@ -18,10 +18,11 @@
 package org.apache.flink.streaming.connectors.kafka;
 
 import org.apache.flink.annotation.Internal;
+import org.apache.flink.api.common.KafkaConfig;
 import org.apache.flink.api.common.functions.RuntimeContext;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.GlobalConfiguration;
-import org.apache.flink.configuration.RestOptions;
+import org.apache.flink.configuration.KafkaOptions;
 import org.apache.flink.metrics.Gauge;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.runtime.metrics.RecordLatency;
@@ -103,6 +104,8 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 	protected volatile long producerDropRecords;
 	protected volatile RecordLatency producerSendLatency;
 
+	private final Configuration conf;
+
 	/**
 	 * The main constructor for creating a FlinkKafkaProducer.
 	 *
@@ -114,9 +117,12 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 	public FlinkKafkaProducerBase(String defaultTopicId, KeyedSerializationSchema<IN> serializationSchema, Properties producerConfig, FlinkKafkaPartitioner<IN> customPartitioner) {
 		super(defaultTopicId, serializationSchema, customPartitioner);
 
+		conf = GlobalConfiguration.loadConfiguration();
+
 		requireNonNull(producerConfig, "producerConfig not set");
 
-		this.producerConfig = producerConfig;
+		this.producerConfig = KafkaUtils.getFinalProps(conf,
+			KafkaOptions.KAFKA_PRODUCER_PROPERTY_PREFIX.key(), producerConfig);
 
 		producerConfigInit(this.producerConfig);
 
@@ -127,10 +133,11 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 			"Cannot define a negative or zero value for the topic / partition discovery interval.");
 		LOG.info("FlinkKafkaProducerBase partitionDiscoveryIntervalMillis: {}", partitionDiscoveryIntervalMillis);
 
-		Configuration conf = GlobalConfiguration.loadConfiguration();
 		if (conf.get(CONNECTOR_CALL_QINGTENG_KAFKA_REST)) {
 			LOG.info("Kafka producer ready to call qingteng rest to updateCluster.");
-			KafkaUtils.updateCluster(this.producerConfig, conf.get(RestOptions.JOB_RUNNTIME_DOMAIN));
+//			KafkaUtils.updateCluster(this.producerConfig, conf.get(RestOptions.JOB_RUNNTIME_DOMAIN));
+			KafkaUtils.updateClusterAndBrokers(conf, KafkaOptions.KAFKA_PRODUCER_CLUSTER.key(),
+				this.producerConfig);
 		}
 	}
 

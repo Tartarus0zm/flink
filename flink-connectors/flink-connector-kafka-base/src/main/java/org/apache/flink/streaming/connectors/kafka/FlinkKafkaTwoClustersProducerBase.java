@@ -18,6 +18,10 @@
 package org.apache.flink.streaming.connectors.kafka;
 
 import org.apache.flink.annotation.Internal;
+import org.apache.flink.api.common.KafkaConfig;
+import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.GlobalConfiguration;
+import org.apache.flink.configuration.KafkaOptions;
 import org.apache.flink.metrics.Gauge;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.runtime.state.FunctionSnapshotContext;
@@ -28,6 +32,7 @@ import org.apache.flink.streaming.connectors.kafka.internals.ProducerRecordWrapp
 import org.apache.flink.streaming.connectors.kafka.internals.ProducerWrapper;
 import org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaMetricsWrapper;
 import org.apache.flink.streaming.connectors.kafka.partitioner.FlinkKafkaPartitioner;
+import org.apache.flink.streaming.util.KafkaUtils;
 import org.apache.flink.streaming.util.serialization.KeyedSerializationSchema;
 
 import org.apache.kafka.clients.producer.Callback;
@@ -123,8 +128,13 @@ public abstract class FlinkKafkaTwoClustersProducerBase<IN> extends AbstractFlin
 		requireNonNull(producerConfig2, "producerConfig2 not set");
 		requireNonNull(producerMode, "producerMode not set");
 
-		this.producerConfig1 = producerConfig1;
-		this.producerConfig2 = producerConfig2;
+		Configuration conf = GlobalConfiguration.loadConfiguration();
+		Map<String, String> kafkaOverrideConf = conf.getFromPrefix(KafkaConfig.KAFKA_FINAL_PREFIX);
+
+		this.producerConfig1 = KafkaUtils.getFinalProps(kafkaOverrideConf,
+			KafkaOptions.KAFKA_PRODUCER_PROPERTY_PREFIX.key(), producerConfig1);
+		this.producerConfig2 = KafkaUtils.getFinalProps(kafkaOverrideConf,
+			KafkaOptions.KAFKA_PRODUCER_PROPERTY_PREFIX.key(), producerConfig2);
 
 		producerConfigInit(this.producerConfig1);
 		producerConfigInit(this.producerConfig2);
