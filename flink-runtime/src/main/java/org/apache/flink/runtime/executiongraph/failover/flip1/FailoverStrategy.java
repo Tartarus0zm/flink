@@ -17,6 +17,7 @@
 
 package org.apache.flink.runtime.executiongraph.failover.flip1;
 
+import org.apache.flink.configuration.Configuration;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 import org.apache.flink.runtime.scheduler.strategy.SchedulingTopology;
 
@@ -50,10 +51,12 @@ public interface FailoverStrategy {
 		 *
 		 * @param topology of the graph to failover
 		 * @param resultPartitionAvailabilityChecker to check whether a result partition is available
+		 * @param configuration global configuration
 		 * @return The instantiated failover strategy.
 		 */
 		FailoverStrategy create(
 			SchedulingTopology topology,
-			ResultPartitionAvailabilityChecker resultPartitionAvailabilityChecker);
+			ResultPartitionAvailabilityChecker resultPartitionAvailabilityChecker,
+			final Configuration configuration);
 	}
 }
