@@ -43,7 +43,7 @@ public class ApproximateLocalRecoveryDownstreamITCase extends TestLogger {
 
 	@Test
 	public void localTaskFailureRecoveryThreeTasks() throws Exception {
-		final int failAfterElements = 150;
+		final int failAfterElements = 30;
 		final StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
 		env.setParallelism(1)
 			.setBufferTimeout(0)

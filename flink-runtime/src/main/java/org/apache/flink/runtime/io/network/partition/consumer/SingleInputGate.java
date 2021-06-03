@@ -19,6 +19,7 @@
 package org.apache.flink.runtime.io.network.partition.consumer;
 
 import org.apache.flink.annotation.VisibleForTesting;
+import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.configuration.CheckpointingOptions;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.event.AbstractEvent;
@@ -34,6 +35,7 @@ import org.apache.flink.runtime.io.network.buffer.BufferDecompressor;
 import org.apache.flink.runtime.io.network.buffer.BufferPool;
 import org.apache.flink.runtime.io.network.buffer.BufferProvider;
 import org.apache.flink.runtime.io.network.buffer.NetworkBufferPool;
+import org.apache.flink.runtime.io.network.buffer.UnavailableBuffer;
 import org.apache.flink.runtime.io.network.partition.PartitionProducerStateProvider;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionManager;
@@ -60,6 +62,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Timer;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 
 import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
@@ -140,6 +143,8 @@ public class SingleInputGate extends InputGate {
 	 */
 	private final Map<IntermediateResultPartitionID, InputChannel> inputChannels;
 
+	private final Map<Integer, Tuple2<IntermediateResultPartitionID, InputChannel>> cachedInputChannels;
+
 	/** Channels, which notified this input gate about available data. */
 	private final ArrayDeque<InputChannel> inputChannelsWithData = new ArrayDeque<>();
 
@@ -208,6 +213,7 @@ public class SingleInputGate extends InputGate {
 		this.numberOfInputChannels = numberOfInputChannels;
 
 		this.inputChannels = new HashMap<>(numberOfInputChannels);
+		this.cachedInputChannels = new ConcurrentHashMap<>();
 		this.channelsWithEndOfPartitionEvents = new BitSet(numberOfInputChannels);
 		this.enqueuedInputChannelsWithData = new BitSet(numberOfInputChannels);
 
@@ -388,39 +394,43 @@ public class SingleInputGate extends InputGate {
 				}
 			} else if (approximateLocalRecovery) {
 				// TODO: Code duplicate with upper if, refactor code when single task failver stable.
-				reconnectToUpperTask(localLocation, shuffleDescriptor);
+				buildNewInputChannel(localLocation, shuffleDescriptor);
 			}
 		}
 	}
 
-	private void reconnectToUpperTask(ResourceID localLocation, NettyShuffleDescriptor shuffleDescriptor)
-		throws IOException, InterruptedException {
+	private void buildNewInputChannel(ResourceID localLocation, NettyShuffleDescriptor shuffleDescriptor)
+		throws IOException {
 		ResultPartitionID resultPartitionID = shuffleDescriptor.getResultPartitionID();
 		IntermediateResultPartitionID partitionId = resultPartitionID.getPartitionId();
 		InputChannel current = inputChannels.get(partitionId);
 		ConnectionID connectionID = shuffleDescriptor.getConnectionId();
 		boolean isLocal = shuffleDescriptor.isLocalTo(localLocation);
 
-		LOG.info("New partitionId is {}, ConnectionID is {}, isLocal is {}.", partitionId, connectionID, isLocal);
-
-		current.consumeAndReleaseAllResources();
-
-		InputChannel newChannel;
-		if (isLocal) {
-			checkNotNull(partitionManager);
-			checkNotNull(taskEventPublisher);
-			newChannel = current.toLocalInputChannel(partitionManager, taskEventPublisher, resultPartitionID);
+		if (current.getPartitionId().getProducerId().equals(resultPartitionID.getProducerId())) {
+			LOG.info("Upper task's ExecutionAttemptID {} doesn't change. No need to update input channel.",
+				resultPartitionID.getProducerId());
 		} else {
-			checkNotNull(networkBufferPool);
-			checkNotNull(connectionManager);
-			RemoteInputChannel remoteInputChannel = current.toRemoteInputChannel(networkBufferPool, connectionManager,
-				resultPartitionID, connectionID);
-			remoteInputChannel.assignExclusiveSegments();
-			newChannel = remoteInputChannel;
-		}
+			LOG.info("New partitionId is {}, ConnectionID is {}, local is {}.", partitionId, connectionID, isLocal);
+			current.consumeAndReleaseAllResources();
 
-		inputChannels.put(partitionId, newChannel);
-		newChannel.requestSubpartition(consumedSubpartitionIndex);
+			InputChannel newChannel;
+			if (isLocal) {
+				// TODO: test and change
+				checkNotNull(partitionManager);
+				checkNotNull(taskEventPublisher);
+				newChannel = current.toLocalInputChannel(partitionManager, taskEventPublisher, resultPartitionID);
+			} else {
+				checkNotNull(networkBufferPool);
+				checkNotNull(connectionManager);
+				RemoteInputChannel remoteInputChannel = current.toRemoteInputChannel(networkBufferPool, connectionManager,
+					resultPartitionID, connectionID);
+				remoteInputChannel.assignExclusiveSegments();
+				newChannel = remoteInputChannel;
+			}
+
+			cachedInputChannels.put(newChannel.channelIndex, Tuple2.of(partitionId, newChannel));
+		}
 	}
 
 	/**
@@ -559,6 +569,8 @@ public class SingleInputGate extends InputGate {
 			// notifications.
 			Optional<BufferAndAvailability> result = inputChannel.get().getNextBuffer();
 
+			updateInputChannelOnUpperChanged(result, inputChannel.get());
+
 			synchronized (inputChannelsWithData) {
 				if (result.isPresent() && result.get().moreAvailable()) {
 					// enqueue the inputChannel at the end to avoid starvation
@@ -576,6 +588,23 @@ public class SingleInputGate extends InputGate {
 						result.get(),
 						!inputChannelsWithData.isEmpty()));
 				}
+			}
+		}
+	}
+
+	// Reconnect to the new channel after consuming the old channel's data in order to avoid interfere with each other.
+	private void updateInputChannelOnUpperChanged(Optional<BufferAndAvailability> bufferOptional, InputChannel previousInputChannel)
+		throws IOException, InterruptedException {
+		if (bufferOptional.isPresent() && bufferOptional.get().buffer() instanceof UnavailableBuffer) {
+			int channelIndex = previousInputChannel.getChannelIndex();
+			Tuple2<IntermediateResultPartitionID, InputChannel> tuple2 = cachedInputChannels.remove(channelIndex);
+			if (tuple2 != null) {
+				LOG.info("Encounter UnavailableBuffer for channelIndex {}, new input channel is {}.",
+					channelIndex, tuple2.f1);
+				inputChannels.put(tuple2.f0, tuple2.f1);
+				tuple2.f1.requestSubpartition(consumedSubpartitionIndex);
+			} else {
+				throw new IOException("No new input channel to replace " + previousInputChannel);
 			}
 		}
 	}

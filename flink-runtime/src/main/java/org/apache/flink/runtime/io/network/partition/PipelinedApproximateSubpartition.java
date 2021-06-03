@@ -67,4 +67,9 @@ public class PipelinedApproximateSubpartition extends PipelinedSubpartition {
 	boolean isCleanupPartialRecord() {
 		return cleanupPartialRecord;
 	}
+
+	@Override
+	public String toString() {
+		return super.toString().replace("PipelinedSubpartition", "PipelinedApproximateSubpartition");
+	}
 }
