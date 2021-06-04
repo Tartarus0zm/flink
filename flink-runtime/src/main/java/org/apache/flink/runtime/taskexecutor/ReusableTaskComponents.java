@@ -60,5 +60,6 @@ public class ReusableTaskComponents {
 		checkpointResponder.notifyCheckpointCoordinatorGatewayChanged(jobMasterGateway);
 		resultPartitionConsumableNotifier.notifyJobMasterGatewayChanged(jobMasterGateway);
 		partitionStateChecker.notifyJobMasterGatewayChanged(jobMasterGateway);
+		globalAggregateManager.notifyJobMasterGatewayChanged(jobMasterGateway);
 	}
 }
