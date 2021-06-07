@@ -309,7 +309,6 @@ public class RemoteInputChannel extends InputChannel implements BufferRecycler, 
 	void consumeAndReleaseAllResources() throws IOException {
 		synchronized (receivedBuffers) {
 			receivedBuffers.add(new UnavailableBuffer());
-			expired = true;
 			LOG.info("There are {} received buffers after adding unavailable buffer.", receivedBuffers.size());
 		}
 		notifyChannelNonEmpty();

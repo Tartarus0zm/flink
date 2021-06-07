@@ -22,7 +22,6 @@ import org.apache.flink.configuration.CheckpointingOptions;
 import org.apache.flink.configuration.NettyShuffleEnvironmentOptions;
 import org.apache.flink.core.memory.MemorySegment;
 import org.apache.flink.core.memory.MemorySegmentFactory;
-import org.apache.flink.runtime.io.network.ConnectionInfo;
 import org.apache.flink.runtime.io.network.NetworkClientHandler;
 import org.apache.flink.runtime.io.network.buffer.Buffer;
 import org.apache.flink.runtime.io.network.buffer.FreeingBufferRecycler;
@@ -275,12 +274,14 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 			LOG.info("Found {} inactive input channels for remoteAddr {} when approximate local recovery.",
 				inactiveInputChannelList.size(), remoteAddr);
 
-			if (inactiveInputChannelList.size() == 0) {
-				// Found no input channel, just notify master about the error.
-				inputChannels.values().iterator().next().notifyConnectionChange(new ConnectionInfo(null, cause));
-			} else {
-				inactiveInputChannelList.get(0).notifyConnectionChange(cause);
-			}
+			// TODO: Report to master and master detect taskmanager alive.
+			//       Currently, container lost can be found quickly by yarn.
+//			if (inactiveInputChannelList.size() == 0) {
+//				// Found no input channel, just notify master about the error.
+//				inputChannels.values().iterator().next().notifyConnectionChange(new ConnectionInfo(null, cause));
+//			} else {
+//				inactiveInputChannelList.get(0).notifyConnectionChange(cause);
+//			}
 		} else {
 			notifyAllChannelsOfErrorAndClose(connectionException);
 		}

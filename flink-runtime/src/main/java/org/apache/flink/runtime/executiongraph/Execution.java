@@ -1416,7 +1416,6 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 	private void notifyDownTaskPartitionInfoChange() {
 		if (getVertex().getExecutionGraph().isApproximateLocalRecovery()
 			&& getVertex().getIsFailover().get()) {
-			LOG.info("Notify down tasks when up task's partitionInfo change.");
 			getVertex().getIsFailover().compareAndSet(true, false);
 
 			for (IntermediateResultPartition intermediateResultPartition: getVertex().getProducedPartitions().values()) {
@@ -1426,6 +1425,8 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 					final Execution consumer = consumerVertex.getCurrentExecutionAttempt();
 					final ExecutionState consumerState = consumer.getState();
 					if (consumerState == RUNNING) {
+						LOG.info("{} notify {} when partitionInfo change.", getVertex().getTaskNameWithSubtaskIndex(),
+							consumer.getVertex().getTaskNameWithSubtaskIndex());
 						consumer.cachePartitionInfo(partitionInfo);
 						consumer.sendPartitionInfos();
 					}

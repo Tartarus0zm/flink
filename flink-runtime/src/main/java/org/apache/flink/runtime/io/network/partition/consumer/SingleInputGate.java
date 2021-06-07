@@ -411,12 +411,11 @@ public class SingleInputGate extends InputGate {
 			LOG.info("Upper task's ExecutionAttemptID {} doesn't change. No need to update input channel.",
 				resultPartitionID.getProducerId());
 		} else {
-			LOG.info("New partitionId is {}, ConnectionID is {}, local is {}.", partitionId, connectionID, isLocal);
-			current.consumeAndReleaseAllResources();
+			LOG.info("For {}, new partitionId is {}, ConnectionID is {}, local is {}.", owningTaskName,
+				partitionId, connectionID, isLocal);
 
 			InputChannel newChannel;
 			if (isLocal) {
-				// TODO: test and change
 				checkNotNull(partitionManager);
 				checkNotNull(taskEventPublisher);
 				newChannel = current.toLocalInputChannel(partitionManager, taskEventPublisher, resultPartitionID);
@@ -430,6 +429,7 @@ public class SingleInputGate extends InputGate {
 			}
 
 			cachedInputChannels.put(newChannel.channelIndex, Tuple2.of(partitionId, newChannel));
+			current.consumeAndReleaseAllResources();
 		}
 	}
 

@@ -75,8 +75,6 @@ public abstract class InputChannel {
 	/** The current backoff (in ms). */
 	private int currentBackoff;
 
-	protected volatile boolean expired = false;
-
 	protected InputChannel(
 			SingleInputGate inputGate,
 			int channelIndex,
