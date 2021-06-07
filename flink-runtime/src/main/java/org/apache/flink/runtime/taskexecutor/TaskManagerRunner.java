@@ -248,7 +248,7 @@ public class TaskManagerRunner implements FatalErrorHandler, AutoCloseableAsync 
 	public void onFatalError(Throwable exception) {
 		LOG.error("Fatal error occurred while executing the TaskManager. Shutting it down...", exception);
 
-		if (ExceptionUtils.isJvmFatalOrOutOfMemoryError(exception)) {
+		if (ExceptionUtils.isJvmFatalOrOutOfMemoryError(exception) || exception instanceof NoClassDefFoundError) {
 			terminateJVM();
 		} else {
 			closeAsync();
