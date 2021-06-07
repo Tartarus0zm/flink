@@ -322,7 +322,8 @@ abstract class LogicalWindowAggregateRuleBase(description: String)
               if (call.getOperands.size() == 2) {
                 true
               } else {
-                throw new TableException("INFINITE CUMULATE window with alignment is not supported yet.")
+                throw new TableException("INFINITE CUMULATE window with alignment " +
+                  "is not supported yet.")
               }
             case _ => false
           }

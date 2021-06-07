@@ -50,7 +50,7 @@ public class BlackNode implements Serializable {
 
 	private static BlackNode getConnectNode(String message) {
 		String hostname = TaskManagerExceptionMessages.getHostnameFromExecptionMessage(message);
-		return new BlackNode(hostname, null);
+		return hostname == null ? null : new BlackNode(hostname, null);
 	}
 
 	private static BlackNode getCurrentNode(Execution execution) {

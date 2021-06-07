@@ -44,6 +44,7 @@ import org.apache.flink.runtime.taskexecutor.SlotReport;
 import org.apache.flink.runtime.taskexecutor.TaskExecutor;
 import org.apache.flink.runtime.taskexecutor.TaskExecutorHeartbeatPayload;
 
+import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
 import java.util.Collection;
@@ -225,7 +226,7 @@ public interface ResourceManagerGateway extends FencedRpcGateway<ResourceManager
 	 */
 	CompletableFuture<TransientBlobKey> requestTaskManagerFileUpload(ResourceID taskManagerId, FileType fileType, @RpcTimeout Time timeout);
 
-	void reportBlackNode(@Nullable BlackNode node);
+	void reportBlackNode(@Nonnull BlackNode node);
 
 	void jobStatusChanged(final JobID jobID, final JobStatus newJobStatus);
 

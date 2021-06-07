@@ -855,7 +855,7 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 	}
 
 	@Override
-	public void reportBlackNode(@Nullable BlackNode node) {
+	public void reportBlackNode(@Nonnull BlackNode node) {
 		log.info("Received blackNode {}", node);
 		blacklist.reportAndUpdatePendingBlacklist(node);
 		checkBadContainer(node.getHostName(), node.getContainerId());

@@ -34,7 +34,8 @@ public class TaskManagerExceptionMessages {
 			try {
 				hostname = message.substring(message.indexOf("\'") + 1, message.lastIndexOf("/"));
 			} catch (Exception e) {
-				LOG.warn("Get hostname got Exception {}", e);
+				LOG.warn("Fail to extract hostname for blacklist. " +
+					"It is not the root cause for job failure and ignore it.", e);
 			}
 		}
 
