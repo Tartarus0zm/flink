@@ -61,6 +61,7 @@ import org.apache.flink.runtime.metrics.groups.JobManagerMetricGroup;
 import org.apache.flink.runtime.resourcemanager.ResourceManagerGateway;
 import org.apache.flink.runtime.resourcemanager.ResourceOverview;
 import org.apache.flink.runtime.rest.handler.legacy.backpressure.OperatorBackPressureStatsResponse;
+import org.apache.flink.runtime.rest.messages.ErrorResponseBody;
 import org.apache.flink.runtime.rpc.FatalErrorHandler;
 import org.apache.flink.runtime.rpc.PermanentlyFencedRpcEndpoint;
 import org.apache.flink.runtime.rpc.RpcService;
@@ -521,6 +522,15 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 		return jobMasterGatewayFuture.thenCompose(
 			(JobMasterGateway jobMasterGateway) ->
 				jobMasterGateway.configureCheckpointScheduler(enableCheckpointScheduler, timeout));
+	}
+
+	@Override
+	public CompletableFuture<ErrorResponseBody> configureJobCheckpointTimeout(JobID jobId, long checkpointTimeout, Time timeout) {
+		final CompletableFuture<JobMasterGateway> jobMasterGateWayFuture = getJobMasterGatewayFuture(jobId);
+
+		return jobMasterGateWayFuture.thenCompose(
+			(JobMasterGateway jobMasterGateway) ->
+				jobMasterGateway.configureCheckpointTimeout(checkpointTimeout, timeout));
 	}
 
 	@Override

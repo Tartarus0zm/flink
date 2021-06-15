@@ -78,6 +78,7 @@ import org.apache.flink.runtime.resourcemanager.ResourceManagerId;
 import org.apache.flink.runtime.rest.handler.legacy.backpressure.BackPressureStatsTracker;
 import org.apache.flink.runtime.rest.handler.legacy.backpressure.OperatorBackPressureStats;
 import org.apache.flink.runtime.rest.handler.legacy.backpressure.OperatorBackPressureStatsResponse;
+import org.apache.flink.runtime.rest.messages.ErrorResponseBody;
 import org.apache.flink.runtime.rpc.FatalErrorHandler;
 import org.apache.flink.runtime.rpc.FencedRpcEndpoint;
 import org.apache.flink.runtime.rpc.RpcService;
@@ -106,6 +107,7 @@ import javax.annotation.Nullable;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -450,6 +452,20 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 		}
 
 		return CompletableFuture.completedFuture(Acknowledge.get());
+	}
+
+	@Override
+	public CompletableFuture<ErrorResponseBody> configureCheckpointTimeout(long checkpointTimeout, Time timeout)
+	{
+		log.info("configure checkpoint timeout: {}", checkpointTimeout);
+		CheckpointCoordinator checkpointCoordinator = schedulerNG.getCheckpointCoordinator();
+		if (checkpointCoordinator == null) {
+			return CompletableFuture.completedFuture(new ErrorResponseBody("CheckpointCoordinator is null."));
+		}
+
+		checkpointCoordinator.configureCheckpointTimeout(checkpointTimeout);
+
+		return CompletableFuture.completedFuture(new ErrorResponseBody(Collections.emptyList()));
 	}
 
 	/**
