@@ -63,4 +63,10 @@ public class KafkaOptions {
 			.withDescription("Indicate whether to enable source parallelism normalization. "
 				+ "If true, it will make sure that the source's parallelism is less than or equal to "
 				+ "the number of the kafka topic's partitions which the source consumes.");
+
+	public static final ConfigOption<Boolean> CHECK_STATE_COMPATIBILITY =
+		ConfigOptions.key("kafka.consumer.topic.check-state-compatibility")
+			.booleanType()
+			.defaultValue(true)
+			.withDescription("Whether to check kafka consumer topic compatibility.");
 }

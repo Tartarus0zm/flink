@@ -88,6 +88,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 
+import static org.apache.flink.configuration.KafkaOptions.CHECK_STATE_COMPATIBILITY;
 import static org.apache.flink.streaming.connectors.kafka.config.KafkaConnectorConfig.CONNECTOR_CALL_QINGTENG_KAFKA_REST;
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.COMMITS_FAILED_METRICS_COUNTER;
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.COMMITS_SUCCEEDED_METRICS_COUNTER;
@@ -285,6 +286,8 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 
 	private KafkaSourceSampleFunction<T> kafkaSourceSampleFunction;
 
+	private Configuration conf;
+
 	// ------------------------------------------------------------------------
 
 	/**
@@ -316,7 +319,7 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 		checkGroupId(props);
 		this.properties = props;
 
-		Configuration conf = GlobalConfiguration.loadConfiguration();
+		conf = GlobalConfiguration.loadConfiguration();
 		if (conf.get(CONNECTOR_CALL_QINGTENG_KAFKA_REST)) {
 			LOG.info("Kafka consumer ready to call qingteng rest to updateCluster.");
 			KafkaUtils.updateCluster(properties);
@@ -707,6 +710,10 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 		}
 
 		if (restoredState != null) {
+			if (restoredState.size() != 0  && conf.getBoolean(CHECK_STATE_COMPATIBILITY)) {
+				checkRestoredStateTopic(restoredState, allPartitions);
+			}
+
 			for (KafkaTopicPartition partition : allPartitions) {
 				if (!restoredState.containsKey(partition)) {
 					restoredState.put(partition, KafkaTopicPartitionStateSentinel.EARLIEST_OFFSET);
@@ -1475,5 +1482,27 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 	@VisibleForTesting
 	LinkedMap getPendingOffsetsToCommit() {
 		return pendingOffsetsToCommit;
+	}
+
+	@VisibleForTesting
+	void checkRestoredStateTopic(TreeMap<KafkaTopicPartition, Long> restoredState, List<KafkaTopicPartition> allPartitions) {
+		Set<String> allTopicSet = new HashSet<>();
+		Set<String> restoredStateTopicSet = new HashSet<>();
+		allPartitions.forEach(kafkaTopicPartition -> allTopicSet.add(kafkaTopicPartition.getTopic()));
+		restoredState.forEach((kafkaTopicPartition, offset) -> restoredStateTopicSet.add(kafkaTopicPartition.getTopic()));
+		String logMsg = " allTopicSet:" + allTopicSet + ", restoredStateTopicSet:" + restoredStateTopicSet;
+
+		if (allTopicSet.size() != restoredStateTopicSet.size()) {
+			LOG.warn("the size of allTopicSet and restoredStateTopicSet is not equal,{}", logMsg);
+		}
+
+		restoredStateTopicSet.retainAll(allTopicSet);
+		if (restoredStateTopicSet.size() == 0) {
+			throw new RuntimeException("May cause state recovery errors，there is no intersection between restoredStateTopicSet and allTopicSet，" + logMsg
+				+ "You can solve it in two ways: \n"
+				+ "1. Choose no-savepoint to restart your flink job\n"
+				+ "2. Or add flink conf, kafka.consumer.topic.check-state-compatibility: false,so kafka source operator will consume topic from the earliest"
+			);
+		}
 	}
 }

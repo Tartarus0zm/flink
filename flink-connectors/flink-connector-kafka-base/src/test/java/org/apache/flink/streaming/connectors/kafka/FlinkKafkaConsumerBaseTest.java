@@ -82,10 +82,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
 import static org.apache.flink.util.Preconditions.checkState;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
@@ -724,6 +726,66 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
 	@Test
 	public void testScaleDown() throws Exception {
 		testRescaling(5, 10, 2, 100);
+	}
+
+	@Test
+	public void testCheckRestoredStateTopic() throws Exception {
+		Properties properties = new Properties();
+		properties.setProperty(ConsumerConfig.GROUP_ID_CONFIG, "flink-test");
+		final DummyFlinkKafkaConsumer<String> consumer = new DummyFlinkKafkaConsumer<>(false, properties);
+		setupConsumer(consumer);
+
+		KafkaTopicPartition kafkaTopicPartition1 = new KafkaTopicPartition("A", 1);
+		KafkaTopicPartition kafkaTopicPartition2 = new KafkaTopicPartition("B", 1);
+		KafkaTopicPartition kafkaTopicPartition3 = new KafkaTopicPartition("C", 1);
+		KafkaTopicPartition kafkaTopicPartition4 = new KafkaTopicPartition("D", 1);
+
+		List<KafkaTopicPartition> allPartitions = new ArrayList<KafkaTopicPartition>() {
+			{
+				add(kafkaTopicPartition1);
+				add(kafkaTopicPartition2);
+				add(kafkaTopicPartition3);
+			}
+		};
+
+		TreeMap<KafkaTopicPartition, Long> restoredState = new TreeMap<KafkaTopicPartition, Long>(new KafkaTopicPartition.Comparator()) {
+			{
+				put(kafkaTopicPartition1, 1L);
+			}
+		};
+		consumer.checkRestoredStateTopic(restoredState, allPartitions);
+	}
+
+	@Test
+	public void testCheckRestoredStateTopicExpectedException() throws Exception {
+		Properties properties = new Properties();
+		properties.setProperty(ConsumerConfig.GROUP_ID_CONFIG, "flink-test");
+		final DummyFlinkKafkaConsumer<String> consumer = new DummyFlinkKafkaConsumer<>(false, properties);
+		setupConsumer(consumer);
+
+		KafkaTopicPartition kafkaTopicPartition1 = new KafkaTopicPartition("A", 1);
+		KafkaTopicPartition kafkaTopicPartition2 = new KafkaTopicPartition("B", 1);
+		KafkaTopicPartition kafkaTopicPartition3 = new KafkaTopicPartition("C", 1);
+		KafkaTopicPartition kafkaTopicPartition4 = new KafkaTopicPartition("D", 1);
+
+		List<KafkaTopicPartition> allPartitions = new ArrayList<KafkaTopicPartition>() {
+			{
+				add(kafkaTopicPartition1);
+				add(kafkaTopicPartition2);
+				add(kafkaTopicPartition3);
+			}
+		};
+
+		try {
+			TreeMap<KafkaTopicPartition, Long> restoredState = new TreeMap<KafkaTopicPartition, Long>(new KafkaTopicPartition.Comparator()) {
+				{
+					put(kafkaTopicPartition4, 1L);
+				}
+			};
+			consumer.checkRestoredStateTopic(restoredState, allPartitions);
+		} catch (Exception expectedException) {
+			Assert.assertThat(expectedException.getMessage(), containsString("May cause state recovery errors"));
+		}
 	}
 
 	/**
