@@ -70,6 +70,7 @@ import org.apache.flink.runtime.taskexecutor.TaskExecutorRegistrationSuccess;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
 
+import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
 import java.util.ArrayList;
@@ -644,7 +645,7 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 	}
 
 	@Override
-	public void reportBlackNode(@Nullable BlackNode node) {
+	public void reportBlackNode(@Nonnull BlackNode node) {
 		throw new UnsupportedOperationException();
 	}
 

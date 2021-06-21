@@ -11,7 +11,7 @@ import org.apache.hadoop.yarn.client.api.async.AMRMClientAsync;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import javax.annotation.Nullable;
+import javax.annotation.Nonnull;
 
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -68,7 +68,7 @@ public class Blacklist {
 		updatePendingBlacklist(currentTime);
 	}
 
-	public void reportAndUpdatePendingBlacklist(@Nullable BlackNode node) {
+	public void reportAndUpdatePendingBlacklist(@Nonnull BlackNode node) {
 		long currentTime = System.currentTimeMillis();
 
 		if (isReportTooFrequently(pendingBlacklist.get(node.getHostName()), currentTime)) {
@@ -80,7 +80,7 @@ public class Blacklist {
 		updatePendingBlacklist(currentTime);
 	}
 
-	private void reportPendingBlackNode(@Nullable BlackNode node) {
+	private void reportPendingBlackNode(@Nonnull BlackNode node) {
 		String hostName = node.getHostName();
 
 		if (!pendingBlacklist.containsKey(hostName)) {
