@@ -157,7 +157,8 @@ public class ResultPartitionFactory {
 				channelManager);
 		} else {
 			for (int i = 0; i < subpartitions.length; i++) {
-				subpartitions[i] = type.isReconnectable() ? new PipelinedApproximateSubpartition(i, partition)
+				subpartitions[i] = (type == ResultPartitionType.PIPELINED_APPROXIMATE)
+					? new PipelinedApproximateSubpartition(i, partition)
 					: new PipelinedSubpartition(i, partition);
 			}
 		}

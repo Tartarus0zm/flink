@@ -254,22 +254,6 @@ public class JobManagerOptions {
 		.defaultValue(3000L)
 		.withDescription("The operation log store flush interval in ms. Default value is 3000 milliseconds.");
 
-	public static final ConfigOption<Long> APPROXIMATE_FAILOVER_INTERVAL_SEC =
-		key("jobmanager.approximate-failover.interval.sec")
-			.defaultValue(60L)
-			.withDescription("For approximate failover, fall back to region failover strategy " +
-				"if the same ExecutionVertex fails more than " +
-				"jobmanager.approximate-failover.interval.max-vertex-fail-num in time " +
-				"jobmanager.approximate-failover.interval.sec");
-
-	public static final ConfigOption<Integer> APPROXIMATE_FAILOVER_INTERVAL_MAX_VERTEX_FAIL_NUM =
-		key("jobmanager.approximate-failover.interval.max-vertex-fail-num")
-			.defaultValue(3)
-			.withDescription("For approximate failover, fall back to region failover strategy " +
-				"if the same ExecutionVertex fails more than " +
-				"jobmanager.approximate-failover.interval.max-vertex-fail-num in time " +
-				"jobmanager.approximate-failover.interval.sec");
-
 	// ---------------------------------------------------------------------------------------------
 
 	private JobManagerOptions() {

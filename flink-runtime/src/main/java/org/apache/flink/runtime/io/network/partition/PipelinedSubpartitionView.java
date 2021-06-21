@@ -92,7 +92,8 @@ class PipelinedSubpartitionView implements ResultSubpartitionView {
 
 	@Override
 	public String toString() {
-		return String.format("PipelinedSubpartitionView(index: %d) of ResultPartition %s",
+		return String.format("%s(index: %d) of ResultPartition %s",
+				getClass().getSimpleName(),
 				parent.index,
 				parent.parent.getPartitionId());
 	}

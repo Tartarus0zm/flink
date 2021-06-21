@@ -108,11 +108,11 @@ public class BufferConsumer implements Closeable {
 		return slice.retainBuffer();
 	}
 
-	public void skip(int partialRecordLength) {
+	public void skip(int bytesToSkip) {
 		writerPosition.update();
-		checkArgument(currentReaderPosition + partialRecordLength <= writerPosition.getCached(),
+		checkArgument(currentReaderPosition + bytesToSkip <= writerPosition.getCached(),
 			"Reader position(currentReaderPosition + partialRecordLength) is larger than writer position");
-		currentReaderPosition += partialRecordLength;
+		currentReaderPosition += bytesToSkip;
 	}
 
 	boolean isStartOfDataBuffer() {

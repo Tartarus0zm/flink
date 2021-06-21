@@ -25,6 +25,7 @@ import org.apache.flink.configuration.description.Description;
 
 import java.time.Duration;
 
+import static org.apache.flink.configuration.ConfigOptions.key;
 import static org.apache.flink.configuration.description.LinkElement.link;
 import static org.apache.flink.configuration.description.TextElement.code;
 import static org.apache.flink.configuration.description.TextElement.text;
@@ -132,6 +133,22 @@ public class RestartStrategyOptions {
 					code(RESTART_STRATEGY.key()),
 					code("failure-rate"))
 				.build());
+
+	public static final ConfigOption<Duration> APPROXIMATE_RESTART_TASK_FAILURE_INTERVAL =
+		key("restart-strategy.approximate.task-failure-rate-interval")
+			.durationType()
+			.defaultValue(Duration.ofMinutes(1))
+			.withDescription("For approximate restart, fall back to region strategy " +
+				"if the same task fails certain times in the config value. " +
+				"It can be specified using notation: \"1 min\", \"20 s\"");
+
+	public static final ConfigOption<Integer> APPROXIMATE_RESTART_MAX_TASK_FAILURES_PER_INTERVAL =
+		key("restart-strategy.approximate.max-task-failures-per-interval")
+			.intType()
+			.defaultValue(3)
+			.withDescription("For approximate restart, fall back to region failover strategy " +
+				"if the same task fails at least " +
+				"the config value in " + APPROXIMATE_RESTART_TASK_FAILURE_INTERVAL.toString());
 
 	private RestartStrategyOptions() {
 		throw new UnsupportedOperationException("This class should never be instantiated.");

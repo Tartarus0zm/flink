@@ -143,6 +143,7 @@ public class SingleInputGate extends InputGate {
 	 */
 	private final Map<IntermediateResultPartitionID, InputChannel> inputChannels;
 
+	/** Cache new reconnected info and remove the info when the connection is established. */
 	private final Map<Integer, Tuple2<IntermediateResultPartitionID, InputChannel>> cachedInputChannels;
 
 	/** Channels, which notified this input gate about available data. */

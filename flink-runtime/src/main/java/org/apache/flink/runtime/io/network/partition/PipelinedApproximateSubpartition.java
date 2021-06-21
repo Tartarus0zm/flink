@@ -7,6 +7,8 @@ import org.apache.flink.runtime.io.network.buffer.BufferConsumerWithPartialRecor
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javax.annotation.concurrent.GuardedBy;
+
 import java.io.IOException;
 
 import static org.apache.flink.util.Preconditions.checkState;
@@ -17,6 +19,7 @@ import static org.apache.flink.util.Preconditions.checkState;
 public class PipelinedApproximateSubpartition extends PipelinedSubpartition {
 	protected static final Logger LOG = LoggerFactory.getLogger(PipelinedApproximateSubpartition.class);
 
+	@GuardedBy("buffers")
 	private boolean cleanupPartialRecord = false;
 
 	public PipelinedApproximateSubpartition(int index, ResultPartition parent) {
@@ -66,10 +69,5 @@ public class PipelinedApproximateSubpartition extends PipelinedSubpartition {
 	@VisibleForTesting
 	boolean isCleanupPartialRecord() {
 		return cleanupPartialRecord;
-	}
-
-	@Override
-	public String toString() {
-		return super.toString().replace("PipelinedSubpartition", "PipelinedApproximateSubpartition");
 	}
 }

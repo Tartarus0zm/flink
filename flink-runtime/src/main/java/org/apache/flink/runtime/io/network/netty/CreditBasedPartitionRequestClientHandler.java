@@ -263,7 +263,6 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 
 	// TODO: It is hard to distinguish between lost container and network error.
 	private void checkAndNotifyAllChannelsOfErrorAndClose(Throwable cause) {
-		ConnectionException connectionException = new ConnectionException(cause);
 		if (approximateLocalRecovery && cause instanceof TransportException) {
 			final SocketAddress remoteAddr = ((TransportException) cause).getAddress();
 
@@ -283,7 +282,7 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 //				inactiveInputChannelList.get(0).notifyConnectionChange(cause);
 //			}
 		} else {
-			notifyAllChannelsOfErrorAndClose(connectionException);
+			notifyAllChannelsOfErrorAndClose(new ConnectionException(cause));
 		}
 	}
 

@@ -54,23 +54,21 @@ public class BufferBuilder {
 	 * @return created matching instance of {@link BufferConsumer} to this {@link BufferBuilder}.
 	 */
 	public BufferConsumer createBufferConsumer() {
-		checkState(!bufferConsumerCreated, "Two BufferConsumer shouldn't exist for one BufferBuilder");
-		bufferConsumerCreated = true;
-		return new BufferConsumer(
-			memorySegment,
-			recycler,
-			positionMarker,
-			positionMarker.cachedPosition);
+		return createBufferConsumer(positionMarker.cachedPosition);
 	}
 
 	public BufferConsumer createBufferConsumerFromBeginning() {
+		return createBufferConsumer(0);
+	}
+
+	private BufferConsumer createBufferConsumer(int currentReaderPosition) {
 		checkState(!bufferConsumerCreated, "Two BufferConsumer shouldn't exist for one BufferBuilder");
 		bufferConsumerCreated = true;
 		return new BufferConsumer(
 			memorySegment,
 			recycler,
 			positionMarker,
-			0);
+			currentReaderPosition);
 	}
 
 	/**

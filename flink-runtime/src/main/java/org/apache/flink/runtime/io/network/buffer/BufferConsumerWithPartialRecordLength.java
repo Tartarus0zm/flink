@@ -10,6 +10,7 @@ import static org.apache.flink.util.Preconditions.checkArgument;
 @NotThreadSafe
 public class BufferConsumerWithPartialRecordLength {
 	private final BufferConsumer bufferConsumer;
+	/** The length of the first record in the buffer. */
 	private final int partialRecordLength;
 
 	public BufferConsumerWithPartialRecordLength(BufferConsumer bufferConsumer, int partialRecordLength) {

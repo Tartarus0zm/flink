@@ -234,7 +234,7 @@ public class RemoteInputChannel extends InputChannel implements BufferRecycler, 
 		numBytesIn.inc(next.getSize());
 		numBuffersIn.inc();
 
-		if (next instanceof UnavailableBuffer && !moreAvailable) {
+		if (next instanceof UnavailableBuffer) {
 			LOG.info("Last buffer is unavailable. Release resources for task {}, channel {}",
 				inputGate.getOwningTaskName(), channelIndex);
 			releaseAllResources();

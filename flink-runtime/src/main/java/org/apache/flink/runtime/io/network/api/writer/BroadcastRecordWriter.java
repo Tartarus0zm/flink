@@ -137,7 +137,7 @@ public final class BroadcastRecordWriter<T extends IOReadableWritable> extends R
 	@Override
 	void addBufferConsumer(BufferBuilder bufferBuilder, int partialRecordLength, int subpartitionIndex) throws IOException {
 		if (randomTriggered) {
-			targetPartition.addBufferConsumer(randomTriggeredConsumer = bufferBuilder.createBufferConsumer(), -1, subpartitionIndex);
+			targetPartition.addBufferConsumer(randomTriggeredConsumer = bufferBuilder.createBufferConsumer(), partialRecordLength, subpartitionIndex);
 		} else {
 			try (BufferConsumer bufferConsumer = bufferBuilder.createBufferConsumerFromBeginning()) {
 				for (int channel = 0; channel < numberOfChannels; channel++) {

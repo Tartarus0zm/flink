@@ -174,6 +174,7 @@ public final class StreamTaskNetworkInput<T> implements StreamTaskInput<T> {
 			if (bufferOrEvent.getBuffer() instanceof UnavailableBuffer) {
 				LOG.info("Receive UnavailableBuffer and reset the deserializer to avoid partial record.");
 				RecordDeserializer<DeserializationDelegate<StreamElement>> deserializer = recordDeserializers[lastChannel];
+				checkState(deserializer != null, "currentRecordDeserializer has already been released");
 				deserializer.clear();
 				recordDeserializers[lastChannel] = new SpillingAdaptiveSpanningRecordDeserializer<>(deserializer.getTmpDirectories());
 			} else {

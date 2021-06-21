@@ -11,113 +11,115 @@ import java.nio.ByteBuffer;
  * It indicates that channel is reset and all remaining partial data should be discarded.
  */
 public class UnavailableBuffer implements Buffer {
+	private static final String EXCEPTION_INFO = "UnavailableBuffer is only a flag currently.";
+
 	@Override
 	public boolean isBuffer() {
-		return true;
+		throw new UnsupportedOperationException(EXCEPTION_INFO);
 	}
 
 	@Override
 	public void tagAsEvent() {
-
+		throw new UnsupportedOperationException(EXCEPTION_INFO);
 	}
 
 	@Override
 	public MemorySegment getMemorySegment() {
-		return null;
+		throw new UnsupportedOperationException(EXCEPTION_INFO);
 	}
 
 	@Override
 	public int getMemorySegmentOffset() {
-		return 0;
+		throw new UnsupportedOperationException(EXCEPTION_INFO);
 	}
 
 	@Override
 	public BufferRecycler getRecycler() {
-		return null;
+		throw new UnsupportedOperationException(EXCEPTION_INFO);
 	}
 
 	@Override
 	public void recycleBuffer() {
-
+		throw new UnsupportedOperationException(EXCEPTION_INFO);
 	}
 
 	@Override
 	public boolean isRecycled() {
-		return false;
+		throw new UnsupportedOperationException(EXCEPTION_INFO);
 	}
 
 	@Override
 	public Buffer retainBuffer() {
-		return null;
+		throw new UnsupportedOperationException(EXCEPTION_INFO);
 	}
 
 	@Override
 	public Buffer readOnlySlice() {
-		return null;
+		throw new UnsupportedOperationException(EXCEPTION_INFO);
 	}
 
 	@Override
 	public Buffer readOnlySlice(int index, int length) {
-		return null;
+		throw new UnsupportedOperationException(EXCEPTION_INFO);
 	}
 
 	@Override
 	public int getMaxCapacity() {
-		return 0;
+		throw new UnsupportedOperationException(EXCEPTION_INFO);
 	}
 
 	@Override
 	public int getReaderIndex() {
-		return 0;
+		throw new UnsupportedOperationException(EXCEPTION_INFO);
 	}
 
 	@Override
 	public void setReaderIndex(int readerIndex) throws IndexOutOfBoundsException {
-
+		throw new UnsupportedOperationException(EXCEPTION_INFO);
 	}
 
 	@Override
 	public int getSize() {
-		return 0;
+		throw new UnsupportedOperationException(EXCEPTION_INFO);
 	}
 
 	@Override
 	public void setSize(int writerIndex) {
-
+		throw new UnsupportedOperationException(EXCEPTION_INFO);
 	}
 
 	@Override
 	public int readableBytes() {
-		return 0;
+		throw new UnsupportedOperationException(EXCEPTION_INFO);
 	}
 
 	@Override
 	public ByteBuffer getNioBufferReadable() {
-		return null;
+		throw new UnsupportedOperationException(EXCEPTION_INFO);
 	}
 
 	@Override
 	public ByteBuffer getNioBuffer(int index, int length) throws IndexOutOfBoundsException {
-		return null;
+		throw new UnsupportedOperationException(EXCEPTION_INFO);
 	}
 
 	@Override
 	public void setAllocator(ByteBufAllocator allocator) {
-
+		throw new UnsupportedOperationException(EXCEPTION_INFO);
 	}
 
 	@Override
 	public ByteBuf asByteBuf() {
-		return null;
+		throw new UnsupportedOperationException(EXCEPTION_INFO);
 	}
 
 	@Override
 	public boolean isCompressed() {
-		return false;
+		throw new UnsupportedOperationException(EXCEPTION_INFO);
 	}
 
 	@Override
 	public void setCompressed(boolean isCompressed) {
-
+		throw new UnsupportedOperationException(EXCEPTION_INFO);
 	}
 }
