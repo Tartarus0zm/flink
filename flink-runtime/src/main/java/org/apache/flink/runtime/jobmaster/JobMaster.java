@@ -455,17 +455,17 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 	}
 
 	@Override
-	public CompletableFuture<ErrorResponseBody> configureCheckpointTimeout(long checkpointTimeout, Time timeout)
+	public CompletableFuture<Acknowledge> configureCheckpointTimeout(long checkpointTimeout, Time timeout)
 	{
 		log.info("configure checkpoint timeout: {}", checkpointTimeout);
 		CheckpointCoordinator checkpointCoordinator = schedulerNG.getCheckpointCoordinator();
 		if (checkpointCoordinator == null) {
-			return CompletableFuture.completedFuture(new ErrorResponseBody("CheckpointCoordinator is null."));
+			return FutureUtils.completedExceptionally(new Exception("CheckpointCoordinator is null."));
 		}
 
 		checkpointCoordinator.configureCheckpointTimeout(checkpointTimeout);
 
-		return CompletableFuture.completedFuture(new ErrorResponseBody(Collections.emptyList()));
+		return CompletableFuture.completedFuture(Acknowledge.get());
 	}
 
 	/**

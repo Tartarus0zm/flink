@@ -60,7 +60,6 @@ import org.apache.flink.runtime.rest.handler.job.checkpoints.CheckpointConfigHan
 import org.apache.flink.runtime.rest.handler.job.checkpoints.CheckpointSchedulerHandler;
 import org.apache.flink.runtime.rest.handler.job.checkpoints.CheckpointStatisticDetailsHandler;
 import org.apache.flink.runtime.rest.handler.job.checkpoints.CheckpointStatsCache;
-import org.apache.flink.runtime.rest.handler.job.checkpoints.CheckpointTimeoutHandler;
 import org.apache.flink.runtime.rest.handler.job.checkpoints.CheckpointingStatisticsHandler;
 import org.apache.flink.runtime.rest.handler.job.checkpoints.TaskCheckpointStatisticDetailsHandler;
 import org.apache.flink.runtime.rest.handler.job.metrics.AggregatingJobsMetricsHandler;
@@ -507,11 +506,6 @@ public class WebMonitorEndpoint<T extends RestfulGateway> extends RestServerEndp
 			timeout,
 			responseHeaders);
 
-		final CheckpointTimeoutHandler checkpointTimeoutHandler = new CheckpointTimeoutHandler(
-			leaderRetriever,
-			timeout,
-			responseHeaders);
-
 		JobVertexBackPressureHandler jobVertexBackPressureHandler = new JobVertexBackPressureHandler(
 			leaderRetriever,
 			timeout,
@@ -633,7 +627,6 @@ public class WebMonitorEndpoint<T extends RestfulGateway> extends RestServerEndp
 		handlers.add(Tuple2.of(rescalingStatusHandler.getMessageHeaders(), rescalingStatusHandler));
 		handlers.add(Tuple2.of(checkpointSchedulerConfigHandler.getMessageHeaders(), checkpointSchedulerConfigHandler));
 		handlers.add(Tuple2.of(checkpointSchedulerStatusHandler.getMessageHeaders(), checkpointSchedulerStatusHandler));
-		handlers.add(Tuple2.of(checkpointTimeoutHandler.getMessageHeaders(), checkpointTimeoutHandler));
 		handlers.add(Tuple2.of(savepointDisposalTriggerHandler.getMessageHeaders(), savepointDisposalTriggerHandler));
 		handlers.add(Tuple2.of(savepointDisposalStatusHandler.getMessageHeaders(), savepointDisposalStatusHandler));
 		handlers.add(Tuple2.of(dynamicConfigTriggerHandler.getMessageHeaders(), dynamicConfigTriggerHandler));

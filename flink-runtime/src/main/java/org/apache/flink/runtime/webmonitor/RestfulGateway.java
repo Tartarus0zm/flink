@@ -204,11 +204,4 @@ public interface RestfulGateway extends RpcGateway {
 	default ConcurrentHashMap<String, ConcurrentHashMap<String, String>> getDynamicConfig(@RpcTimeout Time timeout) {
 		throw new UnsupportedOperationException();
 	}
-
-	default CompletableFuture<ErrorResponseBody> configureJobCheckpointTimeout(
-		JobID jobId,
-		long checkpointTimeout,
-		@RpcTimeout Time timeout) {
-		throw new UnsupportedOperationException();
-	}
 }

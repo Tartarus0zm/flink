@@ -524,8 +524,7 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 				jobMasterGateway.configureCheckpointScheduler(enableCheckpointScheduler, timeout));
 	}
 
-	@Override
-	public CompletableFuture<ErrorResponseBody> configureJobCheckpointTimeout(JobID jobId, long checkpointTimeout, Time timeout) {
+	public CompletableFuture<Acknowledge> configureJobCheckpointTimeout(JobID jobId, long checkpointTimeout, Time timeout) {
 		final CompletableFuture<JobMasterGateway> jobMasterGateWayFuture = getJobMasterGatewayFuture(jobId);
 
 		return jobMasterGateWayFuture.thenCompose(
@@ -710,6 +709,8 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 		// scopeId very likely flink jobId
 		if (ReservedDynamicConfig.CHANGE_LOG_LEVEL.equals(reservedDynamicConfigKey)) {
 			completableFuture = changeLogLevel(value, timeout);
+		} else if (ReservedDynamicConfig.CHECKPOINT_TIMEOUT.equals(reservedDynamicConfigKey)) {
+			completableFuture = configureJobCheckpointTimeout(JobID.fromHexString(scopeId), Long.parseLong(value), timeout);
 		} else {
 			completableFuture = notifyDynamicInfo(new DynamicInfo(scopeId, key, value), false, timeout);
 		}

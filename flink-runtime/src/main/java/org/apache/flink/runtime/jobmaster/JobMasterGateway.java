@@ -282,7 +282,7 @@ public interface JobMasterGateway extends
 
 	CompletableFuture<Acknowledge> configureCheckpointScheduler(boolean enableCheckpointScheduler, Time timeout);
 
-	default CompletableFuture<ErrorResponseBody> configureCheckpointTimeout(long checkpointTimeout, Time timeout) {
+	default CompletableFuture<Acknowledge> configureCheckpointTimeout(long checkpointTimeout, Time timeout) {
 		throw new UnsupportedOperationException();
 	};
 
