@@ -53,6 +53,7 @@ import org.apache.flink.util.ShutdownHookUtil;
 import org.apache.flink.yarn.configuration.YarnConfigOptions;
 import org.apache.flink.yarn.entrypoint.YarnJobClusterEntrypoint;
 import org.apache.flink.yarn.entrypoint.YarnSessionClusterEntrypoint;
+import org.apache.flink.yarn.entrypoint.YarnWorkerResourceSpecFactory;
 
 import org.apache.hadoop.fs.FileStatus;
 import org.apache.hadoop.fs.FileSystem;
@@ -1048,8 +1049,10 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 			} else {
 				LOG.warn("Don't have a QingTeng Token or application owners.");
 			}
-		} catch (UnsupportedEncodingException ue) {
-			LOG.error("appMasterEnv put, url encode got UnsupportedEncodingException", ue);
+
+			appMasterEnv.put(ConfigKeys.ENV_KUAISHOU_CPU, String.valueOf(YarnWorkerResourceSpecFactory.getDefaultCpus(configuration).getValue().doubleValue()));
+		} catch (Exception e) {
+			LOG.error("appMasterEnv put kuaishou env got Exception", e);
 		}
 
 		// add flink sql flag to am env

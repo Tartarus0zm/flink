@@ -16,6 +16,8 @@ import org.apache.flink.util.Preconditions;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javax.annotation.Nullable;
+
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -28,6 +30,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
 /**
@@ -61,6 +64,8 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 
 	private final Function<ExecutionVertexID, ResourceProfile> resourceProfileRetriever;
 
+	private SlotCPUSpecRetriever slotCPUSpecRetriever;
+
 	EvenlySpreadOutTaskExecutionSlotAllocator(
 		PhysicalSlotProvider slotProvider,
 		int numSlotsPerTaskManager,
@@ -69,7 +74,10 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 		SharedSlotProfileRetriever.SharedSlotProfileRetrieverFactory sharedSlotProfileRetrieverFactory,
 		PhysicalSlotRequestBulkChecker bulkChecker,
 		Time allocationTimeout,
-		Function<ExecutionVertexID, ResourceProfile> resourceProfileRetriever) {
+		Function<ExecutionVertexID, ResourceProfile> resourceProfileRetriever,
+		@Nullable SlotCPUSpecRetriever slotCPUSpecRetriever) {
+		checkArgument(numSlotsPerTaskManager > 0, "numSlotsPerTaskManager must be greater than 0");
+
 		this.slotProvider = checkNotNull(slotProvider);
 		this.numSlotsPerTaskManager = numSlotsPerTaskManager;
 		this.slotWillBeOccupiedIndefinitely = slotWillBeOccupiedIndefinitely;
@@ -79,6 +87,9 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 		this.allocationTimeout = checkNotNull(allocationTimeout);
 		this.resourceProfileRetriever = checkNotNull(resourceProfileRetriever);
 		this.sharedSlots = new IdentityHashMap<>();
+		this.slotCPUSpecRetriever = slotCPUSpecRetriever;
+
+		LOG.info("Enable cpu resource management strategy: {}.", slotCPUSpecRetriever != null);
 	}
 
 	@Override
@@ -142,13 +153,7 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 
 		int index = 0;
 		while (!deploys.isEmpty()) {
-			ExecutionSlotSharingGroup group;
-			// A ESSG with more tasks and some ESSGs with less tasks will be in the same taskmanager
-			if (index % numSlotsPerTaskManager == 0) {
-				group = deploys.pollFirst();
-			} else {
-				group = deploys.pollLast();
-			}
+			ExecutionSlotSharingGroup group = getNextExecutionSlotSharingGroup(deploys, index);
 
 			List<ExecutionVertexID> executionIds = executionsByGroup.get(group);
 			SharedSlot sharedSlot = getOrAllocateSharedSlot(group, sharedSlotProfileRetriever);
@@ -163,6 +168,19 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 		}
 
 		return assignments;
+	}
+
+	private ExecutionSlotSharingGroup getNextExecutionSlotSharingGroup(LinkedList<ExecutionSlotSharingGroup> deploys, int index) {
+		if (slotCPUSpecRetriever != null) {
+			return deploys.pollFirst();
+		}
+
+		// A ESSG with more tasks and some ESSGs with less tasks will be in the same taskmanager
+		if (index % numSlotsPerTaskManager == 0) {
+			return deploys.pollFirst();
+		} else {
+			return deploys.pollLast();
+		}
 	}
 
 	private SharedSlot getOrAllocateSharedSlot(
@@ -201,10 +219,15 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 	}
 
 	private ResourceProfile getPhysicalSlotResourceProfile(ExecutionSlotSharingGroup executionSlotSharingGroup) {
-		return executionSlotSharingGroup
-			.getExecutionVertexIds()
-			.stream()
-			.reduce(ResourceProfile.ZERO, (r, e) -> r.merge(resourceProfileRetriever.apply(e)), ResourceProfile::merge);
+		if (slotCPUSpecRetriever == null) {
+			// default resource strategy with UNKNOWN ResourceProfile
+			return executionSlotSharingGroup
+				.getExecutionVertexIds()
+				.stream()
+				.reduce(ResourceProfile.ZERO, (r, e) -> r.merge(resourceProfileRetriever.apply(e)), ResourceProfile::merge);
+		} else {
+			return slotCPUSpecRetriever.getPhysicalSlotResourceProfile(executionSlotSharingGroup);
+		}
 	}
 
 	private SharingPhysicalSlotRequestBulk createBulk(Map<ExecutionSlotSharingGroup, List<ExecutionVertexID>> executions) {

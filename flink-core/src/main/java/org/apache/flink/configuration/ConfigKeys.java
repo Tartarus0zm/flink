@@ -34,6 +34,8 @@ public class ConfigKeys {
 
 	public static final String ENV_KUAISHOU_FLINK_START_ACCELERATION = "ENV_KUAISHOU_FLINK_START_ACCELERATION";
 
+	public static final String ENV_KUAISHOU_CPU = "ENV_KUAISHOU_CPU";
+
 	// ------------------------------------------------------------------------
 
 	/** Private constructor to prevent instantiation. */

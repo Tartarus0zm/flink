@@ -7,6 +7,7 @@ import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.executiongraph.SlotProviderStrategy;
+import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.jobgraph.ScheduleMode;
 import org.apache.flink.runtime.jobmaster.slotpool.LocationPreferenceSlotSelectionStrategy;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotProvider;
@@ -64,22 +65,26 @@ public class DefaultSchedulerComponents {
 
 	static DefaultSchedulerComponents createSchedulerComponents(
 		final Logger log,
-		final ScheduleMode scheduleMode,
+		final JobGraph jobGraph,
 		final Configuration jobMasterConfiguration,
 		final SlotPool slotPool,
 		final Time slotRequestTimeout) {
 
+		final ScheduleMode scheduleMode = jobGraph.getScheduleMode();
 		final String schedulingStrategy = jobMasterConfiguration.getString(JobManagerOptions.SCHEDULING_STRATEGY);
 		log.info("Using scheduling strategy {} for creating scheduler components.", schedulingStrategy);
 		switch (schedulingStrategy) {
 			case TASK_BALANCE_SCHEDULING:
 				return createTaskBalanceSchedulerComponents(
+					log,
+					jobGraph,
 					scheduleMode,
 					jobMasterConfiguration,
 					slotPool,
 					slotRequestTimeout);
 			case LEGACY_SCHEDULING:
 				return createLegacySchedulerComponents(
+					log,
 					scheduleMode,
 					jobMasterConfiguration,
 					slotPool,
@@ -90,12 +95,14 @@ public class DefaultSchedulerComponents {
 	}
 
 	private static DefaultSchedulerComponents createLegacySchedulerComponents(
+		final Logger log,
 		final ScheduleMode scheduleMode,
 		final Configuration jobMasterConfiguration,
 		final SlotPool slotPool,
 		final Time slotRequestTimeout) {
 
 		final SlotSelectionStrategy slotSelectionStrategy = selectSlotSelectionStrategy(jobMasterConfiguration);
+		log.info("slot selection strategy {}", slotSelectionStrategy.getClass().getSimpleName());
 		final Scheduler scheduler = new SchedulerImpl(slotSelectionStrategy, slotPool);
 		final SlotProviderStrategy slotProviderStrategy = SlotProviderStrategy.from(
 			scheduleMode,
@@ -120,17 +127,21 @@ public class DefaultSchedulerComponents {
 	}
 
 	private static DefaultSchedulerComponents createTaskBalanceSchedulerComponents(
+		final Logger log,
+		final JobGraph jobGraph,
 		final ScheduleMode scheduleMode,
 		final Configuration jobMasterConfiguration,
 		final SlotPool slotPool,
 		final Time slotRequestTimeout) {
 
 		final SlotSelectionStrategy slotSelectionStrategy = selectSlotSelectionStrategy(jobMasterConfiguration);
+		log.info("slot selection strategy {}", slotSelectionStrategy.getClass().getSimpleName());
 		final PhysicalSlotRequestBulkChecker bulkChecker = PhysicalSlotRequestBulkCheckerImpl
 			.createFromSlotPool(slotPool, SystemClock.getInstance());
 		final PhysicalSlotProvider physicalSlotProvider = new PhysicalSlotProviderImpl(slotSelectionStrategy, slotPool);
 		final ExecutionSlotAllocatorFactory allocatorFactory = new EvenlySpreadOutTaskExecutionSlotAllocatorFactory(
 			jobMasterConfiguration,
+			jobGraph,
 			physicalSlotProvider,
 			scheduleMode != ScheduleMode.LAZY_FROM_SOURCES_WITH_BATCH_SLOT_REQUEST,
 			bulkChecker,
@@ -150,9 +161,13 @@ public class DefaultSchedulerComponents {
 			LocationPreferenceSlotSelectionStrategy.createEvenlySpreadOut() :
 			LocationPreferenceSlotSelectionStrategy.createDefault();
 
-		return configuration.getBoolean(CheckpointingOptions.LOCAL_RECOVERY) ?
-			PreviousAllocationSlotSelectionStrategy.create(locationPreferenceSlotSelectionStrategy) :
-			locationPreferenceSlotSelectionStrategy;
+		if (ClusterOptions.isCPUSpecResourceManagementEnabled(configuration)) {
+			return PreviousAllocationSlotSelectionStrategy.create(LocationPreferenceSlotSelectionStrategy.createCPUSpec());
+		} else if (configuration.getBoolean(CheckpointingOptions.LOCAL_RECOVERY)) {
+			return PreviousAllocationSlotSelectionStrategy.create(locationPreferenceSlotSelectionStrategy);
+		} else {
+			return locationPreferenceSlotSelectionStrategy;
+		}
 	}
 }
 

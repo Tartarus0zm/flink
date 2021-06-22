@@ -460,7 +460,8 @@ public class EvenlySpreadOutTaskExecutionSlotAllocatorTest extends TestLogger {
 					sharedSlotProfileRetrieverFactory,
 					bulkChecker,
 					ALLOCATION_TIMEOUT,
-					executionVertexID -> RESOURCE_PROFILE);
+					executionVertexID -> RESOURCE_PROFILE,
+					null);
 				return new AllocationContext(
 					slotProvider,
 					slotSharingStrategy,

@@ -24,7 +24,9 @@ import org.apache.flink.configuration.ClusterOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.configuration.ResourceManagerOptions;
+import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.runtime.akka.AkkaUtils;
+import org.apache.flink.runtime.resourcemanager.WorkerResourceSpec;
 import org.apache.flink.util.ConfigurationException;
 import org.apache.flink.util.Preconditions;
 
@@ -44,7 +46,9 @@ public class SlotManagerConfiguration {
 	private final int redundantTaskManagerNum;
 	private final boolean enableHostRedundantTaskManagers;
 	private final boolean waitResultConsumedBeforeRelease;
-	private final boolean evenlySpreadOutSlots;
+	private final SlotMatchingStrategy slotMatchingStrategy;
+	private final WorkerResourceSpec defaultWorkerResourceSpec;
+	private final int numSlotsPerWorker;
 
 	public SlotManagerConfiguration(
 			Time taskManagerRequestTimeout,
@@ -53,7 +57,9 @@ public class SlotManagerConfiguration {
 			int redundantTaskManagerNum,
 			boolean enableHostRedundantTaskManagers,
 			boolean waitResultConsumedBeforeRelease,
-			boolean evenlySpreadOutSlots) {
+			SlotMatchingStrategy slotMatchingStrategy,
+			WorkerResourceSpec defaultWorkerResourceSpec,
+			int numSlotsPerWorker) {
 
 		this.taskManagerRequestTimeout = Preconditions.checkNotNull(taskManagerRequestTimeout);
 		this.slotRequestTimeout = Preconditions.checkNotNull(slotRequestTimeout);
@@ -61,7 +67,9 @@ public class SlotManagerConfiguration {
 		this.redundantTaskManagerNum = redundantTaskManagerNum;
 		this.enableHostRedundantTaskManagers = enableHostRedundantTaskManagers;
 		this.waitResultConsumedBeforeRelease = waitResultConsumedBeforeRelease;
-		this.evenlySpreadOutSlots = evenlySpreadOutSlots;
+		this.slotMatchingStrategy = slotMatchingStrategy;
+		this.defaultWorkerResourceSpec = defaultWorkerResourceSpec;
+		this.numSlotsPerWorker = numSlotsPerWorker;
 	}
 
 	public Time getTaskManagerRequestTimeout() {
@@ -88,11 +96,21 @@ public class SlotManagerConfiguration {
 		return waitResultConsumedBeforeRelease;
 	}
 
-	public boolean evenlySpreadOutSlots() {
-		return evenlySpreadOutSlots;
+	public SlotMatchingStrategy getSlotMatchingStrategy() {
+		return slotMatchingStrategy;
 	}
 
-	public static SlotManagerConfiguration fromConfiguration(Configuration configuration) throws ConfigurationException {
+	public WorkerResourceSpec getDefaultWorkerResourceSpec() {
+		return defaultWorkerResourceSpec;
+	}
+
+	public int getNumSlotsPerWorker() {
+		return numSlotsPerWorker;
+	}
+
+	public static SlotManagerConfiguration fromConfiguration(
+		Configuration configuration,
+		WorkerResourceSpec defaultWorkerResourceSpec) throws ConfigurationException {
 		final Time rpcTimeout;
 		try {
 			rpcTimeout = AkkaUtils.getTimeoutAsTime(configuration);
@@ -113,7 +131,17 @@ public class SlotManagerConfiguration {
 		boolean waitResultConsumedBeforeRelease =
 			configuration.getBoolean(ResourceManagerOptions.TASK_MANAGER_RELEASE_WHEN_RESULT_CONSUMED);
 
-		boolean evenlySpreadOutSlots = configuration.getBoolean(ClusterOptions.EVENLY_SPREAD_OUT_SLOTS_STRATEGY);
+		final SlotMatchingStrategy slotMatchingStrategy;
+		if (ClusterOptions.isCPUSpecResourceManagementEnabled(configuration)) {
+			slotMatchingStrategy = CPUMatchingSlotMatchingStrategy.INSTANCE;
+		} else if (configuration.getBoolean(ClusterOptions.EVENLY_SPREAD_OUT_SLOTS_STRATEGY)) {
+			slotMatchingStrategy = LeastUtilizationSlotMatchingStrategy.INSTANCE;
+		} else {
+			slotMatchingStrategy = AnyMatchingSlotMatchingStrategy.INSTANCE;
+		}
+		LOGGER.info("slot matching strategy {}", slotMatchingStrategy.getClass().getSimpleName());
+
+		int numSlotsPerWorker = configuration.getInteger(TaskManagerOptions.NUM_TASK_SLOTS);
 
 		return new SlotManagerConfiguration(
 			rpcTimeout,
@@ -122,7 +150,9 @@ public class SlotManagerConfiguration {
 			redundantTaskManagerNum,
 			enableHostRedundantTaskManagers,
 			waitResultConsumedBeforeRelease,
-			evenlySpreadOutSlots);
+			slotMatchingStrategy,
+			defaultWorkerResourceSpec,
+			numSlotsPerWorker);
 	}
 
 	private static Time getSlotRequestTimeout(final Configuration configuration) {

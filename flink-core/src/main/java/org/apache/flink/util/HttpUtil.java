@@ -1,4 +1,4 @@
-package org.apache.flink.streaming.util;
+package org.apache.flink.util;
 
 import org.apache.flink.api.java.tuple.Tuple3;
 
@@ -22,25 +22,25 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-import static org.apache.flink.streaming.api.environment.JobEnvironmentConstants.PRODUCTION_JOB_RUNNTIME_DOMAIN;
-import static org.apache.flink.streaming.api.environment.JobEnvironmentConstants.PRODUCTION_QINGTENG_DOMAIN_APPKEY;
-import static org.apache.flink.streaming.api.environment.JobEnvironmentConstants.PRODUCTION_QINGTENG_DOMAIN_APPSECRET;
-import static org.apache.flink.streaming.api.environment.JobEnvironmentConstants.PRODUCTION_QINGTENG_DOMAIN_URL;
-import static org.apache.flink.streaming.api.environment.JobEnvironmentConstants.QINGTENG_DOMAIN_APPKEY;
-import static org.apache.flink.streaming.api.environment.JobEnvironmentConstants.QINGTENG_DOMAIN_APPSECRET;
-import static org.apache.flink.streaming.api.environment.JobEnvironmentConstants.QINGTENG_DOMAIN_URL;
-import static org.apache.flink.streaming.api.environment.JobEnvironmentConstants.STAGING_JOB_RUNNTIME_DOMAIN;
-import static org.apache.flink.streaming.api.environment.JobEnvironmentConstants.STAGING_QINGTENG_DOMAIN_APPKEY;
-import static org.apache.flink.streaming.api.environment.JobEnvironmentConstants.STAGING_QINGTENG_DOMAIN_APPSECRET;
-import static org.apache.flink.streaming.api.environment.JobEnvironmentConstants.STAGING_QINGTENG_DOMAIN_URL;
-import static org.apache.flink.streaming.api.environment.JobEnvironmentConstants.TEST_JOB_RUNNTIME_DOMAIN;
-import static org.apache.flink.streaming.api.environment.JobEnvironmentConstants.TEST_QINGTENG_DOMAIN_APPKEY;
-import static org.apache.flink.streaming.api.environment.JobEnvironmentConstants.TEST_QINGTENG_DOMAIN_APPSECRET;
-import static org.apache.flink.streaming.api.environment.JobEnvironmentConstants.TEST_QINGTENG_DOMAIN_URL;
-import static org.apache.flink.streaming.api.environment.JobEnvironmentConstants.US_OVERSEA_JOB_RUNNTIME_DOMAIN;
-import static org.apache.flink.streaming.api.environment.JobEnvironmentConstants.US_OVERSEA_QINGTENG_DOMAIN_APPKEY;
-import static org.apache.flink.streaming.api.environment.JobEnvironmentConstants.US_OVERSEA_QINGTENG_DOMAIN_APPSECRET;
-import static org.apache.flink.streaming.api.environment.JobEnvironmentConstants.US_OVERSEA_QINGTENG_DOMAIN_URL;
+import static org.apache.flink.util.JobEnvironmentConstants.PRODUCTION_JOB_RUNNTIME_DOMAIN;
+import static org.apache.flink.util.JobEnvironmentConstants.PRODUCTION_QINGTENG_DOMAIN_APPKEY;
+import static org.apache.flink.util.JobEnvironmentConstants.PRODUCTION_QINGTENG_DOMAIN_APPSECRET;
+import static org.apache.flink.util.JobEnvironmentConstants.PRODUCTION_QINGTENG_DOMAIN_URL;
+import static org.apache.flink.util.JobEnvironmentConstants.QINGTENG_DOMAIN_APPKEY;
+import static org.apache.flink.util.JobEnvironmentConstants.QINGTENG_DOMAIN_APPSECRET;
+import static org.apache.flink.util.JobEnvironmentConstants.QINGTENG_DOMAIN_URL;
+import static org.apache.flink.util.JobEnvironmentConstants.STAGING_JOB_RUNNTIME_DOMAIN;
+import static org.apache.flink.util.JobEnvironmentConstants.STAGING_QINGTENG_DOMAIN_APPKEY;
+import static org.apache.flink.util.JobEnvironmentConstants.STAGING_QINGTENG_DOMAIN_APPSECRET;
+import static org.apache.flink.util.JobEnvironmentConstants.STAGING_QINGTENG_DOMAIN_URL;
+import static org.apache.flink.util.JobEnvironmentConstants.TEST_JOB_RUNNTIME_DOMAIN;
+import static org.apache.flink.util.JobEnvironmentConstants.TEST_QINGTENG_DOMAIN_APPKEY;
+import static org.apache.flink.util.JobEnvironmentConstants.TEST_QINGTENG_DOMAIN_APPSECRET;
+import static org.apache.flink.util.JobEnvironmentConstants.TEST_QINGTENG_DOMAIN_URL;
+import static org.apache.flink.util.JobEnvironmentConstants.US_OVERSEA_JOB_RUNNTIME_DOMAIN;
+import static org.apache.flink.util.JobEnvironmentConstants.US_OVERSEA_QINGTENG_DOMAIN_APPKEY;
+import static org.apache.flink.util.JobEnvironmentConstants.US_OVERSEA_QINGTENG_DOMAIN_APPSECRET;
+import static org.apache.flink.util.JobEnvironmentConstants.US_OVERSEA_QINGTENG_DOMAIN_URL;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
 /**

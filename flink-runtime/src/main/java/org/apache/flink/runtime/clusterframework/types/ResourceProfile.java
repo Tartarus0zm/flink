@@ -88,7 +88,7 @@ public class ResourceProfile implements Serializable {
 
 	/** How many cpu cores are needed. Can be null only if it is unknown. */
 	@Nullable
-	private final Resource cpuCores;
+	private final CPUResource cpuCores;
 
 	/** How much task heap memory is needed. */
 	@Nullable // can be null only for UNKNOWN
@@ -122,7 +122,7 @@ public class ResourceProfile implements Serializable {
 	 * @param extendedResources The extended resources such as GPU and FPGA
 	 */
 	private ResourceProfile(
-			final Resource cpuCores,
+			final CPUResource cpuCores,
 			final MemorySize taskHeapMemory,
 			final MemorySize taskOffHeapMemory,
 			final MemorySize managedMemory,
@@ -160,7 +160,7 @@ public class ResourceProfile implements Serializable {
 	 *
 	 * @return The cpu cores, 1.0 means a full cpu thread
 	 */
-	public Resource getCpuCores() {
+	public CPUResource getCpuCores() {
 		throwUnsupportedOperationExecptionIfUnknown();
 		return cpuCores;
 	}
@@ -267,6 +267,42 @@ public class ResourceProfile implements Serializable {
 		}
 
 		if (cpuCores.getValue().compareTo(required.cpuCores.getValue()) >= 0 &&
+			taskHeapMemory.compareTo(required.taskHeapMemory) >= 0 &&
+			taskOffHeapMemory.compareTo(required.taskOffHeapMemory) >= 0 &&
+			managedMemory.compareTo(required.managedMemory) >= 0 &&
+			networkMemory.compareTo(required.networkMemory) >= 0) {
+
+			for (Map.Entry<String, Resource> resource : required.extendedResources.entrySet()) {
+				if (!extendedResources.containsKey(resource.getKey()) ||
+					extendedResources.get(resource.getKey()).getValue().compareTo(resource.getValue().getValue()) < 0) {
+					return false;
+				}
+			}
+			return true;
+		}
+		return false;
+	}
+
+	public boolean isCPUEqualAndMemoryMatching(final ResourceProfile required) {
+		checkNotNull(required, "Cannot check matching with null resources");
+
+		if (this.equals(ANY)) {
+			return true;
+		}
+
+		if (this.equals(required)) {
+			return true;
+		}
+
+		if (this.equals(UNKNOWN)) {
+			return false;
+		}
+
+		if (required.equals(UNKNOWN)) {
+			return true;
+		}
+
+		if (cpuCores.getValue().equals(required.cpuCores.getValue()) &&
 			taskHeapMemory.compareTo(required.taskHeapMemory) >= 0 &&
 			taskOffHeapMemory.compareTo(required.taskOffHeapMemory) >= 0 &&
 			managedMemory.compareTo(required.managedMemory) >= 0 &&
@@ -494,6 +530,13 @@ public class ResourceProfile implements Serializable {
 			.build();
 	}
 
+	public static ResourceProfile fromResources(final CPUResource cpuCores, final int taskHeapMemoryMB) {
+		return newBuilder()
+			.setCpuCores(cpuCores)
+			.setTaskHeapMemoryMB(taskHeapMemoryMB)
+			.build();
+	}
+
 	public static Builder newBuilder() {
 		return new Builder();
 	}
@@ -503,7 +546,7 @@ public class ResourceProfile implements Serializable {
 	 */
 	public static class Builder {
 
-		private Resource cpuCores = new CPUResource(0.0);
+		private CPUResource cpuCores = new CPUResource(0.0);
 		private MemorySize taskHeapMemory = MemorySize.ZERO;
 		private MemorySize taskOffHeapMemory = MemorySize.ZERO;
 		private MemorySize managedMemory = MemorySize.ZERO;
@@ -513,7 +556,7 @@ public class ResourceProfile implements Serializable {
 		private Builder() {
 		}
 
-		public Builder setCpuCores(Resource cpuCores) {
+		public Builder setCpuCores(CPUResource cpuCores) {
 			this.cpuCores = cpuCores;
 			return this;
 		}

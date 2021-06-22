@@ -168,4 +168,9 @@ public class RestOptions {
 		key("job.runntime.domain")
 		.stringType()
 		.defaultValue("production");
+
+	public static final ConfigOption<String> QINGTENG_RUNNER_REST_DOMAIN =
+		key("rest.qingteng-runner-rest.domain")
+			.stringType()
+			.noDefaultValue();
 }

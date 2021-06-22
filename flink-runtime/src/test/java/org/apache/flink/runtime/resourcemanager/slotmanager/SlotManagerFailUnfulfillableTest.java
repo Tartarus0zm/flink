@@ -25,8 +25,10 @@ import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.clusterframework.types.SlotID;
 import org.apache.flink.runtime.concurrent.Executors;
+import org.apache.flink.runtime.resourcemanager.AllocateResourceResult;
 import org.apache.flink.runtime.resourcemanager.ResourceManagerId;
 import org.apache.flink.runtime.resourcemanager.SlotRequest;
+import org.apache.flink.runtime.resourcemanager.WorkerResourceSpec;
 import org.apache.flink.runtime.resourcemanager.exceptions.ResourceManagerException;
 import org.apache.flink.runtime.resourcemanager.exceptions.UnfulfillableSlotRequestException;
 import org.apache.flink.runtime.resourcemanager.registration.TaskExecutorConnection;
@@ -51,6 +53,14 @@ import static org.junit.Assert.fail;
  * Tests for setting the SlotManager to eagerly fail unfulfillable requests.
  */
 public class SlotManagerFailUnfulfillableTest extends TestLogger {
+
+	private static final WorkerResourceSpec WORKER_RESOURCE_SPEC = new WorkerResourceSpec.Builder()
+		.setCpuCores(100.0)
+		.setTaskHeapMemoryMB(10000)
+		.setTaskOffHeapMemoryMB(10000)
+		.setNetworkMemoryMB(10000)
+		.setManagedMemoryMB(10000)
+		.build();
 
 	@Test
 	public void testTurnOnKeepsPendingFulfillableRequests() throws Exception {
@@ -173,29 +183,29 @@ public class SlotManagerFailUnfulfillableTest extends TestLogger {
 	// ------------------------------------------------------------------------
 
 	private static SlotManager createSlotManagerNotStartingNewTMs() {
-		return createSlotManager(new ArrayList<>(), false);
+		return createSlotManager(new ArrayList<>(), AllocateResourceResult.FAILED);
 	}
 
 	private static SlotManager createSlotManagerNotStartingNewTMs(List<Tuple3<JobID, AllocationID, Exception>> notifiedAllocationFailures) {
-		return createSlotManager(notifiedAllocationFailures, false);
+		return createSlotManager(notifiedAllocationFailures, AllocateResourceResult.FAILED);
 	}
 
 	private static SlotManager createSlotManagerStartingNewTMs() {
-		return createSlotManager(new ArrayList<>(), true);
+		return createSlotManager(new ArrayList<>(), AllocateResourceResult.SUCCESS);
 	}
 
 	private static SlotManager createSlotManager(
 			List<Tuple3<JobID, AllocationID, Exception>> notifiedAllocationFailures,
-			boolean startNewTMs) {
+			AllocateResourceResult startNewTMs) {
 
 		final ResourceActions resourceManagerActions = new TestingResourceActionsBuilder()
-			.setAllocateResourceFunction((resourceProfile) -> startNewTMs ?
-							Collections.singleton(resourceProfile) :
-							Collections.emptyList())
+			.setAllocateResourceFunction(ignored -> startNewTMs)
 			.setNotifyAllocationFailureConsumer(tuple3 -> notifiedAllocationFailures.add(tuple3))
 			.build();
 
-		SlotManager slotManager = SlotManagerBuilder.newBuilder().build();
+		SlotManager slotManager = SlotManagerBuilder.newBuilder()
+			.setDefaultWorkerResourceSpec(WORKER_RESOURCE_SPEC)
+			.build();
 		slotManager.start(ResourceManagerId.generate(), Executors.directExecutor(), resourceManagerActions);
 
 		return slotManager;

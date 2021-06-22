@@ -37,9 +37,9 @@ import org.apache.flink.streaming.connectors.kafka.internals.authorization.Autho
 import org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants;
 import org.apache.flink.streaming.runtime.tasks.ProcessingTimeCallback;
 import org.apache.flink.streaming.runtime.tasks.ProcessingTimeService;
-import org.apache.flink.streaming.util.HttpUtil;
 import org.apache.flink.streaming.util.JsonUtil;
 import org.apache.flink.streaming.util.KafkaUtils;
+import org.apache.flink.util.HttpUtil;
 import org.apache.flink.util.SerializedValue;
 
 import org.apache.flink.shaded.guava18.com.google.common.util.concurrent.RateLimiter;

@@ -72,7 +72,7 @@ public final class ResourceSpec implements Serializable {
 
 	/** How many cpu cores are needed. Can be null only if it is unknown. */
 	@Nullable
-	private final Resource cpuCores;
+	private final CPUResource cpuCores;
 
 	/** How much task heap memory is needed. */
 	@Nullable // can be null only for UNKNOWN
@@ -89,7 +89,7 @@ public final class ResourceSpec implements Serializable {
 	private final Map<String, Resource> extendedResources = new HashMap<>(1);
 
 	private ResourceSpec(
-			final Resource cpuCores,
+			final CPUResource cpuCores,
 			final MemorySize taskHeapMemory,
 			final MemorySize taskOffHeapMemory,
 			final MemorySize managedMemory,
@@ -178,7 +178,7 @@ public final class ResourceSpec implements Serializable {
 		return target;
 	}
 
-	public Resource getCpuCores() {
+	public CPUResource getCpuCores() {
 		throwUnsupportedOperationExceptionIfUnknown();
 		return this.cpuCores;
 	}
@@ -312,7 +312,7 @@ public final class ResourceSpec implements Serializable {
 	 */
 	public static class Builder {
 
-		private Resource cpuCores;
+		private CPUResource cpuCores;
 		private MemorySize taskHeapMemory;
 		private MemorySize taskOffHeapMemory = MemorySize.ZERO;
 		private MemorySize managedMemory = MemorySize.ZERO;

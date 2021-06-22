@@ -66,7 +66,7 @@ public class DefaultSchedulerFactory implements SchedulerNGFactory {
 
 		final DefaultSchedulerComponents schedulerComponents = createSchedulerComponents(
 			log,
-			jobGraph.getScheduleMode(),
+			jobGraph,
 			jobMasterConfiguration,
 			slotPool,
 			slotRequestTimeout);

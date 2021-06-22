@@ -24,13 +24,16 @@ import org.apache.flink.runtime.clusterframework.types.SlotID;
 import org.apache.flink.runtime.instance.InstanceID;
 import org.apache.flink.runtime.resourcemanager.ResourceManagerId;
 import org.apache.flink.runtime.resourcemanager.SlotRequest;
+import org.apache.flink.runtime.resourcemanager.WorkerResourceSpec;
 import org.apache.flink.runtime.resourcemanager.registration.TaskExecutorConnection;
 import org.apache.flink.runtime.taskexecutor.SlotReport;
 
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * Implementation of {@link SlotManager} for testing purpose.
@@ -39,8 +42,13 @@ public class TestingSlotManager implements SlotManager {
 
 	private final Consumer<Boolean> setFailUnfulfillableRequestConsumer;
 
-	TestingSlotManager(Consumer<Boolean> setFailUnfulfillableRequestConsumer) {
+	private final Supplier<Map<WorkerResourceSpec, Integer>> getRequiredResourcesSupplier;
+
+	TestingSlotManager(
+		Consumer<Boolean> setFailUnfulfillableRequestConsumer,
+		Supplier<Map<WorkerResourceSpec, Integer>> getRequiredResourcesSupplier) {
 		this.setFailUnfulfillableRequestConsumer = setFailUnfulfillableRequestConsumer;
+		this.getRequiredResourcesSupplier = getRequiredResourcesSupplier;
 	}
 
 	@Override
@@ -71,6 +79,11 @@ public class TestingSlotManager implements SlotManager {
 	@Override
 	public int getNumberPendingSlotRequests() {
 		return 0;
+	}
+
+	@Override
+	public Map<WorkerResourceSpec, Integer> getRequiredResources() {
+		return getRequiredResourcesSupplier.get();
 	}
 
 	@Override

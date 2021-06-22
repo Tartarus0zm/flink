@@ -44,6 +44,7 @@ import org.apache.flink.runtime.resourcemanager.SlotRequest;
 import org.apache.flink.runtime.resourcemanager.TaskExecutorRegistration;
 import org.apache.flink.runtime.resourcemanager.exceptions.ResourceManagerException;
 import org.apache.flink.runtime.resourcemanager.slotmanager.SlotManager;
+import org.apache.flink.runtime.resourcemanager.slotmanager.SlotManagerBuilder;
 import org.apache.flink.runtime.resourcemanager.utils.MockResourceManagerRuntimeServices;
 import org.apache.flink.runtime.rpc.FatalErrorHandler;
 import org.apache.flink.runtime.rpc.RpcService;
@@ -56,6 +57,7 @@ import org.apache.flink.runtime.util.TestingFatalErrorHandler;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.TestLogger;
 import org.apache.flink.util.function.RunnableWithException;
+import org.apache.flink.yarn.entrypoint.YarnWorkerResourceSpecFactory;
 
 import org.apache.flink.shaded.guava18.com.google.common.collect.ImmutableList;
 
@@ -130,6 +132,13 @@ import static org.mockito.Mockito.when;
  * General tests for the YARN resource manager component.
  */
 public class YarnResourceManagerTest extends TestLogger {
+
+	private static final Resource MAX_CONTAINER_RESOURCE = Resource.newInstance(102400, 100);
+
+	private static final Resource testingResource =
+		Resource.newInstance(
+			YarnConfiguration.DEFAULT_RM_SCHEDULER_MINIMUM_ALLOCATION_MB,
+			YarnConfiguration.DEFAULT_RM_SCHEDULER_MINIMUM_ALLOCATION_VCORES);
 
 	private static final Time TIMEOUT = Time.seconds(10L);
 
@@ -239,6 +248,8 @@ public class YarnResourceManagerTest extends TestLogger {
 				YarnConfiguration yarnConfiguration,
 				int yarnHeartbeatIntervalMillis,
 				@Nullable String webInterfaceUrl) {
+			taskExecutorProcessSpecContainerResourcePriorityAdapter =
+				new TaskExecutorProcessSpecContainerResourcePriorityAdapter(MAX_CONTAINER_RESOURCE, Collections.emptyMap());
 			return mockResourceManagerClient;
 		}
 
@@ -280,8 +291,11 @@ public class YarnResourceManagerTest extends TestLogger {
 		}
 
 		Context(Configuration configuration) throws  Exception {
+			final SlotManager slotManager = SlotManagerBuilder.newBuilder()
+				.setDefaultWorkerResourceSpec(YarnWorkerResourceSpecFactory.INSTANCE.createDefaultWorkerResourceSpec(configuration))
+				.build();
 			rpcService = new TestingRpcService();
-			rmServices = new MockResourceManagerRuntimeServices(rpcService, TIMEOUT);
+			rmServices = new MockResourceManagerRuntimeServices(rpcService, TIMEOUT, slotManager);
 
 			// resource manager
 			rmResourceID = ResourceID.generate();
@@ -365,7 +379,7 @@ public class YarnResourceManagerTest extends TestLogger {
 		when(mockContainer.getId()).thenReturn(mockContainerId);
 		when(mockContainer.getNodeId()).thenReturn(mockNodeId);
 		when(mockContainer.getResource()).thenReturn(resource);
-		when(mockContainer.getPriority()).thenReturn(Priority.UNDEFINED);
+		when(mockContainer.getPriority()).thenReturn(Priority.newInstance(1));
 
 		return mockContainer;
 	}
@@ -406,7 +420,8 @@ public class YarnResourceManagerTest extends TestLogger {
 				// Callback from YARN when container is allocated.
 				Container testingContainer = mockContainer("container", 1234, 1, resourceManager.getContainerResource());
 
-				doReturn(Collections.singletonList(Collections.singletonList(resourceManager.getContainerRequest(null))))
+				doReturn(Collections.singletonList(Collections.singletonList(
+					resourceManager.getContainerRequest(testingResource, Priority.UNDEFINED))))
 					.when(mockResourceManagerClient).getMatchingRequests(any(Priority.class), anyString(), any(Resource.class));
 
 				resourceManager.onContainersAllocated(ImmutableList.of(testingContainer));
@@ -505,7 +520,7 @@ public class YarnResourceManagerTest extends TestLogger {
 				// Callback from YARN when container is allocated.
 				Container testingContainer = mockContainer("container", 1234, 1, resourceManager.getContainerResource());
 
-				doReturn(Collections.singletonList(Collections.singletonList(resourceManager.getContainerRequest(null))))
+				doReturn(Collections.singletonList(Collections.singletonList(resourceManager.getContainerRequest(testingResource, Priority.UNDEFINED))))
 					.when(mockResourceManagerClient).getMatchingRequests(any(Priority.class), anyString(), any(Resource.class));
 
 				resourceManager.onContainersAllocated(ImmutableList.of(testingContainer));
@@ -535,7 +550,7 @@ public class YarnResourceManagerTest extends TestLogger {
 				registerSlotRequest(resourceManager, rmServices, resourceProfile1, taskHost);
 				Container testingContainer = mockContainer("container", 1234, 1, resourceManager.getContainerResource());
 
-				doReturn(Collections.singletonList(Collections.singletonList(resourceManager.getContainerRequest(null))))
+				doReturn(Collections.singletonList(Collections.singletonList(resourceManager.getContainerRequest(testingResource, Priority.UNDEFINED))))
 					.when(mockResourceManagerClient).getMatchingRequests(any(Priority.class), anyString(), any(Resource.class));
 
 				resourceManager.onContainersAllocated(ImmutableList.of(testingContainer));
