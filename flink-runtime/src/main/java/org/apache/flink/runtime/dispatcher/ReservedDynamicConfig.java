@@ -34,7 +34,9 @@ public enum ReservedDynamicConfig {
 
 	MAX_SOURCE_WATERMARK_DIFF("maxSourceWatermarkDiff"),
 	MAX_KAFKA_TIMESTAMP_DIFF("maxKafkaTimestampDiff"),
-	SOURCE_PROGRESS_RATE("sourceProgressRate");
+	SOURCE_PROGRESS_RATE("sourceProgressRate"),
+
+	CHECKPOINT_TIMEOUT("checkpointTimeout");
 
 	private final String name;
 

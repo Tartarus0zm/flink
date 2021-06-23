@@ -38,7 +38,7 @@ public class CheckpointCoordinatorConfiguration implements Serializable {
 
 	private final long checkpointInterval;
 
-	private final long checkpointTimeout;
+	private long checkpointTimeout;
 
 	private final long minPauseBetweenCheckpoints;
 
@@ -93,6 +93,12 @@ public class CheckpointCoordinatorConfiguration implements Serializable {
 
 	public long getCheckpointTimeout() {
 		return checkpointTimeout;
+	}
+
+	public void setCheckpointTimeout(long checkpointTimeout) {
+		Preconditions.checkArgument(checkpointTimeout >= MINIMAL_CHECKPOINT_TIME,
+			"checkpointTimeout mut be bigger than:" + MINIMAL_CHECKPOINT_TIME + "ms");
+		this.checkpointTimeout = checkpointTimeout;
 	}
 
 	public long getMinPauseBetweenCheckpoints() {

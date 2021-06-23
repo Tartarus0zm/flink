@@ -131,7 +131,7 @@ public class CheckpointCoordinator {
 	private final long baseInterval;
 
 	/** The max time (in ms) that a checkpoint may take. */
-	private final long checkpointTimeout;
+	private long checkpointTimeout;
 
 	/** The min time(in ms) to delay after a checkpoint could be triggered. Allows to
 	 * enforce minimum processing time between checkpoint attempts */
@@ -188,6 +188,8 @@ public class CheckpointCoordinator {
 	private final Clock clock;
 
 	private volatile boolean isCheckpointSchedulerEnabled = true;
+
+	private CheckpointCoordinatorConfiguration chkConfig;
 	// --------------------------------------------------------------------------------------------
 
 	public CheckpointCoordinator(
@@ -253,6 +255,7 @@ public class CheckpointCoordinator {
 		}
 
 		this.job = checkNotNull(job);
+		this.chkConfig = chkConfig;
 		this.baseInterval = baseInterval;
 		this.checkpointTimeout = chkConfig.getCheckpointTimeout();
 		this.minPauseBetweenCheckpoints = minPauseBetweenCheckpoints;
@@ -339,6 +342,11 @@ public class CheckpointCoordinator {
 	 */
 	public void setCheckpointStatsTracker(@Nullable CheckpointStatsTracker statsTracker) {
 		this.statsTracker = statsTracker;
+	}
+
+	public void configureCheckpointTimeout(long checkpointTimeout) {
+		chkConfig.setCheckpointTimeout(checkpointTimeout);
+		this.checkpointTimeout = chkConfig.getCheckpointTimeout();
 	}
 
 	// --------------------------------------------------------------------------------------------
@@ -1000,7 +1008,7 @@ public class CheckpointCoordinator {
 			for (ExecutionVertex ev : tasksToCommitTo) {
 				Execution ee = ev.getCurrentExecutionAttempt();
 				if (ee != null) {
-					ee.notifyCheckpointDiscarded(p.getCheckpointId(), checkpointTimeout);
+					ee.notifyCheckpointDiscarded(p.getCheckpointId(), p.getCheckpointTimestamp());
 				}
 			}
 		}
