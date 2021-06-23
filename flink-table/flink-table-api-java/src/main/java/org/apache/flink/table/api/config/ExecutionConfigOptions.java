@@ -277,6 +277,12 @@ public class ExecutionConfigOptions {
 				"MiniBatch is triggered with the allowed latency interval and when the maximum number of buffered records reached. " +
 				"If `kwai.table.conf.table.optimizer.window.agg-phase-strategy` is TWO_PHASE, its value must be positive.");
 
+	@Documentation.TableOption(execMode = Documentation.ExecMode.STREAMING)
+	public static final ConfigOption<Integer> TABLE_OPTIMIZER_WINDOW_AGG_CUMULATIVE_BUFFER_PANE_NUM =
+		key(KWAI_TABLE_CONF_PREFIX + "table.optimizer.window.agg.cumulative.buffer.pane.num")
+			.defaultValue(1)
+			.withDescription("The number of window pane can be buffered for cumulative window MiniBatch. ");
+
 	// ------------------------------------------------------------------------
 	//  Other Exec Options
 	// ------------------------------------------------------------------------

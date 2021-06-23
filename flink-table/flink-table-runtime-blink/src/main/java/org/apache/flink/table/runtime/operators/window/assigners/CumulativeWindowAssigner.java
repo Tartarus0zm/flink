@@ -74,6 +74,10 @@ public class CumulativeWindowAssigner extends PanedWindowAssigner<TimeWindow> im
 		}
 	}
 
+	public long getStep() {
+		return step;
+	}
+
 	@Override
 	public Collection<TimeWindow> assignWindows(BaseRow element, long timestamp) {
 		List<TimeWindow> windows = new ArrayList<>();

@@ -128,7 +128,7 @@ public abstract class WindowOperator<K, W extends Window>
 
 	protected final boolean sendRetraction;
 
-	private final int rowtimeIndex;
+	protected final int rowtimeIndex;
 
 	/**
 	 * The allowed lateness for elements. This is used for:
@@ -156,18 +156,18 @@ public abstract class WindowOperator<K, W extends Window>
 
 	protected transient InternalTimerService<W> internalTimerService;
 
-	private transient InternalValueState<K, W, BaseRow> windowState;
+	protected transient InternalValueState<K, W, BaseRow> windowState;
 
 	protected transient InternalValueState<K, W, BaseRow> previousState;
 
-	private transient TriggerContext triggerContext;
+	protected transient TriggerContext triggerContext;
 
 	// ------------------------------------------------------------------------
 	// Metrics
 	// ------------------------------------------------------------------------
 
 	private transient Counter numLateRecordsDropped;
-	private transient Meter lateRecordsDroppedRate;
+	protected transient Meter lateRecordsDroppedRate;
 	private transient Gauge<Long> watermarkLatency;
 	protected transient RecordLatency droppedDelayTime;
 
@@ -544,10 +544,14 @@ public abstract class WindowOperator<K, W extends Window>
 	 * by setting the {@code key} and {@code window} fields. No internal state must be kept in
 	 * the {@code TriggerContext}
 	 */
-	private class TriggerContext implements Trigger.OnMergeContext {
+	protected class TriggerContext implements Trigger.OnMergeContext {
 
 		private W window;
 		private Collection<W> mergedWindows;
+
+		void setWindow(W window) {
+			this.window = window;
+		}
 
 		public void open() throws Exception {
 			trigger.open(this);

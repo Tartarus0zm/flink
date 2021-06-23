@@ -42,7 +42,7 @@ import java.util.Collections;
  */
 public class CumulativeAggregateWindowOperatorWithoutLateness<K> extends AggregateWindowOperator<K, TimeWindow> {
 
-	private final CumulativeWindowAssigner cumulativeWindowAssigner;
+	protected final CumulativeWindowAssigner cumulativeWindowAssigner;
 
 	CumulativeAggregateWindowOperatorWithoutLateness(
 		NamespaceAggsHandleFunction<TimeWindow> windowAggregator,
