@@ -82,6 +82,7 @@ public class KafkaOptions {
 
 	/**
 	 * 'final.kafka.consumer.topic' can override consumer's topic by force.
+	 * Multi topics can be separated by dot.
 	 */
 	public static final ConfigOption<String> KAFKA_CONSUMER_TOPIC =
 		ConfigOptions.key(KafkaConfig.KAFKA_FINAL_PREFIX + "consumer.topic")
