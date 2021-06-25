@@ -15,18 +15,18 @@ public class JobEnvironmentConstants {
 	public static final String QINGTENG_DOMAIN_URL = "qingteng.domain.url";
 	public static final String STAGING_QINGTENG_DOMAIN_URL = "http://themis-gateway.staging.internal";
 	public static final String PRODUCTION_QINGTENG_DOMAIN_URL = "http://themis-gateway.internal";
-	public static final String US_OVERSEA_QINGTENG_DOMAIN_URL = "";
+	public static final String US_OVERSEA_QINGTENG_DOMAIN_URL = "http://themis-gateway-oversea.internal";
 	public static final String TEST_QINGTENG_DOMAIN_URL = "http://themis-gateway.test.internal";
 
 	public static final String QINGTENG_DOMAIN_APPKEY = "qingteng.domain.appkey";
 	public static final String STAGING_QINGTENG_DOMAIN_APPKEY = "92B537EE44A74841895A0DF33CA6144C";
 	public static final String PRODUCTION_QINGTENG_DOMAIN_APPKEY = "B366E5D216494AF18C1D653AED121F40";
-	public static final String US_OVERSEA_QINGTENG_DOMAIN_APPKEY = "";
+	public static final String US_OVERSEA_QINGTENG_DOMAIN_APPKEY = "3F967A624CCA4E31BD62AFA1D1F77619";
 	public static final String TEST_QINGTENG_DOMAIN_APPKEY = "D9D9BA1CC9F44F729A62950DF31DE291";
 
 	public static final String QINGTENG_DOMAIN_APPSECRET = "qingteng.domain.appsecret";
 	public static final String STAGING_QINGTENG_DOMAIN_APPSECRET = "A503919AB0C44B8F89410F1E32CF8106";
 	public static final String PRODUCTION_QINGTENG_DOMAIN_APPSECRET = "7A8E6A5432BB4C0DB29D47574B9B8898";
-	public static final String US_OVERSEA_QINGTENG_DOMAIN_APPSECRET = "";
+	public static final String US_OVERSEA_QINGTENG_DOMAIN_APPSECRET = "A79CB22C1FAA44D7B20456B934C3BA2E";
 	public static final String TEST_QINGTENG_DOMAIN_APPSECRET = "9867162EF1A240A697F424D204748FEB";
 }

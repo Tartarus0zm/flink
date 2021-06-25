@@ -24,10 +24,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.Properties;
-
 import static org.apache.flink.util.HttpUtil.CHECK_KAFKA_TOPIC_PARTITIONS_API;
-import static org.apache.flink.util.Preconditions.checkNotNull;
 
 /**
  * Kwai kafka related.
@@ -36,10 +33,6 @@ public class KafkaUtils {
 
 	private static final Logger LOG = LoggerFactory.getLogger(KafkaUtils.class);
 
-	public static final String UNKNOWN = "unknown";
-	public static final String KWAI_KAFKA_TOPIC_CLUSTER = "kwai.kafka.topic.cluster";
-	public static final String DELIMITER = ":";
-	public static final String BOOTSTRAP_SERVERS = "bootstrap.servers";
 	public static final String SOURCE_NAME_PREFIX = "KafkaConsumer";
 
 	public static final String FLINK_KAFKA_CONSUMER08_CLASS_NAME = "FlinkKafkaConsumer08";
@@ -50,45 +43,6 @@ public class KafkaUtils {
 	private static final String SOURCE_NAME_REGEX = SOURCE_NAME_PREFIX + "\\(.*;.*;.*\\)";
 
 	private KafkaUtils() {}
-
-	public static String getKafkaClusterResult(String brokerList) throws Exception {
-		checkNotNull(brokerList);
-		String response  = HttpUtil.sendGet(HttpUtil.QINGTENG_KAFKA_CLUSTER_URL, "/broker/cluster?brokers=" + brokerList);
-		return JsonUtil.parseKafkaClusterResult(response);
-	}
-
-	public static String getKafkaClusterBrokers(String cluster) throws Exception {
-		checkNotNull(cluster);
-		String response = HttpUtil.sendGet(HttpUtil.QINGTENG_KAFKA_CLUSTER_URL, "/brokers_c?clusterName=" + cluster);
-		return JsonUtil.parseKafkaClusterBrokers(response);
-	}
-
-	public static void updateCluster(Properties properties) {
-		String brokers = properties.getProperty(BOOTSTRAP_SERVERS);
-		if (brokers == null) {
-			LOG.warn("Brokers should not be null.");
-			if (!properties.containsKey(KWAI_KAFKA_TOPIC_CLUSTER)) {
-				properties.setProperty(KWAI_KAFKA_TOPIC_CLUSTER, UNKNOWN);
-			}
-			return;
-		}
-
-		if (!properties.containsKey(KWAI_KAFKA_TOPIC_CLUSTER)){
-			String topicCluster = getTopicCluster(brokers);
-			properties.setProperty(KWAI_KAFKA_TOPIC_CLUSTER, topicCluster);
-		}
-	}
-
-	public static String getTopicCluster(String brokerList) {
-		String cluster = null;
-		try {
-			cluster = getKafkaClusterResult(brokerList);
-		} catch (Exception e) {
-			LOG.warn("Fail to get kafka topic's cluster with brokers {}", brokerList, e);
-		}
-		return StringUtils.isNotEmpty(cluster)
-			? cluster : UNKNOWN;
-	}
 
 	/**
 	 * sourceName: KafkaConsumer(cluster;topics;group_id).

@@ -53,7 +53,6 @@ public class HttpUtil {
 	private static final int readTimeout = 15000;
 	private static final int connTimeout = 10000;
 
-	public static final String QINGTENG_KAFKA_CLUSTER_URL = "https://api-qingteng.corp.kuaishou.com/api/internal/kafka";
 	public static final String AUTHORIZATION_CENTER_URL = "http://dsc-auth.internal/dp/auth/kafka/api/authenticate";
 	public static final String KEY_CENTER_URL = "http://yz.infra-keycenter-gateway.internal";
 
