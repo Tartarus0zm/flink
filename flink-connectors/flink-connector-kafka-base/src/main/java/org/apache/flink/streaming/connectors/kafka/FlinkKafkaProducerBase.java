@@ -18,7 +18,6 @@
 package org.apache.flink.streaming.connectors.kafka;
 
 import org.apache.flink.annotation.Internal;
-import org.apache.flink.api.common.KafkaConfig;
 import org.apache.flink.api.common.functions.RuntimeContext;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.GlobalConfiguration;
@@ -135,7 +134,6 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 
 		if (conf.get(CONNECTOR_CALL_QINGTENG_KAFKA_REST)) {
 			LOG.info("Kafka producer ready to call qingteng rest to updateCluster.");
-//			KafkaUtils.updateCluster(this.producerConfig, conf.get(RestOptions.JOB_RUNNTIME_DOMAIN));
 			KafkaUtils.updateClusterAndBrokers(conf, KafkaOptions.KAFKA_PRODUCER_CLUSTER.key(),
 				this.producerConfig);
 		}

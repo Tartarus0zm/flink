@@ -6,6 +6,8 @@ import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.RestOptions;
 import org.apache.flink.util.HttpUtil;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -77,8 +79,7 @@ public class KafkaUtils {
 		return getFinalTopics(conf, topicKey, Collections.singletonList(defaultTopic)).get(0);
 	}
 
-	public static List<String> getFinalTopics(Configuration conf, String topicKey,
-											  List<String> defaultTopics) {
+	public static List<String> getFinalTopics(Configuration conf, String topicKey, List<String> defaultTopics) {
 		Map<String, String> finalKafkaConf = conf.getFromPrefix(KafkaConfig.KAFKA_FINAL_PREFIX);
 		String finalTopic = finalKafkaConf.get(topicKey);
 		if (finalTopic != null) {
@@ -89,8 +90,7 @@ public class KafkaUtils {
 		}
 	}
 
-	public static Properties getFinalProps(Configuration conf, String propertyPrefix,
-										   Properties defaultProps) {
+	public static Properties getFinalProps(Configuration conf, String propertyPrefix, Properties defaultProps) {
 		Map<String, String> finalKafkaConf = conf.getFromPrefix(KafkaConfig.KAFKA_FINAL_PREFIX);
 
 		for (Map.Entry<String, String> entry: finalKafkaConf.entrySet()) {
@@ -106,27 +106,40 @@ public class KafkaUtils {
 	}
 
 	// Call url may be heavy for constructor.
-	public static void updateClusterAndBrokers(Configuration conf, String clusterKey,
-											   Properties defaultProperties) {
+	public static void updateClusterAndBrokers(Configuration conf, String clusterKey, Properties defaultProperties) {
 		Map<String, String> finalKafkaConf = conf.getFromPrefix(KafkaConfig.KAFKA_FINAL_PREFIX);
 		String finalCluster = finalKafkaConf.get(clusterKey);
 		String defaultCluster = defaultProperties.getProperty(KWAI_KAFKA_TOPIC_CLUSTER);
+		String domain = conf.get(RestOptions.JOB_RUNNTIME_DOMAIN);
+
 		if (finalCluster != null && !finalCluster.equals(defaultCluster)) {
 			LOG.warn("{} is set {} to override previous {}", clusterKey, finalCluster, defaultCluster);
 			defaultProperties.put(KWAI_KAFKA_TOPIC_CLUSTER, finalCluster);
 			try {
-				defaultProperties.put(BOOTSTRAP_SERVERS, getKafkaClusterBrokers(finalCluster));
+				defaultProperties.put(BOOTSTRAP_SERVERS, getBrokers(domain, finalCluster));
 			} catch (Exception e) {
 				throw new RuntimeException("Fail to get kafka brokers for cluster " + finalCluster, e);
 			}
 		} else {
-			updateCluster(defaultProperties, conf.get(RestOptions.JOB_RUNNTIME_DOMAIN));
+			updateCluster(defaultProperties, domain);
 		}
 	}
 
-	private static String getKafkaClusterBrokers(String cluster) throws Exception {
-		checkNotNull(cluster);
-		String response = HttpUtil.sendGet(HttpUtil.QINGTENG_KAFKA_CLUSTER_URL, "/brokers_c?clusterName=" + cluster);
-		return JsonUtil.parseKafkaClusterBrokers(response);
+	private static String getBrokers(String domain, String clusterName) {
+		String result;
+		try {
+			result = HttpUtil.qingtengHttpGet(domain, HttpUtil.QINGTENG_GET_BOOTSTRAPS + "?cluster=" + clusterName);
+		} catch (Exception e) {
+			throw new RuntimeException("Fail to get brokers for kafka cluster " + clusterName, e);
+		}
+
+		JsonObject response = new JsonParser().parse(result).getAsJsonObject();
+		if (response.get("code").getAsInt() == 0
+			&& response.get("data") != null
+			&& response.get("data").getAsJsonObject().get("bootstrap") != null) {
+				return response.get("data").getAsJsonObject().get("bootstrap").getAsString();
+		} else {
+			throw new RuntimeException("Fail to get brokers for kafka cluster " + clusterName);
+		}
 	}
 }

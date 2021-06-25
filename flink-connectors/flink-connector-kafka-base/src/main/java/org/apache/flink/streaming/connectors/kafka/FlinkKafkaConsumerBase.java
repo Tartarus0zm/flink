@@ -330,7 +330,6 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 
 		if (conf.get(CONNECTOR_CALL_QINGTENG_KAFKA_REST)) {
 			LOG.info("Kafka consumer ready to call qingteng rest to updateCluster.");
-//			KafkaUtils.updateCluster(properties, conf.get(RestOptions.JOB_RUNNTIME_DOMAIN));
 			KafkaUtils.updateClusterAndBrokers(conf, KafkaOptions.KAFKA_CONSUMER_CLUSTER.key(), properties);
 		}
 	}
