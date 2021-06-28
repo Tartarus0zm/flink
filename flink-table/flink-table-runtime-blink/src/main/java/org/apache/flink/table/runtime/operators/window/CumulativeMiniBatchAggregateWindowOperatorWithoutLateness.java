@@ -185,6 +185,11 @@ public class CumulativeMiniBatchAggregateWindowOperatorWithoutLateness<K> extend
 					}
 					// register a clean up timer for the window
 					registerCleanupTimer(window);
+				} else {
+					LOG.warn("This is a bug! " +
+						"{} must have a actual window for current watermark {} !!!!",
+						timestamp,
+						internalTimerService.currentWatermark());
 				}
 				numOfBufferedElements++;
 				bundleTrigger.onElement(inputRow);
