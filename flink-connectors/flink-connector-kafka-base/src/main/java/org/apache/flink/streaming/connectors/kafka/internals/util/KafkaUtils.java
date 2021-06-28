@@ -1,9 +1,11 @@
 package org.apache.flink.streaming.connectors.kafka.internals.util;
 
 import org.apache.flink.annotation.Internal;
-import org.apache.flink.api.common.KafkaConfig;
+import org.apache.flink.configuration.ConfigOption;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.KafkaOptions;
 import org.apache.flink.configuration.RestOptions;
+import org.apache.flink.streaming.connectors.kafka.config.KafkaConnectorConfig;
 import org.apache.flink.util.HttpUtil;
 
 import com.google.gson.JsonObject;
@@ -12,12 +14,15 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 
 import static org.apache.flink.streaming.connectors.kafka.internals.util.HttpUtil.GET_KAFKA_TOPIC_CLUSTER_BY_BROKERS_API;
+import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
 /**
@@ -31,6 +36,7 @@ public class KafkaUtils {
 	public static final String UNKNOWN = "unknown";
 	public static final String KWAI_KAFKA_TOPIC_CLUSTER = "kwai.kafka.topic.cluster";
 	public static final String DELIMITER = ":";
+	public static final String COMMA = ",";
 	public static final String BOOTSTRAP_SERVERS = "bootstrap.servers";
 
 	private KafkaUtils() {}
@@ -48,20 +54,18 @@ public class KafkaUtils {
 		return JsonUtil.parseKafkaClusterResult(response);
 	}
 
-	public static void updateCluster(Properties properties, String jobDomain) {
-		String brokers = properties.getProperty(BOOTSTRAP_SERVERS);
-		if (brokers == null) {
-			LOG.warn("Brokers should not be null.");
-			if (!properties.containsKey(KWAI_KAFKA_TOPIC_CLUSTER)) {
+	private static String updateCluster(Configuration conf, Properties properties, String jobDomain) {
+		if (!properties.containsKey(KWAI_KAFKA_TOPIC_CLUSTER)) {
+			String brokers = properties.getProperty(BOOTSTRAP_SERVERS);
+			if (conf.getBoolean(KafkaConnectorConfig.CONNECTOR_CALL_QINGTENG_KAFKA_REST) && brokers != null) {
+				properties.setProperty(KWAI_KAFKA_TOPIC_CLUSTER, getTopicCluster(brokers, jobDomain));
+			} else {
+				LOG.warn("Set cluster to {} because the config disable calling qingteng or brokers are null", UNKNOWN);
 				properties.setProperty(KWAI_KAFKA_TOPIC_CLUSTER, UNKNOWN);
 			}
-			return;
 		}
 
-		if (!properties.containsKey(KWAI_KAFKA_TOPIC_CLUSTER)){
-			String topicCluster = getTopicCluster(brokers, jobDomain);
-			properties.setProperty(KWAI_KAFKA_TOPIC_CLUSTER, topicCluster);
-		}
+		return properties.getProperty(KWAI_KAFKA_TOPIC_CLUSTER);
 	}
 
 	private static String getTopicCluster(String brokerList, String jobDomain) {
@@ -75,57 +79,14 @@ public class KafkaUtils {
 			? cluster : UNKNOWN;
 	}
 
-	public static String getFinalTopic(Configuration conf, String topicKey, String defaultTopic) {
-		return getFinalTopics(conf, topicKey, Collections.singletonList(defaultTopic)).get(0);
-	}
-
-	public static List<String> getFinalTopics(Configuration conf, String topicKey, List<String> defaultTopics) {
-		Map<String, String> finalKafkaConf = conf.getFromPrefix(KafkaConfig.KAFKA_FINAL_PREFIX);
-		String finalTopic = finalKafkaConf.get(topicKey);
-		if (finalTopic != null) {
-			LOG.warn("{} is set {} to override previous {}", topicKey, finalTopic, defaultTopics);
-			return Collections.singletonList(finalTopic);
-		} else {
-			return defaultTopics;
-		}
-	}
-
-	public static Properties getFinalProps(Configuration conf, String propertyPrefix, Properties defaultProps) {
-		Map<String, String> finalKafkaConf = conf.getFromPrefix(KafkaConfig.KAFKA_FINAL_PREFIX);
-
-		for (Map.Entry<String, String> entry: finalKafkaConf.entrySet()) {
-			String key = entry.getKey();
-			String value = entry.getValue();
-			if (key.startsWith(propertyPrefix)) {
-				String finalKey = key.replace(propertyPrefix, "");
-				LOG.warn("{} is set {} to override previous {}", key, value, defaultProps.getProperty(finalKey));
-				defaultProps.put(finalKey, value);
-			}
-		}
-		return defaultProps;
-	}
-
-	// Call url may be heavy for constructor.
-	public static void updateClusterAndBrokers(Configuration conf, String clusterKey, Properties defaultProperties) {
-		Map<String, String> finalKafkaConf = conf.getFromPrefix(KafkaConfig.KAFKA_FINAL_PREFIX);
-		String finalCluster = finalKafkaConf.get(clusterKey);
-		String defaultCluster = defaultProperties.getProperty(KWAI_KAFKA_TOPIC_CLUSTER);
+	private static String getBrokers(Configuration conf, String clusterName) {
 		String domain = conf.get(RestOptions.JOB_RUNNTIME_DOMAIN);
-
-		if (finalCluster != null && !finalCluster.equals(defaultCluster)) {
-			LOG.warn("{} is set {} to override previous {}", clusterKey, finalCluster, defaultCluster);
-			defaultProperties.put(KWAI_KAFKA_TOPIC_CLUSTER, finalCluster);
-			try {
-				defaultProperties.put(BOOTSTRAP_SERVERS, getBrokers(domain, finalCluster));
-			} catch (Exception e) {
-				throw new RuntimeException("Fail to get kafka brokers for cluster " + finalCluster, e);
-			}
-		} else {
-			updateCluster(defaultProperties, domain);
+		// TODO: unify the visit to connector.call.qingteng-kafka-rest
+		if (!conf.getBoolean(KafkaConnectorConfig.CONNECTOR_CALL_QINGTENG_KAFKA_REST)) {
+			throw new RuntimeException("Unable to get " + clusterName + "'s brokers " +
+				"because connector.call.qingteng-kafka-rest is false");
 		}
-	}
 
-	private static String getBrokers(String domain, String clusterName) {
 		String result;
 		try {
 			result = HttpUtil.qingtengHttpGet(domain, HttpUtil.QINGTENG_GET_BOOTSTRAPS + "?cluster=" + clusterName);
@@ -141,5 +102,104 @@ public class KafkaUtils {
 		} else {
 			throw new RuntimeException("Fail to get brokers for kafka cluster " + clusterName);
 		}
+	}
+
+	public static List<String> updateConfig(Configuration conf, Properties properties, List<String> originalTopics) {
+		String domain = conf.get(RestOptions.JOB_RUNNTIME_DOMAIN);
+		String originalCluster = updateCluster(conf, properties, domain);
+		Collections.sort(originalTopics);
+		String identifier = originalCluster + COMMA + String.join(COMMA, originalTopics);
+
+		List<String> newTopics = null;
+		String suffix = getSuffix(conf, identifier);
+		if (suffix != null) {
+			newTopics = updateClusterAndTopics(conf, properties, identifier, suffix);
+			updateProperties(conf, properties, identifier, suffix);
+		} else {
+			LOG.warn("For {}, it doesn't belong to any identifier group and no need to update anything", identifier);
+		}
+
+		return newTopics == null ? originalTopics : newTopics;
+	}
+
+	// The default identifier group is final.kafka.identifier unless it is set by user.
+	// In this case, the unmatched suffix will return null.
+	// The intention for this is to support configs for all topics without specifying identifier.
+	private static String getSuffix(Configuration conf, String identifier) {
+		String suffix = null;
+		Map<String, String> identifierMap = conf.getFromPrefix(KafkaOptions.KAFKA_IDENTIFIER.key());
+		for (Map.Entry<String, String> entry: identifierMap.entrySet()) {
+			if (entry.getValue().trim().equals(identifier)) {
+				if (entry.getKey().trim().equals(KafkaOptions.KAFKA_IDENTIFIER.key())) {
+					suffix = "";
+				} else {
+					String[] keyData = entry.getKey().split("\\.");
+					String index = keyData[keyData.length - 1].trim();
+					checkArgument(StringUtils.isNumeric(index), "The suffix should be a number.");
+					suffix = "." + index;
+				}
+				break;
+			}
+		}
+
+		if (suffix == null && !identifierMap.containsKey(KafkaOptions.KAFKA_IDENTIFIER.key())) {
+			suffix = "";
+		}
+		return suffix;
+	}
+
+	private static List<String> updateClusterAndTopics(Configuration conf, Properties properties,
+													String identifier, String suffix) {
+		List<String> newTopics = null;
+		String configData = getValue(conf, KafkaOptions.KAFKA_CLUSTER_TOPIC, suffix);
+		if (configData != null) {
+			if (suffix.equals("")) {
+				LOG.warn("For cluster and topics update to {}, it is suggested to add suffix index after key " +
+					"to avoid update all", configData);
+			}
+
+			String[] configValues = configData.split(",");
+			if (configValues.length < 2) {
+				throw new IllegalArgumentException("The length of cluster and topics must be more than one.");
+			}
+
+			String newCluster = configValues[0].trim();
+			if (!identifier.split(",")[0].equals(newCluster)) {
+				properties.setProperty(BOOTSTRAP_SERVERS, getBrokers(conf, newCluster));
+				properties.setProperty(KWAI_KAFKA_TOPIC_CLUSTER, newCluster);
+			}
+
+			newTopics = new ArrayList<>();
+			for (int index = 1; index < configValues.length; ++index) {
+				newTopics.add(configValues[index].trim());
+			}
+			LOG.info("Forcibly override {} to {}", identifier, configData);
+		}
+
+		return newTopics;
+	}
+
+	private static void updateProperties(Configuration conf, Properties properties, String identifier, String suffix) {
+		String configData = getValue(conf, KafkaOptions.KAFKA_PROPERTIES, suffix);
+		if (configData != null) {
+			Arrays.stream(configData.split(",")).forEach(property -> {
+				String[] data = property.split(":");
+				if (data.length < 2) {
+					throw new IllegalArgumentException("The kafka property {} is not like key:value" + property);
+				}
+				LOG.info("Forcibly override kafka property to {} for {}", property, identifier);
+				properties.put(data[0].trim(), data[1].trim());
+			});
+		}
+	}
+
+	private static String getValue(Configuration conf, ConfigOption<String> configOption, String suffix) {
+		String targetKey = configOption.key() + suffix;
+		for (Map.Entry<String, String> entry: conf.getFromPrefix(configOption.key()).entrySet()) {
+			if (entry.getKey().equals(targetKey)) {
+				return entry.getValue();
+			}
+		}
+		return null;
 	}
 }

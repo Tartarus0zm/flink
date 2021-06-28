@@ -20,7 +20,6 @@ package org.apache.flink.streaming.connectors.kafka;
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.GlobalConfiguration;
-import org.apache.flink.configuration.KafkaOptions;
 import org.apache.flink.metrics.Gauge;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.runtime.state.FunctionSnapshotContext;
@@ -42,6 +41,7 @@ import org.apache.kafka.common.MetricName;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -129,12 +129,16 @@ public abstract class FlinkKafkaTwoClustersProducerBase<IN> extends AbstractFlin
 
 		Configuration conf = GlobalConfiguration.loadConfiguration();
 
-		checkClusterValidation(conf);
+		String topic1 = KafkaUtils.updateConfig(conf, producerConfig1, Arrays.asList(defaultTopicId)).get(0);
+		String topic2 = KafkaUtils.updateConfig(conf, producerConfig2, Arrays.asList(defaultTopicId)).get(0);
+		if (topic1.equals(topic2)) {
+			throw new IllegalArgumentException("The topics are different({}、{}) for Two cluster kafka producer");
+		} else {
+			this.defaultTopicId = topic1;
+		}
 
-		this.producerConfig1 = KafkaUtils.getFinalProps(conf,
-			KafkaOptions.KAFKA_PRODUCER_PROPERTY_PREFIX.key(), producerConfig1);
-		this.producerConfig2 = KafkaUtils.getFinalProps(conf,
-			KafkaOptions.KAFKA_PRODUCER_PROPERTY_PREFIX.key(), producerConfig2);
+		this.producerConfig1 = producerConfig1;
+		this.producerConfig2 = producerConfig2;
 
 		producerConfigInit(this.producerConfig1);
 		producerConfigInit(this.producerConfig2);
@@ -158,14 +162,6 @@ public abstract class FlinkKafkaTwoClustersProducerBase<IN> extends AbstractFlin
 			partitionDiscoveryIntervalMillis1, partitionDiscoveryIntervalMillis2);
 
 		this.producerLatch = new ProducerLatch();
-	}
-
-	private void checkClusterValidation(Configuration conf) {
-		if (conf.contains(KafkaOptions.KAFKA_PRODUCER_CLUSTER)
-			|| conf.containsKey(KafkaOptions.KAFKA_PRODUCER_PROPERTY_PREFIX.key() + KafkaUtils.BOOTSTRAP_SERVERS)) {
-			throw new IllegalArgumentException(
-				"Forbidden to forcefully change origin cluster or bootstrap.servers for FlinkKafkaTwoClustersProducer");
-		}
 	}
 
 	// ---------------------------------- Properties --------------------------

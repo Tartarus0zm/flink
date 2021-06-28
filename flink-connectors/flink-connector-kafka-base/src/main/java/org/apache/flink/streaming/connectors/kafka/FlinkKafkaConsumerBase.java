@@ -20,7 +20,6 @@ package org.apache.flink.streaming.connectors.kafka;
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.ExecutionConfig;
-import org.apache.flink.api.common.KafkaConfig;
 import org.apache.flink.api.common.eventtime.WatermarkStrategy;
 import org.apache.flink.api.common.state.ListState;
 import org.apache.flink.api.common.state.ListStateDescriptor;
@@ -33,7 +32,6 @@ import org.apache.flink.api.java.tuple.Tuple3;
 import org.apache.flink.api.java.typeutils.ResultTypeQueryable;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.GlobalConfiguration;
-import org.apache.flink.configuration.KafkaOptions;
 import org.apache.flink.metrics.Counter;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.runtime.dispatcher.ReservedDynamicConfig;
@@ -91,7 +89,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 
 import static org.apache.flink.configuration.KafkaOptions.CHECK_STATE_COMPATIBILITY;
-import static org.apache.flink.streaming.connectors.kafka.config.KafkaConnectorConfig.CONNECTOR_CALL_QINGTENG_KAFKA_REST;
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.COMMITS_FAILED_METRICS_COUNTER;
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.COMMITS_SUCCEEDED_METRICS_COUNTER;
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.FLINK_KAFKA_CONSUMER_VERSION;
@@ -309,11 +306,7 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 			boolean useMetrics,
 			Properties props) {
 		conf = GlobalConfiguration.loadConfiguration();
-
-		// Force override process
-		Map<String, String> finalKafkaConf = conf.getFromPrefix(KafkaConfig.KAFKA_FINAL_PREFIX);
-		topics = KafkaUtils.getFinalTopics(conf, KafkaOptions.KAFKA_CONSUMER_TOPIC.key(), topics);
-		props = KafkaUtils.getFinalProps(conf, KafkaOptions.KAFKA_CONSUMER_PROPERTY_PREFIX.key(), props);
+		topics = KafkaUtils.updateConfig(conf, props, topics);
 
 		this.topicsDescriptor = new KafkaTopicsDescriptor(topics, topicPattern);
 		this.deserializer = checkNotNull(deserializer, "valueDeserializer");
@@ -327,11 +320,6 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 
 		checkGroupId(props);
 		this.properties = props;
-
-		if (conf.get(CONNECTOR_CALL_QINGTENG_KAFKA_REST)) {
-			LOG.info("Kafka consumer ready to call qingteng rest to updateCluster.");
-			KafkaUtils.updateClusterAndBrokers(conf, KafkaOptions.KAFKA_CONSUMER_CLUSTER.key(), properties);
-		}
 	}
 
 	/**

@@ -73,51 +73,43 @@ public class KafkaOptions {
 			.withDescription("Whether to check kafka consumer topic compatibility.");
 
 	/**
-	 * Prefix with 'final.kafka.consumer.property.' can override kafka consumer property by force.
+	 * Use final.kafka.identifier to specify the cluster and topic which is separated by comma.
+	 * If you need specify multi keys, add suffix .{index} (index is a number) after the key
+	 * to distinguish between each other.
+	 * The configs which prefix is final.kafka. and suffix is .{index} belong to the same identifier.
+	 * If the consumer has multi topics, the topics should by sort by alphabet after cluster.
+	 * A comprehensive and suggested example is as follow:
+	 * final.kafka.identifier.0: af-log1,flink-default-sink
+	 * final.kafka.cluster-topic.0: af-log1,hdp_for_ljg
+	 * final.kafka.properties.0: max.request.size:5242880
 	 */
-	public static final ConfigOption<String> KAFKA_CONSUMER_PROPERTY_PREFIX =
-		ConfigOptions.key(KafkaConfig.KAFKA_FINAL_PREFIX + "consumer.property.")
-		.stringType()
-		.noDefaultValue();
-
-	/**
-	 * 'final.kafka.consumer.topic' can override consumer's topic by force.
-	 * Multi topics can be separated by dot.
-	 */
-	public static final ConfigOption<String> KAFKA_CONSUMER_TOPIC =
-		ConfigOptions.key(KafkaConfig.KAFKA_FINAL_PREFIX + "consumer.topic")
+	public static final ConfigOption<String> KAFKA_IDENTIFIER =
+		ConfigOptions.key(KafkaConfig.KAFKA_FINAL_PREFIX + "identifier")
 			.stringType()
 			.noDefaultValue();
 
 	/**
-	 * 'final.kafka.consumer.cluster' can override consumer's topic by force.
+	 * Use final.kafka.cluster-topic to specify the final cluster and topic.
+	 * If you need specify multi keys, add suffix .{index} (index is a number) after the key
+	 * to distinguish between each other.
+	 * The configs which prefix is final.kafka. and suffix is .{index} belong to the same identifier.
 	 */
-	public static final ConfigOption<String> KAFKA_CONSUMER_CLUSTER =
-		ConfigOptions.key(KafkaConfig.KAFKA_FINAL_PREFIX + "consumer.cluster")
+	public static final ConfigOption<String> KAFKA_CLUSTER_TOPIC =
+		ConfigOptions.key(KafkaConfig.KAFKA_FINAL_PREFIX + "cluster-topic")
 			.stringType()
 			.noDefaultValue();
 
 	/**
-	 * Prefix with 'final.kafka.producer.property.' can override kafka producer's property by force.
+	 * Use final.kafka.properties to specify the final properties.
+	 * If you need specify multi keys, add suffix .{index} (index is a number) after the key
+	 * to distinguish between each other. The config value can be key-value pair separated by comma.
+	 * The configs which prefix is final.kafka. and suffix is .{index} belong to the same identifier.
+	 * For common property configs, use final.kafka.properties only and do not specify final.kafka.identifier
+	 * Note: The properties can not distinguish consumer and producer for simplify since they do not effect each other.
+	 *
 	 */
-	public static final ConfigOption<String> KAFKA_PRODUCER_PROPERTY_PREFIX =
-		ConfigOptions.key(KafkaConfig.KAFKA_FINAL_PREFIX + "producer.property.")
-			.stringType()
-			.noDefaultValue();
-
-	/**
-	 * 'final.kafka.producer.topic' can override producer's topic by force.
-	 */
-	public static final ConfigOption<String> KAFKA_PRODUCER_TOPIC =
-		ConfigOptions.key(KafkaConfig.KAFKA_FINAL_PREFIX + "producer.topic")
-			.stringType()
-			.noDefaultValue();
-
-	/**
-	 * 'final.kafka.producer.cluster' can override producer's cluster by force.
-	 */
-	public static final ConfigOption<String> KAFKA_PRODUCER_CLUSTER =
-		ConfigOptions.key(KafkaConfig.KAFKA_FINAL_PREFIX + "producer.cluster")
+	public static final ConfigOption<String> KAFKA_PROPERTIES =
+		ConfigOptions.key(KafkaConfig.KAFKA_FINAL_PREFIX + "properties")
 			.stringType()
 			.noDefaultValue();
 }
