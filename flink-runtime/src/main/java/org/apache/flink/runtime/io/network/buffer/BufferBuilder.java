@@ -54,13 +54,21 @@ public class BufferBuilder {
 	 * @return created matching instance of {@link BufferConsumer} to this {@link BufferBuilder}.
 	 */
 	public BufferConsumer createBufferConsumer() {
+		return createBufferConsumer(positionMarker.cachedPosition);
+	}
+
+	public BufferConsumer createBufferConsumerFromBeginning() {
+		return createBufferConsumer(0);
+	}
+
+	private BufferConsumer createBufferConsumer(int currentReaderPosition) {
 		checkState(!bufferConsumerCreated, "Two BufferConsumer shouldn't exist for one BufferBuilder");
 		bufferConsumerCreated = true;
 		return new BufferConsumer(
 			memorySegment,
 			recycler,
 			positionMarker,
-			positionMarker.cachedPosition);
+			currentReaderPosition);
 	}
 
 	/**
@@ -119,6 +127,10 @@ public class BufferBuilder {
 	public boolean isFull() {
 		checkState(positionMarker.getCached() <= getMaxCapacity());
 		return positionMarker.getCached() == getMaxCapacity();
+	}
+
+	public boolean isEmpty() {
+		return positionMarker.getCached() == 0;
 	}
 
 	public int getMaxCapacity() {

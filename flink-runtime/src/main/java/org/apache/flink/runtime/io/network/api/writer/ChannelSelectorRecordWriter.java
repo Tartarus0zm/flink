@@ -100,10 +100,13 @@ public final class ChannelSelectorRecordWriter<T extends IOReadableWritable> ext
 	public BufferBuilder requestNewBufferBuilder(int targetChannel) throws IOException, InterruptedException {
 		checkState(bufferBuilders[targetChannel] == null || bufferBuilders[targetChannel].isFinished());
 
-		BufferBuilder bufferBuilder = targetPartition.getBufferBuilder();
-		targetPartition.addBufferConsumer(bufferBuilder.createBufferConsumer(), targetChannel);
-		bufferBuilders[targetChannel] = bufferBuilder;
-		return bufferBuilder;
+		return targetPartition.getBufferBuilder();
+	}
+
+	@Override
+	void addBufferConsumer(BufferBuilder bufferBuilder, int partialRecordLength, int subpartitionIndex) throws IOException {
+		targetPartition.addBufferConsumer(bufferBuilder.createBufferConsumerFromBeginning(), partialRecordLength, subpartitionIndex);
+		bufferBuilders[subpartitionIndex] = bufferBuilder;
 	}
 
 	@Override

@@ -18,12 +18,18 @@
 
 package org.apache.flink.runtime.io.network.partition.consumer;
 
+import org.apache.flink.core.memory.MemorySegmentProvider;
+import org.apache.flink.metrics.Counter;
 import org.apache.flink.runtime.event.TaskEvent;
 import org.apache.flink.runtime.execution.CancelTaskException;
+import org.apache.flink.runtime.io.network.ConnectionID;
+import org.apache.flink.runtime.io.network.ConnectionManager;
 import org.apache.flink.runtime.io.network.TaskEventPublisher;
+import org.apache.flink.runtime.io.network.buffer.UnavailableBuffer;
 import org.apache.flink.runtime.io.network.metrics.InputChannelMetrics;
 import org.apache.flink.runtime.io.network.partition.BufferAvailabilityListener;
 import org.apache.flink.runtime.io.network.partition.PartitionNotFoundException;
+import org.apache.flink.runtime.io.network.partition.PipelinedApproximateSubpartitionView;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionManager;
 import org.apache.flink.runtime.io.network.partition.ResultSubpartition.BufferAndBacklog;
@@ -62,6 +68,8 @@ public class LocalInputChannel extends InputChannel implements BufferAvailabilit
 
 	private volatile boolean isReleased;
 
+	private volatile boolean expired;
+
 	public LocalInputChannel(
 		SingleInputGate inputGate,
 		int channelIndex,
@@ -83,8 +91,22 @@ public class LocalInputChannel extends InputChannel implements BufferAvailabilit
 		int initialBackoff,
 		int maxBackoff,
 		InputChannelMetrics metrics) {
+		this(inputGate, channelIndex, partitionId, partitionManager, taskEventPublisher, initialBackoff, maxBackoff,
+			metrics.getNumBytesInLocalCounter(), metrics.getNumBuffersInLocalCounter());
+	}
 
-		super(inputGate, channelIndex, partitionId, initialBackoff, maxBackoff, metrics.getNumBytesInLocalCounter(), metrics.getNumBuffersInLocalCounter());
+	public LocalInputChannel(
+		SingleInputGate inputGate,
+		int channelIndex,
+		ResultPartitionID partitionId,
+		ResultPartitionManager partitionManager,
+		TaskEventPublisher taskEventPublisher,
+		int initialBackoff,
+		int maxBackoff,
+		Counter numBytesIn,
+		Counter numBuffersIn) {
+
+		super(inputGate, channelIndex, partitionId, initialBackoff, maxBackoff, numBytesIn, numBuffersIn);
 
 		this.partitionManager = checkNotNull(partitionManager);
 		this.taskEventPublisher = checkNotNull(taskEventPublisher);
@@ -165,6 +187,13 @@ public class LocalInputChannel extends InputChannel implements BufferAvailabilit
 	Optional<BufferAndAvailability> getNextBuffer() throws IOException, InterruptedException {
 		checkError();
 
+		if (expired) {
+			LOG.info("Last buffer is unavailable. Release resources for task {}, channel {}",
+				inputGate.getOwningTaskName(), channelIndex);
+			releaseAllResources();
+			return Optional.of(new BufferAndAvailability(new UnavailableBuffer(), false, 0));
+		}
+
 		ResultSubpartitionView subpartitionView = this.subpartitionView;
 		if (subpartitionView == null) {
 			// There is a possible race condition between writing a EndOfPartitionEvent (1) and flushing (3) the Local
@@ -186,10 +215,13 @@ public class LocalInputChannel extends InputChannel implements BufferAvailabilit
 		BufferAndBacklog next = subpartitionView.getNextBuffer();
 
 		if (next == null) {
-			if (subpartitionView.isReleased()) {
-				throw new CancelTaskException("Consumed partition " + subpartitionView + " has been released.");
-			} else {
+			if (!subpartitionView.isReleased()) {
 				return Optional.empty();
+			} else if (subpartitionView instanceof PipelinedApproximateSubpartitionView) {
+				LOG.warn("Consumed partition {} has been released and return empty.", subpartitionView);
+				return Optional.empty();
+			} else {
+				throw new CancelTaskException("Consumed partition " + subpartitionView + " has been released.");
 			}
 		}
 
@@ -251,6 +283,30 @@ public class LocalInputChannel extends InputChannel implements BufferAvailabilit
 				subpartitionView = null;
 			}
 		}
+	}
+
+	@Override
+	void consumeAndReleaseAllResources() throws IOException {
+		expired = true;
+		notifyChannelNonEmpty();
+	}
+
+	@Override
+	RemoteInputChannel toRemoteInputChannel(MemorySegmentProvider memorySegmentProvider,
+											ConnectionManager connectionManager,
+											ResultPartitionID partitionId,
+											ConnectionID producerAddress) {
+		return new RemoteInputChannel(inputGate, channelIndex, partitionId,
+			checkNotNull(producerAddress), connectionManager, initialBackoff,
+			maxBackoff, numBytesIn, numBuffersIn, memorySegmentProvider);
+	}
+
+	@Override
+	LocalInputChannel toLocalInputChannel(ResultPartitionManager partitionManager,
+										TaskEventPublisher taskEventPublisher,
+										ResultPartitionID partitionId) {
+		return new LocalInputChannel(inputGate, channelIndex, partitionId, partitionManager, taskEventPublisher,
+			initialBackoff, maxBackoff, numBytesIn, numBuffersIn);
 	}
 
 	@Override

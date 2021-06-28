@@ -49,6 +49,7 @@ import org.apache.flink.runtime.operators.testutils.MockInputSplitProvider;
 import org.apache.flink.runtime.query.KvStateRegistry;
 import org.apache.flink.runtime.shuffle.ShuffleEnvironment;
 import org.apache.flink.runtime.state.TestTaskStateManager;
+import org.apache.flink.runtime.taskexecutor.ConnectionReporter;
 import org.apache.flink.runtime.taskexecutor.KvStateService;
 import org.apache.flink.runtime.taskexecutor.NoOpPartitionProducerStateChecker;
 import org.apache.flink.runtime.taskexecutor.PartitionProducerStateChecker;
@@ -222,6 +223,7 @@ public final class TestTaskBuilder {
 			taskMetricGroup,
 			consumableNotifier,
 			partitionProducerStateChecker,
+			mock(ConnectionReporter.class),
 			true,
 			false,
 			new ConcurrentHashMap<>(),

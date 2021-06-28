@@ -37,7 +37,7 @@ class PipelinedSubpartitionView implements ResultSubpartitionView {
 	private final BufferAvailabilityListener availabilityListener;
 
 	/** Flag indicating whether this view has been released. */
-	private final AtomicBoolean isReleased;
+	protected final AtomicBoolean isReleased;
 
 	PipelinedSubpartitionView(PipelinedSubpartition parent, BufferAvailabilityListener listener) {
 		this.parent = checkNotNull(parent);
@@ -92,7 +92,8 @@ class PipelinedSubpartitionView implements ResultSubpartitionView {
 
 	@Override
 	public String toString() {
-		return String.format("PipelinedSubpartitionView(index: %d) of ResultPartition %s",
+		return String.format("%s(index: %d) of ResultPartition %s",
+				getClass().getSimpleName(),
 				parent.index,
 				parent.parent.getPartitionId());
 	}

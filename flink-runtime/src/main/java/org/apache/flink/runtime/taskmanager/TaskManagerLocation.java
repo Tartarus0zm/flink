@@ -208,6 +208,10 @@ public class TaskManagerLocation implements Comparable<TaskManagerLocation>, jav
 		return hostName;
 	}
 
+	public int getDataPort() {
+		return dataPort;
+	}
+
 	// --------------------------------------------------------------------------------------------
 	// Utilities
 	// --------------------------------------------------------------------------------------------

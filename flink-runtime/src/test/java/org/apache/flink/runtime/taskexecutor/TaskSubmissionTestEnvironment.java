@@ -225,7 +225,8 @@ class TaskSubmissionTestEnvironment implements AutoCloseable {
 			new TestGlobalAggregateManager(),
 			libraryCacheManager,
 			new RpcResultPartitionConsumableNotifier(jobMasterGateway, testingRpcService.getExecutor(), timeout),
-			partitionProducerStateChecker);
+			partitionProducerStateChecker,
+			null);
 	}
 
 	private static ShuffleEnvironment<?, ?> createShuffleEnvironment(

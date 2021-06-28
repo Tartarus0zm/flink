@@ -21,19 +21,27 @@ package org.apache.flink.runtime.io.network.partition.consumer;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.core.memory.MemorySegment;
 import org.apache.flink.core.memory.MemorySegmentProvider;
+import org.apache.flink.metrics.Counter;
 import org.apache.flink.runtime.event.TaskEvent;
 import org.apache.flink.runtime.io.network.ConnectionID;
+import org.apache.flink.runtime.io.network.ConnectionInfo;
 import org.apache.flink.runtime.io.network.ConnectionManager;
 import org.apache.flink.runtime.io.network.PartitionRequestClient;
+import org.apache.flink.runtime.io.network.TaskEventPublisher;
 import org.apache.flink.runtime.io.network.buffer.Buffer;
 import org.apache.flink.runtime.io.network.buffer.BufferListener;
 import org.apache.flink.runtime.io.network.buffer.BufferProvider;
 import org.apache.flink.runtime.io.network.buffer.BufferRecycler;
 import org.apache.flink.runtime.io.network.buffer.NetworkBuffer;
+import org.apache.flink.runtime.io.network.buffer.UnavailableBuffer;
 import org.apache.flink.runtime.io.network.metrics.InputChannelMetrics;
 import org.apache.flink.runtime.io.network.partition.PartitionNotFoundException;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
+import org.apache.flink.runtime.io.network.partition.ResultPartitionManager;
 import org.apache.flink.util.ExceptionUtils;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -57,6 +65,7 @@ import static org.apache.flink.util.Preconditions.checkState;
  * An input channel, which requests a remote partition queue.
  */
 public class RemoteInputChannel extends InputChannel implements BufferRecycler, BufferListener {
+	private static final Logger LOG = LoggerFactory.getLogger(RemoteInputChannel.class);
 
 	/** ID to distinguish this channel from other channels sharing the same TCP connection. */
 	private final InputChannelID id = new InputChannelID();
@@ -85,8 +94,9 @@ public class RemoteInputChannel extends InputChannel implements BufferRecycler, 
 	/**
 	 * The next expected sequence number for the next buffer. This is modified by the network
 	 * I/O thread only.
+	 * The initial value -1 means that it is not used.
 	 */
-	private int expectedSequenceNumber = 0;
+	private int expectedSequenceNumber = -1;
 
 	/** The initial number of exclusive buffers assigned to this channel. */
 	private int initialCredit;
@@ -122,6 +132,26 @@ public class RemoteInputChannel extends InputChannel implements BufferRecycler, 
 
 		super(inputGate, channelIndex, partitionId, initialBackOff, maxBackoff,
 			metrics.getNumBytesInRemoteCounter(), metrics.getNumBuffersInRemoteCounter());
+
+		this.connectionId = checkNotNull(connectionId);
+		this.connectionManager = checkNotNull(connectionManager);
+		this.memorySegmentProvider = memorySegmentProvider;
+	}
+
+	public RemoteInputChannel(
+		SingleInputGate inputGate,
+		int channelIndex,
+		ResultPartitionID partitionId,
+		ConnectionID connectionId,
+		ConnectionManager connectionManager,
+		int initialBackOff,
+		int maxBackoff,
+		Counter numBytesIn,
+		Counter numBuffersIn,
+		@Nonnull MemorySegmentProvider memorySegmentProvider) {
+
+		super(inputGate, channelIndex, partitionId, initialBackOff, maxBackoff,
+			numBytesIn, numBuffersIn);
 
 		this.connectionId = checkNotNull(connectionId);
 		this.connectionManager = checkNotNull(connectionManager);
@@ -203,6 +233,13 @@ public class RemoteInputChannel extends InputChannel implements BufferRecycler, 
 
 		numBytesIn.inc(next.getSize());
 		numBuffersIn.inc();
+
+		if (next instanceof UnavailableBuffer) {
+			LOG.info("Last buffer is unavailable. Release resources for task {}, channel {}",
+				inputGate.getOwningTaskName(), channelIndex);
+			releaseAllResources();
+		}
+
 		return Optional.of(new BufferAndAvailability(next, moreAvailable, getSenderBacklog()));
 	}
 
@@ -266,6 +303,33 @@ public class RemoteInputChannel extends InputChannel implements BufferRecycler, 
 				connectionManager.closeOpenChannelConnections(connectionId);
 			}
 		}
+	}
+
+	@Override
+	void consumeAndReleaseAllResources() throws IOException {
+		synchronized (receivedBuffers) {
+			receivedBuffers.add(new UnavailableBuffer());
+			LOG.info("There are {} received buffers after adding unavailable buffer.", receivedBuffers.size());
+		}
+		notifyChannelNonEmpty();
+	}
+
+	@Override
+	RemoteInputChannel toRemoteInputChannel(MemorySegmentProvider memorySegmentProvider,
+											ConnectionManager connectionManager,
+											ResultPartitionID partitionId,
+											ConnectionID producerAddress) {
+		return new RemoteInputChannel(inputGate, channelIndex, partitionId,
+			checkNotNull(producerAddress), connectionManager, initialBackoff,
+			maxBackoff, numBytesIn, numBuffersIn, memorySegmentProvider);
+	}
+
+	@Override
+	LocalInputChannel toLocalInputChannel(ResultPartitionManager partitionManager,
+										TaskEventPublisher taskEventPublisher,
+										ResultPartitionID partitionId) {
+		return new LocalInputChannel(inputGate, channelIndex, partitionId, partitionManager, taskEventPublisher,
+			initialBackoff, maxBackoff, numBytesIn, numBuffersIn);
 	}
 
 	private void failPartitionRequest() {
@@ -523,6 +587,7 @@ public class RemoteInputChannel extends InputChannel implements BufferRecycler, 
 					return;
 				}
 
+				checkAndInitExpectedSequenceNumber(sequenceNumber);
 				if (expectedSequenceNumber != sequenceNumber) {
 					onError(new BufferReorderingException(expectedSequenceNumber, sequenceNumber));
 					return;
@@ -549,11 +614,19 @@ public class RemoteInputChannel extends InputChannel implements BufferRecycler, 
 		}
 	}
 
+	private void checkAndInitExpectedSequenceNumber(int sequenceNumber) {
+		if (expectedSequenceNumber == -1) {
+			LOG.info("expectedSequenceNumber is initialed to {}", sequenceNumber);
+			expectedSequenceNumber = sequenceNumber;
+		}
+	}
+
 	public void onEmptyBuffer(int sequenceNumber, int backlog) throws IOException {
 		boolean success = false;
 
 		synchronized (receivedBuffers) {
 			if (!isReleased.get()) {
+				checkAndInitExpectedSequenceNumber(sequenceNumber);
 				if (expectedSequenceNumber == sequenceNumber) {
 					expectedSequenceNumber++;
 					success = true;
@@ -574,6 +647,22 @@ public class RemoteInputChannel extends InputChannel implements BufferRecycler, 
 
 	public void onError(Throwable cause) {
 		setError(cause);
+	}
+
+	public ConnectionID getConnectionId() {
+		return connectionId;
+	}
+
+	public void notifyConnectionChange(Throwable throwable) {
+		notifyConnectionChange(new ConnectionInfo(connectionId, throwable));
+	}
+
+	public void notifyConnectionChange(@Nonnull ConnectionInfo connectionInfo) {
+		if (inputGate.connectionReporter != null) {
+			inputGate.connectionReporter.notifyConnectionChange(connectionInfo);
+		} else {
+			LOG.warn("Fail to notifyConnectionChange because connectionReporter is null.");
+		}
 	}
 
 	private static class BufferReorderingException extends IOException {

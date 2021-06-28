@@ -19,18 +19,26 @@
 package org.apache.flink.runtime.io.network.partition.consumer;
 
 import org.apache.flink.annotation.VisibleForTesting;
+import org.apache.flink.api.java.tuple.Tuple2;
+import org.apache.flink.configuration.CheckpointingOptions;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.event.AbstractEvent;
 import org.apache.flink.runtime.event.TaskEvent;
 import org.apache.flink.runtime.execution.CancelTaskException;
+import org.apache.flink.runtime.io.network.ConnectionID;
+import org.apache.flink.runtime.io.network.ConnectionManager;
+import org.apache.flink.runtime.io.network.TaskEventPublisher;
 import org.apache.flink.runtime.io.network.api.EndOfPartitionEvent;
 import org.apache.flink.runtime.io.network.api.serialization.EventSerializer;
 import org.apache.flink.runtime.io.network.buffer.Buffer;
 import org.apache.flink.runtime.io.network.buffer.BufferDecompressor;
 import org.apache.flink.runtime.io.network.buffer.BufferPool;
 import org.apache.flink.runtime.io.network.buffer.BufferProvider;
+import org.apache.flink.runtime.io.network.buffer.NetworkBufferPool;
+import org.apache.flink.runtime.io.network.buffer.UnavailableBuffer;
 import org.apache.flink.runtime.io.network.partition.PartitionProducerStateProvider;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
+import org.apache.flink.runtime.io.network.partition.ResultPartitionManager;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionType;
 import org.apache.flink.runtime.io.network.partition.consumer.InputChannel.BufferAndAvailability;
 import org.apache.flink.runtime.jobgraph.DistributionPattern;
@@ -54,6 +62,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Timer;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 
 import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
@@ -134,6 +143,9 @@ public class SingleInputGate extends InputGate {
 	 */
 	private final Map<IntermediateResultPartitionID, InputChannel> inputChannels;
 
+	/** Cache new reconnected info and remove the info when the connection is established. */
+	private final Map<Integer, Tuple2<IntermediateResultPartitionID, InputChannel>> cachedInputChannels;
+
 	/** Channels, which notified this input gate about available data. */
 	private final ArrayDeque<InputChannel> inputChannelsWithData = new ArrayDeque<>();
 
@@ -173,6 +185,12 @@ public class SingleInputGate extends InputGate {
 	@Nullable
 	private final BufferDecompressor bufferDecompressor;
 
+	private ResultPartitionManager partitionManager;
+	private TaskEventPublisher taskEventPublisher;
+	private ConnectionManager connectionManager;
+	private NetworkBufferPool networkBufferPool;
+	private final boolean approximateLocalRecovery;
+
 	public SingleInputGate(
 		String owningTaskName,
 		IntermediateDataSetID consumedResultId,
@@ -196,6 +214,7 @@ public class SingleInputGate extends InputGate {
 		this.numberOfInputChannels = numberOfInputChannels;
 
 		this.inputChannels = new HashMap<>(numberOfInputChannels);
+		this.cachedInputChannels = new ConcurrentHashMap<>();
 		this.channelsWithEndOfPartitionEvents = new BitSet(numberOfInputChannels);
 		this.enqueuedInputChannelsWithData = new BitSet(numberOfInputChannels);
 
@@ -204,6 +223,8 @@ public class SingleInputGate extends InputGate {
 		this.bufferDecompressor = bufferDecompressor;
 
 		this.closeFuture = new CompletableFuture<>();
+
+		this.approximateLocalRecovery = "true".equals(System.getenv(CheckpointingOptions.APPROXIMATE_LOCAL_RECOVERY.key()));
 	}
 
 	@Override
@@ -350,10 +371,10 @@ public class SingleInputGate extends InputGate {
 				boolean isLocal = shuffleDescriptor.isLocalTo(localLocation);
 				InputChannel newChannel;
 				if (isLocal) {
-					newChannel = unknownChannel.toLocalInputChannel();
+					newChannel = unknownChannel.toLocalInputChannel(null, null, null);
 				} else {
 					RemoteInputChannel remoteInputChannel =
-						unknownChannel.toRemoteInputChannel(shuffleDescriptor.getConnectionId());
+						unknownChannel.toRemoteInputChannel(null, null, null, shuffleDescriptor.getConnectionId());
 					remoteInputChannel.assignExclusiveSegments();
 					newChannel = remoteInputChannel;
 				}
@@ -372,7 +393,44 @@ public class SingleInputGate extends InputGate {
 				if (--numberOfUninitializedChannels == 0) {
 					pendingEvents.clear();
 				}
+			} else if (approximateLocalRecovery) {
+				// TODO: Code duplicate with upper if, refactor code when single task failver stable.
+				buildNewInputChannel(localLocation, shuffleDescriptor);
 			}
+		}
+	}
+
+	private void buildNewInputChannel(ResourceID localLocation, NettyShuffleDescriptor shuffleDescriptor)
+		throws IOException {
+		ResultPartitionID resultPartitionID = shuffleDescriptor.getResultPartitionID();
+		IntermediateResultPartitionID partitionId = resultPartitionID.getPartitionId();
+		InputChannel current = inputChannels.get(partitionId);
+		ConnectionID connectionID = shuffleDescriptor.getConnectionId();
+		boolean isLocal = shuffleDescriptor.isLocalTo(localLocation);
+
+		if (current.getPartitionId().getProducerId().equals(resultPartitionID.getProducerId())) {
+			LOG.info("Upper task's ExecutionAttemptID {} doesn't change. No need to update input channel.",
+				resultPartitionID.getProducerId());
+		} else {
+			LOG.info("For {}, new partitionId is {}, ConnectionID is {}, local is {}.", owningTaskName,
+				partitionId, connectionID, isLocal);
+
+			InputChannel newChannel;
+			if (isLocal) {
+				checkNotNull(partitionManager);
+				checkNotNull(taskEventPublisher);
+				newChannel = current.toLocalInputChannel(partitionManager, taskEventPublisher, resultPartitionID);
+			} else {
+				checkNotNull(networkBufferPool);
+				checkNotNull(connectionManager);
+				RemoteInputChannel remoteInputChannel = current.toRemoteInputChannel(networkBufferPool, connectionManager,
+					resultPartitionID, connectionID);
+				remoteInputChannel.assignExclusiveSegments();
+				newChannel = remoteInputChannel;
+			}
+
+			cachedInputChannels.put(newChannel.channelIndex, Tuple2.of(partitionId, newChannel));
+			current.consumeAndReleaseAllResources();
 		}
 	}
 
@@ -504,9 +562,15 @@ public class SingleInputGate extends InputGate {
 				return Optional.empty();
 			}
 
+			if (inputChannel.get().isReleased()) {
+				return Optional.empty();
+			}
+
 			// Do not query inputChannel under the lock, to avoid potential deadlocks coming from
 			// notifications.
 			Optional<BufferAndAvailability> result = inputChannel.get().getNextBuffer();
+
+			updateInputChannelOnUpperChanged(result, inputChannel.get());
 
 			synchronized (inputChannelsWithData) {
 				if (result.isPresent() && result.get().moreAvailable()) {
@@ -525,6 +589,23 @@ public class SingleInputGate extends InputGate {
 						result.get(),
 						!inputChannelsWithData.isEmpty()));
 				}
+			}
+		}
+	}
+
+	// Reconnect to the new channel after consuming the old channel's data in order to avoid interfere with each other.
+	private void updateInputChannelOnUpperChanged(Optional<BufferAndAvailability> bufferOptional, InputChannel previousInputChannel)
+		throws IOException, InterruptedException {
+		if (bufferOptional.isPresent() && bufferOptional.get().buffer() instanceof UnavailableBuffer) {
+			int channelIndex = previousInputChannel.getChannelIndex();
+			Tuple2<IntermediateResultPartitionID, InputChannel> tuple2 = cachedInputChannels.remove(channelIndex);
+			if (tuple2 != null) {
+				LOG.info("Encounter UnavailableBuffer for channelIndex {}, new input channel is {}.",
+					channelIndex, tuple2.f1);
+				inputChannels.put(tuple2.f0, tuple2.f1);
+				tuple2.f1.requestSubpartition(consumedSubpartitionIndex);
+			} else {
+				throw new IOException("No new input channel to replace " + previousInputChannel);
 			}
 		}
 	}
@@ -606,6 +687,26 @@ public class SingleInputGate extends InputGate {
 				pendingEvents.add(event);
 			}
 		}
+	}
+
+	public void setPartitionManager(ResultPartitionManager partitionManager) {
+		this.partitionManager = partitionManager;
+	}
+
+	public void setTaskEventPublisher(TaskEventPublisher taskEventPublisher) {
+		this.taskEventPublisher = taskEventPublisher;
+	}
+
+	public void setConnectionManager(ConnectionManager connectionManager) {
+		this.connectionManager = connectionManager;
+	}
+
+	public void setNetworkBufferPool(NetworkBufferPool networkBufferPool) {
+		this.networkBufferPool = networkBufferPool;
+	}
+
+	public String getOwningTaskName() {
+		return owningTaskName;
 	}
 
 	// ------------------------------------------------------------------------

@@ -156,7 +156,7 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 
 		final FailoverStrategy failoverStrategy = failoverStrategyFactory.create(
 			getSchedulingTopology(),
-			getResultPartitionAvailabilityChecker());
+			getResultPartitionAvailabilityChecker(), jobMasterConfiguration);
 		log.info("Using failover strategy {} for {} ({}).", failoverStrategy, jobGraph.getName(), jobGraph.getJobID());
 
 		this.executionFailureHandler = new ExecutionFailureHandler(

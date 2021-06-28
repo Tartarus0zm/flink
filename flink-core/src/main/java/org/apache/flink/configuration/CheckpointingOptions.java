@@ -190,4 +190,12 @@ public class CheckpointingOptions {
 		.intType()
 		.defaultValue(3);
 
+	// No use jobmanager.execution.failover-strategy in order to be compatible with apache flink.
+	// Put it here so that fink-runtime can use it.
+	public static final ConfigOption<Boolean> APPROXIMATE_LOCAL_RECOVERY =
+		ConfigOptions.key("execution.checkpointing.approximate-local-recovery")
+			.booleanType()
+			.defaultValue(false)
+			.withDescription("If enabled, a job can recover the failed task without failing the whole job." +
+				" Exactly-once is not guaranteed in this way.");
 }

@@ -3,6 +3,7 @@ package org.apache.flink.runtime.taskexecutor;
 import org.apache.flink.runtime.execution.librarycache.BlobLibraryCacheManager;
 import org.apache.flink.runtime.jobmaster.JobMasterGateway;
 import org.apache.flink.runtime.taskexecutor.rpc.RpcCheckpointResponder;
+import org.apache.flink.runtime.taskexecutor.rpc.RpcConnectionReporter;
 import org.apache.flink.runtime.taskexecutor.rpc.RpcGlobalAggregateManager;
 import org.apache.flink.runtime.taskexecutor.rpc.RpcPartitionStateChecker;
 import org.apache.flink.runtime.taskexecutor.rpc.RpcResultPartitionConsumableNotifier;
@@ -16,19 +17,22 @@ public class ReusableTaskComponents {
 	private final RpcResultPartitionConsumableNotifier resultPartitionConsumableNotifier;
 	private final RpcPartitionStateChecker partitionStateChecker;
 	private final RpcGlobalAggregateManager globalAggregateManager;
+	private final RpcConnectionReporter connectionReporter;
 
 	public ReusableTaskComponents(@Nonnull final TaskExecutor.TaskManagerActionsImpl taskManagerActions,
 								  @Nonnull final RpcCheckpointResponder checkpointResponder,
 								  @Nonnull final BlobLibraryCacheManager libraryCacheManager,
 								  @Nonnull final RpcResultPartitionConsumableNotifier resultPartitionConsumableNotifier,
 								  @Nonnull final RpcPartitionStateChecker partitionStateChecker,
-								  @Nonnull final RpcGlobalAggregateManager globalAggregateManager) {
+								  @Nonnull final RpcGlobalAggregateManager globalAggregateManager,
+								  @Nonnull final RpcConnectionReporter connectionReporter) {
 		this.taskManagerActions = taskManagerActions;
 		this.checkpointResponder = checkpointResponder;
 		this.libraryCacheManager = libraryCacheManager;
 		this.resultPartitionConsumableNotifier = resultPartitionConsumableNotifier;
 		this.partitionStateChecker = partitionStateChecker;
 		this.globalAggregateManager = globalAggregateManager;
+		this.connectionReporter = connectionReporter;
 	}
 
 	public TaskExecutor.TaskManagerActionsImpl getTaskManagerActions() {
@@ -55,11 +59,16 @@ public class ReusableTaskComponents {
 		return globalAggregateManager;
 	}
 
+	public RpcConnectionReporter getConnectionReporter() {
+		return connectionReporter;
+	}
+
 	void updateJobMasterGateway(final JobMasterGateway jobMasterGateway) {
 		taskManagerActions.notifyJobMasterGatewayChanged(jobMasterGateway);
 		checkpointResponder.notifyCheckpointCoordinatorGatewayChanged(jobMasterGateway);
 		resultPartitionConsumableNotifier.notifyJobMasterGatewayChanged(jobMasterGateway);
 		partitionStateChecker.notifyJobMasterGatewayChanged(jobMasterGateway);
 		globalAggregateManager.notifyJobMasterGatewayChanged(jobMasterGateway);
+		connectionReporter.notifyJobMasterGatewayChanged(jobMasterGateway);
 	}
 }

@@ -18,6 +18,7 @@
 package org.apache.flink.runtime.executiongraph.failover.flip1;
 
 import org.apache.flink.annotation.VisibleForTesting;
+import org.apache.flink.configuration.Configuration;
 import org.apache.flink.runtime.io.network.partition.PartitionException;
 import org.apache.flink.runtime.jobgraph.IntermediateResultPartitionID;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
@@ -48,7 +49,7 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
 public class RestartPipelinedRegionStrategy implements FailoverStrategy {
 
 	/** The log object used for debugging. */
-	private static final Logger LOG = LoggerFactory.getLogger(RestartPipelinedRegionStrategy.class);
+	protected static final Logger LOG = LoggerFactory.getLogger(RestartPipelinedRegionStrategy.class);
 
 	/** The topology containing info about all the vertices and result partitions. */
 	private final SchedulingTopology topology;
@@ -272,7 +273,8 @@ public class RestartPipelinedRegionStrategy implements FailoverStrategy {
 		@Override
 		public FailoverStrategy create(
 				final SchedulingTopology topology,
-				final ResultPartitionAvailabilityChecker resultPartitionAvailabilityChecker) {
+				final ResultPartitionAvailabilityChecker resultPartitionAvailabilityChecker,
+				final Configuration configuration) {
 
 			return new RestartPipelinedRegionStrategy(topology, resultPartitionAvailabilityChecker);
 		}

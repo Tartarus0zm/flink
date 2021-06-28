@@ -60,6 +60,8 @@ public class JobManagerConnection {
 	// Partition state checker for the specific job manager
 	private final PartitionProducerStateChecker partitionStateChecker;
 
+	private final ConnectionReporter connectionReporter;
+
 	public JobManagerConnection(
 				JobID jobID,
 				ResourceID resourceID,
@@ -69,7 +71,8 @@ public class JobManagerConnection {
 				GlobalAggregateManager aggregateManager,
 				LibraryCacheManager libraryCacheManager,
 				ResultPartitionConsumableNotifier resultPartitionConsumableNotifier,
-				PartitionProducerStateChecker partitionStateChecker) {
+				PartitionProducerStateChecker partitionStateChecker,
+				ConnectionReporter connectionReporter) {
 		this.jobID = Preconditions.checkNotNull(jobID);
 		this.resourceID = Preconditions.checkNotNull(resourceID);
 		this.jobMasterGateway = Preconditions.checkNotNull(jobMasterGateway);
@@ -79,6 +82,7 @@ public class JobManagerConnection {
 		this.libraryCacheManager = Preconditions.checkNotNull(libraryCacheManager);
 		this.resultPartitionConsumableNotifier = Preconditions.checkNotNull(resultPartitionConsumableNotifier);
 		this.partitionStateChecker = Preconditions.checkNotNull(partitionStateChecker);
+		this.connectionReporter = connectionReporter;
 	}
 
 	public JobID getJobID() {
@@ -119,5 +123,9 @@ public class JobManagerConnection {
 
 	public PartitionProducerStateChecker getPartitionStateChecker() {
 		return partitionStateChecker;
+	}
+
+	public ConnectionReporter getConnectionReporter() {
+		return connectionReporter;
 	}
 }

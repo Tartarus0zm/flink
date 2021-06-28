@@ -333,6 +333,8 @@ public class ExecutionGraph implements AccessExecutionGraph {
 
 	private ConcurrentHashMap<String, String> dynamicConf;
 
+	private final boolean approximateLocalRecovery;
+
 	// --------------------------------------------------------------------------------------------
 	//   Constructors
 	// --------------------------------------------------------------------------------------------
@@ -353,7 +355,8 @@ public class ExecutionGraph implements AccessExecutionGraph {
 			ShuffleMaster<?> shuffleMaster,
 			JobMasterPartitionTracker partitionTracker,
 			ScheduleMode scheduleMode,
-			ConcurrentHashMap<String, String> dynamicConf) throws IOException {
+			ConcurrentHashMap<String, String> dynamicConf,
+			boolean approximateLocalRecovery) throws IOException {
 
 		this.jobInformation = Preconditions.checkNotNull(jobInformation);
 
@@ -414,6 +417,7 @@ public class ExecutionGraph implements AccessExecutionGraph {
 			this::createResultPartitionId,
 			partitionTracker);
 		this.dynamicConf = dynamicConf;
+		this.approximateLocalRecovery = approximateLocalRecovery;
 	}
 
 	public void start(@Nonnull ComponentMainThreadExecutor jobMasterMainThreadExecutor) {
@@ -1919,5 +1923,9 @@ public class ExecutionGraph implements AccessExecutionGraph {
 
 	public void setDynamicConf(ConcurrentHashMap<String, String> dynamicConf) {
 		this.dynamicConf = dynamicConf;
+	}
+
+	public boolean isApproximateLocalRecovery() {
+		return approximateLocalRecovery;
 	}
 }

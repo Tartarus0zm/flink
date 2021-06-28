@@ -153,6 +153,7 @@ public class RecordWriterDelegateTest extends TestLogger {
 		// request one buffer from the local pool to make it unavailable
 		RecordWriter recordWriter = writerDelegate.getRecordWriter(0);
 		final BufferBuilder bufferBuilder = checkNotNull(recordWriter.getBufferBuilder(0));
+		recordWriter.addBufferConsumer(bufferBuilder, -1, 0);
 		assertFalse(writerDelegate.isAvailable());
 		CompletableFuture future = writerDelegate.getAvailableFuture();
 		assertFalse(future.isDone());

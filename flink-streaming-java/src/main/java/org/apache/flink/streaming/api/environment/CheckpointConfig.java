@@ -21,6 +21,7 @@ package org.apache.flink.streaming.api.environment;
 import org.apache.flink.annotation.Public;
 import org.apache.flink.annotation.PublicEvolving;
 import org.apache.flink.api.common.JobStatus;
+import org.apache.flink.configuration.CheckpointingOptions;
 import org.apache.flink.configuration.ReadableConfig;
 import org.apache.flink.streaming.api.CheckpointingMode;
 
@@ -97,6 +98,8 @@ public class CheckpointConfig implements java.io.Serializable {
 	 * The default value is -1 meaning undetermined and not set via {@link #setTolerableCheckpointFailureNumber(int)}.
 	 * */
 	private int tolerableCheckpointFailureNumber = UNDEFINED_TOLERABLE_CHECKPOINT_NUMBER;
+
+	private boolean approximateLocalRecovery;
 
 	// ------------------------------------------------------------------------
 
@@ -389,6 +392,14 @@ public class CheckpointConfig implements java.io.Serializable {
 		return externalizedCheckpointCleanup;
 	}
 
+	public boolean isApproximateLocalRecovery() {
+		return approximateLocalRecovery;
+	}
+
+	public void setApproximateLocalRecovery(boolean approximateLocalRecovery) {
+		this.approximateLocalRecovery = approximateLocalRecovery;
+	}
+
 	/**
 	 * Cleanup behaviour for externalized checkpoints when the job is cancelled.
 	 */
@@ -465,5 +476,7 @@ public class CheckpointConfig implements java.io.Serializable {
 			.ifPresent(this::setTolerableCheckpointFailureNumber);
 		configuration.getOptional(ExecutionCheckpointingOptions.EXTERNALIZED_CHECKPOINT)
 			.ifPresent(this::enableExternalizedCheckpoints);
+		configuration.getOptional(CheckpointingOptions.APPROXIMATE_LOCAL_RECOVERY)
+			.ifPresent(this::setApproximateLocalRecovery);
 	}
 }

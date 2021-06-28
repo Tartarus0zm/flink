@@ -28,6 +28,7 @@ import org.apache.flink.runtime.io.network.api.serialization.RecordDeserializer;
 import org.apache.flink.runtime.io.network.api.serialization.RecordDeserializer.DeserializationResult;
 import org.apache.flink.runtime.io.network.api.serialization.SpillingAdaptiveSpanningRecordDeserializer;
 import org.apache.flink.runtime.io.network.buffer.Buffer;
+import org.apache.flink.runtime.io.network.buffer.UnavailableBuffer;
 import org.apache.flink.runtime.io.network.partition.consumer.BufferOrEvent;
 import org.apache.flink.runtime.plugable.DeserializationDelegate;
 import org.apache.flink.runtime.plugable.NonReusingDeserializationDelegate;
@@ -36,6 +37,9 @@ import org.apache.flink.streaming.runtime.streamrecord.StreamElement;
 import org.apache.flink.streaming.runtime.streamrecord.StreamElementSerializer;
 import org.apache.flink.streaming.runtime.streamstatus.StatusWatermarkValve;
 import org.apache.flink.streaming.runtime.streamstatus.StreamStatus;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.util.Optional;
@@ -58,6 +62,8 @@ import static org.apache.flink.util.Preconditions.checkState;
  */
 @Internal
 public final class StreamTaskNetworkInput<T> implements StreamTaskInput<T> {
+
+	private static final Logger LOG = LoggerFactory.getLogger(StreamTaskNetworkInput.class);
 
 	private final CheckpointedInputGate checkpointedInputGate;
 
@@ -164,11 +170,19 @@ public final class StreamTaskNetworkInput<T> implements StreamTaskInput<T> {
 		if (bufferOrEvent.isBuffer()) {
 			lastChannel = bufferOrEvent.getChannelIndex();
 			checkState(lastChannel != StreamTaskInput.UNSPECIFIED);
-			currentRecordDeserializer = recordDeserializers[lastChannel];
-			checkState(currentRecordDeserializer != null,
-				"currentRecordDeserializer has already been released");
 
-			currentRecordDeserializer.setNextBuffer(bufferOrEvent.getBuffer());
+			if (bufferOrEvent.getBuffer() instanceof UnavailableBuffer) {
+				LOG.info("Receive UnavailableBuffer and reset the deserializer to avoid partial record.");
+				RecordDeserializer<DeserializationDelegate<StreamElement>> deserializer = recordDeserializers[lastChannel];
+				checkState(deserializer != null, "currentRecordDeserializer has already been released");
+				deserializer.clear();
+				recordDeserializers[lastChannel] = new SpillingAdaptiveSpanningRecordDeserializer<>(deserializer.getTmpDirectories());
+			} else {
+				currentRecordDeserializer = recordDeserializers[lastChannel];
+				checkState(currentRecordDeserializer != null,
+					"currentRecordDeserializer has already been released");
+				currentRecordDeserializer.setNextBuffer(bufferOrEvent.getBuffer());
+			}
 		}
 		else {
 			// Event received

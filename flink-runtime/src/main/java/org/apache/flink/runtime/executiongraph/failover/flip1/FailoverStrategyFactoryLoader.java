@@ -45,6 +45,11 @@ public final class FailoverStrategyFactoryLoader {
 	 * @return failover strategy factory loaded
 	 */
 	public static FailoverStrategy.Factory loadFailoverStrategyFactory(final Configuration config) {
+		return loadFailoverStrategyFactory(config, false);
+	}
+
+	public static FailoverStrategy.Factory loadFailoverStrategyFactory(final Configuration config,
+																	   boolean approximateLocalRecovery) {
 		checkNotNull(config);
 
 		// the default NG failover strategy is the region failover strategy.
@@ -60,7 +65,8 @@ public final class FailoverStrategyFactoryLoader {
 				return new RestartAllStrategy.Factory();
 
 			case PIPELINED_REGION_RESTART_STRATEGY_NAME:
-				return new RestartPipelinedRegionStrategy.Factory();
+				return approximateLocalRecovery ? new RestartPipelinedApproximateRegionStrategy.Factory()
+					: new RestartPipelinedRegionStrategy.Factory();
 
 			default:
 				throw new IllegalConfigurationException("Unknown failover strategy: " + strategyParam);

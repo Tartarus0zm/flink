@@ -41,6 +41,8 @@ public class NettyShuffleEnvironmentBuilder {
 
 	private int numNetworkBuffers = DEFAULT_NUM_NETWORK_BUFFERS;
 
+	private int networkBufferSize = DEFAULT_NETWORK_BUFFER_SIZE;
+
 	private int partitionRequestInitialBackoff;
 
 	private int partitionRequestMaxBackoff;
@@ -66,6 +68,11 @@ public class NettyShuffleEnvironmentBuilder {
 
 	public NettyShuffleEnvironmentBuilder setNumNetworkBuffers(int numNetworkBuffers) {
 		this.numNetworkBuffers = numNetworkBuffers;
+		return this;
+	}
+
+	public NettyShuffleEnvironmentBuilder setNetworkBufferSize(int networkBufferSize) {
+		this.networkBufferSize = networkBufferSize;
 		return this;
 	}
 
@@ -113,7 +120,7 @@ public class NettyShuffleEnvironmentBuilder {
 		return NettyShuffleServiceFactory.createNettyShuffleEnvironment(
 			new NettyShuffleEnvironmentConfiguration(
 				numNetworkBuffers,
-				DEFAULT_NETWORK_BUFFER_SIZE,
+				networkBufferSize,
 				partitionRequestInitialBackoff,
 				partitionRequestMaxBackoff,
 				networkBuffersPerChannel,

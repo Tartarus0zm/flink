@@ -49,6 +49,7 @@ import org.apache.flink.runtime.heartbeat.HeartbeatServices;
 import org.apache.flink.runtime.heartbeat.HeartbeatTarget;
 import org.apache.flink.runtime.heartbeat.NoOpHeartbeatManager;
 import org.apache.flink.runtime.highavailability.HighAvailabilityServices;
+import org.apache.flink.runtime.io.network.ConnectionInfo;
 import org.apache.flink.runtime.io.network.partition.JobMasterPartitionTracker;
 import org.apache.flink.runtime.io.network.partition.PartitionTrackerFactory;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
@@ -101,6 +102,7 @@ import org.apache.flink.util.InstantiationUtil;
 
 import org.slf4j.Logger;
 
+import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
 import java.io.IOException;
@@ -525,6 +527,29 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 		}
 	}
 
+	// Yarn may notify the lost container first.
+	@Override
+	public CompletableFuture<Acknowledge> notifyConnectionChange(@Nonnull ConnectionInfo connectionInfo) {
+		if (connectionInfo.getConnectionID() != null) {
+			for (Map.Entry<ResourceID, Tuple2<TaskManagerLocation, TaskExecutorGateway>> entry:
+				registeredTaskManagers.entrySet()) {
+				ResourceID resourceID = entry.getKey();
+				TaskManagerLocation taskManagerLocation = entry.getValue().f0;
+
+				InetSocketAddress inetSocketAddress = connectionInfo.getConnectionID().getAddress();
+
+				// TODO: check whether the taskManager is alive and then disconnect.
+				if (taskManagerLocation.getFQDNHostname().equals(inetSocketAddress.getHostName())
+					&& taskManagerLocation.getDataPort() == inetSocketAddress.getPort()) {
+					disconnectTaskManager(resourceID, new FlinkException("Container killed " + resourceID));
+				}
+			}
+		} else {
+			// TODO: check all the upper task to detect whether container is lost.
+		}
+		return CompletableFuture.completedFuture(Acknowledge.get());
+	}
+
 	@Override
 	public CompletableFuture<Acknowledge> scheduleOrUpdateConsumers(
 			final ResultPartitionID partitionID,
@@ -775,6 +800,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 		}
 	}
 
+	// TODO: for container lost, the restart order is needed.
 	@Override
 	public void notifyAllocationFailure(AllocationID allocationID, Exception cause) {
 		internalFailAllocation(allocationID, cause);

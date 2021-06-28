@@ -18,12 +18,17 @@
 
 package org.apache.flink.runtime.io.network.partition.consumer;
 
+import org.apache.flink.core.memory.MemorySegmentProvider;
 import org.apache.flink.metrics.SimpleCounter;
 import org.apache.flink.runtime.event.TaskEvent;
+import org.apache.flink.runtime.io.network.ConnectionID;
+import org.apache.flink.runtime.io.network.ConnectionManager;
+import org.apache.flink.runtime.io.network.TaskEventPublisher;
 import org.apache.flink.runtime.io.network.api.EndOfPartitionEvent;
 import org.apache.flink.runtime.io.network.api.serialization.EventSerializer;
 import org.apache.flink.runtime.io.network.buffer.Buffer;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
+import org.apache.flink.runtime.io.network.partition.ResultPartitionManager;
 import org.apache.flink.runtime.jobgraph.IntermediateResultPartitionID;
 
 import java.io.IOException;
@@ -157,6 +162,21 @@ public class TestInputChannel extends InputChannel {
 	@Override
 	void releaseAllResources() throws IOException {
 
+	}
+
+	@Override
+	void consumeAndReleaseAllResources() throws IOException {
+
+	}
+
+	@Override
+	RemoteInputChannel toRemoteInputChannel(MemorySegmentProvider memorySegmentProvider, ConnectionManager connectionManager, ResultPartitionID partitionId, ConnectionID producerAddress) {
+		return null;
+	}
+
+	@Override
+	LocalInputChannel toLocalInputChannel(ResultPartitionManager partitionManager, TaskEventPublisher taskEventPublisher, ResultPartitionID partitionId) {
+		return null;
 	}
 
 	@Override

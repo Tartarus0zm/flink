@@ -17,6 +17,7 @@
 
 package org.apache.flink.runtime.executiongraph.failover.flip1;
 
+import org.apache.flink.configuration.Configuration;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 import org.apache.flink.runtime.scheduler.strategy.SchedulingExecutionVertex;
 import org.apache.flink.runtime.scheduler.strategy.SchedulingTopology;
@@ -59,8 +60,9 @@ public class RestartAllStrategy implements FailoverStrategy {
 
 		@Override
 		public FailoverStrategy create(
-				final SchedulingTopology topology,
-				final ResultPartitionAvailabilityChecker resultPartitionAvailabilityChecker) {
+			final SchedulingTopology topology,
+			final ResultPartitionAvailabilityChecker resultPartitionAvailabilityChecker,
+			final Configuration configuration) {
 
 			return new RestartAllStrategy(topology);
 		}

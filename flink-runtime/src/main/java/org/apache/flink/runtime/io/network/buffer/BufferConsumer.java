@@ -108,6 +108,17 @@ public class BufferConsumer implements Closeable {
 		return slice.retainBuffer();
 	}
 
+	public void skip(int bytesToSkip) {
+		writerPosition.update();
+		checkArgument(currentReaderPosition + bytesToSkip <= writerPosition.getCached(),
+			"Reader position(currentReaderPosition + partialRecordLength) is larger than writer position");
+		currentReaderPosition += bytesToSkip;
+	}
+
+	boolean isStartOfDataBuffer() {
+		return buffer.isBuffer() && currentReaderPosition == 0;
+	}
+
 	/**
 	 * Returns a retained copy with separate indexes. This allows to read from the same {@link MemorySegment} twice.
 	 *
@@ -160,6 +171,10 @@ public class BufferConsumer implements Closeable {
 	 */
 	public boolean isDataAvailable() {
 		return currentReaderPosition < writerPosition.getLatest();
+	}
+
+	public int getBufferMaxCapacity() {
+		return buffer.getMaxCapacity();
 	}
 
 	/**

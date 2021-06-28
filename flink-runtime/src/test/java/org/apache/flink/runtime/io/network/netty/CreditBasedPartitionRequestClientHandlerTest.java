@@ -32,6 +32,7 @@ import org.apache.flink.runtime.io.network.netty.NettyMessage.BufferResponse;
 import org.apache.flink.runtime.io.network.netty.NettyMessage.CloseRequest;
 import org.apache.flink.runtime.io.network.netty.NettyMessage.ErrorResponse;
 import org.apache.flink.runtime.io.network.netty.NettyMessage.PartitionRequest;
+import org.apache.flink.runtime.io.network.netty.exception.ConnectionException;
 import org.apache.flink.runtime.io.network.partition.PartitionNotFoundException;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.io.network.partition.consumer.InputChannelBuilder;
@@ -223,7 +224,7 @@ public class CreditBasedPartitionRequestClientHandlerTest {
 			TestBufferFactory.createBuffer(TestBufferFactory.BUFFER_SIZE), 0, inputChannel.getInputChannelId(), 2);
 		handler.channelRead(mock(ChannelHandlerContext.class), bufferResponse);
 
-		verify(inputChannel, times(1)).onError(any(IllegalStateException.class));
+		verify(inputChannel, times(1)).onError(any(ConnectionException.class));
 	}
 
 	/**

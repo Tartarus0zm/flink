@@ -91,8 +91,8 @@ public class PipelinedSubpartitionWithReadViewTest {
 
 	@Test(expected = IllegalStateException.class)
 	public void testAddTwoNonFinishedBuffer() {
-		subpartition.add(createBufferBuilder().createBufferConsumer());
-		subpartition.add(createBufferBuilder().createBufferConsumer());
+		subpartition.add(createBufferBuilder().createBufferConsumer(), -1);
+		subpartition.add(createBufferBuilder().createBufferConsumer(), -1);
 		assertNull(readView.getNextBuffer());
 	}
 
@@ -101,14 +101,14 @@ public class PipelinedSubpartitionWithReadViewTest {
 		assertEquals(0, availablityListener.getNumNotifications());
 
 		BufferBuilder bufferBuilder = createBufferBuilder();
-		subpartition.add(bufferBuilder.createBufferConsumer());
+		subpartition.add(bufferBuilder.createBufferConsumer(), -1);
 
 		assertEquals(0, availablityListener.getNumNotifications());
 		assertNull(readView.getNextBuffer());
 
 		bufferBuilder.finish();
 		bufferBuilder = createBufferBuilder();
-		subpartition.add(bufferBuilder.createBufferConsumer());
+		subpartition.add(bufferBuilder.createBufferConsumer(), -1);
 
 		assertEquals(1, subpartition.getBuffersInBacklog());
 		assertEquals(1, availablityListener.getNumNotifications()); // notification from finishing previous buffer.
@@ -120,7 +120,7 @@ public class PipelinedSubpartitionWithReadViewTest {
 	public void testAddNonEmptyNotFinishedBuffer() throws Exception {
 		assertEquals(0, availablityListener.getNumNotifications());
 
-		subpartition.add(createFilledUnfinishedBufferConsumer(1024));
+		subpartition.add(createFilledUnfinishedBufferConsumer(1024), -1);
 
 		// note that since the buffer builder is not finished, there is still a retained instance!
 		assertEquals(0, subpartition.getBuffersInBacklog());
@@ -133,8 +133,8 @@ public class PipelinedSubpartitionWithReadViewTest {
 	 */
 	@Test
 	public void testUnfinishedBufferBehindFinished() throws Exception {
-		subpartition.add(createFilledFinishedBufferConsumer(1025)); // finished
-		subpartition.add(createFilledUnfinishedBufferConsumer(1024)); // not finished
+		subpartition.add(createFilledFinishedBufferConsumer(1025), -1); // finished
+		subpartition.add(createFilledUnfinishedBufferConsumer(1024), -1); // not finished
 
 		assertEquals(1, subpartition.getBuffersInBacklog());
 		assertThat(availablityListener.getNumNotifications(), greaterThan(0L));
@@ -150,8 +150,8 @@ public class PipelinedSubpartitionWithReadViewTest {
 	 */
 	@Test
 	public void testFlushWithUnfinishedBufferBehindFinished() throws Exception {
-		subpartition.add(createFilledFinishedBufferConsumer(1025)); // finished
-		subpartition.add(createFilledUnfinishedBufferConsumer(1024)); // not finished
+		subpartition.add(createFilledFinishedBufferConsumer(1025), -1); // finished
+		subpartition.add(createFilledUnfinishedBufferConsumer(1024), -1); // not finished
 		long oldNumNotifications = availablityListener.getNumNotifications();
 
 		assertEquals(1, subpartition.getBuffersInBacklog());
@@ -176,8 +176,8 @@ public class PipelinedSubpartitionWithReadViewTest {
 		subpartition.flush();
 		assertEquals(0, availablityListener.getNumNotifications());
 
-		subpartition.add(createFilledFinishedBufferConsumer(1025)); // finished
-		subpartition.add(createFilledUnfinishedBufferConsumer(1024)); // not finished
+		subpartition.add(createFilledFinishedBufferConsumer(1025), -1); // finished
+		subpartition.add(createFilledUnfinishedBufferConsumer(1024), -1); // not finished
 
 		assertEquals(1, subpartition.getBuffersInBacklog());
 		assertNextBuffer(readView, 1025, false, 0, false, true);
@@ -199,17 +199,17 @@ public class PipelinedSubpartitionWithReadViewTest {
 	public void testMultipleEmptyBuffers() throws Exception {
 		assertEquals(0, availablityListener.getNumNotifications());
 
-		subpartition.add(createFilledFinishedBufferConsumer(0));
+		subpartition.add(createFilledFinishedBufferConsumer(0), -1);
 		assertEquals(0, availablityListener.getNumNotifications());
 
-		subpartition.add(createFilledFinishedBufferConsumer(0));
+		subpartition.add(createFilledFinishedBufferConsumer(0), -1);
 		assertEquals(1, availablityListener.getNumNotifications());
 
-		subpartition.add(createFilledFinishedBufferConsumer(0));
+		subpartition.add(createFilledFinishedBufferConsumer(0), -1);
 		assertEquals(1, availablityListener.getNumNotifications());
 		assertEquals(2, subpartition.getBuffersInBacklog());
 
-		subpartition.add(createFilledFinishedBufferConsumer(1024));
+		subpartition.add(createFilledFinishedBufferConsumer(1024), -1);
 		assertEquals(1, availablityListener.getNumNotifications());
 
 		assertNextBuffer(readView, 1024, false, 0, false, true);
@@ -230,7 +230,7 @@ public class PipelinedSubpartitionWithReadViewTest {
 		assertEquals(0, availablityListener.getNumNotifications());
 
 		// Add data to the queue...
-		subpartition.add(createFilledFinishedBufferConsumer(BUFFER_SIZE));
+		subpartition.add(createFilledFinishedBufferConsumer(BUFFER_SIZE), -1);
 		assertFalse(readView.nextBufferIsEvent());
 
 		assertEquals(1, subpartition.getTotalNumberOfBuffers());
@@ -247,7 +247,7 @@ public class PipelinedSubpartitionWithReadViewTest {
 		assertEquals(0, subpartition.getBuffersInBacklog());
 
 		// Add data to the queue...
-		subpartition.add(createFilledFinishedBufferConsumer(BUFFER_SIZE));
+		subpartition.add(createFilledFinishedBufferConsumer(BUFFER_SIZE), -1);
 		assertFalse(readView.nextBufferIsEvent());
 
 		assertEquals(2, subpartition.getTotalNumberOfBuffers());
@@ -264,11 +264,11 @@ public class PipelinedSubpartitionWithReadViewTest {
 		// some tests with events
 
 		// fill with: buffer, event, and buffer
-		subpartition.add(createFilledFinishedBufferConsumer(BUFFER_SIZE));
+		subpartition.add(createFilledFinishedBufferConsumer(BUFFER_SIZE), -1);
 		assertFalse(readView.nextBufferIsEvent());
-		subpartition.add(createEventBufferConsumer(BUFFER_SIZE));
+		subpartition.add(createEventBufferConsumer(BUFFER_SIZE), -1);
 		assertFalse(readView.nextBufferIsEvent());
-		subpartition.add(createFilledFinishedBufferConsumer(BUFFER_SIZE));
+		subpartition.add(createFilledFinishedBufferConsumer(BUFFER_SIZE), -1);
 		assertFalse(readView.nextBufferIsEvent());
 
 		assertEquals(5, subpartition.getTotalNumberOfBuffers());
@@ -320,9 +320,9 @@ public class PipelinedSubpartitionWithReadViewTest {
 
 		for (int i = 1; i <= numberOfAddedBuffers; i++) {
 			if (i < numberOfAddedBuffers || isFinished) {
-				subpartition.add(createFilledFinishedBufferConsumer(1024));
+				subpartition.add(createFilledFinishedBufferConsumer(1024), -1);
 			} else {
-				subpartition.add(createFilledUnfinishedBufferConsumer(1024));
+				subpartition.add(createFilledUnfinishedBufferConsumer(1024), -1);
 			}
 		}
 

@@ -113,6 +113,11 @@ class UnknownInputChannel extends InputChannel {
 	}
 
 	@Override
+	void consumeAndReleaseAllResources() throws IOException {
+
+	}
+
+	@Override
 	public String toString() {
 		return "UnknownInputChannel [" + partitionId + "]";
 	}
@@ -120,13 +125,20 @@ class UnknownInputChannel extends InputChannel {
 	// ------------------------------------------------------------------------
 	// Graduation to a local or remote input channel at runtime
 	// ------------------------------------------------------------------------
-
-	public RemoteInputChannel toRemoteInputChannel(ConnectionID producerAddress) {
-		return new RemoteInputChannel(inputGate, channelIndex, partitionId, checkNotNull(producerAddress),
-			connectionManager, initialBackoff, maxBackoff, metrics, memorySegmentProvider);
+	@Override
+	RemoteInputChannel toRemoteInputChannel(MemorySegmentProvider memorySegmentProvider,
+											ConnectionManager connectionManager,
+											ResultPartitionID partitionId,
+											ConnectionID producerAddress) {
+		return new RemoteInputChannel(inputGate, channelIndex, this.partitionId, checkNotNull(producerAddress),
+			this.connectionManager, initialBackoff, maxBackoff, metrics, this.memorySegmentProvider);
 	}
 
-	public LocalInputChannel toLocalInputChannel() {
-		return new LocalInputChannel(inputGate, channelIndex, partitionId, partitionManager, taskEventPublisher, initialBackoff, maxBackoff, metrics);
+	@Override
+	LocalInputChannel toLocalInputChannel(ResultPartitionManager partitionManager,
+										TaskEventPublisher taskEventPublisher,
+										ResultPartitionID partitionId) {
+		return new LocalInputChannel(inputGate, channelIndex, this.partitionId, this.partitionManager,
+			this.taskEventPublisher, initialBackoff, maxBackoff, metrics);
 	}
 }

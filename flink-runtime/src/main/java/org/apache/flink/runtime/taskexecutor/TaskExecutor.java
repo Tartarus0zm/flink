@@ -100,6 +100,7 @@ import org.apache.flink.runtime.taskexecutor.exceptions.TaskException;
 import org.apache.flink.runtime.taskexecutor.exceptions.TaskManagerException;
 import org.apache.flink.runtime.taskexecutor.exceptions.TaskSubmissionException;
 import org.apache.flink.runtime.taskexecutor.rpc.RpcCheckpointResponder;
+import org.apache.flink.runtime.taskexecutor.rpc.RpcConnectionReporter;
 import org.apache.flink.runtime.taskexecutor.rpc.RpcGlobalAggregateManager;
 import org.apache.flink.runtime.taskexecutor.rpc.RpcInputSplitProvider;
 import org.apache.flink.runtime.taskexecutor.rpc.RpcKvStateRegistryListener;
@@ -561,6 +562,7 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 			LibraryCacheManager libraryCache = jobManagerConnection.getLibraryCacheManager();
 			ResultPartitionConsumableNotifier resultPartitionConsumableNotifier = jobManagerConnection.getResultPartitionConsumableNotifier();
 			PartitionProducerStateChecker partitionStateChecker = jobManagerConnection.getPartitionStateChecker();
+			ConnectionReporter connectionReporter = jobManagerConnection.getConnectionReporter();
 
 			final TaskLocalStateStore localStateStore = localStateStoresManager.localStateStoreForSubtask(
 				jobId,
@@ -612,6 +614,7 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 				taskMetricGroup,
 				resultPartitionConsumableNotifier,
 				partitionStateChecker,
+				connectionReporter,
 				tdd.isCheckpointSchedulerEnabled(),
 				tdd.isDowngradeRecovery(),
 				tdd.getDynamicConf(),
@@ -1531,6 +1534,7 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 		final RpcResultPartitionConsumableNotifier resultPartitionConsumableNotifier;
 		final RpcPartitionStateChecker partitionStateChecker;
 		final RpcGlobalAggregateManager aggregateManager;
+		final RpcConnectionReporter connectionReporter;
 
 		if (reusableTaskComponentsMap.containsKey(jobID)) {
 			ReusableTaskComponents components = reusableTaskComponentsMap.get(jobID);
@@ -1542,6 +1546,7 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 			resultPartitionConsumableNotifier = components.getResultPartitionConsumableNotifier();
 			partitionStateChecker = components.getPartitionStateChecker();
 			aggregateManager = components.getGlobalAggregateManager();
+			connectionReporter = components.getConnectionReporter();
 		} else {
 			taskManagerActions = new TaskManagerActionsImpl(jobMasterGateway);
 
@@ -1561,9 +1566,11 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 
 			aggregateManager = new RpcGlobalAggregateManager(jobMasterGateway);
 
+			connectionReporter = new RpcConnectionReporter(jobMasterGateway);
+
 			reusableTaskComponentsMap.put(jobID,
 				new ReusableTaskComponents(taskManagerActions, checkpointResponder, libraryCacheManager,
-					resultPartitionConsumableNotifier, partitionStateChecker, aggregateManager));
+					resultPartitionConsumableNotifier, partitionStateChecker, aggregateManager, connectionReporter));
 		}
 
 		registerQueryableState(jobID, jobMasterGateway);
@@ -1577,7 +1584,8 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 			aggregateManager,
 			libraryCacheManager,
 			resultPartitionConsumableNotifier,
-			partitionStateChecker);
+			partitionStateChecker,
+			connectionReporter);
 	}
 
 	private void disassociateFromJobManager(JobID jobID, Exception cause) throws IOException {

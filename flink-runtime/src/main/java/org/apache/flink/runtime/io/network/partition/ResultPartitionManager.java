@@ -63,6 +63,7 @@ public class ResultPartitionManager implements ResultPartitionProvider {
 		synchronized (registeredPartitions) {
 			final ResultPartition partition = registeredPartitions.get(partitionId);
 
+			// ExecutionAttemptID change should be notified to down task, or partition will be null.
 			if (partition == null) {
 				throw new PartitionNotFoundException(partitionId);
 			}

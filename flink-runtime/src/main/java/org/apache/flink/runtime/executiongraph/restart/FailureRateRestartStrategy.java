@@ -24,9 +24,9 @@ import org.apache.flink.configuration.RestartStrategyOptions;
 import org.apache.flink.runtime.concurrent.FutureUtils;
 import org.apache.flink.runtime.concurrent.ScheduledExecutor;
 import org.apache.flink.runtime.executiongraph.ExecutionGraph;
+import org.apache.flink.util.RateChecker;
 import org.apache.flink.util.Preconditions;
 
-import java.util.ArrayDeque;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -38,7 +38,8 @@ public class FailureRateRestartStrategy implements RestartStrategy {
 	private final Time failuresInterval;
 	private final Time delayInterval;
 	private final int maxFailuresPerInterval;
-	private final ArrayDeque<Long> restartTimestampsDeque;
+
+	private final RateChecker rateChecker;
 
 	public FailureRateRestartStrategy(int maxFailuresPerInterval, Time failuresInterval, Time delayInterval) {
 		Preconditions.checkNotNull(failuresInterval, "Failures interval cannot be null.");
@@ -50,32 +51,18 @@ public class FailureRateRestartStrategy implements RestartStrategy {
 		this.failuresInterval = failuresInterval;
 		this.delayInterval = delayInterval;
 		this.maxFailuresPerInterval = maxFailuresPerInterval;
-		this.restartTimestampsDeque = new ArrayDeque<>(maxFailuresPerInterval);
+		this.rateChecker = new RateChecker(failuresInterval, maxFailuresPerInterval);
 	}
 
 	@Override
 	public boolean canRestart() {
-		if (isRestartTimestampsQueueFull()) {
-			Long now = System.currentTimeMillis();
-			Long earliestFailure = restartTimestampsDeque.peek();
-
-			return (now - earliestFailure) > failuresInterval.toMilliseconds();
-		} else {
-			return true;
-		}
+		return rateChecker.check();
 	}
 
 	@Override
 	public CompletableFuture<Void> restart(final RestartCallback restarter, ScheduledExecutor executor) {
-		if (isRestartTimestampsQueueFull()) {
-			restartTimestampsDeque.remove();
-		}
-		restartTimestampsDeque.add(System.currentTimeMillis());
+		rateChecker.add();
 		return FutureUtils.scheduleWithDelay(restarter::triggerFullRecovery, delayInterval, executor);
-	}
-
-	private boolean isRestartTimestampsQueueFull() {
-		return restartTimestampsDeque.size() >= maxFailuresPerInterval;
 	}
 
 	@Override

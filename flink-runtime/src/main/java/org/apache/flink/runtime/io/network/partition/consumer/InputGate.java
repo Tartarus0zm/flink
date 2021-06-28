@@ -20,6 +20,7 @@ package org.apache.flink.runtime.io.network.partition.consumer;
 
 import org.apache.flink.runtime.event.TaskEvent;
 import org.apache.flink.runtime.io.PullingAsyncDataInput;
+import org.apache.flink.runtime.taskexecutor.ConnectionReporter;
 
 import java.io.IOException;
 import java.util.Optional;
@@ -73,6 +74,8 @@ public abstract class InputGate implements PullingAsyncDataInput<BufferOrEvent>,
 
 	protected final AvailabilityHelper availabilityHelper = new AvailabilityHelper();
 
+	protected ConnectionReporter connectionReporter;
+
 	public abstract int getNumberOfInputChannels();
 
 	public abstract boolean isFinished();
@@ -105,6 +108,10 @@ public abstract class InputGate implements PullingAsyncDataInput<BufferOrEvent>,
 	@Override
 	public CompletableFuture<?> getAvailableFuture() {
 		return availabilityHelper.getAvailableFuture();
+	}
+
+	public void setConnectionReporter(ConnectionReporter connectionReporter) {
+		this.connectionReporter = connectionReporter;
 	}
 
 	/**

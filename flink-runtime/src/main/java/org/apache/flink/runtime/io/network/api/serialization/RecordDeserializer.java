@@ -63,4 +63,6 @@ public interface RecordDeserializer<T extends IOReadableWritable> {
 	void clear();
 
 	boolean hasUnfinishedData();
+
+	String[] getTmpDirectories();
 }
