@@ -853,8 +853,7 @@ class WindowAggregateITCase(
 
   @Test
   def testCumulateWindow(): Unit = {
-    Assume.assumeTrue("Not Tumble Window Skip mini-batch & two-stage test.",
-      miniBatchEnable == MINI_BATCH_OFF && aggMode == LocalGlobalOff)
+    Assume.assumeTrue("Cumulative Window Skip two-stage test.", aggMode == LocalGlobalOff)
     val stream = failingDataSource(data)
       .assignTimestampsAndWatermarks(new TimestampAndWatermarkWithOffset
         [(Long, Int, Double, Float, BigDecimal, String, String)](10L))
@@ -898,6 +897,57 @@ class WindowAggregateITCase(
       "5,1,1970-01-01T00:00,1970-01-01T00:00:00.005",
       "5,1,1970-01-01T00:00:00.005,1970-01-01T00:00:00.007",
       "5,1,1970-01-01T00:00:00.005,1970-01-01T00:00:00.008",
+      "5,1,1970-01-01T00:00:00.005,1970-01-01T00:00:00.009",
+      "5,1,1970-01-01T00:00:00.005,1970-01-01T00:00:00.010"
+    )
+    assertEquals(expected.sorted, sink.getRetractResults.sorted)
+  }
+
+  @Test
+  def testCumulateWindowWithoutWatermarkDelay(): Unit = {
+    Assume.assumeTrue("Cumulative Window Skip two-stage test.", aggMode == LocalGlobalOff)
+    env.setParallelism(1)
+    val stream = failingDataSource(data)
+      .assignTimestampsAndWatermarks(new TimestampAndWatermarkWithOffset
+        [(Long, Int, Double, Float, BigDecimal, String, String)](0L))
+    val table = stream.toTable(tEnv,
+      'rowtime.rowtime, 'int, 'double, 'float, 'bigdec, 'string, 'name)
+    tEnv.registerTable("T1", table)
+
+    val sql =
+      """
+        |  SELECT
+        |  `int`,
+        |  COUNT(DISTINCT `string`) AS cnt,
+        |  CUMULATE_START(rowtime, INTERVAL '0.001' SECOND, INTERVAL '0.005' SECOND),
+        |  CUMULATE_END(rowtime, INTERVAL '0.001' SECOND, INTERVAL '0.005' SECOND)
+        |  FROM T1
+        |  GROUP BY `int`, CUMULATE(rowtime, INTERVAL '0.001' SECOND, INTERVAL '0.005' SECOND)
+        |""".stripMargin
+
+    val sink = new TestingRetractSink
+    tEnv.sqlQuery(sql).toRetractStream[Row].addSink(sink).setParallelism(1)
+    env.execute()
+
+    val expected = Seq(
+      "1,1,1970-01-01T00:00,1970-01-01T00:00:00.002",
+      "1,1,1970-01-01T00:00,1970-01-01T00:00:00.003",
+      "1,1,1970-01-01T00:00,1970-01-01T00:00:00.004",
+      "1,1,1970-01-01T00:00,1970-01-01T00:00:00.005",
+      "2,1,1970-01-01T00:00,1970-01-01T00:00:00.003",
+      "2,2,1970-01-01T00:00,1970-01-01T00:00:00.004",
+      "2,2,1970-01-01T00:00,1970-01-01T00:00:00.005",
+      "3,1,1970-01-01T00:00:00.005,1970-01-01T00:00:00.008",
+      "3,2,1970-01-01T00:00:00.005,1970-01-01T00:00:00.009",
+      "3,2,1970-01-01T00:00:00.005,1970-01-01T00:00:00.010",
+      "4,1,1970-01-01T00:00:00.015,1970-01-01T00:00:00.017",
+      "4,1,1970-01-01T00:00:00.015,1970-01-01T00:00:00.018",
+      "4,1,1970-01-01T00:00:00.015,1970-01-01T00:00:00.019",
+      "4,1,1970-01-01T00:00:00.015,1970-01-01T00:00:00.020",
+      "4,0,1970-01-01T00:00:00.030,1970-01-01T00:00:00.033",
+      "4,0,1970-01-01T00:00:00.030,1970-01-01T00:00:00.034",
+      "4,0,1970-01-01T00:00:00.030,1970-01-01T00:00:00.035",
+      "5,1,1970-01-01T00:00,1970-01-01T00:00:00.005",
       "5,1,1970-01-01T00:00:00.005,1970-01-01T00:00:00.009",
       "5,1,1970-01-01T00:00:00.005,1970-01-01T00:00:00.010"
     )

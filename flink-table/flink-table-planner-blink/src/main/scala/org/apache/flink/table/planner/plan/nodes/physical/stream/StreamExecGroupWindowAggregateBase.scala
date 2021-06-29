@@ -346,8 +346,10 @@ abstract class StreamExecGroupWindowAggregateBase(
 
     aggsHandler match {
       case agg: GeneratedNamespaceAggsHandleFunction[_] =>
-        if (miniBatchEnable && miniBatchSize > 0 && isTumbleWindow) {
+        if (miniBatchEnable && miniBatchSize > 0) {
           newBuilder.withMiniBatchBundleTrigger(AggregateUtil.createWindowMiniBatchTrigger(config))
+        }
+        if (miniBatchEnable && miniBatchSize > 0 && isTumbleWindow) {
           newBuilder
             .aggregateAndBuild(
               null, agg, recordEqualiser, accTypes, aggValueTypes, windowPropertyTypes)
@@ -401,6 +403,9 @@ abstract class StreamExecGroupWindowAggregateBase(
     } else {
       builder.disableSkipSameUBUA()
     }
+
+    builder.withBufferPaneNum(config.getConfiguration.getInteger(
+      ExecutionConfigOptions.TABLE_OPTIMIZER_WINDOW_AGG_CUMULATIVE_BUFFER_PANE_NUM))
 
     val offset = Duration.ofMillis(getMillisecondFromConfigDurationAllowNegative(
       config, ExecutionConfigOptions.TABLE_EXEC_WINDOW_AGG_WINDOW_START_OFFSET))
