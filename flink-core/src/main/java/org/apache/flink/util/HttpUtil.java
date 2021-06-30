@@ -57,8 +57,10 @@ public class HttpUtil {
 	public static final String KEY_CENTER_URL = "http://yz.infra-keycenter-gateway.internal";
 
 	public static final String CHECK_KAFKA_TOPIC_PARTITIONS_API = "/kafka-restful-service-http/api/kafka/topicconsumer/topic/topicconsumer/queryOneTopic?";
+	public static final String QINGTENG_GET_BOOTSTRAPS = "/kafka-restful-service-http/api/kafka/topicconsumer/cluster/queryByCluster";
 
 	public static HashMap<String, Tuple3<String, String, String>> domainInfo = new HashMap<>();
+
 	static {
 		domainInfo.put(STAGING_JOB_RUNNTIME_DOMAIN, Tuple3.of(STAGING_QINGTENG_DOMAIN_URL, STAGING_QINGTENG_DOMAIN_APPKEY, STAGING_QINGTENG_DOMAIN_APPSECRET));
 		domainInfo.put(PRODUCTION_JOB_RUNNTIME_DOMAIN, Tuple3.of(PRODUCTION_QINGTENG_DOMAIN_URL, PRODUCTION_QINGTENG_DOMAIN_APPKEY, PRODUCTION_QINGTENG_DOMAIN_APPSECRET));

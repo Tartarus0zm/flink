@@ -32,7 +32,6 @@ import org.apache.flink.api.java.tuple.Tuple3;
 import org.apache.flink.api.java.typeutils.ResultTypeQueryable;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.GlobalConfiguration;
-import org.apache.flink.configuration.RestOptions;
 import org.apache.flink.metrics.Counter;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.runtime.dispatcher.ReservedDynamicConfig;
@@ -90,7 +89,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 
 import static org.apache.flink.configuration.KafkaOptions.CHECK_STATE_COMPATIBILITY;
-import static org.apache.flink.streaming.connectors.kafka.config.KafkaConnectorConfig.CONNECTOR_CALL_QINGTENG_KAFKA_REST;
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.COMMITS_FAILED_METRICS_COUNTER;
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.COMMITS_SUCCEEDED_METRICS_COUNTER;
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.FLINK_KAFKA_CONSUMER_VERSION;
@@ -307,6 +305,9 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 			long discoveryIntervalMillis,
 			boolean useMetrics,
 			Properties props) {
+		conf = GlobalConfiguration.loadConfiguration();
+		topics = KafkaUtils.updateConfig(conf, props, topics);
+
 		this.topicsDescriptor = new KafkaTopicsDescriptor(topics, topicPattern);
 		this.deserializer = checkNotNull(deserializer, "valueDeserializer");
 
@@ -319,12 +320,6 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 
 		checkGroupId(props);
 		this.properties = props;
-
-		conf = GlobalConfiguration.loadConfiguration();
-		if (conf.get(CONNECTOR_CALL_QINGTENG_KAFKA_REST)) {
-			LOG.info("Kafka consumer ready to call qingteng rest to updateCluster.");
-			KafkaUtils.updateCluster(properties, conf.get(RestOptions.JOB_RUNNTIME_DOMAIN));
-		}
 	}
 
 	/**

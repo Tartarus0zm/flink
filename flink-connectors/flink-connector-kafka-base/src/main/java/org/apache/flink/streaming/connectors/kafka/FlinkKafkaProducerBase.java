@@ -21,7 +21,6 @@ import org.apache.flink.annotation.Internal;
 import org.apache.flink.api.common.functions.RuntimeContext;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.GlobalConfiguration;
-import org.apache.flink.configuration.RestOptions;
 import org.apache.flink.metrics.Gauge;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.runtime.metrics.RecordLatency;
@@ -44,6 +43,7 @@ import org.apache.kafka.common.MetricName;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -51,7 +51,6 @@ import java.util.Properties;
 import java.util.Set;
 
 import static java.util.Objects.requireNonNull;
-import static org.apache.flink.streaming.connectors.kafka.config.KafkaConnectorConfig.CONNECTOR_CALL_QINGTENG_KAFKA_REST;
 import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 import static org.apache.flink.util.PropertiesUtil.getLong;
@@ -103,6 +102,8 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 	protected volatile long producerDropRecords;
 	protected volatile RecordLatency producerSendLatency;
 
+	private final Configuration conf;
+
 	/**
 	 * The main constructor for creating a FlinkKafkaProducer.
 	 *
@@ -113,6 +114,9 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 	 */
 	public FlinkKafkaProducerBase(String defaultTopicId, KeyedSerializationSchema<IN> serializationSchema, Properties producerConfig, FlinkKafkaPartitioner<IN> customPartitioner) {
 		super(defaultTopicId, serializationSchema, customPartitioner);
+
+		conf = GlobalConfiguration.loadConfiguration();
+		this.defaultTopicId = KafkaUtils.updateConfig(conf, producerConfig, Arrays.asList(defaultTopicId)).get(0);
 
 		requireNonNull(producerConfig, "producerConfig not set");
 
@@ -126,12 +130,6 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 			partitionDiscoveryIntervalMillis == PARTITION_DISCOVERY_DISABLED || partitionDiscoveryIntervalMillis > 0,
 			"Cannot define a negative or zero value for the topic / partition discovery interval.");
 		LOG.info("FlinkKafkaProducerBase partitionDiscoveryIntervalMillis: {}", partitionDiscoveryIntervalMillis);
-
-		Configuration conf = GlobalConfiguration.loadConfiguration();
-		if (conf.get(CONNECTOR_CALL_QINGTENG_KAFKA_REST)) {
-			LOG.info("Kafka producer ready to call qingteng rest to updateCluster.");
-			KafkaUtils.updateCluster(this.producerConfig, conf.get(RestOptions.JOB_RUNNTIME_DOMAIN));
-		}
 	}
 
 	// ----------------------------------- Utilities --------------------------

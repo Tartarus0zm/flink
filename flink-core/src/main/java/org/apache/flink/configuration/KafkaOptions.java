@@ -1,5 +1,7 @@
 package org.apache.flink.configuration;
 
+import org.apache.flink.api.common.KafkaConfig;
+
 /**
  * Kafka config.
  */
@@ -69,4 +71,44 @@ public class KafkaOptions {
 			.booleanType()
 			.defaultValue(true)
 			.withDescription("Whether to check kafka consumer topic compatibility.");
+
+	/**
+	 * Use final.kafka.identifier to specify the cluster and topic which is separated by comma.
+	 * If you need specify multi keys, add suffix .{index} (index is a number) after the key
+	 * to distinguish between each other.
+	 * The configs which prefix is final.kafka. and suffix is .{index} belong to the same identifier.
+	 * A comprehensive and suggested example is as follow:
+	 * final.kafka.identifier.0: af-log1,flink-default-sink
+	 * final.kafka.cluster-topic.0: af-log1,hdp_for_ljg
+	 * final.kafka.properties.0: max.request.size:5242880
+	 */
+	public static final ConfigOption<String> KAFKA_IDENTIFIER =
+		ConfigOptions.key(KafkaConfig.KAFKA_FINAL_PREFIX + "identifier")
+			.stringType()
+			.noDefaultValue();
+
+	/**
+	 * Use final.kafka.cluster-topic to specify the final cluster and topic.
+	 * If you need specify multi keys, add suffix .{index} (index is a number) after the key
+	 * to distinguish between each other.
+	 * The configs which prefix is final.kafka. and suffix is .{index} belong to the same identifier.
+	 */
+	public static final ConfigOption<String> KAFKA_CLUSTER_TOPIC =
+		ConfigOptions.key(KafkaConfig.KAFKA_FINAL_PREFIX + "cluster-topic")
+			.stringType()
+			.noDefaultValue();
+
+	/**
+	 * Use final.kafka.properties to specify the final properties.
+	 * If you need specify multi keys, add suffix .{index} (index is a number) after the key
+	 * to distinguish between each other. The config value can be key-value pair separated by comma.
+	 * The configs which prefix is final.kafka. and suffix is .{index} belong to the same identifier.
+	 * For common property configs, use final.kafka.properties only and do not specify final.kafka.identifier
+	 * Note: The properties can not distinguish consumer and producer for simplify since they do not effect each other.
+	 *
+	 */
+	public static final ConfigOption<String> KAFKA_PROPERTIES =
+		ConfigOptions.key(KafkaConfig.KAFKA_FINAL_PREFIX + "properties")
+			.stringType()
+			.noDefaultValue();
 }

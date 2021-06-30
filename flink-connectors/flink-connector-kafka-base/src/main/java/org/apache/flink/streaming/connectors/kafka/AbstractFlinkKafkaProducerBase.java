@@ -73,7 +73,7 @@ public abstract class AbstractFlinkKafkaProducerBase<IN> extends RichSinkFunctio
 	/**
 	 * The name of the default topic this producer is writing data to.
 	 */
-	protected final String defaultTopicId;
+	protected String defaultTopicId;
 
 	/**
 	 * (Serializable) SerializationSchema for turning objects used with Flink into.

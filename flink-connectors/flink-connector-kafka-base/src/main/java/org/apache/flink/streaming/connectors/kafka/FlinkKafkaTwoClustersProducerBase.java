@@ -18,6 +18,8 @@
 package org.apache.flink.streaming.connectors.kafka;
 
 import org.apache.flink.annotation.Internal;
+import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.GlobalConfiguration;
 import org.apache.flink.metrics.Gauge;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.runtime.state.FunctionSnapshotContext;
@@ -27,6 +29,7 @@ import org.apache.flink.streaming.connectors.kafka.internals.ProducerLatch;
 import org.apache.flink.streaming.connectors.kafka.internals.ProducerRecordWrapper;
 import org.apache.flink.streaming.connectors.kafka.internals.ProducerWrapper;
 import org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaMetricsWrapper;
+import org.apache.flink.streaming.connectors.kafka.internals.util.KafkaUtils;
 import org.apache.flink.streaming.connectors.kafka.partitioner.FlinkKafkaPartitioner;
 import org.apache.flink.streaming.util.serialization.KeyedSerializationSchema;
 
@@ -38,6 +41,7 @@ import org.apache.kafka.common.MetricName;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -122,6 +126,16 @@ public abstract class FlinkKafkaTwoClustersProducerBase<IN> extends AbstractFlin
 		requireNonNull(producerConfig1, "producerConfig1 not set");
 		requireNonNull(producerConfig2, "producerConfig2 not set");
 		requireNonNull(producerMode, "producerMode not set");
+
+		Configuration conf = GlobalConfiguration.loadConfiguration();
+
+		String topic1 = KafkaUtils.updateConfig(conf, producerConfig1, Arrays.asList(defaultTopicId)).get(0);
+		String topic2 = KafkaUtils.updateConfig(conf, producerConfig2, Arrays.asList(defaultTopicId)).get(0);
+		if (!topic1.equals(topic2)) {
+			throw new IllegalArgumentException("The topics are different(" + topic1 + "、" + topic2 + ") for Two cluster kafka producer");
+		} else {
+			this.defaultTopicId = topic1;
+		}
 
 		this.producerConfig1 = producerConfig1;
 		this.producerConfig2 = producerConfig2;
