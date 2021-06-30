@@ -861,19 +861,6 @@ public class Configuration extends ExecutionConfig.GlobalJobParameters
 	}
 
 	@Override
-	public Map<String, String> getFromPrefix(String prefix) {
-		synchronized (this.confData) {
-			Map<String, String> result = new HashMap<>();
-			for (Map.Entry<String, Object> entry : confData.entrySet()) {
-				if (entry.getKey().startsWith(prefix)) {
-					result.put(entry.getKey(), entry.getValue().toString());
-				}
-			}
-			return result;
-		}
-	}
-
-	@Override
 	public <T> Configuration set(ConfigOption<T> option, T value) {
 		setValueInternal(option.key(), value);
 		return this;

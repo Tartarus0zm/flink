@@ -1,7 +1,6 @@
 package org.apache.flink.streaming.connectors.kafka.internals.util;
 
 import org.apache.flink.annotation.Internal;
-import org.apache.flink.configuration.ConfigOption;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.KafkaOptions;
 import org.apache.flink.configuration.RestOptions;
@@ -16,7 +15,6 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -54,7 +52,7 @@ public class KafkaUtils {
 		return JsonUtil.parseKafkaClusterResult(response);
 	}
 
-	private static String updateCluster(Configuration conf, Properties properties, String jobDomain) {
+	private static String updateAndGetCluster(Configuration conf, Properties properties, String jobDomain) {
 		if (!properties.containsKey(KWAI_KAFKA_TOPIC_CLUSTER)) {
 			String brokers = properties.getProperty(BOOTSTRAP_SERVERS);
 			if (conf.getBoolean(KafkaConnectorConfig.CONNECTOR_CALL_QINGTENG_KAFKA_REST) && brokers != null) {
@@ -106,12 +104,11 @@ public class KafkaUtils {
 
 	public static List<String> updateConfig(Configuration conf, Properties properties, List<String> originalTopics) {
 		String domain = conf.get(RestOptions.JOB_RUNNTIME_DOMAIN);
-		String originalCluster = updateCluster(conf, properties, domain);
-		Collections.sort(originalTopics);
+		String originalCluster = updateAndGetCluster(conf, properties, domain);
 		String identifier = originalCluster + COMMA + String.join(COMMA, originalTopics);
 
 		List<String> newTopics = null;
-		String suffix = getSuffix(conf, identifier);
+		String suffix = getKafkaGroupSuffix(conf, originalCluster, originalTopics);
 		if (suffix != null) {
 			newTopics = updateClusterAndTopics(conf, properties, identifier, suffix);
 			updateProperties(conf, properties, identifier, suffix);
@@ -125,11 +122,12 @@ public class KafkaUtils {
 	// The default identifier group is final.kafka.identifier unless it is set by user.
 	// In this case, the unmatched suffix will return null.
 	// The intention for this is to support configs for all topics without specifying identifier.
-	private static String getSuffix(Configuration conf, String identifier) {
+	private static String getKafkaGroupSuffix(Configuration conf, String originalCluster, List<String> originalTopics) {
 		String suffix = null;
-		Map<String, String> identifierMap = conf.getFromPrefix(KafkaOptions.KAFKA_IDENTIFIER.key());
-		for (Map.Entry<String, String> entry: identifierMap.entrySet()) {
-			if (entry.getValue().trim().equals(identifier)) {
+		Map<String, String> configMap = conf.toMap();
+		for (Map.Entry<String, String> entry: configMap.entrySet()) {
+			if (entry.getKey().startsWith(KafkaOptions.KAFKA_IDENTIFIER.key())
+				&& isClusterAndTopicsSame(entry.getValue(), originalCluster, originalTopics)) {
 				if (entry.getKey().trim().equals(KafkaOptions.KAFKA_IDENTIFIER.key())) {
 					suffix = "";
 				} else {
@@ -142,16 +140,30 @@ public class KafkaUtils {
 			}
 		}
 
-		if (suffix == null && !identifierMap.containsKey(KafkaOptions.KAFKA_IDENTIFIER.key())) {
+		if (suffix == null && !configMap.containsKey(KafkaOptions.KAFKA_IDENTIFIER.key())) {
 			suffix = "";
 		}
 		return suffix;
 	}
 
+	private static boolean isClusterAndTopicsSame(String config, String originalCluster, List<String> originalTopics) {
+		String[] values = config.split(COMMA);
+		if (values.length != 1 + originalCluster.length() || !values[0].trim().equals(originalCluster)) {
+			return false;
+		} else {
+			for (int index = 1; index < values.length; ++index) {
+				if (!originalTopics.contains(values[index].trim())) {
+					return false;
+				}
+			}
+			return true;
+		}
+	}
+
 	private static List<String> updateClusterAndTopics(Configuration conf, Properties properties,
 													String identifier, String suffix) {
 		List<String> newTopics = null;
-		String configData = getValue(conf, KafkaOptions.KAFKA_CLUSTER_TOPIC, suffix);
+		String configData = conf.toMap().get(KafkaOptions.KAFKA_CLUSTER_TOPIC.key() + suffix);
 		if (configData != null) {
 			if (suffix.equals("")) {
 				LOG.warn("For cluster and topics update to {}, it is suggested to add suffix index after key " +
@@ -180,7 +192,7 @@ public class KafkaUtils {
 	}
 
 	private static void updateProperties(Configuration conf, Properties properties, String identifier, String suffix) {
-		String configData = getValue(conf, KafkaOptions.KAFKA_PROPERTIES, suffix);
+		String configData = conf.toMap().get(KafkaOptions.KAFKA_PROPERTIES.key() + suffix);
 		if (configData != null) {
 			Arrays.stream(configData.split(",")).forEach(property -> {
 				String[] data = property.split(":");
@@ -191,15 +203,5 @@ public class KafkaUtils {
 				properties.put(data[0].trim(), data[1].trim());
 			});
 		}
-	}
-
-	private static String getValue(Configuration conf, ConfigOption<String> configOption, String suffix) {
-		String targetKey = configOption.key() + suffix;
-		for (Map.Entry<String, String> entry: conf.getFromPrefix(configOption.key()).entrySet()) {
-			if (entry.getKey().equals(targetKey)) {
-				return entry.getValue();
-			}
-		}
-		return null;
 	}
 }

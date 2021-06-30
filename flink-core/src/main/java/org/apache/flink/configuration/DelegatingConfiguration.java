@@ -350,11 +350,6 @@ public final class DelegatingConfiguration extends Configuration {
 		return backingConfig.set(prefixOption(option, prefix), value);
 	}
 
-	@Override
-	public Map<String, String> getFromPrefix(String prefix) {
-		throw new UnsupportedOperationException();
-	}
-
 	// --------------------------------------------------------------------------------------------
 
 	@Override

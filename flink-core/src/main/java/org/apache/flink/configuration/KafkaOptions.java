@@ -77,7 +77,6 @@ public class KafkaOptions {
 	 * If you need specify multi keys, add suffix .{index} (index is a number) after the key
 	 * to distinguish between each other.
 	 * The configs which prefix is final.kafka. and suffix is .{index} belong to the same identifier.
-	 * If the consumer has multi topics, the topics should by sort by alphabet after cluster.
 	 * A comprehensive and suggested example is as follow:
 	 * final.kafka.identifier.0: af-log1,flink-default-sink
 	 * final.kafka.cluster-topic.0: af-log1,hdp_for_ljg

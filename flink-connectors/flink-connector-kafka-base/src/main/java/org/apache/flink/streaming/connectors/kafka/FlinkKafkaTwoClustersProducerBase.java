@@ -131,8 +131,8 @@ public abstract class FlinkKafkaTwoClustersProducerBase<IN> extends AbstractFlin
 
 		String topic1 = KafkaUtils.updateConfig(conf, producerConfig1, Arrays.asList(defaultTopicId)).get(0);
 		String topic2 = KafkaUtils.updateConfig(conf, producerConfig2, Arrays.asList(defaultTopicId)).get(0);
-		if (topic1.equals(topic2)) {
-			throw new IllegalArgumentException("The topics are different({}、{}) for Two cluster kafka producer");
+		if (!topic1.equals(topic2)) {
+			throw new IllegalArgumentException("The topics are different(" + topic1 + "、" + topic2 + ") for Two cluster kafka producer");
 		} else {
 			this.defaultTopicId = topic1;
 		}
