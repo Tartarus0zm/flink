@@ -18,7 +18,6 @@
 
 package org.apache.flink.streaming.connectors.kafka.internals;
 
-import com.google.gson.JsonObject;
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.api.common.KafkaConfig;
 import org.apache.flink.api.common.eventtime.WatermarkOutput;
@@ -44,6 +43,7 @@ import org.apache.flink.util.SerializedValue;
 
 import org.apache.flink.shaded.guava18.com.google.common.util.concurrent.RateLimiter;
 
+import com.google.gson.JsonObject;
 import com.kuaishou.keycenter.KeyCenter;
 import com.kuaishou.keycenter.security.KeyExchangeEncryptor;
 import org.apache.commons.lang3.StringUtils;
