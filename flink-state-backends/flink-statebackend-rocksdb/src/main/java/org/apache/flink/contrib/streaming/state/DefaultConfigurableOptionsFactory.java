@@ -151,6 +151,17 @@ public class DefaultConfigurableOptionsFactory implements ConfigurableRocksDBOpt
 			currentOptions.setMinWriteBufferNumberToMerge(getMinWriteBufferNumberToMerge());
 		}
 
+		//check write buffer params to avoid rocksdb bug
+		int maxWriteBufferNumber = currentOptions.maxWriteBufferNumber();
+		int minWriteBufferNumberToMerge = currentOptions.minWriteBufferNumberToMerge();
+		CompactionStyle compactionStyle = currentOptions.compactionStyle();
+		if (CompactionStyle.UNIVERSAL.equals(compactionStyle) &&
+			maxWriteBufferNumber > 3 &&
+			maxWriteBufferNumber == minWriteBufferNumberToMerge + 1) {
+			throw new IllegalArgumentException("When using universal's compaction style and maxWriteBufferNumber > 3"
+				+ ", please make sure minWriteBufferNumberToMerge <= maxWriteBufferNumber - 2 ");
+		}
+
 		if (isOptionConfigured(LEVEL0_FILE_NUM_COMPACTION_TRIGGER)) {
 			currentOptions.setLevel0FileNumCompactionTrigger(getLevel0FileNumTriggerCompaction());
 		} else if (isOptionConfigured(LEVEL0_FILE_NUM_COMPACTION_TRIGGER_MAX) &&
