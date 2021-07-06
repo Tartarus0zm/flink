@@ -18,6 +18,7 @@
 
 package org.apache.flink.streaming.connectors.kafka.internals;
 
+import com.google.gson.JsonObject;
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.api.common.KafkaConfig;
 import org.apache.flink.api.common.eventtime.WatermarkOutput;
@@ -43,9 +44,8 @@ import org.apache.flink.util.SerializedValue;
 
 import org.apache.flink.shaded.guava18.com.google.common.util.concurrent.RateLimiter;
 
-import com.google.gson.JsonObject;
-import kuaishou.dataarch.com.kuaishou.keycenter.KeyCenter;
-import kuaishou.dataarch.com.kuaishou.keycenter.security.KeyExchangeEncryptor;
+import com.kuaishou.keycenter.KeyCenter;
+import com.kuaishou.keycenter.security.KeyExchangeEncryptor;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -736,9 +736,10 @@ public abstract class AbstractFetcher<T, KPH> {
 
 		this.enableDataDecryption = true;
 
+		String keyCenterUrl = HttpUtil.getKeyCenterUrl();
 		for (AuthorizationResult authorizationResult : authorizationResults) {
 			KeyExchangeEncryptor encryptor = KeyExchangeEncryptor.newBuilder()
-				.setGatewayUrl(HttpUtil.KEY_CENTER_URL)
+				.setGatewayUrl(keyCenterUrl)
 				.setKeyName(authorizationResult.getKeyName())
 				.setSecurityToken(authorizationResult.getToken())
 				.setEnv(KeyCenter.SecretData.Env.ONLINE)
@@ -754,7 +755,9 @@ public abstract class AbstractFetcher<T, KPH> {
 		}
 
 		String payload = JsonUtil.createPayloadJson(owners, secretKey, resourcesArray);
-		String response = HttpUtil.sendPost(HttpUtil.AUTHORIZATION_CENTER_URL, payload);
+		String authorizationCenterUrl = HttpUtil.getAuthorizationCenterUlr();
+		String response = HttpUtil.sendPost(authorizationCenterUrl, payload);
+		LOG.debug("Fetcher getAuthorizationResult response:{}", response);
 
 		return AuthorizationResult.parseAuthorizationResult(response);
 	}
