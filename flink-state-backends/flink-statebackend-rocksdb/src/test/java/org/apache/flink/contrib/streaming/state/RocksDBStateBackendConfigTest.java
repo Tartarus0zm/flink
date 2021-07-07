@@ -70,6 +70,8 @@ import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOption
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.LOG_LEVEL;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.MAX_BACKGROUND_THREADS;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.MAX_OPEN_FILES;
+import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.MAX_WRITE_BUFFER_NUMBER;
+import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.MIN_WRITE_BUFFER_NUMBER_TO_MERGE;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.TARGET_FILE_SIZE_MULTIPLIER;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.UNIVERSAL_MERGE_WINDOW_MAX;
 import static org.apache.flink.contrib.streaming.state.RocksDBConfigurableOptions.UNIVERSAL_MERGE_WINDOW_MIN;
@@ -647,6 +649,25 @@ public class RocksDBStateBackendConfigTest {
 			assertFalse(tableConfig.cacheIndexAndFilterBlocks());
 			assertFalse(tableConfig.cacheIndexAndFilterBlocksWithHighPriority());
 			assertFalse(tableConfig.pinL0FilterAndIndexBlocksInCache());
+		}
+	}
+
+	@Test
+	public void testWriteBufferBugParams() throws Exception {
+		Configuration configuration = new Configuration();
+		configuration.setString(COMPACTION_STYLE.key(), CompactionStyle.UNIVERSAL.name());
+		configuration.setInteger(MAX_WRITE_BUFFER_NUMBER.key(), 4);
+		configuration.setInteger(MIN_WRITE_BUFFER_NUMBER_TO_MERGE.key(), 3);
+		DefaultConfigurableOptionsFactory optionsFactory = new DefaultConfigurableOptionsFactory();
+		optionsFactory.configure(configuration);
+
+		try (RocksDBResourceContainer optionsContainer =
+				new RocksDBResourceContainer(PredefinedOptions.DEFAULT, optionsFactory)) {
+			optionsContainer.getDbOptions();
+			optionsContainer.getColumnOptions();
+			fail("Not throwing expected IllegalArgumentException.");
+		} catch (IllegalArgumentException e) {
+			// ignored
 		}
 	}
 
