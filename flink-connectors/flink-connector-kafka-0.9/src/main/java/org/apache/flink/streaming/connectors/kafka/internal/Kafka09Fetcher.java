@@ -33,8 +33,8 @@ import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartition
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartitionState;
 import org.apache.flink.util.SerializedValue;
 
-import kuaishou.dataarch.com.kuaishou.keycenter.security.CoderException;
-import kuaishou.dataarch.com.kuaishou.keycenter.security.KeyExchangeEncryptor;
+import com.kuaishou.keycenter.security.CoderException;
+import com.kuaishou.keycenter.security.KeyExchangeEncryptor;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;

@@ -1,6 +1,7 @@
 package org.apache.flink.util;
 
-import org.apache.flink.api.java.tuple.Tuple3;
+import org.apache.flink.api.java.tuple.Tuple5;
+import org.apache.flink.configuration.RestOptions;
 
 import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -22,22 +23,35 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import static org.apache.flink.util.JobEnvironmentConstants.AUTHORIZATION_CENTER_URL;
+import static org.apache.flink.util.JobEnvironmentConstants.KEYCENTER_URL;
+import static org.apache.flink.util.JobEnvironmentConstants.PRODUCTION_AUTHORIZATION_CENTER_URL;
 import static org.apache.flink.util.JobEnvironmentConstants.PRODUCTION_JOB_RUNNTIME_DOMAIN;
+import static org.apache.flink.util.JobEnvironmentConstants.PRODUCTION_KEYCENTER_URL;
 import static org.apache.flink.util.JobEnvironmentConstants.PRODUCTION_QINGTENG_DOMAIN_APPKEY;
 import static org.apache.flink.util.JobEnvironmentConstants.PRODUCTION_QINGTENG_DOMAIN_APPSECRET;
 import static org.apache.flink.util.JobEnvironmentConstants.PRODUCTION_QINGTENG_DOMAIN_URL;
 import static org.apache.flink.util.JobEnvironmentConstants.QINGTENG_DOMAIN_APPKEY;
 import static org.apache.flink.util.JobEnvironmentConstants.QINGTENG_DOMAIN_APPSECRET;
 import static org.apache.flink.util.JobEnvironmentConstants.QINGTENG_DOMAIN_URL;
+import static org.apache.flink.util.JobEnvironmentConstants.SINGAPORE_AUTHORIZATION_CENTER_URL;
+import static org.apache.flink.util.JobEnvironmentConstants.SINGAPORE_JOB_RUNNTIME_DOMAIN;
+import static org.apache.flink.util.JobEnvironmentConstants.SINGAPORE_KEYCENTER_URL;
+import static org.apache.flink.util.JobEnvironmentConstants.STAGING_AUTHORIZATION_CENTER_URL;
 import static org.apache.flink.util.JobEnvironmentConstants.STAGING_JOB_RUNNTIME_DOMAIN;
+import static org.apache.flink.util.JobEnvironmentConstants.STAGING_KEYCENTER_URL;
 import static org.apache.flink.util.JobEnvironmentConstants.STAGING_QINGTENG_DOMAIN_APPKEY;
 import static org.apache.flink.util.JobEnvironmentConstants.STAGING_QINGTENG_DOMAIN_APPSECRET;
 import static org.apache.flink.util.JobEnvironmentConstants.STAGING_QINGTENG_DOMAIN_URL;
+import static org.apache.flink.util.JobEnvironmentConstants.TEST_AUTHORIZATION_CENTER_URL;
 import static org.apache.flink.util.JobEnvironmentConstants.TEST_JOB_RUNNTIME_DOMAIN;
+import static org.apache.flink.util.JobEnvironmentConstants.TEST_KEYCENTER_URL;
 import static org.apache.flink.util.JobEnvironmentConstants.TEST_QINGTENG_DOMAIN_APPKEY;
 import static org.apache.flink.util.JobEnvironmentConstants.TEST_QINGTENG_DOMAIN_APPSECRET;
 import static org.apache.flink.util.JobEnvironmentConstants.TEST_QINGTENG_DOMAIN_URL;
+import static org.apache.flink.util.JobEnvironmentConstants.US_OVERSEA_AUTHORIZATION_CENTER_URL;
 import static org.apache.flink.util.JobEnvironmentConstants.US_OVERSEA_JOB_RUNNTIME_DOMAIN;
+import static org.apache.flink.util.JobEnvironmentConstants.US_OVERSEA_KEYCENTER_URL;
 import static org.apache.flink.util.JobEnvironmentConstants.US_OVERSEA_QINGTENG_DOMAIN_APPKEY;
 import static org.apache.flink.util.JobEnvironmentConstants.US_OVERSEA_QINGTENG_DOMAIN_APPSECRET;
 import static org.apache.flink.util.JobEnvironmentConstants.US_OVERSEA_QINGTENG_DOMAIN_URL;
@@ -53,19 +67,19 @@ public class HttpUtil {
 	private static final int readTimeout = 15000;
 	private static final int connTimeout = 10000;
 
-	public static final String AUTHORIZATION_CENTER_URL = "http://dsc-auth.internal/dp/auth/kafka/api/authenticate";
-	public static final String KEY_CENTER_URL = "http://yz.infra-keycenter-gateway.internal";
-
 	public static final String CHECK_KAFKA_TOPIC_PARTITIONS_API = "/kafka-restful-service-http/api/kafka/topicconsumer/topic/topicconsumer/queryOneTopic?";
 	public static final String QINGTENG_GET_BOOTSTRAPS = "/kafka-restful-service-http/api/kafka/topicconsumer/cluster/queryByCluster";
 
-	public static HashMap<String, Tuple3<String, String, String>> domainInfo = new HashMap<>();
+	//tuple5 is qingteng_domain_url, qingteng_domain_appkey, qingteng_domain_appsecret, authorization_center_url, keycenter_rul
+	public static HashMap<String, Tuple5<String, String, String, String, String>> domainInfo = new HashMap<>();
 
 	static {
-		domainInfo.put(STAGING_JOB_RUNNTIME_DOMAIN, Tuple3.of(STAGING_QINGTENG_DOMAIN_URL, STAGING_QINGTENG_DOMAIN_APPKEY, STAGING_QINGTENG_DOMAIN_APPSECRET));
-		domainInfo.put(PRODUCTION_JOB_RUNNTIME_DOMAIN, Tuple3.of(PRODUCTION_QINGTENG_DOMAIN_URL, PRODUCTION_QINGTENG_DOMAIN_APPKEY, PRODUCTION_QINGTENG_DOMAIN_APPSECRET));
-		domainInfo.put(US_OVERSEA_JOB_RUNNTIME_DOMAIN, Tuple3.of(US_OVERSEA_QINGTENG_DOMAIN_URL, US_OVERSEA_QINGTENG_DOMAIN_APPKEY, US_OVERSEA_QINGTENG_DOMAIN_APPSECRET));
-		domainInfo.put(TEST_JOB_RUNNTIME_DOMAIN, Tuple3.of(TEST_QINGTENG_DOMAIN_URL, TEST_QINGTENG_DOMAIN_APPKEY, TEST_QINGTENG_DOMAIN_APPSECRET));
+		domainInfo.put(PRODUCTION_JOB_RUNNTIME_DOMAIN, Tuple5.of(PRODUCTION_QINGTENG_DOMAIN_URL, PRODUCTION_QINGTENG_DOMAIN_APPKEY, PRODUCTION_QINGTENG_DOMAIN_APPSECRET, PRODUCTION_AUTHORIZATION_CENTER_URL, PRODUCTION_KEYCENTER_URL));
+		domainInfo.put(STAGING_JOB_RUNNTIME_DOMAIN, Tuple5.of(STAGING_QINGTENG_DOMAIN_URL, STAGING_QINGTENG_DOMAIN_APPKEY, STAGING_QINGTENG_DOMAIN_APPSECRET, STAGING_AUTHORIZATION_CENTER_URL, STAGING_KEYCENTER_URL));
+		domainInfo.put(US_OVERSEA_JOB_RUNNTIME_DOMAIN, Tuple5.of(US_OVERSEA_QINGTENG_DOMAIN_URL, US_OVERSEA_QINGTENG_DOMAIN_APPKEY, US_OVERSEA_QINGTENG_DOMAIN_APPSECRET, US_OVERSEA_AUTHORIZATION_CENTER_URL, US_OVERSEA_KEYCENTER_URL));
+		domainInfo.put(TEST_JOB_RUNNTIME_DOMAIN, Tuple5.of(TEST_QINGTENG_DOMAIN_URL, TEST_QINGTENG_DOMAIN_APPKEY, TEST_QINGTENG_DOMAIN_APPSECRET, TEST_AUTHORIZATION_CENTER_URL, TEST_KEYCENTER_URL));
+		//singapore qingteng use same url、apkey、appsecret with production
+		domainInfo.put(SINGAPORE_JOB_RUNNTIME_DOMAIN, Tuple5.of(PRODUCTION_QINGTENG_DOMAIN_URL, PRODUCTION_QINGTENG_DOMAIN_APPKEY, PRODUCTION_QINGTENG_DOMAIN_APPSECRET, SINGAPORE_AUTHORIZATION_CENTER_URL, SINGAPORE_KEYCENTER_URL));
 	}
 
 	public static String sendGet(String urlParam, String params) throws InterruptedException {
@@ -334,6 +348,30 @@ public class HttpUtil {
 			appSecret = domainInfo.containsKey(domain) ? domainInfo.get(domain).f2 : "";
 		}
 		return appSecret;
+	}
+
+	public static String getAuthorizationCenterUlr() {
+		String domain = System.getenv(RestOptions.JOB_RUNNTIME_DOMAIN.key());
+		String authorizationCenterUrl = System.getenv(AUTHORIZATION_CENTER_URL);
+
+		if (StringUtils.isEmpty(authorizationCenterUrl)) {
+			authorizationCenterUrl = domainInfo.containsKey(domain) ? domainInfo.get(domain).f3 : "";
+		}
+		LOG.info("authorizationCenterUrl:{}", authorizationCenterUrl);
+
+		return authorizationCenterUrl;
+	}
+
+	public static String getKeyCenterUrl() {
+		String domain = System.getenv(RestOptions.JOB_RUNNTIME_DOMAIN.key());
+		String keyCenterUrl = System.getenv(KEYCENTER_URL);
+
+		if (StringUtils.isEmpty(keyCenterUrl)) {
+			keyCenterUrl = domainInfo.containsKey(domain) ? domainInfo.get(domain).f4 : "";
+		}
+		LOG.info("keyCenterUrl:{}", keyCenterUrl);
+
+		return keyCenterUrl;
 	}
 
 	private HttpUtil() {}
