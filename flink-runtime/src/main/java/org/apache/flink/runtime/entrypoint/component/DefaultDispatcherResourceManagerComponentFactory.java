@@ -120,7 +120,8 @@ public class DefaultDispatcherResourceManagerComponentFactory implements Dispatc
 		ResourceManagerMetricGroup resourceManagerMetricGroup = null;
 		DispatcherRunner dispatcherRunner = null;
 
-		if ("yarn".equals(configuration.getString(CoreOptions.RUNNING_MODE))
+		if (configuration.getBoolean(CoreOptions.FORCE_RELEASE_ZK_LEADER)
+			&& "yarn".equals(configuration.getString(CoreOptions.RUNNING_MODE))
 			&& highAvailabilityServices instanceof ZooKeeperHaServices) {
 			tryToReleaseOldLeader((ZooKeeperHaServices) (highAvailabilityServices));
 		}

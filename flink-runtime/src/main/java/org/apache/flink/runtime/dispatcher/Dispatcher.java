@@ -420,7 +420,8 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 
 		return CompletableFuture.supplyAsync(
 			CheckedSupplier.unchecked(() -> {
-				if ("yarn".equals(configuration.getString(CoreOptions.RUNNING_MODE))
+				if (configuration.getBoolean(CoreOptions.FORCE_RELEASE_ZK_LEADER)
+					&& "yarn".equals(configuration.getString(CoreOptions.RUNNING_MODE))
 					&& highAvailabilityServices instanceof ZooKeeperHaServices) {
 					tryToReleaseOldLeader((ZooKeeperHaServices) (highAvailabilityServices), jobGraph.getJobID());
 				}
