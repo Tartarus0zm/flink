@@ -308,6 +308,11 @@ public class CoreOptions {
 		.noDefaultValue()
 		.withDescription("Where flink cluster running, such as yarn, mesos, standalone and so on.");
 
+
+	public static final ConfigOption<Boolean> FORCE_RELEASE_ZK_LEADER = key("zookeeper.force-release.enabled")
+		.defaultValue(false)
+		.withDescription("When new job is starting but old job doesn't exit normally, " +
+			"releasing old zk leader may fail. It is suggested to be false until the slow-stopping problem is solved.");
 	/**
 	 * The total number of input plus output connections that a file system for the given scheme may open.
 	 * Unlimited be default.
