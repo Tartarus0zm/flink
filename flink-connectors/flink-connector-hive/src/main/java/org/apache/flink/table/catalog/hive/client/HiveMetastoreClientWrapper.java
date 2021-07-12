@@ -23,7 +23,6 @@ import org.apache.flink.configuration.GlobalConfiguration;
 import org.apache.flink.connectors.hive.HiveOptions;
 import org.apache.flink.table.api.constraints.UniqueConstraint;
 import org.apache.flink.util.Preconditions;
-import org.apache.flink.util.StringUtils;
 
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.hive.conf.HiveConf;
@@ -52,8 +51,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-import static org.apache.flink.util.Preconditions.checkArgument;
-
 /**
  * Wrapper class for Hive Metastore Client, which embeds a HiveShim layer to handle different Hive versions.
  * Methods provided mostly conforms to IMetaStoreClient interfaces except those that require shims.
@@ -72,9 +69,13 @@ public class HiveMetastoreClientWrapper implements AutoCloseable {
 	private Map<String, Map<String, Object>> hiveMetaCache = null;
 
 	public HiveMetastoreClientWrapper(HiveConf hiveConf, String hiveVersion) {
+		this(hiveConf, HiveShimLoader.loadHiveShim(hiveVersion));
+	}
+
+	public HiveMetastoreClientWrapper(HiveConf hiveConf, HiveShim hiveShim) {
 		this.hiveConf = Preconditions.checkNotNull(hiveConf, "HiveConf cannot be null");
-		checkArgument(!StringUtils.isNullOrWhitespaceOnly(hiveVersion), "hiveVersion cannot be null or empty");
-		hiveShim = HiveShimLoader.loadHiveShim(hiveVersion);
+		this.hiveShim = hiveShim;
+		// use synchronized client in case we're talking to a remote HMS
 		client = createMetastoreClient();
 		if (GlobalConfiguration.loadConfiguration().getBoolean(HiveOptions.TABLE_EXEC_HIVE_META_CACHE_ENABLE)) {
 			LOG.warn("##### Hive Meta: init HiveMetastoreClientWrapper with cache");
@@ -153,6 +154,11 @@ public class HiveMetastoreClientWrapper implements AutoCloseable {
 			LOG.debug("##### Hive Meta : getPartition {}.{} partitions = {}", databaseName, tableName, list);
 			return client.getPartition(databaseName, tableName, list);
 		}
+	}
+
+	public List<Partition> getPartitionsByNames(
+		String databaseName, String tableName, List<String> partitionNames) throws TException {
+		return client.getPartitionsByNames(databaseName, tableName, partitionNames);
 	}
 
 	public List<String> listPartitionNames(String databaseName, String tableName, short maxPartitions)

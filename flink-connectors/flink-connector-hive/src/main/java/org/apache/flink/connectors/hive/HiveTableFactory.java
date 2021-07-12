@@ -22,7 +22,6 @@ import org.apache.flink.table.catalog.CatalogTable;
 import org.apache.flink.table.catalog.CatalogTableImpl;
 import org.apache.flink.table.catalog.ObjectPath;
 import org.apache.flink.table.catalog.config.CatalogConfig;
-import org.apache.flink.table.dataformat.BaseRow;
 import org.apache.flink.table.factories.TableFactoryUtil;
 import org.apache.flink.table.factories.TableSinkFactory;
 import org.apache.flink.table.factories.TableSourceFactory;
@@ -39,13 +38,14 @@ import org.apache.hadoop.mapred.JobConf;
 import java.util.List;
 import java.util.Map;
 
+import static org.apache.flink.connectors.hive.HiveOptions.TABLE_EXEC_HIVE_LOOKUP_SOURCE_ENABLE;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
 /**
  * A table factory implementation for Hive catalog.
  */
 public class HiveTableFactory
-		implements TableSourceFactory<BaseRow>, TableSinkFactory<Row> {
+	implements TableSourceFactory, TableSinkFactory<Row> {
 
 	private final HiveConf hiveConf;
 
@@ -69,12 +69,12 @@ public class HiveTableFactory
 	}
 
 	@Override
-	public TableSource<BaseRow> createTableSource(Map properties) {
+	public TableSource createTableSource(Map properties) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public TableSource<BaseRow> createTableSource(ObjectPath tablePath, CatalogTable table) {
+	public TableSource createTableSource(ObjectPath tablePath, CatalogTable table) {
 		Preconditions.checkNotNull(table);
 		Preconditions.checkArgument(table instanceof CatalogTableImpl);
 
@@ -90,8 +90,20 @@ public class HiveTableFactory
 	/**
 	 * Creates and configures a {@link StreamTableSource} using the given {@link CatalogTable}.
 	 */
-	private StreamTableSource<BaseRow> createHiveTableSource(ObjectPath tablePath, CatalogTable table) {
-		return new HiveTableSource(new JobConf(hiveConf), tablePath, table);
+	private StreamTableSource createHiveTableSource(ObjectPath tablePath, CatalogTable table) {
+		boolean enableLookupSource =
+			Boolean.parseBoolean(
+				table.getProperties().getOrDefault(
+					TABLE_EXEC_HIVE_LOOKUP_SOURCE_ENABLE.key(),
+					TABLE_EXEC_HIVE_LOOKUP_SOURCE_ENABLE.defaultValue().toString()));
+
+		if (!enableLookupSource) {
+			// hive table source that has not lookup ability
+			return new HiveTableSource(new JobConf(hiveConf), tablePath, table);
+		} else {
+			// hive table source that has scan and lookup ability
+			return new HiveLookupTableSource(new JobConf(hiveConf), tablePath, table);
+		}
 	}
 
 	@Override

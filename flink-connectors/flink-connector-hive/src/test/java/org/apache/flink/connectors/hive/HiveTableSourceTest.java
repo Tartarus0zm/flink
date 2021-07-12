@@ -484,7 +484,15 @@ public class HiveTableSourceTest {
 
 		TestVectorReaderInputFormat(JobConf jobConf, CatalogTable catalogTable, List<HiveTablePartition> partitions,
 				int[] projectedFields, long limit, String hiveVersion, boolean useMapRedReader) {
-			super(jobConf, catalogTable, partitions, projectedFields, limit, hiveVersion, useMapRedReader);
+			super(jobConf,
+				catalogTable.getPartitionKeys(),
+				catalogTable.getSchema().getFieldDataTypes(),
+				catalogTable.getSchema().getFieldNames(),
+				partitions,
+				projectedFields,
+				limit,
+				hiveVersion,
+				useMapRedReader);
 		}
 
 		@Override
