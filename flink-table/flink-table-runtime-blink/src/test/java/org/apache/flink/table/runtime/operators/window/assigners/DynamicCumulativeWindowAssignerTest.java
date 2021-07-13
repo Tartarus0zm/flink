@@ -37,9 +37,9 @@ import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Tests for {@link InfiniteCumulativeWindowAssigner}.
+ * Tests for {@link DynamicCumulativeWindowAssigner}.
  */
-public class InfiniteCumulativeWindowAssignerTest {
+public class DynamicCumulativeWindowAssignerTest {
 
 	private static final BaseRow ELEMENT = GenericRow.of("String");
 
@@ -50,15 +50,15 @@ public class InfiniteCumulativeWindowAssignerTest {
 	@Test
 	public void testAssignWindows() {
 		thrown.expect(UnsupportedOperationException.class);
-		thrown.expectMessage("Does not support assign windows in Infinite cumulate window assigner");
-		InfiniteCumulativeWindowAssigner assigner = InfiniteCumulativeWindowAssigner.of(Duration.ofMillis(1000));
+		thrown.expectMessage("Does not support assign windows.");
+		DynamicCumulativeWindowAssigner assigner = DynamicCumulativeWindowAssigner.of(Duration.ofMillis(1000));
 		assigner.assignWindows(ELEMENT, 0L);
 	}
 
 	@SuppressWarnings("unchecked")
 	@Test
 	public void testWindowAssignment() {
-		InfiniteCumulativeWindowAssigner assigner = InfiniteCumulativeWindowAssigner.of(Duration.ofMillis(1000));
+		DynamicCumulativeWindowAssigner assigner = DynamicCumulativeWindowAssigner.of(Duration.ofMillis(1000));
 		// test pane
 		assertEquals(new TimeWindow(0, 1000), assigner.assignPane(ELEMENT, 0L));
 		assertEquals(new TimeWindow(4000, 5000), assigner.assignPane(ELEMENT, 4999L));
@@ -116,7 +116,7 @@ public class InfiniteCumulativeWindowAssignerTest {
 	@SuppressWarnings("unchecked")
 	@Test
 	public void testWindowAssignmentWithOffset() {
-		InfiniteCumulativeWindowAssigner assigner = InfiniteCumulativeWindowAssigner
+		DynamicCumulativeWindowAssigner assigner = DynamicCumulativeWindowAssigner
 			.of(Duration.ofMillis(1000))
 			.withOffset(Duration.ofMillis(100));
 
@@ -177,20 +177,20 @@ public class InfiniteCumulativeWindowAssignerTest {
 	@Test
 	public void testInvalidParameters() {
 		thrown.expect(IllegalArgumentException.class);
-		thrown.expectMessage("step > 0");
-		InfiniteCumulativeWindowAssigner.of(Duration.ofSeconds(-2));
+		thrown.expectMessage("Step [-2000] should be positive!");
+		DynamicCumulativeWindowAssigner.of(Duration.ofSeconds(-2));
 	}
 
 	@Test
-	public void testInvalidParameters3() {
+	public void testInvalidParameters1() {
 		thrown.expect(IllegalArgumentException.class);
-		thrown.expectMessage("size must be an integral multiple of step.");
-		CumulativeWindowAssigner.of(Duration.ofSeconds(5000), Duration.ofSeconds(2000));
+		thrown.expectMessage("Idle time [2000] should be bigger than step [2000]!");
+		DynamicCumulativeWindowAssigner.of(Duration.ofSeconds(2), Duration.ofSeconds(2));
 	}
 
 	@Test
 	public void testProperties() {
-		InfiniteCumulativeWindowAssigner assigner = InfiniteCumulativeWindowAssigner.of(Duration.ofMillis(1000));
+		DynamicCumulativeWindowAssigner assigner = DynamicCumulativeWindowAssigner.of(Duration.ofMillis(1000));
 
 		assertTrue(assigner.isEventTime());
 		assertEquals(new TimeWindow.Serializer(), assigner.getWindowSerializer(new ExecutionConfig()));

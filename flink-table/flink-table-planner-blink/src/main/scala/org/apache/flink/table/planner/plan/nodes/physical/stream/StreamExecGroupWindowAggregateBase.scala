@@ -86,9 +86,9 @@ abstract class StreamExecGroupWindowAggregateBase(
       if isRowtimeAttribute(timeField) && hasTimeIntervalType(size) => true
     case SessionGroupWindow(_, timeField, _)
       if isRowtimeAttribute(timeField) => true
-    case CumulatingGroupWindow(_, timeField, _, size)
-      if isRowtimeAttribute(timeField) && hasTimeIntervalType(size) => true
-    case InfiniteCumulatingGroupWindow(_, timeField, step)
+    case CumulatingGroupWindow(_, timeField, step, _)
+      if isRowtimeAttribute(timeField) && hasTimeIntervalType(step) => true
+    case DynamicCumulatingGroupWindow(_, timeField, step, _)
       if isRowtimeAttribute(timeField) && hasTimeIntervalType(step) => true
     case _ => false
   }
@@ -282,8 +282,8 @@ abstract class StreamExecGroupWindowAggregateBase(
     val needMerge = window match {
       case SlidingGroupWindow(_, _, size, _) if hasTimeIntervalType(size) => true
       case SessionGroupWindow(_, _, _) => true
-      case CumulatingGroupWindow(_, _, _, size) if hasTimeIntervalType(size) => true
-      case InfiniteCumulatingGroupWindow(_, _, step) if hasTimeIntervalType(step) => true
+      case CumulatingGroupWindow(_, _, step, _) if hasTimeIntervalType(step) => true
+      case DynamicCumulatingGroupWindow(_, _, step, _) if hasTimeIntervalType(step) => true
       case _ => false
     }
     val windowClass = window match {
@@ -459,7 +459,7 @@ abstract class StreamExecGroupWindowAggregateBase(
         if isRowtimeAttribute(timeField) =>
         builder.session(toDuration(gap)).withEventTime(timeIdx)
 
-      case CumulatingGroupWindow(_, timeField, step, size) if hasTimeIntervalType(size) =>
+      case CumulatingGroupWindow(_, timeField, step, size) if hasTimeIntervalType(step) =>
         if (emitStrategy.earlyFireDelayEnabled || emitStrategy.lateFireDelayEnabled) {
           throw new UnsupportedOperationException(
             "Cumulating window with early-fire/late-fire are currently not supported.")
@@ -470,16 +470,17 @@ abstract class StreamExecGroupWindowAggregateBase(
         }  else {
           builder.withEventTime(timeIdx)
         }
-      case InfiniteCumulatingGroupWindow(_, timeField, step) if hasTimeIntervalType(step) =>
+
+      case DynamicCumulatingGroupWindow(_, timeField, step, idle) if hasTimeIntervalType(step) =>
         if (emitStrategy.earlyFireDelayEnabled || emitStrategy.lateFireDelayEnabled) {
           throw new UnsupportedOperationException(
-            "Infinite cumulating window with early-fire/late-fire are currently not supported.")
+            "Dynamic cumulating window with early-fire/late-fire are currently not supported.")
         }
         if (emitStrategy.getAllowLateness > 0) {
           throw new UnsupportedOperationException(
-            "Infinite cumulating window with allow lateness are currently not supported.")
+            "Dynamic cumulating window with allow lateness are currently not supported.")
         }
-        builder.infiniteCumulative(toDuration(step), offset)
+        builder.dynamicCumulative(toDuration(idle), toDuration(step), offset)
         if (isProctimeAttribute(timeField)) {
           builder.withProcessingTime()
         }  else {

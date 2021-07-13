@@ -37,6 +37,7 @@ import org.apache.flink.table.planner.runtime.utils._
 import org.apache.flink.table.planner.utils.AggregatePhaseStrategy
 import org.apache.flink.table.planner.utils.TableConfigUtils.getMillisecondFromConfigDuration
 import org.apache.flink.types.Row
+
 import org.junit.Assert.assertEquals
 import org.junit.{Assume, Before, Test}
 import org.junit.runner.RunWith
@@ -904,6 +905,87 @@ class WindowAggregateITCase(
   }
 
   @Test
+  def testDynamicCumulateWindow(): Unit = {
+    Assume.assumeTrue("Cumulative Window Skip two-stage test.", aggMode == LocalGlobalOff)
+    val stream = failingDataSource(data)
+      .assignTimestampsAndWatermarks(new TimestampAndWatermarkWithOffset
+        [(Long, Int, Double, Float, BigDecimal, String, String)](10L))
+    val table = stream.toTable(tEnv,
+      'rowtime.rowtime, 'int, 'double, 'float, 'bigdec, 'string, 'name)
+    tEnv.registerTable("T1", table)
+
+    val sql =
+      """
+        |  SELECT
+        |  `int`,
+        |  COUNT(DISTINCT `string`) AS cnt,
+        |  DYNAMIC_CUMULATE_START(rowtime, INTERVAL '0.001' SECOND, INTERVAL '0.005' SECOND),
+        |  DYNAMIC_CUMULATE_END(rowtime, INTERVAL '0.001' SECOND, INTERVAL '0.005' SECOND)
+        |  FROM T1
+        |  GROUP BY
+        |    `int`,
+        |    DYNAMIC_CUMULATE(rowtime, INTERVAL '0.001' SECOND, INTERVAL '0.005' SECOND)
+        |""".stripMargin
+
+    val sink = new TestingRetractSink
+    tEnv.sqlQuery(sql).toRetractStream[Row].addSink(sink).setParallelism(1)
+    env.execute()
+
+    val expected = Seq(
+      "1,1,1970-01-01T00:00,1970-01-01T00:00:00.002",
+      "1,1,1970-01-01T00:00,1970-01-01T00:00:00.003",
+      "1,1,1970-01-01T00:00,1970-01-01T00:00:00.004",
+      "1,1,1970-01-01T00:00,1970-01-01T00:00:00.005",
+      "1,1,1970-01-01T00:00,1970-01-01T00:00:00.006",
+      "1,1,1970-01-01T00:00,1970-01-01T00:00:00.007",
+      "2,1,1970-01-01T00:00,1970-01-01T00:00:00.003",
+      "2,2,1970-01-01T00:00,1970-01-01T00:00:00.004",
+      "2,2,1970-01-01T00:00,1970-01-01T00:00:00.005",
+      "2,2,1970-01-01T00:00,1970-01-01T00:00:00.006",
+      "2,2,1970-01-01T00:00,1970-01-01T00:00:00.007",
+      "2,2,1970-01-01T00:00,1970-01-01T00:00:00.008",
+      "2,2,1970-01-01T00:00,1970-01-01T00:00:00.009",
+      "3,1,1970-01-01T00:00,1970-01-01T00:00:00.008",
+      "3,2,1970-01-01T00:00,1970-01-01T00:00:00.009",
+      "3,2,1970-01-01T00:00,1970-01-01T00:00:00.010",
+      "3,2,1970-01-01T00:00,1970-01-01T00:00:00.011",
+      "3,2,1970-01-01T00:00,1970-01-01T00:00:00.012",
+      "3,2,1970-01-01T00:00,1970-01-01T00:00:00.013",
+      "3,2,1970-01-01T00:00,1970-01-01T00:00:00.014",
+      "4,1,1970-01-01T00:00,1970-01-01T00:00:00.017",
+      "4,1,1970-01-01T00:00,1970-01-01T00:00:00.018",
+      "4,1,1970-01-01T00:00,1970-01-01T00:00:00.019",
+      "4,1,1970-01-01T00:00,1970-01-01T00:00:00.020",
+      "4,1,1970-01-01T00:00,1970-01-01T00:00:00.021",
+      "4,1,1970-01-01T00:00,1970-01-01T00:00:00.022",
+      "4,1,1970-01-01T00:00,1970-01-01T00:00:00.023",
+      "4,1,1970-01-01T00:00,1970-01-01T00:00:00.024",
+      "4,1,1970-01-01T00:00,1970-01-01T00:00:00.025",
+      "4,1,1970-01-01T00:00,1970-01-01T00:00:00.026",
+      "4,1,1970-01-01T00:00,1970-01-01T00:00:00.027",
+      "4,1,1970-01-01T00:00,1970-01-01T00:00:00.028",
+      "4,1,1970-01-01T00:00,1970-01-01T00:00:00.029",
+      "4,1,1970-01-01T00:00,1970-01-01T00:00:00.030",
+      "4,1,1970-01-01T00:00,1970-01-01T00:00:00.031",
+      "4,1,1970-01-01T00:00,1970-01-01T00:00:00.032",
+      "4,1,1970-01-01T00:00,1970-01-01T00:00:00.033",
+      "4,1,1970-01-01T00:00,1970-01-01T00:00:00.034",
+      "4,1,1970-01-01T00:00,1970-01-01T00:00:00.035",
+      "4,1,1970-01-01T00:00,1970-01-01T00:00:00.036",
+      "4,1,1970-01-01T00:00,1970-01-01T00:00:00.037",
+      "4,1,1970-01-01T00:00,1970-01-01T00:00:00.038",
+      "5,1,1970-01-01T00:00,1970-01-01T00:00:00.005",
+      "5,1,1970-01-01T00:00,1970-01-01T00:00:00.006",
+      "5,1,1970-01-01T00:00,1970-01-01T00:00:00.007",
+      "5,1,1970-01-01T00:00,1970-01-01T00:00:00.008",
+      "5,1,1970-01-01T00:00,1970-01-01T00:00:00.009",
+      "5,1,1970-01-01T00:00,1970-01-01T00:00:00.010",
+      "5,1,1970-01-01T00:00,1970-01-01T00:00:00.011",
+      "5,1,1970-01-01T00:00,1970-01-01T00:00:00.012")
+    assertEquals(expected.sorted, sink.getRetractResults.sorted)
+  }
+
+  @Test
   def testCumulateWindowWithoutWatermarkDelay(): Unit = {
     Assume.assumeTrue("Cumulative Window Skip two-stage test.", aggMode == LocalGlobalOff)
     env.setParallelism(1)
@@ -1160,7 +1242,7 @@ class WindowAggregateITCase(
   def testInfiniteCumulateWindowHasAllowLateness(): Unit = {
     thrown.expect(classOf[UnsupportedOperationException])
     thrown.expectMessage(
-      "Infinite cumulating window with allow lateness are currently not supported.")
+      "Dynamic cumulating window with allow lateness are currently not supported.")
 
     // wait 10 millisecond for late elements
     tEnv.getConfig.setIdleStateRetentionTime(

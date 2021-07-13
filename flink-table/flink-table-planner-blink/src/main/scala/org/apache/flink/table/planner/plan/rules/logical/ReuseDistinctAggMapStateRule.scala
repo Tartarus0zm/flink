@@ -20,7 +20,7 @@ package org.apache.flink.table.planner.plan.rules.logical
 
 import org.apache.flink.table.api.config.OptimizerConfigOptions
 import org.apache.flink.table.planner.calcite.{FlinkContext, FlinkLogicalRelFactories, FlinkRelBuilder}
-import org.apache.flink.table.planner.plan.logical.{CumulatingGroupWindow, InfiniteCumulatingGroupWindow, SlidingGroupWindow, TumblingGroupWindow}
+import org.apache.flink.table.planner.plan.logical.{CumulatingGroupWindow, DynamicCumulatingGroupWindow, SlidingGroupWindow, TumblingGroupWindow}
 import org.apache.flink.table.planner.plan.nodes.logical.{FlinkLogicalAggregate, FlinkLogicalCalc, FlinkLogicalExpand, FlinkLogicalWindowAggregate}
 import org.apache.flink.table.planner.plan.rules.logical.ReuseDistinctAggMapStateRule.{castRexInputRef, extractEnumerableVal, parseProjectsAndFilter}
 import org.apache.flink.table.planner.plan.utils.FlinkRelOptUtil
@@ -633,7 +633,7 @@ object WindowAggregateEquivalentBuilder extends EquivalentBuilder[FlinkLogicalWi
       case _: TumblingGroupWindow |
            _: SlidingGroupWindow |
            _: CumulatingGroupWindow |
-           _: InfiniteCumulatingGroupWindow => true
+           _: DynamicCumulatingGroupWindow => true
       case _ => false
     }
     oldAgg.getGroupType == Group.SIMPLE &&

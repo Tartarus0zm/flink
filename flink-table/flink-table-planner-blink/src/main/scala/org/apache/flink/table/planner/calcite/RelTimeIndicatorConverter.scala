@@ -596,7 +596,8 @@ class RexTimeIndicatorMaterializer(
            FlinkSqlOperatorTable.HOP |
            FlinkSqlOperatorTable.TUMBLE |
            FlinkSqlOperatorTable.CUMULATE |
-           FlinkSqlOperatorTable.INFINITE_CUMULATE =>
+           FlinkSqlOperatorTable.INFINITE_CUMULATE |
+           FlinkSqlOperatorTable.DYNAMIC_CUMULATE =>
         updatedCall.getOperands.toList
 
       case _ =>
@@ -638,6 +639,8 @@ class RexTimeIndicatorMaterializer(
            FlinkSqlOperatorTable.SESSION_PROCTIME |
            FlinkSqlOperatorTable.CUMULATE_ROWTIME |
            FlinkSqlOperatorTable.CUMULATE_PROCTIME |
+           FlinkSqlOperatorTable.DYNAMIC_CUMULATE_ROWTIME |
+           FlinkSqlOperatorTable.DYNAMIC_CUMULATE_PROCTIME |
            FlinkSqlOperatorTable.INFINITE_CUMULATE_ROWTIME |
            FlinkSqlOperatorTable.INFINITE_CUMULATE_PROCTIME |
            FlinkSqlOperatorTable.MATCH_ROWTIME |
