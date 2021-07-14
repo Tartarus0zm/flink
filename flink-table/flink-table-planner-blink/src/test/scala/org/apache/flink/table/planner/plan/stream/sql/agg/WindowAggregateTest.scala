@@ -431,6 +431,21 @@ class WindowAggregateTest extends TableTestBase {
   }
 
   @Test
+  def testDynamicCumulateWindowWithProctime(): Unit = {
+    val sql =
+      s"""
+         |SELECT
+         |  SUM(a),
+         |  COUNT(b),
+         |  DYNAMIC_CUMULATE_START(proctime, INTERVAL '15' MINUTE, INTERVAL '1' HOUR),
+         |  DYNAMIC_CUMULATE_END(proctime, INTERVAL '15' MINUTE, INTERVAL '1' HOUR)
+         |FROM MyTable
+         |GROUP BY DYNAMIC_CUMULATE(proctime, INTERVAL '15' MINUTE, INTERVAL '1' HOUR)
+         |""".stripMargin
+    util.verifyPlan(sql)
+  }
+
+  @Test
   def testInfiniteCumulateWindowWithProctime(): Unit = {
     val sql =
       s"""
@@ -456,6 +471,21 @@ class WindowAggregateTest extends TableTestBase {
          |  CUMULATE_END(rowtime, INTERVAL '1' SECOND, INTERVAL '1' MINUTE)
          |FROM MyTable
          |GROUP BY CUMULATE(rowtime, INTERVAL '1' SECOND, INTERVAL '1' MINUTE)
+         |""".stripMargin
+    util.verifyPlan(sql)
+  }
+
+  @Test
+  def testDynamicCumulateWindowWithRowtime(): Unit = {
+    val sql =
+      s"""
+         |SELECT
+         |  SUM(c),
+         |  COUNT(*),
+         |  DYNAMIC_CUMULATE_START(rowtime, INTERVAL '1' SECOND, INTERVAL '1' MINUTE),
+         |  DYNAMIC_CUMULATE_END(rowtime, INTERVAL '1' SECOND, INTERVAL '1' MINUTE)
+         |FROM MyTable
+         |GROUP BY DYNAMIC_CUMULATE(rowtime, INTERVAL '1' SECOND, INTERVAL '1' MINUTE)
          |""".stripMargin
     util.verifyPlan(sql)
   }

@@ -444,14 +444,14 @@ public class WindowOperatorTest {
 	}
 
 	@Test
-	public void testInfiniteEventTimeCumulativeWindows() throws Exception {
+	public void testEventTimeInfiniteCumulativeWindows() throws Exception {
 		Assume.assumeTrue(!isTableAggregate);
 		closeCalled.set(0);
 
 		WindowOperator operator = WindowOperatorBuilder
 			.builder()
 			.withInputFields(inputFieldTypes)
-			.infiniteCumulative(Duration.ofSeconds(1), Duration.ofSeconds(0))
+			.dynamicCumulative(Duration.ofSeconds(1), Duration.ofSeconds(0))
 			.withEventTime(2)
 			.aggregateAndBuild(getTimeWindowAggFunction(), equaliser, accTypes, aggResultTypes, windowTypes);
 
@@ -555,13 +555,142 @@ public class WindowOperatorTest {
 	}
 
 	@Test
-	public void testInfiniteEventTimeCumulativeWindowsWithAllowLateness() {
+	public void testEventTimeInfiniteCumulativeWindowsWithAllowLateness() {
 		thrown.expect(UnsupportedOperationException.class);
-		thrown.expectMessage("Infinite cumulating window with allow lateness are currently not supported.");
+		thrown.expectMessage("Dynamic cumulative window currently does not support allow lateness.");
 		WindowOperatorBuilder
 			.builder()
 			.withInputFields(inputFieldTypes)
-			.infiniteCumulative(Duration.ofSeconds(1), Duration.ofSeconds(0))
+			.dynamicCumulative(Duration.ofSeconds(1), Duration.ofSeconds(0))
+			.withEventTime(2)
+			.withAllowedLateness(Duration.ofMillis(500))
+			.withSendRetraction()
+			.aggregateAndBuild(new SumAndCountAggTimeWindow(), equaliser, accTypes, aggResultTypes, windowTypes);
+	}
+
+	@Test
+	public void testEventTimeDynamicCumulativeWindows() throws Exception {
+		Assume.assumeTrue(!isTableAggregate);
+		closeCalled.set(0);
+
+		WindowOperator operator = WindowOperatorBuilder
+			.builder()
+			.withInputFields(inputFieldTypes)
+			.dynamicCumulative(Duration.ofSeconds(5), Duration.ofSeconds(1), Duration.ofSeconds(0))
+			.withEventTime(2)
+			.aggregateAndBuild(getTimeWindowAggFunction(), equaliser, accTypes, aggResultTypes, windowTypes);
+
+		OneInputStreamOperatorTestHarness<BaseRow, BaseRow> testHarness = createTestHarness(operator);
+
+		testHarness.open();
+
+		// process elements
+		ConcurrentLinkedQueue<Object> expectedOutput = new ConcurrentLinkedQueue<>();
+
+		// add elements out-of-order
+		testHarness.processElement(record("key2", 1, 2999L));
+		testHarness.processElement(record("key2", 1, 3000L));
+
+		testHarness.processElement(record("key1", 1, 20L));
+		testHarness.processElement(record("key1", 1, 0L));
+		testHarness.processElement(record("key1", 1, 999L));
+
+		testHarness.processElement(record("key2", 1, 1998L));
+		testHarness.processElement(record("key2", 1, 1999L));
+		testHarness.processElement(record("key2", 1, 1000L));
+
+		testHarness.processWatermark(new Watermark(999));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key1", 3L, 3L, 0L, 1000L, 999L)));
+		expectedOutput.add(new Watermark(999));
+		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
+		// process two late data
+		testHarness.processElement(record("key2", 1, 990L));
+		testHarness.processElement(record("key3", 1, 990L));
+
+		testHarness.processWatermark(new Watermark(1999));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key1", 3L, 3L, 0L, 2000L, 1999L)));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key2", 4L, 4L, 0L, 2000L, 1999L)));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key3", 1L, 1L, 0L, 2000L, 1999L)));
+
+		expectedOutput.add(new Watermark(1999));
+		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
+
+		testHarness.processWatermark(new Watermark(2999));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key1", 3L, 3L, 0L, 3000L, 2999L)));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key2", 5L, 5L, 0L, 3000L, 2999L)));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key3", 1L, 1L, 0L, 3000L, 2999L)));
+		expectedOutput.add(new Watermark(2999));
+		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
+
+		testHarness.processElement(record("key4", 1, 990L));
+
+		// do a snapshot, close and restore again
+		OperatorSubtaskState snapshot = testHarness.snapshot(0L, 0);
+		testHarness.close();
+		expectedOutput.clear();
+
+		testHarness = createTestHarness(operator);
+		testHarness.setup();
+		testHarness.initializeState(snapshot);
+		testHarness.open();
+
+		testHarness.processWatermark(new Watermark(3999));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key1", 3L, 3L, 0L, 4000L, 3999L)));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key2", 6L, 6L, 0L, 4000L, 3999L)));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key3", 1L, 1L, 0L, 4000L, 3999L)));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key4", 1L, 1L, 0L, 4000L, 3999L)));
+
+		expectedOutput.add(new Watermark(3999));
+		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
+
+		testHarness.processWatermark(new Watermark(4999));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key1", 3L, 3L, 0L, 5000L, 4999L)));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key2", 6L, 6L, 0L, 5000L, 4999L)));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key3", 1L, 1L, 0L, 5000L, 4999L)));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key4", 1L, 1L, 0L, 5000L, 4999L)));
+		expectedOutput.add(new Watermark(4999));
+		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
+
+		testHarness.processWatermark(new Watermark(5999));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key1", 3L, 3L, 0L, 6000L, 5999L)));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key2", 6L, 6L, 0L, 6000L, 5999L)));
+		expectedOutput.add(new Watermark(5999));
+		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
+
+		testHarness.processWatermark(new Watermark(6999));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key2", 6L, 6L, 0L, 7000L, 6999L)));
+		expectedOutput.add(new Watermark(6999));
+		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
+
+		testHarness.processWatermark(new Watermark(7999));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key2", 6L, 6L, 0L, 8000L, 7999L)));
+		expectedOutput.add(new Watermark(7999));
+		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
+
+		testHarness.processWatermark(new Watermark(8999));
+		expectedOutput.add(new Watermark(8999));
+		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
+
+		// after the previous window is cleared, handle incoming data under the same key as a new data
+		testHarness.processElement(record("key2", 1, 8000L));
+		testHarness.processWatermark(new Watermark(9999));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key2", 1L, 1L, 0L, 10000L, 9999L)));
+		expectedOutput.add(new Watermark(9999));
+		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
+		testHarness.close();
+
+		// we close once in the rest...
+		assertEquals("Close was not called.", 2, closeCalled.get());
+	}
+
+	@Test
+	public void testDynamicEventTimeCumulativeWindowsWithAllowLateness() {
+		thrown.expect(UnsupportedOperationException.class);
+		thrown.expectMessage("Dynamic cumulative window currently does not support allow lateness.");
+		WindowOperatorBuilder
+			.builder()
+			.withInputFields(inputFieldTypes)
+			.dynamicCumulative(Duration.ofHours(1), Duration.ofSeconds(1), Duration.ofSeconds(0))
 			.withEventTime(2)
 			.withAllowedLateness(Duration.ofMillis(500))
 			.withSendRetraction()
@@ -626,6 +755,83 @@ public class WindowOperatorTest {
 		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key1", 2L, 2L, 3000L, 6000L, 5999L)));
 		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key2", 1L, 1L, 3000L, 6000L, 5999L)));
 
+		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
+
+		testHarness.close();
+	}
+
+	@Test
+	public void testProcessingTimeDynamicCumulativeWindows() throws Throwable {
+		Assume.assumeTrue(!isTableAggregate);
+		closeCalled.set(0);
+
+		WindowOperator operator = WindowOperatorBuilder
+			.builder()
+			.withInputFields(inputFieldTypes)
+			.dynamicCumulative(Duration.ofSeconds(5), Duration.ofSeconds(1), Duration.ofSeconds(0))
+			.withProcessingTime()
+			.aggregateAndBuild(getTimeWindowAggFunction(), equaliser, accTypes, aggResultTypes, windowTypes);
+
+		OneInputStreamOperatorTestHarness<BaseRow, BaseRow> testHarness = createTestHarness(operator);
+
+		ConcurrentLinkedQueue<Object> expectedOutput = new ConcurrentLinkedQueue<>();
+
+		testHarness.open();
+
+		// timestamp is ignored in processing time
+		testHarness.setProcessingTime(3);
+		testHarness.processElement(record("key2", 1, Long.MAX_VALUE));
+
+		testHarness.setProcessingTime(1000);
+
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key2", 1L, 1L, 0L, 1000L, 999L)));
+
+		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
+
+		testHarness.processElement(record("key2", 1, Long.MAX_VALUE));
+		testHarness.processElement(record("key2", 1, Long.MAX_VALUE));
+
+		testHarness.setProcessingTime(2000);
+
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key2", 3L, 3L, 0L, 2000L, 1999L)));
+		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
+
+		testHarness.processElement(record("key1", 1, Long.MAX_VALUE));
+		testHarness.processElement(record("key1", 1, Long.MAX_VALUE));
+
+		testHarness.setProcessingTime(3000);
+
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key2", 3L, 3L, 0L, 3000L, 2999L)));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key1", 2L, 2L, 0L, 3000L, 2999L)));
+
+		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
+
+		testHarness.processElement(record("key1", 1, Long.MAX_VALUE));
+		testHarness.processElement(record("key2", 1, Long.MAX_VALUE));
+		testHarness.processElement(record("key1", 1, Long.MAX_VALUE));
+
+		testHarness.setProcessingTime(7000);
+
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key1", 4L, 4L, 0L, 4000L, 3999L)));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key2", 4L, 4L, 0L, 4000L, 3999L)));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key1", 4L, 4L, 0L, 5000L, 4999L)));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key2", 4L, 4L, 0L, 5000L, 4999L)));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key1", 4L, 4L, 0L, 6000L, 5999L)));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key2", 4L, 4L, 0L, 6000L, 5999L)));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key1", 4L, 4L, 0L, 7000L, 6999L)));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key2", 4L, 4L, 0L, 7000L, 6999L)));
+		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
+
+		testHarness.setProcessingTime(8000);
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key1", 4L, 4L, 0L, 8000L, 7999L)));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key2", 4L, 4L, 0L, 8000L, 7999L)));
+		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
+
+		// after the previous window is cleared, handle incoming data under the same key as a new data
+		testHarness.setProcessingTime(10000);
+		testHarness.processElement(record("key2", 1, Long.MAX_VALUE));
+		testHarness.setProcessingTime(11000);
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key2", 1L, 1L, 0L, 11000L, 10999L)));
 		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
 
 		testHarness.close();

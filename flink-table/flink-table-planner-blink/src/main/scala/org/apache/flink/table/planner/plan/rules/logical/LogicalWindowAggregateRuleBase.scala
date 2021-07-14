@@ -23,7 +23,7 @@ import org.apache.flink.table.expressions.utils.ApiExpressionUtils.intervalOfMil
 import org.apache.flink.table.planner.calcite.FlinkRelBuilder.PlannerNamedWindowProperty
 import org.apache.flink.table.planner.expressions.PlannerWindowReference
 import org.apache.flink.table.planner.functions.sql.FlinkSqlOperatorTable
-import org.apache.flink.table.planner.plan.logical.{CumulatingGroupWindow, InfiniteCumulatingGroupWindow, LogicalWindow, SessionGroupWindow, SlidingGroupWindow, TumblingGroupWindow}
+import org.apache.flink.table.planner.plan.logical.{CumulatingGroupWindow, DynamicCumulatingGroupWindow, LogicalWindow, SessionGroupWindow, SlidingGroupWindow, TumblingGroupWindow}
 import org.apache.flink.table.planner.plan.nodes.calcite.LogicalWindowAggregate
 import org.apache.flink.table.runtime.types.LogicalTypeDataTypeConverter.fromDataTypeToLogicalType
 
@@ -221,6 +221,7 @@ abstract class LogicalWindowAggregateRuleBase(description: String)
          FlinkSqlOperatorTable.HOP |
          FlinkSqlOperatorTable.TUMBLE |
          FlinkSqlOperatorTable.CUMULATE |
+         FlinkSqlOperatorTable.DYNAMIC_CUMULATE |
          FlinkSqlOperatorTable.INFINITE_CUMULATE => true
     case _ => false
   }
@@ -318,6 +319,14 @@ abstract class LogicalWindowAggregateRuleBase(description: String)
               } else {
                 throw new TableException("CUMULATE window with alignment is not supported yet.")
               }
+            case FlinkSqlOperatorTable.DYNAMIC_CUMULATE =>
+              val operandsNum = call.getOperands.size()
+              if (operandsNum == 2 || operandsNum == 3) {
+                true
+              } else {
+                throw new TableException(
+                  "DYNAMIC CUMULATE window with alignment is not supported yet.")
+              }
             case FlinkSqlOperatorTable.INFINITE_CUMULATE =>
               if (call.getOperands.size() == 2) {
                 true
@@ -387,12 +396,31 @@ abstract class LogicalWindowAggregateRuleBase(description: String)
             intervalOfMillis(size))
         }
 
+      case FlinkSqlOperatorTable.DYNAMIC_CUMULATE =>
+        val step = getOperandAsLong(windowExpr, 1)
+        val idle = if (windowExpr.operands.size() > 2) {
+          getOperandAsLong(windowExpr, 2)
+        } else {
+          Long.MaxValue
+        }
+        if (step >= idle) {
+          throw new TableException(
+            s"Illegal dynamic cumulate window, step [$step] is not less than size [$idle]!")
+        } else {
+          DynamicCumulatingGroupWindow(
+            windowRef,
+            timeField,
+            intervalOfMillis(step),
+            intervalOfMillis(idle))
+        }
+
       case FlinkSqlOperatorTable.INFINITE_CUMULATE =>
         val step = getOperandAsLong(windowExpr, 1)
-        InfiniteCumulatingGroupWindow(
+        DynamicCumulatingGroupWindow(
           windowRef,
           timeField,
-          intervalOfMillis(step))
+          intervalOfMillis(step),
+          intervalOfMillis(Long.MaxValue))
     }
   }
 

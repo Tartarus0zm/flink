@@ -127,18 +127,23 @@ public class CumulativeAggregateWindowOperatorWithoutLateness<K> extends Aggrega
 		triggerWindow(timer);
 	}
 
-	private void triggerWindow(InternalTimer<K, TimeWindow> timer) throws Exception {
+	protected void triggerWindow(InternalTimer<K, TimeWindow> timer) throws Exception {
 		setCurrentKey(timer.getKey());
 		TimeWindow window = timer.getNamespace();
 		emitWindowResult(window);
 		windowFunction.cleanWindowIfNeeded(window, timer.getTimestamp());
 	}
 
+	protected boolean reachEnd(TimeWindow window) throws Exception {
+		TimeWindow completeWindow = cumulativeWindowAssigner.getCompleteWindow(window);
+		return window.getEnd() >= completeWindow.getEnd();
+	}
+
 	private class CumulativeWindowProcessFunctionWithoutLateness<K> extends PanedWindowProcessFunction<K, TimeWindow> {
 
 		private static final long serialVersionUID = 1L;
 
-		public CumulativeWindowProcessFunctionWithoutLateness(
+		private CumulativeWindowProcessFunctionWithoutLateness(
 			CumulativeWindowAssigner windowAssigner,
 			NamespaceAggsHandleFunctionBase<TimeWindow> windowAggregator) {
 			super(windowAssigner, windowAggregator, 0L);
@@ -255,34 +260,35 @@ public class CumulativeAggregateWindowOperatorWithoutLateness<K> extends Aggrega
 
 		@Override
 		public void cleanWindowIfNeeded(TimeWindow window, long currentTime) throws Exception {
-			clearExpiredPanes(window);
+			boolean reachEnd = reachEnd(window);
+			clearExpiredPanes(window, reachEnd);
 			ctx.clearPreviousState(window);
 
-			// register trigger timer of next window
-			TimeWindow nextWindow = cumulativeWindowAssigner.getNextWindow(window);
-			if (nextWindow != null) {
-				long nextTriggerTime = nextWindow.maxTimestamp();
-				if (cumulativeWindowAssigner.isEventTime()) {
-					internalTimerService.registerEventTimeTimer(nextWindow, nextTriggerTime);
-				} else {
-					internalTimerService.registerProcessingTimeTimer(nextWindow, nextTriggerTime);
+			if (!reachEnd) {
+				// register trigger timer of next window
+				TimeWindow nextWindow = cumulativeWindowAssigner.getNextWindow(window);
+				if (nextWindow != null) {
+					long nextTriggerTime = nextWindow.maxTimestamp();
+					if (cumulativeWindowAssigner.isEventTime()) {
+						internalTimerService.registerEventTimeTimer(nextWindow, nextTriggerTime);
+					} else {
+						internalTimerService.registerProcessingTimeTimer(nextWindow, nextTriggerTime);
+					}
 				}
 			}
 		}
 
-		private void clearExpiredPanes(TimeWindow window) throws Exception {
+		private void clearExpiredPanes(TimeWindow window, boolean reachEnd) throws Exception {
 			TimeWindow mergedStateNamespace = getMergedStateNamespace(window);
-			if (mergedStateNamespace.equals(window)) {
-				// we save merged state in the first pane, skip cleanup for the merged state
-				return;
+			// we save merged state in the first pane, skip cleanup for the merged state
+			if (!mergedStateNamespace.equals(window)) {
+				// clean up latest pane state
+				TimeWindow latestPane = cumulativeWindowAssigner.getLastPane(window);
+				ctx.clearWindowState(latestPane);
 			}
-			// clean up latest pane state
-			TimeWindow latestPane = cumulativeWindowAssigner.getLastPane(window);
-			ctx.clearWindowState(latestPane);
 
 			// when this is the complete window, we need to cleanup the merged state (i.e. first pane)
-			TimeWindow completeWindow = cumulativeWindowAssigner.getCompleteWindow(window);
-			if (completeWindow.equals(window)) {
+			if (reachEnd) {
 				ctx.clearWindowState(mergedStateNamespace);
 			}
 		}
