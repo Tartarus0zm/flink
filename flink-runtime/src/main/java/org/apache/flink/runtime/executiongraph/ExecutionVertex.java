@@ -158,7 +158,6 @@ public class ExecutionVertex implements AccessExecutionVertex, Archiveable<Archi
 			result.setPartition(subTaskIndex, irp);
 
 			resultPartitions.put(irp.getPartitionId(), irp);
-			LOG.info("ResultPartitions size {}", resultPartitions.size());
 		}
 
 		this.inputEdges = new ExecutionEdge[jobVertex.getJobVertex().getInputs().size()][];
