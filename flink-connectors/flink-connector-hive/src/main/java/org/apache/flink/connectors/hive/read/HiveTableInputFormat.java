@@ -25,7 +25,6 @@ import org.apache.flink.api.java.hadoop.common.HadoopInputFormatCommonBase;
 import org.apache.flink.connectors.hive.FlinkHiveException;
 import org.apache.flink.connectors.hive.HiveTablePartition;
 import org.apache.flink.core.io.InputSplitAssigner;
-import org.apache.flink.table.catalog.CatalogTable;
 import org.apache.flink.table.catalog.hive.client.HiveShimLoader;
 import org.apache.flink.table.dataformat.BaseRow;
 import org.apache.flink.table.types.DataType;
@@ -76,7 +75,7 @@ public class HiveTableInputFormat extends HadoopInputFormatCommonBase<BaseRow, H
 	private int[] selectedFields;
 
 	//We should limit the input read count of this splits, -1 represents no limit.
-	private long limit;
+	private Long limit;
 
 	private transient long currentReadCount = 0L;
 
@@ -87,22 +86,23 @@ public class HiveTableInputFormat extends HadoopInputFormatCommonBase<BaseRow, H
 
 	public HiveTableInputFormat(
 			JobConf jobConf,
-			CatalogTable catalogTable,
+			List<String> partitionKeys,
+			DataType[] fieldTypes,
+			String[] fieldNames,
 			List<HiveTablePartition> partitions,
 			int[] projectedFields,
-			long limit,
+			Long limit,
 			String hiveVersion,
 			boolean useMapRedReader) {
 		super(jobConf.getCredentials());
-		this.partitionKeys = catalogTable.getPartitionKeys();
-		this.fieldTypes = catalogTable.getSchema().getFieldDataTypes();
-		this.fieldNames = catalogTable.getSchema().getFieldNames();
+		this.partitionKeys = partitionKeys;
+		this.fieldTypes = fieldTypes;
+		this.fieldNames = fieldNames;
 		this.limit = limit;
 		this.hiveVersion = hiveVersion;
-		checkNotNull(catalogTable, "catalogTable can not be null.");
 		this.partitions = checkNotNull(partitions, "partitions can not be null.");
 		this.jobConf = new JobConf(jobConf);
-		int rowArity = catalogTable.getSchema().getFieldCount();
+		int rowArity = fieldTypes.length;
 		selectedFields = projectedFields != null ? projectedFields : IntStream.range(0, rowArity).toArray();
 		this.useMapRedReader = useMapRedReader;
 	}

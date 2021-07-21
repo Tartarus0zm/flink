@@ -51,4 +51,10 @@ public class HiveOptions {
 			.defaultValue(false)
 			.withDescription(
 				"If is true, hive partition meta will be cached.");
+
+	public static final ConfigOption<Boolean> TABLE_EXEC_HIVE_LOOKUP_SOURCE_ENABLE =
+		key("table.exec.hive.lookup-source-enable")
+			.defaultValue(false)
+			.withDescription(
+				"If is true, hive lookup_source is enabled.");
 }
