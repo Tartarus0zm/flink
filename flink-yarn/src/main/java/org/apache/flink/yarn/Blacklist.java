@@ -210,6 +210,9 @@ public class Blacklist {
 
 	public void cleanBadContainer(String hostName, ResourceID containerId) {
 		List<BlackNode> blackNodeList = pendingBlacklist.get(hostName);
+		if (blackNodeList == null) {
+			return;
+		}
 		for (int index = 0; index < blackNodeList.size(); ++index) {
 			BlackNode node = blackNodeList.get(index);
 			if (containerId.equals(node.getContainerId())) {
