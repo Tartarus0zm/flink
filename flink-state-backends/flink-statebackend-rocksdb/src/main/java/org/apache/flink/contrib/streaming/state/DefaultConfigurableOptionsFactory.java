@@ -158,8 +158,10 @@ public class DefaultConfigurableOptionsFactory implements ConfigurableRocksDBOpt
 		if (CompactionStyle.UNIVERSAL.equals(compactionStyle) &&
 			maxWriteBufferNumber > 3 &&
 			maxWriteBufferNumber == minWriteBufferNumberToMerge + 1) {
-			throw new IllegalArgumentException("When using universal's compaction style and maxWriteBufferNumber > 3"
-				+ ", please make sure minWriteBufferNumberToMerge <= maxWriteBufferNumber - 2 ");
+			throw new IllegalArgumentException(
+				String.format("When using universal's compaction style and the value of [%s] > 3"
+						+ ", please make sure the value of [%s] <= the value of [%s] - 2. ",
+					MAX_WRITE_BUFFER_NUMBER.key(), MIN_WRITE_BUFFER_NUMBER_TO_MERGE.key(), MAX_WRITE_BUFFER_NUMBER.key()));
 		}
 
 		if (isOptionConfigured(LEVEL0_FILE_NUM_COMPACTION_TRIGGER)) {
