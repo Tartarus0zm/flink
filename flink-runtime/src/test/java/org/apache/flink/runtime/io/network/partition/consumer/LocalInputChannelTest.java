@@ -170,7 +170,7 @@ public class LocalInputChannelTest {
 			}
 
 			FutureUtils.waitForAll(results)
-				.get(60_000L, TimeUnit.MILLISECONDS);
+				.get(300_000L, TimeUnit.MILLISECONDS);
 		}
 		finally {
 			networkBuffers.destroyAllBufferPools();

@@ -423,6 +423,11 @@ public class MergingWindowSetTest {
 		}
 
 		@Override
+		public Iterator<Map.Entry<K, V>> orderedIterator(K lowerBound, K upperBound) throws Exception {
+			return iterator();
+		}
+
+		@Override
 		public boolean isEmpty() throws Exception {
 			return map.isEmpty();
 		}
@@ -601,6 +606,11 @@ public class MergingWindowSetTest {
 		@Override
 		public Iterator<Map.Entry<UK, UV>> iterator() throws Exception {
 			return internalMap.entrySet().iterator();
+		}
+
+		@Override
+		public Iterator<Map.Entry<UK, UV>> orderedIterator(UK lowerBound, UK upperBound) throws Exception {
+			return iterator();
 		}
 
 		@Override

@@ -127,6 +127,11 @@ class TtlMapState<K, N, UK, UV>
 	}
 
 	@Override
+	public Iterator<Map.Entry<UK, UV>> orderedIterator(UK lowerBound, UK upperBound) throws Exception {
+		return iterator();
+	}
+
+	@Override
 	public boolean isEmpty() throws Exception {
 		accessCallback.run();
 		return original.isEmpty();

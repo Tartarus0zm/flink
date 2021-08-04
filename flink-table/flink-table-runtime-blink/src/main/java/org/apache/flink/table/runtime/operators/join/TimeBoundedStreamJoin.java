@@ -166,7 +166,8 @@ abstract class TimeBoundedStreamJoin extends CoProcessFunction<BaseRow, BaseRow,
 			// There might be qualifying rows in the cache that the current row needs to be joined with.
 			rightExpirationTime = calExpirationTime(leftOperatorTime, rightRelativeSize);
 			// Join the leftRow with rows from the right cache.
-			Iterator<Map.Entry<Long, List<Tuple2<BaseRow, Boolean>>>> rightIterator = rightCache.iterator();
+			Iterator<Map.Entry<Long, List<Tuple2<BaseRow, Boolean>>>> rightIterator = rightCache
+				.orderedIterator(rightQualifiedLowerBound, rightQualifiedUpperBound + 1);
 			while (rightIterator.hasNext()) {
 				Map.Entry<Long, List<Tuple2<BaseRow, Boolean>>> rightEntry = rightIterator.next();
 				Long rightTime = rightEntry.getKey();
@@ -243,7 +244,8 @@ abstract class TimeBoundedStreamJoin extends CoProcessFunction<BaseRow, BaseRow,
 		if (leftExpirationTime < leftQualifiedUpperBound) {
 			leftExpirationTime = calExpirationTime(rightOperatorTime, leftRelativeSize);
 			// Join the rightRow with rows from the left cache.
-			Iterator<Map.Entry<Long, List<Tuple2<BaseRow, Boolean>>>> leftIterator = leftCache.iterator();
+			Iterator<Map.Entry<Long, List<Tuple2<BaseRow, Boolean>>>> leftIterator = leftCache
+				.orderedIterator(leftQualifiedLowerBound, leftQualifiedUpperBound + 1);
 			while (leftIterator.hasNext()) {
 				Map.Entry<Long, List<Tuple2<BaseRow, Boolean>>> leftEntry = leftIterator.next();
 				Long leftTime = leftEntry.getKey();

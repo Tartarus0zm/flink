@@ -181,7 +181,7 @@ class RocksDBMapState<K, N, UK, UV>
 
 	@Override
 	public Iterable<Map.Entry<UK, UV>> orderedEntries(UK lowerBound, UK upperBound) throws Exception {
-		final Iterator<Map.Entry<UK, UV>> iterator = iterateByRange(lowerBound, upperBound);
+		final Iterator<Map.Entry<UK, UV>> iterator = orderedIterator(lowerBound, upperBound);
 
 		// Return null to make the behavior consistent with other states.
 		if (!iterator.hasNext()) {
@@ -256,7 +256,8 @@ class RocksDBMapState<K, N, UK, UV>
 		};
 	}
 
-	public Iterator<Map.Entry<UK, UV>> iterateByRange(UK lowerBound, UK upperBound) throws IOException {
+	@Override
+	public Iterator<Map.Entry<UK, UV>> orderedIterator(UK lowerBound, UK upperBound) throws IOException {
 		final byte[] prefixBytes = serializeCurrentKeyWithGroupAndNamespace();
 		final byte[] lowerBoundBytes = serializeCurrentKeyWithGroupAndNamespacePlusUserKey(lowerBound, userKeySerializer);
 		final byte[] upperBoundBytes = serializeCurrentKeyWithGroupAndNamespacePlusUserKey(upperBound, userKeySerializer);

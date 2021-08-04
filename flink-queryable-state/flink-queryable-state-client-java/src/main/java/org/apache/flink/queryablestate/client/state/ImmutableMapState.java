@@ -119,6 +119,11 @@ public final class ImmutableMapState<K, V> extends ImmutableState implements Map
 	}
 
 	@Override
+	public Iterator<Map.Entry<K, V>> orderedIterator(K lowerBound, K upperBound) throws Exception {
+		return iterator();
+	}
+
+	@Override
 	public boolean isEmpty() {
 		return state.isEmpty();
 	}

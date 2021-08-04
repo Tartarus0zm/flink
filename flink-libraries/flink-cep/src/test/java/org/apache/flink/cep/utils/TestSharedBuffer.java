@@ -225,6 +225,11 @@ public class TestSharedBuffer<V> extends SharedBuffer<V> {
 				}
 
 				@Override
+				public Iterator<Map.Entry<UK, UV>> orderedIterator(UK lowerBound, UK upperBound) throws Exception {
+					return iterator();
+				}
+
+				@Override
 				public boolean isEmpty() throws Exception {
 					if (values == null) {
 						return true;
