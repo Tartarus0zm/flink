@@ -103,6 +103,12 @@ class UserFacingMapState<K, V> implements MapState<K, V> {
 	}
 
 	@Override
+	public Iterator<Map.Entry<K, V>> orderedIterator(K lowerBound, K upperBound) throws Exception {
+		Iterator<Map.Entry<K, V>> original = originalState.orderedIterator(lowerBound, upperBound);
+		return original != null ? original : emptyState.entrySet().iterator();
+	}
+
+	@Override
 	public boolean isEmpty() throws Exception {
 		return originalState.isEmpty();
 	}

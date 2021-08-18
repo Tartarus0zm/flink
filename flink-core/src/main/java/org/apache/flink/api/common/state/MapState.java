@@ -141,6 +141,19 @@ public interface MapState<UK, UV> extends State {
 	Iterator<Map.Entry<UK, UV>> iterator() throws Exception;
 
 	/**
+	 * Iterates over all the mappings in the state between lowerBound and upperBound.
+	 * <p>
+	 *     Note: Only implement in subclass RocksDBMapState when key is comparable in byte-lexicographical currently.
+	 *     Same as entries() in other subclass.
+	 * </p>
+	 * @param lowerBound The lowerBound of the range. The lowerBound is included.
+	 * @param upperBound The upperBound of the range. The lowerBound is excluded.
+	 * @return An iterator over all the mappings in the state between lowerBound and upperBound.
+	 * @throws Exception Thrown if the system cannot access the state.
+	 */
+	Iterator<Map.Entry<UK, UV>> orderedIterator(UK lowerBound, UK upperBound) throws Exception;
+
+	/**
 	 * Returns true if this state contains no key-value mappings, otherwise false.
 	 *
 	 * @return True if this state contains no key-value mappings, otherwise false.
