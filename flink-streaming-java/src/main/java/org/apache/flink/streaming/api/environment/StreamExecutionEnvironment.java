@@ -1653,7 +1653,7 @@ public class StreamExecutionEnvironment {
 	 * @return the data stream constructed
 	 */
 	public <OUT> DataStreamSource<OUT> addSource(SourceFunction<OUT> function, TypeInformation<OUT> typeInfo) {
-		return addSource(function, "Custom Source", typeInfo);
+		return addSource(function, function.getName(), typeInfo);
 	}
 
 	/**

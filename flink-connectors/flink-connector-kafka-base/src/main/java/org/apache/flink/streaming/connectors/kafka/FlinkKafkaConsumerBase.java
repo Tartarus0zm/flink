@@ -706,7 +706,7 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 		}
 
 		if (restoredState != null) {
-			if (restoredState.size() != 0  && conf.getBoolean(CHECK_STATE_COMPATIBILITY)) {
+			if (restoredState.size() != 0 && allPartitions.size() != 0 && conf.getBoolean(CHECK_STATE_COMPATIBILITY)) {
 				checkRestoredStateTopic(restoredState, allPartitions);
 			}
 
