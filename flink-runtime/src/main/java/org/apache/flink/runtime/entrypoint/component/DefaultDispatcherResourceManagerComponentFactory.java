@@ -220,7 +220,8 @@ public class DefaultDispatcherResourceManagerComponentFactory implements Dispatc
 				resourceManager,
 				dispatcherLeaderRetrievalService,
 				resourceManagerRetrievalService,
-				webMonitorEndpoint);
+				webMonitorEndpoint,
+				configuration);
 
 		} catch (Exception exception) {
 			// clean up all started components

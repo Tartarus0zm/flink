@@ -18,6 +18,8 @@
 
 package org.apache.flink.runtime.entrypoint.component;
 
+import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.CoreOptions;
 import org.apache.flink.runtime.clusterframework.ApplicationStatus;
 import org.apache.flink.runtime.concurrent.FutureUtils;
 import org.apache.flink.runtime.dispatcher.Dispatcher;
@@ -70,12 +72,15 @@ public class DispatcherResourceManagerComponent implements AutoCloseableAsync {
 
 	private final AtomicBoolean isRunning = new AtomicBoolean(true);
 
+	private final boolean deregisterApplicationFirst;
+
 	DispatcherResourceManagerComponent(
 			@Nonnull DispatcherRunner dispatcherRunner,
 			@Nonnull ResourceManager<?> resourceManager,
 			@Nonnull LeaderRetrievalService dispatcherLeaderRetrievalService,
 			@Nonnull LeaderRetrievalService resourceManagerRetrievalService,
-			@Nonnull WebMonitorEndpoint<?> webMonitorEndpoint) {
+			@Nonnull WebMonitorEndpoint<?> webMonitorEndpoint,
+			Configuration configuration) {
 		this.dispatcherRunner = dispatcherRunner;
 		this.resourceManager = resourceManager;
 		this.dispatcherLeaderRetrievalService = dispatcherLeaderRetrievalService;
@@ -83,6 +88,8 @@ public class DispatcherResourceManagerComponent implements AutoCloseableAsync {
 		this.webMonitorEndpoint = webMonitorEndpoint;
 		this.terminationFuture = new CompletableFuture<>();
 		this.shutDownFuture = new CompletableFuture<>();
+		this.deregisterApplicationFirst = configuration
+			.getBoolean(CoreOptions.DEREGISTER_APPLICATION_BEFORE_CLOSE_WEB_MONITOR_ENDPOINT);
 
 		registerShutDownFuture();
 	}
@@ -108,9 +115,15 @@ public class DispatcherResourceManagerComponent implements AutoCloseableAsync {
 			final @Nullable String diagnostics) {
 
 		if (isRunning.compareAndSet(true, false)) {
-			final CompletableFuture<Void> closeWebMonitorAndDeregisterAppFuture =
-				FutureUtils.composeAfterwards(webMonitorEndpoint.closeAsync(), () ->
-					deregisterApplication(applicationStatus, diagnostics, resourceManager.getJobId()));
+			final CompletableFuture<Void> closeWebMonitorAndDeregisterAppFuture;
+			if (deregisterApplicationFirst) {
+				closeWebMonitorAndDeregisterAppFuture = FutureUtils.composeAfterwards(
+					deregisterApplication(applicationStatus, diagnostics, resourceManager.getJobId()),
+					webMonitorEndpoint::closeAsync);
+			} else {
+				closeWebMonitorAndDeregisterAppFuture = FutureUtils.composeAfterwards(webMonitorEndpoint.closeAsync(),
+					() -> deregisterApplication(applicationStatus, diagnostics, resourceManager.getJobId()));
+			}
 
 			return FutureUtils.composeAfterwards(closeWebMonitorAndDeregisterAppFuture, this::closeAsyncInternal);
 		} else {
