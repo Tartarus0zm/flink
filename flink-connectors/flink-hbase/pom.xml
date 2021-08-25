@@ -34,7 +34,8 @@ under the License.
 	<packaging>jar</packaging>
 
 	<properties>
-		<hbase.version>1.4.3</hbase.version>
+<!--		<hbase.version>1.4.3</hbase.version>-->
+		<hbase.version>1.0.12-kwai</hbase.version>
 	</properties>
 
 	<build>
