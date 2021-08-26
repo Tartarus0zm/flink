@@ -649,6 +649,8 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 		throw new UnsupportedOperationException();
 	}
 
+
+
 	@Override
 	public void jobStatusChanged(final JobID jobID, final JobStatus newJobStatus) {
 	}

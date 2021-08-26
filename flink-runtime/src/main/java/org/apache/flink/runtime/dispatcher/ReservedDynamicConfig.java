@@ -36,7 +36,9 @@ public enum ReservedDynamicConfig {
 	MAX_KAFKA_TIMESTAMP_DIFF("maxKafkaTimestampDiff"),
 	SOURCE_PROGRESS_RATE("sourceProgressRate"),
 
-	CHECKPOINT_TIMEOUT("checkpointTimeout");
+	CHECKPOINT_TIMEOUT("checkpointTimeout"),
+
+	TOTAL_BAD_HOST("totalBadHost");
 
 	private final String name;
 

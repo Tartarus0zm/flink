@@ -19,16 +19,28 @@ public class BlackNode implements Serializable {
 	private final ResourceID containerId;
 	private final long timestamp;
 
+	// If true, add host to blacklist and kill all the containers on it.
+	private final boolean totalBad;
+
 	public BlackNode(@Nonnull String hostName, ResourceID containerId) {
 		this.hostName = hostName;
 		this.containerId = containerId;
 		this.timestamp = System.currentTimeMillis();
+		this.totalBad = false;
 	}
 
 	public BlackNode(@Nonnull String hostName, ResourceID containerId, long timestamp) {
 		this.hostName = hostName;
 		this.containerId = containerId;
 		this.timestamp = timestamp;
+		this.totalBad = false;
+	}
+
+	public BlackNode(@Nonnull String hostName, boolean totalBad) {
+		this.hostName = hostName;
+		this.totalBad = totalBad;
+		this.timestamp = System.currentTimeMillis();
+		this.containerId = null;
 	}
 
 	public static BlackNode extract(Execution execution, Throwable throwable) {
@@ -76,6 +88,10 @@ public class BlackNode implements Serializable {
 		return timestamp;
 	}
 
+	public boolean isTotalBad() {
+		return totalBad;
+	}
+
 	@Override
 	public boolean equals(Object o) {
 		if (this == o) {
@@ -85,14 +101,15 @@ public class BlackNode implements Serializable {
 			return false;
 		}
 		BlackNode blackNode = (BlackNode) o;
-		return timestamp == blackNode.timestamp &&
-			Objects.equals(hostName, blackNode.hostName) &&
-			Objects.equals(containerId, blackNode.containerId);
+		return timestamp == blackNode.timestamp
+			&& totalBad == blackNode.totalBad
+			&& hostName.equals(blackNode.hostName)
+			&& Objects.equals(containerId, blackNode.containerId);
 	}
 
 	@Override
 	public int hashCode() {
-		return Objects.hash(hostName, containerId, timestamp);
+		return Objects.hash(hostName, containerId, timestamp, totalBad);
 	}
 
 	@Override
@@ -101,6 +118,7 @@ public class BlackNode implements Serializable {
 			"hostName='" + hostName + '\'' +
 			", containerId=" + containerId +
 			", timestamp=" + timestamp +
+			", totalBad=" + totalBad +
 			'}';
 	}
 }

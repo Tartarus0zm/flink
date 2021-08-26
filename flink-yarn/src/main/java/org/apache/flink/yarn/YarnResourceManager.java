@@ -76,6 +76,7 @@ import javax.annotation.Nullable;
 
 import java.net.URL;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -159,6 +160,8 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 	@VisibleForTesting
 	protected ScheduledExecutorService executor;
 
+	private final long yarnBlackNodeTimeout;
+
 	public YarnResourceManager(
 			RpcService rpcService,
 			String resourceManagerEndpointId,
@@ -231,6 +234,8 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 			"yarn.slow-container.replace.max-num should be bigger than 0.");
 		this.slowContainerCheckSec = flinkConfig.getLong(YarnConfigOptions.SLOW_CONTAINER_CHECK_SEC);
 		this.slowContainerReplaceMaxNum = flinkConfig.getInteger(YarnConfigOptions.SLOW_CONTAINER_REPLACE_MAX_NUM);
+
+		yarnBlackNodeTimeout = flinkConfig.getLong(YarnConfigOptions.BLACK_NODE_TIMEOUT);
 	}
 
 	protected AMRMClientAsync<AMRMClient.ContainerRequest> createAndStartResourceManagerClient(
@@ -1000,9 +1005,15 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 
 	@Override
 	public void reportBlackNode(@Nonnull BlackNode node) {
-		log.info("Received blackNode {}", node);
-		blacklist.reportAndUpdatePendingBlacklist(node);
-		checkBadContainer(node.getHostName(), node.getContainerId());
+		if (node.isTotalBad() ||
+			(yarnBlackNodeTimeout > 0 &&
+				YarnUtils.isYarnBlackNode(node.getHostName(), yarnConfig, yarnBlackNodeTimeout))) {
+			reportBlackNodeAndKillContainers(node);
+		} else {
+			log.info("Received blackNode {}", node);
+			blacklist.reportAndUpdatePendingBlacklist(node);
+			checkBadContainer(node.getHostName(), node.getContainerId());
+		}
 	}
 
 	private void checkBadContainer(String hostName, ResourceID containerId) {
@@ -1013,5 +1024,27 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 				new FlinkException("Need to add host " + hostName + "(" + containerId + ") to the blacklist."));
 			blacklist.cleanBadContainer(hostName, containerId);
 		}
+	}
+
+	private void reportBlackNodeAndKillContainers(@Nonnull BlackNode node) {
+		List<ResourceID> resourceIDList = getResourceIDs(node.getHostName());
+		log.info("Add node {} to blacklist and kill all containers {} on it", node.getHostName(), resourceIDList);
+
+		blacklist.reportAndUpdateNormalBlacklist(node);
+		for (ResourceID blackNodeResourceId: resourceIDList) {
+			stopWorker(workerNodeMap.get(blackNodeResourceId));
+			closeTaskManagerConnection(blackNodeResourceId,
+				new FlinkException("Kill " + blackNodeResourceId + "  in black node " + node.getHostName()));
+		}
+	}
+
+	private List<ResourceID> getResourceIDs(String hostName) {
+		List<ResourceID> hostResourceIDs = new ArrayList<>();
+		for (Map.Entry<ResourceID, YarnWorkerNode> entry: workerNodeMap.entrySet()) {
+			if (hostName.equals(entry.getValue().getContainer().getNodeId().getHost())) {
+				hostResourceIDs.add(entry.getKey());
+			}
+		}
+		return hostResourceIDs;
 	}
 }

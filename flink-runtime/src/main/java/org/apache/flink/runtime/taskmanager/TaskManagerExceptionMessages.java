@@ -28,9 +28,10 @@ public class TaskManagerExceptionMessages {
 	public static String getHostnameFromExecptionMessage(String message) {
 		String hostname = null;
 
-		if (message != null && (
-			message.contains(TASKMANAGER_LOST_MESSAGE2) ||
-			message.contains(TASKMANAGER_CLOSED_MESSAGE))) {
+		if (message != null
+			&& (message.contains(TASKMANAGER_LOST_MESSAGE2)
+				|| message.contains(TASKMANAGER_CLOSED_MESSAGE)
+				|| message.contains(SERVER_PING_FAIL_MESSAGE))) {
 			try {
 				hostname = message.substring(message.indexOf("\'") + 1, message.lastIndexOf("/"));
 			} catch (Exception e) {
