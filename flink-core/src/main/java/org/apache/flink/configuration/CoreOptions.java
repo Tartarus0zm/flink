@@ -313,6 +313,13 @@ public class CoreOptions {
 		.defaultValue(false)
 		.withDescription("When new job is starting but old job doesn't exit normally, " +
 			"releasing old zk leader may fail. It is suggested to be false until the slow-stopping problem is solved.");
+
+	public static final ConfigOption<Boolean> DEREGISTER_APPLICATION_BEFORE_CLOSE_WEB_MONITOR_ENDPOINT =
+		key("deregister-application.before.close-webMonitorEndpoint.enabled")
+		.defaultValue(true)
+		.withDescription("In DispatcherResourceManagerComponent's function deregisterApplicationAndClose, " +
+			"whether call deregisterApplication before webMonitorEndpoint::closeAsync.");
+
 	/**
 	 * The total number of input plus output connections that a file system for the given scheme may open.
 	 * Unlimited be default.
