@@ -282,6 +282,12 @@ public class YarnConfigOptions {
 			.defaultValue(3)
 			.withDescription("Max number of containers to replace the slow ones. It should be bigger than zero.");
 
+	public static final ConfigOption<Long> BLACK_NODE_TIMEOUT =
+		key("yarn.black-node-timeout")
+			.defaultValue(10 * 60_000L)
+			.withDescription("Define timeout for yarn black node when failover. Zero or negative value means " +
+				"no black node. Once yarn black node is found, add it to blacklist and kill all containers on it.");
+
 	// ------------------------------------------------------------------------
 
 	/** This class is not meant to be instantiated. */

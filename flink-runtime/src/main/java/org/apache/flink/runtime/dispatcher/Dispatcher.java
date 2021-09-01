@@ -31,6 +31,7 @@ import org.apache.flink.runtime.checkpoint.Checkpoints;
 import org.apache.flink.runtime.client.DuplicateJobSubmissionException;
 import org.apache.flink.runtime.client.JobSubmissionException;
 import org.apache.flink.runtime.clusterframework.ApplicationStatus;
+import org.apache.flink.runtime.clusterframework.types.BlackNode;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.concurrent.FutureUtils;
 import org.apache.flink.runtime.executiongraph.ArchivedExecutionGraph;
@@ -709,6 +710,8 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 		// scopeId very likely flink jobId
 		if (ReservedDynamicConfig.CHANGE_LOG_LEVEL.equals(reservedDynamicConfigKey)) {
 			completableFuture = changeLogLevel(value, timeout);
+		} else if (ReservedDynamicConfig.TOTAL_BAD_HOST.equals(reservedDynamicConfigKey)) {
+			completableFuture = reportTotalBadHost(value);
 		} else if (ReservedDynamicConfig.CHECKPOINT_TIMEOUT.equals(reservedDynamicConfigKey)) {
 			completableFuture = configureJobCheckpointTimeout(JobID.fromHexString(scopeId), Long.parseLong(value), timeout);
 		} else {
@@ -754,6 +757,13 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 		}
 
 		return runResourceManagerCommand(resourceManagerGateway -> resourceManagerGateway.changeLogLevel(level, timeout));
+	}
+
+	private CompletableFuture<Acknowledge> reportTotalBadHost(String node) {
+		return runResourceManagerCommand(resourceManagerGateway -> {
+			resourceManagerGateway.reportBlackNode(new BlackNode(node, true));
+			return CompletableFuture.completedFuture(Acknowledge.get());
+		});
 	}
 
 	// Only user dynamic conf should be persisted for failover.
