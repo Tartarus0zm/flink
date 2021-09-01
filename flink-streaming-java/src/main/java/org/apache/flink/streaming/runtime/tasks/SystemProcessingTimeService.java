@@ -20,6 +20,9 @@ package org.apache.flink.streaming.runtime.tasks;
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.time.Deadline;
+import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.GlobalConfiguration;
+import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.concurrent.NeverCompleteFuture;
 
@@ -177,8 +180,11 @@ public class SystemProcessingTimeService implements TimerService {
 		if (!timerService.isTerminated()) {
 			Preconditions.checkState(timerService.isTerminating() || timerService.isShutdown());
 
-			// await forever (almost)
-			timerService.awaitTermination(365L, TimeUnit.DAYS);
+			Configuration configuration = GlobalConfiguration.getConfiguration();
+			Duration timeoutDuration = configuration.get(TaskManagerOptions.TASK_AWAIT_TIMERS_TERMINATE_TIMEOUT);
+			LOG.info("timerService await terminate timeout:{}ms, thread pool status:{}", timeoutDuration.toMillis(), timerService.toString());
+
+			timerService.awaitTermination(timeoutDuration.toMillis(), TimeUnit.MILLISECONDS);
 		}
 	}
 

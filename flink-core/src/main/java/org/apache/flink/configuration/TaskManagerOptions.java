@@ -535,6 +535,18 @@ public class TaskManagerOptions {
 				" when the stream task is cancelled.");
 
 	/**
+	 * This configures how long we wait to terminate timer thread pool in milliseconds
+	 * when cancel the stream task.
+	 */
+	@Documentation.Section(Documentation.Sections.ALL_TASK_MANAGER)
+	public static final ConfigOption<Duration> TASK_AWAIT_TIMERS_TERMINATE_TIMEOUT = ConfigOptions
+			.key("task.await.timers.terminate.timeout")
+			.durationType()
+			.defaultValue(TimeUtils.parseDuration("10 min"))
+			.withDescription("Time we wait to terminate timer thread pool in milliseconds" +
+					" when cancel the stream task.");
+
+	/**
 	 * The maximum number of bytes that a checkpoint alignment may buffer.
 	 * If the checkpoint alignment buffers more than the configured amount of
 	 * data, the checkpoint is aborted (skipped).
