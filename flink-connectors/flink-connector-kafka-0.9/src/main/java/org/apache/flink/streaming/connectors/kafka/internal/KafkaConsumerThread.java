@@ -341,8 +341,10 @@ public class KafkaConsumerThread<T> extends Thread {
 						throw exception;
 					} catch (KafkaException exception) {
 						++numberOfKafkaConsumerFailedPolls;
-						if (enableFailRetries && isFailCheck(numberOfKafkaConsumerFailedPolls)) {
-							handlePollFailure(exception);
+						if (enableFailRetries) {
+							if (isFailCheck(numberOfKafkaConsumerFailedPolls)) {
+								handlePollFailure(exception);
+							}
 							continue;
 						} else {
 							throw exception;
