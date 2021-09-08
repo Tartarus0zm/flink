@@ -36,6 +36,7 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -133,7 +134,9 @@ public abstract class AbstractTableInputFormat<T> extends RichInputFormat<T, Tab
 			resultScanner.close();
 			//workaround for timeout on scan
 			LOG.warn("Error after scan of " + scannedRows + " rows. Retry with a new scanner...", e);
-			scan.withStartRow(currentRow, false);
+			// Adapt to Kwai Hbase version
+//			scan.withStartRow(currentRow, false);
+			scan.setStartRow(createClosestRowAfter(currentRow));
 			resultScanner = table.getScanner(scan);
 			res = resultScanner.next();
 		}
@@ -146,6 +149,13 @@ public abstract class AbstractTableInputFormat<T> extends RichInputFormat<T, Tab
 
 		endReached = true;
 		return null;
+	}
+
+	/**
+	 * Adapt to KwaiHbase version for setStartRow.
+	 */
+	static byte[] createClosestRowAfter(byte[] row) {
+		return Arrays.copyOf(row, row.length + 1);
 	}
 
 	private void logSplitInfo(String action, TableInputSplit split) {
