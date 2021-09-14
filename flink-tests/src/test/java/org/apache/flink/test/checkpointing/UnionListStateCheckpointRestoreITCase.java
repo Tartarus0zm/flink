@@ -95,7 +95,7 @@ public class UnionListStateCheckpointRestoreITCase extends TestLogger {
 	@ClassRule
 	public static TemporaryFolder temporaryFolder = new TemporaryFolder();
 
-	@Test(timeout = 15000)
+	@Test(timeout = 30000)
 	public void testNumToString() throws Exception {
 		final File checkpointDir = temporaryFolder.newFolder();
 		testExternalizedCheckpoints(

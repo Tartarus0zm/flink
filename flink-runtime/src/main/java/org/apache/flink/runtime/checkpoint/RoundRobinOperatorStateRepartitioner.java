@@ -19,6 +19,7 @@
 package org.apache.flink.runtime.checkpoint;
 
 import org.apache.flink.annotation.Internal;
+import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.api.java.tuple.Tuple4;
 import org.apache.flink.configuration.CheckpointingOptions;
@@ -41,7 +42,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableSet;
@@ -127,7 +127,7 @@ public class RoundRobinOperatorStateRepartitioner implements OperatorStateRepart
 		if (!mergeEnabled) {
 			repartitionUnionState(unionStates, mergeMapList);
 		} else if (mergedOperatorStateHandle != null) {
-			repartitionUnionMergedState(mergedOperatorStateHandle, mergeMapList);
+			mergeMapList = repartitionUnionMergedState(mergedOperatorStateHandle, mergeMapList);
 		}
 
 		for (int i = 0; i < mergeMapList.size(); ++i) {
@@ -501,28 +501,54 @@ public class RoundRobinOperatorStateRepartitioner implements OperatorStateRepart
 	}
 
 	/**
-	 * Repartition UNION state.
+	 * Repartition merged union list state to subtask,and remove the existing union list state from
+	 * the assigned operator state handle, but do not modify the previous assigned operator state
+	 * handle object. Notice that the operator state handle object may be reused by the internal
+	 * fail over.
+	 *
+	 * @param mergedOperatorStateHandle
+	 * @param mergeMapList
+	 * @return
 	 */
-	private void repartitionUnionMergedState(
+	@VisibleForTesting
+	protected List<Map<StreamStateHandle, OperatorStateHandle>> repartitionUnionMergedState(
 		OperatorStateHandle mergedOperatorStateHandle,
 		List<Map<StreamStateHandle, OperatorStateHandle>> mergeMapList) {
+		List<Map<StreamStateHandle, OperatorStateHandle>> finalMapList =
+				new ArrayList<>(mergeMapList.size());
 
-		Set<String> unionStateName = mergedOperatorStateHandle.getStateNameToPartitionOffsets().keySet();
+		Set<String> unionStateName =
+				mergedOperatorStateHandle.getStateNameToPartitionOffsets().keySet();
 		for (Map<StreamStateHandle, OperatorStateHandle> mergeMap : mergeMapList) {
-			Iterator<Map.Entry<StreamStateHandle, OperatorStateHandle>> iterator = mergeMap.entrySet().iterator();
-			while (iterator.hasNext()) {
-				Map.Entry<StreamStateHandle, OperatorStateHandle> entry = iterator.next();
+			Map<StreamStateHandle, OperatorStateHandle> finalMap = new HashMap<>();
+			for (Map.Entry<StreamStateHandle, OperatorStateHandle> mergeMapEntry :
+					mergeMap.entrySet()) {
 				Map<String, OperatorStateHandle.StateMetaInfo> stateNameToPartitionOffsets =
-					entry.getValue().getStateNameToPartitionOffsets();
-				for (String stateName : unionStateName) {
-					stateNameToPartitionOffsets.remove(stateName);
+						mergeMapEntry.getValue().getStateNameToPartitionOffsets();
+				Map<String, OperatorStateHandle.StateMetaInfo> finalStateNameToPartitionOffsets =
+						new HashMap<>();
+
+				for (Map.Entry<String, OperatorStateHandle.StateMetaInfo>
+						stateNameToPartitionOffsetsEntry : stateNameToPartitionOffsets.entrySet()) {
+					if (!unionStateName.contains(stateNameToPartitionOffsetsEntry.getKey())) {
+						finalStateNameToPartitionOffsets.put(
+								stateNameToPartitionOffsetsEntry.getKey(),
+								stateNameToPartitionOffsetsEntry.getValue());
+					}
 				}
-				if (stateNameToPartitionOffsets.size() == 0) {
-					iterator.remove();
+				if (finalStateNameToPartitionOffsets.size() > 0) {
+					OperatorStateHandle finalOperatorStateHandle =
+							new OperatorStreamStateHandle(
+									finalStateNameToPartitionOffsets, mergeMapEntry.getKey());
+					finalMap.put(mergeMapEntry.getKey(), finalOperatorStateHandle);
 				}
 			}
-			mergeMap.put(mergedOperatorStateHandle.getDelegateStateHandle(), mergedOperatorStateHandle);
+			finalMap.put(
+					mergedOperatorStateHandle.getDelegateStateHandle(), mergedOperatorStateHandle);
+			finalMapList.add(finalMap);
 		}
+
+		return finalMapList;
 	}
 
 	/**
