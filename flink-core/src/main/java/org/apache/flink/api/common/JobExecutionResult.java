@@ -39,6 +39,9 @@ public class JobExecutionResult extends JobSubmissionResult {
 
 	private final Map<String, OptionalFailure<Object>> accumulatorResults;
 
+	// TODO: support all conditions such as batch and sql.
+	public static boolean executeFlag;
+
 	/**
 	 * Creates a new JobExecutionResult.
 	 *

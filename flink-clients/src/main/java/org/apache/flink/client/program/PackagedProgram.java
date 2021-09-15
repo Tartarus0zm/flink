@@ -18,6 +18,7 @@
 
 package org.apache.flink.client.program;
 
+import org.apache.flink.api.common.JobExecutionResult;
 import org.apache.flink.api.common.ProgramDescription;
 import org.apache.flink.client.ClientUtils;
 import org.apache.flink.configuration.ConfigConstants;
@@ -25,6 +26,9 @@ import org.apache.flink.configuration.Configuration;
 import org.apache.flink.runtime.jobgraph.SavepointRestoreSettings;
 import org.apache.flink.util.InstantiationUtil;
 import org.apache.flink.util.JarUtils;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import javax.annotation.Nullable;
 
@@ -66,6 +70,7 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
  * a program plan.
  */
 public class PackagedProgram {
+	private static final Logger LOG = LoggerFactory.getLogger(PackagedProgram.class);
 
 	/**
 	 * Property name of the entry in JAR manifest file that describes the Flink specific entry point.
@@ -318,7 +323,15 @@ public class PackagedProgram {
 		}
 
 		try {
+			JobExecutionResult.executeFlag = false;
 			mainMethod.invoke(null, (Object) args);
+			if (!JobExecutionResult.executeFlag) {
+				String info = "For java api, env.execute() or execute(String jobName) "
+					+ "should be called. Ignore it for other cases.";
+				LOG.warn(info);
+				System.out.println(info);
+
+			}
 		} catch (IllegalArgumentException e) {
 			throw new ProgramInvocationException("Could not invoke the main method, arguments are not matching.", e);
 		} catch (IllegalAccessException e) {

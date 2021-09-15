@@ -1726,6 +1726,7 @@ public class StreamExecutionEnvironment {
 	public JobExecutionResult execute(String jobName) throws Exception {
 		Preconditions.checkNotNull(jobName, "Streaming Job name should not be null.");
 
+		JobExecutionResult.executeFlag = true;
 		return execute(getStreamGraph(jobName));
 	}
 
