@@ -249,11 +249,14 @@ public abstract class FlinkKafkaTwoClustersProducerBase<IN> extends AbstractFlin
 
 	// ----------------------------------- Utilities --------------------------
 
+	// TODO unify the way to capture data lineage.
 	protected void registerKafkaMetrics() {
 		this.getRuntimeContext().getMetricGroup().gauge("KafkaOutputTopic", new Gauge<String>() {
 			@Override
 			public String getValue() {
-				return defaultTopicId;
+				return producerConfig1.getProperty(KafkaUtils.KWAI_KAFKA_TOPIC_CLUSTER) + KafkaUtils.DELIMITER
+					+ defaultTopicId + "," + producerConfig2.getProperty(KafkaUtils.KWAI_KAFKA_TOPIC_CLUSTER) +
+					KafkaUtils.DELIMITER + defaultTopicId;
 			}
 		});
 
