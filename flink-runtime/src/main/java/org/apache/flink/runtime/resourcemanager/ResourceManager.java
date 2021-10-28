@@ -646,10 +646,8 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 
 	@Override
 	public void reportBlackNode(@Nonnull BlackNode node) {
-		throw new UnsupportedOperationException();
+		log.info("Only YarnResourceManager supports blacklist. Ignore it in current class.");
 	}
-
-
 
 	@Override
 	public void jobStatusChanged(final JobID jobID, final JobStatus newJobStatus) {
