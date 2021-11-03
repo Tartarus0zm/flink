@@ -22,6 +22,7 @@ import org.apache.flink.api.common.JobID;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.MetricOptions;
 import org.apache.flink.metrics.Metric;
+import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.metrics.MetricRegistryConfiguration;
 import org.apache.flink.runtime.metrics.MetricRegistryImpl;
@@ -183,6 +184,24 @@ public class TaskMetricGroupTest extends TestLogger {
 		Assert.assertEquals(originalName.substring(0, TaskMetricGroup.METRICS_OPERATOR_NAME_MAX_LENGTH), storedName);
 		registry.shutdown().get();
 	}
+
+	@Test
+	public void testTaskNameTruncation() throws Exception {
+		Configuration cfg = new Configuration();
+		cfg.setString(MetricOptions.SCOPE_NAMING_TASK, ScopeFormat.SCOPE_TASK_NAME);
+		MetricRegistryImpl registry = new MetricRegistryImpl(MetricRegistryConfiguration.fromConfiguration(cfg));
+		TaskManagerMetricGroup tm = new TaskManagerMetricGroup(registry, "host", "id");
+		TaskManagerJobMetricGroup job = new TaskManagerJobMetricGroup(registry, tm, new JobID(), "jobname");
+
+		String originalTaskName = new String(new char[250]).replace("\0", "-");
+		TaskMetricGroup taskMetricGroup = job.addTask(new JobVertexID(), new ExecutionAttemptID(), originalTaskName,0, 0);
+
+		String storedName = taskMetricGroup.getScopeComponents()[0];
+		Assert.assertEquals(TaskManagerJobMetricGroup.METRICS_TASK_NAME_MAX_LENGTH, storedName.length());
+		Assert.assertEquals(originalTaskName.substring(0, TaskManagerJobMetricGroup.METRICS_TASK_NAME_MAX_LENGTH), storedName);
+		registry.shutdown().get();
+	}
+
 
 	private static class CountingMetricRegistry extends MetricRegistryImpl {
 
