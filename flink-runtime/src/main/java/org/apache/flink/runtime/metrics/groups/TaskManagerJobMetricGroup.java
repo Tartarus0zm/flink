@@ -44,6 +44,8 @@ public class TaskManagerJobMetricGroup extends JobMetricGroup<TaskManagerMetricG
 	/** Map from execution attempt ID (task identifier) to task metrics. */
 	private final Map<AbstractID, TaskMetricGroup> tasks = new HashMap<>();
 
+	static final int METRICS_TASK_NAME_MAX_LENGTH = 240;
+
 	// ------------------------------------------------------------------------
 
 	public TaskManagerJobMetricGroup(
@@ -65,7 +67,7 @@ public class TaskManagerJobMetricGroup extends JobMetricGroup<TaskManagerMetricG
 	public TaskMetricGroup addTask(
 			final JobVertexID jobVertexId,
 			final ExecutionAttemptID executionAttemptID,
-			final String taskName,
+			String taskName,
 			final int subtaskIndex,
 			final int attemptNumber) {
 		checkNotNull(jobVertexId);
@@ -78,6 +80,10 @@ public class TaskManagerJobMetricGroup extends JobMetricGroup<TaskManagerMetricG
 				if (prior != null) {
 					return prior;
 				} else {
+					if (taskName.length() > METRICS_TASK_NAME_MAX_LENGTH) {
+						LOG.warn("The task name {} exceeded the {} characters length limit and was truncated.", taskName, METRICS_TASK_NAME_MAX_LENGTH);
+						taskName = taskName.substring(0, METRICS_TASK_NAME_MAX_LENGTH);
+					}
 					TaskMetricGroup task = new TaskMetricGroup(
 						registry,
 						this,
