@@ -194,14 +194,13 @@ public class TaskMetricGroupTest extends TestLogger {
 		TaskManagerJobMetricGroup job = new TaskManagerJobMetricGroup(registry, tm, new JobID(), "jobname");
 
 		String originalTaskName = new String(new char[250]).replace("\0", "-");
-		TaskMetricGroup taskMetricGroup = job.addTask(new JobVertexID(), new ExecutionAttemptID(), originalTaskName,0, 0);
+		TaskMetricGroup taskMetricGroup = job.addTask(new JobVertexID(), new ExecutionAttemptID(), originalTaskName, 0, 0);
 
 		String storedName = taskMetricGroup.getScopeComponents()[0];
 		Assert.assertEquals(TaskManagerJobMetricGroup.METRICS_TASK_NAME_MAX_LENGTH, storedName.length());
 		Assert.assertEquals(originalTaskName.substring(0, TaskManagerJobMetricGroup.METRICS_TASK_NAME_MAX_LENGTH), storedName);
 		registry.shutdown().get();
 	}
-
 
 	private static class CountingMetricRegistry extends MetricRegistryImpl {
 

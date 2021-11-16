@@ -24,6 +24,16 @@ import scala.collection.mutable
 
 object FunctionResultTermCache extends Logging {
 
+  val primitiveType2WrapperType: mutable.HashMap[String, String] = mutable.HashMap()
+  primitiveType2WrapperType.put("boolean", "Boolean")
+  primitiveType2WrapperType.put("char", "Character")
+  primitiveType2WrapperType.put("byte", "Byte")
+  primitiveType2WrapperType.put("short", "Short")
+  primitiveType2WrapperType.put("int", "Integer")
+  primitiveType2WrapperType.put("long", "Long")
+  primitiveType2WrapperType.put("float", "Float")
+  primitiveType2WrapperType.put("double", "Double")
+
   val resultTermCache: mutable.HashMap[String, FunctionInfoEntry] = mutable.HashMap()
 
   def cacheFunctionInfoAndJavaTerm(
@@ -39,7 +49,8 @@ object FunctionResultTermCache extends Logging {
       resultTerm
     } else {
       resultTermCache.put(udfCacheKey,
-        new FunctionInfoEntry(udfReference, javaTerm, functionResultType))
+        new FunctionInfoEntry(udfReference, javaTerm,
+          primitiveType2WrapperType.getOrElse(functionResultType, functionResultType)))
     }
   }
 
