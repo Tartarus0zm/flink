@@ -94,8 +94,13 @@ object GenerateUtils {
     var optimizedResult = s"$resultTerm = $result;"
     if (functionMethod != null && ctx.tableConfig.getConfiguration.getBoolean(
       CoreOptions.KWAI_TABLE_CONF_FLINK_SQL_FUNCTION_RESULT_REUSE_ENABLE)) {
+      val resultReuseBoxedResultTypeTerm = if (resultNullable) {
+        resultTypeTerm
+      } else {
+        boxedTypeTermForType(returnType)
+      }
       val functionInfoOption = FunctionResultTermCache.cacheFunctionInfoAndJavaTerm(
-        functionMethod, operands, resultTerm, resultTypeTerm)
+        functionMethod, operands, resultTerm, resultReuseBoxedResultTypeTerm)
       if (functionInfoOption.isEmpty) {
         optimizedResult =
           s"""
@@ -215,8 +220,13 @@ object GenerateUtils {
     var optimizedResult = s"$resultTerm = ${call(parameters)};"
     if (functionMethod != null && ctx.tableConfig.getConfiguration.getBoolean(
       CoreOptions.KWAI_TABLE_CONF_FLINK_SQL_FUNCTION_RESULT_REUSE_ENABLE)) {
+      val resultReuseBoxedResultTypeTerm = if (resultNullable) {
+        resultTypeTerm
+      } else {
+        boxedTypeTermForType(returnType)
+      }
       val functionInfoOption = FunctionResultTermCache.cacheFunctionInfoAndJavaTerm(
-        functionMethod, operands, resultTerm, resultTypeTerm)
+        functionMethod, operands, resultTerm, resultReuseBoxedResultTypeTerm)
       if (functionInfoOption.isEmpty) {
         optimizedResult =
           s"""

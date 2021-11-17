@@ -18,6 +18,7 @@
 
 package org.apache.flink.table.planner.runtime.stream.sql;
 
+import org.apache.flink.configuration.CoreOptions;
 import org.apache.flink.table.api.Table;
 import org.apache.flink.table.api.ValidationException;
 import org.apache.flink.table.catalog.Catalog;
@@ -376,6 +377,42 @@ public class FunctionITCase extends StreamingTestBase {
 		testUserDefinedCatalogFunction(functionDDL);
 		// delete the function
 		tEnv().sqlUpdate(dropFunctionDDL);
+	}
+
+	@Test
+	public void testBuildInFunctionResultReuseReturnPrimitiveType() throws Exception {
+		tEnv().getConfig().getConfiguration().set(
+			CoreOptions.KWAI_TABLE_CONF_FLINK_SQL_FUNCTION_RESULT_REUSE_ENABLE, true);
+
+		List<Row> sourceData = Arrays.asList(
+			Row.of(1, "1000", 1, 1),
+			Row.of(2, "1", 1, 1),
+			Row.of(3, "2000", 1, 1),
+			Row.of(1, "2", 1, 1),
+			Row.of(2, "3000", 1, 1)
+		);
+
+		TestCollectionTableFactory.reset();
+		TestCollectionTableFactory.initData(sourceData, new ArrayList<>(), -1);
+
+		String sourceDDL = "create table t1(a int, b varchar, c int, d int)" +
+			" with ('connector' = 'COLLECTION')";
+		String sinkDDL = "create table t2(a int, b varchar, c int, d int)" +
+			" with ('connector' = 'COLLECTION')";
+		String query = "select t1.a, t1.b, position(t1.b in t1.b) as c," +
+			" position(t1.b in t1.b) as d from t1";
+
+		tEnv().sqlUpdate(sourceDDL);
+		tEnv().sqlUpdate(sinkDDL);
+		Table t2 = tEnv().sqlQuery(query);
+		tEnv().insertInto("t2", t2);
+		tEnv().execute("job1");
+		Row[] result = TestCollectionTableFactory.RESULT().toArray(new Row[0]);
+		Row[] expected = sourceData.toArray(new Row[0]);
+		assertArrayEquals(expected, result);
+
+		tEnv().sqlUpdate("drop table t1");
+		tEnv().sqlUpdate("drop table t2");
 	}
 
 	/**
