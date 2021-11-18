@@ -157,14 +157,6 @@ public class CumulativeAggregateWindowOperatorWithoutLateness<K> extends Aggrega
 		}
 
 		/**
-		 * Returns {@code true} if the watermark is after the end timestamp of the given window.
-		 */
-		@Override
-		protected boolean isWindowLate(TimeWindow window) {
-			return (cumulativeWindowAssigner.isEventTime() && (window.maxTimestamp() <= ctx.currentWatermark()));
-		}
-
-		/**
 		 * Gets namespace of merged state based on given window.
 		 *
 		 * @param window

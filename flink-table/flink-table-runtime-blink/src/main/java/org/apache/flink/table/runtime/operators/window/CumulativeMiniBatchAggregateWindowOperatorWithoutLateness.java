@@ -189,7 +189,7 @@ public class CumulativeMiniBatchAggregateWindowOperatorWithoutLateness<K> extend
 					LOG.warn("This is a bug! " +
 						"{} must have a actual window for current watermark {} !!!!",
 						timestamp,
-						internalTimerService.currentWatermark());
+						getCurrentWatermark());
 				}
 				numOfBufferedElements++;
 				bundleTrigger.onElement(inputRow);
@@ -201,7 +201,7 @@ public class CumulativeMiniBatchAggregateWindowOperatorWithoutLateness<K> extend
 			// markEvent will increase numLateRecordsDropped
 			lateRecordsDroppedRate.markEvent();
 			// Record the delay time of recently dropped data
-			droppedDelayTime.update(internalTimerService.currentWatermark() - timestamp);
+			droppedDelayTime.update(getCurrentWatermark() - timestamp);
 		} else {
 			throw new UnsupportedOperationException("This is a bug! In the Cumulative window scenario," +
 				" data cannot belong to multiple windows! timestamp = " + timestamp + "; isEventTime = " +
