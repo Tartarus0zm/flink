@@ -61,4 +61,13 @@ public class PendingTaskManagerSlot {
 	public PendingSlotRequest getAssignedPendingSlotRequest() {
 		return pendingSlotRequest;
 	}
+
+	@Override
+	public String toString() {
+		return "PendingTaskManagerSlot{" +
+			"taskManagerSlotId=" + taskManagerSlotId +
+			", resourceProfile=" + resourceProfile +
+			", pendingSlotRequest=" + pendingSlotRequest +
+			'}';
+	}
 }

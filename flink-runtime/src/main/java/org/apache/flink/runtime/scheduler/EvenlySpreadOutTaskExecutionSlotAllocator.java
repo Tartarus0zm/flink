@@ -112,6 +112,7 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 				allocateLogicalSlotsFromSharedSlots(sharedSlotProfileRetriever, executionsByGroup);
 
 			bulkChecker.schedulePendingRequestBulkTimeoutCheck(createBulk(executionsByGroup), allocationTimeout);
+			LOG.info("Finished allocateSlotsForExecutionVertexes by CompletableFuture.");
 			return executionVertexIds.stream().map(assignments::get).collect(Collectors.toList());
 	}
 
@@ -158,6 +159,7 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 			List<ExecutionVertexID> executionIds = executionsByGroup.get(group);
 			SharedSlot sharedSlot = getOrAllocateSharedSlot(group, sharedSlotProfileRetriever);
 
+			LOG.info("Allocate logical slot for group {} with {} executionIds", index, executionIds.size());
 			for (ExecutionVertexID executionId : executionIds) {
 				CompletableFuture<LogicalSlot> logicalSlotFuture = sharedSlot.allocateLogicalSlot(executionId);
 				SlotExecutionVertexAssignment assignment = new SlotExecutionVertexAssignment(executionId, logicalSlotFuture);
@@ -166,6 +168,8 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 
 			index++;
 		}
+
+		LOG.info("Finish allocateLogicalSlotsFromSharedSlots.");
 
 		return assignments;
 	}

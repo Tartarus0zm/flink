@@ -36,9 +36,10 @@ public class PhysicalSlotProviderImpl implements PhysicalSlotProvider {
 		SlotProfile slotProfile = physicalSlotRequest.getSlotProfile();
 		ResourceProfile resourceProfile = slotProfile.getPhysicalSlotResourceProfile();
 
-		LOG.debug("Received slot request [{}] with resource requirements: {}", slotRequestId, resourceProfile);
-
 		Optional<PhysicalSlot> availablePhysicalSlot = tryAllocateFromAvailable(slotRequestId, slotProfile);
+
+		LOG.info("Received slot request [{}] with resource requirements: {}. SlotPool has availablePhysicalSlot: {}.",
+			slotRequestId, resourceProfile, availablePhysicalSlot.isPresent());
 
 		CompletableFuture<PhysicalSlot> slotFuture;
 		slotFuture = availablePhysicalSlot

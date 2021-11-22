@@ -545,6 +545,10 @@ public class SlotPoolImpl implements SlotPool {
 
 		final PendingRequest pendingRequest = pollMatchingPendingRequest(allocatedSlot);
 
+		log.info("Returned slot is {}, matching pendingRequest is {}. There are {} pendingRequests and {} " +
+				"waitingForResourceManager", allocatedSlot.getAllocationId(), pendingRequest, pendingRequests,
+				waitingForResourceManager);
+
 		if (pendingRequest != null) {
 			log.debug("Fulfilling pending slot request [{}] early with returned slot [{}]",
 				pendingRequest.getSlotRequestId(), allocatedSlot.getAllocationId());
