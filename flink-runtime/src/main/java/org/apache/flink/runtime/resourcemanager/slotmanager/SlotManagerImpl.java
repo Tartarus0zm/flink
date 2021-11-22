@@ -658,6 +658,9 @@ public class SlotManagerImpl implements SlotManager {
 			pendingTaskManagerSlot = null;
 		}
 
+		LOG.info("For container {}'s slot, pendingTaskManagerSlot is {}, needFindPendingSlotRequest is {}.",
+			taskManagerConnection.getResourceID(), pendingTaskManagerSlot, needFindPendingSlotRequest);
+
 		if (pendingTaskManagerSlot == null) {
 			updateSlot(slotId, allocationId, jobId);
 		} else {
@@ -990,6 +993,8 @@ public class SlotManagerImpl implements SlotManager {
 		}
 
 		PendingSlotRequest pendingSlotRequest = findMatchingRequest(freeSlot.getResourceProfile());
+		LOG.info("There are {} pendingSlotRequests and matching one is {}.", pendingSlotRequests.size(),
+			pendingSlotRequest);
 
 		if (null != pendingSlotRequest) {
 			allocateSlot(freeSlot, pendingSlotRequest);

@@ -9,6 +9,8 @@ import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor.DummyComp
 import org.apache.flink.runtime.jobmanager.scheduler.NoResourceAvailableException;
 import org.apache.flink.runtime.jobmaster.SlotInfo;
 import org.apache.flink.util.clock.Clock;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.Collection;
 import java.util.HashSet;
@@ -25,6 +27,9 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
  * Default implementation of {@link PhysicalSlotRequestBulkChecker}.
  */
 public class PhysicalSlotRequestBulkCheckerImpl implements PhysicalSlotRequestBulkChecker {
+
+	private static final Logger LOG = LoggerFactory.getLogger(PhysicalSlotRequestBulkCheckerImpl.class);
+
 
 	private ComponentMainThreadExecutor componentMainThreadExecutor = new DummyComponentMainThreadExecutor(
 		"PhysicalSlotRequestBulkCheckerImpl is not initialized with proper main thread executor, " +
@@ -56,6 +61,8 @@ public class PhysicalSlotRequestBulkCheckerImpl implements PhysicalSlotRequestBu
 		final Time timeout) {
 		componentMainThreadExecutor.schedule(() -> {
 			TimeoutCheckResult result = checkPhysicalSlotRequestBulkTimeout(bulk, timeout);
+			// TODO: can exit normally?
+			LOG.info("TimeoutCheckResult is {}.", result);
 
 			switch (result) {
 				case PENDING:
