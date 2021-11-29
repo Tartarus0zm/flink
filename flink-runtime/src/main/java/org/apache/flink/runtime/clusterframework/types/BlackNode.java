@@ -18,15 +18,17 @@ public class BlackNode implements Serializable {
 	private final String hostName;
 	private final ResourceID containerId;
 	private final long timestamp;
+	private Throwable originalThrowable;
 
 	// If true, add host to blacklist and kill all the containers on it.
 	private final boolean totalBad;
 
-	public BlackNode(@Nonnull String hostName, ResourceID containerId) {
+	public BlackNode(@Nonnull String hostName, ResourceID containerId, Throwable originalThrowable) {
 		this.hostName = hostName;
 		this.containerId = containerId;
 		this.timestamp = System.currentTimeMillis();
 		this.totalBad = false;
+		this.originalThrowable = originalThrowable;
 	}
 
 	public BlackNode(@Nonnull String hostName, ResourceID containerId, long timestamp) {
@@ -44,13 +46,8 @@ public class BlackNode implements Serializable {
 	}
 
 	public static BlackNode extract(Execution execution, Throwable throwable) {
-		if (isConnectionError(throwable)) {
-			// TaskManager may be lost.
-			return getConnectNode(throwable.getMessage());
-		} else {
-			// TaskManager's task fails.
-			return getCurrentNode(execution);
-		}
+		return isConnectionError(throwable) ? getConnectNode(throwable)
+			: getCurrentNode(execution, throwable);
 	}
 
 	private static boolean isConnectionError(Throwable throwable) {
@@ -60,19 +57,19 @@ public class BlackNode implements Serializable {
 					|| throwable.getMessage().contains(TaskManagerExceptionMessages.TASKMANAGER_CLOSED_MESSAGE))));
 	}
 
-	private static BlackNode getConnectNode(String message) {
-		String hostname = TaskManagerExceptionMessages.getHostnameFromExecptionMessage(message);
-		return hostname == null ? null : new BlackNode(hostname, null);
+	private static BlackNode getConnectNode(Throwable throwable) {
+		String hostname = TaskManagerExceptionMessages.getHostnameFromExecptionMessage(throwable.getMessage());
+		return hostname == null ? null : new BlackNode(hostname, null, throwable);
 	}
 
-	private static BlackNode getCurrentNode(Execution execution) {
+	private static BlackNode getCurrentNode(Execution execution, Throwable throwable) {
 		if (execution == null
 			|| execution.getAssignedResourceLocation() == null
 			|| execution.getAssignedResourceLocation().getFQDNHostname() == null) {
 			return null;
 		} else {
 			return new BlackNode(execution.getAssignedResourceLocation().getFQDNHostname(),
-				execution.getAssignedResourceLocation().getResourceID());
+				execution.getAssignedResourceLocation().getResourceID(), throwable);
 		}
 	}
 
@@ -90,6 +87,10 @@ public class BlackNode implements Serializable {
 
 	public boolean isTotalBad() {
 		return totalBad;
+	}
+
+	public Throwable getOriginalThrowable() {
+		return originalThrowable;
 	}
 
 	@Override
