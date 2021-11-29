@@ -106,6 +106,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
+import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
 /**
@@ -1600,15 +1601,31 @@ public class StreamExecutionEnvironment {
 
 	public <OUT> DataStream<OUT> addSource(MultipleSourceFunctions<OUT> sourceFunctions) {
 		DataStream<OUT> result = null;
+		int sourceNum = sourceFunctions.getSourceFunctions().size();
 		int parallelism = sourceFunctions.getParallelism();
+		List<String> names = sourceFunctions.getNames();
+		List<String> uids = sourceFunctions.getUids();
+		checkArgument(names == null || names.size() == sourceNum,
+			"Source names should be null or the size should be equal to source number.");
+		checkArgument(uids == null || uids.size() == sourceNum,
+			"Source uids should be null or the size should be equal to source number.");
 
-		for (SourceFunction<OUT> sourceFunction: sourceFunctions.getSourceFunctions()) {
-			DataStream<OUT> dataStream;
+		for (int index = 0; index < sourceNum; ++index) {
+			SourceFunction<OUT> sourceFunction = sourceFunctions.getSourceFunctions().get(index);
+			DataStreamSource<OUT> dataStream;
 
 			if (parallelism != -1) {
 				dataStream = addSource(sourceFunction).setParallelism(parallelism);
 			} else {
 				dataStream = addSource(sourceFunction);
+			}
+
+			if (names != null && names.get(index) != null) {
+				dataStream.name(names.get(index));
+			}
+
+			if (uids != null && uids.get(index) != null) {
+				dataStream.uid(uids.get(index));
 			}
 
 			if (result == null) {
