@@ -24,11 +24,11 @@ import org.apache.flink.api.scala._
 import org.apache.flink.api.scala.typeutils.Types
 import org.apache.flink.table.api.scala._
 import org.apache.flink.table.dataformat.{BaseRow, GenericRow}
+import org.apache.flink.table.planner.expressions.utils.SplitUDF
 import org.apache.flink.table.planner.runtime.utils.{StreamingTestBase, TestData, TestSinkUtil, TestingAppendBaseRowSink, TestingAppendSink, TestingAppendTableSink}
 import org.apache.flink.table.runtime.typeutils.BaseRowTypeInfo
 import org.apache.flink.table.types.logical.{BigIntType, IntType, VarCharType}
 import org.apache.flink.types.Row
-
 import org.junit.Assert._
 import org.junit._
 
@@ -283,5 +283,24 @@ class CalcITCase extends StreamingTestBase {
     sink.getAppendResults.foreach( result =>
       assertEquals(expected, result)
     )
+  }
+
+  @Test
+  def testCalcCodeGenReuseConverter(): Unit = {
+    val sqlQuery = "SELECT splitUDF(c, '', 0), splitUDF(c, '', 1), splitUDF(c, '', 2), " +
+      "splitUDF(c, '', 3) FROM MyTable WHERE b not in (1,3,4,5,6)"
+
+    val t = env.fromCollection(TestData.tupleData3)
+      .toTable(tEnv, 'a, 'b, 'c)
+    tEnv.registerTable("MyTable", t)
+    tEnv.registerFunction("splitUDF", new SplitUDF(true))
+
+    val result = tEnv.sqlQuery(sqlQuery).toAppendStream[Row]
+    val sink = new TestingAppendSink
+    result.addSink(sink)
+    env.execute()
+
+    val expected = List("Hello,null,null,null", "Hello,world,null,null")
+    assertEquals(expected.sorted, sink.getAppendResults.sorted)
   }
 }
