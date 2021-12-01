@@ -699,9 +699,7 @@ object CodeGenUtils {
       term => s"($iTerm) $term"
     } else {
       val eTerm = boxedTypeTermForExternalType(t)
-      val converter = ctx.addReusableObject(
-        DataFormatConverters.getConverterForDataType(t),
-        "converter")
+      val converter = ctx.addReusableConverter(t)
       term => s"($iTerm) $converter.toInternal(($eTerm) $term)"
     }
   }
@@ -723,9 +721,7 @@ object CodeGenUtils {
       s"($iTerm) $term"
     } else {
       val eTerm = boxedTypeTermForExternalType(t)
-      val converter = ctx.addReusableObject(
-        DataFormatConverters.getConverterForDataType(t),
-        "converter")
+      val converter = ctx.addReusableConverter(t)
       s"($eTerm) $converter.toExternal(($iTerm) $term)"
     }
   }

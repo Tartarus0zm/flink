@@ -23,7 +23,7 @@ import org.apache.flink.api.common.functions.{Function, RuntimeContext}
 import org.apache.flink.api.common.typeutils.TypeSerializer
 import org.apache.flink.table.api.TableConfig
 import org.apache.flink.table.codegen.ReusableSubExprs
-import org.apache.flink.table.dataformat.GenericRow
+import org.apache.flink.table.dataformat.{DataFormatConverters, GenericRow}
 import org.apache.flink.table.functions.{FunctionContext, UserDefinedFunction}
 import org.apache.flink.table.planner.codegen.CodeGenUtils._
 import org.apache.flink.table.planner.codegen.GenerateUtils.generateRecordStatement
@@ -33,12 +33,11 @@ import org.apache.flink.table.runtime.util.collections._
 import org.apache.flink.table.types.logical.LogicalTypeRoot._
 import org.apache.flink.table.types.logical._
 import org.apache.flink.util.InstantiationUtil
-
 import org.apache.calcite.avatica.util.DateTimeUtils
 import org.apache.calcite.rex.{RexCall, RexNode}
+import org.apache.flink.table.types.DataType
 
 import java.util.TimeZone
-
 import scala.collection.mutable
 
 /**
@@ -109,6 +108,11 @@ class CodeGeneratorContext(val tableConfig: TableConfig) {
   // LogicalType -> reused_term
   private val reusableTypeSerializers: mutable.Map[LogicalType, String] =
     mutable.Map[LogicalType,  String]()
+
+  // map of data structure converters that will be added only once
+  // DataType -> reused_term
+  private val reusableConverters: mutable.Map[DataType, String] =
+    mutable.Map[DataType,  String]()
 
   /**
     * The current method name for [[reusableLocalVariableStatements]]. You can start a new
@@ -695,6 +699,25 @@ class CodeGeneratorContext(val tableConfig: TableConfig) {
     reusableCloseStatements.add(closeFunction)
 
     fieldTerm
+  }
+
+  /**
+    * Adds a reusable [[DataFormatConverter]] to the member area of the generated class.
+    *
+    * @param dataType converter to be added
+    */
+  def addReusableConverter(
+      dataType: DataType): String = {
+    reusableConverters.get(dataType) match {
+      case Some(term) =>
+        term
+
+      case None =>
+        val converter = DataFormatConverters.getConverterForDataType(dataType)
+        val converterTerm = addReusableObject(converter, "converter")
+        reusableConverters(dataType) = converterTerm
+        converterTerm
+    }
   }
 
   /**
