@@ -18,12 +18,15 @@
 
 package org.apache.flink.table.runtime.operators.window;
 
+import org.apache.flink.api.common.state.ListState;
+import org.apache.flink.api.common.state.ListStateDescriptor;
 import org.apache.flink.api.common.state.MergingState;
 import org.apache.flink.api.common.state.State;
 import org.apache.flink.api.common.state.StateDescriptor;
 import org.apache.flink.api.common.state.ValueState;
 import org.apache.flink.api.common.state.ValueStateDescriptor;
 import org.apache.flink.api.common.typeutils.TypeSerializer;
+import org.apache.flink.api.common.typeutils.base.LongSerializer;
 import org.apache.flink.api.java.functions.KeySelector;
 import org.apache.flink.metrics.Counter;
 import org.apache.flink.metrics.Gauge;
@@ -31,6 +34,8 @@ import org.apache.flink.metrics.Meter;
 import org.apache.flink.metrics.MeterView;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.runtime.metrics.RecordLatency;
+import org.apache.flink.runtime.state.StateInitializationContext;
+import org.apache.flink.runtime.state.StateSnapshotContext;
 import org.apache.flink.runtime.state.internal.InternalMergingState;
 import org.apache.flink.runtime.state.internal.InternalValueState;
 import org.apache.flink.streaming.api.operators.AbstractStreamOperator;
@@ -40,6 +45,7 @@ import org.apache.flink.streaming.api.operators.InternalTimerService;
 import org.apache.flink.streaming.api.operators.OneInputStreamOperator;
 import org.apache.flink.streaming.api.operators.TimestampedCollector;
 import org.apache.flink.streaming.api.operators.Triggerable;
+import org.apache.flink.streaming.api.watermark.Watermark;
 import org.apache.flink.streaming.runtime.streamrecord.StreamRecord;
 import org.apache.flink.table.dataformat.BaseRow;
 import org.apache.flink.table.dataformat.util.BaseRowUtil;
@@ -162,6 +168,11 @@ public abstract class WindowOperator<K, W extends Window>
 
 	protected transient TriggerContext triggerContext;
 
+	/** The operator state to store watermark. */
+	private ListState<Long> watermarkState;
+
+	private long currentWatermark = Long.MIN_VALUE;
+
 	// ------------------------------------------------------------------------
 	// Metrics
 	// ------------------------------------------------------------------------
@@ -234,6 +245,39 @@ public abstract class WindowOperator<K, W extends Window>
 	protected abstract void compileGeneratedCode();
 
 	@Override
+	public void initializeState(StateInitializationContext context) throws Exception {
+		// don't need to store watermark to state if this is processing time window
+		if (!windowAssigner.isEventTime()) {
+			return;
+		}
+		ListStateDescriptor<Long> watermarkStateDesc =
+			new ListStateDescriptor<>("watermark", LongSerializer.INSTANCE);
+		this.watermarkState = context.getOperatorStateStore().getUnionListState(watermarkStateDesc);
+		if (context.isRestored()) {
+			Iterable<Long> watermarks = watermarkState.get();
+			if (watermarks != null) {
+				Long minWatermark = Long.MAX_VALUE;
+				for (Long watermark : watermarks) {
+					minWatermark = Math.min(watermark, minWatermark);
+				}
+				if (minWatermark != Long.MAX_VALUE) {
+					this.currentWatermark = minWatermark;
+				}
+			}
+		}
+	}
+
+	@Override
+	public void snapshotState(StateSnapshotContext context) throws Exception {
+		if (!windowAssigner.isEventTime()) {
+			return;
+		}
+		super.snapshotState(context);
+		this.watermarkState.clear();
+		this.watermarkState.add(currentWatermark);
+	}
+
+	@Override
 	public void open() throws Exception {
 		super.open();
 
@@ -284,6 +328,14 @@ public abstract class WindowOperator<K, W extends Window>
 		this.droppedDelayTime = metrics.gauge(LATE_ELEMENTS_DROPPED_DELAY_TIME, new RecordLatency(128));
 	}
 
+	protected long getCurrentWatermark() {
+		if (windowAssigner.isEventTime()) {
+			return currentWatermark;
+		} else {
+			return internalTimerService.currentWatermark();
+		}
+	}
+
 	protected InternalWindowProcessFunction<K, W> initializeWindowFunction() {
 		if (windowAssigner instanceof MergingWindowAssigner) {
 			return new MergingWindowProcessFunction<>(
@@ -302,6 +354,16 @@ public abstract class WindowOperator<K, W extends Window>
 					windowAggregator,
 					allowedLateness);
 		}
+	}
+
+	@Override
+	public void processWatermark(Watermark mark) throws Exception {
+		if (mark.getTimestamp() < currentWatermark) {
+			mark = new Watermark(currentWatermark);
+		} else {
+			this.currentWatermark = mark.getTimestamp();
+		}
+		super.processWatermark(mark);
 	}
 
 	@Override
@@ -373,7 +435,7 @@ public abstract class WindowOperator<K, W extends Window>
 			// markEvent will increase numLateRecordsDropped
 			lateRecordsDroppedRate.markEvent();
 			// Record the delay time of recently dropped data
-			droppedDelayTime.update(internalTimerService.currentWatermark() - timestamp);
+			droppedDelayTime.update(getCurrentWatermark() - timestamp);
 		}
 	}
 
@@ -480,7 +542,7 @@ public abstract class WindowOperator<K, W extends Window>
 
 		@Override
 		public long currentWatermark() {
-			return internalTimerService.currentWatermark();
+			return getCurrentWatermark();
 		}
 
 		@Override
@@ -580,7 +642,7 @@ public abstract class WindowOperator<K, W extends Window>
 
 		@Override
 		public long getCurrentWatermark() {
-			return internalTimerService.currentWatermark();
+			return WindowOperator.this.getCurrentWatermark();
 		}
 
 		@Override

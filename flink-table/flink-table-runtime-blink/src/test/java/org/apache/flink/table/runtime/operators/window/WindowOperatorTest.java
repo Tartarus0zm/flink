@@ -72,6 +72,7 @@ import static org.apache.flink.table.runtime.util.StreamRecordUtils.retractRecor
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import static org.junit.Assume.assumeTrue;
 
 /**
  * {@link WindowOperator} tests for {@link AggregateWindowOperator} or
@@ -298,6 +299,7 @@ public class WindowOperatorTest {
 
 	@Test
 	public void testEventTimeCumulativeWindows() throws Exception {
+		assumeTrue(!isTableAggregate);
 		closeCalled.set(0);
 
 		WindowOperator operator = WindowOperatorBuilder
@@ -315,42 +317,23 @@ public class WindowOperatorTest {
 		ConcurrentLinkedQueue<Object> expectedOutput = new ConcurrentLinkedQueue<>();
 
 		// add elements out-of-order
-		testHarness.processElement(record("key2", 1, 2999L));
-		testHarness.processElement(record("key2", 1, 3000L));
-
 		testHarness.processElement(record("key1", 1, 20L));
 		testHarness.processElement(record("key1", 1, 0L));
 		testHarness.processElement(record("key1", 1, 999L));
-
-		testHarness.processElement(record("key2", 1, 1998L));
-		testHarness.processElement(record("key2", 1, 1999L));
-		testHarness.processElement(record("key2", 1, 1000L));
-
 		testHarness.processWatermark(new Watermark(999));
 		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key1", 3L, 3L, 0L, 1000L, 999L)));
 		expectedOutput.add(new Watermark(999));
 		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
-		// process two late data
-		testHarness.processElement(record("key2", 1, 990L));
-		testHarness.processElement(record("key3", 1, 990L));
 
+		testHarness.processElement(record("key2", 1, 1998L));
+		testHarness.processElement(record("key2", 1, 1999L));
+		testHarness.processElement(record("key2", 1, 1000L));
 		testHarness.processWatermark(new Watermark(1999));
 		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key1", 3L, 3L, 0L, 2000L, 1999L)));
-		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key2", 4L, 4L, 0L, 2000L, 1999L)));
-		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key3", 1L, 1L, 0L, 2000L, 1999L)));
-
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key2", 3L, 3L, 0L, 2000L, 1999L)));
 		expectedOutput.add(new Watermark(1999));
-		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
-
-		testHarness.processWatermark(new Watermark(2999));
-		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key1", 3L, 3L, 0L, 3000L, 2999L)));
-		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key2", 5L, 5L, 0L, 3000L, 2999L)));
-		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key3", 1L, 1L, 0L, 3000L, 2999L)));
-		expectedOutput.add(new Watermark(2999));
-		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
-
-		// the data is too late (watermark already pass maxsize), which will be discarded
-		testHarness.processElement(record("key4", 1, 990L));
+		assertor.assertOutputEqualsSorted(
+			"Output was not correct.", expectedOutput, testHarness.getOutput());
 
 		// do a snapshot, close and restore again
 		OperatorSubtaskState snapshot = testHarness.snapshot(0L, 0);
@@ -361,21 +344,40 @@ public class WindowOperatorTest {
 		testHarness.setup();
 		testHarness.initializeState(snapshot);
 		testHarness.open();
+		// the late event would not trigger window [0, 2000L) again even if the job restore from
+		// savepoint
+		testHarness.processElement(record("key2", 1, 1000L));
+		testHarness.processWatermark(new Watermark(1999));
+		expectedOutput.add(new Watermark(1999));
+		assertor.assertOutputEqualsSorted(
+			"Output was not correct.", expectedOutput, testHarness.getOutput());
 
+		testHarness.processElement(record("key2", 1, 2999L));
+		testHarness.processWatermark(new Watermark(2999));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key1", 3L, 3L, 0L, 3000L, 2999L)));
+		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key2", 5L, 5L, 0L, 3000L, 2999L)));
+		expectedOutput.add(new Watermark(2999));
+		assertor.assertOutputEqualsSorted(
+			"Output was not correct.", expectedOutput, testHarness.getOutput());
+
+		testHarness.processElement(record("key2", 1, 3000L));
 		testHarness.processWatermark(new Watermark(3999));
 		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key2", 1L, 1L, 3000L, 4000L, 3999L)));
 		expectedOutput.add(new Watermark(3999));
-		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
+		assertor.assertOutputEqualsSorted(
+			"Output was not correct.", expectedOutput, testHarness.getOutput());
 
 		testHarness.processWatermark(new Watermark(4999));
 		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key2", 1L, 1L, 3000L, 5000L, 4999L)));
 		expectedOutput.add(new Watermark(4999));
-		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
+		assertor.assertOutputEqualsSorted(
+			"Output was not correct.", expectedOutput, testHarness.getOutput());
 
 		testHarness.processWatermark(new Watermark(5999));
 		expectedOutput.addAll(doubleRecord(isTableAggregate, record("key2", 1L, 1L, 3000L, 6000L, 5999L)));
 		expectedOutput.add(new Watermark(5999));
-		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
+		assertor.assertOutputEqualsSorted(
+			"Output was not correct.", expectedOutput, testHarness.getOutput());
 
 		// those don't have any effect...
 		testHarness.processWatermark(new Watermark(6999));
@@ -383,7 +385,8 @@ public class WindowOperatorTest {
 		expectedOutput.add(new Watermark(6999));
 		expectedOutput.add(new Watermark(7999));
 
-		assertor.assertOutputEqualsSorted("Output was not correct.", expectedOutput, testHarness.getOutput());
+		assertor.assertOutputEqualsSorted(
+			"Output was not correct.", expectedOutput, testHarness.getOutput());
 
 		testHarness.close();
 
