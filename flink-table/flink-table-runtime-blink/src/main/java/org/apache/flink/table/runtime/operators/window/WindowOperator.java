@@ -246,22 +246,22 @@ public abstract class WindowOperator<K, W extends Window>
 
 	@Override
 	public void initializeState(StateInitializationContext context) throws Exception {
+		super.initializeState(context);
 		// don't need to store watermark to state if this is processing time window
-		if (!windowAssigner.isEventTime()) {
-			return;
-		}
-		ListStateDescriptor<Long> watermarkStateDesc =
-			new ListStateDescriptor<>("watermark", LongSerializer.INSTANCE);
-		this.watermarkState = context.getOperatorStateStore().getUnionListState(watermarkStateDesc);
-		if (context.isRestored()) {
-			Iterable<Long> watermarks = watermarkState.get();
-			if (watermarks != null) {
-				Long minWatermark = Long.MAX_VALUE;
-				for (Long watermark : watermarks) {
-					minWatermark = Math.min(watermark, minWatermark);
-				}
-				if (minWatermark != Long.MAX_VALUE) {
-					this.currentWatermark = minWatermark;
+		if (windowAssigner.isEventTime()) {
+			ListStateDescriptor<Long> watermarkStateDesc =
+				new ListStateDescriptor<>("watermark", LongSerializer.INSTANCE);
+			this.watermarkState = context.getOperatorStateStore().getUnionListState(watermarkStateDesc);
+			if (context.isRestored()) {
+				Iterable<Long> watermarks = watermarkState.get();
+				if (watermarks != null) {
+					Long minWatermark = Long.MAX_VALUE;
+					for (Long watermark : watermarks) {
+						minWatermark = Math.min(watermark, minWatermark);
+					}
+					if (minWatermark != Long.MAX_VALUE) {
+						this.currentWatermark = minWatermark;
+					}
 				}
 			}
 		}
@@ -269,12 +269,11 @@ public abstract class WindowOperator<K, W extends Window>
 
 	@Override
 	public void snapshotState(StateSnapshotContext context) throws Exception {
-		if (!windowAssigner.isEventTime()) {
-			return;
-		}
 		super.snapshotState(context);
-		this.watermarkState.clear();
-		this.watermarkState.add(currentWatermark);
+		if (windowAssigner.isEventTime()) {
+			this.watermarkState.clear();
+			this.watermarkState.add(currentWatermark);
+		}
 	}
 
 	@Override
