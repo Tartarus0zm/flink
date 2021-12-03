@@ -30,6 +30,7 @@
         <th nzShowSort nzSortKey="dataPort" [nzWidth]="'100px'">Data Port</th>
         <th nzShowSort nzSortKey="timeSinceLastHeartbeat" [nzWidth]="'160px'">Last Heartbeat</th>
         <th nzShowSort nzSortKey="taskManagerLogs" [nzWidth]="'90px'">Logs</th>
+        <th nzShowSort nzSortKey="sysLabOnlineDiagnosis" [nzWidth]="'90px'">在线诊断</th>
         <th nzShowSort nzSortKey="slotsNumber" [nzWidth]="'90px'">All Slots</th>
         <th nzShowSort nzSortKey="freeSlots" [nzWidth]="'100px'">Free Slots</th>
         <th nzShowSort nzSortKey="hardware.cpuCores" [nzWidth]="'110px'">CPU Cores</th>
@@ -48,7 +49,8 @@
           </td>
           <td>{{ manager.dataPort }}</td>
           <td>{{ manager.timeSinceLastHeartbeat | date:'yy-MM-dd HH:mm:ss' }}</td>
-          <td><a href="{{ manager.taskManagerLogs }}">logs</a></td>
+          <td><a href="{{ manager.taskManagerLogs }}" target="_blank">yarn logs</a></td>
+          <td><a href="{{ manager.sysLabOnlineDiagnosis }}" target="_blank">SysLab 在线诊断</a></td>
           <td>{{ manager.slotsNumber }}</td>
           <td>{{ manager.freeSlots }}</td>
           <td>{{ manager.hardware.cpuCores }}</td>

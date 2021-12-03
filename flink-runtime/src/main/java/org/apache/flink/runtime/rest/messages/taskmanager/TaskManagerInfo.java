@@ -18,6 +18,7 @@
 
 package org.apache.flink.runtime.rest.messages.taskmanager;
 
+import org.apache.flink.configuration.GlobalConfiguration;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.instance.HardwareDescription;
 import org.apache.flink.runtime.rest.messages.ResponseBody;
@@ -57,6 +58,12 @@ public class TaskManagerInfo implements ResponseBody, Serializable {
 
 	public static final String FIELD_NAME_HARDWARE = "hardware";
 
+	public static final String FIELD_NAME_SYS_LAB_ONLINE_DIAGNOSIS = "sysLabOnlineDiagnosis";
+
+	//config for syslab
+	private static final String CONFIG_NAME_SYS_LAB_SERVICE = "kwai.syslab.service";
+	private static final String CONFIG_SYS_LAB_SERVICE_DEFAULT = "data_arch.yarn.online_compute";
+
 	private static final long serialVersionUID = 1L;
 
 	@JsonProperty(FIELD_NAME_RESOURCE_ID)
@@ -84,6 +91,9 @@ public class TaskManagerInfo implements ResponseBody, Serializable {
 	@JsonProperty(FIELD_NAME_HARDWARE)
 	private final HardwareDescription hardwareDescription;
 
+	@JsonProperty(FIELD_NAME_SYS_LAB_ONLINE_DIAGNOSIS)
+	private final String sysLabOnlineDiagnosisUrl;
+
 	@JsonCreator
 	public TaskManagerInfo(
 			@JsonDeserialize(using = ResourceIDDeserializer.class) @JsonProperty(FIELD_NAME_RESOURCE_ID) ResourceID resourceId,
@@ -97,11 +107,18 @@ public class TaskManagerInfo implements ResponseBody, Serializable {
 		this.address = Preconditions.checkNotNull(address);
 		this.dataPort = dataPort;
 		this.lastHeartbeat = lastHeartbeat;
-		this.taskManagerLogs = "http://" + getHostPortByFlinkAddress()
-			+ "/node/containerlogs/" + resourceId.getResourceIdString() + "/" + System.getenv("HADOOP_USER_NAME");
+		this.taskManagerLogs = "https://themis-log.corp.kuaishou.com/job/log?url=http://"
+			+ getHostPortByFlinkAddress()
+			+ "/node/containerlogs/" + resourceId.getResourceIdString()
+			+ "/" + System.getenv("HADOOP_USER_NAME");
 		this.numberSlots = numberSlots;
 		this.numberAvailableSlots = numberAvailableSlots;
 		this.hardwareDescription = Preconditions.checkNotNull(hardwareDescription);
+		this.sysLabOnlineDiagnosisUrl = "https://syslab.corp.kuaishou.com/jvmDiag/"
+			+ "onlineDiagnosis/diagPanel?service="
+			+ GlobalConfiguration.getConfiguration().getString(CONFIG_NAME_SYS_LAB_SERVICE,
+				CONFIG_SYS_LAB_SERVICE_DEFAULT) +"&runEnv=phy&node=flink_"
+			+ getHostByFlinkAddress() + "&filter=" + resourceId.getResourceIdString();
 	}
 
 	public ResourceID getResourceId() {
@@ -136,13 +153,17 @@ public class TaskManagerInfo implements ResponseBody, Serializable {
 	 * Assuming all NM's HTTP ports are the same.
 	 */
 	private String getHostPortByFlinkAddress() {
+		return getHostByFlinkAddress() + ":" + System.getenv("NM_HTTP_PORT");
+	}
+
+	private String getHostByFlinkAddress() {
 		try {
 			URI uri = new URI(this.address);
-			return uri.getHost() + ":" + System.getenv("NM_HTTP_PORT");
+			return uri.getHost();
 		} catch (URISyntaxException e) {
-//			ignore
+			// ignore
 		}
-		return "NMHOST:8042";
+		return "UNKNOWN_HOST";
 	}
 
 	@Override
