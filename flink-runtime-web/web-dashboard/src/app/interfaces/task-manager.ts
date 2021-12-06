@@ -41,6 +41,7 @@ export interface TaskmanagersItemInterface {
   slotsNumber: number;
   freeSlots: number;
   hardware: Hardware;
+  sysLabOnlineDiagnosis: string;
 }
 
 interface Hardware {
