@@ -20,12 +20,13 @@ package org.apache.flink.table.planner.plan.utils
 
 import org.apache.flink.table.planner.plan.stats._
 import org.apache.flink.table.planner.plan.utils.FlinkRelOptUtil.ColumnRelatedVisitor
-
 import org.apache.calcite.rex.{RexBuilder, RexCall, RexInputRef, RexLiteral, RexNode, RexUtil}
 import org.apache.calcite.sql.SqlKind
 import org.apache.calcite.sql.SqlKind.{EQUALS, GREATER_THAN, GREATER_THAN_OR_EQUAL, LESS_THAN, LESS_THAN_OR_EQUAL}
 import org.apache.calcite.sql.fun.SqlStdOperatorTable
+import org.apache.flink.annotation.VisibleForTesting
 
+import java.lang
 import scala.collection.JavaConversions._
 
 /**
@@ -208,13 +209,24 @@ object ColumnIntervalUtil {
     }
     val interval = relatedSubRexNode match {
       case Some(rexNode) =>
-        val orParts = RexUtil.flattenOr(Vector(RexUtil.toDnf(rexBuilder, rexNode)))
-        orParts.map(or => {
-          val andParts = RexUtil.flattenAnd(Vector(or))
-          val andIntervals = andParts.map(and => columnIntervalOfSinglePredicate(and))
-          val res = andIntervals.filter(_ != null).foldLeft(beginInterval)(ValueInterval.intersect)
-          res
-        }).reduceLeft(ValueInterval.union)
+        if (rexNode.isAlwaysTrue) {
+          beginInterval
+        } else if (rexNode.isAlwaysFalse) {
+          ValueInterval.empty
+        } else if (RexUtil.isConstant(rexNode)) {
+          // this should not happen, just protect the following code
+          ValueInterval.infinite
+        } else {
+          val orParts = RexUtil.flattenOr(Vector(RexUtil.toDnf(rexBuilder, rexNode)))
+          orParts.map(or => {
+            val andParts = RexUtil.flattenAnd(Vector(or))
+            val andIntervals = andParts.map(and => columnIntervalOfSinglePredicate(and))
+            val res = andIntervals
+              .filter(_ != null)
+              .foldLeft(beginInterval)(ValueInterval.intersect)
+            res
+          }).reduceLeft(ValueInterval.union)
+        }
       case _ => beginInterval
     }
     if (interval == ValueInterval.infinite) null else interval
@@ -277,6 +289,38 @@ object ColumnIntervalUtil {
         convertNumberToString(l) match {
           case Some(lv) =>
             RightSemiInfiniteValueInterval(new java.math.BigDecimal(lv), lb)
+          case _ => right
+        }
+      case _ => value
+    }
+  }
+
+  /**
+    * return ValueInterval with Long bound
+    */
+  @VisibleForTesting
+  def toLongInterval(value: ValueInterval): ValueInterval = {
+    value match {
+      case finite@ FiniteValueInterval(l, u, lb, ub) =>
+        (convertNumberToString(l), convertNumberToString(u)) match {
+          case (Some(lv), Some(uv)) =>
+            FiniteValueInterval(new lang.Long(lv), new lang.Long(uv), lb, ub)
+          case (Some(lv), None) =>
+            FiniteValueInterval(new lang.Long(lv), u, lb, ub)
+          case (None, Some(uv)) =>
+            FiniteValueInterval(l, new lang.Long(uv), lb, ub)
+          case _ => finite
+        }
+      case left@ LeftSemiInfiniteValueInterval(u, ub) =>
+        convertNumberToString(u) match {
+          case Some(uv) =>
+            LeftSemiInfiniteValueInterval(new lang.Long(uv), ub)
+          case _ => left
+        }
+      case right@ RightSemiInfiniteValueInterval(l, lb) =>
+        convertNumberToString(l) match {
+          case Some(lv) =>
+            RightSemiInfiniteValueInterval(new lang.Long(lv), lb)
           case _ => right
         }
       case _ => value
