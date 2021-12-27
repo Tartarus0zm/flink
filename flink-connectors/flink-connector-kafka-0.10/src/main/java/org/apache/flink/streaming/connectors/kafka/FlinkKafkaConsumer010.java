@@ -45,7 +45,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
-import java.util.regex.Pattern;
 
 /**
  * The Flink Kafka Consumer is a streaming data source that pulls a parallel data stream from
@@ -142,18 +141,11 @@ public class FlinkKafkaConsumer010<T> extends FlinkKafkaConsumer09<T> {
 	 * <p>If partition discovery is enabled (by setting a non-negative value for
 	 * {@link FlinkKafkaConsumer010#KEY_PARTITION_DISCOVERY_INTERVAL_MILLIS} in the properties), topics
 	 * with names matching the pattern will also be subscribed to as they are created on the fly.
-	 *
-	 * @param subscriptionPattern
-	 *           The regular expression for a pattern of topic names to subscribe to.
-	 * @param valueDeserializer
-	 *           The de-/serializer used to convert between Kafka's byte messages and Flink's objects.
-	 * @param props
-	 *           The properties used to configure the Kafka consumer client, and the ZooKeeper client.
 	 */
 	@PublicEvolving
-	public FlinkKafkaConsumer010(Pattern subscriptionPattern, DeserializationSchema<T> valueDeserializer, Properties props) {
-		this(subscriptionPattern, new KafkaDeserializationSchemaWrapper<>(valueDeserializer), props);
-	}
+//	public FlinkKafkaConsumer010(Pattern subscriptionPattern, DeserializationSchema<T> valueDeserializer, Properties props) {
+//		this(subscriptionPattern, new KafkaDeserializationSchemaWrapper<>(valueDeserializer), props);
+//	}
 
 	/**
 	 * Creates a new Kafka streaming source consumer for Kafka 0.10.x. Use this constructor to
@@ -173,10 +165,10 @@ public class FlinkKafkaConsumer010<T> extends FlinkKafkaConsumer09<T> {
 	 * @param props
 	 *           The properties used to configure the Kafka consumer client, and the ZooKeeper client.
 	 */
-	@PublicEvolving
-	public FlinkKafkaConsumer010(Pattern subscriptionPattern, KafkaDeserializationSchema<T> deserializer, Properties props) {
-		super(subscriptionPattern, deserializer, props);
-	}
+//	@PublicEvolving
+//	public FlinkKafkaConsumer010(Pattern subscriptionPattern, KafkaDeserializationSchema<T> deserializer, Properties props) {
+//		super(subscriptionPattern, deserializer, props);
+//	}
 
 	@Override
 	protected AbstractFetcher<T, ?> createFetcher(
@@ -188,6 +180,11 @@ public class FlinkKafkaConsumer010<T> extends FlinkKafkaConsumer09<T> {
 			MetricGroup consumerMetricGroup,
 			boolean useMetrics,
 			KafkaSourceSampleFunction<T> kafkaSourceSampleFunction) throws Exception {
+
+		//l3 kafka client one consumer only support consume one topic.
+		if (this.topicsDescriptor.isTopicPattern() || this.topicsDescriptor.getFixedTopics().size() > 1) {
+			throw new IllegalArgumentException("only support consume one fixed topic, couldn't support topic pattern and topic list!");
+		}
 
 		// make sure that auto commit is disabled when our offset commit mode is ON_CHECKPOINTS;
 		// this overwrites whatever setting the user configured in the properties
@@ -212,7 +209,8 @@ public class FlinkKafkaConsumer010<T> extends FlinkKafkaConsumer09<T> {
 				useMetrics,
 				rateLimiter,
 				kafkaSourceMetricConfig,
-				kafkaSourceSampleFunction);
+				kafkaSourceSampleFunction,
+				this.topicsDescriptor.getFixedTopics().get(0));
 	}
 
 	@Override

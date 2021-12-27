@@ -270,4 +270,8 @@ public abstract class AbstractPartitionDiscoverer {
 	public int getTotalPartitionNum() {
 		return discoveredPartitions.size();
 	}
+
+	public KafkaTopicsDescriptor getTopicsDescriptor() {
+		return topicsDescriptor;
+	}
 }

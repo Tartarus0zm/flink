@@ -74,13 +74,25 @@ under the License.
 		<dependency>
 			<groupId>org.apache.kafka</groupId>
 			<artifactId>kafka-clients</artifactId>
-			<version>0.10.2.1U5.1.32</version>
+			<version>0.10.2.1T5.1.67_l3</version>
 			<exclusions>
 				<exclusion>
 					<groupId>org.apache.logging.log4j</groupId>
 					<artifactId>*</artifactId>
 				</exclusion>
 			</exclusions>
+		</dependency>
+
+		<dependency>
+			<groupId>org.apache.kafka</groupId>
+			<artifactId>kafka-l3-clients</artifactId>
+			<version>0.10.2.1T5.1.67_l3</version>
+		</dependency>
+
+		<dependency>
+			<groupId>kuaishou.dataarch</groupId>
+			<artifactId>infra-framework-perf-shaded</artifactId>
+			<version>1.0.462</version>
 		</dependency>
 
 		<!-- Table ecosystem -->

@@ -24,7 +24,6 @@ import org.apache.flink.streaming.connectors.kafka.internals.KafkaDeserializatio
 import java.util.Collections;
 import java.util.List;
 import java.util.Properties;
-import java.util.regex.Pattern;
 
 /**
  * The Flink Kafka Consumer is a streaming data source that pulls a parallel data stream from
@@ -128,10 +127,10 @@ public class FlinkKafkaConsumer011<T> extends FlinkKafkaConsumer010<T> {
 	 * @param props
 	 *           The properties used to configure the Kafka consumer client, and the ZooKeeper client.
 	 */
-	@PublicEvolving
-	public FlinkKafkaConsumer011(Pattern subscriptionPattern, DeserializationSchema<T> valueDeserializer, Properties props) {
-		this(subscriptionPattern, new KafkaDeserializationSchemaWrapper<>(valueDeserializer), props);
-	}
+//	@PublicEvolving
+//	public FlinkKafkaConsumer011(Pattern subscriptionPattern, DeserializationSchema<T> valueDeserializer, Properties props) {
+//		this(subscriptionPattern, new KafkaDeserializationSchemaWrapper<>(valueDeserializer), props);
+//	}
 
 	/**
 	 * Creates a new Kafka streaming source consumer for Kafka 0.11.x. Use this constructor to
@@ -151,8 +150,8 @@ public class FlinkKafkaConsumer011<T> extends FlinkKafkaConsumer010<T> {
 	 * @param props
 	 *           The properties used to configure the Kafka consumer client, and the ZooKeeper client.
 	 */
-	@PublicEvolving
-	public FlinkKafkaConsumer011(Pattern subscriptionPattern, KafkaDeserializationSchema<T> deserializer, Properties props) {
-		super(subscriptionPattern, deserializer, props);
-	}
+//	@PublicEvolving
+//	public FlinkKafkaConsumer011(Pattern subscriptionPattern, KafkaDeserializationSchema<T> deserializer, Properties props) {
+//		super(subscriptionPattern, deserializer, props);
+//	}
 }

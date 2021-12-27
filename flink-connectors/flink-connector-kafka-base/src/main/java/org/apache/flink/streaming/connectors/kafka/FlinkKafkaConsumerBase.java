@@ -157,7 +157,7 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 	// ------------------------------------------------------------------------
 
 	/** Describes whether we are discovering partitions for fixed topics or a topic pattern. */
-	private final KafkaTopicsDescriptor topicsDescriptor;
+	public final KafkaTopicsDescriptor topicsDescriptor;
 
 	/** The schema to convert between Kafka's byte messages, and Flink's objects. */
 	protected final KafkaDeserializationSchema<T> deserializer;
