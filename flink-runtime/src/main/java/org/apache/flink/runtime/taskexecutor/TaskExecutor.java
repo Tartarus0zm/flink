@@ -21,6 +21,7 @@ package org.apache.flink.runtime.taskexecutor;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.time.Time;
+import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.runtime.accumulators.AccumulatorSnapshot;
 import org.apache.flink.runtime.blob.BlobCacheService;
@@ -1471,7 +1472,9 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 
 			}
 
-			if (reconnectingJobManagerTable.get(jobId) == null) {
+			if ("filesystem".equals(taskManagerConfiguration.getConfiguration()
+					.getString(JobManagerOptions.OPERATION_LOG_STORE))
+				&& reconnectingJobManagerTable.get(jobId) == null) {
 				reconnectingJobManagerTable.put(jobId, jobManagerConnection);
 
 				final Time maxReconnectionDuration = taskManagerConfiguration.getMaxReconnectionDuration();
@@ -1486,6 +1489,8 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 						}
 					}, maxReconnectionDuration);
 				}
+			} else {
+				releaseJobTasks(jobManagerConnection, cause);
 			}
 		}
 	}
