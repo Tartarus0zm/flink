@@ -1050,6 +1050,7 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 				LOG.warn("Don't have a QingTeng Token or application owners.");
 			}
 
+			appMasterEnv.put(YarnConfigKeys.ENV_KUAISHOU_USERNAME, UserGroupInformation.getCurrentUser().getUserName());
 			appMasterEnv.put(ConfigKeys.ENV_KUAISHOU_CPU, String.valueOf(YarnWorkerResourceSpecFactory.getDefaultCpus(configuration).getValue().doubleValue()));
 		} catch (Exception e) {
 			LOG.error("appMasterEnv put kuaishou env got Exception", e);

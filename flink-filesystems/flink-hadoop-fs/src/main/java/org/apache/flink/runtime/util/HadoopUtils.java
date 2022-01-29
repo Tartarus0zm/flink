@@ -20,6 +20,7 @@ package org.apache.flink.runtime.util;
 
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.configuration.ConfigConstants;
+import org.apache.flink.configuration.CoreOptions;
 import org.apache.flink.configuration.ResourceManagerOptions;
 import org.apache.flink.util.FileUtils;
 import org.apache.flink.util.FlinkRuntimeException;
@@ -38,6 +39,17 @@ import java.io.File;
 import java.util.Collection;
 
 import static org.apache.flink.configuration.ConfigConstants.KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME;
+import static org.apache.flink.configuration.ConfigKeys.KUAISHOU_APPID;
+import static org.apache.flink.configuration.ConfigKeys.KUAISHOU_APP_NAME;
+import static org.apache.flink.configuration.ConfigKeys.KUAISHOU_USERNAME;
+import static org.apache.flink.configuration.CoreOptions.KUAISHOU_HDFS_CONF_APPID;
+import static org.apache.flink.configuration.CoreOptions.KUAISHOU_HDFS_CONF_DAGID;
+import static org.apache.flink.configuration.CoreOptions.KUAISHOU_HDFS_CONF_TENANT;
+import static org.apache.flink.configuration.CoreOptions.KUAISHOU_HDFS_PRIORITY;
+import static org.apache.flink.configuration.CoreOptions.KUAISHOU_HDFS_SOURCE_TYPE;
+import static org.apache.flink.configuration.CoreOptions.KUAISHOU_HDFS_TAG;
+import static org.apache.flink.configuration.CoreOptions.KUAISHOU_JOB_PRIORITY;
+import static org.apache.flink.configuration.CoreOptions.KUAISHOU_JOB_TYPE;
 
 /**
  * Utility class for working with Hadoop-related classes. This should only be used if Hadoop
@@ -118,7 +130,30 @@ public class HadoopUtils {
 			result.addResource(KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME);
 			LOG.info("Kwai Flink: filesystems add resource {}", KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME);
 		}
+		initHdfsPortraitConfiguration(result, flinkConfiguration);
+
 		return result;
+	}
+
+	public static void initHdfsPortraitConfiguration(Configuration conf, org.apache.flink.configuration.Configuration flinkConfiguration) {
+		try {
+			int priority = flinkConfiguration.getInteger(KUAISHOU_JOB_PRIORITY);
+			String sourceType = flinkConfiguration.get(KUAISHOU_HDFS_SOURCE_TYPE);
+			String jobType = flinkConfiguration.getString(KUAISHOU_JOB_TYPE);
+			String userName = System.getenv(KUAISHOU_USERNAME) == null ? "" : System.getenv(KUAISHOU_USERNAME);
+			String appName = System.getenv(KUAISHOU_APP_NAME) == null ? "" : System.getenv(KUAISHOU_APP_NAME);
+			String appId = System.getenv(KUAISHOU_APPID) == null ? "" : System.getenv(KUAISHOU_APPID);
+			LOG.info("initHdfsPortraitConfiguration priority:{},sourceType:{},jobType:{},userName:{},appName:{},appId:{}", priority, sourceType, jobType, userName, appName, appId);
+
+			conf.setInt(KUAISHOU_HDFS_PRIORITY.key(), priority);
+			conf.set(KUAISHOU_HDFS_SOURCE_TYPE.key(), sourceType);
+			conf.set(KUAISHOU_HDFS_TAG.key(), jobType);
+			conf.set(KUAISHOU_HDFS_CONF_TENANT.key(), userName);
+			conf.set(KUAISHOU_HDFS_CONF_DAGID.key(), appName);
+			conf.set(KUAISHOU_HDFS_CONF_APPID.key(), appId);
+		} catch (Exception e) {
+			LOG.warn("initHdfsPortraitConfiguration got Exception", e);
+		}
 	}
 
 	/**

@@ -117,7 +117,7 @@ public class TaskManagerInfo implements ResponseBody, Serializable {
 		this.sysLabOnlineDiagnosisUrl = "https://syslab.corp.kuaishou.com/jvmDiag/"
 			+ "onlineDiagnosis/diagPanel?service="
 			+ GlobalConfiguration.getConfiguration().getString(CONFIG_NAME_SYS_LAB_SERVICE,
-				CONFIG_SYS_LAB_SERVICE_DEFAULT) +"&runEnv=phy&node=flink_"
+				CONFIG_SYS_LAB_SERVICE_DEFAULT) + "&runEnv=phy&node=flink_"
 			+ getHostByFlinkAddress() + "&filter=" + resourceId.getResourceIdString();
 	}
 
