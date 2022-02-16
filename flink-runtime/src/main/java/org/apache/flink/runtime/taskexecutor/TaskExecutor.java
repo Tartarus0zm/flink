@@ -53,6 +53,7 @@ import org.apache.flink.runtime.heartbeat.HeartbeatManager;
 import org.apache.flink.runtime.heartbeat.HeartbeatServices;
 import org.apache.flink.runtime.heartbeat.HeartbeatTarget;
 import org.apache.flink.runtime.highavailability.HighAvailabilityServices;
+import org.apache.flink.runtime.highavailability.HighAvailabilityServicesUtils;
 import org.apache.flink.runtime.instance.HardwareDescription;
 import org.apache.flink.runtime.instance.InstanceID;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionConsumableNotifier;
@@ -1472,8 +1473,7 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 
 			}
 
-			if ("filesystem".equals(taskManagerConfiguration.getConfiguration()
-					.getString(JobManagerOptions.OPERATION_LOG_STORE))
+			if (HighAvailabilityServicesUtils.isMasterFailover(taskManagerConfiguration.getConfiguration())
 				&& reconnectingJobManagerTable.get(jobId) == null) {
 				reconnectingJobManagerTable.put(jobId, jobManagerConnection);
 

@@ -20,6 +20,7 @@ package org.apache.flink.runtime.jobmaster;
 
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
+import org.apache.flink.configuration.Configuration;
 import org.apache.flink.runtime.blob.FailingPermanentBlobService;
 import org.apache.flink.runtime.blob.VoidPermanentBlobService;
 import org.apache.flink.runtime.checkpoint.StandaloneCheckpointRecoveryFactory;
@@ -316,6 +317,7 @@ public class JobManagerRunnerImplTest extends TestLogger {
 			haServices,
 			libraryCacheManager,
 			TestingUtils.defaultExecutor(),
-			fatalErrorHandler);
+			fatalErrorHandler,
+			new Configuration());
 	}
 }
