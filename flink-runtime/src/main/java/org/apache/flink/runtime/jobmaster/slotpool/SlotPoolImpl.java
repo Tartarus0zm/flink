@@ -72,6 +72,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
@@ -1138,13 +1139,13 @@ public class SlotPoolImpl implements SlotPool {
 	static class AllocatedSlots {
 
 		/** All allocated slots organized by TaskManager's id. */
-		private final Map<ResourceID, Set<AllocatedSlot>> allocatedSlotsByTaskManager;
+		private final ConcurrentHashMap<ResourceID, Set<AllocatedSlot>> allocatedSlotsByTaskManager;
 
 		/** All allocated slots organized by AllocationID. */
 		private final DualKeyLinkedMap<AllocationID, SlotRequestId, AllocatedSlot> allocatedSlotsById;
 
 		AllocatedSlots() {
-			this.allocatedSlotsByTaskManager = new HashMap<>(16);
+			this.allocatedSlotsByTaskManager = new ConcurrentHashMap<>(16);
 			this.allocatedSlotsById = new DualKeyLinkedMap<>(16);
 		}
 
@@ -1160,7 +1161,7 @@ public class SlotPoolImpl implements SlotPool {
 
 			Set<AllocatedSlot> slotsForTaskManager = allocatedSlotsByTaskManager.computeIfAbsent(
 				resourceID,
-				resourceId -> new HashSet<>(4));
+				resourceId -> ConcurrentHashMap.newKeySet());
 
 			slotsForTaskManager.add(allocatedSlot);
 		}
@@ -1295,7 +1296,7 @@ public class SlotPoolImpl implements SlotPool {
 	protected static class AvailableSlots {
 
 		/** All available slots organized by TaskManager. */
-		private final HashMap<ResourceID, Set<AllocatedSlot>> availableSlotsByTaskManager;
+		private final ConcurrentHashMap<ResourceID, Set<AllocatedSlot>> availableSlotsByTaskManager;
 
 		/** All available slots organized by host. */
 		private final HashMap<String, Set<AllocatedSlot>> availableSlotsByHost;
@@ -1304,7 +1305,7 @@ public class SlotPoolImpl implements SlotPool {
 		private final HashMap<AllocationID, SlotAndTimestamp> availableSlots;
 
 		AvailableSlots() {
-			this.availableSlotsByTaskManager = new HashMap<>();
+			this.availableSlotsByTaskManager = new ConcurrentHashMap<>();
 			this.availableSlotsByHost = new HashMap<>();
 			this.availableSlots = new HashMap<>();
 		}
@@ -1325,7 +1326,7 @@ public class SlotPoolImpl implements SlotPool {
 				final String host = slot.getTaskManagerLocation().getFQDNHostname();
 
 				Set<AllocatedSlot> slotsForTaskManager =
-					availableSlotsByTaskManager.computeIfAbsent(resourceID, k -> new HashSet<>());
+					availableSlotsByTaskManager.computeIfAbsent(resourceID, k -> ConcurrentHashMap.newKeySet());
 				slotsForTaskManager.add(slot);
 
 				Set<AllocatedSlot> slotsForHost =
