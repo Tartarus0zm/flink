@@ -78,6 +78,7 @@ public enum DefaultJobManagerRunnerFactory implements JobManagerRunnerFactory {
 			highAvailabilityServices,
 			jobManagerServices.getLibraryCacheManager(),
 			jobManagerServices.getScheduledExecutorService(),
-			fatalErrorHandler);
+			fatalErrorHandler,
+			configuration);
 	}
 }

@@ -20,11 +20,13 @@ package org.apache.flink.runtime.jobmaster;
 
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.JobID;
+import org.apache.flink.configuration.Configuration;
 import org.apache.flink.runtime.client.JobExecutionException;
 import org.apache.flink.runtime.concurrent.FutureUtils;
 import org.apache.flink.runtime.execution.librarycache.LibraryCacheManager;
 import org.apache.flink.runtime.executiongraph.ArchivedExecutionGraph;
 import org.apache.flink.runtime.highavailability.HighAvailabilityServices;
+import org.apache.flink.runtime.highavailability.HighAvailabilityServicesUtils;
 import org.apache.flink.runtime.highavailability.RunningJobsRegistry;
 import org.apache.flink.runtime.highavailability.RunningJobsRegistry.JobSchedulingStatus;
 import org.apache.flink.runtime.jobgraph.JobGraph;
@@ -82,6 +84,8 @@ public class JobManagerRunnerImpl implements LeaderContender, OnCompletionAction
 
 	private final FatalErrorHandler fatalErrorHandler;
 
+	private final Configuration configuration;
+
 	private final CompletableFuture<ArchivedExecutionGraph> resultFuture;
 
 	private final CompletableFuture<Void> terminationFuture;
@@ -108,7 +112,8 @@ public class JobManagerRunnerImpl implements LeaderContender, OnCompletionAction
 			final HighAvailabilityServices haServices,
 			final LibraryCacheManager libraryCacheManager,
 			final Executor executor,
-			final FatalErrorHandler fatalErrorHandler) throws Exception {
+			final FatalErrorHandler fatalErrorHandler,
+			final Configuration configuration) throws Exception {
 
 		this.resultFuture = new CompletableFuture<>();
 		this.terminationFuture = new CompletableFuture<>();
@@ -120,6 +125,7 @@ public class JobManagerRunnerImpl implements LeaderContender, OnCompletionAction
 			this.libraryCacheManager = checkNotNull(libraryCacheManager);
 			this.executor = checkNotNull(executor);
 			this.fatalErrorHandler = checkNotNull(fatalErrorHandler);
+			this.configuration = checkNotNull(configuration);
 
 			checkArgument(jobGraph.getNumberOfVertices() > 0, "The given job is empty");
 
@@ -319,13 +325,14 @@ public class JobManagerRunnerImpl implements LeaderContender, OnCompletionAction
 		log.info("JobManager runner for job {} ({}) was granted leadership with session id {} at {}.",
 			jobGraph.getName(), jobGraph.getJobID(), leaderSessionId, jobMasterService.getAddress());
 
-		if (JobSchedulingStatus.RUNNING == jobSchedulingStatus) {
+		if (HighAvailabilityServicesUtils.isMasterFailover(configuration)
+			&& JobSchedulingStatus.RUNNING == jobSchedulingStatus) {
 			try {
 				jobMasterService.reconcile();
 			} catch (Exception e) {
 				return FutureUtils.completedExceptionally(new FlinkException("Fail to reconcile job after failover", e));
 			}
-		} else if (JobSchedulingStatus.PENDING == jobSchedulingStatus) {
+		} else {
 			try {
 				runningJobsRegistry.setJobRunning(jobGraph.getJobID());
 			} catch (IOException e) {

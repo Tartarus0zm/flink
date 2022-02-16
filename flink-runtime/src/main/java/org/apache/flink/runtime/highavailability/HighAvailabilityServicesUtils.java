@@ -289,6 +289,10 @@ public class HighAvailabilityServicesUtils {
 		}
 	}
 
+	public static boolean isMasterFailover(Configuration configuration) {
+		return "filesystem".equals(configuration.getString(JobManagerOptions.OPERATION_LOG_STORE));
+	}
+
 	/**
 	 * Enum specifying whether address resolution should be tried or not when creating the
 	 * {@link HighAvailabilityServices}.
