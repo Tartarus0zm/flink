@@ -10,7 +10,9 @@ import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotProvider;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotRequest;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotRequestBulkChecker;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
+import org.apache.flink.shaded.guava18.com.google.common.collect.Lists;
 import org.apache.flink.util.FlinkException;
+import org.apache.flink.util.MathUtils;
 import org.apache.flink.util.Preconditions;
 
 import org.slf4j.Logger;
@@ -18,12 +20,12 @@ import org.slf4j.LoggerFactory;
 
 import javax.annotation.Nullable;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -146,27 +148,21 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 		Map<ExecutionSlotSharingGroup, List<ExecutionVertexID>> executionsByGroup) {
 
 		Map<ExecutionVertexID, SlotExecutionVertexAssignment> assignments = new HashMap<>();
-		LinkedList<ExecutionSlotSharingGroup> deploys = new LinkedList<>(executionsByGroup.keySet());
+		List<ExecutionSlotSharingGroup> deploys = new ArrayList<>(executionsByGroup.keySet());
 
 		if (numSlotsPerTaskManager > 1) {
 			Collections.sort(deploys, (e1, e2) -> e2.getExecutionVertexIds().size() - e1.getExecutionVertexIds().size());
 		}
 
-		int index = 0;
-		while (!deploys.isEmpty()) {
-			ExecutionSlotSharingGroup group = getNextExecutionSlotSharingGroup(deploys, index);
-
+		for (ExecutionSlotSharingGroup group: getSlotSharingGroupsInOrder(deploys)) {
 			List<ExecutionVertexID> executionIds = executionsByGroup.get(group);
 			SharedSlot sharedSlot = getOrAllocateSharedSlot(group, sharedSlotProfileRetriever);
 
-			LOG.info("Allocate logical slot for group {} with {} executionIds", index, executionIds.size());
 			for (ExecutionVertexID executionId : executionIds) {
 				CompletableFuture<LogicalSlot> logicalSlotFuture = sharedSlot.allocateLogicalSlot(executionId);
 				SlotExecutionVertexAssignment assignment = new SlotExecutionVertexAssignment(executionId, logicalSlotFuture);
 				assignments.put(executionId, assignment);
 			}
-
-			index++;
 		}
 
 		LOG.info("Finish allocateLogicalSlotsFromSharedSlots.");
@@ -174,17 +170,54 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 		return assignments;
 	}
 
-	private ExecutionSlotSharingGroup getNextExecutionSlotSharingGroup(LinkedList<ExecutionSlotSharingGroup> deploys, int index) {
+	private List<ExecutionSlotSharingGroup> getSlotSharingGroupsInOrder(
+		List<ExecutionSlotSharingGroup> slotSharingGroups) {
 		if (slotCPUSpecRetriever != null) {
-			return deploys.pollFirst();
+			return slotSharingGroups;
+		} else {
+			List<List<ExecutionSlotSharingGroup>> slotSharingGroupsByTM = getSlotSharingGroupForBalance(slotSharingGroups);
+			List<ExecutionSlotSharingGroup> result= new ArrayList<>();
+			for (int index = 0; index < slotSharingGroupsByTM.size(); ++index) {
+				int vertexNumber = 0;
+				for (ExecutionSlotSharingGroup group: slotSharingGroupsByTM.get(index)) {
+					vertexNumber += group.getExecutionVertexIds().size();
+					result.add(group);
+				}
+				LOG.info("TaskManager {} has {} vertexes.", index, vertexNumber);
+			}
+			return result;
+		}
+	}
+
+	private List<List<ExecutionSlotSharingGroup>> getSlotSharingGroupForBalance(
+		List<ExecutionSlotSharingGroup> slotSharingGroups) {
+		int taskManagerNum = MathUtils.divideRoundUp(slotSharingGroups.size(), numSlotsPerTaskManager);
+		List<List<ExecutionSlotSharingGroup>> slotSharingGroupsByTM = new ArrayList<>();
+		for (int i = 0; i < taskManagerNum; ++i) {
+			slotSharingGroupsByTM.add(new ArrayList<>());
 		}
 
-		// A ESSG with more tasks and some ESSGs with less tasks will be in the same taskmanager
-		if (index % numSlotsPerTaskManager == 0) {
-			return deploys.pollFirst();
-		} else {
-			return deploys.pollLast();
+		int slotSharingGroupIndex = 0;
+		int taskManagerIndex = 0;
+		boolean forward = true;
+		while (!slotSharingGroups.isEmpty()) {
+			ExecutionSlotSharingGroup group = slotSharingGroups.get(slotSharingGroupIndex++);
+			slotSharingGroupsByTM.get(taskManagerIndex).add(group);
+			LOG.debug("Add slotSharingGroup with {} vertexes to the TaskManager {}.",
+				group.getExecutionVertexIds().size(), taskManagerIndex);
+
+			if (forward && taskManagerIndex == taskManagerNum - 1) {
+				forward = false;
+			} else if (!forward && taskManagerIndex == 0) {
+				forward = true;
+			} else {
+				taskManagerIndex = forward ? taskManagerIndex + 1 : taskManagerIndex - 1;
+			}
 		}
+
+		return slotSharingGroupsByTM.get(0).size() >= slotSharingGroupsByTM.get(taskManagerNum - 1).size()
+			? slotSharingGroupsByTM
+			: Lists.reverse(slotSharingGroupsByTM);
 	}
 
 	private SharedSlot getOrAllocateSharedSlot(
