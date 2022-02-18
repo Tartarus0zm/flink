@@ -149,4 +149,22 @@ public class HiveModuleTest {
 			assertFalse(hiveModule.getFunctionDefinition(banned).isPresent());
 		}
 	}
+
+	@Test
+	public void testEmptyStringLiteralParameters() throws Exception {
+		TableEnvironment tableEnv = HiveTestUtils.createTableEnvWithBlinkPlannerBatchMode();
+
+		tableEnv.unloadModule("core");
+		tableEnv.loadModule("hive", new HiveModule(HiveShimLoader.getHiveVersion()));
+
+		// UDF
+		List<Row> results = TableUtils.collectToList(
+			tableEnv.sqlQuery("select regexp_replace('foobar','oo|ar','')"));
+		assertEquals("[fb]", results.toString());
+
+		// GenericUDF
+		results = TableUtils.collectToList(
+			tableEnv.sqlQuery("select length('')"));
+		assertEquals("[0]", results.toString());
+	}
 }
