@@ -42,7 +42,7 @@ public class BlacklistTest {
 	@Test
 	public void testReportAndUpdatePendingBlacklistSuccess() {
 		Blacklist blacklist = new Blacklist(flinkConfig);
-		BlackNode blackNode = new BlackNode("host", null);
+		BlackNode blackNode = new BlackNode("host", null, null);
 		blacklist.reportAndUpdatePendingBlacklist(blackNode);
 
 		ConcurrentHashMap<String, List<BlackNode>> expectPendingBlacklist = new ConcurrentHashMap<>();
@@ -55,8 +55,8 @@ public class BlacklistTest {
 	@Test
 	public void testReportAndUpdatePendingBlacklistOnlyOnceIfTooFrequently() {
 		Blacklist blacklist = new Blacklist(flinkConfig);
-		BlackNode blackNode0 = new BlackNode("host", null);
-		BlackNode blackNode1 = new BlackNode("host", null);
+		BlackNode blackNode0 = new BlackNode("host", null, null);
+		BlackNode blackNode1 = new BlackNode("host", null, null);
 		blacklist.reportAndUpdatePendingBlacklist(blackNode0);
 		blacklist.reportAndUpdatePendingBlacklist(blackNode1);
 

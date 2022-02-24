@@ -1400,10 +1400,9 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 		@Override
 		public void notifyHeartbeatTimeout(ResourceID resourceID) {
 			validateRunsInMainThread();
-			disconnectTaskManager(
-				resourceID,
-				new TimeoutException("Heartbeat of TaskManager with id " + resourceID + " timed out."));
-			reportBlackNode(new BlackNode(registeredTaskManagers.get(resourceID).f0.getFQDNHostname(), null));
+			TimeoutException exception = new TimeoutException("Heartbeat of TaskManager with id " + resourceID + " timed out.");
+			disconnectTaskManager(resourceID, exception);
+			reportBlackNode(new BlackNode(registeredTaskManagers.get(resourceID).f0.getFQDNHostname(), null, exception));
 		}
 
 		@Override

@@ -464,12 +464,13 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 					final ResourceID resourceId = new ResourceID(containerStatus.getContainerId().toString());
 					final YarnWorkerNode yarnWorkerNode = workerNodeMap.remove(resourceId);
 					String diagnostics = containerStatus.getDiagnostics();
-					if (yarnWorkerNode != null && yarnWorkerNode.getContainer() != null) {
-						if (diagnostics == null) {
-							diagnostics = "Kwai flink: " + resourceId + " has Completed";
-						}
-						diagnostics = diagnostics + "; NM address is " + yarnWorkerNode.getContainer().getNodeHttpAddress();
+					if (diagnostics == null) {
+						diagnostics = "Kwai flink: " + resourceId + " has Completed";
+					}
+					Exception diagnosticsException = new Exception(diagnostics + "; NM address is " +
+						yarnWorkerNode.getContainer().getNodeHttpAddress());
 
+					if (yarnWorkerNode != null && yarnWorkerNode.getContainer() != null) {
 						Container container = yarnWorkerNode.getContainer();
 
 						taskExecutorProcessSpecContainerResourcePriorityAdapter
@@ -481,13 +482,13 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 						if (!taskExecutors.containsKey(resourceId)
 							&& nodeAndPort != null
 							&& nodeAndPort.split(":").length == 2) {
-							reportBlackNode(new BlackNode(nodeAndPort.split(":")[0], resourceId));
+							reportBlackNode(new BlackNode(nodeAndPort.split(":")[0], resourceId, diagnosticsException));
 						}
 					}
 
 					// Eagerly close the connection with task manager.
 					// Maybe request another container in the following method.
-					closeTaskManagerConnection(resourceId, new Exception(diagnostics));
+					closeTaskManagerConnection(resourceId, diagnosticsException);
 				}
 			}
 		);
@@ -571,7 +572,8 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 						log.warn("It takes more than {} seconds to start and register {} in {}.",
 							slowContainerCheckSec, resourceId, host);
 						if (slowContainerReplaceNum.addAndGet(1) <= slowContainerReplaceMaxNum) {
-							blacklist.reportAndUpdateNormalBlacklist(new BlackNode(host, null));
+							blacklist.reportAndUpdateNormalBlacklist(
+								new BlackNode(host, null, new Exception(resourceId + " may be in slow node.")));
 							requestYarnContainer(WorkerResourceSpec.fromTaskExecutorProcessSpec(taskExecutorProcessSpec), null);
 						}
 					}
@@ -645,7 +647,7 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 		log.error("Could not start TaskManager in container {}.", containerId, throwable);
 
 		final ResourceID resourceId = new ResourceID(containerId.toString());
-		reportBlackNode(new BlackNode(workerNodeMap.get(resourceId).getContainer().getNodeId().getHost(), null));
+		reportBlackNode(new BlackNode(workerNodeMap.get(resourceId).getContainer().getNodeId().getHost(), null, throwable));
 		// release the failed container
 		workerNodeMap.remove(resourceId);
 		resourceManagerClient.releaseAssignedContainer(containerId);
@@ -1012,16 +1014,19 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 		} else {
 			log.info("Received blackNode {}", node);
 			blacklist.reportAndUpdatePendingBlacklist(node);
-			checkBadContainer(node.getHostName(), node.getContainerId());
+			checkBadContainer(node);
 		}
 	}
 
-	private void checkBadContainer(String hostName, ResourceID containerId) {
+	private void checkBadContainer(@Nonnull BlackNode node) {
+		String hostName = node.getHostName();
+		ResourceID containerId = node.getContainerId();
 		if (blacklist.isBadContainer(hostName, containerId) && workerNodeMap.get(containerId) != null) {
 			log.warn("{}'s {} is bad. Kill it at once.", hostName, containerId);
 			stopWorker(workerNodeMap.get(containerId));
 			closeTaskManagerConnection(containerId,
-				new FlinkException("Need to add host " + hostName + "(" + containerId + ") to the blacklist."));
+				new FlinkException("Need to add host " + hostName + "(" + containerId + ") to the blacklist.",
+					node.getOriginalThrowable()));
 			blacklist.cleanBadContainer(hostName, containerId);
 		}
 	}
