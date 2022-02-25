@@ -61,23 +61,23 @@ import static org.apache.flink.util.Preconditions.checkState;
 @Internal
 public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 
-	public static final Logger LOG = LoggerFactory.getLogger(Kafka09Fetcher.class);
+	protected static final Logger LOG = LoggerFactory.getLogger(Kafka09Fetcher.class);
 
 	private static final String NULL_DECRYPTOR = "Decryptor is null for topic ";
 
 	// ------------------------------------------------------------------------
 
 	/** The schema to convert between Kafka's byte messages, and Flink's objects. */
-	public final KafkaDeserializationSchema<T> deserializer;
+	protected final KafkaDeserializationSchema<T> deserializer;
 
 	/** The handover of data and exceptions between the consumer thread and the task thread. */
-	public final Handover handover;
+	protected final Handover handover;
 
 	/** The thread that runs the actual KafkaConsumer and hand the record batches to this fetcher. */
 	private final KafkaConsumerThread consumerThread;
 
 	/** Flag to mark the main work loop as alive. */
-	public volatile boolean running = true;
+	protected volatile boolean running = true;
 
 	final Set<Integer> lossIndexSet = new HashSet<>();
 
@@ -144,7 +144,7 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 		if (createConsumerThread) {
 			this.consumerThread = initKafkaConsumerThread(kafkaProperties, runtimeContext, pollTimeout, useMetrics, consumerMetricGroup, subtaskMetricGroup, rateLimiter);
 		} else {
-			consumerThread = null;
+			this.consumerThread = null;
 		}
 
 		this.kafkaSourceSampleFunction = kafkaSourceSampleFunction;
