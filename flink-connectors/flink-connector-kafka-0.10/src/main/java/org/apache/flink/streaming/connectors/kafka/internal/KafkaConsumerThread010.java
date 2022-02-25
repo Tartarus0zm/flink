@@ -67,7 +67,7 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
  * The dynamic KafkaConsumer is only used in kuaishou.
  */
 @Internal
-public class KafkaConsumerThread010<T> extends Thread{
+public class KafkaConsumerThread010<T> extends Thread {
 	public static final String KAFKA_CONSUMER_FAIL_CHECK_THRESHOLD = "kafka.consumer.fail.check.threshold";
 	public static final String KAFKA_CONSUMER_FAIL_CHECK_INTERVAL = "kafka.consumer.fail.check.interval";
 
