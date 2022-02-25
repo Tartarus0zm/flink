@@ -1041,7 +1041,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 	private void resetAndStartScheduler() throws Exception {
 		final CompletableFuture<Void> schedulerAssignedFuture = resetScheduler();
 
-		schedulerAssignedFuture.thenRun(this::startScheduling);
+		FutureUtils.assertNoException(schedulerAssignedFuture.thenRun(this::startScheduling));
 	}
 
 	private CompletableFuture<Void> resetScheduler() throws Exception {
