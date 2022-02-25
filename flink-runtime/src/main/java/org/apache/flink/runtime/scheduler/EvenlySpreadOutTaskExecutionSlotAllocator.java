@@ -200,7 +200,7 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 		int slotSharingGroupIndex = 0;
 		int taskManagerIndex = 0;
 		boolean forward = true;
-		while (!slotSharingGroups.isEmpty()) {
+		while (slotSharingGroupIndex < slotSharingGroups.size()) {
 			ExecutionSlotSharingGroup group = slotSharingGroups.get(slotSharingGroupIndex++);
 			slotSharingGroupsByTM.get(taskManagerIndex).add(group);
 			LOG.debug("Add slotSharingGroup with {} vertexes to the TaskManager {}.",
