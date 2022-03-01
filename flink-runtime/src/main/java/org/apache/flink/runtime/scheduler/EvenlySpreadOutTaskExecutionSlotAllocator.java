@@ -175,7 +175,12 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 		if (slotCPUSpecRetriever != null) {
 			return slotSharingGroups;
 		} else {
+			List<ExecutionSlotSharingGroup> sharingGroupsInLastTM = selectSlotSharingGroupsInLastTMIfFreeSlotsExist(slotSharingGroups);
 			List<List<ExecutionSlotSharingGroup>> slotSharingGroupsByTM = getSlotSharingGroupForBalance(slotSharingGroups);
+			if (sharingGroupsInLastTM.size() > 0) {
+				slotSharingGroupsByTM.add(sharingGroupsInLastTM);
+			}
+
 			List<ExecutionSlotSharingGroup> result= new ArrayList<>();
 			for (int index = 0; index < slotSharingGroupsByTM.size(); ++index) {
 				int vertexNumber = 0;
@@ -187,6 +192,27 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 			}
 			return result;
 		}
+	}
+
+	// If free slots exist, all the taskManagers are used fully but the last.
+	// We select SlotSharingGroups for the last taskManager in this case.
+	// Select the first one which has the most vertexes and then the ones from the tail to make its vertex size medium.
+	// This is not perfect but simple and good in most cases.
+	private List<ExecutionSlotSharingGroup> selectSlotSharingGroupsInLastTMIfFreeSlotsExist(
+		List<ExecutionSlotSharingGroup> slotSharingGroups) {
+		List<ExecutionSlotSharingGroup> sharingGroupsInLastTM = new ArrayList<>();
+		if (slotSharingGroups.size() % numSlotsPerTaskManager != 0) {
+			int occupySlotNumInLastTM = slotSharingGroups.size() - slotSharingGroups.size() / numSlotsPerTaskManager * numSlotsPerTaskManager;
+
+			sharingGroupsInLastTM.add(slotSharingGroups.remove(0));
+			occupySlotNumInLastTM--;
+
+			while (occupySlotNumInLastTM-- > 0) {
+				sharingGroupsInLastTM.add(slotSharingGroups.remove(slotSharingGroups.size() - 1));
+			}
+
+		}
+		return sharingGroupsInLastTM;
 	}
 
 	private List<List<ExecutionSlotSharingGroup>> getSlotSharingGroupForBalance(
@@ -215,9 +241,7 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 			}
 		}
 
-		return slotSharingGroupsByTM.get(0).size() >= slotSharingGroupsByTM.get(taskManagerNum - 1).size()
-			? slotSharingGroupsByTM
-			: Lists.reverse(slotSharingGroupsByTM);
+		return slotSharingGroupsByTM;
 	}
 
 	private SharedSlot getOrAllocateSharedSlot(
