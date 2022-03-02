@@ -756,10 +756,15 @@ public abstract class AbstractFetcher<T, KPH> {
 
 		String payload = JsonUtil.createPayloadJson(owners, secretKey, resourcesArray);
 		String authorizationCenterUrl = HttpUtil.getAuthorizationCenterUlr();
-		String response = HttpUtil.sendPost(authorizationCenterUrl, payload);
-		LOG.debug("Fetcher getAuthorizationResult response:{}", response);
 
-		return AuthorizationResult.parseAuthorizationResult(response);
+		LOG.info(
+			"Fetcher getAuthorizationResult, authorizationCenterUrl:{}, request:{}",
+			authorizationCenterUrl,
+			payload);
+		String response = HttpUtil.sendPost(authorizationCenterUrl, payload);
+		LOG.info("Fetcher getAuthorizationResult, response:{}", response);
+
+		return AuthorizationResult.parseAuthorizationResult(owners, response);
 	}
 
 	public void setBrokerList(String brokerList) {
