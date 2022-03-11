@@ -254,6 +254,11 @@ public class JobManagerOptions {
 		.defaultValue(3000L)
 		.withDescription("The operation log store flush interval in ms. Default value is 3000 milliseconds.");
 
+	public static final ConfigOption<Long> CANCEL_AFTER_SYNC_SAVEPOINT_FINISH_TIMEOUT =
+		key("jobmanager.cancel-after-synSavepoint.timeout")
+			.defaultValue(10000L)
+			.withDescription("The timeout to cancel job forcefully after syncSavepoint finished.");
+
 	// ---------------------------------------------------------------------------------------------
 
 	private JobManagerOptions() {

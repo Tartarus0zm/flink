@@ -23,6 +23,7 @@ import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.runtime.blob.BlobWriter;
+import org.apache.flink.runtime.checkpoint.CheckpointCoordinator;
 import org.apache.flink.runtime.checkpoint.CheckpointRecoveryFactory;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
@@ -30,6 +31,7 @@ import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.concurrent.FutureUtils;
 import org.apache.flink.runtime.concurrent.ScheduledExecutor;
 import org.apache.flink.runtime.execution.ExecutionState;
+import org.apache.flink.runtime.execution.SuppressRestartsException;
 import org.apache.flink.runtime.executiongraph.ExecutionVertex;
 import org.apache.flink.runtime.executiongraph.failover.flip1.ExecutionFailureHandler;
 import org.apache.flink.runtime.executiongraph.failover.flip1.FailoverStrategy;
@@ -222,12 +224,21 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 	}
 
 	private void maybeRestartTasks(final FailureHandlingResult failureHandlingResult) {
-		if (failureHandlingResult.canRestart()) {
+		if (isSyncSavepointFinished()) {
+			log.info("Cancel the job directly if sync-savepoint is finished but task failed.");
+			cancel();
+		} else if (failureHandlingResult.canRestart()) {
 			getExecutionGraph().setDynamicConf(getJobGraph().getDynamicConf());
 			restartTasksWithDelay(failureHandlingResult);
 		} else {
 			failJob(failureHandlingResult.getError());
 		}
+	}
+
+	// Get the savepoint info directly from CheckpointCoordinator instead of method stopWithSavepoint's async process.
+	private boolean isSyncSavepointFinished() {
+		final CheckpointCoordinator checkpointCoordinator = getExecutionGraph().getCheckpointCoordinator();
+		return checkpointCoordinator != null && checkpointCoordinator.isSyncSavepointFinished();
 	}
 
 	private void restartTasksWithDelay(final FailureHandlingResult failureHandlingResult) {

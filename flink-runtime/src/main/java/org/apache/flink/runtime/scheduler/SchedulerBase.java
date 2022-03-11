@@ -26,6 +26,7 @@ import org.apache.flink.api.common.time.Time;
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.configuration.CheckpointingOptions;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.core.io.InputSplit;
 import org.apache.flink.queryablestate.KvStateID;
 import org.apache.flink.runtime.JobException;
@@ -128,8 +129,10 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
+import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 import static org.apache.flink.util.Preconditions.checkState;
 
@@ -180,6 +183,8 @@ public abstract class SchedulerBase implements SchedulerNG {
 
 	private final OperationLogManager operationLogManager;
 	private final JobMasterFailOverHandler jobMasterFailOverHandler;
+
+	private final long cancelJobAfterSyncSavepointTimeout;
 
 	private ComponentMainThreadExecutor mainThreadExecutor = new ComponentMainThreadExecutor.DummyComponentMainThreadExecutor(
 		"SchedulerBase is not initialized with proper main thread executor. " +
@@ -245,6 +250,9 @@ public abstract class SchedulerBase implements SchedulerNG {
 		this.operationLogManager = new OperationLogManager(
 			OperationLogStoreLoader.loadOperationLogStore(jobGraph.getJobID(), jobMasterConfiguration));
 		this.jobMasterFailOverHandler = new JobMasterFailOverHandler(operationLogManager, executionGraph);
+		this.cancelJobAfterSyncSavepointTimeout = jobMasterConfiguration.getLong(
+			JobManagerOptions.CANCEL_AFTER_SYNC_SAVEPOINT_FINISH_TIMEOUT);
+		checkArgument(cancelJobAfterSyncSavepointTimeout > 0);
 
 		registerJobMasterFailOverHandler();
 	}
@@ -1022,31 +1030,29 @@ public abstract class SchedulerBase implements SchedulerNG {
 			.triggerSynchronousSavepoint(now, advanceToEndOfEventTime, targetDirectory)
 			.thenApply(CompletedCheckpoint::getExternalPointer);
 
-		final CompletableFuture<JobStatus> terminationFuture = executionGraph
-			.getTerminationFuture()
-			.handle((jobstatus, throwable) -> {
-
+		return savepointFuture
+			.handle((path, throwable) -> {
 				if (throwable != null) {
-					log.info("Failed during stopping job {} with a savepoint. Reason: {}", jobGraph.getJobID(), throwable.getMessage());
-					throw new CompletionException(throwable);
-				} else if (jobstatus != JobStatus.FINISHED) {
-					log.info("Failed during stopping job {} with a savepoint. Reason: Reached state {} instead of FINISHED.", jobGraph.getJobID(), jobstatus);
-					throw new CompletionException(new FlinkException("Reached state " + jobstatus + " instead of FINISHED."));
+					log.warn("Fail to do sync-savepoint for job {}. Reason: {}", jobGraph.getJobID(), throwable.getMessage());
+					return null;
+				} else {
+					return path;
 				}
-				return jobstatus;
-			});
-
-		return savepointFuture.thenCompose((path) ->
-			terminationFuture.thenApply((jobStatus -> path)))
-			.handleAsync((path, throwable) -> {
-				if (throwable != null) {
-					// restart the checkpoint coordinator if stopWithSavepoint failed.
-					startCheckpointScheduler(checkpointCoordinator);
-					throw new CompletionException(throwable);
-				}
-
-				return path;
-			}, mainThreadExecutor);
+			})
+			.thenCompose((path) -> FutureUtils.orTimeout(
+				executionGraph.getTerminationFuture(), cancelJobAfterSyncSavepointTimeout, TimeUnit.MILLISECONDS, mainThreadExecutor)
+				.handleAsync(((jobStatus, throwable) -> {
+					if (path == null) {
+						// restart the checkpoint coordinator if stopWithSavepoint failed.
+						startCheckpointScheduler(checkpointCoordinator);
+						throw new CompletionException(throwable);
+					} else if (throwable != null) {
+						log.info("Cancel job {} anyway after finishing sync-savepoint {} seconds if exception happens.",
+							jobGraph.getJobID(), cancelJobAfterSyncSavepointTimeout / 1000, throwable);
+						cancel();
+					}
+					return path;
+				}), mainThreadExecutor));
 	}
 
 	private String retrieveTaskManagerLocation(ExecutionAttemptID executionAttemptID) {

@@ -190,6 +190,8 @@ public class CheckpointCoordinator {
 	private volatile boolean isCheckpointSchedulerEnabled = true;
 
 	private CheckpointCoordinatorConfiguration chkConfig;
+
+	private volatile boolean syncSavepointFinished = false;
 	// --------------------------------------------------------------------------------------------
 
 	public CheckpointCoordinator(
@@ -912,6 +914,10 @@ public class CheckpointCoordinator {
 		LOG.info("Completed checkpoint {} for job {} ({} bytes in {} ms).", checkpointId, job,
 			completedCheckpoint.getStateSize(), completedCheckpoint.getDuration());
 
+		if (pendingCheckpoint.getProps().isSynchronous()) {
+			syncSavepointFinished = true;
+		}
+
 		if (LOG.isDebugEnabled()) {
 			StringBuilder builder = new StringBuilder();
 			builder.append("Checkpoint state: ");
@@ -1581,5 +1587,9 @@ public class CheckpointCoordinator {
 
 			checkMinPauseBetweenCheckpoints();
 		}
+	}
+
+	public boolean isSyncSavepointFinished() {
+		return syncSavepointFinished;
 	}
 }
