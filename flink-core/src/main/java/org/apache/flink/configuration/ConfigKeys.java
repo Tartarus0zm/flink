@@ -32,7 +32,7 @@ public class ConfigKeys {
 
 	public static final String KUAISHOU_APP_NAME = "KUAISHOU_BIGDATA_APPNAME";
 
-	public static final String KUAISHOU_USERNAME = "KUAISHOU_BIGDATA_USERNAME";
+	public static final String HADOOP_USERNAME = "HADOOP_USER_NAME";
 
 	public static final String KUAISHOU_APPID = "KUAISHOU_BIGDATA_APPID";
 

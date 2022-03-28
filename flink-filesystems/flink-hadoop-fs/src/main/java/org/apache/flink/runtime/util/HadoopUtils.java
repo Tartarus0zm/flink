@@ -39,9 +39,9 @@ import java.io.File;
 import java.util.Collection;
 
 import static org.apache.flink.configuration.ConfigConstants.KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME;
+import static org.apache.flink.configuration.ConfigKeys.HADOOP_USERNAME;
 import static org.apache.flink.configuration.ConfigKeys.KUAISHOU_APPID;
 import static org.apache.flink.configuration.ConfigKeys.KUAISHOU_APP_NAME;
-import static org.apache.flink.configuration.ConfigKeys.KUAISHOU_USERNAME;
 import static org.apache.flink.configuration.CoreOptions.KUAISHOU_HDFS_CONF_APPID;
 import static org.apache.flink.configuration.CoreOptions.KUAISHOU_HDFS_CONF_DAGID;
 import static org.apache.flink.configuration.CoreOptions.KUAISHOU_HDFS_CONF_TENANT;
@@ -140,7 +140,7 @@ public class HadoopUtils {
 			int priority = flinkConfiguration.getInteger(KUAISHOU_JOB_PRIORITY);
 			String sourceType = flinkConfiguration.get(KUAISHOU_HDFS_SOURCE_TYPE);
 			String jobType = flinkConfiguration.getString(KUAISHOU_JOB_TYPE);
-			String userName = System.getenv(KUAISHOU_USERNAME) == null ? "" : System.getenv(KUAISHOU_USERNAME);
+			String userName = System.getenv(HADOOP_USERNAME) == null ? "" : System.getenv(HADOOP_USERNAME);
 			String appName = System.getenv(KUAISHOU_APP_NAME) == null ? "" : System.getenv(KUAISHOU_APP_NAME);
 			String appId = System.getenv(KUAISHOU_APPID) == null ? "" : System.getenv(KUAISHOU_APPID);
 			LOG.info("initHdfsPortraitConfiguration priority:{},sourceType:{},jobType:{},userName:{},appName:{},appId:{}", priority, sourceType, jobType, userName, appName, appId);
