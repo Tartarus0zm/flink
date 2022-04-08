@@ -52,7 +52,7 @@ public enum HistoryServerUtils {
 
 			try {
 				if (jobID.isPresent()) {
-					return Optional.of(new URL(protocol, hostname, port, "/#/jobs/" + jobID.get()));
+					return Optional.of(new URL(protocol, hostname, port, "/#/job/" + jobID.get()));
 				}
 				return Optional.of(new URL(protocol, hostname, port, ""));
 			} catch (MalformedURLException e) {

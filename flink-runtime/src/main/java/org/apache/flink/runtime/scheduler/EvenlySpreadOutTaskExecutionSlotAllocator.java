@@ -10,7 +10,6 @@ import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotProvider;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotRequest;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotRequestBulkChecker;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
-import org.apache.flink.shaded.guava18.com.google.common.collect.Lists;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.MathUtils;
 import org.apache.flink.util.Preconditions;
@@ -181,7 +180,7 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 				slotSharingGroupsByTM.add(sharingGroupsInLastTM);
 			}
 
-			List<ExecutionSlotSharingGroup> result= new ArrayList<>();
+			List<ExecutionSlotSharingGroup> result = new ArrayList<>();
 			for (int index = 0; index < slotSharingGroupsByTM.size(); ++index) {
 				int vertexNumber = 0;
 				for (ExecutionSlotSharingGroup group: slotSharingGroupsByTM.get(index)) {
