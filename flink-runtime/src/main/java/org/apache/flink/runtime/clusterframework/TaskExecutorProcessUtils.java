@@ -21,6 +21,7 @@ package org.apache.flink.runtime.clusterframework;
 import org.apache.flink.api.common.resources.CPUResource;
 import org.apache.flink.configuration.ConfigOption;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.CoreOptions;
 import org.apache.flink.configuration.IllegalConfigurationException;
 import org.apache.flink.configuration.MemorySize;
 import org.apache.flink.configuration.NettyShuffleEnvironmentOptions;
@@ -76,14 +77,25 @@ public class TaskExecutorProcessUtils {
 	// ------------------------------------------------------------------------
 
 	public static String generateJvmParametersStr(final TaskExecutorProcessSpec taskExecutorProcessSpec) {
+		return generateJvmParametersStr(taskExecutorProcessSpec,
+			CoreOptions.FLINK_JVM_OPTIONS_SET_XMS.defaultValue());
+	}
+
+	public static String generateJvmParametersStr(final TaskExecutorProcessSpec taskExecutorProcessSpec, boolean setXms) {
 		final MemorySize jvmHeapSize = taskExecutorProcessSpec.getJvmHeapMemorySize();
 		final MemorySize jvmDirectSize = taskExecutorProcessSpec.getJvmDirectMemorySize();
 		final MemorySize jvmMetaspaceSize = taskExecutorProcessSpec.getJvmMetaspaceSize();
 
-		return "-Xmx" + jvmHeapSize.getBytes()
-			+ " -Xms" + jvmHeapSize.getBytes()
-			+ " -XX:MaxDirectMemorySize=" + jvmDirectSize.getBytes()
-			+ " -XX:MaxMetaspaceSize=" + jvmMetaspaceSize.getBytes();
+		if (setXms) {
+			return "-Xmx" + jvmHeapSize.getBytes()
+				+ " -Xms" + jvmHeapSize.getBytes()
+				+ " -XX:MaxDirectMemorySize=" + jvmDirectSize.getBytes()
+				+ " -XX:MaxMetaspaceSize=" + jvmMetaspaceSize.getBytes();
+		} else {
+			return "-Xmx" + jvmHeapSize.getBytes()
+				+ " -XX:MaxDirectMemorySize=" + jvmDirectSize.getBytes()
+				+ " -XX:MaxMetaspaceSize=" + jvmMetaspaceSize.getBytes();
+		}
 	}
 
 	// ------------------------------------------------------------------------
