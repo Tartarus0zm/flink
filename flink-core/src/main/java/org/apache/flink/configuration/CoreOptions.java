@@ -174,6 +174,11 @@ public class CoreOptions {
 		.defaultValue("")
 		.withDescription(Description.builder().text("Java options to start the JVM of the TaskManager with.").build());
 
+	public static final ConfigOption<Boolean> FLINK_JVM_OPTIONS_SET_XMS = ConfigOptions
+		.key("env.java.opts.set-xms")
+		.defaultValue(true)
+		.withDescription(Description.builder().text("Set xms by default.").build());
+
 	public static final ConfigOption<String> FLINK_HS_JVM_OPTIONS = ConfigOptions
 		.key("env.java.opts.historyserver")
 		.defaultValue("")
