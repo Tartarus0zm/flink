@@ -112,4 +112,8 @@ public class Kafka09PartitionDiscoverer extends AbstractPartitionDiscoverer {
 			this.kafkaConsumer = null;
 		}
 	}
+
+	public Properties getKafkaProperties() {
+		return kafkaProperties;
+	}
 }

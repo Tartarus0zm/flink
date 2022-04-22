@@ -144,14 +144,27 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 		producer = getKafkaProducer(this.producerConfig);
 
 		RuntimeContext ctx = getRuntimeContext();
+		initArgs(ctx);
+		initMetrics(ctx, this.producer.metrics());
+		initCallback();
+		initDiscoverThread();
+	}
 
+	public void initArgs(RuntimeContext ctx) {
 		if (null != flinkKafkaPartitioner) {
 			if (flinkKafkaPartitioner instanceof FlinkKafkaDelegatePartitioner) {
 				((FlinkKafkaDelegatePartitioner) flinkKafkaPartitioner).setPartitions(
-						getPartitionsByTopic(this.defaultTopicId, this.producer));
+					getPartitionsByTopic(this.defaultTopicId, this.producer));
 			}
 			flinkKafkaPartitioner.open(ctx.getIndexOfThisSubtask(), ctx.getNumberOfParallelSubtasks());
 		}
+		if (flushOnCheckpoint && !((StreamingRuntimeContext) this.getRuntimeContext()).isCheckpointingEnabled()) {
+			LOG.warn("Flushing on checkpoint is enabled, but checkpointing is not enabled. Disabling flushing.");
+			flushOnCheckpoint = false;
+		}
+	}
+
+	public void initMetrics(RuntimeContext ctx, Map<MetricName, ? extends Metric> metrics) {
 		this.getRuntimeContext().getMetricGroup().gauge("KafkaOutputTopic", new Gauge<String>() {
 			@Override
 			public String getValue() {
@@ -170,11 +183,10 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 		producerSendLatency = this.getRuntimeContext().getMetricGroup().gauge("producerSendLatency", new RecordLatency(128));
 
 		LOG.info("Starting FlinkKafkaProducer ({}/{}) to produce into default topic {}",
-				ctx.getIndexOfThisSubtask() + 1, ctx.getNumberOfParallelSubtasks(), defaultTopicId);
+			ctx.getIndexOfThisSubtask() + 1, ctx.getNumberOfParallelSubtasks(), defaultTopicId);
 
 		// register Kafka metrics to Flink accumulators
 		if (!Boolean.parseBoolean(producerConfig.getProperty(KEY_DISABLE_METRICS, "false"))) {
-			Map<MetricName, ? extends Metric> metrics = this.producer.metrics();
 
 			if (metrics == null) {
 				// MapR's Kafka implementation returns null here.
@@ -186,12 +198,9 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 				}
 			}
 		}
+	}
 
-		if (flushOnCheckpoint && !((StreamingRuntimeContext) this.getRuntimeContext()).isCheckpointingEnabled()) {
-			LOG.warn("Flushing on checkpoint is enabled, but checkpointing is not enabled. Disabling flushing.");
-			flushOnCheckpoint = false;
-		}
-
+	public void initCallback() {
 		if (logFailuresOnly) {
 			callback = new Callback() {
 				@Override
@@ -215,7 +224,9 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 				}
 			};
 		}
+	}
 
+	public void initDiscoverThread() {
 		if (partitionDiscoveryIntervalMillis != PARTITION_DISCOVERY_DISABLED) {
 			int subtaskIndex = getRuntimeContext().getIndexOfThisSubtask();
 			LOG.info("FlinkKafkaProducer subtask {} enable partitionDiscovery, discovery interval = {}ms",
@@ -225,7 +236,7 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 				@Override
 				public void run() {
 					LOG.info("FlinkKafkaProducer subtask {} partitionDiscovery thread is started", subtaskIndex);
-					ProducerPartitionDiscoverer discoverer = new ProducerPartitionDiscoverer();
+					ProducerPartitionDiscoverer discoverer = getProducerPartitionDiscovery();
 					discoverer.initialize();
 					Map<String, int[]> topics;
 					while (running) {
@@ -263,6 +274,11 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 			});
 			discoveryLoopThread.start();
 		}
+	}
+
+	public ProducerPartitionDiscoverer getProducerPartitionDiscovery () {
+		ProducerPartitionDiscoverer discoverer = new ProducerPartitionDiscoverer();
+		return discoverer;
 	}
 
 	/**
@@ -323,6 +339,7 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 		if (producer != null) {
 			producer.close();
 		}
+		closeDynamicProduer();
 
 		if (discoveryLoopThread != null) {
 			discoveryLoopThread.interrupt();
@@ -333,6 +350,10 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 
 		// make sure we propagate pending errors
 		checkErroneous();
+	}
+
+	public void closeDynamicProduer(){
+		//do nothing
 	}
 
 	@Override
@@ -383,10 +404,11 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 	}
 
 	/** simple producer discovery, only use by FlinkKafkaProducerBase. */
-	private class ProducerPartitionDiscoverer {
+	public class ProducerPartitionDiscoverer {
 		private KafkaProducer<byte[], byte[]> kafkaProducer;
 
 		public void initialize() {
+			LOG.info("initialize ProducerPartitionDiscoverer kafkaProducer");
 			kafkaProducer = getKafkaProducer(producerConfig);
 		}
 

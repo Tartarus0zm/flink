@@ -37,10 +37,10 @@ import org.apache.flink.streaming.runtime.tasks.TestProcessingTimeService;
 
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
-import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.clients.consumer.OffsetCommitCallback;
 import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.kuaishou.consumer.KsDynamicSimpleConsumer;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
@@ -74,7 +74,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
  * Unit tests for the {@link Kafka010Fetcher}.
  */
 @RunWith(PowerMockRunner.class)
-@PrepareForTest(KafkaConsumerThread.class)
+@PrepareForTest(KafkaConsumerThread010.class)
 public class Kafka010FetcherTest {
 
 	@Test
@@ -91,7 +91,7 @@ public class Kafka010FetcherTest {
 		// ----- the mock consumer with blocking poll calls ----
 		final MultiShotLatch blockerLatch = new MultiShotLatch();
 
-		KafkaConsumer<?, ?> mockConsumer = mock(KafkaConsumer.class);
+		KsDynamicSimpleConsumer<?, ?> mockConsumer = mock(KsDynamicSimpleConsumer.class);
 		when(mockConsumer.pollWithCostInfo(anyLong())).thenAnswer(new Answer<ConsumerRecords<?, ?>>() {
 
 			@Override
@@ -111,7 +111,7 @@ public class Kafka010FetcherTest {
 		}).when(mockConsumer).wakeup();
 
 		// make sure the fetcher creates the mock consumer
-		whenNew(KafkaConsumer.class).withAnyArguments().thenReturn(mockConsumer);
+		whenNew(KsDynamicSimpleConsumer.class).withAnyArguments().thenReturn(mockConsumer);
 
 		// ----- create the test fetcher -----
 
@@ -134,7 +134,8 @@ public class Kafka010FetcherTest {
 				false,
 				null,
 				null,
-				null);
+				null,
+				"test");
 
 		// ----- run the fetcher -----
 
@@ -211,7 +212,7 @@ public class Kafka010FetcherTest {
 
 		final MultiShotLatch blockerLatch = new MultiShotLatch();
 
-		KafkaConsumer<?, ?> mockConsumer = mock(KafkaConsumer.class);
+		KsDynamicSimpleConsumer<?, ?> mockConsumer = mock(KsDynamicSimpleConsumer.class);
 
 		when(mockConsumer.pollWithCostInfo(anyLong())).thenAnswer(new Answer<ConsumerRecords<?, ?>>() {
 			@Override
@@ -247,7 +248,7 @@ public class Kafka010FetcherTest {
 				Mockito.<Map<TopicPartition, OffsetAndMetadata>>any(), any(OffsetCommitCallback.class));
 
 		// make sure the fetcher creates the mock consumer
-		whenNew(KafkaConsumer.class).withAnyArguments().thenReturn(mockConsumer);
+		whenNew(KsDynamicSimpleConsumer.class).withAnyArguments().thenReturn(mockConsumer);
 
 		// ----- create the test fetcher -----
 
@@ -270,7 +271,8 @@ public class Kafka010FetcherTest {
 				false,
 				null,
 				null,
-				null);
+				null,
+				"test");
 
 		// ----- run the fetcher -----
 
@@ -354,7 +356,7 @@ public class Kafka010FetcherTest {
 
 		// ----- the test consumer -----
 
-		final KafkaConsumer<?, ?> mockConsumer = mock(KafkaConsumer.class);
+		final KsDynamicSimpleConsumer<?, ?> mockConsumer = mock(KsDynamicSimpleConsumer.class);
 		when(mockConsumer.pollWithCostInfo(anyLong())).thenAnswer(new Answer<ConsumerRecords<?, ?>>() {
 			@Override
 			public ConsumerRecords<?, ?> answer(InvocationOnMock invocation) {
@@ -362,7 +364,7 @@ public class Kafka010FetcherTest {
 			}
 		});
 
-		whenNew(KafkaConsumer.class).withAnyArguments().thenReturn(mockConsumer);
+		whenNew(KsDynamicSimpleConsumer.class).withAnyArguments().thenReturn(mockConsumer);
 
 		// ----- build a fetcher -----
 
@@ -384,7 +386,8 @@ public class Kafka010FetcherTest {
 				false,
 				null,
 				null,
-				null);
+				null,
+				topic);
 
 		// ----- run the fetcher -----
 

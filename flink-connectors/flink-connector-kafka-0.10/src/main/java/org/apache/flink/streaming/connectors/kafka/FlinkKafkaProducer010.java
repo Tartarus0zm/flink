@@ -18,7 +18,9 @@
 package org.apache.flink.streaming.connectors.kafka;
 
 import org.apache.flink.annotation.PublicEvolving;
+import org.apache.flink.api.common.functions.RuntimeContext;
 import org.apache.flink.api.common.serialization.SerializationSchema;
+import org.apache.flink.configuration.Configuration;
 import org.apache.flink.streaming.api.datastream.DataStream;
 import org.apache.flink.streaming.api.datastream.DataStreamSink;
 import org.apache.flink.streaming.api.functions.sink.SinkFunction;
@@ -34,12 +36,22 @@ import org.apache.flink.streaming.util.serialization.KeyedSerializationSchema;
 import org.apache.kafka.clients.producer.Callback;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.clients.producer.RecordMetadata;
+import org.apache.kafka.common.PartitionInfo;
+import org.apache.kafka.kuaishou.producer.KsDynamicProducer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.annotation.Nullable;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 
 /**
  * Flink Sink to produce data into a Kafka topic. This producer is compatible with Kafka 0.10.x
@@ -50,6 +62,8 @@ public class FlinkKafkaProducer010<T> extends FlinkKafkaProducer09<T> {
 
 	private static final long serialVersionUID = 1L;
 
+	/** L3 kafka producer instance. */
+	protected transient KsDynamicProducer<byte[], byte[]> dynamicProducer;
 	/**
 	 * Flag controlling whether we are writing the Flink record's timestamp into Kafka.
 	 */
@@ -359,6 +373,27 @@ public class FlinkKafkaProducer010<T> extends FlinkKafkaProducer09<T> {
 		super(topicId, serializationSchema, producerConfig, customPartitioner);
 	}
 
+	/**
+	 * Initializes the connection to Kafka.
+	 */
+	@Override
+	public void open(Configuration configuration) {
+		checkAndAddDefaultClientID(this.producerConfig);
+
+		dynamicProducer = new KsDynamicProducer<>(this.producerConfig, this.defaultTopicId);
+
+		RuntimeContext ctx = getRuntimeContext();
+		initArgs(ctx);
+		initMetrics(ctx, dynamicProducer.metrics());
+		initCallback();
+		initDiscoverThread();
+	}
+
+	public ProducerPartitionDiscoverer getProducerPartitionDiscovery () {
+		ProducerPartitionDiscoverer discoverer = new ProducerPartitionDiscoverer010();
+		return discoverer;
+	}
+
 	// ----------------------------- Generic element processing  ---------------------------
 
 	@Override
@@ -385,7 +420,7 @@ public class FlinkKafkaProducer010<T> extends FlinkKafkaProducer09<T> {
 		ProducerRecord<byte[], byte[]> record;
 		int[] partitions = getTopicPartitions(targetTopic);
 		if (null == partitions) {
-			partitions = getPartitionsByTopic(targetTopic, producer);
+			partitions = getPartitionsByTopic(targetTopic);
 			addTopicPartitions(targetTopic, partitions);
 		}
 		if (flinkKafkaPartitioner == null) {
@@ -402,10 +437,30 @@ public class FlinkKafkaProducer010<T> extends FlinkKafkaProducer09<T> {
 		callback = new CallbackWithTime(System.nanoTime(), logFailuresOnly);
 
 		if (enableSendWithUnlimitedRetry) {
-			producer.sendWithUnlimitedRetry(record, callback);
+			dynamicProducer.sendWithUnlimitedRetry(record, callback);
 		} else {
-			producer.send(record, callback);
+			dynamicProducer.send(record, callback);
 		}
+	}
+
+	protected int[] getPartitionsByTopic(String topic) {
+		// the fetched list is immutable, so we're creating a mutable copy in order to sort it
+		List<PartitionInfo> partitionsList = new ArrayList<>(dynamicProducer.partitionsFor(topic));
+
+		// sort the partitions by partition id to make sure the fetched partition list is the same across subtasks
+		Collections.sort(partitionsList, new Comparator<PartitionInfo>() {
+			@Override
+			public int compare(PartitionInfo o1, PartitionInfo o2) {
+				return Integer.compare(o1.partition(), o2.partition());
+			}
+		});
+
+		int[] partitions = new int[partitionsList.size()];
+		for (int i = 0; i < partitions.length; i++) {
+			partitions[i] = partitionsList.get(i).partition();
+		}
+
+		return partitions;
 	}
 
 	/**
@@ -540,6 +595,52 @@ public class FlinkKafkaProducer010<T> extends FlinkKafkaProducer09<T> {
 				}
 			}
 			acknowledgeMessage();
+		}
+	}
+
+	@Override
+	public void closeDynamicProduer() {
+		if (dynamicProducer != null) {
+			this.dynamicProducer.close();
+		}
+	}
+
+	@Override
+	protected void flush() {
+		if (this.dynamicProducer != null) {
+			dynamicProducer.flush();
+		}
+	}
+
+	class ProducerPartitionDiscoverer010 extends ProducerPartitionDiscoverer {
+		private KsDynamicProducer<byte[], byte[]> dynamicProducer;
+
+		@Override
+		public void initialize() {
+			LOG.info("initialize ProducerPartitionDiscoverer010 dynamicProducer");
+			dynamicProducer = new KsDynamicProducer<>(producerConfig, defaultTopicId);
+		}
+
+		@Override
+		public Map<String, int[]> discoverPartition() {
+			Set<String> topics = getTopicNames();
+			Iterator<String> iter = topics.iterator();
+			Map<String, int[]> partitions = new HashMap<>();
+			while (iter.hasNext()) {
+				String topic = iter.next();
+				LOG.debug("ProducerPartitionDiscoverer010 start to probe topic = {}", topic);
+				partitions.put(topic, getPartitionsByTopic(topic));
+			}
+			return partitions;
+		}
+
+		@Override
+		public void close() {
+			// TODO: should we call close with timeout?
+			if (dynamicProducer != null) {
+				dynamicProducer.close();
+				dynamicProducer = null;
+			}
 		}
 	}
 }

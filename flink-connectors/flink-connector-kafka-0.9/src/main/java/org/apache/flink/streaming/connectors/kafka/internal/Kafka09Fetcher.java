@@ -61,23 +61,23 @@ import static org.apache.flink.util.Preconditions.checkState;
 @Internal
 public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 
-	private static final Logger LOG = LoggerFactory.getLogger(Kafka09Fetcher.class);
+	protected static final Logger LOG = LoggerFactory.getLogger(Kafka09Fetcher.class);
 
 	private static final String NULL_DECRYPTOR = "Decryptor is null for topic ";
 
 	// ------------------------------------------------------------------------
 
 	/** The schema to convert between Kafka's byte messages, and Flink's objects. */
-	private final KafkaDeserializationSchema<T> deserializer;
+	protected final KafkaDeserializationSchema<T> deserializer;
 
 	/** The handover of data and exceptions between the consumer thread and the task thread. */
-	private final Handover handover;
+	protected final Handover handover;
 
 	/** The thread that runs the actual KafkaConsumer and hand the record batches to this fetcher. */
 	private final KafkaConsumerThread consumerThread;
 
 	/** Flag to mark the main work loop as alive. */
-	private volatile boolean running = true;
+	protected volatile boolean running = true;
 
 	final Set<Integer> lossIndexSet = new HashSet<>();
 
@@ -109,25 +109,72 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 		this.deserializer = deserializer;
 		this.handover = new Handover();
 		setBrokerList(kafkaProperties.getProperty("bootstrap.servers"));
+		this.consumerThread = initKafkaConsumerThread(kafkaProperties, runtimeContext, pollTimeout, useMetrics, consumerMetricGroup, subtaskMetricGroup, rateLimiter);
+		this.kafkaSourceSampleFunction = kafkaSourceSampleFunction;
+		if (kafkaSourceSampleFunction != null) {
+			LOG.info("kafkaSourceSampleFunction is {}", kafkaSourceSampleFunction);
+		}
+	}
 
-		this.consumerThread = new KafkaConsumerThread(
-				LOG,
-				handover,
-				kafkaProperties,
-				unassignedPartitionsQueue,
-				createCallBridge(),
-				getFetcherName() + " for " + runtimeContext.getTaskNameWithSubtasks(),
-				runtimeContext.getGlobalAggregateManager(),
-				pollTimeout,
-				useMetrics,
-				consumerMetricGroup,
-				subtaskMetricGroup,
-				rateLimiter);
+	public Kafka09Fetcher(
+		SourceContext<T> sourceContext,
+		Map<KafkaTopicPartition, Long> assignedPartitionsWithInitialOffsets,
+		SerializedValue<WatermarkStrategy<T>> watermarkStrategy,
+		StreamingRuntimeContext runtimeContext,
+		KafkaDeserializationSchema<T> deserializer,
+		Properties kafkaProperties,
+		long pollTimeout,
+		MetricGroup subtaskMetricGroup,
+		MetricGroup consumerMetricGroup,
+		boolean useMetrics,
+		FlinkConnectorRateLimiter rateLimiter,
+		KafkaSourceSampleFunction<T> kafkaSourceSampleFunction,
+		boolean createConsumerThread) throws Exception {
+		super(
+			sourceContext,
+			assignedPartitionsWithInitialOffsets,
+			watermarkStrategy,
+			runtimeContext,
+			consumerMetricGroup,
+			useMetrics);
+
+		this.deserializer = deserializer;
+		this.handover = new Handover();
+		setBrokerList(kafkaProperties.getProperty("bootstrap.servers"));
+		if (createConsumerThread) {
+			this.consumerThread = initKafkaConsumerThread(kafkaProperties, runtimeContext, pollTimeout, useMetrics, consumerMetricGroup, subtaskMetricGroup, rateLimiter);
+		} else {
+			this.consumerThread = null;
+		}
 
 		this.kafkaSourceSampleFunction = kafkaSourceSampleFunction;
 		if (kafkaSourceSampleFunction != null) {
 			LOG.info("kafkaSourceSampleFunction is {}", kafkaSourceSampleFunction);
 		}
+	}
+
+	public KafkaConsumerThread initKafkaConsumerThread(
+		Properties kafkaProperties,
+		StreamingRuntimeContext runtimeContext,
+		long pollTimeout,
+		boolean useMetrics,
+		MetricGroup consumerMetricGroup,
+		MetricGroup subtaskMetricGroup,
+		FlinkConnectorRateLimiter rateLimiter) {
+		KafkaConsumerThread consumerThread = new KafkaConsumerThread(
+			LOG,
+			handover,
+			kafkaProperties,
+			unassignedPartitionsQueue,
+			createCallBridge(),
+			getFetcherName() + " for " + runtimeContext.getTaskNameWithSubtasks(),
+			runtimeContext.getGlobalAggregateManager(),
+			pollTimeout,
+			useMetrics,
+			consumerMetricGroup,
+			subtaskMetricGroup,
+			rateLimiter);
+		return consumerThread;
 	}
 
 	// ------------------------------------------------------------------------
@@ -207,7 +254,7 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 		}
 	}
 
-	private void checkProgress() {
+	public void checkProgress() {
 		long currentTime = System.currentTimeMillis();
 		long currentProgress = getProgress();
 		long sleepTime = 0;
@@ -240,7 +287,7 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 			&& currentProgress > sourceAlignInfo.getTargetProgress();
 	}
 
-	private T deserialize(ConsumerRecord<byte[], byte[]> record) throws Exception {
+	public T deserialize(ConsumerRecord<byte[], byte[]> record) throws Exception {
 		try {
 			return deserializer.deserialize(decryptRecordValue(record));
 		} catch (Exception e) {
@@ -262,7 +309,7 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 		}
 	}
 
-	private void initLossIndexSet(int size) {
+	public void initLossIndexSet(int size) {
 		if (samplingLossRate > 0) {
 			if (!lossIndexSet.isEmpty()) {
 				lossIndexSet.clear();
@@ -275,7 +322,7 @@ public class Kafka09Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 		}
 	}
 
-	private void limitSpeed() {
+	public void limitSpeed() {
 		getInputCounter().count();
 		if (getRateLimiter() != null) {
 			getRateLimiter().acquire();

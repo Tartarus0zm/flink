@@ -33,6 +33,7 @@ import org.apache.flink.streaming.connectors.kafka.KafkaDeserializationSchema;
 import org.apache.flink.streaming.connectors.kafka.KafkaSourceMetricConfig;
 import org.apache.flink.streaming.connectors.kafka.KafkaSourceMetrics;
 import org.apache.flink.streaming.connectors.kafka.KafkaSourceSampleFunction;
+import org.apache.flink.streaming.connectors.kafka.internals.KafkaCommitCallback;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartition;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartitionState;
 import org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants;
@@ -42,14 +43,20 @@ import org.apache.flink.util.SerializedValue;
 import org.apache.flink.shaded.guava18.com.google.common.util.concurrent.RateLimiter;
 
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.clients.consumer.ConsumerRecords;
+import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.common.TopicPartition;
 
+import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.TimeUnit;
+
+import static org.apache.flink.util.Preconditions.checkState;
 
 /**
  * A fetcher that fetches data from Kafka brokers via the Kafka 0.10 consumer API.
@@ -70,6 +77,8 @@ public class Kafka010Fetcher<T> extends Kafka09Fetcher<T> {
 	private Map<String, KafkaSourceMetrics> kafkaSourceMetrics;
 	private long maxRecordTime = Long.MIN_VALUE;
 
+	private final KafkaConsumerThread010 consumerThread010;
+
 	public Kafka010Fetcher(
 			SourceContext<T> sourceContext,
 			Map<KafkaTopicPartition, Long> assignedPartitionsWithInitialOffsets,
@@ -83,7 +92,8 @@ public class Kafka010Fetcher<T> extends Kafka09Fetcher<T> {
 			boolean useMetrics,
 			FlinkConnectorRateLimiter rateLimiter,
 			@Nullable KafkaSourceMetricConfig<T> kafkaSourceMetricConfig,
-			KafkaSourceSampleFunction<T> kafkaSourceSampleFunction) throws Exception {
+			KafkaSourceSampleFunction<T> kafkaSourceSampleFunction,
+			String topic) throws Exception {
 		super(
 				sourceContext,
 				assignedPartitionsWithInitialOffsets,
@@ -95,7 +105,22 @@ public class Kafka010Fetcher<T> extends Kafka09Fetcher<T> {
 				subtaskMetricGroup,
 				consumerMetricGroup,
 				useMetrics, rateLimiter,
-				kafkaSourceSampleFunction);
+				kafkaSourceSampleFunction,
+				false);
+
+		consumerThread010 = new KafkaConsumerThread010(
+			LOG,
+			handover,
+			kafkaProperties,
+			unassignedPartitionsQueue,
+			getFetcherName() + " for " + runtimeContext.getTaskNameWithSubtasks(),
+			runtimeContext.getGlobalAggregateManager(),
+			pollTimeout,
+			useMetrics,
+			consumerMetricGroup,
+			subtaskMetricGroup,
+			rateLimiter,
+			topic);
 		Preconditions.checkNotNull(subtaskMetricGroup);
 
 		registerKafkaSourceMetric(subtaskMetricGroup, kafkaSourceMetricConfig);
@@ -202,5 +227,114 @@ public class Kafka010Fetcher<T> extends Kafka09Fetcher<T> {
 				kafkaSourceMetric.updateKafkaSourceOutOfOrderLatencyDistributions(outOfOrderLatency);
 			}
 		}
+	}
+
+	@Override
+	public void runFetchLoop() throws Exception {
+		try {
+			final Handover handover = this.handover;
+
+			// kick off the actual Kafka consumer
+			consumerThread010.start();
+
+			while (running) {
+				checkProgress();
+
+				// this blocks until we get the next records
+				// it automatically re-throws exceptions encountered in the consumer thread
+				final ConsumerRecords<byte[], byte[]> records = handover.pollNext();
+
+				// get the records for each topic partition
+				for (KafkaTopicPartitionState<T, TopicPartition> partition : subscribedPartitionStates()) {
+
+					List<ConsumerRecord<byte[], byte[]>> partitionRecords =
+						records.records(partition.getKafkaPartitionHandle());
+
+					initLossIndexSet(partitionRecords.size());
+					int index = 0;
+					for (ConsumerRecord<byte[], byte[]> record : partitionRecords) {
+						if (samplingLossRate > 0 && lossIndexSet.contains(index++)) {
+							continue;
+						}
+
+						T value = deserialize(record);
+
+						if (kafkaSourceSampleFunction != null && !kafkaSourceSampleFunction.isSample(value)) {
+							// No continue here because offset will be set in emitRecord.
+							value = null;
+						}
+
+						if (deserializer.isEndOfStream(value)) {
+							// end of stream signaled
+							running = false;
+							break;
+						}
+
+						limitSpeed();
+						// emit the actual record. this also updates offset state atomically
+						// and deals with timestamps and watermark generation
+						if (!running) {
+							break;
+						}
+						emitRecord(value, partition, record.offset(), record);
+						if (isSeekToEnd()) {
+							consumerThread010.setSeekToEnd(true);
+							setSeekToEnd(false);
+							LOG.warn("trigger consumer thread seek to end, set the fetcher's flag to false.");
+						}
+					}
+				}
+			}
+		}
+		finally {
+			// this signals the consumer thread that no more work is to be done
+			consumerThread010.shutdown();
+		}
+
+		// on a clean exit, wait for the runner thread
+		try {
+			consumerThread010.join();
+		}
+		catch (InterruptedException e) {
+			// may be the result of a wake-up interruption after an exception.
+			// we ignore this here and only restore the interruption state
+			Thread.currentThread().interrupt();
+		}
+	}
+
+	@Override
+	protected void doCommitInternalOffsetsToKafka(
+		Map<KafkaTopicPartition, Long> offsets,
+		@Nonnull KafkaCommitCallback commitCallback) throws Exception {
+
+		@SuppressWarnings("unchecked")
+		List<KafkaTopicPartitionState<T, TopicPartition>> partitions = subscribedPartitionStates();
+
+		Map<TopicPartition, OffsetAndMetadata> offsetsToCommit = new HashMap<>(partitions.size());
+
+		for (KafkaTopicPartitionState<T, TopicPartition> partition : partitions) {
+			Long lastProcessedOffset = offsets.get(partition.getKafkaTopicPartition());
+			if (lastProcessedOffset != null) {
+				checkState(lastProcessedOffset >= 0, "Illegal offset value to commit");
+
+				// committed offsets through the KafkaConsumer need to be 1 more than the last processed offset.
+				// This does not affect Flink's checkpoints/saved state.
+				long offsetToCommit = lastProcessedOffset + 1;
+
+				offsetsToCommit.put(partition.getKafkaPartitionHandle(), new OffsetAndMetadata(offsetToCommit));
+				partition.setCommittedOffset(offsetToCommit);
+			}
+		}
+
+		// record the work to be committed by the main consumer thread and make sure the consumer notices that
+		consumerThread010.setOffsetsToCommit(offsetsToCommit, commitCallback);
+	}
+
+	@Override
+	public void cancel() {
+		// flag the main thread to exit. A thread interrupt will come anyways.
+		running = false;
+		handover.close();
+		consumerThread010.shutdown();
 	}
 }

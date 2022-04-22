@@ -189,6 +189,11 @@ public class FlinkKafkaConsumer010<T> extends FlinkKafkaConsumer09<T> {
 			boolean useMetrics,
 			KafkaSourceSampleFunction<T> kafkaSourceSampleFunction) throws Exception {
 
+		//l3 kafka client one consumer only support consume one topic.
+		if (this.topicsDescriptor.isTopicPattern() || this.topicsDescriptor.getFixedTopics().size() > 1) {
+			throw new IllegalArgumentException("only support consume one fixed topic, couldn't support topic pattern and topic list!");
+		}
+
 		// make sure that auto commit is disabled when our offset commit mode is ON_CHECKPOINTS;
 		// this overwrites whatever setting the user configured in the properties
 		adjustAutoCommitConfig(properties, offsetCommitMode);
@@ -212,7 +217,8 @@ public class FlinkKafkaConsumer010<T> extends FlinkKafkaConsumer09<T> {
 				useMetrics,
 				rateLimiter,
 				kafkaSourceMetricConfig,
-				kafkaSourceSampleFunction);
+				kafkaSourceSampleFunction,
+				this.topicsDescriptor.getFixedTopics().get(0));
 	}
 
 	@Override
