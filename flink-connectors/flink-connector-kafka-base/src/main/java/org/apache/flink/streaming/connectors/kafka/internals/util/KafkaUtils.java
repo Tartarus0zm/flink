@@ -13,6 +13,9 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -36,6 +39,8 @@ public class KafkaUtils {
 	public static final String DELIMITER = ":";
 	public static final String COMMA = ",";
 	public static final String BOOTSTRAP_SERVERS = "bootstrap.servers";
+	private static final String UNAVAILABLE_BOOTSTRAPS = "UnavailableBootstraps";
+	private static final String BOOTSTRAPS_PATH = "/home/flink/software/flink_qingteng_runner/conf/kafka_bootstraps.txt";
 
 	private KafkaUtils() {}
 
@@ -78,6 +83,15 @@ public class KafkaUtils {
 	}
 
 	private static String getBrokers(Configuration conf, String clusterName) {
+		try {
+			return getRestBrokers(conf, clusterName);
+		} catch (Exception e) {
+			e.printStackTrace();
+		}
+		return getStaticBrokers(clusterName);
+	}
+
+	private static String getRestBrokers(Configuration conf, String clusterName) {
 		String domain = conf.get(RestOptions.JOB_RUNNTIME_DOMAIN);
 		// TODO: unify the visit to connector.call.qingteng-kafka-rest
 		if (!conf.getBoolean(KafkaConnectorConfig.CONNECTOR_CALL_QINGTENG_KAFKA_REST)) {
@@ -100,6 +114,24 @@ public class KafkaUtils {
 		} else {
 			throw new RuntimeException("Fail to get brokers for kafka cluster " + clusterName);
 		}
+	}
+
+	// The file line's pattern is "|cluster | bootstraps |"
+	public static String getStaticBrokers(String cluster) {
+		try {
+			List<String> allLines = Files.readAllLines(Paths.get(BOOTSTRAPS_PATH));
+			for (String line : allLines) {
+				String[] kv = line.split("\\|");
+				if (kv.length >= 3 && cluster.equals(kv[1].trim())) {
+					return kv[2].trim();
+				}
+			}
+		} catch (IOException e) {
+			e.printStackTrace();
+		}
+
+		LOG.error("Can not find bootstraps for cluster {} from local file {}.", cluster, BOOTSTRAPS_PATH);
+		return UNAVAILABLE_BOOTSTRAPS;
 	}
 
 	public static List<String> updateConfig(Configuration conf, Properties properties, List<String> originalTopics) {
