@@ -22,6 +22,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 
+import static org.apache.flink.streaming.connectors.kafka.internals.authorization.KafkaAuthorizationConstants.AUTHTYPE;
+import static org.apache.flink.streaming.connectors.kafka.internals.authorization.KafkaAuthorizationConstants.GROUPID;
+import static org.apache.flink.streaming.connectors.kafka.internals.authorization.KafkaAuthorizationConstants.PRINCIPAL;
+import static org.apache.flink.streaming.connectors.kafka.internals.authorization.KafkaAuthorizationConstants.REALUSER;
+import static org.apache.flink.streaming.connectors.kafka.internals.authorization.KafkaAuthorizationConstants.TOKEN_GENERATOR;
 import static org.apache.flink.streaming.connectors.kafka.internals.util.HttpUtil.GET_KAFKA_TOPIC_CLUSTER_BY_BROKERS_API;
 import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
@@ -234,6 +239,27 @@ public class KafkaUtils {
 				LOG.info("Forcibly override kafka property to {} for {}", property, identifier);
 				properties.put(data[0].trim(), data[1].trim());
 			});
+		}
+	}
+
+	public static void initKafkaAuthProperties(Properties properties) {
+		try {
+			String principal = System.getenv(PRINCIPAL);
+			String realUser = System.getenv(REALUSER);
+			String groupId = System.getenv(GROUPID);
+			String authType = System.getenv(AUTHTYPE);
+			LOG.info("initKafkaAuthProperties principal:{}, realUser:{}, groupId:{}, authType:{}", principal, realUser, groupId, authType);
+			if (StringUtils.isEmpty(principal) || StringUtils.isEmpty(realUser) || StringUtils.isEmpty(groupId) || StringUtils.isEmpty(authType)) {
+				LOG.warn("principal or realUser or groupId or authType is empty.");
+			}
+
+			properties.setProperty(PRINCIPAL, principal);
+			properties.setProperty(REALUSER, realUser);
+			properties.setProperty(GROUPID, groupId);
+			properties.setProperty(AUTHTYPE, authType);
+			properties.setProperty(TOKEN_GENERATOR, "org.apache.flink.streaming.connectors.kafka.KafkaAuthTokenGenerator");
+		} catch (Exception e) {
+			LOG.warn("KafkaUtils initKafkaAuthProperties got Exception", e);
 		}
 	}
 }
