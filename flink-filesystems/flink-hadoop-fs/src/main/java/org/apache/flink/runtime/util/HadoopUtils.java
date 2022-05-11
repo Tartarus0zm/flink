@@ -20,7 +20,6 @@ package org.apache.flink.runtime.util;
 
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.configuration.ConfigConstants;
-import org.apache.flink.configuration.CoreOptions;
 import org.apache.flink.configuration.ResourceManagerOptions;
 import org.apache.flink.util.FileUtils;
 import org.apache.flink.util.FlinkRuntimeException;
@@ -137,20 +136,21 @@ public class HadoopUtils {
 
 	public static void initHdfsPortraitConfiguration(Configuration conf, org.apache.flink.configuration.Configuration flinkConfiguration) {
 		try {
-			int priority = flinkConfiguration.getInteger(KUAISHOU_JOB_PRIORITY);
-			String sourceType = flinkConfiguration.get(KUAISHOU_HDFS_SOURCE_TYPE);
-			String jobType = flinkConfiguration.getString(KUAISHOU_JOB_TYPE);
+			int priority = System.getenv(KUAISHOU_JOB_PRIORITY.key()) == null ? flinkConfiguration.getInteger(KUAISHOU_JOB_PRIORITY) : Integer.parseInt(System.getenv(KUAISHOU_JOB_PRIORITY.key()));
 			String userName = System.getenv(HADOOP_USERNAME) == null ? "" : System.getenv(HADOOP_USERNAME);
 			String appName = System.getenv(KUAISHOU_APP_NAME) == null ? "" : System.getenv(KUAISHOU_APP_NAME);
 			String appId = System.getenv(KUAISHOU_APPID) == null ? "" : System.getenv(KUAISHOU_APPID);
-			LOG.info("initHdfsPortraitConfiguration priority:{},sourceType:{},jobType:{},userName:{},appName:{},appId:{}", priority, sourceType, jobType, userName, appName, appId);
+			String sourceType = flinkConfiguration.get(KUAISHOU_HDFS_SOURCE_TYPE);
+			String jobType = flinkConfiguration.getString(KUAISHOU_JOB_TYPE);
+			LOG.info("initHdfsPortrait priority:{},userName:{},appName:{},appId:{},sourceType:{},jobType:{}", priority, userName, appName, appId, sourceType, jobType);
 
 			conf.setInt(KUAISHOU_HDFS_PRIORITY.key(), priority);
-			conf.set(KUAISHOU_HDFS_SOURCE_TYPE.key(), sourceType);
-			conf.set(KUAISHOU_HDFS_TAG.key(), jobType);
+			conf.setInt(KUAISHOU_JOB_PRIORITY.key(), priority);
 			conf.set(KUAISHOU_HDFS_CONF_TENANT.key(), userName);
 			conf.set(KUAISHOU_HDFS_CONF_DAGID.key(), appName);
 			conf.set(KUAISHOU_HDFS_CONF_APPID.key(), appId);
+			conf.set(KUAISHOU_HDFS_SOURCE_TYPE.key(), sourceType);
+			conf.set(KUAISHOU_HDFS_TAG.key(), jobType);
 		} catch (Exception e) {
 			LOG.warn("initHdfsPortraitConfiguration got Exception", e);
 		}

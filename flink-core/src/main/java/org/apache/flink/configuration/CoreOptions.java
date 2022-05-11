@@ -327,7 +327,7 @@ public class CoreOptions {
 
 	public static final ConfigOption<Integer> KUAISHOU_HDFS_PRIORITY =
 		key("dfs.client.limiting.lease.priority")
-			.defaultValue(1)
+			.defaultValue(2)
 			.withDescription("hdfs priority, values in (0,1,2,3). The value decide the speed of hdfs read and write and son on.");
 
 	public static final ConfigOption<String> KUAISHOU_HDFS_SOURCE_TYPE =
