@@ -32,6 +32,10 @@ public class ConfigKeys {
 
 	public static final String KUAISHOU_APP_NAME = "KUAISHOU_BIGDATA_APPNAME";
 
+	public static final String HADOOP_USERNAME = "HADOOP_USER_NAME";
+
+	public static final String KUAISHOU_APPID = "KUAISHOU_BIGDATA_APPID";
+
 	public static final String ENV_KUAISHOU_FLINK_START_ACCELERATION = "ENV_KUAISHOU_FLINK_START_ACCELERATION";
 
 	public static final String ENV_KUAISHOU_CPU = "ENV_KUAISHOU_CPU";

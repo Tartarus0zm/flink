@@ -325,6 +325,46 @@ public class CoreOptions {
 		.withDescription("In DispatcherResourceManagerComponent's function deregisterApplicationAndClose, " +
 			"whether call deregisterApplication before webMonitorEndpoint::closeAsync.");
 
+	public static final ConfigOption<Integer> KUAISHOU_JOB_PRIORITY =
+		key("kuaishou.bigdata.job.priority.v2")
+			.defaultValue(2)
+			.withDescription("Job priority, values in (0,1,2,3). The value decide the speed of hdfs read and write and son on.");
+
+	public static final ConfigOption<Integer> KUAISHOU_HDFS_PRIORITY =
+		key("dfs.client.limiting.lease.priority")
+			.defaultValue(2)
+			.withDescription("hdfs priority, values in (0,1,2,3). The value decide the speed of hdfs read and write and son on.");
+
+	public static final ConfigOption<String> KUAISHOU_HDFS_SOURCE_TYPE =
+		key("dfs.client.limiting.lease.source.type")
+			.defaultValue("FLINK")
+			.withDescription("It represents the source of reading and writing HDFS.");
+
+	public static final ConfigOption<String> KUAISHOU_JOB_TYPE =
+		key("kuaishou.bigdata.job.type")
+			.defaultValue("FLINK-JOB")
+			.withDescription("It represents the role of reading and writing HDFS. The values can be FLINK-JOB,FLINK-HS");
+
+	public static final ConfigOption<String> KUAISHOU_HDFS_TAG =
+		key("dfs.client.limiting.lease.tag.name")
+			.defaultValue("FLINK-JOB")
+			.withDescription("It represents the role of reading and writing HDFS. The values can be FLINK-JOB,FLINK-HS");
+
+	public static final ConfigOption<String> KUAISHOU_HDFS_CONF_TENANT =
+		key("kuaishou.bigdata.job.tenant.name")
+			.noDefaultValue()
+			.withDescription("It represents the hadoop user of reading and writing HDFS.");
+
+	public static final ConfigOption<String> KUAISHOU_HDFS_CONF_DAGID =
+		key("kuaishou.dataarch.hadoop.namenode-limit.dag.id")
+			.noDefaultValue()
+			.withDescription("It represents the appName or dagId of reading and writing HDFS.");
+
+	public static final ConfigOption<String> KUAISHOU_HDFS_CONF_APPID =
+		key("kuaishou.dataarch.hadoop.namenode-limit.application.id")
+			.noDefaultValue()
+			.withDescription("It represents the appId of reading and writing HDFS.");
+
 	/**
 	 * The total number of input plus output connections that a file system for the given scheme may open.
 	 * Unlimited be default.
