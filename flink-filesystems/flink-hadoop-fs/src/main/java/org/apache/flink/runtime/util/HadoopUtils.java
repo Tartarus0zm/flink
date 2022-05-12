@@ -60,6 +60,8 @@ public class HadoopUtils {
 
 	private static final Text HDFS_DELEGATION_TOKEN_KIND = new Text("HDFS_DELEGATION_TOKEN");
 
+	private static final String HDFS_PORTRAIT_DEFAULT = "Unknown";
+
 	@SuppressWarnings("deprecation")
 	public static Configuration getHadoopConfiguration(org.apache.flink.configuration.Configuration flinkConfiguration) {
 
@@ -137,9 +139,9 @@ public class HadoopUtils {
 	public static void initHdfsPortraitConfiguration(Configuration conf, org.apache.flink.configuration.Configuration flinkConfiguration) {
 		try {
 			int priority = System.getenv(KUAISHOU_JOB_PRIORITY.key()) == null ? flinkConfiguration.getInteger(KUAISHOU_JOB_PRIORITY) : Integer.parseInt(System.getenv(KUAISHOU_JOB_PRIORITY.key()));
-			String userName = System.getenv(HADOOP_USERNAME) == null ? "" : System.getenv(HADOOP_USERNAME);
-			String appName = System.getenv(KUAISHOU_APP_NAME) == null ? "" : System.getenv(KUAISHOU_APP_NAME);
-			String appId = System.getenv(KUAISHOU_APPID) == null ? "" : System.getenv(KUAISHOU_APPID);
+			String userName = System.getenv().getOrDefault(HADOOP_USERNAME, HDFS_PORTRAIT_DEFAULT);
+			String appName = System.getenv().getOrDefault(KUAISHOU_APP_NAME, HDFS_PORTRAIT_DEFAULT);
+			String appId = System.getenv().getOrDefault(KUAISHOU_APPID, HDFS_PORTRAIT_DEFAULT);
 			String sourceType = flinkConfiguration.get(KUAISHOU_HDFS_SOURCE_TYPE);
 			String jobType = flinkConfiguration.getString(KUAISHOU_JOB_TYPE);
 			LOG.info("initHdfsPortrait priority:{},userName:{},appName:{},appId:{},sourceType:{},jobType:{}", priority, userName, appName, appId, sourceType, jobType);
