@@ -27,6 +27,7 @@ import org.apache.flink.streaming.api.functions.sink.SinkFunction;
 import org.apache.flink.streaming.api.operators.ChainingStrategy;
 import org.apache.flink.streaming.api.transformations.SinkTransformation;
 import org.apache.flink.streaming.connectors.kafka.internals.KeyedSerializationSchemaWrapper;
+import org.apache.flink.streaming.connectors.kafka.internals.util.KafkaUtils;
 import org.apache.flink.streaming.connectors.kafka.partitioner.FlinkFixedPartitioner;
 import org.apache.flink.streaming.connectors.kafka.partitioner.FlinkKafkaDelegatePartitioner;
 import org.apache.flink.streaming.connectors.kafka.partitioner.FlinkKafkaPartitioner;
@@ -379,6 +380,7 @@ public class FlinkKafkaProducer010<T> extends FlinkKafkaProducer09<T> {
 	@Override
 	public void open(Configuration configuration) {
 		checkAndAddDefaultClientID(this.producerConfig);
+		KafkaUtils.initKafkaAuthProperties(this.producerConfig);
 
 		dynamicProducer = new KsDynamicProducer<>(this.producerConfig, this.defaultTopicId);
 

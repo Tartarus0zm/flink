@@ -668,6 +668,7 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 	public void open(Configuration configuration) throws Exception {
 		checkAndAddDefaultClientID();
 		setVersionAndTopicCluster();
+		KafkaUtils.initKafkaAuthProperties(this.properties);
 
 		this.executor = Executors.newSingleThreadScheduledExecutor();
 
