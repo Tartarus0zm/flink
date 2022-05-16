@@ -164,7 +164,7 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 		}
 	}
 
-	public void initMetrics(RuntimeContext ctx, Map<MetricName, ? extends Metric> metrics) {
+	public void initKafkaLineageMetric() {
 		this.getRuntimeContext().getMetricGroup().gauge("KafkaOutputTopic", new Gauge<String>() {
 			@Override
 			public String getValue() {
@@ -172,6 +172,10 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 					KafkaUtils.DELIMITER + defaultTopicId;
 			}
 		});
+	}
+
+	public void initMetrics(RuntimeContext ctx, Map<MetricName, ? extends Metric> metrics) {
+		initKafkaLineageMetric();
 
 		this.getRuntimeContext().getMetricGroup().gauge("ProducerDropRecords", new Gauge<Long>() {
 			@Override

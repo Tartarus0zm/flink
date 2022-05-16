@@ -21,6 +21,7 @@ import org.apache.flink.annotation.PublicEvolving;
 import org.apache.flink.api.common.functions.RuntimeContext;
 import org.apache.flink.api.common.serialization.SerializationSchema;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.metrics.Gauge;
 import org.apache.flink.streaming.api.datastream.DataStream;
 import org.apache.flink.streaming.api.datastream.DataStreamSink;
 import org.apache.flink.streaming.api.functions.sink.SinkFunction;
@@ -389,6 +390,17 @@ public class FlinkKafkaProducer010<T> extends FlinkKafkaProducer09<T> {
 		initMetrics(ctx, dynamicProducer.metrics());
 		initCallback();
 		initDiscoverThread();
+	}
+
+	@Override
+	public void initKafkaLineageMetric() {
+		LOG.info("FlinkKafkaProducer010 initKafkaLineageMetric");
+		this.getRuntimeContext().getMetricGroup().gauge("KafkaOutputTopic", new Gauge<String>() {
+			@Override
+			public String getValue() {
+				return dynamicProducer.getProduceCluster() + KafkaUtils.DELIMITER + defaultTopicId;
+			}
+		});
 	}
 
 	public ProducerPartitionDiscoverer getProducerPartitionDiscovery () {

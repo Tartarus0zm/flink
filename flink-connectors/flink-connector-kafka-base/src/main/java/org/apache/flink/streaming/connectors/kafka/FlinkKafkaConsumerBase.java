@@ -937,7 +937,7 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 				kafkaSourceSampleFunction);
 		this.kafkaFetcher.updateAllPartitionNum(partitionDiscoverer.getTotalPartitionNum());
 
-		this.getRuntimeContext().getMetricGroup().gauge(KAFKA_INPUT_TOPIC, () -> getTopicsAllInformation());
+		//this.getRuntimeContext().getMetricGroup().gauge(KAFKA_INPUT_TOPIC, () -> getTopicsAllInformation());
 
 		if (!running) {
 			return;
