@@ -93,7 +93,6 @@ import static org.apache.flink.streaming.connectors.kafka.internals.metrics.Kafk
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.COMMITS_SUCCEEDED_METRICS_COUNTER;
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.FLINK_KAFKA_CONSUMER_VERSION;
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.KAFKA_CONSUMER_METRICS_GROUP;
-import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.KAFKA_INPUT_TOPIC;
 import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
@@ -936,8 +935,6 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 				useMetrics,
 				kafkaSourceSampleFunction);
 		this.kafkaFetcher.updateAllPartitionNum(partitionDiscoverer.getTotalPartitionNum());
-
-		//this.getRuntimeContext().getMetricGroup().gauge(KAFKA_INPUT_TOPIC, () -> getTopicsAllInformation());
 
 		if (!running) {
 			return;
