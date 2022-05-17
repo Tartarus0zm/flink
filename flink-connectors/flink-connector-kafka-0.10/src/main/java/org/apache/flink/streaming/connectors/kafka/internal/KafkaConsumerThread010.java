@@ -15,8 +15,10 @@ import org.apache.flink.streaming.connectors.kafka.internals.KafkaCommitCallback
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartitionState;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartitionStateSentinel;
 import org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaMetricWrapper;
+import org.apache.flink.streaming.connectors.kafka.internals.util.KafkaUtils;
 import org.apache.flink.util.PropertiesUtil;
 
+import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.consumer.InvalidOffsetException;
@@ -51,6 +53,7 @@ import static org.apache.flink.streaming.connectors.kafka.internals.metrics.Kafk
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.KAFKA_FETCHER_FETCHEDRECORDS1_RECORD_LATENCY;
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.KAFKA_FETCHER_FETCHEDRECORDS2_RECORD_LATENCY;
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.KAFKA_FETCHER_SENDFETCHES_RECORD_LATENCY;
+import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.KAFKA_INPUT_TOPIC;
 import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
@@ -255,6 +258,10 @@ public class KafkaConsumerThread010<T> extends Thread {
 					}
 				}
 			}
+			this.subtaskMetricGroup.gauge(KAFKA_INPUT_TOPIC, () -> {
+				String groupId = this.kafkaProperties.getProperty(ConsumerConfig.GROUP_ID_CONFIG);
+				return this.dynamicConsumer.getConsumingCluster() + KafkaUtils.DELIMITER + topic + KafkaUtils.DELIMITER + groupId;
+			});
 
 			// early exit check
 			if (!running) {
