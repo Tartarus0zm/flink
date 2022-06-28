@@ -468,8 +468,9 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 						diagnostics = "Kwai flink: " + resourceId + " has Completed";
 					}
 
+					Exception diagnosticsException = new Exception(diagnostics);
 					if (yarnWorkerNode != null && yarnWorkerNode.getContainer() != null) {
-						Exception diagnosticsException = new Exception(diagnostics + "; NM address is " +
+						diagnosticsException = new Exception(diagnostics + "; NM address is " +
 							yarnWorkerNode.getContainer().getNodeHttpAddress());
 						Container container = yarnWorkerNode.getContainer();
 
