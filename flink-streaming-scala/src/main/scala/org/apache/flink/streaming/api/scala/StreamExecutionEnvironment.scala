@@ -712,6 +712,10 @@ class StreamExecutionEnvironment(javaEnv: JavaEnv) {
     asScalaStream(javaEnv.addSource(cleanFun, typeInfo))
   }
 
+  def addSource[OUT](sourceFunctions: MultipleSourceFunctions[OUT]): DataStream[OUT] = {
+    asScalaStream(javaEnv.addSource(sourceFunctions))
+  }
+
   /**
    * Create a DataStream using a user defined source function for arbitrary
    * source functionality.
