@@ -64,14 +64,14 @@ public class CheckpointMetrics implements Serializable {
 		checkArgument(asyncDurationMillis >= -1);
 		checkArgument(bytesBufferedInAlignment >= -1);
 		checkArgument(alignmentDurationNanos >= -1);
-		checkArgument(waitForBarrierDurationMillis >= -1);
 		checkArgument(stateSize >= -1);
 
 		this.bytesBufferedInAlignment = bytesBufferedInAlignment;
 		this.alignmentDurationNanos = alignmentDurationNanos;
 		this.syncDurationMillis = syncDurationMillis;
 		this.asyncDurationMillis = asyncDurationMillis;
-		this.waitForBarrierDurationMillis = waitForBarrierDurationMillis;
+		// waitForBarrierDurationMillis can be negative if the clock is not sync among machines.
+		this.waitForBarrierDurationMillis = waitForBarrierDurationMillis >= 0 ? waitForBarrierDurationMillis : 0;
 		this.stateSize = stateSize;
 	}
 
