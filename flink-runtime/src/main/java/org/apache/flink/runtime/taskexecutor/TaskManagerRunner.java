@@ -246,6 +246,14 @@ public class TaskManagerRunner implements FatalErrorHandler, AutoCloseableAsync 
 
 	@Override
 	public void onFatalError(Throwable exception) {
+		try {
+			onFatalErrorInternal(exception);
+		} catch (Exception e) {
+			Runtime.getRuntime().halt(-1);
+		}
+	}
+
+	private void onFatalErrorInternal(Throwable exception) {
 		LOG.error("Fatal error occurred while executing the TaskManager. Shutting it down...", exception);
 
 		try {

@@ -23,9 +23,11 @@ import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.common.operators.ResourceSpec;
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.api.java.tuple.Tuple2;
+import org.apache.flink.configuration.AkkaOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.CoreOptions;
 import org.apache.flink.metrics.MetricGroup;
+import org.apache.flink.runtime.akka.AkkaUtils;
 import org.apache.flink.runtime.blob.BlobServer;
 import org.apache.flink.runtime.checkpoint.Checkpoints;
 import org.apache.flink.runtime.client.DuplicateJobSubmissionException;
@@ -71,6 +73,7 @@ import org.apache.flink.runtime.webmonitor.retriever.GatewayRetriever;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.Preconditions;
+import org.apache.flink.util.TimeUtils;
 import org.apache.flink.util.function.BiConsumerWithException;
 import org.apache.flink.util.function.CheckedSupplier;
 import org.apache.flink.util.function.FunctionUtils;
@@ -607,6 +610,19 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 		return jobMasterGatewayFuture.thenCompose((JobMasterGateway jobMasterGateway) -> jobMasterGateway.requestOperatorBackPressureStats(jobVertexId));
 	}
 
+	// TODO: The archive can be used only once currently. The later archive will fail.
+	public CompletableFuture<Acknowledge> triggerArchiveJob(JobID jobID) {
+		return requestJob(jobID, AkkaUtils.getTimeoutAsTime(configuration)).thenCompose(
+			(ArchivedExecutionGraph archivedExecutionGraph) -> {
+				if (archivedExecutionGraph != null) {
+					archiveExecutionGraph(archivedExecutionGraph, false);
+				} else {
+					log.warn("Fail to get job {}'s archivedExecutionGraph and can't archive.", jobID);
+				}
+				return CompletableFuture.completedFuture(Acknowledge.get());
+			});
+	}
+
 	@Override
 	public CompletableFuture<ArchivedExecutionGraph> requestJob(JobID jobId, Time timeout) {
 		final CompletableFuture<JobMasterGateway> jobMasterGatewayFuture = getJobMasterGatewayFuture(jobId);
@@ -708,7 +724,9 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 		CompletableFuture<Acknowledge> completableFuture;
 		ReservedDynamicConfig reservedDynamicConfigKey = ReservedDynamicConfig.get(key);
 		// scopeId very likely flink jobId
-		if (ReservedDynamicConfig.CHANGE_LOG_LEVEL.equals(reservedDynamicConfigKey)) {
+		if (ReservedDynamicConfig.ARCHIVE_JOB.equals(reservedDynamicConfigKey) && Boolean.parseBoolean(value)) {
+			completableFuture = triggerArchiveJob(JobID.fromHexString(scopeId));
+		} else if (ReservedDynamicConfig.CHANGE_LOG_LEVEL.equals(reservedDynamicConfigKey)) {
 			completableFuture = changeLogLevel(value, timeout);
 		} else if (ReservedDynamicConfig.TOTAL_BAD_HOST.equals(reservedDynamicConfigKey)) {
 			completableFuture = reportTotalBadHost(value);
@@ -903,20 +921,22 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 
 		log.info("Job {} reached globally terminal state {}.", archivedExecutionGraph.getJobID(), archivedExecutionGraph.getState());
 
-		archiveExecutionGraph(archivedExecutionGraph);
+		archiveExecutionGraph(archivedExecutionGraph, true);
 
 		return CleanupJobState.GLOBAL;
 	}
 
-	private void archiveExecutionGraph(ArchivedExecutionGraph archivedExecutionGraph) {
-		try {
-			archivedExecutionGraphStore.put(archivedExecutionGraph);
-		} catch (IOException e) {
-			log.info(
-				"Could not store completed job {}({}).",
-				archivedExecutionGraph.getJobName(),
-				archivedExecutionGraph.getJobID(),
-				e);
+	private void archiveExecutionGraph(ArchivedExecutionGraph archivedExecutionGraph, boolean store) {
+		if (store) {
+			try {
+				archivedExecutionGraphStore.put(archivedExecutionGraph);
+			} catch (IOException e) {
+				log.info(
+					"Could not store completed job {}({}).",
+					archivedExecutionGraph.getJobName(),
+					archivedExecutionGraph.getJobID(),
+					e);
+			}
 		}
 
 		final CompletableFuture<Acknowledge> executionGraphFuture = historyServerArchivist.archiveExecutionGraph(archivedExecutionGraph);
