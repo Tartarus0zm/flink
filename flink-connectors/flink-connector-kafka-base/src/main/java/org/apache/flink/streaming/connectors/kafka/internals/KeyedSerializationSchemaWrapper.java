@@ -21,6 +21,8 @@ import org.apache.flink.annotation.Internal;
 import org.apache.flink.api.common.serialization.SerializationSchema;
 import org.apache.flink.streaming.util.serialization.KeyedSerializationSchema;
 
+import org.apache.kafka.clients.producer.ProducerRecord;
+
 /**
  * A simple wrapper for using the SerializationSchema with the KeyedSerializationSchema
  * interface.
@@ -50,5 +52,12 @@ public class KeyedSerializationSchemaWrapper<T> implements KeyedSerializationSch
 	@Override
 	public String getTargetTopic(T element) {
 		return null; // we are never overriding the topic
+	}
+
+	public ProducerRecord<byte[], byte[]> wrap(ProducerRecord<byte[], byte[]> record, T element) {
+		if (serializationSchema instanceof KafkaNewRecordSerializationSchema) {
+			return ((KafkaNewRecordSerializationSchema<T>) serializationSchema).wrap(record, element);
+		}
+		return record;
 	}
 }

@@ -442,6 +442,9 @@ public class FlinkKafkaProducer010<T> extends FlinkKafkaProducer09<T> {
 		} else {
 			record = new ProducerRecord<>(targetTopic, flinkKafkaPartitioner.partition(value, serializedKey, serializedValue, targetTopic, partitions), timestamp, serializedKey, serializedValue);
 		}
+		if (schema instanceof KeyedSerializationSchemaWrapper) {
+			((KeyedSerializationSchemaWrapper<T>) schema).wrap(record, value);
+		}
 		if (flushOnCheckpoint) {
 			synchronized (pendingRecordsLock) {
 				pendingRecords++;
