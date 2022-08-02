@@ -878,8 +878,12 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 				}
 			}
 			catch (Throwable tt) {
-				String message = String.format("FATAL - exception in exception handler of task %s (%s).", taskNameWithSubtask, executionId);
-				LOG.error(message, tt);
+				String message = "";
+				try {
+					message = String.format("FATAL - exception in exception handler of task %s (%s).", taskNameWithSubtask, executionId);
+					LOG.error(message, tt);
+				} catch (Exception e) {};
+
 				notifyFatalError(message, tt);
 			}
 		}
@@ -911,9 +915,13 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 				notifyFinalState();
 			}
 			catch (Throwable t) {
-				// an error in the resource cleanup is fatal
-				String message = String.format("FATAL - exception in resource cleanup of task %s (%s).", taskNameWithSubtask, executionId);
-				LOG.error(message, t);
+				String message = "";
+				try {
+					// an error in the resource cleanup is fatal
+					message = String.format("FATAL - exception in resource cleanup of task %s (%s).", taskNameWithSubtask, executionId);
+					LOG.error(message, t);
+				} catch (Exception e) {};
+
 				notifyFatalError(message, t);
 			}
 

@@ -38,7 +38,9 @@ public enum ReservedDynamicConfig {
 
 	CHECKPOINT_TIMEOUT("checkpointTimeout"),
 
-	TOTAL_BAD_HOST("totalBadHost");
+	TOTAL_BAD_HOST("totalBadHost"),
+
+	ARCHIVE_JOB("archiveJob");
 
 	private final String name;
 
