@@ -1062,8 +1062,11 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 		int exitCode = containerStatus.getExitStatus();
 		diagnostics += ",container exitCode:" + exitCode;
 		switch (exitCode) {
+			case -100 :
+				diagnostics += ",yarn节点故障主动下线导致退出";
+				break;
 			case -101 :
-				diagnostics += ",磁盘损坏导致退出";
+				diagnostics += ",磁盘损坏、container log大小超限导致退出";
 				break;
 			case -102 :
 				diagnostics += ",container被抢占导致退出";
@@ -1087,7 +1090,7 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 				diagnostics += ",混布任务container资源紧张被回收";
 				break;
 			case -109 :
-				diagnostics += ",container使用磁盘容量超限导致退出";
+				diagnostics += ",container data使用磁盘容量超限导致退出";
 				break;
 			case -110 :
 				diagnostics += ",container使用线程数超限导致退出";
