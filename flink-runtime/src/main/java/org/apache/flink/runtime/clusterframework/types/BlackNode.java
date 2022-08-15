@@ -2,11 +2,12 @@ package org.apache.flink.runtime.clusterframework.types;
 
 import org.apache.flink.runtime.executiongraph.Execution;
 import org.apache.flink.runtime.io.network.netty.exception.TransportException;
-import org.apache.flink.runtime.taskmanager.TaskManagerExceptionMessages;
+import org.apache.flink.util.ExceptionUtils;
 
 import javax.annotation.Nonnull;
 import java.io.Serializable;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * An event shows a black node.
@@ -46,20 +47,18 @@ public class BlackNode implements Serializable {
 	}
 
 	public static BlackNode extract(Execution execution, Throwable throwable) {
-		return isConnectionError(throwable) ? getConnectNode(throwable)
+		Optional<TransportException> transportException = ExceptionUtils.findThrowable(throwable, TransportException.class);
+		return transportException.isPresent() ? getConnectNode(transportException.get())
 			: getCurrentNode(execution, throwable);
 	}
 
-	private static boolean isConnectionError(Throwable throwable) {
-		return (throwable instanceof TransportException
-			|| (throwable.getMessage() != null
-				&& (throwable.getMessage().contains(TaskManagerExceptionMessages.TASKMANAGER_LOST_MESSAGE2)
-					|| throwable.getMessage().contains(TaskManagerExceptionMessages.TASKMANAGER_CLOSED_MESSAGE))));
-	}
-
-	private static BlackNode getConnectNode(Throwable throwable) {
-		String hostname = TaskManagerExceptionMessages.getHostnameFromExecptionMessage(throwable.getMessage());
-		return hostname == null ? null : new BlackNode(hostname, null, throwable);
+	private static BlackNode getConnectNode(TransportException transportException) {
+		try {
+			String addressStr = transportException.getAddress().toString();
+			return new BlackNode(addressStr.substring(0, addressStr.indexOf("/")), null, transportException);
+		} catch (Exception e) {
+			return null;
+		}
 	}
 
 	private static BlackNode getCurrentNode(Execution execution, Throwable throwable) {

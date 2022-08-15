@@ -34,7 +34,6 @@ import org.apache.flink.runtime.io.network.netty.NettyMessage.AddCredit;
 import org.apache.flink.runtime.io.network.partition.PartitionNotFoundException;
 import org.apache.flink.runtime.io.network.partition.consumer.InputChannelID;
 import org.apache.flink.runtime.io.network.partition.consumer.RemoteInputChannel;
-import org.apache.flink.runtime.taskmanager.TaskManagerExceptionMessages;
 import org.apache.flink.runtime.util.PingPongExecutorService;
 
 import org.apache.flink.shaded.netty4.io.netty.buffer.ByteBuf;
@@ -250,8 +249,7 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 				pingServer(retries + 1);
 			} else {
 				checkAndNotifyAllChannelsOfErrorAndClose(
-					new IOException(TaskManagerExceptionMessages.SERVER_PING_FAIL_MESSAGE +
-						" '" + remoteAddr + "' after idleness"));
+					new RemoteTransportException("Fail to ping server '" + remoteAddr + "' after idleness", remoteAddr));
 			}
 		}, writerIdleRetrySec, TimeUnit.SECONDS);
 	}
