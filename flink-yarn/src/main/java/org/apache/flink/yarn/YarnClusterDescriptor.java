@@ -50,6 +50,7 @@ import org.apache.flink.runtime.jobmanager.HighAvailabilityMode;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.ShutdownHookUtil;
+import org.apache.flink.util.StringUtils;
 import org.apache.flink.yarn.configuration.YarnConfigOptions;
 import org.apache.flink.yarn.entrypoint.YarnJobClusterEntrypoint;
 import org.apache.flink.yarn.entrypoint.YarnSessionClusterEntrypoint;
@@ -1833,6 +1834,7 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 		final int port = report.getRpcPort();
 
 		LOG.info("Found Web Interface {}:{} of application '{}'.", host, port, clusterId);
+		displayApplicationTrackingUrl(clusterId);
 
 		flinkConfiguration.setString(JobManagerOptions.ADDRESS, host);
 		flinkConfiguration.setInteger(JobManagerOptions.PORT, port);
@@ -1852,6 +1854,34 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 				"$ yarn application -kill {}\n" +
 				"Note that killing Flink might not clean up all job artifacts and temporary files.",
 			yarnApplicationId, yarnApplicationId);
+	}
+
+	private void displayApplicationTrackingUrl(ApplicationId appId) {
+		if (appId == null || StringUtils.isNullOrWhitespaceOnly(appId.toString())) {
+			logAndSysout("No tracking url displays for that appId is null.");
+			return;
+		}
+
+		String flinkJobPattern =
+			flinkConfiguration.getString(YarnConfigOptions.FLINK_JOB_URL_PATTERN);
+		if (!StringUtils.isNullOrWhitespaceOnly(flinkJobPattern)) {
+			logAndSysout(
+				"Tracking url(flink): "
+					+ flinkJobPattern.replaceAll("<appId>", appId.toString()));
+		}
+
+		String appMasterPattern =
+			flinkConfiguration.getString(YarnConfigOptions.APP_MASTER_URL_PATTERN);
+		if (!StringUtils.isNullOrWhitespaceOnly(appMasterPattern)) {
+			logAndSysout(
+				"Tracking url(appMaster): "
+					+ appMasterPattern.replaceAll("<appId>", appId.toString()));
+		}
+	}
+
+	private static void logAndSysout(String message) {
+		LOG.info(message);
+		System.out.println(message);
 	}
 }
 

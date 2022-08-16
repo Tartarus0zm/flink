@@ -288,6 +288,24 @@ public class YarnConfigOptions {
 			.withDescription("Define timeout for yarn black node when failover. Zero or negative value means " +
 				"no black node. Once yarn black node is found, add it to blacklist and kill all containers on it.");
 
+	// The format https://yarn-lt.corp.kuaishou.com/proxy/<appId>/#/overview will be truncated by #
+	// So we use https://yarn-lt.corp.kuaishou.com/proxy/<appId>/
+	// Don't forget the last "/", or the URL jump will fail.
+	public static final ConfigOption<String> FLINK_JOB_URL_PATTERN =
+		key("yarn.application.flink-job.url-pattern")
+			.stringType()
+			.noDefaultValue()
+			.withDescription(
+				"Specify flink job's url pattern, like "
+					+ "https://yarn-lt.corp.kuaishou.com/proxy/<appId>/");
+
+	public static final ConfigOption<String> APP_MASTER_URL_PATTERN =
+		key("yarn.application.app-master.url-pattern")
+			.stringType()
+			.noDefaultValue()
+			.withDescription(
+				"Specify app master's url pattern, like "
+					+ "https://yarn-lt.corp.kuaishou.com/cluster/app/<appId>");
 	// ------------------------------------------------------------------------
 
 	/** This class is not meant to be instantiated. */
