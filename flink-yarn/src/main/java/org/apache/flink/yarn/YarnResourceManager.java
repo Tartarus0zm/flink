@@ -1063,13 +1063,13 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 		diagnostics += ",container exitCode:" + exitCode;
 		switch (exitCode) {
 			case -100 :
-				diagnostics += ",yarn节点故障主动下线导致退出";
+				diagnostics += ",AM主动回收container导致退出";
 				break;
 			case -101 :
-				diagnostics += ",磁盘损坏、container log大小超限导致退出";
+				diagnostics += ",磁盘损坏导致container退出";
 				break;
 			case -102 :
-				diagnostics += ",container被抢占导致退出";
+				diagnostics += ",队列资源紧张container被高优任务抢占导致退出";
 				break;
 			case -103 :
 				diagnostics += ",container所占虚拟内存超限导致退出";
@@ -1077,17 +1077,11 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 			case -104 :
 				diagnostics += ",container所占物理内存超限导致退出";
 				break;
-			case -105 :
-				diagnostics += ",AM主动回收container导致退出";
-				break;
-			case -106 :
-				diagnostics += ",RM回收container导致退出";
-				break;
 			case -107 :
-				diagnostics += ",APP已经结束残留container被退出";
+				diagnostics += ",APP已经结束残留container被清理退出";
 				break;
 			case -108 :
-				diagnostics += ",混布任务container资源紧张被回收";
+				diagnostics += ",混布任务资源紧张container被回收导致退出";
 				break;
 			case -109 :
 				diagnostics += ",container data使用磁盘容量超限导致退出";
@@ -1096,7 +1090,13 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 				diagnostics += ",container使用线程数超限导致退出";
 				break;
 			case -111 :
-				diagnostics += ",container使用FD文件句柄数超限导致退出";
+				diagnostics += ",container使用fd文件句柄数超限导致退出";
+				break;
+			case -112 :
+				diagnostics += ",yarn节点故障主动下线导致退出";
+				break;
+			case -113 :
+				diagnostics += ",container使用log大小超限导致退出";
 				break;
 			case 137 :
 				diagnostics += ",container进程使用物理内存超限被kill导致退出";
