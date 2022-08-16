@@ -1105,7 +1105,6 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 				diagnostics += ",container进程被异常kill导致退出";
 				break;
 			default:
-				diagnostics += ",原因待定";
 				break;
 		}
 		diagnostics += ",详细解释参考文档：" + kwaiFlinkDocument;
