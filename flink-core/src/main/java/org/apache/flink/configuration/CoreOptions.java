@@ -419,4 +419,8 @@ public class CoreOptions {
 	public static final ConfigOption<Boolean> DOWNGRADE_RECOVERY = key("job.downgrade-recovery")
 			.defaultValue(false)
 			.withDescription("Decide whether the job is downgrade recovery.");
+
+	public static final ConfigOption<String> KWAI_FLINK_DOCUMENT = key("kwai.flink.document")
+		.defaultValue("https://docs.corp.kuaishou.com/k/home/VNyfSmvKp7tE/fcADuRjM2JhdUyX-9kVickJBw#section=h.thefvz9q09lk")
+		.withDescription("flink job guide document for kwai user.");
 }

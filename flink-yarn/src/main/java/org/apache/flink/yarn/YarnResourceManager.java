@@ -23,6 +23,7 @@ import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.CoreOptions;
 import org.apache.flink.configuration.GlobalConfiguration;
 import org.apache.flink.configuration.IllegalConfigurationException;
 import org.apache.flink.configuration.ResourceManagerOptions;
@@ -161,6 +162,7 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 	protected ScheduledExecutorService executor;
 
 	private final long yarnBlackNodeTimeout;
+	private final String kwaiFlinkDocument;
 
 	public YarnResourceManager(
 			RpcService rpcService,
@@ -236,6 +238,7 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 		this.slowContainerReplaceMaxNum = flinkConfig.getInteger(YarnConfigOptions.SLOW_CONTAINER_REPLACE_MAX_NUM);
 
 		yarnBlackNodeTimeout = flinkConfig.getLong(YarnConfigOptions.BLACK_NODE_TIMEOUT);
+		kwaiFlinkDocument = flinkConfig.getString(CoreOptions.KWAI_FLINK_DOCUMENT);
 	}
 
 	protected AMRMClientAsync<AMRMClient.ContainerRequest> createAndStartResourceManagerClient(
@@ -467,6 +470,7 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 					if (diagnostics == null) {
 						diagnostics = "Kwai flink: " + resourceId + " has Completed";
 					}
+					diagnostics = processContainerStatus(containerStatus, diagnostics);
 
 					Exception diagnosticsException = new Exception(diagnostics);
 					if (yarnWorkerNode != null && yarnWorkerNode.getContainer() != null) {
@@ -1052,5 +1056,59 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 			}
 		}
 		return hostResourceIDs;
+	}
+
+	private String processContainerStatus(ContainerStatus containerStatus, String diagnostics) {
+		int exitCode = containerStatus.getExitStatus();
+		diagnostics += ",container exitCode:" + exitCode;
+		switch (exitCode) {
+			case -100 :
+				diagnostics += ",AM主动回收container导致退出";
+				break;
+			case -101 :
+				diagnostics += ",磁盘损坏导致container退出";
+				break;
+			case -102 :
+				diagnostics += ",队列资源紧张container被高优任务抢占导致退出";
+				break;
+			case -103 :
+				diagnostics += ",container所占虚拟内存超限导致退出";
+				break;
+			case -104 :
+				diagnostics += ",container所占物理内存超限导致退出";
+				break;
+			case -107 :
+				diagnostics += ",APP已经结束残留container被清理退出";
+				break;
+			case -108 :
+				diagnostics += ",混布任务资源紧张container被回收导致退出";
+				break;
+			case -109 :
+				diagnostics += ",container data使用磁盘容量超限导致退出";
+				break;
+			case -110 :
+				diagnostics += ",container使用线程数超限导致退出";
+				break;
+			case -111 :
+				diagnostics += ",container使用fd文件句柄数超限导致退出";
+				break;
+			case -112 :
+				diagnostics += ",yarn节点故障主动下线导致退出";
+				break;
+			case -113 :
+				diagnostics += ",container使用log大小超限导致退出";
+				break;
+			case 137 :
+				diagnostics += ",container进程使用物理内存超限被kill导致退出";
+				break;
+			case 143 :
+				diagnostics += ",container进程被异常kill导致退出";
+				break;
+			default:
+				break;
+		}
+		diagnostics += ",详细解释参考文档：" + kwaiFlinkDocument;
+
+		return diagnostics;
 	}
 }
