@@ -18,9 +18,11 @@
 
 package org.apache.flink.runtime.checkpoint;
 
+import com.google.gson.Gson;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
+import org.apache.flink.runtime.JobExceptionInfo;
 import org.apache.flink.runtime.checkpoint.hooks.MasterHooks;
 import org.apache.flink.runtime.concurrent.FutureUtils;
 import org.apache.flink.runtime.concurrent.ScheduledExecutor;
@@ -29,6 +31,7 @@ import org.apache.flink.runtime.executiongraph.Execution;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.executiongraph.ExecutionJobVertex;
 import org.apache.flink.runtime.executiongraph.ExecutionVertex;
+import org.apache.flink.runtime.executiongraph.IntermediateResult;
 import org.apache.flink.runtime.executiongraph.JobStatusListener;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobgraph.OperatorID;
@@ -41,6 +44,9 @@ import org.apache.flink.runtime.state.CompletedCheckpointStorageLocation;
 import org.apache.flink.runtime.state.SharedStateRegistry;
 import org.apache.flink.runtime.state.SharedStateRegistryFactory;
 import org.apache.flink.runtime.state.StateBackend;
+import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
+import org.apache.flink.runtime.util.KafkaSender;
+import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkRuntimeException;
 import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.StringUtils;
@@ -50,15 +56,19 @@ import org.apache.flink.util.clock.SystemClock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
 import java.io.IOException;
+
 import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.LinkedList;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -192,6 +202,9 @@ public class CheckpointCoordinator {
 	private CheckpointCoordinatorConfiguration chkConfig;
 
 	private volatile boolean syncSavepointFinished = false;
+
+	private final KafkaSender exceptionSender;
+	private final JobExceptionInfo checkpointFailureInfo;
 	// --------------------------------------------------------------------------------------------
 
 	public CheckpointCoordinator(
@@ -221,7 +234,8 @@ public class CheckpointCoordinator {
 			timer,
 			sharedStateRegistryFactory,
 			failureManager,
-			SystemClock.getInstance());
+			SystemClock.getInstance(),
+			null);
 	}
 
 	@VisibleForTesting
@@ -238,7 +252,8 @@ public class CheckpointCoordinator {
 			ScheduledExecutor timer,
 			SharedStateRegistryFactory sharedStateRegistryFactory,
 			CheckpointFailureManager failureManager,
-			Clock clock) {
+			Clock clock,
+			KafkaSender exceptionSender) {
 
 		// sanity checks
 		checkNotNull(checkpointStateBackend);
@@ -274,6 +289,9 @@ public class CheckpointCoordinator {
 		this.isPreferCheckpointForRecovery = chkConfig.isPreferCheckpointForRecovery();
 		this.failureManager = checkNotNull(failureManager);
 		this.clock = checkNotNull(clock);
+
+		this.exceptionSender = exceptionSender;
+		this.checkpointFailureInfo = new JobExceptionInfo(job.toHexString());
 
 		this.recentPendingCheckpoints = new ArrayDeque<>(NUM_GHOST_CHECKPOINT_IDS);
 		this.masterHooks = new HashMap<>();
@@ -494,9 +512,68 @@ public class CheckpointCoordinator {
 			long latestGeneratedCheckpointId = getCheckpointIdCounter().get();
 			// here we can not get the failed pending checkpoint's id,
 			// so we pass the negative latest generated checkpoint id as a special flag
-			failureManager.handleJobLevelCheckpointException(e, -1 * latestGeneratedCheckpointId);
+			long checkpointId = -1 * latestGeneratedCheckpointId;
+			sendCheckpointExceptionInfo(checkpointId, null, e);
+			failureManager.handleJobLevelCheckpointException(e, checkpointId);
 			return FutureUtils.completedExceptionally(e);
 		}
+	}
+
+	private void sendCheckpointExceptionInfo(long checkpointId,
+											 @Nullable ExecutionVertex executionVertex,
+											 @Nonnull CheckpointException exception) {
+		if (exceptionSender != null) {
+			if (exception.getCheckpointFailureReason() == CheckpointFailureReason.CHECKPOINT_EXPIRED) {
+				executionVertex = getFirstExpired(checkpointId);
+			}
+
+			String exceptionStr = ExceptionUtils.stringifyException(exception);
+
+			if (executionVertex != null && executionVertex.getCurrentExecutionAttempt() != null) {
+				Execution execution = executionVertex.getCurrentExecutionAttempt();
+				TaskManagerLocation location = execution.getAssignedResourceLocation();
+				String taskNameWithSubtask = execution.getVertex().getTaskNameWithSubtaskIndex();
+				String host = location != null ? location.getFQDNHostname() : null;
+				String containerId = location != null ? location.getResourceID().toString() : null;
+				checkpointFailureInfo.resetJobInfo(host, containerId, taskNameWithSubtask,
+					null, checkpointId, exceptionStr);
+				LOG.info("Checkpoint {} failed on task {}, address is {}.", checkpointId, taskNameWithSubtask, location);
+			} else {
+				checkpointFailureInfo.resetJobInfo(null, null, null, null,
+					checkpointId, exceptionStr);
+			}
+
+			String exceptionInfo = new Gson().toJson(checkpointFailureInfo);
+			LOG.debug("Send checkpoint failure info to kafka: {}.", exceptionInfo);
+			exceptionSender.send(exceptionInfo);
+		}
+	}
+
+	private ExecutionVertex getFirstExpired(long checkpointId) {
+		Map<ExecutionJobVertex, ExecutionVertex> jobVertexFirstSubtaskMap = new HashMap<>();
+		for (ExecutionVertex executionVertex: pendingCheckpoints.get(checkpointId).getNotYetAcknowledgedTasks().values()) {
+			ExecutionJobVertex executionJobVertex = executionVertex.getJobVertex();
+			if (!jobVertexFirstSubtaskMap.containsKey(executionJobVertex)
+				|| executionVertex.getParallelSubtaskIndex() < jobVertexFirstSubtaskMap.get(executionJobVertex).getParallelSubtaskIndex()) {
+				jobVertexFirstSubtaskMap.put(executionJobVertex, executionVertex);
+			}
+		}
+
+		// Start from any jobVertex to find the earliest jobVertex by breadth traversal.
+		ExecutionJobVertex firstJobVertex = jobVertexFirstSubtaskMap.entrySet().iterator().next().getKey();
+		Deque<ExecutionJobVertex> deque = new LinkedList<>();
+		deque.add(firstJobVertex);
+		while (!deque.isEmpty()) {
+			ExecutionJobVertex currentJobVertex = deque.pollFirst();
+			for (IntermediateResult intermediateResult : currentJobVertex.getInputs()) {
+				ExecutionJobVertex producer = intermediateResult.getProducer();
+				deque.add(producer);
+				if (jobVertexFirstSubtaskMap.containsKey(producer)) {
+					firstJobVertex = producer;
+				}
+			}
+		}
+		return jobVertexFirstSubtaskMap.get(firstJobVertex);
 	}
 
 	@VisibleForTesting
@@ -1523,6 +1600,8 @@ public class CheckpointCoordinator {
 
 		discardSynchronousSavepointIfRequired(pendingCheckpoint);
 		CheckpointException exception = new CheckpointException(reason, cause);
+		long checkpointId = pendingCheckpoint.getCheckpointId();
+		sendCheckpointExceptionInfo(checkpointId, null, exception);
 		pendingCheckpoint.abort(reason, cause);
 		failureManager.handleJobLevelCheckpointException(exception, pendingCheckpoint.getCheckpointId());
 
@@ -1545,8 +1624,11 @@ public class CheckpointCoordinator {
 
 		discardSynchronousSavepointIfRequired(pendingCheckpoint);
 		CheckpointException exception = new CheckpointException(reason, cause);
+		long checkpointId = pendingCheckpoint.getCheckpointId();
+		sendCheckpointExceptionInfo(checkpointId,
+			pendingCheckpoint.getNotYetAcknowledgedTasks().get(executionAttemptID), exception);
 		pendingCheckpoint.abort(reason, cause);
-		failureManager.handleTaskLevelCheckpointException(exception, pendingCheckpoint.getCheckpointId(), executionAttemptID);
+		failureManager.handleTaskLevelCheckpointException(exception, checkpointId, executionAttemptID);
 
 		checkAndResetCheckpointScheduler();
 	}

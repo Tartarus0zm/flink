@@ -259,6 +259,18 @@ public class JobManagerOptions {
 			.defaultValue(10000L)
 			.withDescription("The timeout to cancel job forcefully after syncSavepoint finished.");
 
+	// Only config realtime jobs currently.
+	public static final ConfigOption<String> EXCEPTION_SENDER_TOPIC =
+		key("jobmanager.exception.sender.topic")
+			.noDefaultValue()
+			.withDescription("The kafka topic to send when the job or the checkpoint encounter exceptions.");
+
+	// Only config realtime jobs currently.
+	public static final ConfigOption<String> EXCEPTION_SENDER_BOOTSTRAP_SERVERS =
+		key("jobmanager.exception.sender.bootstrap-servers")
+			.noDefaultValue()
+			.withDescription("The kafka bootstrapServers to send when the job or the checkpoint encounter exceptions.");
+
 	// ---------------------------------------------------------------------------------------------
 
 	private JobManagerOptions() {

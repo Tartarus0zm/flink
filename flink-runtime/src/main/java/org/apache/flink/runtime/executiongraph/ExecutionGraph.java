@@ -18,6 +18,7 @@
 
 package org.apache.flink.runtime.executiongraph;
 
+import com.google.gson.Gson;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.ArchivedExecutionConfig;
 import org.apache.flink.api.common.ExecutionConfig;
@@ -27,9 +28,11 @@ import org.apache.flink.api.common.accumulators.Accumulator;
 import org.apache.flink.api.common.accumulators.AccumulatorHelper;
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.metrics.Counter;
 import org.apache.flink.metrics.SimpleCounter;
 import org.apache.flink.runtime.JobException;
+import org.apache.flink.runtime.JobExceptionInfo;
 import org.apache.flink.runtime.accumulators.AccumulatorSnapshot;
 import org.apache.flink.runtime.accumulators.StringifiedAccumulatorResult;
 import org.apache.flink.runtime.blob.BlobWriter;
@@ -41,6 +44,7 @@ import org.apache.flink.runtime.checkpoint.CheckpointStatsSnapshot;
 import org.apache.flink.runtime.checkpoint.CheckpointStatsTracker;
 import org.apache.flink.runtime.checkpoint.CompletedCheckpointStore;
 import org.apache.flink.runtime.checkpoint.MasterTriggerRestoreHook;
+import org.apache.flink.runtime.clusterframework.types.BlackNode;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.concurrent.FutureUtils;
 import org.apache.flink.runtime.concurrent.FutureUtils.ConjunctFuture;
@@ -76,6 +80,7 @@ import org.apache.flink.runtime.state.SharedStateRegistry;
 import org.apache.flink.runtime.state.StateBackend;
 import org.apache.flink.runtime.taskmanager.DispatcherThreadFactory;
 import org.apache.flink.runtime.taskmanager.TaskExecutionState;
+import org.apache.flink.runtime.util.KafkaSender;
 import org.apache.flink.types.Either;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
@@ -85,6 +90,7 @@ import org.apache.flink.util.SerializedThrowable;
 import org.apache.flink.util.SerializedValue;
 import org.apache.flink.util.StringUtils;
 
+import org.apache.flink.util.clock.SystemClock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -335,6 +341,9 @@ public class ExecutionGraph implements AccessExecutionGraph {
 
 	private final boolean approximateLocalRecovery;
 
+	private final KafkaSender exceptionSender;
+	private final JobExceptionInfo jobFailureInfo;
+
 	// --------------------------------------------------------------------------------------------
 	//   Constructors
 	// --------------------------------------------------------------------------------------------
@@ -356,7 +365,8 @@ public class ExecutionGraph implements AccessExecutionGraph {
 			JobMasterPartitionTracker partitionTracker,
 			ScheduleMode scheduleMode,
 			ConcurrentHashMap<String, String> dynamicConf,
-			boolean approximateLocalRecovery) throws IOException {
+			boolean approximateLocalRecovery,
+			Configuration jobManagerConfig) throws IOException {
 
 		this.jobInformation = Preconditions.checkNotNull(jobInformation);
 
@@ -418,6 +428,24 @@ public class ExecutionGraph implements AccessExecutionGraph {
 			partitionTracker);
 		this.dynamicConf = dynamicConf;
 		this.approximateLocalRecovery = approximateLocalRecovery;
+
+		this.exceptionSender = generateExceptionSender(jobManagerConfig);
+		this.jobFailureInfo = new JobExceptionInfo(jobInformation.getJobId().toHexString());
+	}
+
+	// TODO: Get the bootstraps from rest and use dynamic kafka client for cluster change.
+	private KafkaSender generateExceptionSender(Configuration configuration) {
+		String bootstrapServers = configuration.getString(JobManagerOptions.EXCEPTION_SENDER_BOOTSTRAP_SERVERS);
+		String topic = configuration.getString(JobManagerOptions.EXCEPTION_SENDER_TOPIC);
+		if (!StringUtils.isNullOrWhitespaceOnly(bootstrapServers)
+			&& !StringUtils.isNullOrWhitespaceOnly(topic)) {
+			return new KafkaSender(bootstrapServers, topic);
+		} else {
+			LOG.warn("The {} is {} and {} is {}. They should be valid values, or we can not send failures.",
+				JobManagerOptions.EXCEPTION_SENDER_BOOTSTRAP_SERVERS.key(), bootstrapServers,
+				JobManagerOptions.EXCEPTION_SENDER_TOPIC.key(), topic);
+			return null;
+		}
 	}
 
 	public void start(@Nonnull ComponentMainThreadExecutor jobMasterMainThreadExecutor) {
@@ -540,7 +568,9 @@ public class ExecutionGraph implements AccessExecutionGraph {
 			ioExecutor,
 			new ScheduledExecutorServiceAdapter(checkpointCoordinatorTimer),
 			SharedStateRegistry.DEFAULT_FACTORY,
-			failureManager);
+			failureManager,
+			SystemClock.getInstance(),
+			exceptionSender);
 
 		// register the master hooks on the checkpoint coordinator
 		for (MasterTriggerRestoreHook<?> hook : masterHooks) {
@@ -1813,6 +1843,7 @@ public class ExecutionGraph implements AccessExecutionGraph {
 
 		if (newExecutionState == ExecutionState.FAILED && error != null) {
 			LOG.info("Detect task failure and notify listeners");
+			sendJobExceptionInfo(execution, error);
 			notifyTaskFailureListener(execution, error);
 		}
 
@@ -1844,6 +1875,20 @@ public class ExecutionGraph implements AccessExecutionGraph {
 					failGlobal(ex);
 				}
 			}
+		}
+	}
+
+	private void sendJobExceptionInfo(Execution execution, Throwable exception) {
+		if (exceptionSender != null) {
+			BlackNode blackNode = BlackNode.extract(execution, exception);
+			String host = blackNode != null ? blackNode.getHostName() : null;
+			String containerId = blackNode != null && blackNode.getContainerId() != null ? blackNode.getContainerId().toString() : null;
+			jobFailureInfo.resetJobInfo(host, containerId, execution.getVertex().getTaskNameWithSubtaskIndex(),
+				ExceptionUtils.stringifyException(exception), 0, null);
+
+			String exceptionInfo = new Gson().toJson(jobFailureInfo);
+			LOG.debug("Send job failure info to kafka: {}.", exceptionInfo);
+			exceptionSender.send(exceptionInfo);
 		}
 	}
 
