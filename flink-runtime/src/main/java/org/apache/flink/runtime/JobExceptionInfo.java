@@ -24,7 +24,9 @@ public class JobExceptionInfo implements Serializable {
 	// The first failed task. If the remote taskmanager is lost, then host and taskmanagerId will be its.
 	private String failedTask;
 	private String jobException;
+
 	private long checkpointId;
+	private String checkpointFailureReason;
 	private String checkpointException;
 
 	public JobExceptionInfo(String jobId) {
@@ -41,12 +43,13 @@ public class JobExceptionInfo implements Serializable {
 	}
 
 	public void resetJobInfo(String host, String taskmanagerId, String taskNameWithSubtask, String jobException,
-							 long checkpointId, String checkpointException) {
+							 long checkpointId, String checkpointFailureReason, String checkpointException) {
 		this.host = host;
 		this.taskmanagerId = taskmanagerId;
 		this.failedTask = taskNameWithSubtask;
 		this.jobException = jobException;
 		this.checkpointId = checkpointId;
+		this.checkpointFailureReason = checkpointFailureReason;
 		this.checkpointException = checkpointException;
 	}
 }

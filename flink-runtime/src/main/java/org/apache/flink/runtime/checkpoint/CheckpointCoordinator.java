@@ -528,6 +528,7 @@ public class CheckpointCoordinator {
 			}
 
 			String exceptionStr = ExceptionUtils.stringifyException(exception);
+			String checkpointFailureReason = exception.getCheckpointFailureReason().name();
 
 			if (executionVertex != null && executionVertex.getCurrentExecutionAttempt() != null) {
 				Execution execution = executionVertex.getCurrentExecutionAttempt();
@@ -536,11 +537,11 @@ public class CheckpointCoordinator {
 				String host = location != null ? location.getFQDNHostname() : null;
 				String containerId = location != null ? location.getResourceID().toString() : null;
 				checkpointFailureInfo.resetJobInfo(host, containerId, taskNameWithSubtask,
-					null, checkpointId, exceptionStr);
+					null, checkpointId, checkpointFailureReason, exceptionStr);
 				LOG.info("Checkpoint {} failed on task {}, address is {}.", checkpointId, taskNameWithSubtask, location);
 			} else {
 				checkpointFailureInfo.resetJobInfo(null, null, null, null,
-					checkpointId, exceptionStr);
+					checkpointId, checkpointFailureReason, exceptionStr);
 			}
 
 			String exceptionInfo = new Gson().toJson(checkpointFailureInfo);
