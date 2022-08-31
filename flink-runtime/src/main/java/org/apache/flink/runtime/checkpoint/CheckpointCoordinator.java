@@ -18,7 +18,6 @@
 
 package org.apache.flink.runtime.checkpoint;
 
-import com.google.gson.Gson;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
@@ -29,9 +28,9 @@ import org.apache.flink.runtime.concurrent.ScheduledExecutor;
 import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.executiongraph.Execution;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
+import org.apache.flink.runtime.executiongraph.ExecutionGraph;
 import org.apache.flink.runtime.executiongraph.ExecutionJobVertex;
 import org.apache.flink.runtime.executiongraph.ExecutionVertex;
-import org.apache.flink.runtime.executiongraph.IntermediateResult;
 import org.apache.flink.runtime.executiongraph.JobStatusListener;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobgraph.OperatorID;
@@ -45,7 +44,7 @@ import org.apache.flink.runtime.state.SharedStateRegistry;
 import org.apache.flink.runtime.state.SharedStateRegistryFactory;
 import org.apache.flink.runtime.state.StateBackend;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
-import org.apache.flink.runtime.util.KafkaSender;
+import org.apache.flink.runtime.util.KafkaJobExceptionSender;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkRuntimeException;
 import org.apache.flink.util.Preconditions;
@@ -62,13 +61,12 @@ import javax.annotation.Nullable;
 import java.io.IOException;
 
 import java.util.ArrayDeque;
-import java.util.Deque;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.LinkedList;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -203,7 +201,7 @@ public class CheckpointCoordinator {
 
 	private volatile boolean syncSavepointFinished = false;
 
-	private final KafkaSender exceptionSender;
+	private final KafkaJobExceptionSender exceptionSender;
 	private final JobExceptionInfo checkpointFailureInfo;
 	// --------------------------------------------------------------------------------------------
 
@@ -253,7 +251,7 @@ public class CheckpointCoordinator {
 			SharedStateRegistryFactory sharedStateRegistryFactory,
 			CheckpointFailureManager failureManager,
 			Clock clock,
-			KafkaSender exceptionSender) {
+			KafkaJobExceptionSender exceptionSender) {
 
 		// sanity checks
 		checkNotNull(checkpointStateBackend);
@@ -544,37 +542,37 @@ public class CheckpointCoordinator {
 					checkpointId, checkpointFailureReason, exceptionStr);
 			}
 
-			String exceptionInfo = new Gson().toJson(checkpointFailureInfo);
-			LOG.debug("Send checkpoint failure info to kafka: {}.", exceptionInfo);
-			exceptionSender.send(exceptionInfo);
+			exceptionSender.send(checkpointFailureInfo);
 		}
 	}
 
 	private ExecutionVertex getFirstExpired(long checkpointId) {
+		Collection<ExecutionVertex> notYetAcknowledgedTasks = pendingCheckpoints.get(checkpointId)
+			.getNotYetAcknowledgedTasks().values();
+		if (notYetAcknowledgedTasks.isEmpty()) {
+			LOG.warn("There are no notYetAcknowledgedTasks for expired checkpoint {}.", checkpointId);
+			return null;
+		}
+
 		Map<ExecutionJobVertex, ExecutionVertex> jobVertexFirstSubtaskMap = new HashMap<>();
-		for (ExecutionVertex executionVertex: pendingCheckpoints.get(checkpointId).getNotYetAcknowledgedTasks().values()) {
+		for (ExecutionVertex executionVertex: notYetAcknowledgedTasks) {
 			ExecutionJobVertex executionJobVertex = executionVertex.getJobVertex();
 			if (!jobVertexFirstSubtaskMap.containsKey(executionJobVertex)
-				|| executionVertex.getParallelSubtaskIndex() < jobVertexFirstSubtaskMap.get(executionJobVertex).getParallelSubtaskIndex()) {
+				|| executionVertex.getParallelSubtaskIndex() < jobVertexFirstSubtaskMap.get(executionJobVertex)
+					.getParallelSubtaskIndex()) {
 				jobVertexFirstSubtaskMap.put(executionJobVertex, executionVertex);
 			}
 		}
 
-		// Start from any jobVertex to find the earliest jobVertex by breadth traversal.
-		ExecutionJobVertex firstJobVertex = jobVertexFirstSubtaskMap.entrySet().iterator().next().getKey();
-		Deque<ExecutionJobVertex> deque = new LinkedList<>();
-		deque.add(firstJobVertex);
-		while (!deque.isEmpty()) {
-			ExecutionJobVertex currentJobVertex = deque.pollFirst();
-			for (IntermediateResult intermediateResult : currentJobVertex.getInputs()) {
-				ExecutionJobVertex producer = intermediateResult.getProducer();
-				deque.add(producer);
-				if (jobVertexFirstSubtaskMap.containsKey(producer)) {
-					firstJobVertex = producer;
-				}
+		ExecutionGraph executionGraph = notYetAcknowledgedTasks.iterator().next().getExecutionGraph();
+		for (ExecutionJobVertex executionJobVertex: executionGraph.getVerticesTopologically()) {
+			if (jobVertexFirstSubtaskMap.containsKey(executionJobVertex)) {
+				return jobVertexFirstSubtaskMap.get(executionJobVertex);
 			}
 		}
-		return jobVertexFirstSubtaskMap.get(firstJobVertex);
+
+		LOG.warn("Fail to get the first expired task for checkpoint {} and just return null.", checkpointId);
+		return null;
 	}
 
 	@VisibleForTesting

@@ -9,9 +9,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.Properties;
 
 /**
- * Send flink info to kafka for future analysis.
+ * Send flink info to kafka for future analysis. It is a common kafka sender.
  */
-public class KafkaSender implements Serializable {
+public abstract class KafkaSender<T> implements Serializable {
 	private final String topic;
 	private final KafkaProducer<byte[], byte[]> producer;
 
@@ -28,8 +28,10 @@ public class KafkaSender implements Serializable {
 		return new KafkaProducer<>(properties);
 	}
 
-	public void send(String message) {
-		producer.send(new ProducerRecord<>(topic, message.getBytes(StandardCharsets.UTF_8)));
+	protected void sendToKafka(byte[] bytes) {
+		producer.send(new ProducerRecord<>(topic, bytes));
 		producer.flush();
 	}
+
+	public abstract void send(T value);
 }

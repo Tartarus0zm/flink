@@ -1,13 +1,9 @@
 package org.apache.flink.runtime;
 
 import org.apache.flink.configuration.ConfigKeys;
-import org.apache.flink.util.StringUtils;
-import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.yarn.conf.YarnConfiguration;
 
 import java.io.Serializable;
-
-import static org.apache.flink.configuration.ConfigConstants.KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME;
 
 /**
  * Include job failure info and checkpoint failure info which need to be sent to kafka topic for future analysis.

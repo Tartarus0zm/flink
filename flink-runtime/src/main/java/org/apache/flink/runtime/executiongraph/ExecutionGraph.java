@@ -18,7 +18,6 @@
 
 package org.apache.flink.runtime.executiongraph;
 
-import com.google.gson.Gson;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.ArchivedExecutionConfig;
 import org.apache.flink.api.common.ExecutionConfig;
@@ -80,7 +79,7 @@ import org.apache.flink.runtime.state.SharedStateRegistry;
 import org.apache.flink.runtime.state.StateBackend;
 import org.apache.flink.runtime.taskmanager.DispatcherThreadFactory;
 import org.apache.flink.runtime.taskmanager.TaskExecutionState;
-import org.apache.flink.runtime.util.KafkaSender;
+import org.apache.flink.runtime.util.KafkaJobExceptionSender;
 import org.apache.flink.types.Either;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
@@ -341,7 +340,7 @@ public class ExecutionGraph implements AccessExecutionGraph {
 
 	private final boolean approximateLocalRecovery;
 
-	private final KafkaSender exceptionSender;
+	private final KafkaJobExceptionSender exceptionSender;
 	private final JobExceptionInfo jobFailureInfo;
 
 	// --------------------------------------------------------------------------------------------
@@ -434,12 +433,12 @@ public class ExecutionGraph implements AccessExecutionGraph {
 	}
 
 	// TODO: Get the bootstraps from rest and use dynamic kafka client for cluster change.
-	private KafkaSender generateExceptionSender(Configuration configuration) {
+	private KafkaJobExceptionSender generateExceptionSender(Configuration configuration) {
 		String bootstrapServers = configuration.getString(JobManagerOptions.EXCEPTION_SENDER_BOOTSTRAP_SERVERS);
 		String topic = configuration.getString(JobManagerOptions.EXCEPTION_SENDER_TOPIC);
 		if (!StringUtils.isNullOrWhitespaceOnly(bootstrapServers)
 			&& !StringUtils.isNullOrWhitespaceOnly(topic)) {
-			return new KafkaSender(bootstrapServers, topic);
+			return new KafkaJobExceptionSender(bootstrapServers, topic);
 		} else {
 			LOG.warn("The {} is {} and {} is {}. They should be valid values, or we can not send failures.",
 				JobManagerOptions.EXCEPTION_SENDER_BOOTSTRAP_SERVERS.key(), bootstrapServers,
@@ -1886,9 +1885,7 @@ public class ExecutionGraph implements AccessExecutionGraph {
 			jobFailureInfo.resetJobInfo(host, containerId, execution.getVertex().getTaskNameWithSubtaskIndex(),
 				ExceptionUtils.stringifyException(exception), 0, null, null);
 
-			String exceptionInfo = new Gson().toJson(jobFailureInfo);
-			LOG.debug("Send job failure info to kafka: {}.", exceptionInfo);
-			exceptionSender.send(exceptionInfo);
+			exceptionSender.send(jobFailureInfo);
 		}
 	}
 
