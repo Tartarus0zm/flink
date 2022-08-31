@@ -423,4 +423,14 @@ public class CoreOptions {
 	public static final ConfigOption<String> KWAI_FLINK_DOCUMENT = key("kwai.flink.document")
 		.defaultValue("https://docs.corp.kuaishou.com/k/home/VNyfSmvKp7tE/fcADuRjM2JhdUyX-9kVickJBw#section=h.thefvz9q09lk")
 		.withDescription("flink job guide document for kwai user.");
+
+	public static final ConfigOption<String> KWS_KAUTH_ADDRESS =
+		key("kwai.kws.kauth.address")
+			.defaultValue("https://kauth-server.corp.kuaishou.com")
+			.withDescription("whether job should fast fail, when generate kws credential got exception");
+
+	public static final ConfigOption<Boolean> JOB_FAST_FAIL_WHEN_KWS_CREDENTIAL_ERROR =
+		key("job.fast-fail.enable.when.kws.credential.error")
+			.defaultValue(false)
+			.withDescription("whether job should fast fail, when generate kws credential got exception");
 }
