@@ -184,7 +184,8 @@ public class ExecutionGraphBuilder {
 					partitionTracker,
 					jobGraph.getScheduleMode(),
 					jobGraph.getDynamicConf(),
-					jobGraph.isApproximateLocalRecovery());
+					jobGraph.isApproximateLocalRecovery(),
+					jobManagerConfig);
 		} catch (IOException e) {
 			throw new JobException("Could not create the ExecutionGraph.", e);
 		}

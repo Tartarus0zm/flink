@@ -244,6 +244,10 @@ public class PendingCheckpoint {
 		}
 	}
 
+	public Map<ExecutionAttemptID, ExecutionVertex> getNotYetAcknowledgedTasks() {
+		return notYetAcknowledgedTasks;
+	}
+
 	// ------------------------------------------------------------------------
 	//  Progress and Completion
 	// ------------------------------------------------------------------------
