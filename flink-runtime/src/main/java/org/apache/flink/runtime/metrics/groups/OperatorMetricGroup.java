@@ -40,12 +40,15 @@ public class OperatorMetricGroup extends ComponentMetricGroup<TaskMetricGroup> {
 
 	private final OperatorIOMetricGroup ioMetrics;
 
+	private final OperatorCheckpointMetricGroup checkpointMetrics;
+
 	public OperatorMetricGroup(MetricRegistry registry, TaskMetricGroup parent, OperatorID operatorID, String operatorName) {
 		super(registry, registry.getScopeFormats().getOperatorFormat().formatScope(checkNotNull(parent), operatorID, operatorName), parent);
 		this.operatorID = operatorID;
 		this.operatorName = operatorName;
 
 		ioMetrics = new OperatorIOMetricGroup(this);
+		checkpointMetrics = new OperatorCheckpointMetricGroup(this);
 	}
 
 	// ------------------------------------------------------------------------
@@ -70,6 +73,15 @@ public class OperatorMetricGroup extends ComponentMetricGroup<TaskMetricGroup> {
 	 */
 	public OperatorIOMetricGroup getIOMetricGroup() {
 		return ioMetrics;
+	}
+
+	/**
+	 * Returns the OperatorCheckpointMetricGroup for this operator.
+	 *
+	 * @return OperatorCheckpointMetricGroup for this operator.
+	 */
+	public OperatorCheckpointMetricGroup getCheckpointMetricGroup() {
+		return checkpointMetrics;
 	}
 
 	// ------------------------------------------------------------------------

@@ -37,6 +37,7 @@ import org.apache.flink.runtime.checkpoint.CheckpointFailureReason;
 import org.apache.flink.runtime.checkpoint.CheckpointOptions;
 import org.apache.flink.runtime.execution.Environment;
 import org.apache.flink.runtime.jobgraph.OperatorID;
+import org.apache.flink.runtime.metrics.groups.OperatorCheckpointMetricGroup;
 import org.apache.flink.runtime.metrics.groups.OperatorMetricGroup;
 import org.apache.flink.runtime.metrics.groups.TaskManagerJobMetricGroup;
 import org.apache.flink.runtime.metrics.groups.UnregisteredMetricGroups;
@@ -404,20 +405,35 @@ public abstract class AbstractStreamOperator<OUT>
 			keyGroupRange,
 			getContainingTask().getCancelables());
 
+		OperatorCheckpointMetricGroup checkpointMetricGroup = metrics.getCheckpointMetricGroup();
+
 		try {
+			long startMillis = System.currentTimeMillis();
+
 			snapshotState(snapshotContext);
 
 			snapshotInProgress.setKeyedStateRawFuture(snapshotContext.getKeyedStateStreamFuture());
 			snapshotInProgress.setOperatorStateRawFuture(snapshotContext.getOperatorStateStreamFuture());
 
+			long rawEndMillis = System.currentTimeMillis();
+			checkpointMetricGroup.updateRawCheckpointSyncDurationMillis(rawEndMillis - startMillis);
+
+			long operatorEndMillis = rawEndMillis;
 			if (null != operatorStateBackend) {
 				snapshotInProgress.setOperatorStateManagedFuture(
 					operatorStateBackend.snapshot(checkpointId, timestamp, factory, checkpointOptions));
+
+				operatorEndMillis = System.currentTimeMillis();
+				checkpointMetricGroup.updateOperatorCheckpointSyncDurationMillis(operatorEndMillis - rawEndMillis);
 			}
 
+			long keyedEndMillis = operatorEndMillis;
 			if (null != keyedStateBackend) {
 				snapshotInProgress.setKeyedStateManagedFuture(
 					keyedStateBackend.snapshot(checkpointId, timestamp, factory, checkpointOptions));
+
+				keyedEndMillis = System.currentTimeMillis();
+				checkpointMetricGroup.updateKeyedCheckpointSyncDurationMillis(keyedEndMillis - operatorEndMillis);
 			}
 		} catch (Exception snapshotException) {
 			try {
