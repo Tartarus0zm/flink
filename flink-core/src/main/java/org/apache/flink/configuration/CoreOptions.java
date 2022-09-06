@@ -430,7 +430,7 @@ public class CoreOptions {
 			.withDescription("whether job should fast fail, when generate kws credential got exception");
 
 	public static final ConfigOption<Boolean> JOB_FAST_FAIL_WHEN_KWS_CREDENTIAL_ERROR =
-		key("job.fast-fail.enable.when.kws.credential.error")
+		key("kwai.kws.kauth.fast-fail-on-credential-error")
 			.defaultValue(false)
 			.withDescription("whether job should fast fail, when generate kws credential got exception");
 }
