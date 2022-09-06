@@ -18,6 +18,9 @@
 
 package org.apache.flink.yarn;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import org.apache.commons.lang.StringUtils;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
@@ -52,6 +55,7 @@ import org.apache.flink.runtime.webmonitor.history.HistoryServerUtils;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FileUtils;
 import org.apache.flink.util.FlinkException;
+import org.apache.flink.util.HttpUtil;
 import org.apache.flink.util.Preconditions;
 import org.apache.flink.yarn.configuration.YarnConfigOptions;
 import org.apache.flink.yarn.entrypoint.YarnJobClusterEntrypoint;
@@ -75,9 +79,11 @@ import org.apache.hadoop.yarn.conf.YarnConfiguration;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
+import java.net.InetAddress;
 import java.net.URL;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -96,6 +102,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 import static org.apache.flink.configuration.ConfigConstants.KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME;
+import static org.apache.flink.configuration.CoreOptions.JOB_FAST_FAIL_WHEN_KWS_CREDENTIAL_ERROR;
+import static org.apache.flink.configuration.CoreOptions.KWS_KAUTH_ADDRESS;
 
 /**
  * The yarn implementation of the resource manager. Used when the system is started
@@ -984,6 +992,13 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 				.put(ENV_FLINK_CONTAINER_ID, containerId);
 		taskExecutorLaunchContext.getEnvironment()
 				.put(ENV_FLINK_NODE_ID, host);
+
+		//a switch config decide whether to call kws logic
+		String kwsEnable = env.get("SWITCH_KWS_ENABLE");
+		if (kwsEnable != null && kwsEnable.equals("true")) {
+			taskExecutorLaunchContext.getEnvironment()
+				.put("KWS_SERVICE_CREDENTIAL", getKWSCredentail(flinkConfig, host));
+		}
 		return taskExecutorLaunchContext;
 	}
 
@@ -1062,46 +1077,46 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 		int exitCode = containerStatus.getExitStatus();
 		diagnostics += ",container exitCode:" + exitCode;
 		switch (exitCode) {
-			case -100 :
+			case -100:
 				diagnostics += ",AM主动回收container导致退出";
 				break;
-			case -101 :
+			case -101:
 				diagnostics += ",磁盘损坏导致container退出";
 				break;
-			case -102 :
+			case -102:
 				diagnostics += ",队列资源紧张container被高优任务抢占导致退出";
 				break;
-			case -103 :
+			case -103:
 				diagnostics += ",container所占虚拟内存超限导致退出";
 				break;
-			case -104 :
+			case -104:
 				diagnostics += ",container所占物理内存超限导致退出";
 				break;
-			case -107 :
+			case -107:
 				diagnostics += ",APP已经结束残留container被清理退出";
 				break;
-			case -108 :
+			case -108:
 				diagnostics += ",混布任务资源紧张container被回收导致退出";
 				break;
-			case -109 :
+			case -109:
 				diagnostics += ",container data使用磁盘容量超限导致退出";
 				break;
-			case -110 :
+			case -110:
 				diagnostics += ",container使用线程数超限导致退出";
 				break;
-			case -111 :
+			case -111:
 				diagnostics += ",container使用fd文件句柄数超限导致退出";
 				break;
-			case -112 :
+			case -112:
 				diagnostics += ",yarn节点故障主动下线导致退出";
 				break;
-			case -113 :
+			case -113:
 				diagnostics += ",container使用log大小超限导致退出";
 				break;
-			case 137 :
+			case 137:
 				diagnostics += ",container进程使用物理内存超限被kill导致退出";
 				break;
-			case 143 :
+			case 143:
 				diagnostics += ",container进程被异常kill导致退出";
 				break;
 			default:
@@ -1110,5 +1125,84 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 		diagnostics += ",详细解释参考文档：" + kwaiFlinkDocument;
 
 		return diagnostics;
+	}
+
+	private String getKWSCredentail(Configuration configuration, String host) throws Exception {
+		String credential = "";
+		try {
+			String catalog = env.get("KWS_SERVICE_CATALOG");
+			String sn = env.get("KWS_SERVICE_NAME");
+			if (StringUtils.isEmpty(catalog) || StringUtils.isEmpty(sn)) {
+				log.warn("setup kws environment, catalog or sn is empty.");
+				return credential;
+			}
+			String platform = "FLINK";
+			String ip = InetAddress.getByName(host).getHostAddress();
+
+			//generate payload
+			JsonObject jsonPayLoad = new JsonObject();
+			jsonPayLoad.addProperty("catalog", catalog);
+			jsonPayLoad.addProperty("sn", sn);
+			jsonPayLoad.addProperty("platform", platform);
+			jsonPayLoad.addProperty("ip", ip);
+			String jsonContent = jsonPayLoad.toString();
+			String payload = Base64.getEncoder().encodeToString(jsonContent.getBytes("UTF8"));
+			log.debug("kws payload:{}", payload);
+
+			//request auth interface to get sign
+			JsonObject requestJson = new JsonObject();
+			requestJson.addProperty("platform", platform);
+			requestJson.addProperty("payload", payload);
+			requestJson.addProperty("algorithm", "SHA256withRSA");
+			String requestBody = requestJson.toString();
+			String response = HttpUtil.sendPost(configuration.getString(KWS_KAUTH_ADDRESS) + getKauthRegionURL(), requestBody);
+			log.debug("request kauth response:{}", response);
+			String sign = resolveSign(response);
+			log.debug("kws sign:{}", sign);
+
+			credential = payload + "." + sign;
+			} catch (Exception e) {
+				if (configuration.get(JOB_FAST_FAIL_WHEN_KWS_CREDENTIAL_ERROR)) {
+					log.error("generate kws credential env got exception", e);
+					throw e;
+				} else {
+					log.warn("skip kws credential generate exception", e);
+				}
+			}
+		return credential;
+	}
+
+	public String getKauthRegionURL() {
+		String kauthRegionUrl = "";
+		String region = env.getOrDefault("KWS_SERVICE_REGION", "HB1").toUpperCase();
+		switch (region) {
+			case "HB1":
+				kauthRegionUrl = "/rest/platformSecurity/signPayload";
+				break;
+			case "HN1":
+				kauthRegionUrl = "/rest/hn/platformSecurity/buildCredential";
+				break;
+			case "SPG":
+				kauthRegionUrl = "/rest/sgp/platformSecurity/buildCredential";
+				break;
+			default:
+				kauthRegionUrl = "/rest/platformSecurity/signPayload";
+				break;
+		}
+		return kauthRegionUrl;
+	}
+
+	public String resolveSign(String response) throws Exception{
+		String sign = null;
+		JsonObject responseJson =  new JsonParser().parse(response).getAsJsonObject();
+		int responseCode = responseJson.get("code").getAsInt();
+		String msg = responseJson.get("msg").getAsString();
+		if (responseCode == 0) {
+			sign = responseJson.get("data").getAsJsonObject().get("sign").getAsString();
+		} else {
+			log.warn("kauth response code is:{}, error msg:{}", responseCode, msg);
+			throw new Exception("kauth response has error, code is:" + responseCode + ", error msg:" + msg);
+		}
+		return sign;
 	}
 }
