@@ -6,6 +6,7 @@ import org.apache.flink.configuration.ResourceManagerOptions;
 import org.apache.flink.runtime.clusterframework.types.BlackNode;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 
+import org.apache.flink.util.StringUtils;
 import org.apache.hadoop.yarn.client.api.AMRMClient;
 import org.apache.hadoop.yarn.client.api.async.AMRMClientAsync;
 import org.slf4j.Logger;
@@ -57,6 +58,21 @@ public class Blacklist {
 			ResourceManagerOptions.CONTAINER_FAILED_TIMES);
 		this.yarnBlacklistNum = flinkConfig.getInteger(ResourceManagerOptions.YARN_BLACKLIST_NUM);
 		this.factor = flinkConfig.getDouble(ResourceManagerOptions.CONTAINER_FAILED_TIMES_FACTOR);
+
+		init(flinkConfig.getString(ResourceManagerOptions.TEMPORARY_BLACK_LIST));
+	}
+
+	private void init(String blacklistStr) {
+		if (!StringUtils.isNullOrWhitespaceOnly(blacklistStr)) {
+			String[] blacklist = blacklistStr.split(",");
+			checkArgument(blacklist.length <= yarnBlacklistNum,
+				"The temporary blacklist's size is bigger than limited. Please modify "
+					+ ResourceManagerOptions.TEMPORARY_BLACK_LIST.key() + " or "
+					+ ResourceManagerOptions.YARN_BLACKLIST_NUM.key());
+			for (String blackNode: blacklist) {
+				reportAndUpdateNormalBlacklist(new BlackNode(blackNode.trim(), null, null));
+			}
+		}
 	}
 
 	// Add node multi times to make it the actual blackNode.
