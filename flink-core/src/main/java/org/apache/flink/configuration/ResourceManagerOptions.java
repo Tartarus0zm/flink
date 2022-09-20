@@ -193,6 +193,11 @@ public class ResourceManagerOptions {
 					"extra taskmanagers can replace the killed containers to speed up the recovery.")
 				.build());
 
+	public static final ConfigOption<String> TEMPORARY_BLACK_LIST =
+		key("resourcemanager.temporary-blacklist")
+			.noDefaultValue()
+			.withDescription("The black list which are splitted by comma(,) take effect in job's submission. They may be expired after some time.");
+
 	/**
 	 * Prefix for passing custom environment variables to Flink's master process.
 	 * For example for passing LD_LIBRARY_PATH as an env variable to the AppMaster, set:
