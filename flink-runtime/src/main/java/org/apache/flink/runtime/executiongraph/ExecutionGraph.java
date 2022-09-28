@@ -1879,7 +1879,7 @@ public class ExecutionGraph implements AccessExecutionGraph {
 
 	private void sendJobExceptionInfo(Execution execution, Throwable exception) {
 		if (exceptionSender != null) {
-			BlackNode blackNode = BlackNode.extract(execution, exception);
+			BlackNode blackNode = BlackNode.extract(execution, exception, this);
 			String host = blackNode != null ? blackNode.getHostName() : null;
 			String containerId = blackNode != null && blackNode.getContainerId() != null ? blackNode.getContainerId().toString() : null;
 			jobFailureInfo.resetJobInfo(host, containerId, execution.getVertex().getTaskNameWithSubtaskIndex(),

@@ -1449,7 +1449,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 		@Override
 		public void taskFails(Execution execution, Throwable error) {
 			log.info("TaskFailure is notified to JobMaster.");
-			BlackNode blackNode = BlackNode.extract(execution, error);
+			BlackNode blackNode = BlackNode.extract(execution, error, schedulerNG.getExecutionGraph());
 			reportBlackNode(blackNode);
 		}
 	}

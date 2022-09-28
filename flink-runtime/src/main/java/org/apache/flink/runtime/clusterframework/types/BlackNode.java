@@ -1,7 +1,10 @@
 package org.apache.flink.runtime.clusterframework.types;
 
+import org.apache.flink.runtime.executiongraph.AccessExecutionGraph;
+import org.apache.flink.runtime.executiongraph.AccessExecutionVertex;
 import org.apache.flink.runtime.executiongraph.Execution;
 import org.apache.flink.runtime.io.network.netty.exception.TransportException;
+import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
 import org.apache.flink.util.ExceptionUtils;
 
 import javax.annotation.Nonnull;
@@ -46,16 +49,28 @@ public class BlackNode implements Serializable {
 		this.containerId = null;
 	}
 
-	public static BlackNode extract(Execution execution, Throwable throwable) {
+	public static BlackNode extract(Execution execution, Throwable throwable, AccessExecutionGraph executionGraph) {
 		Optional<TransportException> transportException = ExceptionUtils.findThrowable(throwable, TransportException.class);
-		return transportException.isPresent() ? getConnectNode(transportException.get())
+		return transportException.isPresent() ? getConnectNode(transportException.get(), executionGraph)
 			: getCurrentNode(execution, throwable);
 	}
 
-	private static BlackNode getConnectNode(TransportException transportException) {
+	private static BlackNode getConnectNode(TransportException transportException, AccessExecutionGraph executionGraph) {
 		try {
+			// The addressStr is like hostName/ip:port
 			String addressStr = transportException.getAddress().toString();
-			return new BlackNode(addressStr.substring(0, addressStr.indexOf("/")), null, transportException);
+			String hostName = addressStr.substring(0, addressStr.indexOf("/"));
+			int port = Integer.parseInt(addressStr.substring(addressStr.lastIndexOf(":") + 1));
+
+			ResourceID containerId = null;
+			for (AccessExecutionVertex task : executionGraph.getAllExecutionVertices()) {
+				TaskManagerLocation location = task.getCurrentAssignedResourceLocation();
+				if (location != null && location.getDataPort() == port) {
+					containerId = location.getResourceID();
+					break;
+				}
+			}
+			return new BlackNode(hostName, containerId, transportException);
 		} catch (Exception e) {
 			return null;
 		}
