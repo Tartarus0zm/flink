@@ -49,28 +49,18 @@ public class BlackNode implements Serializable {
 		this.containerId = null;
 	}
 
-	public static BlackNode extract(Execution execution, Throwable throwable, AccessExecutionGraph executionGraph) {
+	public static BlackNode extract(Execution execution, Throwable throwable) {
 		Optional<TransportException> transportException = ExceptionUtils.findThrowable(throwable, TransportException.class);
-		return transportException.isPresent() ? getConnectNode(transportException.get(), executionGraph)
+		return transportException.isPresent() ? getConnectNode(transportException.get())
 			: getCurrentNode(execution, throwable);
 	}
 
-	private static BlackNode getConnectNode(TransportException transportException, AccessExecutionGraph executionGraph) {
+	private static BlackNode getConnectNode(TransportException transportException) {
 		try {
 			// The addressStr is like hostName/ip:port
 			String addressStr = transportException.getAddress().toString();
-			String hostName = addressStr.substring(0, addressStr.indexOf("/"));
-			int port = Integer.parseInt(addressStr.substring(addressStr.lastIndexOf(":") + 1));
-
-			ResourceID containerId = null;
-			for (AccessExecutionVertex task : executionGraph.getAllExecutionVertices()) {
-				TaskManagerLocation location = task.getCurrentAssignedResourceLocation();
-				if (location != null && location.getDataPort() == port) {
-					containerId = location.getResourceID();
-					break;
-				}
-			}
-			return new BlackNode(hostName, containerId, transportException);
+			return new BlackNode(addressStr.substring(0, addressStr.indexOf("/")), transportException.getResourceID(),
+				transportException);
 		} catch (Exception e) {
 			return null;
 		}

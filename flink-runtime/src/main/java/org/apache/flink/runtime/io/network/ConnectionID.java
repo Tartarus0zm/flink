@@ -18,11 +18,13 @@
 
 package org.apache.flink.runtime.io.network;
 
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.executiongraph.IntermediateResult;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
 
 import java.io.Serializable;
 import java.net.InetSocketAddress;
+import java.util.Objects;
 
 import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
@@ -43,14 +45,21 @@ public class ConnectionID implements Serializable {
 
 	private final int connectionIndex;
 
+	private final ResourceID resourceID;
+
 	public ConnectionID(TaskManagerLocation connectionInfo, int connectionIndex) {
 		this(new InetSocketAddress(connectionInfo.address(), connectionInfo.dataPort()), connectionIndex);
 	}
 
 	public ConnectionID(InetSocketAddress address, int connectionIndex) {
+		this(address, connectionIndex, null);
+	}
+
+	public ConnectionID(InetSocketAddress address, int connectionIndex, ResourceID resourceID) {
 		this.address = checkNotNull(address);
 		checkArgument(connectionIndex >= 0);
 		this.connectionIndex = connectionIndex;
+		this.resourceID = resourceID;
 	}
 
 	public InetSocketAddress getAddress() {
@@ -61,27 +70,25 @@ public class ConnectionID implements Serializable {
 		return connectionIndex;
 	}
 
-	@Override
-	public int hashCode() {
-		return address.hashCode() + (31 * connectionIndex);
+	public ResourceID getResourceID() {
+		return resourceID;
 	}
 
 	@Override
-	public boolean equals(Object other) {
-		if (other.getClass() != ConnectionID.class) {
-			return false;
-		}
+	public boolean equals(Object o) {
+		if (this == o) return true;
+		if (o == null || getClass() != o.getClass()) return false;
+		ConnectionID that = (ConnectionID) o;
+		return connectionIndex == that.connectionIndex && address.equals(that.address) && Objects.equals(resourceID, that.resourceID);
+	}
 
-		final ConnectionID ra = (ConnectionID) other;
-		if (!ra.getAddress().equals(address) || ra.getConnectionIndex() != connectionIndex) {
-			return false;
-		}
-
-		return true;
+	@Override
+	public int hashCode() {
+		return Objects.hash(address, connectionIndex, resourceID);
 	}
 
 	@Override
 	public String toString() {
-		return address + " [" + connectionIndex + "]";
+		return resourceID + " " + address + " [" + connectionIndex + "]";
 	}
 }

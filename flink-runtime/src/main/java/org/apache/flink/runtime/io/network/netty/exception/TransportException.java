@@ -18,6 +18,8 @@
 
 package org.apache.flink.runtime.io.network.netty.exception;
 
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
+
 import java.io.IOException;
 import java.net.SocketAddress;
 
@@ -27,17 +29,28 @@ public abstract class TransportException extends IOException {
 
 	private final SocketAddress address;
 
+	private final ResourceID resourceID;
+
 	public TransportException(String message, SocketAddress address) {
 		this(message, address, null);
 	}
 
 	public TransportException(String message, SocketAddress address, Throwable cause) {
+		this(message, address, cause, null);
+	}
+
+	public TransportException(String message, SocketAddress address, Throwable cause, ResourceID resourceID) {
 		super(message, cause);
 
 		this.address = address;
+		this.resourceID = resourceID;
 	}
 
 	public SocketAddress getAddress() {
 		return address;
+	}
+
+	public ResourceID getResourceID() {
+		return resourceID;
 	}
 }
