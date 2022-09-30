@@ -244,4 +244,10 @@ public class RocksDBConfigurableOptions implements Serializable {
 		.intType()
 		.noDefaultValue()
 		.withDescription("The maximum number of files in a single compaction run for universal compaction.");
+
+	public static final ConfigOption<Boolean> DISABLE_WAL_FOR_WRITE_BATCH =
+		key("state.backend.rocksdb.disable-wal-for-writeBatch")
+			.booleanType()
+			.defaultValue(true)
+			.withDescription("Whether disable wal for batch write.");
 }
