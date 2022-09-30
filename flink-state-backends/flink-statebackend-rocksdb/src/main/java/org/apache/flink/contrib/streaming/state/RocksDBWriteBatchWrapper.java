@@ -19,6 +19,7 @@
 package org.apache.flink.contrib.streaming.state;
 
 import org.apache.flink.annotation.VisibleForTesting;
+import org.apache.flink.configuration.GlobalConfiguration;
 import org.apache.flink.util.IOUtils;
 import org.apache.flink.util.Preconditions;
 
@@ -56,6 +57,8 @@ public class RocksDBWriteBatchWrapper implements AutoCloseable {
 	@Nonnegative
 	private final long batchSize;
 
+	private final boolean disableWAL;
+
 	public RocksDBWriteBatchWrapper(@Nonnull RocksDB rocksDB, long writeBatchSize) {
 		this(rocksDB, null, 500, writeBatchSize);
 	}
@@ -82,6 +85,8 @@ public class RocksDBWriteBatchWrapper implements AutoCloseable {
 		} else {
 			this.batch = new WriteBatch(this.capacity * PER_RECORD_BYTES);
 		}
+		this.disableWAL = GlobalConfiguration.getConfiguration()
+			.getBoolean(RocksDBConfigurableOptions.DISABLE_WAL_FOR_WRITE_BATCH);
 	}
 
 	public void put(
@@ -107,8 +112,8 @@ public class RocksDBWriteBatchWrapper implements AutoCloseable {
 		if (options != null) {
 			db.write(options, batch);
 		} else {
-			// use the default WriteOptions, if wasn't provided.
-			try (WriteOptions writeOptions = new WriteOptions()) {
+			// For stability, use config to disable WAL. Please refer to FLINK-8882 for details.
+			try (WriteOptions writeOptions = disableWAL ? new WriteOptions().setDisableWAL(true) : new WriteOptions()) {
 				db.write(writeOptions, batch);
 			}
 		}
