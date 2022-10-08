@@ -101,7 +101,8 @@ public class NettyShuffleDescriptor implements ShuffleDescriptor {
 				int connectionIndex) {
 			InetSocketAddress address =
 				new InetSocketAddress(producerDescriptor.getAddress(), producerDescriptor.getDataPort());
-			return new NetworkPartitionConnectionInfo(new ConnectionID(address, connectionIndex));
+			return new NetworkPartitionConnectionInfo(new ConnectionID(address, connectionIndex,
+				producerDescriptor.getProducerLocation()));
 		}
 	}
 

@@ -22,6 +22,8 @@ import org.apache.flink.configuration.CheckpointingOptions;
 import org.apache.flink.configuration.NettyShuffleEnvironmentOptions;
 import org.apache.flink.core.memory.MemorySegment;
 import org.apache.flink.core.memory.MemorySegmentFactory;
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
+import org.apache.flink.runtime.io.network.ConnectionID;
 import org.apache.flink.runtime.io.network.NetworkClientHandler;
 import org.apache.flink.runtime.io.network.buffer.Buffer;
 import org.apache.flink.runtime.io.network.buffer.FreeingBufferRecycler;
@@ -96,6 +98,8 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 	private final long writerIdleRetrySec;
 	private final boolean approximateLocalRecovery;
 
+	private ConnectionID connectionID;
+
 	// ------------------------------------------------------------------------
 	// Input channel/receiver registration
 	// ------------------------------------------------------------------------
@@ -140,6 +144,15 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 		ctx.executor().execute(() -> ctx.pipeline().fireUserEventTriggered(inputChannel));
 	}
 
+	@Override
+	public void setConnectionID(ConnectionID connectionID) {
+		this.connectionID = connectionID;
+	}
+
+	private ResourceID getResourceID() {
+		return connectionID != null ? connectionID.getResourceID() : null;
+	}
+
 	// ------------------------------------------------------------------------
 	// Network events
 	// ------------------------------------------------------------------------
@@ -158,13 +171,22 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 		// Unexpected close. In normal operation, the client closes the connection after all input
 		// channels have been removed. This indicates a problem with the remote task manager.
 		if (!inputChannels.isEmpty()) {
-			final SocketAddress remoteAddr = ctx.channel().remoteAddress();
+			final SocketAddress remoteAddr = getSocketAddress(ctx);
 			checkAndNotifyAllChannelsOfErrorAndClose(new RemoteTransportException(
-				"Connection unexpectedly closed by remote task manager '" + remoteAddr + "'. "
-					+ "This might indicate that the remote task manager was lost.", remoteAddr));
+				"Connection unexpectedly closed by remote task manager '" + remoteAddr + "(" + getResourceID() + ")'. "
+					+ "This might indicate that the remote task manager was lost.", remoteAddr,
+				getResourceID()));
 		}
 
 		super.channelInactive(ctx);
+	}
+
+	private SocketAddress getSocketAddress(ChannelHandlerContext ctx) {
+		SocketAddress remoteAddr = ctx.channel().remoteAddress();
+		if (remoteAddr == null && connectionID != null) {
+			remoteAddr = connectionID.getAddress();
+		}
+		return remoteAddr;
 	}
 
 	/**
@@ -177,14 +199,16 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 		if (cause instanceof TransportException) {
 			checkAndNotifyAllChannelsOfErrorAndClose(cause);
 		} else {
-			final SocketAddress remoteAddr = ctx.channel().remoteAddress();
+			final SocketAddress remoteAddr = getSocketAddress(ctx);
 
 			final TransportException tex;
 
 			// Improve on the connection reset by peer error message
 			if (cause instanceof IOException && cause.getMessage().equals("Connection reset by peer")) {
-				tex = new RemoteTransportException("Lost connection to task manager '" + remoteAddr + "'. " +
-					"This indicates that the remote task manager was lost.", remoteAddr, cause);
+				tex = new RemoteTransportException("Lost connection to task manager '" + remoteAddr +
+					"(" + getResourceID() + ")'. " +
+					"This indicates that the remote task manager was lost.", remoteAddr, cause,
+					getResourceID());
 			} else {
 				final SocketAddress localAddr = ctx.channel().localAddress();
 				tex = new LocalTransportException(
@@ -240,7 +264,7 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 		// Write and flush to OS not server.
 		ctx.channel().writeAndFlush(new NettyMessage.PingMessage()).addListener(new IdleChannelListener());
 		PingPongExecutorService.scheduledExecutorService.schedule(() -> {
-			SocketAddress remoteAddr = ctx.channel().remoteAddress();
+			SocketAddress remoteAddr = getSocketAddress(ctx);
 
 			if (connected) {
 				LOG.debug("Success ping server {} after idleness", remoteAddr);
@@ -249,7 +273,9 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 				pingServer(retries + 1);
 			} else {
 				checkAndNotifyAllChannelsOfErrorAndClose(
-					new RemoteTransportException("Fail to ping server '" + remoteAddr + "' after idleness", remoteAddr));
+					new RemoteTransportException("Fail to ping server '" + remoteAddr + "(" + getResourceID() + ")'" +
+						" after idleness", remoteAddr,
+						getResourceID()));
 			}
 		}, writerIdleRetrySec, TimeUnit.SECONDS);
 	}
@@ -343,13 +369,14 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 			// ---- Error ---------------------------------------------------------
 			NettyMessage.ErrorResponse error = (NettyMessage.ErrorResponse) msg;
 
-			SocketAddress remoteAddr = ctx.channel().remoteAddress();
+			SocketAddress remoteAddr = getSocketAddress(ctx);
 
 			if (error.isFatalError()) {
 				checkAndNotifyAllChannelsOfErrorAndClose(new RemoteTransportException(
-					"Fatal error at remote task manager '" + remoteAddr + "'.",
+					"Fatal error at remote task manager '" + remoteAddr + "(" + getResourceID() + ")'.",
 					remoteAddr,
-					error.cause));
+					error.cause,
+					getResourceID()));
 			} else {
 				RemoteInputChannel inputChannel = inputChannels.get(error.receiverId);
 
@@ -358,9 +385,10 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 						inputChannel.onFailedPartitionRequest();
 					} else {
 						inputChannel.onError(new RemoteTransportException(
-							"Error at remote task manager '" + remoteAddr + "'.",
+							"Error at remote task manager '" + remoteAddr + "(" + getResourceID() + ")'.",
 							remoteAddr,
-							error.cause));
+							error.cause,
+							getResourceID()));
 					}
 				}
 			}

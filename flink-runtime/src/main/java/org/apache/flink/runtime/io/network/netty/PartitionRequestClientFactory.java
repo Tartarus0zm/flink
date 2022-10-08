@@ -167,6 +167,7 @@ class PartitionRequestClientFactory {
 			synchronized (connectLock) {
 				try {
 					NetworkClientHandler clientHandler = channel.pipeline().get(NetworkClientHandler.class);
+					clientHandler.setConnectionID(connectionId);
 					partitionRequestClient = new NettyPartitionRequestClient(
 						channel, clientHandler, connectionId, clientFactory);
 
@@ -217,7 +218,7 @@ class PartitionRequestClientFactory {
 						"Connecting to remote task manager + '" + connectionId.getAddress() +
 								"' has failed. This might indicate that the remote task " +
 								"manager has been lost.",
-						connectionId.getAddress(), future.cause()));
+						connectionId.getAddress(), future.cause(), connectionId.getResourceID()));
 			}
 			else {
 				notifyOfError(new LocalTransportException(

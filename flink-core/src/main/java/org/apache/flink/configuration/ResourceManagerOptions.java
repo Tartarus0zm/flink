@@ -175,7 +175,7 @@ public class ResourceManagerOptions {
 	// Compatible with flink 1.6.2
 	public static final ConfigOption<Double> CONTAINER_FAILED_TIMES_FACTOR =
 		key("jobmanager.container-failed-times.factor")
-			.defaultValue(1.5);
+			.defaultValue(1.0);
 
 	public static final ConfigOption<Integer> MAX_PRE_REQUEST_CONTAINERS =
 		key("resourcemanager.max-preRequest-containers")

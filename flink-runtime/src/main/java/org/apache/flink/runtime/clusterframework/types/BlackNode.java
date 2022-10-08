@@ -1,7 +1,10 @@
 package org.apache.flink.runtime.clusterframework.types;
 
+import org.apache.flink.runtime.executiongraph.AccessExecutionGraph;
+import org.apache.flink.runtime.executiongraph.AccessExecutionVertex;
 import org.apache.flink.runtime.executiongraph.Execution;
 import org.apache.flink.runtime.io.network.netty.exception.TransportException;
+import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
 import org.apache.flink.util.ExceptionUtils;
 
 import javax.annotation.Nonnull;
@@ -54,8 +57,10 @@ public class BlackNode implements Serializable {
 
 	private static BlackNode getConnectNode(TransportException transportException) {
 		try {
+			// The addressStr is like hostName/ip:port
 			String addressStr = transportException.getAddress().toString();
-			return new BlackNode(addressStr.substring(0, addressStr.indexOf("/")), null, transportException);
+			return new BlackNode(addressStr.substring(0, addressStr.indexOf("/")), transportException.getResourceID(),
+				transportException);
 		} catch (Exception e) {
 			return null;
 		}
