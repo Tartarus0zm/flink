@@ -264,6 +264,8 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 
 	private void removeVerticesFromRestartPending(final Set<ExecutionVertexID> verticesToRestart) {
 		verticesWaitingForRestart.removeAll(verticesToRestart);
+		log.info("After removing {} verticesToRestart, verticesWaitingForRestart's size is {}.",
+			verticesToRestart.size(), verticesWaitingForRestart.size());
 		if (verticesWaitingForRestart.isEmpty()) {
 			transitionExecutionGraphState(JobStatus.RESTARTING, JobStatus.RUNNING);
 		}
