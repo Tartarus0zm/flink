@@ -784,7 +784,7 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 							updateDeployedTaskNum(vertex.getExecutionGraph());
 						}
 					},
-					executor);
+					vertex.getExecutionGraph().getJobMasterMainThreadExecutor());
 
 		}
 		catch (Throwable t) {
