@@ -370,7 +370,8 @@ public class FsStateBackend extends AbstractFileStateBackend implements Configur
 	 * @param configuration The configuration
 	 */
 	private FsStateBackend(FsStateBackend original, Configuration configuration, ClassLoader classLoader) {
-		super(original.getCheckpointPath(), original.getSavepointPath(), configuration);
+		super(original.getCheckpointPath(), original.getSavepointPath(), original.getPeriodicSavepointPath(),
+			configuration);
 
 		// if asynchronous snapshots were configured, use that setting,
 		// else check the configuration
@@ -513,6 +514,7 @@ public class FsStateBackend extends AbstractFileStateBackend implements Configur
 		return new FsCheckpointStorage(
 			getCheckpointPath().getFileSystem(),
 			getCheckpointPath(),
+			getPeriodicSavepointPath(),
 			getSavepointPath(),
 			jobId,
 			getMinFileSizeThreshold(),
@@ -586,6 +588,7 @@ public class FsStateBackend extends AbstractFileStateBackend implements Configur
 		return "File State Backend (" +
 				"checkpoints: '" + getCheckpointPath() +
 				"', savepoints: '" + getSavepointPath() +
+				"', periodicSavepointPath: '" + getPeriodicSavepointPath() +
 				"', asynchronous: " + asynchronousSnapshots +
 				", fileStateThreshold: " + fileStateThreshold + ")";
 	}

@@ -49,11 +49,12 @@ public class ZooKeeperCheckpointRecoveryFactory implements CheckpointRecoveryFac
 	}
 
 	@Override
-	public CompletedCheckpointStore createCheckpointStore(JobID jobId, int maxNumberOfCheckpointsToRetain, ClassLoader userClassLoader)
+	public CompletedCheckpointStore createCheckpointStore(JobID jobId, int maxNumberOfCheckpointsToRetain,
+														  int maxNumberOfSavepointsToRetain, ClassLoader userClassLoader)
 			throws Exception {
 
 		return ZooKeeperUtils.createCompletedCheckpoints(client, config, jobId,
-				maxNumberOfCheckpointsToRetain, executor);
+				maxNumberOfCheckpointsToRetain, maxNumberOfSavepointsToRetain, executor);
 	}
 
 	@Override

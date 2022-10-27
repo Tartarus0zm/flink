@@ -30,11 +30,13 @@ public interface CheckpointRecoveryFactory {
 	 *
 	 * @param jobId           Job ID to recover checkpoints for
 	 * @param maxNumberOfCheckpointsToRetain Maximum number of checkpoints to retain
+	 * @param maxNumberOfSavepointsToRetain Maximum number of savepoints to retain
 	 * @param userClassLoader User code class loader of the job
 	 * @return {@link CompletedCheckpointStore} instance for the job
 	 */
-	CompletedCheckpointStore createCheckpointStore(JobID jobId, int maxNumberOfCheckpointsToRetain, ClassLoader userClassLoader)
-			throws Exception;
+	CompletedCheckpointStore createCheckpointStore(JobID jobId, int maxNumberOfCheckpointsToRetain,
+												   int maxNumberOfSavepointsToRetain, ClassLoader userClassLoader)
+		throws Exception;
 
 	/**
 	 * Creates a {@link CheckpointIDCounter} instance for a job.

@@ -939,7 +939,8 @@ public class StreamingJobGraphGenerator {
 				retentionAfterTermination,
 				isExactlyOnce,
 				cfg.isPreferCheckpointForRecovery(),
-				cfg.getTolerableCheckpointFailureNumber()),
+				cfg.getTolerableCheckpointFailureNumber(),
+				cfg.getPeriodicSavepointInterval()),
 			serializedStateBackend,
 			serializedHooks);
 

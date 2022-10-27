@@ -45,6 +45,8 @@ public class FsCheckpointStorage extends AbstractFsCheckpointStorage {
 
 	private final Path checkpointsDirectory;
 
+	private final Path periodicSavepointPath;
+
 	private final Path sharedStateDirectory;
 
 	private final Path taskOwnedStateDirectory;
@@ -66,6 +68,7 @@ public class FsCheckpointStorage extends AbstractFsCheckpointStorage {
 
 		this(checkpointBaseDirectory.getFileSystem(),
 				checkpointBaseDirectory,
+				null,
 				defaultSavepointDirectory,
 				jobId,
 				fileSizeThreshold,
@@ -76,6 +79,7 @@ public class FsCheckpointStorage extends AbstractFsCheckpointStorage {
 	public FsCheckpointStorage(
 			FileSystem fs,
 			Path checkpointBaseDirectory,
+			Path periodicSavepointPath,
 			@Nullable Path defaultSavepointDirectory,
 			JobID jobId,
 			int fileSizeThreshold,
@@ -89,6 +93,7 @@ public class FsCheckpointStorage extends AbstractFsCheckpointStorage {
 
 		this.fileSystem = checkNotNull(fs);
 		this.checkpointsDirectory = getCheckpointDirectoryForJob(checkpointBaseDirectory, jobId);
+		this.periodicSavepointPath = periodicSavepointPath;
 		this.sharedStateDirectory = new Path(checkpointsDirectory, CHECKPOINT_SHARED_STATE_DIR);
 		this.taskOwnedStateDirectory = new Path(checkpointsDirectory, CHECKPOINT_TASK_OWNED_STATE_DIR);
 		this.fileSizeThreshold = fileSizeThreshold;
@@ -195,5 +200,10 @@ public class FsCheckpointStorage extends AbstractFsCheckpointStorage {
 		final CheckpointStorageLocationReference reference = encodePathAsReference(location);
 		return new FsCheckpointStorageLocation(fs, location, location, location, reference, fileSizeThreshold,
 			writeBufferSize, chkFileReplicationFactor);
+	}
+
+	@Override
+	public String getPeriodicSavepointPath() {
+		return periodicSavepointPath.toString();
 	}
 }

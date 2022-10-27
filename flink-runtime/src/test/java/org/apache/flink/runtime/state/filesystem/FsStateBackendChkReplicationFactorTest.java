@@ -52,7 +52,7 @@ public class FsStateBackendChkReplicationFactorTest {
 		final Path checkpointDir = new Path(Path.fromLocalFile(tmp.newFolder()),"/checkpoints");
 		final FileSystem fs = new LocalFileSystem();
 
-		FsCheckpointStorage storage = new FsCheckpointStorage(fs, checkpointDir,
+		FsCheckpointStorage storage = new FsCheckpointStorage(fs, checkpointDir, null,
 			null, new JobID(), fakeFileStateSizeThreshold,
 			fakeWriteBufferSize, fakeChkFileReplicationFactor);
 		assertEquals(fakeChkFileReplicationFactor, storage.getChkFileReplicationFactor());

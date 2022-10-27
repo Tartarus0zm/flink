@@ -82,6 +82,9 @@ public abstract class AbstractFileStateBackend extends AbstractStateBackend {
 	@Nullable
 	private final Path baseSavepointPath;
 
+	@Nullable
+	private final Path basePeriodicSavepointPath;
+
 	/**
 	 * Creates a backend with the given optional checkpoint- and savepoint base directories.
 	 *
@@ -93,7 +96,8 @@ public abstract class AbstractFileStateBackend extends AbstractStateBackend {
 			@Nullable URI baseSavepointPath) {
 
 		this(baseCheckpointPath == null ? null : new Path(baseCheckpointPath),
-				baseSavepointPath == null ? null : new Path(baseSavepointPath));
+				baseSavepointPath == null ? null : new Path(baseSavepointPath),
+			null);
 	}
 
 	/**
@@ -104,10 +108,12 @@ public abstract class AbstractFileStateBackend extends AbstractStateBackend {
 	 */
 	protected AbstractFileStateBackend(
 			@Nullable Path baseCheckpointPath,
-			@Nullable Path baseSavepointPath) {
+			@Nullable Path baseSavepointPath,
+			@Nullable Path basePeriodicSavepointPath) {
 
 		this.baseCheckpointPath = baseCheckpointPath == null ? null : validatePath(baseCheckpointPath);
 		this.baseSavepointPath = baseSavepointPath == null ? null : validatePath(baseSavepointPath);
+		this.basePeriodicSavepointPath = basePeriodicSavepointPath == null ? null : validatePath(basePeriodicSavepointPath);
 	}
 
 	/**
@@ -126,10 +132,12 @@ public abstract class AbstractFileStateBackend extends AbstractStateBackend {
 	protected AbstractFileStateBackend(
 			@Nullable Path baseCheckpointPath,
 			@Nullable Path baseSavepointPath,
+			@Nullable Path basePeriodicSavepointPath,
 			Configuration configuration) {
 
 		this(parameterOrConfigured(baseCheckpointPath, configuration, CheckpointingOptions.CHECKPOINTS_DIRECTORY),
-				parameterOrConfigured(baseSavepointPath, configuration, CheckpointingOptions.SAVEPOINT_DIRECTORY));
+				parameterOrConfigured(baseSavepointPath, configuration, CheckpointingOptions.SAVEPOINT_DIRECTORY),
+				parameterOrConfigured(basePeriodicSavepointPath, configuration, CheckpointingOptions.PERIODIC_SAVEPOINT_DIRECTORY));
 	}
 
 	// ------------------------------------------------------------------------
@@ -154,6 +162,11 @@ public abstract class AbstractFileStateBackend extends AbstractStateBackend {
 	@Nullable
 	public Path getSavepointPath() {
 		return baseSavepointPath;
+	}
+
+	@Nullable
+	public Path getPeriodicSavepointPath() {
+		return basePeriodicSavepointPath;
 	}
 
 	// ------------------------------------------------------------------------

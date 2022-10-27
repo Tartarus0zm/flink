@@ -76,6 +76,7 @@ public class ZooKeeperCompletedCheckpointStoreITCase extends CompletedCheckpoint
 
 		return new ZooKeeperCompletedCheckpointStore(
 			maxNumberOfCheckpointsToRetain,
+			0,
 			checkpointsInZooKeeper,
 			Executors.directExecutor());
 	}

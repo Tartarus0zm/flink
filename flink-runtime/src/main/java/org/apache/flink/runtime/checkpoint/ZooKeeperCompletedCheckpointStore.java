@@ -76,6 +76,8 @@ public class ZooKeeperCompletedCheckpointStore implements CompletedCheckpointSto
 	/** The maximum number of checkpoints to retain (at least 1). */
 	private final int maxNumberOfCheckpointsToRetain;
 
+	private final int maxNumberOfSavepointsToRetain;
+
 	/**
 	 * Local copy of the completed checkpoints in ZooKeeper. This is restored from ZooKeeper
 	 * when recovering and is maintained in parallel to the state in ZooKeeper during normal
@@ -97,12 +99,15 @@ public class ZooKeeperCompletedCheckpointStore implements CompletedCheckpointSto
 	 */
 	public ZooKeeperCompletedCheckpointStore(
 			int maxNumberOfCheckpointsToRetain,
+			int maxNumberOfSavepointsToRetain,
 			ZooKeeperStateHandleStore<CompletedCheckpoint> checkpointsInZooKeeper,
 			Executor executor) {
 
 		checkArgument(maxNumberOfCheckpointsToRetain >= 1, "Must retain at least one checkpoint.");
 
 		this.maxNumberOfCheckpointsToRetain = maxNumberOfCheckpointsToRetain;
+
+		this.maxNumberOfSavepointsToRetain = maxNumberOfSavepointsToRetain;
 
 		this.checkpointsInZooKeeper = checkNotNull(checkpointsInZooKeeper);
 
@@ -217,10 +222,24 @@ public class ZooKeeperCompletedCheckpointStore implements CompletedCheckpointSto
 
 		completedCheckpoints.addLast(checkpoint);
 
+		int savepointNum = (int) completedCheckpoints.stream().filter(CompletedCheckpoint::isSavepoint).count();
+		int savepointNumToRemove = savepointNum - maxNumberOfSavepointsToRetain;
+		int checkpointNumToRemove = completedCheckpoints.size() - savepointNum - maxNumberOfCheckpointsToRetain;
+		List<CompletedCheckpoint> cachedCheckpointList = new ArrayList<>();
+
 		// Everything worked, let's remove a previous checkpoint if necessary.
-		while (completedCheckpoints.size() > maxNumberOfCheckpointsToRetain) {
+		while (savepointNumToRemove > 0 || checkpointNumToRemove > 0) {
 			final CompletedCheckpoint completedCheckpoint = completedCheckpoints.removeFirst();
-			tryRemoveCompletedCheckpoint(completedCheckpoint, CompletedCheckpoint::discardOnSubsume);
+			if (completedCheckpoint.isSavepoint() && savepointNumToRemove-- > 0
+				|| !completedCheckpoint.isSavepoint() && checkpointNumToRemove-- > 0) {
+				tryRemoveCompletedCheckpoint(completedCheckpoint, CompletedCheckpoint::discardOnSubsume);
+			} else {
+				cachedCheckpointList.add(completedCheckpoint);
+			}
+		}
+
+		for (int i = cachedCheckpointList.size() - 1; i >= 0; --i) {
+			completedCheckpoints.addFirst(cachedCheckpointList.get(i));
 		}
 
 		LOG.debug("Added {} to {}.", checkpoint, path);

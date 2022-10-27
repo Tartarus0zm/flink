@@ -21,6 +21,8 @@ package org.apache.flink.runtime.checkpoint;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
+import org.apache.flink.configuration.CheckpointingOptions;
+import org.apache.flink.configuration.Configuration;
 import org.apache.flink.runtime.JobExceptionInfo;
 import org.apache.flink.runtime.checkpoint.hooks.MasterHooks;
 import org.apache.flink.runtime.concurrent.FutureUtils;
@@ -203,6 +205,11 @@ public class CheckpointCoordinator {
 
 	private final KafkaJobExceptionSender exceptionSender;
 	private final JobExceptionInfo checkpointFailureInfo;
+
+	private final String periodicSavepointPath;
+	private long periodicSavepointInterval;
+	private final CheckpointProperties savepointProperties;
+
 	// --------------------------------------------------------------------------------------------
 
 	public CheckpointCoordinator(
@@ -304,6 +311,19 @@ public class CheckpointCoordinator {
 		} catch (IOException e) {
 			throw new FlinkRuntimeException("Failed to create checkpoint storage at checkpoint coordinator side.", e);
 		}
+
+		this.periodicSavepointPath = checkpointStorage.getPeriodicSavepointPath();
+		this.periodicSavepointInterval = chkConfig.getPeriodicSavepointInterval();
+		checkArgument(periodicSavepointInterval < 0 || !StringUtils.isNullOrWhitespaceOnly(periodicSavepointPath),
+			"If enable periodic savepoint, set " + CheckpointingOptions.PERIODIC_SAVEPOINT_DIRECTORY);
+		this.savepointProperties = new CheckpointProperties(
+			checkpointProperties.forceCheckpoint(),
+			CheckpointType.SAVEPOINT,
+			checkpointProperties.discardOnSubsumed(),
+			checkpointProperties.discardOnJobFinished(),
+			checkpointProperties.discardOnJobCancelled(),
+			checkpointProperties.discardOnJobFailed(),
+			checkpointProperties.discardOnJobSuspended());
 
 		try {
 			// Make sure the checkpoint ID enumerator is running. Possibly
@@ -504,8 +524,15 @@ public class CheckpointCoordinator {
 	 * @return a future to the completed checkpoint.
 	 */
 	public CompletableFuture<CompletedCheckpoint> triggerCheckpoint(long timestamp, boolean isPeriodic) {
+		return triggerCheckpoint(timestamp, isPeriodic, checkpointProperties, null);
+	}
+
+	public CompletableFuture<CompletedCheckpoint> triggerCheckpoint(long timestamp,
+																	boolean isPeriodic,
+																	CheckpointProperties checkpointProperties,
+																	String externalSavepointLocation) {
 		try {
-			return triggerCheckpoint(timestamp, checkpointProperties, null, isPeriodic, false);
+			return triggerCheckpoint(timestamp, checkpointProperties, externalSavepointLocation, isPeriodic, false);
 		} catch (CheckpointException e) {
 			long latestGeneratedCheckpointId = getCheckpointIdCounter().get();
 			// here we can not get the failed pending checkpoint's id,
@@ -1496,11 +1523,19 @@ public class CheckpointCoordinator {
 	// ------------------------------------------------------------------------
 
 	private final class ScheduledTrigger implements Runnable {
+		private long latestSavepointTriggerTime = System.currentTimeMillis();
 
 		@Override
 		public void run() {
 			try {
-				triggerCheckpoint(System.currentTimeMillis(), true);
+				long currentTimestamp = System.currentTimeMillis();
+				if (periodicSavepointInterval > 0
+					&& currentTimestamp - latestSavepointTriggerTime >= periodicSavepointInterval) {
+					latestSavepointTriggerTime = currentTimestamp;
+					triggerCheckpoint(currentTimestamp, true, savepointProperties, checkpointStorage.getPeriodicSavepointPath());
+				} else {
+					triggerCheckpoint(currentTimestamp, true, checkpointProperties, null);
+				}
 			}
 			catch (Exception e) {
 				LOG.error("Exception while triggering checkpoint for job {}.", job, e);

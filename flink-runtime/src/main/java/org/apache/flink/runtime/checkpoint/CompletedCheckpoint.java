@@ -196,6 +196,10 @@ public class CompletedCheckpoint implements Serializable {
 		return result;
 	}
 
+	public boolean isSavepoint() {
+		return props.isSavepoint();
+	}
+
 	// ------------------------------------------------------------------------
 	//  Shared State
 	// ------------------------------------------------------------------------

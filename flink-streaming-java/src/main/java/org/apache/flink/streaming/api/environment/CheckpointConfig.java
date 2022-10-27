@@ -101,6 +101,8 @@ public class CheckpointConfig implements java.io.Serializable {
 
 	private boolean approximateLocalRecovery;
 
+	private long periodicSavepointInterval = -1;
+
 	// ------------------------------------------------------------------------
 
 	/**
@@ -400,6 +402,14 @@ public class CheckpointConfig implements java.io.Serializable {
 		this.approximateLocalRecovery = approximateLocalRecovery;
 	}
 
+	public long getPeriodicSavepointInterval() {
+		return periodicSavepointInterval;
+	}
+
+	public void setPeriodicSavepointInterval(long periodicSavepointInterval) {
+		this.periodicSavepointInterval = periodicSavepointInterval;
+	}
+
 	/**
 	 * Cleanup behaviour for externalized checkpoints when the job is cancelled.
 	 */
@@ -478,5 +488,7 @@ public class CheckpointConfig implements java.io.Serializable {
 			.ifPresent(this::enableExternalizedCheckpoints);
 		configuration.getOptional(CheckpointingOptions.APPROXIMATE_LOCAL_RECOVERY)
 			.ifPresent(this::setApproximateLocalRecovery);
+		configuration.getOptional(CheckpointingOptions.PERIODIC_SAVEPOINT_INTERVAL)
+			.ifPresent(i -> setPeriodicSavepointInterval(i.toMillis()));
 	}
 }

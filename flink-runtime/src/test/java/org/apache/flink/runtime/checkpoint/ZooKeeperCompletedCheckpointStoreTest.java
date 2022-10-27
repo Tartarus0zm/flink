@@ -125,6 +125,7 @@ public class ZooKeeperCompletedCheckpointStoreTest extends TestLogger {
 
 		return new ZooKeeperCompletedCheckpointStore(
 			1,
+			0,
 			checkpointsInZooKeeper,
 			Executors.directExecutor());
 	}

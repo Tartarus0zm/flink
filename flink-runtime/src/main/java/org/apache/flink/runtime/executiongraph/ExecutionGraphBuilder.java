@@ -61,6 +61,7 @@ import org.apache.flink.runtime.state.StateBackendLoader;
 import org.apache.flink.util.DynamicCodeLoadingException;
 import org.apache.flink.util.SerializedValue;
 
+import org.apache.flink.util.StringUtils;
 import org.slf4j.Logger;
 
 import javax.annotation.Nullable;
@@ -268,7 +269,11 @@ public class ExecutionGraphBuilder {
 					maxNumberOfCheckpointsToRetain = CheckpointingOptions.MAX_RETAINED_CHECKPOINTS.defaultValue();
 				}
 
-				completedCheckpoints = recoveryFactory.createCheckpointStore(jobId, maxNumberOfCheckpointsToRetain, classLoader);
+				int maxNumberOfSavepointsToRetain =
+					StringUtils.isNullOrWhitespaceOnly(jobManagerConfig.get(CheckpointingOptions.PERIODIC_SAVEPOINT_DIRECTORY))
+						? 0 : jobManagerConfig.getInteger(CheckpointingOptions.PERIODIC_SAVEPOINT_NUM);
+				completedCheckpoints = recoveryFactory.createCheckpointStore(jobId, maxNumberOfCheckpointsToRetain,
+					maxNumberOfSavepointsToRetain, classLoader);
 				checkpointIdCounter = recoveryFactory.createCheckpointIDCounter(jobId);
 			}
 			catch (Exception e) {

@@ -25,6 +25,8 @@ import org.apache.flink.util.Preconditions;
 import java.io.Serializable;
 import java.util.Objects;
 
+import static org.apache.flink.util.Preconditions.checkArgument;
+
 /**
  * Configuration settings for the {@link CheckpointCoordinator}. This includes the checkpoint
  * interval, the checkpoint timeout, the pause between checkpoints, the maximum number of
@@ -60,6 +62,21 @@ public class CheckpointCoordinatorConfiguration implements Serializable {
 
 	private final boolean isPreferCheckpointForRecovery;
 
+	private final long periodicSavepointInterval;
+
+	public CheckpointCoordinatorConfiguration(
+		long checkpointInterval,
+		long checkpointTimeout,
+		long minPauseBetweenCheckpoints,
+		int maxConcurrentCheckpoints,
+		CheckpointRetentionPolicy checkpointRetentionPolicy,
+		boolean isExactlyOnce,
+		boolean isPreferCheckpointForRecovery,
+		int tolerableCpFailureNumber) {
+		this(checkpointInterval, checkpointTimeout, minPauseBetweenCheckpoints, maxConcurrentCheckpoints,
+			checkpointRetentionPolicy, isExactlyOnce, isPreferCheckpointForRecovery, tolerableCpFailureNumber, -1);
+	}
+
 	public CheckpointCoordinatorConfiguration(
 			long checkpointInterval,
 			long checkpointTimeout,
@@ -68,13 +85,19 @@ public class CheckpointCoordinatorConfiguration implements Serializable {
 			CheckpointRetentionPolicy checkpointRetentionPolicy,
 			boolean isExactlyOnce,
 			boolean isPreferCheckpointForRecovery,
-			int tolerableCpFailureNumber) {
+			int tolerableCpFailureNumber,
+			long periodicSavepointInterval) {
 
 		// sanity checks
 		if (checkpointInterval < MINIMAL_CHECKPOINT_TIME || checkpointTimeout < MINIMAL_CHECKPOINT_TIME ||
 			minPauseBetweenCheckpoints < 0 || maxConcurrentCheckpoints < 1 ||
 			tolerableCpFailureNumber < 0) {
 			throw new IllegalArgumentException();
+		}
+
+		if (periodicSavepointInterval > 0) {
+			checkArgument(periodicSavepointInterval > checkpointInterval,
+				"When enable periodic savepoint, its interval should be bigger than checkpoint's");
 		}
 
 		this.checkpointInterval = checkpointInterval;
@@ -85,6 +108,7 @@ public class CheckpointCoordinatorConfiguration implements Serializable {
 		this.isExactlyOnce = isExactlyOnce;
 		this.isPreferCheckpointForRecovery = isPreferCheckpointForRecovery;
 		this.tolerableCheckpointFailureNumber = tolerableCpFailureNumber;
+		this.periodicSavepointInterval = periodicSavepointInterval;
 	}
 
 	public long getCheckpointInterval() {
@@ -125,6 +149,10 @@ public class CheckpointCoordinatorConfiguration implements Serializable {
 		return tolerableCheckpointFailureNumber;
 	}
 
+	public long getPeriodicSavepointInterval() {
+		return periodicSavepointInterval;
+	}
+
 	@Override
 	public boolean equals(Object o) {
 		if (this == o) {
@@ -141,7 +169,8 @@ public class CheckpointCoordinatorConfiguration implements Serializable {
 			isExactlyOnce == that.isExactlyOnce &&
 			checkpointRetentionPolicy == that.checkpointRetentionPolicy &&
 			isPreferCheckpointForRecovery == that.isPreferCheckpointForRecovery &&
-			tolerableCheckpointFailureNumber == that.tolerableCheckpointFailureNumber;
+			tolerableCheckpointFailureNumber == that.tolerableCheckpointFailureNumber &&
+			periodicSavepointInterval == that.periodicSavepointInterval;
 	}
 
 	@Override
@@ -154,7 +183,8 @@ public class CheckpointCoordinatorConfiguration implements Serializable {
 				checkpointRetentionPolicy,
 				isExactlyOnce,
 				isPreferCheckpointForRecovery,
-				tolerableCheckpointFailureNumber);
+				tolerableCheckpointFailureNumber,
+				periodicSavepointInterval);
 	}
 
 	@Override
@@ -166,6 +196,7 @@ public class CheckpointCoordinatorConfiguration implements Serializable {
 			", maxConcurrentCheckpoints=" + maxConcurrentCheckpoints +
 			", checkpointRetentionPolicy=" + checkpointRetentionPolicy +
 			", tolerableCheckpointFailureNumber=" + tolerableCheckpointFailureNumber +
+			", periodicSavepointInterval=" + periodicSavepointInterval +
 			'}';
 	}
 }

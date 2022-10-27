@@ -27,9 +27,14 @@ import org.apache.flink.runtime.jobmanager.HighAvailabilityMode;
 public class StandaloneCheckpointRecoveryFactory implements CheckpointRecoveryFactory {
 
 	@Override
-	public CompletedCheckpointStore createCheckpointStore(JobID jobId, int maxNumberOfCheckpointsToRetain, ClassLoader userClassLoader)
+	public CompletedCheckpointStore createCheckpointStore(JobID jobId, int maxNumberOfCheckpointsToRetain,
+                                                          int maxNumberOfSavepointsToRetain, ClassLoader userClassLoader)
 			throws Exception {
 
+		if (maxNumberOfSavepointsToRetain > 0) {
+			throw new UnsupportedOperationException(
+				"The StandaloneCheckpointRecoveryFactory doesn't support periodic savepoints");
+		}
 		return new StandaloneCompletedCheckpointStore(maxNumberOfCheckpointsToRetain);
 	}
 
