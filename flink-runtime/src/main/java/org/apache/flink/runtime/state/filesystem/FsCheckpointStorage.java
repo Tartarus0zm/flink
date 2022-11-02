@@ -204,6 +204,6 @@ public class FsCheckpointStorage extends AbstractFsCheckpointStorage {
 
 	@Override
 	public String getPeriodicSavepointPath() {
-		return periodicSavepointPath.toString();
+		return periodicSavepointPath != null ? periodicSavepointPath.toString() : null;
 	}
 }
