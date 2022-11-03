@@ -5,7 +5,6 @@ import org.apache.shaded.kafka.clients.producer.ProducerRecord;
 import org.apache.shaded.kafka.common.serialization.ByteArraySerializer;
 
 import java.io.Serializable;
-import java.nio.charset.StandardCharsets;
 import java.util.Properties;
 
 /**

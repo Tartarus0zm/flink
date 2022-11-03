@@ -149,6 +149,7 @@ import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.ClassRule;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
@@ -921,6 +922,7 @@ public class JobMasterTest extends TestLogger {
 	 * Tests that the JobMaster retries the scheduling of a job
 	 * in case of a missing slot offering from a registered TaskExecutor.
 	 */
+	@Ignore("NoResourceAvailableException is unrecoverable in kuaishou.")
 	@Test
 	public void testSlotRequestTimeoutWhenNoSlotOffering() throws Exception {
 		final JobGraph restartingJobGraph = createSingleVertexJobWithRestartStrategy();

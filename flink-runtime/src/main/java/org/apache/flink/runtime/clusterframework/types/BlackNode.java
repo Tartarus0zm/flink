@@ -1,10 +1,7 @@
 package org.apache.flink.runtime.clusterframework.types;
 
-import org.apache.flink.runtime.executiongraph.AccessExecutionGraph;
-import org.apache.flink.runtime.executiongraph.AccessExecutionVertex;
 import org.apache.flink.runtime.executiongraph.Execution;
 import org.apache.flink.runtime.io.network.netty.exception.TransportException;
-import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
 import org.apache.flink.util.ExceptionUtils;
 
 import javax.annotation.Nonnull;

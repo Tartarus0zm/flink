@@ -76,8 +76,12 @@ public class ConnectionID implements Serializable {
 
 	@Override
 	public boolean equals(Object o) {
-		if (this == o) return true;
-		if (o == null || getClass() != o.getClass()) return false;
+		if (this == o) {
+			return true;
+		}
+		if (o == null || getClass() != o.getClass()) {
+			return false;
+		}
 		ConnectionID that = (ConnectionID) o;
 		return connectionIndex == that.connectionIndex && address.equals(that.address) && Objects.equals(resourceID, that.resourceID);
 	}
