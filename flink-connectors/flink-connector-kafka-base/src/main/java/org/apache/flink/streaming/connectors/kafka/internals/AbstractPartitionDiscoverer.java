@@ -82,6 +82,8 @@ public abstract class AbstractPartitionDiscoverer {
 	 */
 	private Set<KafkaTopicPartition> discoveredPartitions;
 
+	private boolean ignoreClusterError;
+
 	public AbstractPartitionDiscoverer(
 			KafkaTopicsDescriptor topicsDescriptor,
 			int indexOfThisSubtask,
@@ -89,12 +91,25 @@ public abstract class AbstractPartitionDiscoverer {
 			int jobIndexForSharingTopic,
 			int jobNumForSharingTopic) {
 
+		this(topicsDescriptor, indexOfThisSubtask, numParallelSubtasks, jobIndexForSharingTopic, jobNumForSharingTopic,
+			false);
+	}
+
+	public AbstractPartitionDiscoverer(
+		KafkaTopicsDescriptor topicsDescriptor,
+		int indexOfThisSubtask,
+		int numParallelSubtasks,
+		int jobIndexForSharingTopic,
+		int jobNumForSharingTopic,
+		boolean enableKafkaClusterFailover) {
+
 		this.topicsDescriptor = checkNotNull(topicsDescriptor);
 		this.indexOfThisSubtask = indexOfThisSubtask;
 		this.numParallelSubtasks = numParallelSubtasks;
 		this.jobIndexForSharingTopic = jobIndexForSharingTopic;
 		this.jobNumForSharingTopic = jobNumForSharingTopic;
 		this.discoveredPartitions = new HashSet<>();
+		this.ignoreClusterError = enableKafkaClusterFailover;
 	}
 
 	/**
@@ -132,7 +147,7 @@ public abstract class AbstractPartitionDiscoverer {
 	 * Execute a partition discovery attempt for this subtask.
 	 * This method lets the partition discoverer update what partitions it has discovered so far.
 	 *
-	 * @return List of discovered new partitions that this subtask should subscribe to.
+	 * @return List of discovered new partitions that this subtask should subscribe to. Empty if cluster is error.
 	 */
 	public List<KafkaTopicPartition> discoverPartitions() throws WakeupException, ClosedException {
 		if (!closed && !wakeup) {
@@ -162,7 +177,7 @@ public abstract class AbstractPartitionDiscoverer {
 				}
 
 				// (2) eliminate partition that are old partitions or should not be subscribed by this subtask
-				if (newDiscoveredPartitions == null || newDiscoveredPartitions.isEmpty()) {
+				if (!ignoreClusterError && (newDiscoveredPartitions == null || newDiscoveredPartitions.isEmpty())) {
 					throw new KafkaException("Unable to retrieve any partitions with KafkaTopicsDescriptor: " + topicsDescriptor);
 				} else {
 					Iterator<KafkaTopicPartition> iter = newDiscoveredPartitions.iterator();

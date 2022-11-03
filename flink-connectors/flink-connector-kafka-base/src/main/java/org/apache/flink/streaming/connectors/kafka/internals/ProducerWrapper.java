@@ -23,6 +23,7 @@ import org.apache.kafka.clients.producer.Callback;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.clients.producer.RecordMetadata;
+import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.Metric;
 import org.apache.kafka.common.MetricName;
 import org.slf4j.Logger;
@@ -44,6 +45,10 @@ public abstract class ProducerWrapper {
 
 	private final String name;
 
+	private boolean isProducerCreated;
+
+	private final Properties properties;
+
 	/** KafkaProducer instance. */
 	protected transient KafkaProducer<byte[], byte[]> producer;
 
@@ -56,16 +61,39 @@ public abstract class ProducerWrapper {
 
 	public ProducerWrapper(String name, Properties props, int weight) {
 		this.name = name;
-		this.producer = new KafkaProducer<>(props);
+		this.properties = props;
+		ensureProducerValid();
 		this.weight = weight;
 		this.resendQueue = new ConcurrentLinkedDeque<>();
 	}
 
-	public Future<RecordMetadata> send(ProducerRecord<byte[], byte[]> record, Callback callback) {
-		if (producer != null) {
-			return producer.send(record, callback);
+	// Return true is producer is not null.
+	// If this producer encounters error, the other one will send the message to the other cluster.
+	private boolean ensureProducerValid() {
+		if (isProducerCreated) {
+			return true;
+		} else {
+			try {
+				this.producer = new KafkaProducer<>(properties);
+				isProducerCreated = true;
+				return true;
+			} catch (Exception e) {
+				LOG.warn("Fail to init kafka producer.", e);
+				return false;
+			}
 		}
-		return null;
+	}
+
+	public Future<RecordMetadata> send(ProducerRecord<byte[], byte[]> record, Callback callback) {
+		if (ensureProducerValid()) {
+			if (producer != null) {
+				return producer.send(record, callback);
+			}
+			return null;
+		} else {
+			// Another kafka producer will send the message if this one throws exception.
+			throw new KafkaException("The kafka producer is not ready. Please check whether the cluster is available.");
+		}
 	}
 
 	public void close() {
@@ -77,7 +105,7 @@ public abstract class ProducerWrapper {
 	public abstract void flush();
 
 	public Map<MetricName, ? extends Metric> metrics() {
-		return producer.metrics();
+		return producer != null ? producer.metrics() : null;
 	}
 
 	public boolean putResendQueue(ProducerRecordWrapper record) {

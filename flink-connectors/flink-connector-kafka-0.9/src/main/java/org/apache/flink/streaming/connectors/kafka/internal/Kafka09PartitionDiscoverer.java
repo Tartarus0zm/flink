@@ -18,6 +18,7 @@
 package org.apache.flink.streaming.connectors.kafka.internal;
 
 import org.apache.flink.annotation.Internal;
+import org.apache.flink.streaming.connectors.kafka.FlinkKafkaConsumerBase;
 import org.apache.flink.streaming.connectors.kafka.internals.AbstractPartitionDiscoverer;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartition;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicsDescriptor;
@@ -51,7 +52,8 @@ public class Kafka09PartitionDiscoverer extends AbstractPartitionDiscoverer {
 			int jobNumForSharingTopic,
 			Properties kafkaProperties) {
 
-		super(topicsDescriptor, indexOfThisSubtask, numParallelSubtasks, jobIndexForSharingTopic, jobNumForSharingTopic);
+		super(topicsDescriptor, indexOfThisSubtask, numParallelSubtasks, jobIndexForSharingTopic,
+			jobNumForSharingTopic, FlinkKafkaConsumerBase.isEnableKafkaClusterFailover(kafkaProperties));
 		this.kafkaProperties = checkNotNull(kafkaProperties);
 	}
 

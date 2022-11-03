@@ -226,11 +226,18 @@ public class KafkaConsumerThread010<T> extends Thread {
 		// This method initializes the KafkaConsumer and guarantees it is torn down properly.
 		// This is important, because the consumer has multi-threading issues,
 		// including concurrent 'close()' calls.
-		try {
-			this.dynamicConsumer = getConsumer(kafkaProperties, topic);
+		while (running && dynamicConsumer == null) {
+			try {
+				this.dynamicConsumer = getConsumer(kafkaProperties, topic);
+			} catch (Throwable t) {
+				handover.reportError(t);
+				return;
+			}
+			try {
+				Thread.sleep(10000);
+			} catch (InterruptedException ignored) {}
 		}
-		catch (Throwable t) {
-			handover.reportError(t);
+		if (!running) {
 			return;
 		}
 
@@ -642,7 +649,16 @@ public class KafkaConsumerThread010<T> extends Thread {
 
 	@VisibleForTesting
 	KsDynamicSimpleConsumer<byte[], byte[]> getConsumer(Properties kafkaProperties, String topic) {
-		return new KsDynamicSimpleConsumer<>(kafkaProperties, topic);
+		try {
+			return new KsDynamicSimpleConsumer<>(kafkaProperties, topic);
+		} catch (Exception e) {
+			if (FlinkKafkaConsumerBase.isEnableKafkaClusterFailover(kafkaProperties)) {
+				log.warn("Fail to construct the kafka consumer.", e);
+				return null;
+			} else {
+				throw e;
+			}
+		}
 	}
 
 	@VisibleForTesting

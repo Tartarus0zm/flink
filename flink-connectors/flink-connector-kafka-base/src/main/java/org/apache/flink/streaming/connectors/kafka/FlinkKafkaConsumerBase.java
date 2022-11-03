@@ -865,11 +865,14 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 	private String getTwoClustersConsumerTopic(List<KafkaTopicPartition> allPartitions) {
 		Set<String> topicSet = new HashSet<>();
 		allPartitions.forEach(kafkaTopicPartition -> topicSet.add(kafkaTopicPartition.getTopic()));
-		if (topicSet.size() > 1) {
-			throw new RuntimeException("FlinkKafkaTwoClustersConsumer010 only supports single topic. " +
-				"Current topics are" + topicSet);
+
+		if (topicSet.size() == 1) {
+			return topicSet.iterator().next();
+		} else if (topicsDescriptor.isFixedTopics() && topicsDescriptor.getFixedTopics().size() == 1) {
+			return topicsDescriptor.getFixedTopics().get(0);
+		} else {
+			throw new RuntimeException("FlinkKafkaTwoClustersConsumer010 only supports single topic.");
 		}
-		return topicSet.iterator().next();
 	}
 
 	// Each kafka source only need to report the parallel once.
@@ -1498,5 +1501,11 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 				+ "2. Or add flink conf, kafka.consumer.topic.check-state-compatibility: false,so kafka source operator will consume topic from the earliest"
 			);
 		}
+	}
+
+
+	// Ignore all the connection errors with kafka servers if enableKafkaClusterFailover.
+	public static boolean isEnableKafkaClusterFailover(Properties properties) {
+		return properties.contains(TWO_CLUSTERS_CONSUMER);
 	}
 }
