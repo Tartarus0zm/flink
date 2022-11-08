@@ -19,7 +19,12 @@
 package org.apache.flink.api.common.eventtime;
 
 import org.apache.flink.annotation.Internal;
+import org.apache.flink.configuration.GlobalConfiguration;
+import org.apache.flink.configuration.KwaiOptions;
 import org.apache.flink.util.Preconditions;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -50,6 +55,8 @@ import static org.apache.flink.util.Preconditions.checkState;
 @Internal
 public class WatermarkOutputMultiplexer {
 
+	private static final Logger LOG = LoggerFactory.getLogger(WatermarkOutputMultiplexer.class);
+
 	/**
 	 * The {@link WatermarkOutput} that we use to emit our multiplexed watermark updates. We assume
 	 * that outside code holds a coordinating lock so we don't lock in this class when accessing
@@ -70,6 +77,8 @@ public class WatermarkOutputMultiplexer {
 	 */
 	private final List<OutputState> watermarkOutputs;
 
+	private transient long kwaiWatermarkTimeout;
+
 	/**
 	 * Creates a new {@link WatermarkOutputMultiplexer} that emits combined updates to the given
 	 * {@link WatermarkOutput}.
@@ -78,6 +87,8 @@ public class WatermarkOutputMultiplexer {
 		this.underlyingOutput = underlyingOutput;
 		this.watermarkPerOutputId = new HashMap<>();
 		this.watermarkOutputs = new ArrayList<>();
+		this.kwaiWatermarkTimeout = GlobalConfiguration.getConfiguration().getLong(
+			KwaiOptions.KWAI_WATERMARK_TIMEOUT);
 	}
 
 	/**
@@ -171,6 +182,17 @@ public class WatermarkOutputMultiplexer {
 		} else if (minimumOverAllOutputs > combinedWatermark) {
 			combinedWatermark = minimumOverAllOutputs;
 			underlyingOutput.emitWatermark(new Watermark(minimumOverAllOutputs));
+			return;
+		}
+
+		if (kwaiWatermarkTimeout > 0L) {
+			long tmpWatermark = System.currentTimeMillis() - kwaiWatermarkTimeout;
+			if (combinedWatermark > 0 && tmpWatermark > combinedWatermark) {
+				LOG.debug("The current time has exceeded watermark({}) {} ms, emit new watermark({}).",
+					combinedWatermark, kwaiWatermarkTimeout, tmpWatermark);
+				combinedWatermark = tmpWatermark;
+				underlyingOutput.emitWatermark(new Watermark(tmpWatermark));
+			}
 		}
 	}
 

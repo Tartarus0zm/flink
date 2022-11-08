@@ -20,6 +20,8 @@ package org.apache.flink.table.runtime.operators.wmassigners;
 
 import org.apache.flink.api.common.functions.util.FunctionUtils;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.GlobalConfiguration;
+import org.apache.flink.configuration.KwaiOptions;
 import org.apache.flink.streaming.api.operators.AbstractStreamOperator;
 import org.apache.flink.streaming.api.operators.ChainingStrategy;
 import org.apache.flink.streaming.api.operators.OneInputStreamOperator;
@@ -60,6 +62,8 @@ public class WatermarkAssignerOperator
 	/** Flag to prevent duplicate function.close() calls in close() and dispose(). */
 	private transient boolean functionsClosed = false;
 
+	private transient long kwaiWatermarkTimeout;
+
 	/**
 	 * Create a watermark assigner operator.
 	 * @param rowtimeFieldIndex  the field index to extract event timestamp
@@ -88,6 +92,9 @@ public class WatermarkAssignerOperator
 			long now = getProcessingTimeService().getCurrentProcessingTime();
 			getProcessingTimeService().registerTimer(now + watermarkInterval, this);
 		}
+
+		this.kwaiWatermarkTimeout = GlobalConfiguration.getConfiguration().getLong(
+			KwaiOptions.KWAI_WATERMARK_TIMEOUT);
 
 		FunctionUtils.setFunctionRuntimeContext(watermarkGenerator, getRuntimeContext());
 		FunctionUtils.openFunction(watermarkGenerator, new Configuration());
@@ -130,6 +137,20 @@ public class WatermarkAssignerOperator
 	@Override
 	public void onProcessingTime(long timestamp) throws Exception {
 		advanceWatermark();
+
+		if (kwaiWatermarkTimeout > 0L) {
+			long tmpWatermark = System.currentTimeMillis() - kwaiWatermarkTimeout;
+			if (currentWatermark > 0 && tmpWatermark > currentWatermark) {
+				LOG.debug("The current time has exceeded watermark({}) {} ms, emit new watermark({}).",
+					currentWatermark, kwaiWatermarkTimeout, tmpWatermark);
+				currentWatermark = tmpWatermark;
+				advanceWatermark();
+				if (idleTimeout > 0) {
+					// avoid toggle to IDLE status
+					lastRecordTime = getProcessingTimeService().getCurrentProcessingTime();
+				}
+			}
+		}
 
 		if (idleTimeout > 0) {
 			final long currentTime = getProcessingTimeService().getCurrentProcessingTime();

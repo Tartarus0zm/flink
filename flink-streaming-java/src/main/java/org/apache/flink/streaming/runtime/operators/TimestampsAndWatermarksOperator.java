@@ -22,6 +22,8 @@ import org.apache.flink.api.common.eventtime.Watermark;
 import org.apache.flink.api.common.eventtime.WatermarkGenerator;
 import org.apache.flink.api.common.eventtime.WatermarkOutput;
 import org.apache.flink.api.common.eventtime.WatermarkStrategy;
+import org.apache.flink.configuration.GlobalConfiguration;
+import org.apache.flink.configuration.KwaiOptions;
 import org.apache.flink.streaming.api.operators.AbstractStreamOperator;
 import org.apache.flink.streaming.api.operators.ChainingStrategy;
 import org.apache.flink.streaming.api.operators.OneInputStreamOperator;
@@ -64,6 +66,8 @@ public class TimestampsAndWatermarksOperator<T>
 	/** The interval (in milliseconds) for periodic watermark probes. Initialized during runtime. */
 	private transient long watermarkInterval;
 
+	private transient long kwaiWatermarkTimeout;
+
 	public TimestampsAndWatermarksOperator(
 			WatermarkStrategy<T> watermarkStrategy) {
 
@@ -85,6 +89,9 @@ public class TimestampsAndWatermarksOperator<T>
 			final long now = getProcessingTimeService().getCurrentProcessingTime();
 			getProcessingTimeService().registerTimer(now + watermarkInterval, this);
 		}
+
+		this.kwaiWatermarkTimeout = GlobalConfiguration.getConfiguration().getLong(
+			KwaiOptions.KWAI_WATERMARK_TIMEOUT);
 	}
 
 	@Override
@@ -101,6 +108,10 @@ public class TimestampsAndWatermarksOperator<T>
 	@Override
 	public void onProcessingTime(long timestamp) throws Exception {
 		watermarkGenerator.onPeriodicEmit(wmOutput);
+
+		if (kwaiWatermarkTimeout > 0L) {
+			((WatermarkEmitter) wmOutput).emitTimeoutWatermark(kwaiWatermarkTimeout);
+		}
 
 		final long now = getProcessingTimeService().getCurrentProcessingTime();
 		getProcessingTimeService().registerTimer(now + watermarkInterval, this);
@@ -163,6 +174,18 @@ public class TimestampsAndWatermarksOperator<T>
 			}
 
 			output.emitWatermark(new org.apache.flink.streaming.api.watermark.Watermark(ts));
+		}
+
+		/**
+		 * For Kwai Watermark timeout.
+		 */
+		public void emitTimeoutWatermark(long timeout) {
+			long tmpWatermark = System.currentTimeMillis() - timeout;
+			if (currentWatermark > 0 && tmpWatermark > currentWatermark) {
+				LOG.debug("The current time has exceeded watermark({}) {} ms, emit new watermark({}).",
+					currentWatermark, timeout, tmpWatermark);
+				emitWatermark(new Watermark(tmpWatermark));
+			}
 		}
 
 		@Override
