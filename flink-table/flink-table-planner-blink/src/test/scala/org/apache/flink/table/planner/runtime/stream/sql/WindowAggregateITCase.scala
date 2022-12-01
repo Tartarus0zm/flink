@@ -21,6 +21,7 @@ package org.apache.flink.table.planner.runtime.stream.sql
 import org.apache.flink.api.common.time.Time
 import org.apache.flink.api.common.typeinfo.TypeInformation
 import org.apache.flink.api.scala._
+import org.apache.flink.streaming.api.functions.sink.RichSinkFunction
 import org.apache.flink.table.api.config.ExecutionConfigOptions.{TABLE_EXEC_WINDOW_AGG_ALLOW_LATENESS, TABLE_EXEC_WINDOW_AGG_ALLOW_LATENESS_DEPENDS_ON_TLL_ENABLED, TABLE_EXEC_WINDOW_AGG_RETRACT_INPUT_STREAM_ENABLED, TABLE_EXEC_WINDOW_AGG_WINDOW_START_OFFSET}
 import org.apache.flink.table.api.config.ExecutionConfigOptions
 import org.apache.flink.table.api.config.OptimizerConfigOptions
@@ -37,15 +38,14 @@ import org.apache.flink.table.planner.runtime.utils._
 import org.apache.flink.table.planner.utils.AggregatePhaseStrategy
 import org.apache.flink.table.planner.utils.TableConfigUtils.getMillisecondFromConfigDuration
 import org.apache.flink.types.Row
-
 import org.junit.Assert.assertEquals
 import org.junit.{Assume, Before, Test}
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
+
 import java.math.BigDecimal
 import java.util
 import java.util.concurrent.TimeUnit
-
 import scala.collection.Seq
 
 /**
@@ -902,6 +902,75 @@ class WindowAggregateITCase(
       "5,1,1970-01-01T00:00:00.005,1970-01-01T00:00:00.010"
     )
     assertEquals(expected.sorted, sink.getRetractResults.sorted)
+  }
+
+  @Test
+  def testCumulateWindowWithAllowedLateness(): Unit = {
+    Assume.assumeTrue("Cumulative Window allowedLateness Skip two-stage test.",
+      aggMode == LocalGlobalOff)
+    Assume.assumeTrue("Cumulative Window allowedLateness Skip mini-batch test.",
+      miniBatchEnable == MINI_BATCH_OFF)
+    val testData = List(
+      (1L, 1, "a"),
+      (2L, 2, "a"),
+      (3L, 2, "a"),
+      (7L, 3, "b"),
+      (2L, 2, "c"), // late data
+      (8L, 3, "a"),
+      (1L, 2, "d") // drop data
+    )
+    tEnv.getConfig.setIdleStateRetentionTime(Time.milliseconds(4), Time.minutes(10))
+    val stream = failingDataSource(testData)
+      .assignTimestampsAndWatermarks(new TimestampAndWatermarkWithOffset
+        [(Long, Int, String)](0L))
+    val table = stream.toTable(tEnv,
+      'rowtime.rowtime, 'int, 'name)
+    tEnv.registerTable("T1", table)
+
+    val sql =
+      """
+        |  SELECT
+        |  `int`,
+        |  COUNT(1) as pv,
+        |  COUNT(DISTINCT `name`) AS uv,
+        |  CUMULATE_START(rowtime, INTERVAL '0.001' SECOND, INTERVAL '0.005' SECOND),
+        |  CUMULATE_END(rowtime, INTERVAL '0.001' SECOND, INTERVAL '0.005' SECOND)
+        |  FROM T1
+        |  GROUP BY `int`, CUMULATE(rowtime, INTERVAL '0.001' SECOND, INTERVAL '0.005' SECOND)
+        |""".stripMargin
+
+    val sink = new TestingRetractSink
+    tEnv.sqlQuery(sql).toRetractStream[Row].addSink(sink).setParallelism(1)
+    env.execute()
+
+    val expectedRetract = Seq(
+      "1,1,1,1970-01-01T00:00,1970-01-01T00:00:00.002",
+      "1,1,1,1970-01-01T00:00,1970-01-01T00:00:00.003",
+      "1,1,1,1970-01-01T00:00,1970-01-01T00:00:00.004",
+      "1,1,1,1970-01-01T00:00,1970-01-01T00:00:00.005",
+      "2,1,1,1970-01-01T00:00,1970-01-01T00:00:00.003",
+      "2,2,1,1970-01-01T00:00,1970-01-01T00:00:00.004",
+      "2,3,2,1970-01-01T00:00,1970-01-01T00:00:00.005",
+      "3,1,1,1970-01-01T00:00:00.005,1970-01-01T00:00:00.008",
+      "3,2,2,1970-01-01T00:00:00.005,1970-01-01T00:00:00.009",
+      "3,2,2,1970-01-01T00:00:00.005,1970-01-01T00:00:00.010"
+    )
+    assertEquals(expectedRetract.sorted, sink.getRetractResults.sorted)
+
+    val expectedAllRecord = Seq(
+      "(true,1,1,1,1970-01-01T00:00,1970-01-01T00:00:00.002)",
+      "(true,1,1,1,1970-01-01T00:00,1970-01-01T00:00:00.003)",
+      "(true,1,1,1,1970-01-01T00:00,1970-01-01T00:00:00.004)",
+      "(true,1,1,1,1970-01-01T00:00,1970-01-01T00:00:00.005)",
+      "(true,2,1,1,1970-01-01T00:00,1970-01-01T00:00:00.003)",
+      "(true,2,2,1,1970-01-01T00:00,1970-01-01T00:00:00.004)",
+      "(true,2,2,1,1970-01-01T00:00,1970-01-01T00:00:00.005)",
+      "(false,2,2,1,1970-01-01T00:00,1970-01-01T00:00:00.005)",
+      "(true,2,3,2,1970-01-01T00:00,1970-01-01T00:00:00.005)",
+      "(true,3,1,1,1970-01-01T00:00:00.005,1970-01-01T00:00:00.008)",
+      "(true,3,2,2,1970-01-01T00:00:00.005,1970-01-01T00:00:00.009)",
+      "(true,3,2,2,1970-01-01T00:00:00.005,1970-01-01T00:00:00.010)")
+    assertEquals(expectedAllRecord.sorted, sink.getRawResults.sorted)
   }
 
   @Test

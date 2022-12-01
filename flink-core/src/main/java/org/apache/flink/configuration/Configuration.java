@@ -128,7 +128,7 @@ public class Configuration extends ExecutionConfig.GlobalJobParameters
 			defaultFile = new File(System.getenv(ENV_FLINK_HOME_DIR) + "/conf/"
 				+ System.getenv(ENV_KWAI_FLINK_CLUSTER_NAME), FLINK_DEFAULT_CONF_FILENAME);
 			if (!defaultFile.exists()) {
-				LOG.warn("Kwai Flink: flink-default.yaml not found!");
+				LOG.debug("Kwai Flink: flink-default.yaml not found!");
 				return;
 			}
 		}

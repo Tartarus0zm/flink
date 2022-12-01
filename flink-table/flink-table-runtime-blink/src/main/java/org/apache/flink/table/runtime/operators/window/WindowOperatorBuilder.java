@@ -485,6 +485,22 @@ public class WindowOperatorBuilder {
 							windowOperatorBuilder.sendRetraction,
 							enableSkipSameUBUA);
 					}
+				} else if (isCumulativeWindowWithAllowLateness(windowAssigner)) {
+					return new CumulativeAggregateWindowOperatorWithLateness(
+						generatedAggregateFunction,
+						generatedEqualiser,
+						(CumulativeWindowAssigner) windowAssigner,
+						windowOperatorBuilder.trigger,
+						windowAssigner.getWindowSerializer(new ExecutionConfig()),
+						windowOperatorBuilder.inputFieldTypes,
+						windowOperatorBuilder.accumulatorTypes,
+						windowOperatorBuilder.aggResultTypes,
+						windowOperatorBuilder.windowPropertyTypes,
+						windowOperatorBuilder.rowtimeIndex,
+						windowOperatorBuilder.sendRetraction,
+						windowOperatorBuilder.allowedLateness,
+						enableSkipSameUBUA
+					);
 				} else {
 					//noinspection unchecked
 					return new AggregateWindowOperator(
@@ -550,6 +566,22 @@ public class WindowOperatorBuilder {
 							windowOperatorBuilder.sendRetraction,
 							enableSkipSameUBUA);
 					}
+				} else if (isCumulativeWindowWithAllowLateness(windowAssigner)) {
+					return new CumulativeAggregateWindowOperatorWithLateness(
+						aggregateFunction,
+						equaliser,
+						(CumulativeWindowAssigner) windowAssigner,
+						windowOperatorBuilder.trigger,
+						windowAssigner.getWindowSerializer(new ExecutionConfig()),
+						windowOperatorBuilder.inputFieldTypes,
+						windowOperatorBuilder.accumulatorTypes,
+						windowOperatorBuilder.aggResultTypes,
+						windowOperatorBuilder.windowPropertyTypes,
+						windowOperatorBuilder.rowtimeIndex,
+						windowOperatorBuilder.sendRetraction,
+						windowOperatorBuilder.allowedLateness,
+						enableSkipSameUBUA
+					);
 				} else {
 					//noinspection unchecked
 					return new AggregateWindowOperator(
@@ -577,6 +609,10 @@ public class WindowOperatorBuilder {
 
 		private boolean isCumulativeWindowWithoutAllowLateness(WindowAssigner windowAssigner) {
 			return windowAssigner instanceof CumulativeWindowAssigner && windowOperatorBuilder.allowedLateness == 0L;
+		}
+
+		private boolean isCumulativeWindowWithAllowLateness(WindowAssigner windowAssigner) {
+			return windowAssigner instanceof CumulativeWindowAssigner && windowOperatorBuilder.allowedLateness > 0L;
 		}
 	}
 }

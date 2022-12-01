@@ -55,12 +55,12 @@ public class AggregateWindowOperator<K, W extends Window> extends WindowOperator
 
 	private static final long serialVersionUID = 1L;
 
-	private NamespaceAggsHandleFunction<W> aggWindowAggregator;
+	protected NamespaceAggsHandleFunction<W> aggWindowAggregator;
 	private GeneratedNamespaceAggsHandleFunction<W> generatedAggWindowAggregator;
 
-	private transient JoinedRow reuseOutput;
+	protected transient JoinedRow reuseOutput;
 
-	private final boolean enableSkipSameUBUA;
+	protected final boolean enableSkipSameUBUA;
 
 	/**
 	 * The util to compare two BaseRow equals to each other.

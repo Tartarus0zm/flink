@@ -141,7 +141,11 @@ public class CumulativeWindowAssigner extends PanedWindowAssigner<TimeWindow> im
 
 	@Override
 	public TimeWindow getLastWindow(TimeWindow pane) {
-		long windowStart = TimeWindow.getWindowStartWithOffset(pane.getStart(), offset, maxSize);
+		return getLastWindow(pane.getStart());
+	}
+
+	public TimeWindow getLastWindow(long timestamp) {
+		long windowStart = TimeWindow.getWindowStartWithOffset(timestamp, offset, maxSize);
 		// the last window is the max size window
 		return new TimeWindow(windowStart, windowStart + maxSize);
 	}
