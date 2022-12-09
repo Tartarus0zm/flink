@@ -52,6 +52,7 @@ import javax.management.ReflectionException;
 import java.lang.management.ClassLoadingMXBean;
 import java.lang.management.GarbageCollectorMXBean;
 import java.lang.management.ManagementFactory;
+import java.lang.management.MemoryPoolMXBean;
 import java.lang.management.MemoryUsage;
 import java.lang.management.ThreadMXBean;
 import java.util.List;
@@ -67,6 +68,7 @@ public class MetricUtils {
 	private static final Logger LOG = LoggerFactory.getLogger(MetricUtils.class);
 	private static final String METRIC_GROUP_STATUS_NAME = "Status";
 	private static final String METRICS_ACTOR_SYSTEM_NAME = "flink-metrics";
+	private static final String METRIC_GROUP_PROCESS_NAME = "Process";
 
 	static final String METRIC_GROUP_HEAP_NAME = "Heap";
 	static final String METRIC_GROUP_NONHEAP_NAME = "NonHeap";
@@ -101,13 +103,18 @@ public class MetricUtils {
 			MetricRegistry metricRegistry,
 			String hostName,
 			ResourceID resourceID,
-			Optional<Time> systemResourceProbeInterval) {
+			Optional<Time> systemResourceProbeInterval,
+			double processCpuVcores,
+			long processMemory,
+			long processResourceProbeInterval) {
 		final TaskManagerMetricGroup taskManagerMetricGroup = new TaskManagerMetricGroup(
 			metricRegistry,
 			hostName,
 			resourceID.toString());
 
 		MetricGroup statusGroup = createAndInitializeStatusMetricGroup(taskManagerMetricGroup);
+		instantiateProcessResourceMetrics(taskManagerMetricGroup.addGroup(METRIC_GROUP_PROCESS_NAME),
+			processCpuVcores,processMemory,processResourceProbeInterval);
 
 		if (systemResourceProbeInterval.isPresent()) {
 			instantiateSystemMetrics(taskManagerMetricGroup, systemResourceProbeInterval.get());
@@ -195,6 +202,15 @@ public class MetricUtils {
 		} catch (MalformedObjectNameException e) {
 			LOG.warn("Could not create object name {}.", mappedBufferPoolName, e);
 		}
+		instantiateMemoryPoolUsageMetrics(metrics);
+	}
+
+	static void instantiateMemoryPoolUsageMetrics(final MetricGroup metricGroup) {
+		for (MemoryPoolMXBean memoryPoolMXBean : ManagementFactory.getMemoryPoolMXBeans()) {
+			final String metricName = memoryPoolMXBean.getName().replaceAll("(\\s+|'|\")+", "_");
+			LOG.info("Instantiate MemoryPoolUsage metric:{}", metricName);
+			instantiateMemoryUsageMetrics(metricGroup.addGroup(metricName), () -> memoryPoolMXBean.getUsage());
+		}
 	}
 
 	@VisibleForTesting
@@ -231,6 +247,22 @@ public class MetricUtils {
 		}
 	}
 
+	private static void instantiateProcessResourceMetrics(MetricGroup metrics, double cpuCoresConfiguration,
+		long memorySizeBytesConfiguration,
+		long processResourceProbeInterval) {
+		final ProcessResourcesCounter processResourcesCounter =
+			new ProcessResourcesCounter(processResourceProbeInterval);
+		processResourcesCounter.start();
+		final ProcessResourceUtils processResourceUtils =
+			new ProcessResourceUtils(processResourcesCounter, cpuCoresConfiguration, memorySizeBytesConfiguration);
+		LOG.info("Instantiate process resource metrics with pid:{}",
+			processResourcesCounter.getProcess().getProcessID());
+		metrics.gauge("ProcessCpuUsed", processResourceUtils::getProcessCpuUsed);
+		metrics.gauge("ProcessMemoryUsed", processResourceUtils::getProcessMemoryUsed);
+		metrics.gauge("ProcessCpuUsage", processResourceUtils::getProcessCpuUsage);
+		metrics.gauge("ProcessMemoryUsage", processResourceUtils::getProcessMemoryUsage);
+	}
+
 	private static final class AttributeGauge<T> implements Gauge<T> {
 		private final MBeanServer server;
 		private final ObjectName objectName;
@@ -253,6 +285,37 @@ public class MetricUtils {
 				LOG.warn("Could not read attribute {}.", attributeName, e);
 				return errorValue;
 			}
+		}
+	}
+
+	private static final class ProcessResourceUtils {
+		private final ProcessResourcesCounter processResourcesCounter;
+		private final double cpuCoresConfiguration;
+		private final long memorySizeBytesConfiguration;
+
+		private ProcessResourceUtils(ProcessResourcesCounter processResourcesCounter, double cpuCoresConfiguration,
+			long memorySizeBytesConfiguration) {
+			this.processResourcesCounter = Preconditions.checkNotNull(processResourcesCounter);
+			Preconditions.checkArgument(cpuCoresConfiguration > 0);
+			Preconditions.checkArgument(memorySizeBytesConfiguration > 0);
+			this.cpuCoresConfiguration = cpuCoresConfiguration;
+			this.memorySizeBytesConfiguration = memorySizeBytesConfiguration;
+		}
+
+		public double getProcessCpuUsed() {
+			return processResourcesCounter.getProcessCpuUsed();
+		}
+
+		public double getProcessMemoryUsed() {
+			return processResourcesCounter.getProcessMemoryUsed();
+		}
+
+		public double getProcessCpuUsage() {
+			return processResourcesCounter.getProcessCpuUsed() / cpuCoresConfiguration;
+		}
+
+		public double getProcessMemoryUsage() {
+			return processResourcesCounter.getProcessMemoryUsed() * 1.0D / memorySizeBytesConfiguration;
 		}
 	}
 

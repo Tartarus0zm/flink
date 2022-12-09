@@ -45,6 +45,8 @@ import org.apache.flink.runtime.executiongraph.metrics.DownTimeGauge;
 import org.apache.flink.runtime.executiongraph.metrics.RestartTimeGauge;
 import org.apache.flink.runtime.executiongraph.metrics.RestartTimeGauge0;
 import org.apache.flink.runtime.executiongraph.metrics.RestartTimeGauge1;
+import org.apache.flink.runtime.executiongraph.metrics.TotalRestartTimeGauge;
+import org.apache.flink.runtime.executiongraph.metrics.TotalUpTimeGauge;
 import org.apache.flink.runtime.executiongraph.metrics.UpTimeGauge;
 import org.apache.flink.runtime.executiongraph.restart.RestartStrategy;
 import org.apache.flink.runtime.io.network.partition.JobMasterPartitionTracker;
@@ -369,6 +371,9 @@ public class ExecutionGraphBuilder {
 		metrics.gauge(RestartTimeGauge1.METRIC_NAME, new RestartTimeGauge1(executionGraph));
 		metrics.gauge(DownTimeGauge.METRIC_NAME, new DownTimeGauge(executionGraph));
 		metrics.gauge(UpTimeGauge.METRIC_NAME, new UpTimeGauge(executionGraph));
+		metrics.gauge(TotalRestartTimeGauge.METRIC_NAME, new TotalRestartTimeGauge(executionGraph));
+		metrics.gauge(TotalUpTimeGauge.METRIC_NAME, new TotalUpTimeGauge(executionGraph));
+
 
 		executionGraph.getFailoverStrategy().registerMetrics(metrics);
 

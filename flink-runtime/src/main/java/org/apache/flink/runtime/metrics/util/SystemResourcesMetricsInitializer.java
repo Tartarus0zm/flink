@@ -27,6 +27,7 @@ import org.slf4j.LoggerFactory;
 import oshi.SystemInfo;
 import oshi.hardware.GlobalMemory;
 import oshi.hardware.HardwareAbstractionLayer;
+import oshi.hardware.VirtualMemory;
 
 /**
  * Utility class to initialize system resource metrics.
@@ -40,9 +41,7 @@ public class SystemResourcesMetricsInitializer {
 
 			SystemResourcesCounter systemResourcesCounter = new SystemResourcesCounter(probeInterval);
 			systemResourcesCounter.start();
-
-			SystemInfo systemInfo = new SystemInfo();
-			HardwareAbstractionLayer hardwareAbstractionLayer = systemInfo.getHardware();
+			HardwareAbstractionLayer hardwareAbstractionLayer = systemResourcesCounter.getHardwareAbstractionLayer();
 
 			instantiateMemoryMetrics(system.addGroup("Memory"), hardwareAbstractionLayer.getMemory());
 			instantiateSwapMetrics(system.addGroup("Swap"), hardwareAbstractionLayer.getMemory());
@@ -63,8 +62,9 @@ public class SystemResourcesMetricsInitializer {
 	}
 
 	private static void instantiateSwapMetrics(MetricGroup metrics, GlobalMemory memory) {
-		metrics.<Long, Gauge<Long>>gauge("Used", memory::getSwapUsed);
-		metrics.<Long, Gauge<Long>>gauge("Total", memory::getSwapTotal);
+		VirtualMemory virtualMemory=memory.getVirtualMemory();
+		metrics.<Long, Gauge<Long>>gauge("Used", virtualMemory::getSwapUsed);
+		metrics.<Long, Gauge<Long>>gauge("Total", virtualMemory::getSwapTotal);
 	}
 
 	private static void instantiateCPUMetrics(MetricGroup metrics, SystemResourcesCounter usageCounter) {

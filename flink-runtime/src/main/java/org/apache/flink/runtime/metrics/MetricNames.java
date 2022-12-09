@@ -51,7 +51,7 @@ public class MetricNames {
 	public static final String TASK_SLOTS_TOTAL = "taskSlotsTotal";
 	public static final String NUM_REGISTERED_TASK_MANAGERS = "numRegisteredTaskManagers";
 	public static final String NUM_TASKS = "numTasks";
-
+	public static final String NUM_INCREMENT_RESTARTS = "numIncrementRestarts";
 	public static final String NUM_RESTARTS = "numRestarts";
 
 	@Deprecated
@@ -62,6 +62,7 @@ public class MetricNames {
 	public static final String MEMORY_MAX = "Max";
 
 	public static final String IS_BACKPRESSURED = "isBackPressured";
+	public static final String TASK_CPU_USAGE = "taskCpuUsage";
 
 	public static final String TOTAL_FAIL_DESERIALIZED_RECORD_NUM = "totalFailDeserializedRecordNum";
 

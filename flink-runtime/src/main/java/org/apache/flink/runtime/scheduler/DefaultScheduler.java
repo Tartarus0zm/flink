@@ -188,6 +188,11 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 	}
 
 	@Override
+	protected long getNumberOfIncrementRestarts() {
+		return executionFailureHandler.getNumberOfIncrementRestarts();
+	}
+
+	@Override
 	protected void startSchedulingInternal() {
 		log.info("Starting scheduling with scheduling strategy [{}]", schedulingStrategy.getClass().getName());
 		prepareExecutionGraphForNgScheduling();
@@ -260,6 +265,7 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 	private void addVerticesToRestartPending(final Set<ExecutionVertexID> verticesToRestart) {
 		verticesWaitingForRestart.addAll(verticesToRestart);
 		transitionExecutionGraphState(JobStatus.RUNNING, JobStatus.RESTARTING);
+		setLastRestartingTimestamp();
 	}
 
 	private void removeVerticesFromRestartPending(final Set<ExecutionVertexID> verticesToRestart) {

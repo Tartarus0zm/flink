@@ -7,7 +7,7 @@ import org.apache.flink.runtime.executiongraph.ExecutionGraph;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
 /**
- * Start phase in restart. it is the time between {@link JobStatus#RUNNING} and total RUNNING.
+ * Start phase in restart. it is the time between {@link JobStatus#RUNNING} and all tasks RUNNING.
  */
 public class RestartTimeGauge1 implements Gauge<Long> {
 	public static final String METRIC_NAME = "restartingTime1";

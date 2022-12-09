@@ -622,6 +622,7 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 				getRpcService().getExecutor());
 
 			taskMetricGroup.gauge(MetricNames.IS_BACKPRESSURED, task::isBackPressured);
+			taskMetricGroup.gauge(MetricNames.TASK_CPU_USAGE, task::getTaskCPUUsage);
 
 			List<String> hdfsJars = taskManagerConfiguration.getConfiguration().get(TaskManagerOptions.HDFS_JARS);
 			task.addHdfsJarClassPaths(hdfsJars);

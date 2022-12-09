@@ -28,6 +28,7 @@ import org.apache.flink.util.IterableUtils;
 
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
 import static org.apache.flink.util.Preconditions.checkNotNull;
@@ -48,6 +49,9 @@ public class ExecutionFailureHandler {
 
 	/** Number of all restarts happened since this job is submitted. */
 	private long numberOfRestarts;
+
+	/** Last gain ${@link #numberOfRestarts},which is used to calculate the increment */
+	private long lastNumberOfRestarts;
 
 	/**
 	 * Creates the handler to deal with task failures.
@@ -104,7 +108,6 @@ public class ExecutionFailureHandler {
 		restartBackoffTimeStrategy.notifyFailure(cause);
 		if (restartBackoffTimeStrategy.canRestart()) {
 			numberOfRestarts++;
-
 			return FailureHandlingResult.restartable(
 				verticesToRestart,
 				restartBackoffTimeStrategy.getBackoffTime());
@@ -123,5 +126,12 @@ public class ExecutionFailureHandler {
 
 	public long getNumberOfRestarts() {
 		return numberOfRestarts;
+	}
+
+
+	public long getNumberOfIncrementRestarts() {
+		final long numberOfIncrementRestarts = numberOfRestarts-lastNumberOfRestarts;
+		lastNumberOfRestarts = numberOfRestarts;
+		return numberOfIncrementRestarts;
 	}
 }

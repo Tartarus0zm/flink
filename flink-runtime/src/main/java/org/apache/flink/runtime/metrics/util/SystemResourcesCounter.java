@@ -29,6 +29,7 @@ import oshi.hardware.NetworkIF;
 
 import javax.annotation.concurrent.ThreadSafe;
 
+import java.util.List;
 import java.util.concurrent.atomic.AtomicLongArray;
 import java.util.concurrent.atomic.AtomicReferenceArray;
 
@@ -53,6 +54,7 @@ public class SystemResourcesCounter extends Thread {
 	private volatile boolean running = true;
 
 	private long[] previousCpuTicks;
+	private long[][] previousProcessorCpuTicks;
 	private long[] bytesReceivedPerInterface;
 	private long[] bytesSentPerInterface;
 
@@ -84,15 +86,15 @@ public class SystemResourcesCounter extends Thread {
 
 		cpuUsagePerProcessor = new AtomicReferenceArray<>(hardwareAbstractionLayer.getProcessor().getLogicalProcessorCount());
 
-		NetworkIF[] networkIFs = hardwareAbstractionLayer.getNetworkIFs();
-		bytesReceivedPerInterface = new long[networkIFs.length];
-		bytesSentPerInterface = new long[networkIFs.length];
-		receiveRatePerInterface = new AtomicLongArray(networkIFs.length);
-		sendRatePerInterface = new AtomicLongArray(networkIFs.length);
-		networkInterfaceNames = new String[networkIFs.length];
+		List<NetworkIF> networkIFs = hardwareAbstractionLayer.getNetworkIFs();
+		bytesReceivedPerInterface = new long[networkIFs.size()];
+		bytesSentPerInterface = new long[networkIFs.size()];
+		receiveRatePerInterface = new AtomicLongArray(networkIFs.size());
+		sendRatePerInterface = new AtomicLongArray(networkIFs.size());
+		networkInterfaceNames = new String[networkIFs.size()];
 
 		for (int i = 0; i < networkInterfaceNames.length; i++) {
-			networkInterfaceNames[i] = networkIFs[i].getName();
+			networkInterfaceNames[i] = networkIFs.get(i).getName();
 		}
 	}
 
@@ -181,10 +183,17 @@ public class SystemResourcesCounter extends Thread {
 		return sendRatePerInterface.get(interfaceNo);
 	}
 
+	public HardwareAbstractionLayer getHardwareAbstractionLayer(){ return this.hardwareAbstractionLayer; }
+
 	private void calculateCPUUsage(CentralProcessor processor) {
 		long[] ticks = processor.getSystemCpuLoadTicks();
 		if (this.previousCpuTicks == null) {
 			this.previousCpuTicks = ticks;
+		}
+
+		long[][] processorTicks = processor.getProcessorCpuLoadTicks();
+		if (this.previousProcessorCpuTicks == null) {
+			this.previousProcessorCpuTicks = processorTicks;
 		}
 
 		long userTicks = ticks[TickType.USER.getIndex()] - previousCpuTicks[TickType.USER.getIndex()];
@@ -196,6 +205,7 @@ public class SystemResourcesCounter extends Thread {
 		long softIrqTicks = ticks[TickType.SOFTIRQ.getIndex()] - previousCpuTicks[TickType.SOFTIRQ.getIndex()];
 		long totalCpuTicks = userTicks + niceTicks + sysTicks + idleTicks + iowaitTicks + irqTicks + softIrqTicks;
 		this.previousCpuTicks = ticks;
+		this.previousProcessorCpuTicks = processorTicks;
 
 		cpuUser = 100d * userTicks / totalCpuTicks;
 		cpuNice = 100d * niceTicks / totalCpuTicks;
@@ -205,26 +215,26 @@ public class SystemResourcesCounter extends Thread {
 		cpuIrq = 100d * irqTicks / totalCpuTicks;
 		cpuSoftIrq = 100d * softIrqTicks / totalCpuTicks;
 
-		cpuUsage = processor.getSystemCpuLoad() * 100;
+		cpuUsage = processor.getSystemCpuLoadBetweenTicks(previousCpuTicks) * 100;
 
 		double[] loadAverage = processor.getSystemLoadAverage(3);
 		cpuLoad1 = (loadAverage[0] < 0 ? Double.NaN : loadAverage[0]);
 		cpuLoad5 = (loadAverage[1] < 0 ? Double.NaN : loadAverage[1]);
 		cpuLoad15 = (loadAverage[2] < 0 ? Double.NaN : loadAverage[2]);
 
-		double[] load = processor.getProcessorCpuLoadBetweenTicks();
+		double[] load = processor.getProcessorCpuLoadBetweenTicks(previousProcessorCpuTicks);
 		checkState(load.length == cpuUsagePerProcessor.length());
 		for (int i = 0; i < load.length; i++) {
 			cpuUsagePerProcessor.set(i, load[i] * 100);
 		}
 	}
 
-	private void calculateNetworkUsage(NetworkIF[] networkIFs) {
-		checkState(networkIFs.length == receiveRatePerInterface.length());
+	private void calculateNetworkUsage(List<NetworkIF> networkIFs) {
+		checkState(networkIFs.size() == receiveRatePerInterface.length());
 
-		for (int i = 0; i < networkIFs.length; i++) {
-			NetworkIF networkIF = networkIFs[i];
-			networkIF.updateNetworkStats();
+		for (int i = 0; i < networkIFs.size(); i++) {
+			NetworkIF networkIF = networkIFs.get(i);
+			networkIF.updateAttributes();
 
 			receiveRatePerInterface.set(i, (networkIF.getBytesRecv() - bytesReceivedPerInterface[i]) * 1000 / probeIntervalMs);
 			sendRatePerInterface.set(i, (networkIF.getBytesSent() - bytesSentPerInterface[i]) * 1000 / probeIntervalMs);

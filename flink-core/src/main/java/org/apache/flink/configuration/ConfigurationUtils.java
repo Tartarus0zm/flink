@@ -32,6 +32,7 @@ import java.util.Set;
 
 import static org.apache.flink.configuration.MetricOptions.SYSTEM_RESOURCE_METRICS;
 import static org.apache.flink.configuration.MetricOptions.SYSTEM_RESOURCE_METRICS_PROBING_INTERVAL;
+import static org.apache.flink.configuration.MetricOptions.PROCESS_RESOURCE_METRICS_PROBING_INTERVAL;
 import static org.apache.flink.util.Preconditions.checkArgument;
 
 /**
@@ -72,6 +73,14 @@ public class ConfigurationUtils {
 				configuration.getLong(SYSTEM_RESOURCE_METRICS_PROBING_INTERVAL)));
 		}
 	}
+
+	/**
+	 * @return extracted {@link MetricOptions#PROCESS_RESOURCE_METRICS_PROBING_INTERVAL}
+	 */
+	public static long getProcessResourceMetricsProbingMinInterval(Configuration configuration) {
+		return configuration.getLong(PROCESS_RESOURCE_METRICS_PROBING_INTERVAL);
+	}
+
 
 	/**
 	 * Extracts the task manager directories for temporary files as defined by

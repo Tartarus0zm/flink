@@ -259,6 +259,18 @@ public class ExecutionGraph implements AccessExecutionGraph {
 	/** Counts all restarts. Used by other Gauges/Meters and does not register to metric group. */
 	private final Counter numberOfRestartsCounter = new SimpleCounter();
 
+	/** Last gain ${@link #numberOfRestartsCounter},which is used to calculate the increment */
+	private long lastNumberOfRestarts;
+
+	/** Job first running timestamp */
+	private long firstRunningTimestamp = -1;
+
+	/** Job total restarting time in milliseconds */
+	private long totalRestartingMilliseconds = 0;
+
+	/** Job last restarting timestamp */
+	private volatile long lastRestartingTimeStamp;
+
 	// ------ Configuration of the Execution -------
 
 	/** The mode of scheduling. Decides how to select the initial set of tasks to be deployed.
@@ -717,6 +729,46 @@ public class ExecutionGraph implements AccessExecutionGraph {
 	 */
 	public long getNumberOfRestarts() {
 		return numberOfRestartsCounter.getCount();
+	}
+
+	public long getNumberOfIncrementRestarts() {
+		long numberOfRestarts = getNumberOfRestarts();
+		long numberOfIncrementRestarts = numberOfRestarts - lastNumberOfRestarts;
+		lastNumberOfRestarts = numberOfRestarts;
+		return numberOfIncrementRestarts;
+	}
+
+	private void updateTotalRestartingTime() {
+		if (lastRestartingTimeStamp > 0) {
+			totalRestartingMilliseconds += totalRunningTimestamp - lastRestartingTimeStamp;
+			lastRestartingTimeStamp = -1;
+		}
+	}
+
+	public long getTotalRestartingMilliseconds() {
+		return totalRestartingMilliseconds;
+	}
+
+
+	public long getFirstRunningTimestamp() {
+		return this.firstRunningTimestamp;
+	}
+
+	public void setFirstRunningTimestamp() {
+		if(firstRunningTimestamp < 0){
+			this.firstRunningTimestamp = getAllTasksRunningTimestamp();
+
+		}
+	}
+
+	/**
+	 * If the {@link JobStatus} changes to {@link JobStatus#RESTARTING} several times before all task running, only the earliest one
+	 * will be recorded
+	 */
+	public void setLastRestartingTimestamp() {
+		if (lastRestartingTimeStamp < 0) {
+			lastRestartingTimeStamp = getStatusTimestamp(JobStatus.RESTARTING);
+		}
 	}
 
 	@Override
@@ -1652,9 +1704,20 @@ public class ExecutionGraph implements AccessExecutionGraph {
 		}
 		totalRunningTimestamp = System.currentTimeMillis();
 		LOG.info("Job {} ({}) switched to total RUNNING.", getJobName(), getJobID());
+		updateTotalRestartingTime();
+		setFirstRunningTimestamp();
 	}
 
+	@Deprecated
 	public long getTotalRunningTimestamp() {
+		return totalRunningTimestamp;
+	}
+
+	/**
+	 *
+	 * @return Returns the timestamp when all tasks have been running
+	 */
+	public long getAllTasksRunningTimestamp() {
 		return totalRunningTimestamp;
 	}
 

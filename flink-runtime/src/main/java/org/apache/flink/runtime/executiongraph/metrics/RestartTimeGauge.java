@@ -27,7 +27,7 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
 /**
  * Gauge which returns the last restarting time.
  * 
- * <p>Restarting time is the time between {@link JobStatus#RESTARTING} and totalRunning,
+ * <p>Restarting time is the time between {@link JobStatus#RESTARTING} and all tasks Running,
  * or a terminal state if totalRunning was not reached.
  * 
  * <p>If the job has not yet reached either of these states, then the time is measured since reaching

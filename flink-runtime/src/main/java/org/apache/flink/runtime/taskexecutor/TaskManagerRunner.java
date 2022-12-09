@@ -391,9 +391,12 @@ public class TaskManagerRunner implements FatalErrorHandler, AutoCloseableAsync 
 
 		Tuple2<TaskManagerMetricGroup, MetricGroup> taskManagerMetricGroup = MetricUtils.instantiateTaskManagerMetricGroup(
 			metricRegistry,
-			TaskManagerLocation.getHostName(remoteAddress),
+			rpcService.getAddress(),
 			resourceID,
-			taskManagerServicesConfiguration.getSystemResourceMetricsProbingInterval());
+			taskManagerServicesConfiguration.getSystemResourceMetricsProbingInterval(),
+			configuration.getDouble(TaskManagerOptions.CPU_CORES),
+			configuration.get(TaskManagerOptions.TOTAL_PROCESS_MEMORY).getBytes(),
+			ConfigurationUtils.getProcessResourceMetricsProbingMinInterval(configuration));
 
 		TaskManagerServices taskManagerServices = TaskManagerServices.fromConfiguration(
 			taskManagerServicesConfiguration,

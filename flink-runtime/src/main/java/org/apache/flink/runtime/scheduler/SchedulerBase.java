@@ -557,6 +557,12 @@ public abstract class SchedulerBase implements SchedulerNG {
 
 	protected abstract long getNumberOfRestarts();
 
+	protected abstract long getNumberOfIncrementRestarts();
+
+	protected void setLastRestartingTimestamp(){
+		executionGraph.setLastRestartingTimestamp();
+	}
+
 	private Map<ExecutionVertexID, ExecutionVertexVersion> incrementVersionsOfAllVertices() {
 		return executionVertexVersioner.recordVertexModifications(
 			IterableUtils.toStream(schedulingTopology.getVertices())
@@ -626,6 +632,7 @@ public abstract class SchedulerBase implements SchedulerNG {
 	private void registerJobMetrics() {
 		jobManagerJobMetricGroup.gauge(MetricNames.NUM_RESTARTS, this::getNumberOfRestarts);
 		jobManagerJobMetricGroup.gauge(MetricNames.FULL_RESTARTS, this::getNumberOfRestarts);
+		jobManagerJobMetricGroup.gauge(MetricNames.NUM_INCREMENT_RESTARTS, this::getNumberOfIncrementRestarts);
 	}
 
 	protected abstract void startSchedulingInternal();

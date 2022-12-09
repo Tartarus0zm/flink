@@ -153,6 +153,14 @@ public class MetricOptions {
 				" only when '" + SYSTEM_RESOURCE_METRICS.key() + "' is enabled.");
 
 	/**
+	 * Interval between probing of process resource metrics specified in milliseconds.
+	 */
+	public static final ConfigOption<Long> PROCESS_RESOURCE_METRICS_PROBING_INTERVAL =
+		key("metrics.process-resource-probing-interval")
+			.defaultValue(60000L)
+			.withDescription("Interval between probing of process resource metrics specified in milliseconds.");
+
+	/**
 	 * The default network port range for Flink's internal metric query service. The {@code "0"} means that
 	 * Flink searches for a free port.
 	 */

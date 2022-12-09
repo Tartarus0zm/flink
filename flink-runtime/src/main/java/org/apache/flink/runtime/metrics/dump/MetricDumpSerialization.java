@@ -442,6 +442,7 @@ public class MetricDumpSerialization {
 			MetricNames.KAFKA_SOURCE_LATENCY.equals(name) ||
 			MetricNames.KAFKA_SOURCE_LATENCY_DISTRIBUTIONS.equals(name) ||
 			MetricNames.KAFKA_SOURCE_OUT_OF_ORDER_LATENCY.equals(name) ||
-			MetricNames.KAFKA_SOURCE_OUT_OF_ORDER_LATENCY_DISTRIBUTIONS.equals(name);
+			MetricNames.KAFKA_SOURCE_OUT_OF_ORDER_LATENCY_DISTRIBUTIONS.equals(name) ||
+			MetricNames.NUM_INCREMENT_RESTARTS.equals(name);
 	}
 }

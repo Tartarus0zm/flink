@@ -91,6 +91,8 @@ import javax.annotation.Nullable;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.management.ManagementFactory;
+import java.lang.management.ThreadMXBean;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.net.MalformedURLException;
@@ -260,7 +262,6 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 	private final boolean downgradeRecovery;
 
 	private final ConcurrentHashMap<String, String> dynamicConf;
-
 	// ------------------------------------------------------------------------
 	//  Fields that control the task execution. All these fields are volatile
 	//  (which means that they introduce memory barriers), to establish
@@ -291,6 +292,14 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 	private ClassLoader userCodeClassLoader;
 
 	private long createTimeStamp = System.currentTimeMillis();
+
+	private long lastCPUProbeTime;
+
+	private long lastCPUTime;
+
+	private final Object lock = new Object();
+
+	private static final ThreadMXBean threadMXBean = ManagementFactory.getThreadMXBean();
 
 	/**
 	 * <p><b>IMPORTANT:</b> This constructor may not start any work that would need to
@@ -492,6 +501,28 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 		return executingThread;
 	}
 
+	public double getTaskCPUUsage() {
+		double taskCPUUsage;
+		long currentNanoTime = System.nanoTime();
+		long currentThreadCpuTime = threadMXBean.getThreadCpuTime(executingThread.getId());
+
+		if (currentThreadCpuTime < 0) {
+			return 0.0D;
+		}
+		if (lastCPUProbeTime < 1) {
+			taskCPUUsage = 0.0D;
+		} else {
+			taskCPUUsage =
+				(currentNanoTime - lastCPUProbeTime > 0 && currentThreadCpuTime - lastCPUTime >= 0) ?
+				(currentThreadCpuTime - lastCPUTime) * 1.0D / (currentNanoTime - lastCPUTime) : 0.0D;
+		}
+		synchronized (lock) {
+			lastCPUProbeTime = currentNanoTime;
+			lastCPUTime = currentThreadCpuTime;
+		}
+		return taskCPUUsage;
+	}
+
 	@Override
 	public CompletableFuture<ExecutionState> getTerminationFuture() {
 		return terminationFuture;
@@ -574,6 +605,7 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 	 * Starts the task's thread.
 	 */
 	public void startTaskThread() {
+		LOG.info("start task thread [tid:{} , name:{}].", executingThread.getId(), executingThread.getName());
 		executingThread.start();
 	}
 

@@ -102,6 +102,11 @@ public class LegacyScheduler extends SchedulerBase {
 	}
 
 	@Override
+	protected long getNumberOfIncrementRestarts() {
+		return getExecutionGraph().getNumberOfIncrementRestarts();
+	}
+
+	@Override
 	protected void startSchedulingInternal() {
 		final ExecutionGraph executionGraph = getExecutionGraph();
 		try {
