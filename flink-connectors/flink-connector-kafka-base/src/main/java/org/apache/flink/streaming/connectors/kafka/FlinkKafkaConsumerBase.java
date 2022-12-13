@@ -32,6 +32,7 @@ import org.apache.flink.api.java.tuple.Tuple3;
 import org.apache.flink.api.java.typeutils.ResultTypeQueryable;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.GlobalConfiguration;
+import org.apache.flink.configuration.KafkaOptions;
 import org.apache.flink.metrics.Counter;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.runtime.dispatcher.ReservedDynamicConfig;
@@ -317,7 +318,7 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 
 		this.useMetrics = useMetrics;
 
-		checkGroupId(props);
+		checkGroupId(props, conf.getBoolean(KafkaOptions.CHECK_GROUP_ID_PREFIX));
 		this.properties = props;
 	}
 
@@ -625,15 +626,16 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 	//  Work methods
 	// ------------------------------------------------------------------------
 
-	private void checkGroupId(Properties props) {
+	private void checkGroupId(Properties props, boolean checkGroupIdPrefix) {
 		final String groupId = props.getProperty(ConsumerConfig.GROUP_ID_CONFIG);
 
 		if (groupId == null) {
 			throw new RuntimeException("Don't have kafka group.id.");
 		}
 
-		if (!groupId.startsWith("flink-")) {
-			throw new RuntimeException("Current kafka group.id is '" + groupId + "' but group.id must start with 'flink-'.");
+		if (checkGroupIdPrefix && !groupId.startsWith("flink-")) {
+			throw new RuntimeException("The kafka group.id is '" + groupId + "' which prefix is not 'flink-'. " +
+				"You can skip the check by set " + KafkaOptions.CHECK_GROUP_ID_PREFIX.key() + " to false");
 		}
 	}
 

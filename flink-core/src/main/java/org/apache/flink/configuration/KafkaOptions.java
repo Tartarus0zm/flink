@@ -72,6 +72,12 @@ public class KafkaOptions {
 			.defaultValue(true)
 			.withDescription("Whether to check kafka consumer topic compatibility.");
 
+	public static final ConfigOption<Boolean> CHECK_GROUP_ID_PREFIX =
+		ConfigOptions.key("kafka.consumer.topic.check-groupId-prefix")
+			.booleanType()
+			.defaultValue(true)
+			.withDescription("Whether to check kafka consumer groupId's prefix 'flink-'.");
+
 	/**
 	 * Use final.kafka.identifier to specify the cluster and topic which is separated by comma.
 	 * If you need specify multi keys, add suffix .{index} (index is a number) after the key
