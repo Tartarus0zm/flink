@@ -308,6 +308,39 @@ public class YarnConfigOptions {
 					+ "https://yarn-lt.corp.kuaishou.com/cluster/app/<appId>");
 	// ------------------------------------------------------------------------
 
+	@SuppressWarnings("unused")
+	public static final ConfigOption<String> HADOOP_CONFIG_KEY =
+		key("flink.hadoop.<key>")
+			.stringType()
+			.noDefaultValue()
+			.withDescription(
+				Description.builder()
+					.text(
+						"A general option to probe Hadoop configuration through prefix 'flink.hadoop.'. Flink will remove the prefix to get <key> (from %s and %s) then set the <key> and value to Hadoop configuration."
+							+ " For example, flink.hadoop.dfs.replication=5 in Flink configuration and convert to dfs.replication=5 in Hadoop configuration.",
+						link(
+							"https://hadoop.apache.org/docs/stable/hadoop-project-dist/hadoop-common/core-default.xml",
+							"core-default.xml"),
+						link(
+							"https://hadoop.apache.org/docs/stable/hadoop-project-dist/hadoop-hdfs/hdfs-default.xml",
+							"hdfs-default.xml"))
+					.build());
+
+	@SuppressWarnings("unused")
+	public static final ConfigOption<String> YARN_CONFIG_KEY =
+		key("flink.yarn.<key>")
+			.stringType()
+			.noDefaultValue()
+			.withDescription(
+				Description.builder()
+					.text(
+						"A general option to probe Yarn configuration through prefix 'flink.yarn.'. Flink will remove the prefix 'flink.' to get yarn.<key> (from %s) then set the yarn.<key> and value to Yarn configuration."
+							+ " For example, flink.yarn.resourcemanager.container.liveness-monitor.interval-ms=300000 in Flink configuration and convert to yarn.resourcemanager.container.liveness-monitor.interval-ms=300000 in Yarn configuration.",
+						link(
+							"https://hadoop.apache.org/docs/stable/hadoop-yarn/hadoop-yarn-common/yarn-default.xml",
+							"yarn-default.xml"))
+					.build());
+
 	/** This class is not meant to be instantiated. */
 	private YarnConfigOptions() {}
 

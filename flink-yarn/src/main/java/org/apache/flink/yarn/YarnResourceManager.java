@@ -199,7 +199,7 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 			clusterInformation,
 			fatalErrorHandler,
 			resourceManagerMetricGroup);
-		this.yarnConfig = new YarnConfiguration();
+		this.yarnConfig = Utils.getYarnAndHadoopConfiguration(flinkConfig);
 		this.requestResourceFutures = new HashMap<>();
 		if (flinkConfig.getBoolean(ResourceManagerOptions.KWAI_FLINK_CLIENT_UPLOAD_HADOOP_CONF)
 			&& FileUtils.fileExistInClassPath(KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME,
