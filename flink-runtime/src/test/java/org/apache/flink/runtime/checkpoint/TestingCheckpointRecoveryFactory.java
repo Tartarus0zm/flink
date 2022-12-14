@@ -36,7 +36,7 @@ public class TestingCheckpointRecoveryFactory implements CheckpointRecoveryFacto
 
 	@Override
 	public CompletedCheckpointStore createCheckpointStore(JobID jobId, int maxNumberOfCheckpointsToRetain,
-														  int maxNumberOfSavepointsToRetain, ClassLoader userClassLoader) throws Exception {
+														  int maxNumberOfPeriodicSavepointsToRetain, ClassLoader userClassLoader) throws Exception {
 		return store;
 	}
 

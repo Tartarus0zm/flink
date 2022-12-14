@@ -296,7 +296,7 @@ public class ZooKeeperUtils {
 			Configuration configuration,
 			JobID jobId,
 			int maxNumberOfCheckpointsToRetain,
-			int maxNumberOfSavepointsToRetain,
+			int maxNumberOfPeriodicSavepointsToRetain,
 			Executor executor) throws Exception {
 
 		checkNotNull(configuration, "Configuration");
@@ -312,7 +312,7 @@ public class ZooKeeperUtils {
 
 		final ZooKeeperCompletedCheckpointStore zooKeeperCompletedCheckpointStore = new ZooKeeperCompletedCheckpointStore(
 			maxNumberOfCheckpointsToRetain,
-			maxNumberOfSavepointsToRetain,
+			maxNumberOfPeriodicSavepointsToRetain,
 			createZooKeeperStateHandleStore(client, checkpointsPath, stateStorage),
 			executor);
 

@@ -76,7 +76,7 @@ public class ZooKeeperCompletedCheckpointStore implements CompletedCheckpointSto
 	/** The maximum number of checkpoints to retain (at least 1). */
 	private final int maxNumberOfCheckpointsToRetain;
 
-	private final int maxNumberOfSavepointsToRetain;
+	private final int maxNumberOfPeriodicSavepointsToRetain;
 
 	/**
 	 * Local copy of the completed checkpoints in ZooKeeper. This is restored from ZooKeeper
@@ -99,7 +99,7 @@ public class ZooKeeperCompletedCheckpointStore implements CompletedCheckpointSto
 	 */
 	public ZooKeeperCompletedCheckpointStore(
 			int maxNumberOfCheckpointsToRetain,
-			int maxNumberOfSavepointsToRetain,
+			int maxNumberOfPeriodicSavepointsToRetain,
 			ZooKeeperStateHandleStore<CompletedCheckpoint> checkpointsInZooKeeper,
 			Executor executor) {
 
@@ -107,7 +107,7 @@ public class ZooKeeperCompletedCheckpointStore implements CompletedCheckpointSto
 
 		this.maxNumberOfCheckpointsToRetain = maxNumberOfCheckpointsToRetain;
 
-		this.maxNumberOfSavepointsToRetain = maxNumberOfSavepointsToRetain;
+		this.maxNumberOfPeriodicSavepointsToRetain = maxNumberOfPeriodicSavepointsToRetain;
 
 		this.checkpointsInZooKeeper = checkNotNull(checkpointsInZooKeeper);
 
@@ -222,16 +222,16 @@ public class ZooKeeperCompletedCheckpointStore implements CompletedCheckpointSto
 
 		completedCheckpoints.addLast(checkpoint);
 
-		int savepointNum = (int) completedCheckpoints.stream().filter(CompletedCheckpoint::isSavepoint).count();
-		int savepointNumToRemove = savepointNum - maxNumberOfSavepointsToRetain;
-		int checkpointNumToRemove = completedCheckpoints.size() - savepointNum - maxNumberOfCheckpointsToRetain;
+		int periodicSavepointNum = (int) completedCheckpoints.stream().filter(CompletedCheckpoint::isPeriodicSavepoint).count();
+		int periodicSavepointNumToRemove = periodicSavepointNum - maxNumberOfPeriodicSavepointsToRetain;
+		int checkpointNumToRemove = completedCheckpoints.size() - periodicSavepointNum - maxNumberOfCheckpointsToRetain;
 		List<CompletedCheckpoint> cachedCheckpointList = new ArrayList<>();
 
 		// Everything worked, let's remove a previous checkpoint if necessary.
-		while (savepointNumToRemove > 0 || checkpointNumToRemove > 0) {
+		while (periodicSavepointNumToRemove > 0 || checkpointNumToRemove > 0) {
 			final CompletedCheckpoint completedCheckpoint = completedCheckpoints.removeFirst();
-			if (completedCheckpoint.isSavepoint() && savepointNumToRemove-- > 0
-				|| !completedCheckpoint.isSavepoint() && checkpointNumToRemove-- > 0) {
+			if (completedCheckpoint.isPeriodicSavepoint() && periodicSavepointNumToRemove-- > 0
+				|| !completedCheckpoint.isPeriodicSavepoint() && checkpointNumToRemove-- > 0) {
 				tryRemoveCompletedCheckpoint(completedCheckpoint, CompletedCheckpoint::discardOnSubsume);
 			} else {
 				cachedCheckpointList.add(completedCheckpoint);

@@ -26,6 +26,9 @@ public enum CheckpointType {
 	/** A checkpoint, full or incremental. */
 	CHECKPOINT(false, false),
 
+	/** A periodic savepoint. */
+	PERIODIC_SAVEPOINT(true, false),
+
 	/** A regular savepoint. */
 	SAVEPOINT(true, false),
 

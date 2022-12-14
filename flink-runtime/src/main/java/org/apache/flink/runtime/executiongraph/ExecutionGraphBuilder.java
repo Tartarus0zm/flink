@@ -271,11 +271,21 @@ public class ExecutionGraphBuilder {
 					maxNumberOfCheckpointsToRetain = CheckpointingOptions.MAX_RETAINED_CHECKPOINTS.defaultValue();
 				}
 
-				int maxNumberOfSavepointsToRetain =
-					StringUtils.isNullOrWhitespaceOnly(jobManagerConfig.get(CheckpointingOptions.PERIODIC_SAVEPOINT_DIRECTORY))
-						? 0 : jobManagerConfig.getInteger(CheckpointingOptions.PERIODIC_SAVEPOINT_NUM);
+				int maxNumberOfPeriodicSavepointsToRetain = jobManagerConfig.getInteger(
+					CheckpointingOptions.PERIODIC_SAVEPOINT_NUM);
+				if (maxNumberOfPeriodicSavepointsToRetain <= 0) {
+					// warning and use 1 as the default value if the setting in
+					// state.checkpoints.max-retained-checkpoints is not greater than 0.
+					log.warn("The setting for '{} : {}' is invalid. Using default value of {}",
+						CheckpointingOptions.PERIODIC_SAVEPOINT_NUM.key(),
+						maxNumberOfPeriodicSavepointsToRetain,
+						CheckpointingOptions.PERIODIC_SAVEPOINT_NUM.defaultValue());
+
+					maxNumberOfPeriodicSavepointsToRetain = CheckpointingOptions.PERIODIC_SAVEPOINT_NUM.defaultValue();
+				}
+
 				completedCheckpoints = recoveryFactory.createCheckpointStore(jobId, maxNumberOfCheckpointsToRetain,
-					maxNumberOfSavepointsToRetain, classLoader);
+					maxNumberOfPeriodicSavepointsToRetain, classLoader);
 				checkpointIdCounter = recoveryFactory.createCheckpointIDCounter(jobId);
 			}
 			catch (Exception e) {

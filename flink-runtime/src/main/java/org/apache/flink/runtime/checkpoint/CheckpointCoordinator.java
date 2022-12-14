@@ -317,7 +317,7 @@ public class CheckpointCoordinator {
 			"If enable periodic savepoint, set " + CheckpointingOptions.PERIODIC_SAVEPOINT_DIRECTORY);
 		this.savepointProperties = new CheckpointProperties(
 			checkpointProperties.forceCheckpoint(),
-			CheckpointType.SAVEPOINT,
+			CheckpointType.PERIODIC_SAVEPOINT,
 			checkpointProperties.discardOnSubsumed(),
 			checkpointProperties.discardOnJobFinished(),
 			checkpointProperties.discardOnJobCancelled(),
