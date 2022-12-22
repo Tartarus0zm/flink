@@ -394,8 +394,9 @@ public class TaskManagerRunner implements FatalErrorHandler, AutoCloseableAsync 
 			rpcService.getAddress(),
 			resourceID,
 			taskManagerServicesConfiguration.getSystemResourceMetricsProbingInterval(),
-			configuration.getDouble(TaskManagerOptions.CPU_CORES),
-			configuration.get(TaskManagerOptions.TOTAL_PROCESS_MEMORY).getBytes(),
+			configuration.getDouble(TaskManagerOptions.CPU_CORES, 1.0D),
+			configuration.contains(TaskManagerOptions.TOTAL_PROCESS_MEMORY) ? configuration
+				.get(TaskManagerOptions.TOTAL_PROCESS_MEMORY).getBytes() : 1L,
 			ConfigurationUtils.getProcessResourceMetricsProbingMinInterval(configuration));
 
 		TaskManagerServices taskManagerServices = TaskManagerServices.fromConfiguration(

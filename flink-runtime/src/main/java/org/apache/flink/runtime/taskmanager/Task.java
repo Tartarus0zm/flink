@@ -514,7 +514,7 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 		} else {
 			taskCPUUsage =
 				(currentNanoTime - lastCPUProbeTime > 0 && currentThreadCpuTime - lastCPUTime >= 0) ?
-				(currentThreadCpuTime - lastCPUTime) * 1.0D / (currentNanoTime - lastCPUTime) : 0.0D;
+				(currentThreadCpuTime - lastCPUTime) * 1.0D / (currentNanoTime - lastCPUProbeTime) : 0.0D;
 		}
 		synchronized (lock) {
 			lastCPUProbeTime = currentNanoTime;
