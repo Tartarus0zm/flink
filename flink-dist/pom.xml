@@ -415,12 +415,6 @@ under the License.
 			<artifactId>flink-test-utils-junit</artifactId>
 		</dependency>
 		<!-- end test dependencies -->
-
-		<dependency>
-			<groupId>com.github.oshi</groupId>
-			<artifactId>oshi-core</artifactId>
-		</dependency>
-
 	</dependencies>
 
 	<profiles>

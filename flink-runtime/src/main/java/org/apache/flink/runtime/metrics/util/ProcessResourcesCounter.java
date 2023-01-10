@@ -2,14 +2,12 @@ package org.apache.flink.runtime.metrics.util;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
 import oshi.SystemInfo;
 import oshi.software.os.OSProcess;
 import oshi.software.os.OperatingSystem;
 
 /**
- * @author zhaobaozhu <zhaobaozhu@kuaishou.com>
- * Created on 2022-11-21
+ * Daemon thread probing process resources.
  */
 public class ProcessResourcesCounter extends Thread {
 	private static final Logger LOG = LoggerFactory.getLogger(ProcessResourcesCounter.class);
@@ -21,8 +19,6 @@ public class ProcessResourcesCounter extends Thread {
 	private long lastUserTime;
 	private long lastKernelTime;
 	private volatile boolean running = true;
-
-
 	public ProcessResourcesCounter(long probeIntervalMs) {
 		this.process = os.getProcess(os.getProcessId());
 		this.lastUpTime = process.getUpTime();

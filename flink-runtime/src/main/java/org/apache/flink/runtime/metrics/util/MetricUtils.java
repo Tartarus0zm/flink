@@ -114,7 +114,7 @@ public class MetricUtils {
 
 		MetricGroup statusGroup = createAndInitializeStatusMetricGroup(taskManagerMetricGroup);
 		instantiateProcessResourceMetrics(taskManagerMetricGroup.addGroup(METRIC_GROUP_PROCESS_NAME),
-			processCpuVcores,processMemory,processResourceProbeInterval);
+			processCpuVcores, processMemory, processResourceProbeInterval);
 
 		if (systemResourceProbeInterval.isPresent()) {
 			instantiateSystemMetrics(taskManagerMetricGroup, systemResourceProbeInterval.get());
