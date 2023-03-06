@@ -28,4 +28,11 @@ public class KwaiOptions {
 			.longType()
 			.defaultValue(-1L)
 			.withDescription("After the timeout(ms), Watermark starts to advance automatically.");
+
+	public static final ConfigOption<Boolean> KWAI_ADAPTIVE_PARTITIONER_ENABLED =
+		key("kwai.adaptive.partitioner.enabled")
+			.booleanType()
+			.defaultValue(false)
+			.withDescription("When it is Rebalance/Rescale policy, " +
+				"whether to choose the channel with the least amount of data to write out data.");
 }

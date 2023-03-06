@@ -20,6 +20,7 @@ package org.apache.flink.runtime.deployment;
 
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.execution.ExecutionState;
+import org.apache.flink.runtime.io.network.ConnectionID;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionType;
 import org.apache.flink.runtime.shuffle.NettyShuffleDescriptor;
@@ -35,6 +36,7 @@ import org.junit.Test;
 
 import javax.annotation.Nullable;
 
+import java.net.InetSocketAddress;
 import java.util.concurrent.ExecutionException;
 
 import static org.apache.flink.runtime.io.network.partition.consumer.InputChannelBuilder.STUB_CONNECTION_ID;
@@ -93,7 +95,9 @@ public class ShuffleDescriptorTest extends TestLogger {
 				verifyShuffleDescriptor(remoteShuffleDescriptor, NettyShuffleDescriptor.class, false, remotePartitionId);
 				nettyShuffleDescriptor = (NettyShuffleDescriptor) remoteShuffleDescriptor;
 				assertThat(nettyShuffleDescriptor.isLocalTo(consumerResourceID), is(false));
-				assertThat(nettyShuffleDescriptor.getConnectionId(), is(STUB_CONNECTION_ID));
+				assertThat(nettyShuffleDescriptor.getConnectionId(), is(
+					new ConnectionID(new InetSocketAddress("localhost", 5000), 0,
+						remotePartition.getShuffleDescriptor().storesLocalResourcesOn().get())));
 			} else {
 				// Unknown (lazy deployment allowed)
 				verifyShuffleDescriptor(localShuffleDescriptor, UnknownShuffleDescriptor.class, true, localPartitionId);

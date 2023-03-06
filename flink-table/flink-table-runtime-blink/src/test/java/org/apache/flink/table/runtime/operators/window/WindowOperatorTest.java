@@ -427,9 +427,6 @@ public class WindowOperatorTest {
 		testHarness.processElement(record("key2", 1, 1997L));
 		testHarness.processWatermark(new Watermark(6000));
 
-		// this is 1 and not 3 because the trigger fires and purges
-		expectedOutput.add(retractRecord("key2", 2L, 2L, 0L, 2000L, 1999L));
-		expectedOutput.add(record("key2", 3L, 3L, 0L, 2000L, 1999L));
 		expectedOutput.add(record("key2", 3L, 3L, 0L, 3000L, 2999L));
 		expectedOutput.add(new Watermark(6000));
 

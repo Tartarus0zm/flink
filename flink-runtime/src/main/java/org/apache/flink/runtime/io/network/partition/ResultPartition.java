@@ -171,6 +171,41 @@ public class ResultPartition implements ResultPartitionWriter, BufferPoolOwner {
 		return totalBuffers;
 	}
 
+	@Override
+	public int getBufferMinSubPartition(int targetSubPartition, boolean isRescale) {
+		int minimumSubPartition = targetSubPartition;
+		int minimumBufferSize = subpartitions[targetSubPartition].unsynchronizedGetNumberOfQueuedBuffers();
+		if (isRescale) {
+			for (int i = 0; i < subpartitions.length; i++) {
+				int bufferSize = subpartitions[i].unsynchronizedGetNumberOfQueuedBuffers();
+				if (bufferSize < minimumBufferSize) {
+					minimumSubPartition = i;
+					minimumBufferSize = bufferSize;
+				}
+			}
+		} else {
+			if (targetSubPartition > (subpartitions.length / 2)) {
+				//Find the most suitable one from the target position forward
+				for (int i = 0; i < targetSubPartition; i++) {
+					int bufferSize = subpartitions[i].unsynchronizedGetNumberOfQueuedBuffers();
+					if (bufferSize < minimumBufferSize) {
+						minimumSubPartition = i;
+						minimumBufferSize = bufferSize;
+					}
+				}
+			} else {
+				for (int i = targetSubPartition; i < subpartitions.length; i++) {
+					int bufferSize = subpartitions[i].unsynchronizedGetNumberOfQueuedBuffers();
+					if (bufferSize < minimumBufferSize) {
+						minimumSubPartition = i;
+						minimumBufferSize = bufferSize;
+					}
+				}
+			}
+		}
+		return minimumSubPartition;
+	}
+
 	/**
 	 * Returns the type of this result partition.
 	 *

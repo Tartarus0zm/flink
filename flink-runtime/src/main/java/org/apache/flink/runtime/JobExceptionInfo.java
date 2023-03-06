@@ -2,8 +2,6 @@ package org.apache.flink.runtime;
 
 import org.apache.flink.configuration.ConfigKeys;
 
-import org.apache.hadoop.yarn.conf.YarnConfiguration;
-
 import java.io.Serializable;
 
 /**
@@ -29,7 +27,7 @@ public class JobExceptionInfo implements Serializable {
 
 	public JobExceptionInfo(String jobId) {
 		// The cluster is like flink_lt, zey-realtime, pg-realtime and so on.
-		this.cluster = new YarnConfiguration().get("yarn.resourcemanager.cluster-id");
+		this.cluster = System.getProperty(ConfigKeys.KUAISHOU_CLUSTER, "");
 		this.queue = getOrDefault(ConfigKeys.ENV_KUAISHOU_YARN_QUEUE);
 		this.appName = getOrDefault(ConfigKeys.ENV_KUAISHOU_APP_NAME);
 		this.appId = getOrDefault(ConfigKeys.KUAISHOU_APPID);

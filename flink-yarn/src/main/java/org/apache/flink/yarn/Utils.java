@@ -799,6 +799,10 @@ public final class Utils {
 		final YarnConfiguration yarnConfig = getYarnConfiguration(flinkConfig);
 		yarnConfig.addResource(HadoopUtils.getHadoopConfiguration(flinkConfig));
 
+		if (yarnConfig.get(ConfigKeys.KUAISHOU_CLUSTER) != null) {
+			System.setProperty(ConfigKeys.KUAISHOU_CLUSTER, yarnConfig.get(ConfigKeys.KUAISHOU_CLUSTER));
+		}
+
 		return yarnConfig;
 	}
 

@@ -35,7 +35,8 @@ public class CheckpointTypeTest {
 	@Test
 	public void testOrdinalsAreConstant() {
 		assertEquals(0, CheckpointType.CHECKPOINT.ordinal());
-		assertEquals(1, CheckpointType.SAVEPOINT.ordinal());
-		assertEquals(2, CheckpointType.SYNC_SAVEPOINT.ordinal());
+		assertEquals(1, CheckpointType.PERIODIC_SAVEPOINT.ordinal());
+		assertEquals(2, CheckpointType.SAVEPOINT.ordinal());
+		assertEquals(3, CheckpointType.SYNC_SAVEPOINT.ordinal());
 	}
 }

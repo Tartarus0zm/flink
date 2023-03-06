@@ -18,8 +18,12 @@
 
 package org.apache.flink.runtime.io.network.api.writer;
 
+import org.apache.flink.configuration.GlobalConfiguration;
+import org.apache.flink.configuration.KwaiOptions;
 import org.apache.flink.core.io.IOReadableWritable;
 import org.apache.flink.runtime.io.network.buffer.BufferBuilder;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 
@@ -37,10 +41,15 @@ import static org.apache.flink.util.Preconditions.checkState;
  */
 public final class ChannelSelectorRecordWriter<T extends IOReadableWritable> extends RecordWriter<T> {
 
+	private static final Logger LOG = LoggerFactory.getLogger(ChannelSelectorRecordWriter.class);
+
 	private final ChannelSelector<T> channelSelector;
 
 	/** Every subpartition maintains a separate buffer builder which might be null. */
 	private final BufferBuilder[] bufferBuilders;
+
+	private final boolean adaptiveChannelSelectEnabled;
+	private final boolean isRescale;
 
 	ChannelSelectorRecordWriter(
 			ResultPartitionWriter writer,
@@ -53,11 +62,23 @@ public final class ChannelSelectorRecordWriter<T extends IOReadableWritable> ext
 		this.channelSelector.setup(numberOfChannels);
 
 		this.bufferBuilders = new BufferBuilder[numberOfChannels];
+
+		// TODO merge flink-runtime and flink-streaming-java module
+		this.isRescale = "RESCALE".equals(channelSelector.toString());
+		this.adaptiveChannelSelectEnabled = GlobalConfiguration.getConfiguration()
+			.getBoolean(KwaiOptions.KWAI_ADAPTIVE_PARTITIONER_ENABLED)
+			&& ("REBALANCE".equals(channelSelector.toString()) || isRescale);
+		LOG.info("enable adaptive channel selector : {} for {}",
+			adaptiveChannelSelectEnabled, channelSelector);
 	}
 
 	@Override
 	public void emit(T record) throws IOException, InterruptedException {
-		emit(record, channelSelector.selectChannel(record));
+		int targetChannel = channelSelector.selectChannel(record);
+		if (adaptiveChannelSelectEnabled) {
+			targetChannel = targetPartition.getBufferMinSubPartition(targetChannel, isRescale);
+		}
+		emit(record, targetChannel);
 	}
 
 	@Override
@@ -99,7 +120,6 @@ public final class ChannelSelectorRecordWriter<T extends IOReadableWritable> ext
 	@Override
 	public BufferBuilder requestNewBufferBuilder(int targetChannel) throws IOException, InterruptedException {
 		checkState(bufferBuilders[targetChannel] == null || bufferBuilders[targetChannel].isFinished());
-
 		return targetPartition.getBufferBuilder();
 	}
 

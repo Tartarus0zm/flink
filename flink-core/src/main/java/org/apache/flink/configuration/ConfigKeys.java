@@ -42,6 +42,8 @@ public class ConfigKeys {
 
 	public static final String ENV_KUAISHOU_CPU = "ENV_KUAISHOU_CPU";
 
+	public static final String KUAISHOU_CLUSTER = "yarn.resourcemanager.cluster-id";
+
 	// ------------------------------------------------------------------------
 
 	/** Private constructor to prevent instantiation. */

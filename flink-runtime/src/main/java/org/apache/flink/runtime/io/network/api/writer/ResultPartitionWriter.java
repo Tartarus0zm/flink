@@ -93,4 +93,8 @@ public interface ResultPartitionWriter extends AutoCloseable, AvailabilityProvid
 	 * <p>Closing of partition is still needed afterwards.
 	 */
 	void finish() throws IOException;
+
+	default int getBufferMinSubPartition(int targetSubPartition, boolean isRescale) {
+		return targetSubPartition;
+	}
 }
