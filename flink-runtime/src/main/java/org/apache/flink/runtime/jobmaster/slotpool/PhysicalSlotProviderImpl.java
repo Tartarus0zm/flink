@@ -31,6 +31,11 @@ public class PhysicalSlotProviderImpl implements PhysicalSlotProvider {
 	}
 
 	@Override
+	public SlotProvider asSlotProvider() {
+		return new SchedulerImpl(slotSelectionStrategy, slotPool);
+	}
+
+	@Override
 	public CompletableFuture<PhysicalSlotRequest.Result> allocatePhysicalSlot(PhysicalSlotRequest physicalSlotRequest) {
 		SlotRequestId slotRequestId = physicalSlotRequest.getSlotRequestId();
 		SlotProfile slotProfile = physicalSlotRequest.getSlotProfile();

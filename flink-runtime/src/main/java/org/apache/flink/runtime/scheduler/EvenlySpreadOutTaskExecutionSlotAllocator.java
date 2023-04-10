@@ -93,6 +93,10 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 		LOG.info("Enable cpu resource management strategy: {}.", slotCPUSpecRetriever != null);
 	}
 
+	public PhysicalSlotProvider getSlotProvider() {
+		return slotProvider;
+	}
+
 	@Override
 	public List<SlotExecutionVertexAssignment> allocateSlotsFor(
 		List<ExecutionVertexSchedulingRequirements> executionVertexSchedulingRequirements) {

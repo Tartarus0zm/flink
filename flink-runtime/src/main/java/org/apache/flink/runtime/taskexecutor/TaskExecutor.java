@@ -1358,6 +1358,8 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 		}
 
 		offerSlotsToJobManager(jobId);
+		// reconnecting success
+		reconnectingJobManagerTable.remove(jobId);
 	}
 
 	private void reportTasksExecutionStatus(JobID jobId) {
@@ -1473,8 +1475,7 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 
 			}
 
-			if (HighAvailabilityServicesUtils.isMasterFailover(taskManagerConfiguration.getConfiguration())
-				&& reconnectingJobManagerTable.get(jobId) == null) {
+			if (reconnectingJobManagerTable.get(jobId) == null) {
 				reconnectingJobManagerTable.put(jobId, jobManagerConnection);
 
 				final Time maxReconnectionDuration = taskManagerConfiguration.getMaxReconnectionDuration();

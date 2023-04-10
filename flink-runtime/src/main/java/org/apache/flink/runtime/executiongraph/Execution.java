@@ -1800,7 +1800,8 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 //				// sendPartitionInfoAsync();
 //			}
 //		});
-		if (CREATED.equals(state) || FINISHED.equals(state)) {
+		//no operation-log, so state is CREATED
+		if (FINISHED.equals(state)) {
 			reconcileFuture.complete(null);
 		} else {
 			((ScheduledExecutorService) getVertex().getExecutionGraph().getFutureExecutor()).schedule(
@@ -1817,7 +1818,8 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 
 	public boolean reconcileStatus(ExecutionState reportedState, ExecutionAttemptID executionAttemptID,
 								   int attemptNumber, long startTimestamp, LogicalSlot logicalSlot) {
-		if (!reportedState.equals(state)) {
+		//no operation-log, so state is CREATED
+		if (!reportedState.equals(state) && !CREATED.equals(state)) {
 			LOG.warn("Reconcile {} failed as excepted status {} with actual {}",
 				vertex.getTaskNameWithSubtaskIndex(), state, reportedState);
 			return false;
@@ -1844,7 +1846,12 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 					assignedAllocationID = logicalSlot.getAllocationId();
 					this.attemptId = executionAttemptID;
 					markTimestamp(CREATED, startTimestamp);
-					LOG.info("Reconcile {} success, the state is {}.", vertex.getTaskNameWithSubtaskIndex(), reportedState);
+					if (!reportedState.equals(state)) {
+						LOG.info("Reconcile {} success, the state from {} to {}.", vertex.getTaskNameWithSubtaskIndex(), state, reportedState);
+						transitionState(reportedState);
+					} else {
+						LOG.info("Reconcile {} success, the state is {}.", vertex.getTaskNameWithSubtaskIndex(), reportedState);
+					}
 					return true;
 				} else {
 					ASSIGNED_SLOT_UPDATER.compareAndSet(this, logicalSlot, null);

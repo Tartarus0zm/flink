@@ -78,6 +78,10 @@ public class DefaultExecutionSlotAllocator implements ExecutionSlotAllocator {
 		pendingSlotAssignments = new HashMap<>();
 	}
 
+	public SlotProviderStrategy getSlotProviderStrategy() {
+		return slotProviderStrategy;
+	}
+
 	@Override
 	public List<SlotExecutionVertexAssignment> allocateSlotsFor(
 			List<ExecutionVertexSchedulingRequirements> executionVertexSchedulingRequirements) {

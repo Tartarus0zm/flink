@@ -29,4 +29,8 @@ public interface PhysicalSlotProvider {
 	 * @param cause of the cancellation
 	 */
 	void cancelSlotRequest(SlotRequestId slotRequestId, Throwable cause);
+
+	default SlotProvider asSlotProvider() {
+		return null;
+	}
 }

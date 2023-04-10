@@ -322,11 +322,10 @@ public class JobManagerRunnerImpl implements LeaderContender, OnCompletionAction
 	}
 
 	private CompletionStage<Void> startJobMaster(UUID leaderSessionId, JobSchedulingStatus jobSchedulingStatus) {
-		log.info("JobManager runner for job {} ({}) was granted leadership with session id {} at {}.",
-			jobGraph.getName(), jobGraph.getJobID(), leaderSessionId, jobMasterService.getAddress());
+		log.info("JobManager runner for job {} ({})[{}] was granted leadership with session id {} at {}.",
+			jobGraph.getName(), jobGraph.getJobID(), jobSchedulingStatus, leaderSessionId, jobMasterService.getAddress());
 
-		if (HighAvailabilityServicesUtils.isMasterFailover(configuration)
-			&& JobSchedulingStatus.RUNNING == jobSchedulingStatus) {
+		if (JobSchedulingStatus.RUNNING == jobSchedulingStatus) {
 			try {
 				jobMasterService.reconcile();
 			} catch (Exception e) {

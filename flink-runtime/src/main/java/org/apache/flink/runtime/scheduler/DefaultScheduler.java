@@ -44,6 +44,8 @@ import org.apache.flink.runtime.jobmanager.scheduler.CoLocationGroupDesc;
 import org.apache.flink.runtime.jobmanager.scheduler.NoResourceAvailableException;
 import org.apache.flink.runtime.jobmanager.scheduler.SlotSharingGroup;
 import org.apache.flink.runtime.jobmaster.LogicalSlot;
+import org.apache.flink.runtime.jobmaster.slotpool.Scheduler;
+import org.apache.flink.runtime.jobmaster.slotpool.SlotProvider;
 import org.apache.flink.runtime.jobmaster.slotpool.ThrowingSlotProvider;
 import org.apache.flink.runtime.metrics.groups.JobManagerJobMetricGroup;
 import org.apache.flink.runtime.rest.handler.legacy.backpressure.BackPressureStatsTracker;
@@ -167,9 +169,21 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 		this.schedulingStrategy = schedulingStrategyFactory.createInstance(this, getSchedulingTopology());
 		this.executionSlotAllocator = checkNotNull(executionSlotAllocatorFactory)
 			.createInstance(new DefaultExecutionSlotAllocationContext());
-
 		this.verticesWaitingForRestart = new HashSet<>();
 		this.startUpAction = startUpAction;
+		setSlotProvider(getNewSlotProvider());
+	}
+
+	private SlotProvider getNewSlotProvider() {
+		if (executionSlotAllocator instanceof DefaultExecutionSlotAllocator) {
+			DefaultExecutionSlotAllocator defaultExecutionSlotAllocator = (DefaultExecutionSlotAllocator) executionSlotAllocator;
+			return defaultExecutionSlotAllocator.getSlotProviderStrategy().asSlotProvider();
+		} else if (executionSlotAllocator instanceof EvenlySpreadOutTaskExecutionSlotAllocator) {
+			EvenlySpreadOutTaskExecutionSlotAllocator evenlySpreadOutTaskExecutionSlotAllocator = (EvenlySpreadOutTaskExecutionSlotAllocator) executionSlotAllocator;
+			return evenlySpreadOutTaskExecutionSlotAllocator.getSlotProvider().asSlotProvider();
+		} else {
+			return new ThrowingSlotProvider();
+		}
 	}
 
 	// ------------------------------------------------------------------------
@@ -180,6 +194,9 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 	public void setMainThreadExecutor(ComponentMainThreadExecutor mainThreadExecutor) {
 		super.setMainThreadExecutor(mainThreadExecutor);
 		startUpAction.accept(mainThreadExecutor);
+		if (getSlotProvider() instanceof Scheduler) {
+			((Scheduler)getSlotProvider()).start(mainThreadExecutor);
+		}
 	}
 
 	@Override

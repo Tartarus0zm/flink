@@ -86,7 +86,7 @@ public abstract class SlotProviderStrategy {
 		}
 	}
 
-	SlotProvider asSlotProvider() {
+	public SlotProvider asSlotProvider() {
 		return slotProvider;
 	}
 

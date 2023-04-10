@@ -160,7 +160,7 @@ public abstract class SchedulerBase implements SchedulerNG {
 
 	private final Configuration jobMasterConfiguration;
 
-	private final SlotProvider slotProvider;
+	private SlotProvider slotProvider;
 
 	private final ScheduledExecutorService futureExecutor;
 
@@ -256,6 +256,14 @@ public abstract class SchedulerBase implements SchedulerNG {
 		checkArgument(cancelJobAfterSyncSavepointTimeout > 0);
 
 		registerJobMasterFailOverHandler();
+	}
+
+	public void setSlotProvider(SlotProvider slotProvider) {
+		this.slotProvider = slotProvider;
+	}
+
+	public SlotProvider getSlotProvider() {
+		return slotProvider;
 	}
 
 	private void registerJobMasterFailOverHandler() {
