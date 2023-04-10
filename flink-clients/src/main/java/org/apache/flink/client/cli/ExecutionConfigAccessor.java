@@ -34,7 +34,10 @@ import org.slf4j.LoggerFactory;
 
 import java.net.MalformedURLException;
 import java.net.URL;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
@@ -80,6 +83,20 @@ public class ExecutionConfigAccessor {
 		ConfigUtils.encodeCollectionToConfig(configuration, PipelineOptions.JARS, jobJars, URL::toString);
 
 		SavepointRestoreSettings.toConfiguration(options.getSavepointRestoreSettings(), configuration);
+
+		if (options instanceof UpgradedProgramOptions) {
+			UpgradedProgramOptions upgradedProgramOptions = (UpgradedProgramOptions) options;
+			configuration.setString("yarn.per-job-cluster.include-user-jar", "DISABLED");
+			configuration.setString(UpgradeOptions.RUNTIME_UPGRADE_TYPE, upgradedProgramOptions.getType());
+			configuration.setString(UpgradeOptions.RUNTIME_UPGRADE_JOB_ID, upgradedProgramOptions.getJobId());
+
+			Map<String, String> range = new HashMap<>();
+			for (String kv: upgradedProgramOptions.getTaskRange().split(",")) {
+				String[] subtasks = kv.split(":");
+				range.put(subtasks[0], subtasks[1]);
+			}
+			configuration.set(UpgradeOptions.RUNTIME_UPGRADE_Job_VERTEX_SUBTASK_RANGE, range);
+		}
 
 		return new ExecutionConfigAccessor(configuration);
 	}

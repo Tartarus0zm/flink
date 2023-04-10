@@ -182,12 +182,10 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 
 			List<ExecutionSlotSharingGroup> result = new ArrayList<>();
 			for (int index = 0; index < slotSharingGroupsByTM.size(); ++index) {
-				int vertexNumber = 0;
 				for (ExecutionSlotSharingGroup group: slotSharingGroupsByTM.get(index)) {
-					vertexNumber += group.getExecutionVertexIds().size();
+					group.getExecutionVertexIds().size();
 					result.add(group);
 				}
-				LOG.info("TaskManager {} has {} vertexes.", index, vertexNumber);
 			}
 			return result;
 		}

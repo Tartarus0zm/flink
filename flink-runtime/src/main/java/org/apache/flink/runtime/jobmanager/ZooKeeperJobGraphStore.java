@@ -210,6 +210,7 @@ public class ZooKeeperJobGraphStore implements JobGraphStore {
 	@Override
 	public void putJobGraph(JobGraph jobGraph) throws Exception {
 		checkNotNull(jobGraph, "Job graph");
+
 		String path = getPathForJob(jobGraph.getJobID());
 
 		LOG.debug("Adding job graph {} to {}{}.", jobGraph.getJobID(), zooKeeperFullBasePath, path);

@@ -246,8 +246,11 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 	}
 
 	private void restartTasksWithDelay(final FailureHandlingResult failureHandlingResult) {
-		final Set<ExecutionVertexID> verticesToRestart = failureHandlingResult.getVerticesToRestart();
+		restart(failureHandlingResult.getVerticesToRestart(), failureHandlingResult.getRestartDelayMS());
+	}
 
+	@Override
+	protected void restart(final Set<ExecutionVertexID> verticesToRestart, final long restartDelayMS) {
 		final Set<ExecutionVertexVersion> executionVertexVersions =
 			new HashSet<>(executionVertexVersioner.recordVertexModifications(verticesToRestart).values());
 
@@ -258,7 +261,7 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 		delayExecutor.schedule(
 			() -> FutureUtils.assertNoException(
 				cancelFuture.thenRunAsync(restartTasks(executionVertexVersions), getMainThreadExecutor())),
-			failureHandlingResult.getRestartDelayMS(),
+			restartDelayMS,
 			TimeUnit.MILLISECONDS);
 	}
 

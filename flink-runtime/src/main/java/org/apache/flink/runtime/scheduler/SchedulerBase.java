@@ -80,6 +80,7 @@ import org.apache.flink.runtime.jobmaster.failover.OperationLogManager;
 import org.apache.flink.runtime.jobmaster.failover.OperationLogStoreLoader;
 import org.apache.flink.runtime.jobmaster.failover.OperationLogType;
 import org.apache.flink.runtime.jobmaster.slotpool.SlotProvider;
+import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.messages.FlinkJobNotFoundException;
 import org.apache.flink.runtime.messages.checkpoint.AcknowledgeCheckpoint;
 import org.apache.flink.runtime.messages.checkpoint.DeclineCheckpoint;
@@ -442,6 +443,31 @@ public abstract class SchedulerBase implements SchedulerNG {
 	public ExecutionGraph getExecutionGraph() {
 		return executionGraph;
 	}
+
+	@Override
+	public CompletableFuture<Acknowledge> upgrade(JobID jobId, JobGraph jobGraph) {
+		try {
+			executionGraph.updateJobGraph(jobGraph);
+			restart(getTaskToRestartForUpgrade(jobGraph), 0);
+			return CompletableFuture.completedFuture(Acknowledge.get());
+		} catch (Throwable t) {
+			return FutureUtils.completedExceptionally(t);
+		}
+	}
+
+	private Set<ExecutionVertexID> getTaskToRestartForUpgrade(JobGraph jobGraph) {
+		Set<ExecutionVertexID> verticesToRestart = new HashSet<>();
+		for (ExecutionJobVertex executionJobVertex: executionGraph.getVerticesTopologically()) {
+			Tuple2<Integer, Integer> subtaskRange = jobGraph.getJobVertexSubtasksToUpgrade()
+				.getOrDefault(executionJobVertex.getJobVertexId(), Tuple2.of(-1, -1));
+			for (int index = subtaskRange.f0; index < subtaskRange.f1; ++index) {
+				verticesToRestart.add(executionJobVertex.getTaskVertices()[index].getID());
+			}
+		}
+		return verticesToRestart;
+	}
+
+	protected abstract void restart(final Set<ExecutionVertexID> verticesToRestart, final long restartDelayMS);
 
 	/**
 	 * Tries to restore the given {@link ExecutionGraph} from the provided {@link SavepointRestoreSettings}.

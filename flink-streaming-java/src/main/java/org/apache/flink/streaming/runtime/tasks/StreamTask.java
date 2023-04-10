@@ -506,6 +506,8 @@ public abstract class StreamTask<OUT, OP extends StreamOperator<OUT>>
 			}
 
 			afterInvoke();
+		} catch (Exception e) {
+			throw e;
 		}
 		finally {
 			cleanUpInvoke();

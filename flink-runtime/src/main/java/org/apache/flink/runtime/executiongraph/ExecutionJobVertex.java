@@ -26,6 +26,7 @@ import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.accumulators.Accumulator;
 import org.apache.flink.api.common.accumulators.AccumulatorHelper;
 import org.apache.flink.api.common.time.Time;
+import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.configuration.MemorySize;
 import org.apache.flink.core.io.InputSplit;
@@ -38,15 +39,11 @@ import org.apache.flink.runtime.blob.PermanentBlobKey;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.concurrent.FutureUtils;
 import org.apache.flink.runtime.execution.ExecutionState;
-import org.apache.flink.runtime.jobgraph.IntermediateDataSet;
-import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
-import org.apache.flink.runtime.jobgraph.JobEdge;
-import org.apache.flink.runtime.jobgraph.JobVertex;
-import org.apache.flink.runtime.jobgraph.JobVertexID;
-import org.apache.flink.runtime.jobgraph.OperatorID;
+import org.apache.flink.runtime.jobgraph.*;
 import org.apache.flink.runtime.jobmanager.scheduler.CoLocationGroup;
 import org.apache.flink.runtime.jobmanager.scheduler.SlotSharingGroup;
 import org.apache.flink.runtime.state.KeyGroupRangeAssignment;
+import org.apache.flink.runtime.util.StrUtil;
 import org.apache.flink.types.Either;
 import org.apache.flink.util.OptionalFailure;
 import org.apache.flink.util.Preconditions;
@@ -58,16 +55,12 @@ import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collection;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+
+import static org.apache.flink.util.Preconditions.checkArgument;
 
 /**
  * An {@code ExecutionJobVertex} is part of the {@link ExecutionGraph}, and the peer
@@ -133,6 +126,8 @@ public class ExecutionJobVertex implements AccessExecutionJobVertex, Archiveable
 	 * the serialized task information.
 	 */
 	private Either<SerializedValue<TaskInformation>, PermanentBlobKey> taskInformationOrBlobKey = null;
+
+	private final Map<String, JarScopeTaskInfo> userJarTaskInfo = new HashMap<>();
 
 	private InputSplitAssigner splitAssigner;
 
@@ -383,29 +378,85 @@ public class ExecutionJobVertex implements AccessExecutionJobVertex, Archiveable
 		return getJobVertex().getInputDependencyConstraint();
 	}
 
+	public void updateTaskInformation(String userJar,
+									  Either<SerializedValue<TaskInformation>, PermanentBlobKey> taskInformationOrBlobKey,
+									  BitSet bitSet) throws IOException {
+		synchronized (stateMonitor) {
+			if (userJarTaskInfo.containsKey(userJar)) {
+				userJarTaskInfo.get(userJar).setSubtasks(bitSet);
+			} else {
+				if (taskInformationOrBlobKey == null) {
+					initTaskInformationOrBlobKey();
+					taskInformationOrBlobKey = this.taskInformationOrBlobKey;
+				}
+
+				userJarTaskInfo.put(userJar, new JarScopeTaskInfo(bitSet, taskInformationOrBlobKey));
+			}
+
+			LOG.info("The jobVertex {}'s latest task jarInfo is {}: ", getName(), getJarInfo());
+		}
+	}
+
+	private String getJarInfo() {
+		StringBuilder sb = new StringBuilder();
+		for (Map.Entry<String, JarScopeTaskInfo> entry: userJarTaskInfo.entrySet()) {
+			sb.append("[").append(entry.getKey()).append(" ")
+				.append(StrUtil.getReadableStr(entry.getValue().getSubtasks())).append("]");
+		}
+		return sb.toString();
+	}
+
+	public Either<SerializedValue<TaskInformation>, PermanentBlobKey> getTaskInformationOrBlobKey(int subTaskIndex)
+		throws IOException {
+		// only one thread should offload the task information, so let's also let only one thread
+		// serialize the task information!
+		synchronized (stateMonitor) {
+			for (Map.Entry<String, JarScopeTaskInfo> entry: userJarTaskInfo.entrySet()) {
+				String userJar = entry.getKey();
+				JarScopeTaskInfo jarScopeTaskInfo = entry.getValue();
+				if (jarScopeTaskInfo.getSubtasks().get(subTaskIndex)) {
+					taskVertices[subTaskIndex].getCurrentExecutionAttempt().setUserJar(userJar);
+					return jarScopeTaskInfo.getTaskInformationOrBlobKey();
+				}
+			}
+
+			if (taskInformationOrBlobKey == null) {
+				initTaskInformationOrBlobKey();
+			}
+
+			LOG.error("Unexpected error when getting taskInformationOrBlobKey. Return the initial default value {}.",
+				taskInformationOrBlobKey);
+			return taskInformationOrBlobKey;
+		}
+	}
+
 	public Either<SerializedValue<TaskInformation>, PermanentBlobKey> getTaskInformationOrBlobKey() throws IOException {
 		// only one thread should offload the task information, so let's also let only one thread
 		// serialize the task information!
 		synchronized (stateMonitor) {
 			if (taskInformationOrBlobKey == null) {
-				final BlobWriter blobWriter = graph.getBlobWriter();
-
-				final TaskInformation taskInformation = new TaskInformation(
-					jobVertex.getID(),
-					jobVertex.getName(),
-					parallelism,
-					maxParallelism,
-					jobVertex.getInvokableClassName(),
-					jobVertex.getConfiguration());
-
-				taskInformationOrBlobKey = BlobWriter.serializeAndTryOffload(
-					taskInformation,
-					getJobId(),
-					blobWriter);
+				initTaskInformationOrBlobKey();
 			}
 
 			return taskInformationOrBlobKey;
 		}
+	}
+
+	private void initTaskInformationOrBlobKey() throws IOException {
+		final BlobWriter blobWriter = graph.getBlobWriter();
+
+		final TaskInformation taskInformation = new TaskInformation(
+			jobVertex.getID(),
+			jobVertex.getName(),
+			parallelism,
+			maxParallelism,
+			jobVertex.getInvokableClassName(),
+			jobVertex.getConfiguration());
+
+		taskInformationOrBlobKey = BlobWriter.serializeAndTryOffload(
+			taskInformation,
+			getJobId(),
+			blobWriter);
 	}
 
 	@Override
@@ -657,5 +708,28 @@ public class ExecutionJobVertex implements AccessExecutionJobVertex, Archiveable
 		}
 
 		return expanded;
+	}
+
+	private static final class JarScopeTaskInfo {
+		private BitSet subtasks;
+		private Either<SerializedValue<TaskInformation>, PermanentBlobKey> taskInformationOrBlobKey;
+
+		public JarScopeTaskInfo(BitSet subtasks,
+								Either<SerializedValue<TaskInformation>, PermanentBlobKey> taskInformationOrBlobKey) {
+			this.subtasks = subtasks;
+			this.taskInformationOrBlobKey = taskInformationOrBlobKey;
+		}
+
+		public void setSubtasks(BitSet subtasks) {
+			this.subtasks = subtasks;
+		}
+
+		public BitSet getSubtasks() {
+			return subtasks;
+		}
+
+		public Either<SerializedValue<TaskInformation>, PermanentBlobKey> getTaskInformationOrBlobKey() {
+			return taskInformationOrBlobKey;
+		}
 	}
 }

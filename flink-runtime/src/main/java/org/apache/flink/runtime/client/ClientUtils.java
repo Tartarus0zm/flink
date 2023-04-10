@@ -26,6 +26,8 @@ import org.apache.flink.runtime.blob.PermanentBlobKey;
 import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.function.SupplierWithException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -39,6 +41,8 @@ import java.util.stream.Collectors;
  */
 public enum ClientUtils {
 	;
+
+	static final Logger LOG = LoggerFactory.getLogger(ClientUtils.class);
 
 	/**
 	 * Extracts all files required for the execution from the given {@link JobGraph} and uploads them using the {@link BlobClient}
@@ -100,6 +104,7 @@ public enum ClientUtils {
 		Collection<PermanentBlobKey> blobKeys = new ArrayList<>(userJars.size());
 		for (Path jar : userJars) {
 			final PermanentBlobKey blobKey = blobClient.uploadFile(jobId, jar);
+			LOG.info("Uploaded blob key {} for {}", blobKey, jar.getName());
 			blobKeys.add(blobKey);
 		}
 		return blobKeys;

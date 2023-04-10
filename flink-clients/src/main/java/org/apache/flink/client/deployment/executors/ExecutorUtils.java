@@ -18,13 +18,24 @@
 
 package org.apache.flink.client.deployment.executors;
 
+import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.dag.Pipeline;
+import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.client.FlinkPipelineTranslationUtil;
+import org.apache.flink.client.cli.UpgradeOptions;
 import org.apache.flink.client.cli.ExecutionConfigAccessor;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.runtime.jobgraph.JobGraph;
+import org.apache.flink.runtime.jobgraph.JobVertexID;
+import org.apache.flink.util.MathUtils;
+import org.apache.flink.util.Preconditions;
+import org.apache.flink.util.StringUtils;
 
 import javax.annotation.Nonnull;
+
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
@@ -54,6 +65,59 @@ public class ExecutorUtils {
 		jobGraph.setClasspaths(executionConfigAccessor.getClasspaths());
 		jobGraph.setSavepointRestoreSettings(executionConfigAccessor.getSavepointRestoreSettings());
 
+		enrichForUpgrade(jobGraph, configuration);
+
 		return jobGraph;
+	}
+
+	private static void enrichForUpgrade(@Nonnull final JobGraph jobGraph,
+										 @Nonnull final Configuration configuration) {
+		if (UpgradeOptions.VERTEX_UPDATE.equals(configuration.getString(UpgradeOptions.RUNTIME_UPGRADE_TYPE))) {
+			JobID jobID = JobID.fromHexString(configuration.getString(UpgradeOptions.RUNTIME_UPGRADE_JOB_ID));
+			jobGraph.setJobID(jobID);
+			jobGraph.setTargetJobIdToUpgrade(jobID);
+
+			Map<JobVertexID, Tuple2<Integer, Integer>> jobVertexSubtasksToUpgrade = new HashMap<>();
+			for (Map.Entry<String, String> entry:
+				configuration.getOptional(UpgradeOptions.RUNTIME_UPGRADE_Job_VERTEX_SUBTASK_RANGE)
+					.orElse(Collections.emptyMap()).entrySet()) {
+				JobVertexID jobVertexID = JobVertexID.fromHexString(entry.getKey());
+				Tuple2<Integer, Integer> range = getRange(entry.getValue().trim());
+				jobVertexSubtasksToUpgrade.put(jobVertexID, range);
+			}
+			jobGraph.setJobVertexSubtasksToUpgrade(jobVertexSubtasksToUpgrade);
+		}
+	}
+
+	/**
+	 * Transfer the str to integer range.
+	 * @param rangeStr, such as [0-9], [0-10) or 0-9
+	 * @return The integer range which include the start and not include the end.
+	 */
+	public static Tuple2<Integer, Integer> getRange(String rangeStr) {
+		if (StringUtils.isNullOrWhitespaceOnly(rangeStr)) {
+			throw new IllegalArgumentException("The range is null or empty.");
+		}
+
+		rangeStr = rangeStr.trim();
+		boolean includeStart = true;
+		if (rangeStr.charAt(0) == '[' || rangeStr.charAt(0) == '(') {
+			includeStart = rangeStr.charAt(0) == '[';
+			rangeStr = rangeStr.substring(1);
+		}
+
+		int length = rangeStr.length();
+		boolean includeEnd = true;
+		if (rangeStr.charAt(length - 1) == ']' || rangeStr.charAt(length - 1) == ')') {
+			includeEnd = rangeStr.charAt(length - 1) == ']';
+			rangeStr = rangeStr.substring(0, length - 1);
+		}
+
+		String[] range = rangeStr.split("-");
+		int start = includeStart ? Integer.parseInt(range[0].trim()) : Integer.parseInt(range[0].trim()) + 1;
+		int end = includeEnd ? Integer.parseInt(range[1].trim()) : Integer.parseInt(range[1].trim()) - 1;
+
+		Preconditions.checkArgument(start <= end, "The range start shouldn't be bigger than end.");
+		return Tuple2.of(start, end + 1);
 	}
 }

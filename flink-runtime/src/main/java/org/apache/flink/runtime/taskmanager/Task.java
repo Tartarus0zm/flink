@@ -1034,7 +1034,7 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 		LOG.debug("Getting user code class loader for task {} at library cache manager took {} milliseconds",
 				executionId, System.currentTimeMillis() - startDownloadTime);
 
-		ClassLoader userCodeClassLoader = libraryCache.getClassLoader(jobId);
+		ClassLoader userCodeClassLoader = libraryCache.getClassLoader(jobId, executionId);
 		if (userCodeClassLoader == null) {
 			throw new Exception("No user code classloader available.");
 		}

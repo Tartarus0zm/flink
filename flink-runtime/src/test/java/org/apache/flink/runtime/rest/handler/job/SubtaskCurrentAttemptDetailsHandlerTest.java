@@ -159,6 +159,7 @@ public class SubtaskCurrentAttemptDetailsHandlerTest extends TestLogger {
 		final SubtaskExecutionAttemptDetailsInfo expectedDetailsInfo = new SubtaskExecutionAttemptDetailsInfo(
 			subtaskIndex,
 			expectedState,
+			"",
 			attempt,
 			assignedResourceLocation.getHostname() + ":" + assignedResourceLocation.dataPort(),
 			deployingTs,

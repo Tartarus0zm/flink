@@ -39,6 +39,11 @@ public enum ContextClassLoaderLibraryCacheManager implements LibraryCacheManager
 	}
 
 	@Override
+	public ClassLoader getClassLoader(JobID id, ExecutionAttemptID executionId) {
+		return getClassLoader(id);
+	}
+
+	@Override
 	public void registerJob(JobID id, Collection<PermanentBlobKey> requiredJarFiles, Collection<URL> requiredClasspaths) {
 
 	}

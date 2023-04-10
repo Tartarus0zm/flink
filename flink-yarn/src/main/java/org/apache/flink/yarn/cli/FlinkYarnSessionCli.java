@@ -145,6 +145,8 @@ public class FlinkYarnSessionCli extends AbstractCustomCommandLine {
 	private final Option name;
 	private final Option applicationType;
 	private final Option qingTengTokenAndOwners;
+	private final Option adaptType;
+	private final Option adaptRange;
 
 	private final Options allOptions;
 
@@ -220,6 +222,10 @@ public class FlinkYarnSessionCli extends AbstractCustomCommandLine {
 		nodeLabel = new Option(shortPrefix + "nl", longPrefix + "nodeLabel", true, "Specify YARN node label for the YARN application");
 		help = new Option(shortPrefix + "h", longPrefix + "help", false, "Help for the Yarn session CLI.");
 		qingTengTokenAndOwners = new Option(shortPrefix + "qtk", longPrefix + "qingTengTokenAndOwners", true, "Set the QingTeng token and owners with delimiter % for the application on YARN.");
+		adaptType = new Option(shortPrefix + "t", longPrefix + "type", true,
+			"The type for runtime upgrade.");
+		adaptRange = new Option(shortPrefix + "r", longPrefix + "range", true,
+			"The subtask range for runtime upgrade.");
 
 		allOptions = new Options();
 		allOptions.addOption(flinkJar);
@@ -239,6 +245,8 @@ public class FlinkYarnSessionCli extends AbstractCustomCommandLine {
 		allOptions.addOption(nodeLabel);
 		allOptions.addOption(help);
 		allOptions.addOption(qingTengTokenAndOwners);
+		allOptions.addOption(adaptType);
+		allOptions.addOption(adaptRange);
 
 		// try loading a potential yarn properties file
 		this.yarnPropertiesFileLocation = configuration.getString(YarnConfigOptions.PROPERTIES_FILE_LOCATION);

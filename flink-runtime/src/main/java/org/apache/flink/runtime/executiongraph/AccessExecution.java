@@ -53,6 +53,8 @@ public interface AccessExecution {
 	 */
 	ExecutionState getState();
 
+	String getUserJar();
+
 	/**
 	 * Returns the {@link TaskManagerLocation} for this execution.
 	 *

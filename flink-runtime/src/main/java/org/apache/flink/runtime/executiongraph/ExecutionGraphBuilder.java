@@ -238,6 +238,12 @@ public class ExecutionGraphBuilder {
 		}
 		executionGraph.attachJobGraph(sortedTopology);
 
+		try {
+			executionGraph.initForUpgrade(jobGraph);
+		} catch (IOException e) {
+			throw new JobExecutionException(jobGraph.getJobID(), "Fail to init job's upgrade info", e);
+		}
+
 		if (log.isDebugEnabled()) {
 			log.debug("Successfully created execution graph from job graph {} ({}).", jobName, jobId);
 		}

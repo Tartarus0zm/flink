@@ -220,7 +220,6 @@ public class TestingHighAvailabilityServices implements HighAvailabilityServices
 			return store;
 		} else {
 			throw new IllegalStateException("JobGraphStore has not been set");
-
 		}
 	}
 

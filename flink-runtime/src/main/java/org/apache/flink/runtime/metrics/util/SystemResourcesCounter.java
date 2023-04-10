@@ -183,7 +183,9 @@ public class SystemResourcesCounter extends Thread {
 		return sendRatePerInterface.get(interfaceNo);
 	}
 
-	public HardwareAbstractionLayer getHardwareAbstractionLayer(){ return this.hardwareAbstractionLayer; }
+	public HardwareAbstractionLayer getHardwareAbstractionLayer() {
+		return this.hardwareAbstractionLayer;
+	}
 
 	private void calculateCPUUsage(CentralProcessor processor) {
 		long[] ticks = processor.getSystemCpuLoadTicks();

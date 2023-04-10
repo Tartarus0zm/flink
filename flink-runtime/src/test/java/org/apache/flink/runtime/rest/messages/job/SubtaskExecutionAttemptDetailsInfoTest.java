@@ -52,6 +52,7 @@ public class SubtaskExecutionAttemptDetailsInfoTest extends RestResponseMarshall
 		return new SubtaskExecutionAttemptDetailsInfo(
 			Math.abs(random.nextInt()),
 			ExecutionState.values()[random.nextInt(ExecutionState.values().length)],
+			"",
 			Math.abs(random.nextInt()),
 			"localhost:" + random.nextInt(65536),
 			Math.abs(random.nextLong()),

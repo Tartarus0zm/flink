@@ -20,11 +20,13 @@ package org.apache.flink.client.deployment.executors;
 
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.api.dag.Pipeline;
+import org.apache.flink.client.cli.UpgradeOptions;
 import org.apache.flink.client.cli.ExecutionConfigAccessor;
 import org.apache.flink.client.deployment.ClusterClientFactory;
 import org.apache.flink.client.deployment.ClusterClientJobClientAdapter;
 import org.apache.flink.client.deployment.ClusterDescriptor;
 import org.apache.flink.client.deployment.ClusterSpecification;
+import org.apache.flink.client.program.ClusterClient;
 import org.apache.flink.client.program.ClusterClientProvider;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.core.execution.JobClient;
@@ -59,7 +61,8 @@ public class AbstractJobClusterExecutor<ClusterID, ClientFactory extends Cluster
 	}
 
 	@Override
-	public CompletableFuture<JobClient> execute(@Nonnull final Pipeline pipeline, @Nonnull final Configuration configuration) throws Exception {
+	public CompletableFuture<JobClient> execute(@Nonnull final Pipeline pipeline,
+												@Nonnull final Configuration configuration) throws Exception {
 		final JobGraph jobGraph = ExecutorUtils.getJobGraph(pipeline, configuration);
 
 		if (configuration.getBoolean(DOWNGRADE_RECOVERY)) {
@@ -68,16 +71,26 @@ public class AbstractJobClusterExecutor<ClusterID, ClientFactory extends Cluster
 		}
 
 		try (final ClusterDescriptor<ClusterID> clusterDescriptor = clusterClientFactory.createClusterDescriptor(configuration)) {
-			final ExecutionConfigAccessor configAccessor = ExecutionConfigAccessor.fromConfiguration(configuration);
+			if (UpgradeOptions.VERTEX_UPDATE.equals(configuration.getString(UpgradeOptions.RUNTIME_UPGRADE_TYPE))) {
+				final ClusterID clusterId = clusterClientFactory.getClusterId(configuration);
+				final ClusterClientProvider<ClusterID> clusterClientProvider = clusterDescriptor.retrieve(clusterId);
+				ClusterClient<ClusterID> clusterClient = clusterClientProvider.getClusterClient();
 
-			final ClusterSpecification clusterSpecification = clusterClientFactory.getClusterSpecification(configuration);
-
-			final ClusterClientProvider<ClusterID> clusterClientProvider = clusterDescriptor
-					.deployJobCluster(clusterSpecification, jobGraph, configAccessor.getDetachedMode());
-			LOG.info("Job has been submitted with JobID " + jobGraph.getJobID());
-
-			return CompletableFuture.completedFuture(
+				clusterClient.upgrade(jobGraph).get();
+				return CompletableFuture.completedFuture(
 					new ClusterClientJobClientAdapter<>(clusterClientProvider, jobGraph.getJobID()));
+			} else {
+				final ExecutionConfigAccessor configAccessor = ExecutionConfigAccessor.fromConfiguration(configuration);
+
+				final ClusterSpecification clusterSpecification = clusterClientFactory.getClusterSpecification(configuration);
+
+				final ClusterClientProvider<ClusterID> clusterClientProvider = clusterDescriptor
+					.deployJobCluster(clusterSpecification, jobGraph, configAccessor.getDetachedMode());
+				LOG.info("Job has been submitted with JobID " + jobGraph.getJobID());
+
+				return CompletableFuture.completedFuture(
+					new ClusterClientJobClientAdapter<>(clusterClientProvider, jobGraph.getJobID()));
+			}
 		}
 	}
 }

@@ -53,6 +53,7 @@ import org.apache.flink.runtime.rest.messages.JobAccumulatorsMessageParameters;
 import org.apache.flink.runtime.rest.messages.JobCancellationHeaders;
 import org.apache.flink.runtime.rest.messages.JobCancellationMessageParameters;
 import org.apache.flink.runtime.rest.messages.JobMessageParameters;
+import org.apache.flink.runtime.rest.messages.JobUpgradeHeaders;
 import org.apache.flink.runtime.rest.messages.JobsOverviewHeaders;
 import org.apache.flink.runtime.rest.messages.MessageHeaders;
 import org.apache.flink.runtime.rest.messages.MessageParameters;
@@ -287,6 +288,24 @@ public class RestClusterClient<T> implements ClusterClient<T> {
 
 	@Override
 	public CompletableFuture<JobID> submitJob(@Nonnull JobGraph jobGraph) {
+		return internalSubmit(jobGraph, JobSubmitHeaders.getInstance(), EmptyMessageParameters.getInstance());
+	}
+
+	@Override
+	public CompletableFuture<Acknowledge> upgrade(JobGraph jobGraph) {
+		LOG.info("Begin to upgrade the job {}({})", jobGraph.getName(), jobGraph.getJobID());
+
+		JobUpgradeHeaders jobUpgradeHeaders = JobUpgradeHeaders.getInstance();
+		final JobMessageParameters params = new JobMessageParameters();
+		params.jobPathParameter.resolve(jobGraph.getJobID());
+
+		return internalSubmit(jobGraph, jobUpgradeHeaders, params)
+			.thenApply(ignore -> Acknowledge.get());
+	}
+
+	public CompletableFuture<JobID> internalSubmit(JobGraph jobGraph,
+												   MessageHeaders messageHeaders,
+												   MessageParameters messageParameters) {
 		CompletableFuture<java.nio.file.Path> jobGraphFileFuture = CompletableFuture.supplyAsync(() -> {
 			try {
 				final java.nio.file.Path jobGraphFile = Files.createTempFile("flink-jobgraph", ".bin");
@@ -299,44 +318,45 @@ public class RestClusterClient<T> implements ClusterClient<T> {
 			}
 		}, executorService);
 
-		CompletableFuture<Tuple2<JobSubmitRequestBody, Collection<FileUpload>>> requestFuture = jobGraphFileFuture.thenApply(jobGraphFile -> {
-			List<String> jarFileNames = new ArrayList<>(8);
-			List<JobSubmitRequestBody.DistributedCacheFile> artifactFileNames = new ArrayList<>(8);
-			Collection<FileUpload> filesToUpload = new ArrayList<>(8);
+		CompletableFuture<Tuple2<JobSubmitRequestBody, Collection<FileUpload>>> requestFuture =
+			jobGraphFileFuture.thenApply(jobGraphFile -> {
+				List<String> jarFileNames = new ArrayList<>(8);
+				List<JobSubmitRequestBody.DistributedCacheFile> artifactFileNames = new ArrayList<>(8);
+				Collection<FileUpload> filesToUpload = new ArrayList<>(8);
 
-			filesToUpload.add(new FileUpload(jobGraphFile, RestConstants.CONTENT_TYPE_BINARY));
+				filesToUpload.add(new FileUpload(jobGraphFile, RestConstants.CONTENT_TYPE_BINARY));
 
-			for (Path jar : jobGraph.getUserJars()) {
-				jarFileNames.add(jar.getName());
-				filesToUpload.add(new FileUpload(Paths.get(jar.toUri()), RestConstants.CONTENT_TYPE_JAR));
-			}
-
-			for (Map.Entry<String, DistributedCache.DistributedCacheEntry> artifacts : jobGraph.getUserArtifacts().entrySet()) {
-				final Path artifactFilePath = new Path(artifacts.getValue().filePath);
-				try {
-					// Only local artifacts need to be uploaded.
-					if (!artifactFilePath.getFileSystem().isDistributedFS()) {
-						artifactFileNames.add(new JobSubmitRequestBody.DistributedCacheFile(artifacts.getKey(), artifactFilePath.getName()));
-						filesToUpload.add(new FileUpload(Paths.get(artifacts.getValue().filePath), RestConstants.CONTENT_TYPE_BINARY));
-					}
-				} catch (IOException e) {
-					throw new CompletionException(
-						new FlinkException("Failed to get the FileSystem of artifact " + artifactFilePath + ".", e));
+				for (Path jar : jobGraph.getUserJars()) {
+					jarFileNames.add(jar.getName());
+					filesToUpload.add(new FileUpload(Paths.get(jar.toUri()), RestConstants.CONTENT_TYPE_JAR));
 				}
-			}
 
-			final JobSubmitRequestBody requestBody = new JobSubmitRequestBody(
-				jobGraphFile.getFileName().toString(),
-				jarFileNames,
-				artifactFileNames);
+				for (Map.Entry<String, DistributedCache.DistributedCacheEntry> artifacts : jobGraph.getUserArtifacts().entrySet()) {
+					final Path artifactFilePath = new Path(artifacts.getValue().filePath);
+					try {
+						// Only local artifacts need to be uploaded.
+						if (!artifactFilePath.getFileSystem().isDistributedFS()) {
+							artifactFileNames.add(new JobSubmitRequestBody.DistributedCacheFile(artifacts.getKey(), artifactFilePath.getName()));
+							filesToUpload.add(new FileUpload(Paths.get(artifacts.getValue().filePath), RestConstants.CONTENT_TYPE_BINARY));
+						}
+					} catch (IOException e) {
+						throw new CompletionException(
+							new FlinkException("Failed to get the FileSystem of artifact " + artifactFilePath + ".", e));
+					}
+				}
 
-			return Tuple2.of(requestBody, Collections.unmodifiableCollection(filesToUpload));
-		});
+				final JobSubmitRequestBody requestBody = new JobSubmitRequestBody(
+					jobGraphFile.getFileName().toString(),
+					jarFileNames,
+					artifactFileNames);
+
+				return Tuple2.of(requestBody, Collections.unmodifiableCollection(filesToUpload));
+			});
 
 		final CompletableFuture<JobSubmitResponseBody> submissionFuture = requestFuture.thenCompose(
 			requestAndFileUploads -> sendRetriableRequest(
-				JobSubmitHeaders.getInstance(),
-				EmptyMessageParameters.getInstance(),
+				messageHeaders,
+				messageParameters,
 				requestAndFileUploads.f0,
 				requestAndFileUploads.f1,
 				isConnectionProblemOrServiceUnavailable())
@@ -345,12 +365,12 @@ public class RestClusterClient<T> implements ClusterClient<T> {
 		submissionFuture
 			.thenCombine(jobGraphFileFuture, (ignored, jobGraphFile) -> jobGraphFile)
 			.thenAccept(jobGraphFile -> {
-			try {
-				Files.delete(jobGraphFile);
-			} catch (IOException e) {
-				LOG.warn("Could not delete temporary file {}.", jobGraphFile, e);
-			}
-		});
+				try {
+					Files.delete(jobGraphFile);
+				} catch (IOException e) {
+					LOG.warn("Could not delete temporary file {}.", jobGraphFile, e);
+				}
+			});
 
 		return submissionFuture
 			.thenApply(ignore -> jobGraph.getJobID())

@@ -25,6 +25,7 @@ import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.runtime.checkpoint.CompletedCheckpoint;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.executiongraph.ArchivedExecutionGraph;
+import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobmaster.JobResult;
 import org.apache.flink.runtime.messages.Acknowledge;
@@ -201,6 +202,12 @@ public interface RestfulGateway extends RpcGateway {
 	}
 
 	default ConcurrentHashMap<String, ConcurrentHashMap<String, String>> getDynamicConfig(@RpcTimeout Time timeout) {
+		throw new UnsupportedOperationException();
+	}
+
+	CompletableFuture<Integer> getBlobServerPort(@RpcTimeout Time timeout);
+
+	default CompletableFuture<Acknowledge> upgrade(JobID jobId, JobGraph jobGraph, @RpcTimeout Time timeout) {
 		throw new UnsupportedOperationException();
 	}
 }

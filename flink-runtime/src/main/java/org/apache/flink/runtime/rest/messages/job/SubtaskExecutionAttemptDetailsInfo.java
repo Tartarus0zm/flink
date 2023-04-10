@@ -45,6 +45,8 @@ public class SubtaskExecutionAttemptDetailsInfo implements ResponseBody {
 
 	public static final String FIELD_NAME_STATUS = "status";
 
+	public static final String FIELD_NAME_USER_JAR = "userJar";
+
 	public static final String FIELD_NAME_ATTEMPT = "attempt";
 
 	public static final String FIELD_NAME_HOST = "host";
@@ -66,6 +68,9 @@ public class SubtaskExecutionAttemptDetailsInfo implements ResponseBody {
 
 	@JsonProperty(FIELD_NAME_STATUS)
 	private final ExecutionState status;
+
+	@JsonProperty(FIELD_NAME_USER_JAR)
+	private final String userJar;
 
 	@JsonProperty(FIELD_NAME_ATTEMPT)
 	private final int attempt;
@@ -95,6 +100,7 @@ public class SubtaskExecutionAttemptDetailsInfo implements ResponseBody {
 	public SubtaskExecutionAttemptDetailsInfo(
 			@JsonProperty(FIELD_NAME_SUBTASK_INDEX) int subtaskIndex,
 			@JsonProperty(FIELD_NAME_STATUS) ExecutionState status,
+			@JsonProperty(FIELD_NAME_USER_JAR) String userJar,
 			@JsonProperty(FIELD_NAME_ATTEMPT) int attempt,
 			@JsonProperty(FIELD_NAME_HOST) String host,
 			@JsonProperty(FIELD_NAME_START_TIME) long startTime,
@@ -105,6 +111,7 @@ public class SubtaskExecutionAttemptDetailsInfo implements ResponseBody {
 
 		this.subtaskIndex = subtaskIndex;
 		this.status = Preconditions.checkNotNull(status);
+		this.userJar = userJar;
 		this.attempt = attempt;
 		this.host = Preconditions.checkNotNull(host);
 		this.startTime = startTime;
@@ -121,6 +128,10 @@ public class SubtaskExecutionAttemptDetailsInfo implements ResponseBody {
 
 	public ExecutionState getStatus() {
 		return status;
+	}
+
+	public String getUserJar() {
+		return userJar;
 	}
 
 	public int getAttempt() {
@@ -219,6 +230,7 @@ public class SubtaskExecutionAttemptDetailsInfo implements ResponseBody {
 		return new SubtaskExecutionAttemptDetailsInfo(
 			execution.getParallelSubtaskIndex(),
 			status,
+			execution.getUserJar(),
 			execution.getAttemptNumber(),
 			locationString,
 			startTime,

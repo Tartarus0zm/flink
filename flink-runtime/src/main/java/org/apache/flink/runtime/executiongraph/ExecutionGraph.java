@@ -26,8 +26,10 @@ import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.common.accumulators.Accumulator;
 import org.apache.flink.api.common.accumulators.AccumulatorHelper;
 import org.apache.flink.api.common.time.Time;
+import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.JobManagerOptions;
+import org.apache.flink.core.fs.Path;
 import org.apache.flink.metrics.Counter;
 import org.apache.flink.metrics.SimpleCounter;
 import org.apache.flink.runtime.JobException;
@@ -60,6 +62,7 @@ import org.apache.flink.runtime.io.network.partition.JobMasterPartitionTracker;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
 import org.apache.flink.runtime.jobgraph.IntermediateResultPartitionID;
+import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.jobgraph.JobVertex;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobgraph.ScheduleMode;
@@ -88,7 +91,6 @@ import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.SerializedThrowable;
 import org.apache.flink.util.SerializedValue;
 import org.apache.flink.util.StringUtils;
-
 import org.apache.flink.util.clock.SystemClock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -99,6 +101,7 @@ import javax.annotation.Nullable;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -119,6 +122,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
+import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 import static org.apache.flink.util.Preconditions.checkState;
 
@@ -175,9 +179,10 @@ public class ExecutionGraph implements AccessExecutionGraph {
 
 	/** Job specific information like the job id, job name, job configuration, etc. */
 	private final JobInformation jobInformation;
+	private final Map<String, JarScopeJobInfo> userJarRange = new HashMap<>();
 
 	/** Serialized job information or a blob key pointing to the offloaded job information. */
-	private final Either<SerializedValue<JobInformation>, PermanentBlobKey> jobInformationOrBlobKey;
+	private Either<SerializedValue<JobInformation>, PermanentBlobKey> jobInformationOrBlobKey;
 
 	/** The executor which is used to execute futures. */
 	private final ScheduledExecutorService futureExecutor;
@@ -354,6 +359,8 @@ public class ExecutionGraph implements AccessExecutionGraph {
 
 	private final KafkaJobExceptionSender exceptionSender;
 	private final JobExceptionInfo jobFailureInfo;
+
+	private String defaultUserJarFileName;
 
 	// --------------------------------------------------------------------------------------------
 	//   Constructors
@@ -677,6 +684,20 @@ public class ExecutionGraph implements AccessExecutionGraph {
 		return jobInformationOrBlobKey;
 	}
 
+	public Either<SerializedValue<JobInformation>, PermanentBlobKey> getJobInformationOrBlobKey(ExecutionVertex executionVertex) {
+		for (Map.Entry<String, JarScopeJobInfo> entry: userJarRange.entrySet()) {
+			JarScopeJobInfo jarScopeJobInfo = entry.getValue();
+			Map<JobVertexID, BitSet> jobVertexSubtasks = jarScopeJobInfo.jobVertexSubtasks;
+			JobVertexID jobVertexID = executionVertex.getJobvertexId();
+			if (jobVertexSubtasks.containsKey(jobVertexID)
+				&& jobVertexSubtasks.get(jobVertexID).get(executionVertex.getParallelSubtaskIndex())) {
+				LOG.info("Task {} use jars {}", executionVertex.getTaskNameWithSubtaskIndex(), entry.getKey());
+				return jarScopeJobInfo.getJobInformationOrBlobKey();
+			}
+		}
+		return jobInformationOrBlobKey;
+	}
+
 	@Override
 	public JobID getJobID() {
 		return jobInformation.getJobId();
@@ -942,13 +963,13 @@ public class ExecutionGraph implements AccessExecutionGraph {
 
 			// create the execution job vertex and attach it to the graph
 			ExecutionJobVertex ejv = new ExecutionJobVertex(
-					this,
-					jobVertex,
-					1,
-					maxPriorAttemptsHistoryLength,
-					rpcTimeout,
-					globalModVersion,
-					createTimestamp);
+				this,
+				jobVertex,
+				1,
+				maxPriorAttemptsHistoryLength,
+				rpcTimeout,
+				globalModVersion,
+				createTimestamp);
 
 			ejv.connectToPredecessors(this.intermediateResults);
 
@@ -977,6 +998,19 @@ public class ExecutionGraph implements AccessExecutionGraph {
 		failoverStrategy.notifyNewVertices(newExecJobVertices);
 
 		partitionReleaseStrategy = partitionReleaseStrategyFactory.createInstance(getSchedulingTopology());
+	}
+
+	public void initForUpgrade(JobGraph mainJobGraph) throws IOException {
+		this.defaultUserJarFileName = mainJobGraph.getUserJarFileName();
+		Map<String, Map<JobVertexID, BitSet>> latestUserJarRange = mainJobGraph.getLatestUserJarRange();
+		if (latestUserJarRange != null) {
+			for (Map.Entry<String, Map<JobVertexID, BitSet>> entry : latestUserJarRange.entrySet()) {
+				String userJar = entry.getKey();
+				JobGraph jobGraph = mainJobGraph.getJobGraphsToUpgrade().getOrDefault(userJar, mainJobGraph);
+				jobGraph.setLatestUserJarRange(latestUserJarRange);
+				updateJobGraph(jobGraph);
+			}
+		}
 	}
 
 	public boolean isLegacyScheduling() {
@@ -1851,6 +1885,58 @@ public class ExecutionGraph implements AccessExecutionGraph {
 		}
 	}
 
+	public void updateJobGraph(JobGraph jobGraph) throws IOException {
+		updateJobInfoForUpgrade(jobGraph);
+		updateTaskInfoForUpgrade(jobGraph);
+	}
+
+	public Map<JobVertexID, BitSet> transferSubtasks(Map<JobVertexID, Tuple2<Integer, Integer>> adaptJobVertexAndSubtaskRange) {
+		Map<JobVertexID, BitSet> jobVertexSubtasksToUpgrade = new HashMap<>();
+		for (Map.Entry<JobVertexID, Tuple2<Integer, Integer>> entry: adaptJobVertexAndSubtaskRange.entrySet()) {
+			JobVertexID jobVertexID = entry.getKey();
+			Tuple2<Integer, Integer> range = entry.getValue();
+			BitSet bitSet = new BitSet(tasks.get(jobVertexID).getParallelism());
+			bitSet.set(range.f0, range.f1 + 1);
+			jobVertexSubtasksToUpgrade.put(jobVertexID, bitSet);
+		}
+		return jobVertexSubtasksToUpgrade;
+	}
+
+	private String joinUserJarNames(List<Path> userJars) {
+		List<String> jarNames = new ArrayList<>();
+		for (Path path: userJars) {
+			jarNames.add(path.getName());
+		}
+		Collections.sort(jarNames);
+		return String.join(",", jarNames);
+	}
+
+	private void updateJobInfoForUpgrade(JobGraph jobGraph) {
+		String userJar = jobGraph.getUserJarFileName();
+		Map<JobVertexID, BitSet> range = jobGraph.getLatestUserJarRange().get(userJar);
+
+		if (userJarRange.containsKey(userJar)) {
+			userJarRange.get(userJar).setJobVertexSubtasks(range);
+		} else {
+			Either<SerializedValue<JobInformation>, PermanentBlobKey> jobInformationOrBlobKey =
+				jobGraph.getJobInformationOrBlobKey() != null
+					? jobGraph.getJobInformationOrBlobKey()
+					: this.jobInformationOrBlobKey;
+			userJarRange.put(userJar, new JarScopeJobInfo(userJar, range, jobInformationOrBlobKey));
+		}
+
+		LOG.info("Succeed to update jobInformation with JarFileBlobKeys {}.", Collections.singletonList(jobGraph.getUserJarBlobKeys()));
+	}
+
+	private void updateTaskInfoForUpgrade(JobGraph jobGraph) throws IOException {
+		String userJar = jobGraph.getUserJarFileName();
+		for (Map.Entry<JobVertexID, BitSet> vertexEntry: jobGraph.getLatestUserJarRange().get(userJar).entrySet()) {
+			tasks.get(vertexEntry.getKey()).updateTaskInformation(
+				userJar, jobGraph.getJobVertexTaskInformationOrBlobKey(vertexEntry.getKey()), vertexEntry.getValue());
+		}
+		LOG.info("Succeed to update all jobVertex for upgrade.");
+	}
+
 	// --------------------------------------------------------------------------------------------
 	//  Listeners & Observers
 	// --------------------------------------------------------------------------------------------
@@ -2032,5 +2118,35 @@ public class ExecutionGraph implements AccessExecutionGraph {
 
 	public boolean isApproximateLocalRecovery() {
 		return approximateLocalRecovery;
+	}
+
+	public String getDefaultUserJarFileName() {
+		return defaultUserJarFileName;
+	}
+
+	private static final class JarScopeJobInfo {
+		private final String userJar;
+		private Map<JobVertexID, BitSet> jobVertexSubtasks;
+		private final Either<SerializedValue<JobInformation>, PermanentBlobKey> jobInformationOrBlobKey;
+
+		public JarScopeJobInfo(String userJars,
+							   Map<JobVertexID, BitSet> jobVertexSubtasks,
+							   Either<SerializedValue<JobInformation>, PermanentBlobKey> jobInformationOrBlobKey) {
+			this.userJar = userJars;
+			this.jobVertexSubtasks = jobVertexSubtasks;
+			this.jobInformationOrBlobKey = jobInformationOrBlobKey;
+		}
+
+		public Either<SerializedValue<JobInformation>, PermanentBlobKey> getJobInformationOrBlobKey() {
+			return jobInformationOrBlobKey;
+		}
+
+		public Map<JobVertexID, BitSet> getJobVertexSubtasks() {
+			return jobVertexSubtasks;
+		}
+
+		public void setJobVertexSubtasks(Map<JobVertexID, BitSet> jobVertexSubtasks) {
+			this.jobVertexSubtasks = jobVertexSubtasks;
+		}
 	}
 }

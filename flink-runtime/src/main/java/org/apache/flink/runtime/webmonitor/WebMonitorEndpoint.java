@@ -46,6 +46,7 @@ import org.apache.flink.runtime.rest.handler.job.JobExceptionsHandler;
 import org.apache.flink.runtime.rest.handler.job.JobExecutionResultHandler;
 import org.apache.flink.runtime.rest.handler.job.JobIdsHandler;
 import org.apache.flink.runtime.rest.handler.job.JobPlanHandler;
+import org.apache.flink.runtime.rest.handler.job.JobUpgradeHandler;
 import org.apache.flink.runtime.rest.handler.job.JobVertexAccumulatorsHandler;
 import org.apache.flink.runtime.rest.handler.job.JobVertexBackPressureHandler;
 import org.apache.flink.runtime.rest.handler.job.JobVertexDetailsHandler;
@@ -570,6 +571,13 @@ public class WebMonitorEndpoint<T extends RestfulGateway> extends RestServerEndp
 		final DynamicConfigHandlers.DynamicConfigStatusHandler dynamicConfigStatusHandler = dynamicConfigHandlers
 			.new DynamicConfigStatusHandler(leaderRetriever, timeout, responseHeaders);
 
+		JobUpgradeHandler jobUpgradeHandler = new JobUpgradeHandler(
+			leaderRetriever,
+			timeout,
+			responseHeaders,
+			executor,
+			clusterConfiguration);
+
 		final File webUiDir = restConfiguration.getWebUiDir();
 
 		Optional<StaticFileServerHandler<T>> optWebContent;
@@ -632,6 +640,7 @@ public class WebMonitorEndpoint<T extends RestfulGateway> extends RestServerEndp
 		handlers.add(Tuple2.of(dynamicConfigTriggerHandler.getMessageHeaders(), dynamicConfigTriggerHandler));
 		handlers.add(Tuple2.of(dynamicConfigInfoHandler.getMessageHeaders(), dynamicConfigInfoHandler));
 		handlers.add(Tuple2.of(dynamicConfigStatusHandler.getMessageHeaders(), dynamicConfigStatusHandler));
+		handlers.add(Tuple2.of(jobUpgradeHandler.getMessageHeaders(), jobUpgradeHandler));
 
 		// TODO: Remove once the Yarn proxy can forward all REST verbs
 		handlers.add(Tuple2.of(YarnCancelJobTerminationHeaders.getInstance(), yarnJobCancelTerminationHandler));

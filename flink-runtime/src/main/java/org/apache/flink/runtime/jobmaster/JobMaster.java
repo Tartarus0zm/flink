@@ -872,6 +872,11 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 		return CompletableFuture.completedFuture(Acknowledge.get());
 	}
 
+	@Override
+	public CompletableFuture<Acknowledge> upgrade(JobID jobId, JobGraph jobGraph, Time timeout) {
+		return schedulerNG.upgrade(jobId, jobGraph);
+	}
+
 	public CompletableFuture<Object> handleReservedAgregate(ReservedGlobalAggregateName aggregateName, Object aggregand) {
 		switch (aggregateName) {
 			case SOURCE_STATUS:

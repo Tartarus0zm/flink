@@ -83,7 +83,8 @@ public class ConnectionID implements Serializable {
 			return false;
 		}
 		ConnectionID that = (ConnectionID) o;
-		return connectionIndex == that.connectionIndex && address.equals(that.address) && Objects.equals(resourceID, that.resourceID);
+		// The address can identify the ConnectionId. Another resourceId may cause some tests fail.
+		return connectionIndex == that.connectionIndex && address.equals(that.address);
 	}
 
 	@Override

@@ -52,6 +52,7 @@ public class JobVertexDetailsInfoTest extends RestResponseMarshallingTestBase<Jo
 		vertexTaskDetailList.add(new SubtaskExecutionAttemptDetailsInfo(
 			0,
 			ExecutionState.CREATED,
+			"",
 			random.nextInt(),
 			"local1",
 			System.currentTimeMillis(),
@@ -62,6 +63,7 @@ public class JobVertexDetailsInfoTest extends RestResponseMarshallingTestBase<Jo
 		vertexTaskDetailList.add(new SubtaskExecutionAttemptDetailsInfo(
 			1,
 			ExecutionState.FAILED,
+			"",
 			random.nextInt(),
 			"local2",
 			System.currentTimeMillis(),
@@ -72,6 +74,7 @@ public class JobVertexDetailsInfoTest extends RestResponseMarshallingTestBase<Jo
 		vertexTaskDetailList.add(new SubtaskExecutionAttemptDetailsInfo(
 			2,
 			ExecutionState.FINISHED,
+			"",
 			random.nextInt(),
 			"local3",
 			System.currentTimeMillis(),

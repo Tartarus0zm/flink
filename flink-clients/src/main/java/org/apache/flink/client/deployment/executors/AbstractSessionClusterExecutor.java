@@ -20,6 +20,7 @@ package org.apache.flink.client.deployment.executors;
 
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.api.dag.Pipeline;
+import org.apache.flink.client.cli.UpgradeOptions;
 import org.apache.flink.client.deployment.ClusterClientFactory;
 import org.apache.flink.client.deployment.ClusterClientJobClientAdapter;
 import org.apache.flink.client.deployment.ClusterDescriptor;
@@ -73,12 +74,22 @@ public class AbstractSessionClusterExecutor<ClusterID, ClientFactory extends Clu
 
 			final ClusterClientProvider<ClusterID> clusterClientProvider = clusterDescriptor.retrieve(clusterID);
 			ClusterClient<ClusterID> clusterClient = clusterClientProvider.getClusterClient();
-			return clusterClient
+
+			if (UpgradeOptions.VERTEX_UPDATE.equals(configuration.getString(UpgradeOptions.RUNTIME_UPGRADE_TYPE))) {
+				return clusterClient
+					.upgrade(jobGraph)
+					.thenApplyAsync(ignore -> (JobClient) new ClusterClientJobClientAdapter<>(
+						clusterClientProvider,
+						jobGraph.getJobID()))
+					.whenComplete((ignored1, ignored2) -> clusterClient.close());
+			} else {
+				return clusterClient
 					.submitJob(jobGraph)
 					.thenApplyAsync(jobID -> (JobClient) new ClusterClientJobClientAdapter<>(
-							clusterClientProvider,
-							jobID))
+						clusterClientProvider,
+						jobID))
 					.whenComplete((ignored1, ignored2) -> clusterClient.close());
+			}
 		}
 	}
 }

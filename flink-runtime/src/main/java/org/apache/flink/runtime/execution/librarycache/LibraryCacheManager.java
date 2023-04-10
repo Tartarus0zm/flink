@@ -38,6 +38,8 @@ public interface LibraryCacheManager {
 	 */
 	ClassLoader getClassLoader(JobID id);
 
+	ClassLoader getClassLoader(JobID id, ExecutionAttemptID executionId);
+
 	/**
 	 * Registers a job with its required jar files and classpaths. The jar files are identified by
 	 * their blob keys and downloaded for use by a {@link ClassLoader}.

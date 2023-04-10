@@ -100,8 +100,6 @@ public class ExecutionVertex implements AccessExecutionVertex, Archiveable<Archi
 
 	private final ArrayList<InputSplit> inputSplits;
 
-	private final AtomicBoolean isFailover = new AtomicBoolean(false);
-
 	// --------------------------------------------------------------------------------------------
 
 	/**
@@ -929,9 +927,5 @@ public class ExecutionVertex implements AccessExecutionVertex, Archiveable<Archi
 			case DEPLOYING:
 				currentExecution.recoverState(state);
 		}
-	}
-
-	public AtomicBoolean getIsFailover() {
-		return isFailover;
 	}
 }

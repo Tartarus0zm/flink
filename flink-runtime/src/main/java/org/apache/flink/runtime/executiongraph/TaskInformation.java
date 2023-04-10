@@ -48,7 +48,7 @@ public class TaskInformation implements Serializable {
 	private final String invokableClassName;
 
 	/** Configuration for the task */
-	private final Configuration taskConfiguration;
+	private Configuration taskConfiguration;
 
 	public TaskInformation(
 			JobVertexID jobVertexId,
@@ -87,5 +87,9 @@ public class TaskInformation implements Serializable {
 
 	public Configuration getTaskConfiguration() {
 		return taskConfiguration;
+	}
+
+	public void setTaskConfiguration(Configuration taskConfiguration) {
+		this.taskConfiguration = taskConfiguration;
 	}
 }

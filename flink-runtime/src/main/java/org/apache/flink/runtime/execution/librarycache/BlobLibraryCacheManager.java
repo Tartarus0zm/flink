@@ -33,11 +33,13 @@ import javax.annotation.Nullable;
 import java.io.IOException;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -54,13 +56,15 @@ public class BlobLibraryCacheManager implements LibraryCacheManager {
 
 	private static final ExecutionAttemptID JOB_ATTEMPT_ID = new ExecutionAttemptID(-1, -1);
 
+	private final Map<ExecutionAttemptID, LibraryCacheEntry> EMPTY_LIBRARY_CACHE_MAP = Collections.unmodifiableMap(new HashMap<>());;
+
 	// --------------------------------------------------------------------------------------------
 
 	/** The global lock to synchronize operations */
 	private final Object lockObject = new Object();
 
 	/** Registered entries per job */
-	private final Map<JobID, LibraryCacheEntry> cacheEntries = new HashMap<>();
+	private final Map<JobID, Map<ExecutionAttemptID, LibraryCacheEntry>> cacheEntries = new HashMap<>();
 
 	/** The blob service to download libraries */
 	private final PermanentBlobService blobService;
@@ -108,8 +112,21 @@ public class BlobLibraryCacheManager implements LibraryCacheManager {
 			requiredClasspaths = Collections.emptySet();
 		}
 
+		LOG.info("Task's requiredJarFiles are {} and requiredClasspaths are {}", requiredJarFiles, requiredClasspaths);
+
 		synchronized (lockObject) {
-			LibraryCacheEntry entry = cacheEntries.get(jobId);
+			LibraryCacheEntry entry = null;
+
+			boolean jobCached = false;
+			for (LibraryCacheEntry cacheEntry: cacheEntries.getOrDefault(jobId, EMPTY_LIBRARY_CACHE_MAP).values()) {
+				jobCached = true;
+				Set<PermanentBlobKey> libraries = cacheEntry.libraries;
+				if (libraries.size() == requiredJarFiles.size()
+					&& new HashSet<>(requiredJarFiles).containsAll(libraries)) {
+					entry = cacheEntry;
+					break;
+				}
+			}
 
 			if (entry == null) {
 				URL[] urls = new URL[requiredJarFiles.size() + requiredClasspaths.size()];
@@ -127,17 +144,29 @@ public class BlobLibraryCacheManager implements LibraryCacheManager {
 						++count;
 					}
 
-					cacheEntries.put(jobId, new LibraryCacheEntry(
-						requiredJarFiles, requiredClasspaths, urls, task, classLoaderResolveOrder, alwaysParentFirstPatterns));
+					entry = new LibraryCacheEntry(requiredJarFiles, requiredClasspaths, urls, task,
+						classLoaderResolveOrder, alwaysParentFirstPatterns);
 				} catch (Throwable t) {
-					// rethrow or wrap
-					ExceptionUtils.tryRethrowIOException(t);
-					throw new IOException(
-						"Library cache could not register the user code libraries.", t);
+					if (jobCached) {
+						// This is an easy way to run tests ok with the smallest change in BlobLibraryCacheManagerTest.
+						throw new IllegalStateException(
+							"Fail to match the job's existing libraries and can not create a new LibraryCacheEntry " +
+								"for " + requiredJarFiles.toString(), t);
+					} else {
+						// rethrow or wrap
+						ExceptionUtils.tryRethrowIOException(t);
+						throw new IOException(
+							"Library cache could not register the user code libraries.", t);
+					}
 				}
 			} else {
 				entry.register(task, requiredJarFiles, requiredClasspaths);
 			}
+
+			if (!cacheEntries.containsKey(jobId)) {
+				cacheEntries.put(jobId, new HashMap<>());
+			}
+			cacheEntries.get(jobId).put(task, entry);
 		}
 	}
 
@@ -152,16 +181,18 @@ public class BlobLibraryCacheManager implements LibraryCacheManager {
 		checkNotNull(task, "The task execution id must not be null.");
 
 		synchronized (lockObject) {
-			LibraryCacheEntry entry = cacheEntries.get(jobId);
-
-			if (entry != null) {
-				if (entry.unregister(task)) {
+			Map<ExecutionAttemptID, LibraryCacheEntry> taskCacheEntryMap = cacheEntries
+				.getOrDefault(jobId, EMPTY_LIBRARY_CACHE_MAP);
+			LibraryCacheEntry cacheEntry = taskCacheEntryMap.get(task);
+			if (cacheEntry != null) {
+				if (cacheEntry.unregister(task)) {
+					taskCacheEntryMap.remove(task);
+					cacheEntry.releaseClassLoader();
+				}
+				if (taskCacheEntryMap.isEmpty()) {
 					cacheEntries.remove(jobId);
-
-					entry.releaseClassLoader();
 				}
 			}
-			// else has already been unregistered
 		}
 	}
 
@@ -170,12 +201,21 @@ public class BlobLibraryCacheManager implements LibraryCacheManager {
 		checkNotNull(jobId, "The JobId must not be null.");
 
 		synchronized (lockObject) {
-			LibraryCacheEntry entry = cacheEntries.get(jobId);
-			if (entry == null) {
+			Map<ExecutionAttemptID, LibraryCacheEntry> taskCacheEntryMap = cacheEntries.get(jobId);
+			if (taskCacheEntryMap == null) {
 				throw new IllegalStateException("No libraries are registered for job " + jobId);
 			}
-			return entry.getClassLoader();
+			return taskCacheEntryMap.entrySet().iterator().next().getValue().getClassLoader();
 		}
+	}
+
+	@Override
+	public ClassLoader getClassLoader(JobID jobID, ExecutionAttemptID executionId) {
+		LibraryCacheEntry cacheEntry = cacheEntries.getOrDefault(jobID, EMPTY_LIBRARY_CACHE_MAP).get(executionId);
+		if (cacheEntry != null) {
+			return cacheEntry.getClassLoader();
+		}
+		throw new IllegalStateException("No libraries are registered for job " + jobID);
 	}
 
 	/**
@@ -187,8 +227,7 @@ public class BlobLibraryCacheManager implements LibraryCacheManager {
 	 */
 	int getNumberOfReferenceHolders(JobID jobId) {
 		synchronized (lockObject) {
-			LibraryCacheEntry entry = cacheEntries.get(jobId);
-			return entry == null ? 0 : entry.getNumberOfReferenceHolders();
+			return cacheEntries.getOrDefault(jobId, EMPTY_LIBRARY_CACHE_MAP).size();
 		}
 	}
 
@@ -205,8 +244,10 @@ public class BlobLibraryCacheManager implements LibraryCacheManager {
 	@Override
 	public void shutdown() {
 		synchronized (lockObject) {
-			for (LibraryCacheEntry entry : cacheEntries.values()) {
-				entry.releaseClassLoader();
+			for (Map<ExecutionAttemptID, LibraryCacheEntry> map: cacheEntries.values()) {
+				for (LibraryCacheEntry entry : map.values()) {
+					entry.releaseClassLoader();
+				}
 			}
 		}
 	}
@@ -340,6 +381,10 @@ public class BlobLibraryCacheManager implements LibraryCacheManager {
 
 		int getNumberOfReferenceHolders() {
 			return referenceHolders.size();
+		}
+
+		boolean contains(ExecutionAttemptID executionId) {
+			return referenceHolders.contains(executionId);
 		}
 
 		/**

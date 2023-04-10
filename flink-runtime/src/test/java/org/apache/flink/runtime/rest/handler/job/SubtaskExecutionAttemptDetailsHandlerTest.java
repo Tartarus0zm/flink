@@ -167,6 +167,7 @@ public class SubtaskExecutionAttemptDetailsHandlerTest extends TestLogger {
 		final SubtaskExecutionAttemptDetailsInfo expectedDetailsInfo = new SubtaskExecutionAttemptDetailsInfo(
 			subtaskIndex,
 			expectedState,
+			"",
 			attempt,
 			"(unassigned)",
 			-1L,

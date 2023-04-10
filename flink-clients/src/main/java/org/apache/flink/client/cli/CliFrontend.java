@@ -78,6 +78,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static org.apache.flink.client.cli.CliFrontendParser.HELP_OPTION;
+import static org.apache.flink.client.cli.CliFrontendParser.UPGRADE_TYPE;
+import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
 /**
@@ -94,6 +96,7 @@ public class CliFrontend {
 	private static final String ACTION_CANCEL = "cancel";
 	private static final String ACTION_STOP = "stop";
 	private static final String ACTION_SAVEPOINT = "savepoint";
+	private static final String ACTION_UPGRADE = "upgrade";
 
 	// configuration dir parameters
 	private static final String CONFIG_DIRECTORY_FALLBACK_1 = "../conf";
@@ -187,6 +190,10 @@ public class CliFrontend {
 			return;
 		}
 
+		runInternal(commandLine, programOptions);
+	}
+
+	protected void runInternal(final CommandLine commandLine, final ProgramOptions programOptions) throws Exception {
 		if (!programOptions.isPython()) {
 			// Java program should be specified a JAR file
 			if (programOptions.getJarFilePath() == null) {
@@ -205,7 +212,7 @@ public class CliFrontend {
 
 		final List<URL> jobJars = program.getJobJarAndDependencies();
 		final Configuration effectiveConfiguration =
-				getEffectiveConfiguration(commandLine, programOptions, jobJars);
+			getEffectiveConfiguration(commandLine, programOptions, jobJars);
 
 		LOG.debug("Effective executor configuration: {}", effectiveConfiguration);
 
@@ -533,8 +540,6 @@ public class CliFrontend {
 				throw new CliArgsException("Missing JobID. Specify a JobID to cancel a job.");
 			}
 
-			logAndSysout("Cancelling job " + jobId + '.');
-
 			runClusterAction(
 				activeCommandLine,
 				commandLine,
@@ -611,6 +616,28 @@ public class CliFrontend {
 				clusterClient -> triggerSavepoint(clusterClient, jobId, savepointDirectory));
 		}
 
+	}
+
+	// Unified entrypoint for runtime adaption.
+	protected void upgrade(String[] args) throws Exception {
+		final Options commandOptions = CliFrontendParser.getUpgradeCommandOptions();
+		final Options commandLineOptions = CliFrontendParser.mergeOptions(commandOptions, customCommandLineOptions);
+		final CommandLine commandLine = CliFrontendParser.parse(commandLineOptions, args, true);
+
+		// evaluate help flag
+		if (commandLine.hasOption(HELP_OPTION.getOpt())) {
+			CliFrontendParser.printHelpForUpgrade(customCommandLines);
+			return;
+		}
+
+		String type = commandLine.hasOption(UPGRADE_TYPE.getOpt()) ? commandLine.getOptionValue(UPGRADE_TYPE.getOpt()) : UpgradeOptions.VERTEX_UPDATE;
+
+		if (UpgradeOptions.VERTEX_UPDATE.equals(type)) {
+			// Reuse the run command for simplicity.
+			runInternal(commandLine, new UpgradedProgramOptions(commandLine));
+		} else {
+			throw new IllegalArgumentException("Unsupported upgrade type " + type);
+		}
 	}
 
 	/**
@@ -909,6 +936,9 @@ public class CliFrontend {
 				case ACTION_SAVEPOINT:
 					savepoint(params);
 					return 0;
+				case ACTION_UPGRADE:
+					upgrade(params);
+					return 0;
 				case "-h":
 				case "--help":
 					CliFrontendParser.printHelp(customCommandLines);
@@ -923,7 +953,7 @@ public class CliFrontend {
 				default:
 					System.out.printf("\"%s\" is not a valid action.\n", action);
 					System.out.println();
-					System.out.println("Valid actions are \"run\", \"list\", \"info\", \"savepoint\", \"stop\", or \"cancel\".");
+					System.out.println("Valid actions are \"run\", \"list\", \"info\", \"savepoint\", \"stop\", \"cancel\", \"adapt\".");
 					System.out.println();
 					System.out.println("Specify the version option (-v or --version) to print Flink version.");
 					System.out.println();
@@ -944,7 +974,7 @@ public class CliFrontend {
 	/**
 	 * Submits the job based on the arguments.
 	 */
-	public static void main(final String[] args) {
+	public static void main(String[] args) {
 		EnvironmentInformation.logEnvironmentInfo(LOG, "Command Line Client", args);
 
 		// 1. find the configuration directory

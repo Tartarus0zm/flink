@@ -156,8 +156,8 @@ public class TaskDeploymentDescriptorFactory {
 		return new TaskDeploymentDescriptorFactory(
 			executionVertex.getCurrentExecutionAttempt().getAttemptId(),
 			attemptNumber,
-			getSerializedJobInformation(executionGraph),
-			getSerializedTaskInformation(executionVertex.getJobVertex().getTaskInformationOrBlobKey()),
+			getSerializedJobInformation(executionGraph, executionVertex),
+			getSerializedTaskInformation(executionVertex.getJobVertex().getTaskInformationOrBlobKey(executionVertex.getParallelSubtaskIndex())),
 			executionGraph.getJobID(),
 			executionGraph.getScheduleMode().allowLazyDeployment(),
 			executionVertex.getParallelSubtaskIndex(),
@@ -167,9 +167,10 @@ public class TaskDeploymentDescriptorFactory {
 			executionGraph.getDynamicConf());
 	}
 
-	private static MaybeOffloaded<JobInformation> getSerializedJobInformation(ExecutionGraph executionGraph) {
+	private static MaybeOffloaded<JobInformation> getSerializedJobInformation(ExecutionGraph executionGraph,
+																			ExecutionVertex executionVertex) {
 		Either<SerializedValue<JobInformation>, PermanentBlobKey> jobInformationOrBlobKey =
-			executionGraph.getJobInformationOrBlobKey();
+			executionGraph.getJobInformationOrBlobKey(executionVertex);
 		if (jobInformationOrBlobKey.isLeft()) {
 			return new TaskDeploymentDescriptor.NonOffloaded<>(jobInformationOrBlobKey.left());
 		} else {

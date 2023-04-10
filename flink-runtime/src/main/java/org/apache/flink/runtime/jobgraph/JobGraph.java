@@ -18,25 +18,34 @@
 
 package org.apache.flink.runtime.jobgraph;
 
+import org.apache.commons.io.FilenameUtils;
 import org.apache.flink.api.common.ExecutionConfig;
 import org.apache.flink.api.common.InvalidProgramException;
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.cache.DistributedCache;
+import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.core.fs.Path;
 import org.apache.flink.runtime.blob.PermanentBlobKey;
+import org.apache.flink.runtime.executiongraph.JobInformation;
+import org.apache.flink.runtime.executiongraph.TaskInformation;
 import org.apache.flink.runtime.jobgraph.tasks.JobCheckpointingSettings;
 import org.apache.flink.runtime.jobmanager.scheduler.CoLocationGroupDesc;
 import org.apache.flink.runtime.jobmanager.scheduler.SlotSharingGroup;
+import org.apache.flink.runtime.util.StrUtil;
+import org.apache.flink.types.Either;
 import org.apache.flink.util.InstantiationUtil;
 import org.apache.flink.util.IterableUtils;
 import org.apache.flink.util.SerializedValue;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.Serializable;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.BitSet;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -77,6 +86,9 @@ public class JobGraph implements Serializable {
 	/** ID of this job. May be set if specific job id is desired (e.g. session management) */
 	private JobID jobID;
 
+	/** null means that the job is the first job to run. */
+	private JobID targetJobIdToUpgrade;
+
 	/** Name of this job. */
 	private final String jobName;
 
@@ -115,6 +127,18 @@ public class JobGraph implements Serializable {
 
 	private boolean approximateLocalRecovery = false;
 
+	// Config by users for one upgrade.
+	private Map<JobVertexID, Tuple2<Integer, Integer>> jobVertexSubtasksToUpgrade = new HashMap<>();
+
+	// Compute by flink.
+	private Map<String, Map<JobVertexID, BitSet>> latestUserJarRange;
+
+	private final Map<String, JobGraph> jobGraphsToUpgrade = new HashMap<>();
+	private final long generateTimestamp;
+
+	private Either<SerializedValue<JobInformation>, PermanentBlobKey> jobInformationOrBlobKey;
+	private Map<JobVertexID, Either<SerializedValue<TaskInformation>, PermanentBlobKey>> jobVertexTaskInformationOrBlobKey = new HashMap<>();
+
 	// --------------------------------------------------------------------------------------------
 
 	/**
@@ -138,6 +162,7 @@ public class JobGraph implements Serializable {
 	public JobGraph(JobID jobId, String jobName) {
 		this.jobID = jobId == null ? new JobID() : jobId;
 		this.jobName = jobName == null ? "(unnamed job)" : jobName;
+		this.generateTimestamp = System.currentTimeMillis();
 
 		try {
 			setExecutionConfig(new ExecutionConfig());
@@ -201,6 +226,14 @@ public class JobGraph implements Serializable {
 	 */
 	public void setJobID(JobID jobID) {
 		this.jobID = jobID;
+	}
+
+	public JobID getTargetJobIdToUpgrade() {
+		return targetJobIdToUpgrade;
+	}
+
+	public void setTargetJobIdToUpgrade(JobID targetJobIdToUpgrade) {
+		this.targetJobIdToUpgrade = targetJobIdToUpgrade;
 	}
 
 	/**
@@ -300,6 +333,10 @@ public class JobGraph implements Serializable {
 	 */
 	public Iterable<JobVertex> getVertices() {
 		return this.taskVertices.values();
+	}
+
+	public Collection<JobVertexID> getVerticeIds() {
+		return this.taskVertices.keySet();
 	}
 
 	/**
@@ -541,6 +578,12 @@ public class JobGraph implements Serializable {
 		return userJars;
 	}
 
+	public String getUserJarFileName() {
+		return !userJars.isEmpty()
+			? userJars.get(0).getName()
+			: (!classpaths.isEmpty() ? FilenameUtils.getName(classpaths.get(0).getPath()) : "");
+	}
+
 	/**
 	 * Adds the path of a custom file required to run the job on a task manager.
 	 *
@@ -648,5 +691,63 @@ public class JobGraph implements Serializable {
 
 	public void setApproximateLocalRecovery(boolean approximateLocalRecovery) {
 		this.approximateLocalRecovery = approximateLocalRecovery;
+	}
+
+	public Map<JobVertexID, Tuple2<Integer, Integer>> getJobVertexSubtasksToUpgrade() {
+		return jobVertexSubtasksToUpgrade;
+	}
+
+	public void setJobVertexSubtasksToUpgrade(Map<JobVertexID, Tuple2<Integer, Integer>> jobVertexSubtasksToUpgrade) {
+		this.jobVertexSubtasksToUpgrade = jobVertexSubtasksToUpgrade;
+	}
+
+	public Map<String, JobGraph> getJobGraphsToUpgrade() {
+		return jobGraphsToUpgrade;
+	}
+
+	public void addJobGraphToUpgrade(List<JobGraph> jobGraphs) {
+		jobGraphs.forEach(jobGraph -> jobGraphsToUpgrade.put(jobGraph.getUserJarFileName(), jobGraph));
+	}
+
+	public long getGenerateTimestamp() {
+		return generateTimestamp;
+	}
+
+	public Map<String, Map<JobVertexID, BitSet>> getLatestUserJarRange() {
+		return latestUserJarRange;
+	}
+
+	public void setLatestUserJarRange(Map<String, Map<JobVertexID, BitSet>> latestUserJarRange) {
+		this.latestUserJarRange = latestUserJarRange;
+	}
+
+	public String getLatestUserJarRangeStr() {
+		StringBuilder sb = new StringBuilder();
+		for (Map.Entry<String, Map<JobVertexID, BitSet>> entry: latestUserJarRange.entrySet()) {
+			String jarName = entry.getKey();
+			for (Map.Entry<JobVertexID, BitSet> jobVertexEntry: entry.getValue().entrySet()) {
+				sb.append("[").append(jarName).append(",")
+					.append(jobVertexEntry.getKey()).append(",")
+					.append(StrUtil.getReadableStr(jobVertexEntry.getValue()))
+					.append("] ");
+			}
+		}
+		return sb.toString();
+	}
+
+	public Either<SerializedValue<JobInformation>, PermanentBlobKey> getJobInformationOrBlobKey() {
+		return jobInformationOrBlobKey;
+	}
+
+	public void setJobInformationOrBlobKey(Either<SerializedValue<JobInformation>, PermanentBlobKey> jobInformationOrBlobKey) {
+		this.jobInformationOrBlobKey = jobInformationOrBlobKey;
+	}
+
+	public Either<SerializedValue<TaskInformation>, PermanentBlobKey> getJobVertexTaskInformationOrBlobKey(JobVertexID jobVertexID) {
+		return jobVertexTaskInformationOrBlobKey.get(jobVertexID);
+	}
+
+	public void addJobVertexTaskInformationOrBlobKey(JobVertexID jobVertexID, Either<SerializedValue<TaskInformation>, PermanentBlobKey> taskInformationOrBlobKey) {
+		this.jobVertexTaskInformationOrBlobKey.put(jobVertexID, taskInformationOrBlobKey);
 	}
 }

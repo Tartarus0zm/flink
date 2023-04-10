@@ -39,7 +39,7 @@ public class JobExceptionInfo implements Serializable {
 	}
 
 	public void resetJobInfo(String host, String taskmanagerId, String taskNameWithSubtask, String jobException,
-							 long checkpointId, String checkpointFailureReason, String checkpointException) {
+							long checkpointId, String checkpointFailureReason, String checkpointException) {
 		this.timestamp = System.currentTimeMillis();
 		this.host = host;
 		this.taskmanagerId = taskmanagerId;

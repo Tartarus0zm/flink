@@ -31,10 +31,12 @@ import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.jobmaster.slotpool.SlotProvider;
 import org.apache.flink.runtime.metrics.groups.JobManagerJobMetricGroup;
 import org.apache.flink.runtime.rest.handler.legacy.backpressure.BackPressureStatsTracker;
+import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 import org.apache.flink.runtime.shuffle.ShuffleMaster;
 
 import org.slf4j.Logger;
 
+import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Consumer;
@@ -94,6 +96,11 @@ public class LegacyScheduler extends SchedulerBase {
 	public void setMainThreadExecutor(ComponentMainThreadExecutor mainThreadExecutor) {
 		super.setMainThreadExecutor(mainThreadExecutor);
 		startUpAction.accept(mainThreadExecutor);
+	}
+
+	@Override
+	protected void restart(Set<ExecutionVertexID> verticesToRestart, long restartDelayMS) {
+
 	}
 
 	@Override

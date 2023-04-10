@@ -169,6 +169,12 @@ public class CliFrontendParser {
 	public static final Option DOWNGRADE_RECOVERY = new Option("dr", "downgradeRecovery", false,
 		"Flag to indicate whether it is downgrade job recovery.");
 
+	public static final Option UPGRADE_TYPE = new Option("ut", "type", true,
+		"The type for runtime upgrade.");
+	static final Option UPGRADE_JOB_ID = new Option("i", "jobId", true, "Flink job id.");
+	public static final Option UPGRADE_RANGE = new Option("r", "range", true,
+		"The subtask range for runtime upgrade.");
+
 	static {
 		HELP_OPTION.setRequired(false);
 
@@ -315,6 +321,14 @@ public class CliFrontendParser {
 		return options.addOption(JAR_OPTION);
 	}
 
+	public static Options getUpgradeCommandOptions() {
+		Options options = getRunCommandOptions();
+		options.addOption(UPGRADE_TYPE);
+		options.addOption(UPGRADE_JOB_ID);
+		options.addOption(UPGRADE_RANGE);
+		return options;
+	}
+
 	// --------------------------------------------------------------------------------------------
 	//  Help
 	// --------------------------------------------------------------------------------------------
@@ -383,6 +397,17 @@ public class CliFrontendParser {
 		formatter.printHelp(" ", getRunOptionsWithoutDeprecatedOptions(new Options()));
 
 		printCustomCliOptions(customCommandLines, formatter, true);
+
+		System.out.println();
+	}
+
+	// TODO: Enrich the info.
+	public static void printHelpForUpgrade(Collection<CustomCommandLine> customCommandLines) {
+		HelpFormatter formatter = new HelpFormatter();
+		formatter.setLeftPadding(5);
+		formatter.setWidth(80);
+
+		System.out.println("\nAction \"upgrade\" update a running job.");
 
 		System.out.println();
 	}

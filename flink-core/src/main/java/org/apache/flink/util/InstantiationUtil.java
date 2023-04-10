@@ -507,7 +507,6 @@ public final class InstantiationUtil {
 		if (bytes == null) {
 			return null;
 		}
-
 		return deserializeObject(bytes, cl);
 	}
 

@@ -35,6 +35,7 @@ import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.clusterframework.types.SlotProfile;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.concurrent.FutureUtils;
+import org.apache.flink.runtime.deployment.InputGateDeploymentDescriptor;
 import org.apache.flink.runtime.deployment.ResultPartitionDeploymentDescriptor;
 import org.apache.flink.runtime.deployment.TaskDeploymentDescriptor;
 import org.apache.flink.runtime.deployment.TaskDeploymentDescriptorFactory;
@@ -84,6 +85,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -164,6 +166,8 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 
 	private final Collection<PartitionInfo> partitionInfos;
 
+	private final Set<ExecutionAttemptID> upperAttemptIdSet = ConcurrentHashMap.newKeySet();
+
 	/** A future that completes once the Execution reaches a terminal ExecutionState. */
 	private final CompletableFuture<ExecutionState> terminalStateFuture;
 
@@ -172,6 +176,8 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 	private final CompletableFuture<TaskManagerLocation> taskManagerLocationFuture;
 
 	private volatile ExecutionState state = CREATED;
+
+	private String userJar;
 
 	private volatile LogicalSlot assignedResource;
 
@@ -269,6 +275,15 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 	@Override
 	public ExecutionState getState() {
 		return state;
+	}
+
+	@Override
+	public String getUserJar() {
+		return userJar;
+	}
+
+	public void setUserJar(String userJar) {
+		this.userJar = userJar;
 	}
 
 	@Nullable
@@ -753,6 +768,8 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 					taskRestore,
 					producedPartitions.values());
 
+			updateUpperAttemptIdSet(deployment);
+
 			// null taskRestore to let it be GC'ed
 			taskRestore = null;
 
@@ -792,6 +809,14 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 
 			if (isLegacyScheduling()) {
 				ExceptionUtils.rethrow(t);
+			}
+		}
+	}
+
+	private void updateUpperAttemptIdSet(TaskDeploymentDescriptor deployment) {
+		for (InputGateDeploymentDescriptor inputDesc: deployment.getInputGates()) {
+			for (ShuffleDescriptor shuffleDesc: inputDesc.getShuffleDescriptors()) {
+				upperAttemptIdSet.add(shuffleDesc.getResultPartitionID().getProducerId());
 			}
 		}
 	}
@@ -958,6 +983,7 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 				if (consumerState == DEPLOYING) {
 					consumerVertex.cachePartitionInfo(partitionInfo);
 				} else {
+					upperAttemptIdSet.add(partitionInfo.getShuffleDescriptor().getResultPartitionID().getProducerId());
 					consumer.sendUpdatePartitionInfoRpcCall(Collections.singleton(partitionInfo));
 				}
 			}
@@ -1264,6 +1290,7 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 	}
 
 	void cachePartitionInfo(PartitionInfo partitionInfo) {
+		upperAttemptIdSet.add(partitionInfo.getShuffleDescriptor().getResultPartitionID().getProducerId());
 		partitionInfos.add(partitionInfo);
 	}
 
@@ -1273,6 +1300,10 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 
 			partitionInfos.clear();
 		}
+	}
+
+	public Set<ExecutionAttemptID> getUpperAttemptIdSet() {
+		return upperAttemptIdSet;
 	}
 
 	// --------------------------------------------------------------------------------------------
@@ -1414,21 +1445,25 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 	}
 
 	private void notifyDownTaskPartitionInfoChange() {
-		if (getVertex().getExecutionGraph().isApproximateLocalRecovery()
-			&& getVertex().getIsFailover().get()) {
-			getVertex().getIsFailover().compareAndSet(true, false);
-
+		if (getVertex().getExecutionGraph().isApproximateLocalRecovery()) {
 			for (IntermediateResultPartition intermediateResultPartition: getVertex().getProducedPartitions().values()) {
 				for (ExecutionEdge edge : intermediateResultPartition.getConsumers().get(0)) {
 					PartitionInfo partitionInfo = createPartitionInfo(edge);
 					final ExecutionVertex consumerVertex = edge.getTarget();
 					final Execution consumer = consumerVertex.getCurrentExecutionAttempt();
 					final ExecutionState consumerState = consumer.getState();
-					if (consumerState == RUNNING) {
-						LOG.info("{} notify {} when partitionInfo change.", getVertex().getTaskNameWithSubtaskIndex(),
-							consumer.getVertex().getTaskNameWithSubtaskIndex());
+
+					if (!consumer.getUpperAttemptIdSet().contains(attemptId)) {
 						consumer.cachePartitionInfo(partitionInfo);
-						consumer.sendPartitionInfos();
+						if (consumerState == RUNNING) {
+							consumer.sendPartitionInfos();
+							LOG.info("{} notify {} when partitionInfo change.", getVertex().getTaskNameWithSubtaskIndex(),
+								consumer.getVertex().getTaskNameWithSubtaskIndex());
+						} else {
+							LOG.info("The task {} is {} when upper task {}'s partitions changes.",
+								consumer.getVertex().getTaskNameWithSubtaskIndex(), consumerState,
+								getVertex().getTaskNameWithSubtaskIndex());
+						}
 					}
 				}
 			}
@@ -1642,7 +1677,6 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 		if (FAILED.equals(targetState)) {
 			ExecutionVertex executionVertex = getVertex();
 			LOG.info("{} is in failover.", executionVertex);
-			getVertex().getIsFailover().compareAndSet(false, true);
 		}
 
 		if (STATE_UPDATER.compareAndSet(this, currentState, targetState)) {

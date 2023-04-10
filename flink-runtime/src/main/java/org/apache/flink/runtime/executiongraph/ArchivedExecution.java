@@ -37,6 +37,8 @@ public class ArchivedExecution implements AccessExecution, Serializable {
 
 	private final ExecutionState state;
 
+	private final String userJar;
+
 	private final String failureCause;          // once assigned, never changes
 
 	private final TaskManagerLocation assignedResourceLocation; // for the archived execution
@@ -57,6 +59,7 @@ public class ArchivedExecution implements AccessExecution, Serializable {
 			execution.getAttemptId(),
 			execution.getAttemptNumber(),
 			execution.getState(),
+			execution.getUserJar(),
 			ExceptionUtils.stringifyException(execution.getFailureCause()),
 			execution.getAssignedResourceLocation(),
 			execution.getAssignedAllocationID(),
@@ -65,8 +68,27 @@ public class ArchivedExecution implements AccessExecution, Serializable {
 	}
 
 	public ArchivedExecution(
+		StringifiedAccumulatorResult[] userAccumulators, IOMetrics ioMetrics,
+		ExecutionAttemptID attemptId, int attemptNumber, ExecutionState state, String failureCause,
+		TaskManagerLocation assignedResourceLocation, AllocationID assignedAllocationID,  int parallelSubtaskIndex,
+		long[] stateTimestamps) {
+		this(
+			userAccumulators,
+			ioMetrics,
+			attemptId,
+			attemptNumber,
+			state,
+			"",
+			failureCause,
+			assignedResourceLocation,
+			assignedAllocationID,
+			parallelSubtaskIndex,
+			stateTimestamps);
+	}
+
+	public ArchivedExecution(
 			StringifiedAccumulatorResult[] userAccumulators, IOMetrics ioMetrics,
-			ExecutionAttemptID attemptId, int attemptNumber, ExecutionState state, String failureCause,
+			ExecutionAttemptID attemptId, int attemptNumber, ExecutionState state, String userJar, String failureCause,
 			TaskManagerLocation assignedResourceLocation, AllocationID assignedAllocationID,  int parallelSubtaskIndex,
 			long[] stateTimestamps) {
 		this.userAccumulators = userAccumulators;
@@ -76,6 +98,7 @@ public class ArchivedExecution implements AccessExecution, Serializable {
 		this.attemptNumber = attemptNumber;
 		this.attemptId = attemptId;
 		this.state = state;
+		this.userJar = userJar;
 		this.stateTimestamps = stateTimestamps;
 		this.parallelSubtaskIndex = parallelSubtaskIndex;
 		this.assignedAllocationID = assignedAllocationID;
@@ -103,6 +126,11 @@ public class ArchivedExecution implements AccessExecution, Serializable {
 	@Override
 	public ExecutionState getState() {
 		return state;
+	}
+
+	@Override
+	public String getUserJar() {
+		return userJar;
 	}
 
 	@Override

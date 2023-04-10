@@ -244,8 +244,10 @@ public class BlobLibraryCacheManagerTest extends TestLogger {
 			assertEquals(classLoader1, classLoader2);
 
 			try {
+				List<PermanentBlobKey> newKey = new ArrayList<>(keys);
+				newKey.add(new PermanentBlobKey());
 				libCache.registerTask(
-					jobId, new ExecutionAttemptID(), Collections.emptyList(),
+					jobId, new ExecutionAttemptID(), newKey,
 					Collections.emptyList());
 				fail("Should fail with an IllegalStateException");
 			}
@@ -356,8 +358,10 @@ public class BlobLibraryCacheManagerTest extends TestLogger {
 			assertEquals(classLoader1, classLoader2);
 
 			try {
+				List<PermanentBlobKey> newKey = new ArrayList<>(keys);
+				newKey.add(new PermanentBlobKey());
 				libCache.registerTask(
-					jobId, new ExecutionAttemptID(), Collections.emptyList(),
+					jobId, new ExecutionAttemptID(), newKey,
 					Collections.emptyList());
 				fail("Should fail with an IllegalStateException");
 			}

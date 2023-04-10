@@ -43,6 +43,7 @@ import org.apache.flink.runtime.highavailability.zookeeper.ZooKeeperHaServices;
 import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.jobgraph.JobVertex;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
+import org.apache.flink.runtime.jobmanager.JobGraphStore;
 import org.apache.flink.runtime.jobmanager.JobGraphWriter;
 import org.apache.flink.runtime.jobmaster.DynamicInfo;
 import org.apache.flink.runtime.jobmaster.JobManagerRunner;
@@ -71,6 +72,7 @@ import org.apache.flink.runtime.util.LogLevelUtil;
 import org.apache.flink.runtime.webmonitor.retriever.GatewayRetriever;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
+import org.apache.flink.util.FlinkRuntimeException;
 import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.function.BiConsumerWithException;
 import org.apache.flink.util.function.CheckedSupplier;
@@ -91,6 +93,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ForkJoinPool;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -116,6 +119,7 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 	private final RunningJobsRegistry runningJobsRegistry;
 
 	private final HighAvailabilityServices highAvailabilityServices;
+	private final JobGraphStore jobGraphStore;
 	private final GatewayRetriever<ResourceManagerGateway> resourceManagerGatewayRetriever;
 	private final JobManagerSharedServices jobManagerSharedServices;
 	private final HeartbeatServices heartbeatServices;
@@ -144,6 +148,8 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 	private final ConcurrentHashMap<String, ConcurrentHashMap<String, String>> dynamicConfigs;
 	private final ConcurrentHashMap<String, ConcurrentHashMap<String, String>> userDynamicConf;
 
+	private final Map<JobID, JobUpgradeInfo> jobUpgradeInfos = new HashMap<>();
+
 	public Dispatcher(
 			RpcService rpcService,
 			String endpointId,
@@ -155,6 +161,7 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 
 		this.configuration = dispatcherServices.getConfiguration();
 		this.highAvailabilityServices = dispatcherServices.getHighAvailabilityServices();
+		this.jobGraphStore = highAvailabilityServices.getJobGraphStore();
 		this.resourceManagerGatewayRetriever = dispatcherServices.getResourceManagerGatewayRetriever();
 		this.heartbeatServices = dispatcherServices.getHeartbeatServices();
 		this.blobServer = dispatcherServices.getBlobServer();
@@ -209,6 +216,18 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 			throw exception;
 		}
 
+		jobGraphStore.start(new JobGraphStore.JobGraphListener() {
+			@Override
+			public void onAddedJobGraph(JobID jobId) {
+
+			}
+
+			@Override
+			public void onRemovedJobGraph(JobID jobId) {
+
+			}
+		});
+
 		startRecoveredJobs();
 	}
 
@@ -220,7 +239,7 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 		}
 	}
 
-	private void startRecoveredJobs() {
+	private void startRecoveredJobs() throws Exception {
 		for (JobGraph recoveredJob : recoveredJobs) {
 			recoverDynamicConf(recoveredJob);
 			FutureUtils.assertNoException(runJob(recoveredJob)
@@ -228,6 +247,50 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 		}
 
 		recoveredJobs.clear();
+	}
+
+	private void enhanceUpgradeInfo(JobGraph mainJob) throws IOException {
+		List<JobGraph> upgradedJobGraphs = getUpgradedJobGraphsByOrder(mainJob.getJobID());
+
+		if (!upgradedJobGraphs.isEmpty()) {
+			mainJob.addJobGraphToUpgrade(upgradedJobGraphs);
+			mainJob.setLatestUserJarRange(upgradedJobGraphs.get(upgradedJobGraphs.size() - 1).getLatestUserJarRange());
+		}
+
+		JobUpgradeInfo jobUpgradeInfo = new JobUpgradeInfo(jobGraphStore, blobServer, mainJob);
+		log.info("For job {}({}), the latest user jar range info is {}.", mainJob.getName(), mainJob.getJobID(),
+			mainJob.getLatestUserJarRangeStr());
+		jobUpgradeInfos.put(mainJob.getJobID(), jobUpgradeInfo);
+	}
+
+	private List<JobGraph> getUpgradedJobGraphsByOrder(JobID mainJob) {
+		List<JobGraph> jobGraphs = new ArrayList<>();
+		for (JobID jobID: getJobIds()) {
+			JobGraph jobGraph;
+			try {
+				jobGraph = jobGraphStore.recoverJobGraph(jobID);
+			} catch (Exception e) {
+				throw new FlinkRuntimeException(
+					String.format("Could not recover job with job id %s.", jobID),
+					e);
+			}
+			if (jobGraph != null && mainJob.equals(jobGraph.getTargetJobIdToUpgrade())) {
+				log.info("Recover upgraded jobGraph {} for job {}.", jobGraph.getJobID(), mainJob);
+				jobGraphs.add(jobGraph);
+			}
+		}
+		jobGraphs.sort((a, b) -> Integer.signum((int) (a.getGenerateTimestamp() - b.getGenerateTimestamp())));
+		return jobGraphs;
+	}
+
+	private Collection<JobID> getJobIds() {
+		try {
+			return jobGraphStore.getJobIds();
+		} catch (Exception e) {
+			throw new FlinkRuntimeException(
+				"Could not retrieve job ids of persisted jobs.",
+				e);
+		}
 	}
 
 	private BiFunction<Void, Throwable, Void> handleRecoveredJobStartError(JobID jobId) {
@@ -253,6 +316,12 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 	@Override
 	public CompletableFuture<Void> onStop() {
 		log.info("Stopping dispatcher {}.", getAddress());
+
+		try {
+			jobGraphStore.stop();
+		} catch (Exception e) {
+			log.error("Fail to stop jobGraphStore", e);
+		}
 
 		final CompletableFuture<Void> allJobManagerRunnersTerminationFuture = terminateJobManagerRunnersAndGetTerminationFuture();
 
@@ -372,8 +441,17 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 		}));
 	}
 
-	private CompletableFuture<Void> runJob(JobGraph jobGraph) {
+	private CompletableFuture<Void> runJob(JobGraph jobGraph) throws IOException {
 		Preconditions.checkState(!jobManagerRunnerFutures.containsKey(jobGraph.getJobID()));
+
+		JobID targetJobIdToUpgrade = jobGraph.getTargetJobIdToUpgrade();
+		if (targetJobIdToUpgrade != null) {
+			log.info("Ignore the upgraded jobGraph {}. It will be integrated to the target job {}.",
+				jobGraph.getJobID(), targetJobIdToUpgrade);
+			return CompletableFuture.completedFuture(null);
+		}
+
+		enhanceUpgradeInfo(jobGraph);
 
 		final CompletableFuture<JobManagerRunner> jobManagerRunnerFuture = createJobManagerRunner(jobGraph);
 
@@ -749,6 +827,22 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 			},
 			getMainThreadExecutor());
 		return completableFuture;
+	}
+
+	@Override
+	public CompletableFuture<Acknowledge> upgrade(JobID jobId, JobGraph jobGraph, Time timeout) {
+		try {
+			jobUpgradeInfos.get(jobId).update(jobGraph);
+		} catch (Exception e) {
+			return FutureUtils.completedExceptionally(e);
+		}
+
+		// Once persisted, try until success.
+		return FutureUtils.retry(
+			() -> getJobMasterGatewayFuture(jobId).thenCompose(
+					(JobMasterGateway jobMasterGateway) -> jobMasterGateway.upgrade(jobId, jobGraph, timeout)),
+			Integer.MAX_VALUE,
+			getMainThreadExecutor());
 	}
 
 	private CompletableFuture<Acknowledge> notifyDynamicInfo(DynamicInfo dynamicInfo, boolean healthCheck, @RpcTimeout Time timeout) {

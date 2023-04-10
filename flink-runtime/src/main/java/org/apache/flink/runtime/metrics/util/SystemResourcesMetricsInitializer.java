@@ -24,7 +24,6 @@ import org.apache.flink.metrics.MetricGroup;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import oshi.SystemInfo;
 import oshi.hardware.GlobalMemory;
 import oshi.hardware.HardwareAbstractionLayer;
 import oshi.hardware.VirtualMemory;
@@ -62,7 +61,7 @@ public class SystemResourcesMetricsInitializer {
 	}
 
 	private static void instantiateSwapMetrics(MetricGroup metrics, GlobalMemory memory) {
-		VirtualMemory virtualMemory=memory.getVirtualMemory();
+		VirtualMemory virtualMemory = memory.getVirtualMemory();
 		metrics.<Long, Gauge<Long>>gauge("Used", virtualMemory::getSwapUsed);
 		metrics.<Long, Gauge<Long>>gauge("Total", virtualMemory::getSwapTotal);
 	}

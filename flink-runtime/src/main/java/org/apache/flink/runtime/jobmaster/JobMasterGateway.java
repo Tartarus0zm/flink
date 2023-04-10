@@ -18,6 +18,7 @@
 
 package org.apache.flink.runtime.jobmaster;
 
+import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.common.functions.AggregateFunction;
 import org.apache.flink.api.common.time.Time;
@@ -33,6 +34,7 @@ import org.apache.flink.runtime.io.network.ConnectionInfo;
 import org.apache.flink.runtime.io.network.partition.ResultPartition;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
+import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.messages.webmonitor.JobDetails;
@@ -295,4 +297,10 @@ public interface JobMasterGateway extends
 	 * @return
 	 */
 	CompletableFuture<Acknowledge> notifyDynamicInfo(DynamicInfo dynamicInfo);
+
+	default CompletableFuture<Acknowledge> upgrade(JobID jobId,
+												   JobGraph jobGraph,
+												   @RpcTimeout Time timeout) {
+		throw new UnsupportedOperationException();
+	}
 }

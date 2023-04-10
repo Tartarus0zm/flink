@@ -18,6 +18,8 @@
 
 package org.apache.flink.util;
 
+import org.apache.flink.api.java.tuple.Tuple2;
+
 /**
  * Collection of simple mathematical routines.
  */

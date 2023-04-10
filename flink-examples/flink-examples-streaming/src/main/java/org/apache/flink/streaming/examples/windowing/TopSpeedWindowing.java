@@ -77,10 +77,13 @@ public class TopSpeedWindowing {
 						new DeltaFunction<Tuple4<Integer, Integer, Double, Long>>() {
 							private static final long serialVersionUID = 1L;
 
+							private int number = 0;
+
 							@Override
 							public double getDelta(
 									Tuple4<Integer, Integer, Double, Long> oldDataPoint,
 									Tuple4<Integer, Integer, Double, Long> newDataPoint) {
+								System.out.println("ljg " + number++);
 								return newDataPoint.f2 - oldDataPoint.f2;
 							}
 						}, carData.getType().createSerializer(env.getConfig())))

@@ -178,6 +178,11 @@ public class TestingRestfulGateway implements RestfulGateway {
 	}
 
 	@Override
+	public CompletableFuture<Integer> getBlobServerPort(Time timeout) {
+		return null;
+	}
+
+	@Override
 	public CompletableFuture<String> triggerSavepoint(JobID jobId, String targetDirectory, boolean cancelJob, Time timeout) {
 		return triggerSavepointFunction.apply(jobId, targetDirectory);
 	}

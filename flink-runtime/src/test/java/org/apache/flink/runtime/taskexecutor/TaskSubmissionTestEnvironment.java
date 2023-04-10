@@ -211,6 +211,7 @@ class TaskSubmissionTestEnvironment implements AutoCloseable {
 	static JobManagerConnection createJobManagerConnection(JobID jobId, JobMasterGateway jobMasterGateway, RpcService testingRpcService, TaskManagerActions taskManagerActions, Time timeout) {
 		final LibraryCacheManager libraryCacheManager = mock(LibraryCacheManager.class);
 		when(libraryCacheManager.getClassLoader(any(JobID.class))).thenReturn(ClassLoader.getSystemClassLoader());
+		when(libraryCacheManager.getClassLoader(any(JobID.class), any(ExecutionAttemptID.class))).thenReturn(ClassLoader.getSystemClassLoader());
 
 		final PartitionProducerStateChecker partitionProducerStateChecker = mock(PartitionProducerStateChecker.class);
 		when(partitionProducerStateChecker.requestPartitionProducerState(any(), any(), any()))

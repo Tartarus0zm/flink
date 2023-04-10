@@ -168,7 +168,7 @@ public class TaskAsyncCallTest extends TestLogger {
 			new BlobCacheService(mock(PermanentBlobCache.class), mock(TransientBlobCache.class));
 
 		LibraryCacheManager libCache = mock(LibraryCacheManager.class);
-		when(libCache.getClassLoader(any(JobID.class))).thenReturn(new TestUserCodeClassLoader());
+		when(libCache.getClassLoader(any(JobID.class), any(ExecutionAttemptID.class))).thenReturn(new TestUserCodeClassLoader());
 
 		ResultPartitionConsumableNotifier consumableNotifier = new NoOpResultPartitionConsumableNotifier();
 		PartitionProducerStateChecker partitionProducerStateChecker = mock(PartitionProducerStateChecker.class);
