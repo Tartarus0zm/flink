@@ -1712,7 +1712,11 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 	}
 
 	private void markTimestamp(ExecutionState state, long timestamp) {
-		this.stateTimestamps[state.ordinal()] = timestamp;
+		markTimestamp(state.ordinal(), timestamp);
+	}
+
+	private void markTimestamp(int index, long timestamp) {
+		this.stateTimestamps[index] = timestamp;
 	}
 
 	public String getVertexWithAttempt() {
@@ -1845,7 +1849,9 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 				if (reconcileFuture.complete(null)) {
 					assignedAllocationID = logicalSlot.getAllocationId();
 					this.attemptId = executionAttemptID;
-					markTimestamp(CREATED, startTimestamp);
+					for (int i = 0; i <= reportedState.ordinal(); i++) {
+						markTimestamp(i, startTimestamp);
+					}
 					if (!reportedState.equals(state)) {
 						LOG.info("Reconcile {} success, the state from {} to {}.", vertex.getTaskNameWithSubtaskIndex(), state, reportedState);
 						transitionState(reportedState);
