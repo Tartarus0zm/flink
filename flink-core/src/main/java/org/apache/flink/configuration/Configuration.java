@@ -171,7 +171,7 @@ public class Configuration extends ExecutionConfig.GlobalJobParameters
 						continue;
 					}
 
-					LOG.info("Kwai Flink: Loading configuration property: {}, {}", key,
+					LOG.debug("Kwai Flink: Loading configuration property: {}, {}", key,
 						GlobalConfiguration.isSensitive(key) ? GlobalConfiguration.HIDDEN_CONTENT : value);
 					if (loadDefault && key.startsWith(DEFAULT_FINAL_PREFIX)) {
 						String flinkKey = key.replace(DEFAULT_FINAL_PREFIX, "");

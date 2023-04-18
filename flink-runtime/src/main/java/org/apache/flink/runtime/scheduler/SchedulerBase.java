@@ -637,6 +637,8 @@ public abstract class SchedulerBase implements SchedulerNG {
 			operationLogManager.start();
 			startSchedulingInternal();
 		} else {
+			executionGraph.enableNgScheduling(
+				new UpdateSchedulerNgOnInternalFailuresListener(this, jobGraph.getJobID()));
 			executionGraph.getReconcileFuture().thenApplyAsync(
 				(Collection<ExecutionAttemptID> reconcileFailedExecutions) -> {
 				jobMasterFailOverHandler.leaveReconcile();

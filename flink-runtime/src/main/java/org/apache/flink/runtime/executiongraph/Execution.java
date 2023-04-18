@@ -1849,6 +1849,8 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 				if (reconcileFuture.complete(null)) {
 					assignedAllocationID = logicalSlot.getAllocationId();
 					this.attemptId = executionAttemptID;
+					registerProducedPartitions(logicalSlot.getTaskManagerLocation(), false);
+
 					for (int i = 0; i <= reportedState.ordinal(); i++) {
 						markTimestamp(i, startTimestamp);
 					}

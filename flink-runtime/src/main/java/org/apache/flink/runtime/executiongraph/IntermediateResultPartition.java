@@ -46,7 +46,8 @@ public class IntermediateResultPartition {
 		this.producer = producer;
 		this.partitionNumber = partitionNumber;
 		this.consumers = new ArrayList<List<ExecutionEdge>>(0);
-		this.partitionId = new IntermediateResultPartitionID();
+		// The partitionId is deterministic across failover.
+		this.partitionId = new IntermediateResultPartitionID(producer.getID().hashCode(), totalResult.getId().hashCode());
 	}
 
 	public ExecutionVertex getProducer() {
