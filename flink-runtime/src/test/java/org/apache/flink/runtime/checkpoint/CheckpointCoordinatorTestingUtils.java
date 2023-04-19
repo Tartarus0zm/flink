@@ -430,7 +430,8 @@ public class CheckpointCoordinatorTestingUtils {
 			1,
 			1L,
 			1L,
-			Time.milliseconds(500L)
+			Time.milliseconds(500L),
+			null
 		));
 		if (slot != null) {
 			// is there a better way to do this?

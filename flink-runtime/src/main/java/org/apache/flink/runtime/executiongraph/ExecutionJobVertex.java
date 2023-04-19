@@ -227,7 +227,9 @@ public class ExecutionJobVertex implements AccessExecutionJobVertex, Archiveable
 					timeout,
 					initialGlobalModVersion,
 					createTimestamp,
-					maxPriorAttemptsHistoryLength);
+					maxPriorAttemptsHistoryLength,
+					graph.getUserHdfsFiles(getJobVertexId(), i)
+				);
 
 			this.taskVertices[i] = vertex;
 		}
@@ -264,6 +266,15 @@ public class ExecutionJobVertex implements AccessExecutionJobVertex, Archiveable
 		}
 		catch (Throwable t) {
 			throw new JobException("Creating the input splits caused an error: " + t.getMessage(), t);
+		}
+	}
+
+	/**
+	 * Sets the userHdfsFiles from the specified fromSubTaskIndex (inclusive) to the specified toSubTaskIndex (exclusive).
+	 */
+	public void setUserHdfsFiles(int fromSubTaskIndex, int toSubTaskIndex, String userHdfsFiles) {
+		for (int i = fromSubTaskIndex; i < toSubTaskIndex; i++) {
+			this.taskVertices[i].setUserHdfsFiles(userHdfsFiles);
 		}
 	}
 

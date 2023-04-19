@@ -139,6 +139,9 @@ public class JobGraph implements Serializable {
 	private Either<SerializedValue<JobInformation>, PermanentBlobKey> jobInformationOrBlobKey;
 	private Map<JobVertexID, Either<SerializedValue<TaskInformation>, PermanentBlobKey>> jobVertexTaskInformationOrBlobKey = new HashMap<>();
 
+	// upgrade yaml
+	private final Map<JobVertexID, Map<Integer, String>> upgradeUserHdfsFilesProcess = new HashMap<>();
+
 	// --------------------------------------------------------------------------------------------
 
 	/**
@@ -749,5 +752,14 @@ public class JobGraph implements Serializable {
 
 	public void addJobVertexTaskInformationOrBlobKey(JobVertexID jobVertexID, Either<SerializedValue<TaskInformation>, PermanentBlobKey> taskInformationOrBlobKey) {
 		this.jobVertexTaskInformationOrBlobKey.put(jobVertexID, taskInformationOrBlobKey);
+	}
+
+	public void setUpgradeUserHdfsFilesProcess(Map<JobVertexID, Map<Integer, String>> upgradeUserHdfsFilesProcess) {
+		this.upgradeUserHdfsFilesProcess.clear();
+		this.upgradeUserHdfsFilesProcess.putAll(upgradeUserHdfsFilesProcess);
+	}
+
+	public Map<JobVertexID, Map<Integer, String>> getUpgradeUserHdfsFilesProcess() {
+		return upgradeUserHdfsFilesProcess;
 	}
 }

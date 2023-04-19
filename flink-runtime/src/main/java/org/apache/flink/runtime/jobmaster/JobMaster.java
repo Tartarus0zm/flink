@@ -56,6 +56,8 @@ import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
 import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
+import org.apache.flink.runtime.jobmanager.JobGraphStore;
+import org.apache.flink.runtime.jobmanager.JobGraphWriter;
 import org.apache.flink.runtime.jobmanager.OnCompletionActions;
 import org.apache.flink.runtime.jobmanager.PartitionProducerDisposedException;
 import org.apache.flink.runtime.jobmaster.factories.JobManagerJobMetricGroupFactory;
@@ -875,6 +877,19 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 	@Override
 	public CompletableFuture<Acknowledge> upgrade(JobID jobId, JobGraph jobGraph, Time timeout) {
 		return schedulerNG.upgrade(jobId, jobGraph);
+	}
+
+	@Override
+	public CompletableFuture<Acknowledge> triggerUpgradeUserHdfsFiles(JobID jobId, Map<JobVertexID, Tuple2<Integer, Integer>> subTaskRange, String userHdfsFiles, JobGraphStore jobGraphStore, Time timeout) {
+		log.warn("JobMaster triggerUpgradeUserHdfsFiles {}", jobId);
+		CompletableFuture<Acknowledge> upgradeVertexCompletableFuture = schedulerNG.updateUserHdfsFiles(jobId, subTaskRange, userHdfsFiles);
+		try {
+			jobGraphStore.putJobGraph(jobGraph);
+		} catch (Exception e) {
+			log.error("Kwai persisted jobGraph failed for {}", jobId, e);
+			return FutureUtils.completedExceptionally(e);
+		}
+		return upgradeVertexCompletableFuture;
 	}
 
 	public CompletableFuture<Object> handleReservedAgregate(ReservedGlobalAggregateName aggregateName, Object aggregand) {

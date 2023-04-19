@@ -270,7 +270,7 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 	protected void restart(final Set<ExecutionVertexID> verticesToRestart, final long restartDelayMS) {
 		final Set<ExecutionVertexVersion> executionVertexVersions =
 			new HashSet<>(executionVertexVersioner.recordVertexModifications(verticesToRestart).values());
-
+		log.warn("##### DefaultScheduler restart ... ");
 		addVerticesToRestartPending(verticesToRestart);
 
 		final CompletableFuture<?> cancelFuture = cancelTasksAsync(verticesToRestart);

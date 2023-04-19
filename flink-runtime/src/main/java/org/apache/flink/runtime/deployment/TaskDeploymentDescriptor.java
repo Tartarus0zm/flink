@@ -153,6 +153,9 @@ public final class TaskDeploymentDescriptor implements Serializable {
 
 	private final ConcurrentHashMap<String, String> dynamicConf;
 
+	@Nullable
+	private final String userHdfsFiles;
+
 	public TaskDeploymentDescriptor(
 		JobID jobId,
 		MaybeOffloaded<JobInformation> serializedJobInformation,
@@ -167,7 +170,8 @@ public final class TaskDeploymentDescriptor implements Serializable {
 		Collection<InputGateDeploymentDescriptor> inputGateDeploymentDescriptors,
 		boolean isCheckpointSchedulerEnabled,
 		boolean downgradeRecovery,
-		ConcurrentHashMap<String, String> dynamicConf) {
+		ConcurrentHashMap<String, String> dynamicConf,
+		@Nullable String userHdfsFiles) {
 
 		this.jobId = Preconditions.checkNotNull(jobId);
 
@@ -193,6 +197,7 @@ public final class TaskDeploymentDescriptor implements Serializable {
 		this.isCheckpointSchedulerEnabled = isCheckpointSchedulerEnabled;
 		this.downgradeRecovery = downgradeRecovery;
 		this.dynamicConf = dynamicConf;
+		this.userHdfsFiles = userHdfsFiles;
 	}
 
 	/**
@@ -296,6 +301,10 @@ public final class TaskDeploymentDescriptor implements Serializable {
 
 	public ConcurrentHashMap<String, String> getDynamicConf() {
 		return dynamicConf;
+	}
+
+	public String getUserHdfsFiles() {
+		return userHdfsFiles;
 	}
 
 	/**

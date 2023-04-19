@@ -208,6 +208,8 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 
 	private AtomicBoolean failed = new AtomicBoolean(false);
 
+	private String userHdfsFiles;
+
 	// --------------------------------------------------------------------------------------------
 
 	/**
@@ -232,7 +234,8 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 			int attemptNumber,
 			long globalModVersion,
 			long startTimestamp,
-			Time rpcTimeout) {
+			Time rpcTimeout,
+			String userHdfsFiles) {
 
 		this.executor = checkNotNull(executor);
 		this.vertex = checkNotNull(vertex);
@@ -252,6 +255,7 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 		this.taskManagerLocationFuture = new CompletableFuture<>();
 
 		this.assignedResource = null;
+		this.userHdfsFiles = userHdfsFiles;
 	}
 
 	// --------------------------------------------------------------------------------------------
@@ -429,6 +433,11 @@ public class Execution implements AccessExecution, Archiveable<ArchivedExecution
 	 */
 	public CompletableFuture<?> getReleaseFuture() {
 		return releaseFuture;
+	}
+
+	@Override
+	public String getUserHdfsFiles() {
+		return userHdfsFiles;
 	}
 
 	// --------------------------------------------------------------------------------------------

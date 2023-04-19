@@ -52,6 +52,8 @@ public class ArchivedExecution implements AccessExecution, Serializable {
 
 	private final IOMetrics ioMetrics;
 
+	private final String userHdfsFiles;
+
 	public ArchivedExecution(Execution execution) {
 		this(
 			execution.getUserAccumulatorsStringified(),
@@ -64,14 +66,15 @@ public class ArchivedExecution implements AccessExecution, Serializable {
 			execution.getAssignedResourceLocation(),
 			execution.getAssignedAllocationID(),
 			execution.getVertex().getParallelSubtaskIndex(),
-			execution.getStateTimestamps());
+			execution.getStateTimestamps(),
+			execution.getUserHdfsFiles());
 	}
 
 	public ArchivedExecution(
 		StringifiedAccumulatorResult[] userAccumulators, IOMetrics ioMetrics,
 		ExecutionAttemptID attemptId, int attemptNumber, ExecutionState state, String failureCause,
 		TaskManagerLocation assignedResourceLocation, AllocationID assignedAllocationID,  int parallelSubtaskIndex,
-		long[] stateTimestamps) {
+		long[] stateTimestamps, String userHdfsFiles) {
 		this(
 			userAccumulators,
 			ioMetrics,
@@ -83,14 +86,15 @@ public class ArchivedExecution implements AccessExecution, Serializable {
 			assignedResourceLocation,
 			assignedAllocationID,
 			parallelSubtaskIndex,
-			stateTimestamps);
+			stateTimestamps,
+			userHdfsFiles);
 	}
 
 	public ArchivedExecution(
 			StringifiedAccumulatorResult[] userAccumulators, IOMetrics ioMetrics,
 			ExecutionAttemptID attemptId, int attemptNumber, ExecutionState state, String userJar, String failureCause,
 			TaskManagerLocation assignedResourceLocation, AllocationID assignedAllocationID,  int parallelSubtaskIndex,
-			long[] stateTimestamps) {
+			long[] stateTimestamps, String userHdfsFiles) {
 		this.userAccumulators = userAccumulators;
 		this.ioMetrics = ioMetrics;
 		this.failureCause = failureCause;
@@ -102,6 +106,7 @@ public class ArchivedExecution implements AccessExecution, Serializable {
 		this.stateTimestamps = stateTimestamps;
 		this.parallelSubtaskIndex = parallelSubtaskIndex;
 		this.assignedAllocationID = assignedAllocationID;
+		this.userHdfsFiles = userHdfsFiles;
 	}
 
 	// --------------------------------------------------------------------------------------------
@@ -166,5 +171,10 @@ public class ArchivedExecution implements AccessExecution, Serializable {
 	@Override
 	public IOMetrics getIOMetrics() {
 		return ioMetrics;
+	}
+
+	@Override
+	public String getUserHdfsFiles() {
+		return userHdfsFiles;
 	}
 }

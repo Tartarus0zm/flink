@@ -30,6 +30,7 @@ import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.core.fs.Path;
+import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.metrics.Counter;
 import org.apache.flink.metrics.SimpleCounter;
 import org.apache.flink.runtime.JobException;
@@ -362,6 +363,10 @@ public class ExecutionGraph implements AccessExecutionGraph {
 
 	private String defaultUserJarFileName;
 
+	// upgrade yaml
+	private final String defaultUserHdfsFiles;
+	private final Map<JobVertexID, Map<Integer, String>> upgradeUserHdfsFilesProcess = new HashMap<>();
+
 	// --------------------------------------------------------------------------------------------
 	//   Constructors
 	// --------------------------------------------------------------------------------------------
@@ -384,7 +389,8 @@ public class ExecutionGraph implements AccessExecutionGraph {
 			ScheduleMode scheduleMode,
 			ConcurrentHashMap<String, String> dynamicConf,
 			boolean approximateLocalRecovery,
-			Configuration jobManagerConfig) throws IOException {
+			Configuration jobManagerConfig,
+			Map<JobVertexID, Map<Integer, String>> upgradeUserHdfsFilesProcess) throws IOException {
 
 		this.jobInformation = Preconditions.checkNotNull(jobInformation);
 
@@ -449,6 +455,22 @@ public class ExecutionGraph implements AccessExecutionGraph {
 
 		this.exceptionSender = generateExceptionSender(jobManagerConfig);
 		this.jobFailureInfo = new JobExceptionInfo(jobInformation.getJobId().toHexString());
+		this.defaultUserHdfsFiles = jobManagerConfig.getString(TaskManagerOptions.HDFS_JARS.key(), "");
+		if (!upgradeUserHdfsFilesProcess.isEmpty()) {
+			this.upgradeUserHdfsFilesProcess.putAll(upgradeUserHdfsFilesProcess);
+			LOG.info("ExecutionGraph recover from upgrade yaml ... ");
+		}
+		LOG.info("defaultUserHdfsFiles = {}", defaultUserHdfsFiles);
+	}
+
+	public String getUserHdfsFiles(JobVertexID id, int subTaskIndex) {
+		Map<Integer, String> vertexDetails = upgradeUserHdfsFilesProcess.get(id);
+		if (vertexDetails != null && vertexDetails.containsKey(subTaskIndex)) {
+			String userHdfsFiles = vertexDetails.get(subTaskIndex);
+			LOG.warn("Task {} use upgrade user hdfs files : {}", id, userHdfsFiles);
+			return userHdfsFiles;
+		}
+		return defaultUserHdfsFiles;
 	}
 
 	// TODO: Get the bootstraps from rest and use dynamic kafka client for cluster change.
@@ -1935,6 +1957,30 @@ public class ExecutionGraph implements AccessExecutionGraph {
 				userJar, jobGraph.getJobVertexTaskInformationOrBlobKey(vertexEntry.getKey()), vertexEntry.getValue());
 		}
 		LOG.info("Succeed to update all jobVertex for upgrade.");
+	}
+
+	public void updateUserHdfsFiles(Map<JobVertexID, Tuple2<Integer, Integer>> subTaskRange, String userHdfsFiles) throws Exception {
+		LOG.warn("ExecutionGraph updateUserHdfsFiles ...{}, use {}", subTaskRange, userHdfsFiles);
+		for (Map.Entry<JobVertexID, Tuple2<Integer, Integer>> entry : subTaskRange.entrySet()) {
+			JobVertexID jobVertexID = entry.getKey();
+			Tuple2<Integer, Integer> range = entry.getValue();
+			Map<Integer, String> vertexDetails = upgradeUserHdfsFilesProcess.get(jobVertexID);
+			if (vertexDetails == null) {
+				vertexDetails = new HashMap<>();
+			}
+			for (int i = range.f0; i < range.f1; i++) {
+				vertexDetails.put(i, userHdfsFiles);
+			}
+			upgradeUserHdfsFilesProcess.put(jobVertexID, vertexDetails);
+
+			// upgrade executionJobVertex's userHdfsFiles
+			ExecutionJobVertex executionJobVertex = tasks.get(jobVertexID);
+			executionJobVertex.setUserHdfsFiles(range.f0, range.f1, userHdfsFiles);
+		}
+	}
+
+	public Map<JobVertexID, Map<Integer, String>> getUpgradeUserHdfsFilesProcess() {
+		return upgradeUserHdfsFilesProcess;
 	}
 
 	// --------------------------------------------------------------------------------------------

@@ -66,6 +66,7 @@ public class TaskDeploymentDescriptorFactory {
 	private final boolean isCheckpointSchedulerEnabled;
 	private final boolean isDowngradeRecovery;
 	private final ConcurrentHashMap<String, String> dynamicConf;
+	private final String userHdfsFiles;
 
 	private TaskDeploymentDescriptorFactory(
 			ExecutionAttemptID executionId,
@@ -78,7 +79,8 @@ public class TaskDeploymentDescriptorFactory {
 			ExecutionEdge[][] inputEdges,
 			boolean isCheckpointSchedulerEnabled,
 			boolean isDowngradeRecovery,
-			ConcurrentHashMap<String, String> dynamicConf) {
+			ConcurrentHashMap<String, String> dynamicConf,
+			String userHdfsFiles) {
 		this.executionId = executionId;
 		this.attemptNumber = attemptNumber;
 		this.serializedJobInformation = serializedJobInformation;
@@ -90,6 +92,7 @@ public class TaskDeploymentDescriptorFactory {
 		this.isCheckpointSchedulerEnabled = isCheckpointSchedulerEnabled;
 		this.isDowngradeRecovery = isDowngradeRecovery;
 		this.dynamicConf = dynamicConf;
+		this.userHdfsFiles = userHdfsFiles;
 	}
 
 	public TaskDeploymentDescriptor createDeploymentDescriptor(
@@ -111,7 +114,8 @@ public class TaskDeploymentDescriptorFactory {
 			createInputGateDeploymentDescriptors(),
 			isCheckpointSchedulerEnabled,
 			isDowngradeRecovery,
-			dynamicConf);
+			dynamicConf,
+			this.userHdfsFiles);
 	}
 
 	private List<InputGateDeploymentDescriptor> createInputGateDeploymentDescriptors() {
@@ -164,7 +168,8 @@ public class TaskDeploymentDescriptorFactory {
 			executionVertex.getAllInputEdges(),
 			executionGraph.isCheckpointSchedulerEnabled(),
 			executionGraph.isDowngradeRecovery(),
-			executionGraph.getDynamicConf());
+			executionGraph.getDynamicConf(),
+			executionVertex.getUserHdfsFiles());
 	}
 
 	private static MaybeOffloaded<JobInformation> getSerializedJobInformation(ExecutionGraph executionGraph,

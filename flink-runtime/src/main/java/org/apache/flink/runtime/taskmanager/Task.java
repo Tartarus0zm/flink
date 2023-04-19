@@ -362,6 +362,7 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 		this.jobConfiguration = jobInformation.getJobConfiguration();
 		this.taskConfiguration = taskInformation.getTaskConfiguration();
 		this.requiredJarFiles = jobInformation.getRequiredJarFileBlobKeys();
+		// 需要把更新的hdfs文件加到本地/或者直接加入classpath
 		this.requiredClasspaths = jobInformation.getRequiredClasspathURLs();
 		this.nameOfInvokableClass = taskInformation.getInvokableClassName();
 		this.serializedExecutionConfig = jobInformation.getSerializedExecutionConfig();
@@ -619,6 +620,15 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 				continue;
 			}
 
+			if (hdfsJar.startsWith("[")) {
+				LOG.warn("##### {} need remove first char.", hdfsJar);
+				hdfsJar = hdfsJar.substring(1);
+			}
+			if (hdfsJar.endsWith("]")) {
+				LOG.warn("##### {} need remove last char.", hdfsJar);
+				hdfsJar = hdfsJar.substring(0, hdfsJar.length() - 1);
+			}
+
 			try {
 				File localJarFile = new File(hdfsJar);
 				if (localJarFile.isFile() && localJarFile.exists()) {
@@ -705,6 +715,7 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 			// this may involve downloading the job's JAR files and/or classes
 			LOG.info("Loading JAR files for task {}.", this);
 
+			// 加载class信息
 			userCodeClassLoader = createUserCodeClassloader();
 			final ExecutionConfig executionConfig = serializedExecutionConfig.deserializeValue(userCodeClassLoader);
 			LOG.info("Initial executionConfig's dynamicConf is {}, updated is {}",

@@ -27,6 +27,8 @@ import org.apache.flink.runtime.zookeeper.RetrievableStateStorageHelper;
 import org.apache.flink.util.FileUtils;
 import org.apache.flink.util.InstantiationUtil;
 import org.apache.flink.util.Preconditions;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.io.Serializable;
@@ -37,6 +39,8 @@ import java.io.Serializable;
  * @param <T> The type of the data that can be stored by this storage helper.
  */
 public class FileSystemStateStorageHelper<T extends Serializable> implements RetrievableStateStorageHelper<T> {
+
+	private static final Logger LOG = LoggerFactory.getLogger(FileSystemStateStorageHelper.class);
 
 	private final Path rootPath;
 
@@ -57,7 +61,7 @@ public class FileSystemStateStorageHelper<T extends Serializable> implements Ret
 
 		for (int attempt = 0; attempt < 10; attempt++) {
 			Path filePath = getNewFilePath();
-
+			LOG.info("Store {} to {}", state, filePath);
 			try (FSDataOutputStream outStream = fs.create(filePath, FileSystem.WriteMode.NO_OVERWRITE)) {
 				InstantiationUtil.serializeObject(outStream, state);
 				return new RetrievableStreamStateHandle<T>(filePath, outStream.getPos());

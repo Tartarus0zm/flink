@@ -822,7 +822,8 @@ public class TaskExecutorSubmissionTest extends TestLogger {
 			inputGates,
 			true,
 			false,
-			new ConcurrentHashMap<>());
+			new ConcurrentHashMap<>(),
+			null);
 	}
 
 	/**

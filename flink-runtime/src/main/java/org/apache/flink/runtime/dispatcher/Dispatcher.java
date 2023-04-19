@@ -167,6 +167,7 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 		this.blobServer = dispatcherServices.getBlobServer();
 		this.fatalErrorHandler = dispatcherServices.getFatalErrorHandler();
 		this.jobGraphWriter = dispatcherServices.getJobGraphWriter();
+
 		this.jobManagerMetricGroup = dispatcherServices.getJobManagerMetricGroup();
 		this.metricServiceQueryAddress = dispatcherServices.getMetricQueryServiceAddress();
 
@@ -902,6 +903,14 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 	@Override
 	public ConcurrentHashMap<String, ConcurrentHashMap<String, String>> getDynamicConfig(@RpcTimeout Time timeout) {
 		return dynamicConfigs;
+	}
+
+	@Override
+	public CompletableFuture<Acknowledge> triggerUpgradeUserHdfsFiles(JobID jobId, Map<JobVertexID, Tuple2<Integer, Integer>> subTaskRange, String userHdfsFiles, Time timeout) {
+		log.warn("Dispatcher triggerUpgradeUserHdfsFiles {}", jobId);
+		// Once persisted, try until success.
+		return getJobMasterGatewayFuture(jobId).thenCompose(
+			(JobMasterGateway jobMasterGateway) -> jobMasterGateway.triggerUpgradeUserHdfsFiles(jobId, subTaskRange, userHdfsFiles, jobGraphStore, timeout));
 	}
 
 	private void registerJobManagerRunnerTerminationFuture(JobID jobId, CompletableFuture<Void> jobManagerRunnerTerminationFuture) {

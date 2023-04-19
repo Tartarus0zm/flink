@@ -38,6 +38,7 @@ import org.apache.flink.runtime.rpc.RpcGateway;
 import org.apache.flink.runtime.rpc.RpcTimeout;
 
 import java.util.Collection;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -209,5 +210,9 @@ public interface RestfulGateway extends RpcGateway {
 
 	default CompletableFuture<Acknowledge> upgrade(JobID jobId, JobGraph jobGraph, @RpcTimeout Time timeout) {
 		throw new UnsupportedOperationException();
+	}
+
+	default CompletableFuture<Acknowledge> triggerUpgradeUserHdfsFiles(JobID jobId, Map<JobVertexID, Tuple2<Integer, Integer>> subTaskRange, String userHdfsFiles, @RpcTimeout Time timeout) {
+		throw new UnsupportedOperationException("not support triggerUpgradeUserHdfsFiles yet!");
 	}
 }

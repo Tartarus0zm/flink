@@ -800,7 +800,7 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 			preUploadedFiles);
 
 		List<String> hdfsJars = registerHdfsFiles(hdfsFiles, fs, paths, localResources, envShipResourceList);
-		configuration.set(TaskManagerOptions.HDFS_JARS, hdfsJars);
+		configuration.setString(TaskManagerOptions.HDFS_JARS.key(), String.join(",", hdfsJars));
 
 		if (userJarInclusion == YarnConfigOptions.UserJarInclusion.ORDER) {
 			systemClassPaths.addAll(userClassPaths);

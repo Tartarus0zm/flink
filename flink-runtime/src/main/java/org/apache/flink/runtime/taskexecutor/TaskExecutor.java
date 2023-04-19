@@ -18,9 +18,12 @@
 
 package org.apache.flink.runtime.taskexecutor;
 
+import com.google.common.collect.Lists;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.time.Time;
+import org.apache.flink.configuration.KwaiOptions;
 import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.runtime.accumulators.AccumulatorSnapshot;
 import org.apache.flink.runtime.blob.BlobCacheService;
@@ -118,6 +121,8 @@ import org.apache.flink.runtime.taskmanager.Task;
 import org.apache.flink.runtime.taskmanager.TaskExecutionState;
 import org.apache.flink.runtime.taskmanager.TaskManagerActions;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
+import org.apache.flink.runtime.util.HDFSUtils;
+import org.apache.flink.runtime.util.HadoopUtils;
 import org.apache.flink.runtime.util.JvmUtils;
 import org.apache.flink.runtime.util.LogLevelUtil;
 import org.apache.flink.types.SerializableOptional;
@@ -624,8 +629,23 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 			taskMetricGroup.gauge(MetricNames.IS_BACKPRESSURED, task::isBackPressured);
 			taskMetricGroup.gauge(MetricNames.TASK_CPU_USAGE, task::getTaskCPUUsage);
 
-			List<String> hdfsJars = taskManagerConfiguration.getConfiguration().get(TaskManagerOptions.HDFS_JARS);
-			task.addHdfsJarClassPaths(hdfsJars);
+			// 判断是否需要下载hdfs文件
+			String userHdfsFiles = tdd.getUserHdfsFiles();
+			String configUserHdfsFiles = taskManagerConfiguration.getConfiguration().getString(TaskManagerOptions.HDFS_JARS.key(), null);
+			if (StringUtils.isNotEmpty(userHdfsFiles) && !userHdfsFiles.equals(configUserHdfsFiles)) {
+				log.info("kwai dynamic upgrade need download hdfs files : {}", userHdfsFiles);
+				String[] dynamicUpgradeFiles = userHdfsFiles.split(",");
+				File parentDir = new File(System.getenv("PWD") + "/hdfs-files");
+				if (!parentDir.exists()) {
+					parentDir.mkdirs();
+				}
+				List<String> upgradeFiles = HDFSUtils.downloadHDFSFiles(dynamicUpgradeFiles, parentDir, taskManagerConfiguration.getConfiguration());
+				task.addHdfsJarClassPaths(upgradeFiles);
+			} else {
+				List<String> hdfsJars = taskManagerConfiguration.getConfiguration().get(TaskManagerOptions.HDFS_JARS);
+				log.info("kwai add hdfsJars : {}", hdfsJars);
+				task.addHdfsJarClassPaths(hdfsJars);
+			}
 
 			log.info("Received task {}.", task.getTaskInfo().getTaskNameWithSubtasks());
 

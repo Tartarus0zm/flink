@@ -171,9 +171,10 @@ public class CliFrontendParser {
 
 	public static final Option UPGRADE_TYPE = new Option("ut", "type", true,
 		"The type for runtime upgrade.");
-	static final Option UPGRADE_JOB_ID = new Option("i", "jobId", true, "Flink job id.");
+	public static final Option UPGRADE_JOB_ID = new Option("i", "jobId", true, "Flink job id.");
 	public static final Option UPGRADE_RANGE = new Option("r", "range", true,
 		"The subtask range for runtime upgrade.");
+	public static final Option UPGRADE_KEY_VALUES = new Option("kv", "keyValue", true, "k1=v1;k2=v2;");
 
 	static {
 		HELP_OPTION.setRequired(false);
@@ -239,6 +240,8 @@ public class CliFrontendParser {
 		PYEXEC_OPTION.setRequired(false);
 
 		DOWNGRADE_RECOVERY.setRequired(false);
+
+		UPGRADE_KEY_VALUES.setRequired(false);
 	}
 
 	static final Options RUN_OPTIONS = getRunCommandOptions();
@@ -326,6 +329,7 @@ public class CliFrontendParser {
 		options.addOption(UPGRADE_TYPE);
 		options.addOption(UPGRADE_JOB_ID);
 		options.addOption(UPGRADE_RANGE);
+		options.addOption(UPGRADE_KEY_VALUES);
 		return options;
 	}
 

@@ -100,6 +100,9 @@ public class ExecutionVertex implements AccessExecutionVertex, Archiveable<Archi
 
 	private final ArrayList<InputSplit> inputSplits;
 
+	private final AtomicBoolean isFailover = new AtomicBoolean(false);
+
+	private String userHdfsFiles;
 	// --------------------------------------------------------------------------------------------
 
 	/**
@@ -119,7 +122,8 @@ public class ExecutionVertex implements AccessExecutionVertex, Archiveable<Archi
 			timeout,
 			1L,
 			System.currentTimeMillis(),
-			JobManagerOptions.MAX_ATTEMPTS_HISTORY_SIZE.defaultValue());
+			JobManagerOptions.MAX_ATTEMPTS_HISTORY_SIZE.defaultValue(),
+			null);
 	}
 
 	/**
@@ -141,7 +145,8 @@ public class ExecutionVertex implements AccessExecutionVertex, Archiveable<Archi
 			Time timeout,
 			long initialGlobalModVersion,
 			long createTimestamp,
-			int maxPriorExecutionHistoryLength) {
+			int maxPriorExecutionHistoryLength,
+			String userHdfsFiles) {
 
 		this.jobVertex = jobVertex;
 		this.subTaskIndex = subTaskIndex;
@@ -161,6 +166,7 @@ public class ExecutionVertex implements AccessExecutionVertex, Archiveable<Archi
 		this.inputEdges = new ExecutionEdge[jobVertex.getJobVertex().getInputs().size()][];
 
 		this.priorExecutions = new EvictingBoundedList<>(maxPriorExecutionHistoryLength);
+		this.userHdfsFiles = userHdfsFiles;
 
 		this.currentExecution = new Execution(
 			getExecutionGraph().getFutureExecutor(),
@@ -168,7 +174,8 @@ public class ExecutionVertex implements AccessExecutionVertex, Archiveable<Archi
 			0,
 			initialGlobalModVersion,
 			createTimestamp,
-			timeout);
+			timeout,
+			this.userHdfsFiles);
 
 		// create a co-location scheduling hint, if necessary
 		CoLocationGroup clg = jobVertex.getCoLocationGroup();
@@ -204,6 +211,14 @@ public class ExecutionVertex implements AccessExecutionVertex, Archiveable<Archi
 
 	public String getTaskName() {
 		return this.jobVertex.getJobVertex().getName();
+	}
+
+	public void setUserHdfsFiles(String userHdfsFiles) {
+		this.userHdfsFiles = userHdfsFiles;
+	}
+
+	public String getUserHdfsFiles() {
+		return userHdfsFiles;
 	}
 
 	/**
@@ -655,7 +670,8 @@ public class ExecutionVertex implements AccessExecutionVertex, Archiveable<Archi
 				oldExecution.getAttemptNumber() + 1,
 				originatingGlobalModVersion,
 				timestamp,
-				timeout);
+				timeout,
+				userHdfsFiles);
 
 			currentExecution = newExecution;
 

@@ -22,6 +22,7 @@ import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.common.functions.AggregateFunction;
 import org.apache.flink.api.common.time.Time;
+import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.runtime.checkpoint.CheckpointCoordinatorGateway;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
@@ -36,6 +37,7 @@ import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
 import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
+import org.apache.flink.runtime.jobmanager.JobGraphStore;
 import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.messages.webmonitor.JobDetails;
 import org.apache.flink.runtime.registration.RegistrationResponse;
@@ -55,6 +57,7 @@ import javax.annotation.Nullable;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -301,6 +304,15 @@ public interface JobMasterGateway extends
 	default CompletableFuture<Acknowledge> upgrade(JobID jobId,
 												   JobGraph jobGraph,
 												   @RpcTimeout Time timeout) {
+		throw new UnsupportedOperationException();
+	}
+
+	default CompletableFuture<Acknowledge> triggerUpgradeUserHdfsFiles(
+		JobID jobId,
+		Map<JobVertexID, Tuple2<Integer, Integer>> subTaskRange,
+		String userHdfsFiles,
+		JobGraphStore jobGraphStore,
+		Time timeout) {
 		throw new UnsupportedOperationException();
 	}
 }

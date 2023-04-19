@@ -117,7 +117,8 @@ public class JobExceptionsHandlerTest extends TestLogger {
 						assignedResourceLocation,
 						allocationID,
 						subtaskIndex,
-						timestamps),
+						timestamps,
+						null),
 					new EvictingBoundedList<>(0)
 				)
 			},

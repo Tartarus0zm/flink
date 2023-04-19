@@ -101,7 +101,8 @@ public class SubtaskExecutionAttemptDetailsHandlerTest extends TestLogger {
 						null,
 						null,
 						subtaskIndex,
-						new long[ExecutionState.values().length]),
+						new long[ExecutionState.values().length],
+						null),
 					new EvictingBoundedList<>(0)
 				)
 			},
@@ -174,7 +175,8 @@ public class SubtaskExecutionAttemptDetailsHandlerTest extends TestLogger {
 			0L,
 			-1L,
 			ioMetricsInfo,
-			"(unassigned)"
+			"(unassigned)",
+			null
 		);
 
 		assertEquals(expectedDetailsInfo, detailsInfo);

@@ -75,6 +75,7 @@ import org.apache.flink.runtime.rest.handler.job.metrics.TaskManagerMetricsHandl
 import org.apache.flink.runtime.rest.handler.job.rescaling.RescalingHandlers;
 import org.apache.flink.runtime.rest.handler.job.savepoints.SavepointDisposalHandlers;
 import org.apache.flink.runtime.rest.handler.job.savepoints.SavepointHandlers;
+import org.apache.flink.runtime.rest.handler.job.upgrade.VertexUpgradeHandler;
 import org.apache.flink.runtime.rest.handler.jobmanager.JobManagerThreadDumpHandler;
 import org.apache.flink.runtime.rest.handler.legacy.ConstantTextHandler;
 import org.apache.flink.runtime.rest.handler.legacy.ExecutionGraphCache;
@@ -571,8 +572,15 @@ public class WebMonitorEndpoint<T extends RestfulGateway> extends RestServerEndp
 		final DynamicConfigHandlers.DynamicConfigStatusHandler dynamicConfigStatusHandler = dynamicConfigHandlers
 			.new DynamicConfigStatusHandler(leaderRetriever, timeout, responseHeaders);
 
+
 		JobUpgradeHandler jobUpgradeHandler = new JobUpgradeHandler(
 			leaderRetriever,
+			timeout,
+			responseHeaders,
+			executor,
+			clusterConfiguration);
+
+		VertexUpgradeHandler vertexUpgradeHandler = new VertexUpgradeHandler(leaderRetriever,
 			timeout,
 			responseHeaders,
 			executor,
@@ -641,6 +649,7 @@ public class WebMonitorEndpoint<T extends RestfulGateway> extends RestServerEndp
 		handlers.add(Tuple2.of(dynamicConfigInfoHandler.getMessageHeaders(), dynamicConfigInfoHandler));
 		handlers.add(Tuple2.of(dynamicConfigStatusHandler.getMessageHeaders(), dynamicConfigStatusHandler));
 		handlers.add(Tuple2.of(jobUpgradeHandler.getMessageHeaders(), jobUpgradeHandler));
+		handlers.add(Tuple2.of(vertexUpgradeHandler.getMessageHeaders(), vertexUpgradeHandler));
 
 		// TODO: Remove once the Yarn proxy can forward all REST verbs
 		handlers.add(Tuple2.of(YarnCancelJobTerminationHeaders.getInstance(), yarnJobCancelTerminationHandler));

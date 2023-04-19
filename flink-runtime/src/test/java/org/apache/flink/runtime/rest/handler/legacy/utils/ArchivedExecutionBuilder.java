@@ -110,7 +110,8 @@ public class ArchivedExecutionBuilder {
 			assignedResourceLocation != null ? assignedResourceLocation : new TaskManagerLocation(new ResourceID("tm"), InetAddress.getLocalHost(), 1234),
 			assignedAllocationID != null ? assignedAllocationID : new AllocationID(0L, 0L),
 			parallelSubtaskIndex,
-			stateTimestamps != null ? stateTimestamps : new long[]{1, 2, 3, 4, 5, 5, 5, 5}
+			stateTimestamps != null ? stateTimestamps : new long[]{1, 2, 3, 4, 5, 5, 5, 5},
+			null
 		);
 	}
 

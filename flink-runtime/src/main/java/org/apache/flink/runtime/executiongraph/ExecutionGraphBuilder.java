@@ -188,7 +188,8 @@ public class ExecutionGraphBuilder {
 					jobGraph.getScheduleMode(),
 					jobGraph.getDynamicConf(),
 					jobGraph.isApproximateLocalRecovery(),
-					jobManagerConfig);
+					jobManagerConfig,
+					jobGraph.getUpgradeUserHdfsFilesProcess());
 		} catch (IOException e) {
 			throw new JobException("Could not create the ExecutionGraph.", e);
 		}

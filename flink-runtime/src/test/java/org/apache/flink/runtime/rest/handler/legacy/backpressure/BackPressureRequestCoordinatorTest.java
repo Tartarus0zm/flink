@@ -266,7 +266,8 @@ public class BackPressureRequestCoordinatorTest extends TestLogger {
 				timeout,
 				initialGlobalModVersion,
 				createTimestamp,
-				JobManagerOptions.MAX_ATTEMPTS_HISTORY_SIZE.defaultValue());
+				JobManagerOptions.MAX_ATTEMPTS_HISTORY_SIZE.defaultValue(),
+				null);
 			execution = new TestingExecution(
 				Runnable::run,
 				this,
@@ -305,7 +306,7 @@ public class BackPressureRequestCoordinatorTest extends TestLogger {
 				ExecutionState state,
 				CompletionType completionType,
 				long requestTimeout) {
-			super(executor, vertex, attemptNumber, globalModVersion, startTimestamp, rpcTimeout);
+			super(executor, vertex, attemptNumber, globalModVersion, startTimestamp, rpcTimeout, null);
 			this.state = checkNotNull(state);
 			this.completionType = checkNotNull(completionType);
 			this.requestTimeout = requestTimeout;

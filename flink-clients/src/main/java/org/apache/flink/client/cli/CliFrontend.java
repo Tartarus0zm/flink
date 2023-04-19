@@ -18,17 +18,20 @@
 
 package org.apache.flink.client.cli;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.flink.api.common.ExecutionConfig;
 import org.apache.flink.api.common.InvalidProgramException;
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.dag.Pipeline;
+import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.client.ClientUtils;
 import org.apache.flink.client.FlinkPipelineTranslationUtil;
 import org.apache.flink.client.deployment.ClusterClientFactory;
 import org.apache.flink.client.deployment.ClusterClientServiceLoader;
 import org.apache.flink.client.deployment.ClusterDescriptor;
 import org.apache.flink.client.deployment.DefaultClusterClientServiceLoader;
+import org.apache.flink.client.deployment.executors.ExecutorUtils;
 import org.apache.flink.client.program.ClusterClient;
 import org.apache.flink.client.program.PackagedProgram;
 import org.apache.flink.client.program.PackagedProgramUtils;
@@ -40,12 +43,16 @@ import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.CoreOptions;
 import org.apache.flink.configuration.GlobalConfiguration;
 import org.apache.flink.configuration.JobManagerOptions;
+import org.apache.flink.configuration.KwaiOptions;
 import org.apache.flink.configuration.RestOptions;
+import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.core.execution.DefaultExecutorServiceLoader;
 import org.apache.flink.core.fs.FileSystem;
+import org.apache.flink.core.fs.Path;
 import org.apache.flink.core.plugin.PluginUtils;
 import org.apache.flink.runtime.akka.AkkaUtils;
 import org.apache.flink.runtime.client.JobStatusMessage;
+import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.security.SecurityConfiguration;
 import org.apache.flink.runtime.security.SecurityUtils;
@@ -71,6 +78,8 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -635,6 +644,9 @@ public class CliFrontend {
 		if (UpgradeOptions.VERTEX_UPDATE.equals(type)) {
 			// Reuse the run command for simplicity.
 			runInternal(commandLine, new UpgradedProgramOptions(commandLine));
+		} else if (UpgradeOptions.YAML_UPDATE.equals(type)) {
+			upgradeYaml(commandLine);
+			return;
 		} else {
 			throw new IllegalArgumentException("Unsupported upgrade type " + type);
 		}
@@ -682,6 +694,52 @@ public class CliFrontend {
 
 		logAndSysout("Savepoint '" + savepointPath + "' disposed.");
 	}
+
+	private void upgradeYaml( CommandLine commandLine) throws Exception {
+		LOG.info("Running 'upgrade yaml' command.");
+		final UpgradeYamlOptions upgradeCommand = new UpgradeYamlOptions(commandLine);
+		JobID jobID = parseJobId(upgradeCommand.getJobId());
+		String taskRange = upgradeCommand.getTaskRange();
+		String kvs = upgradeCommand.getKv();
+
+		logAndSysout("Running 'upgrade yaml' command: jobID = " + jobID + ", taskRange = " + taskRange + ", kvs = " + kvs);
+
+		String onlineUserHdfsFiles = configuration.getString(TaskManagerOptions.HDFS_JARS.key(), null);
+		String upgradeUserHdfsFiles = null;
+		for (String tmp : kvs.split(";")) {
+			String[] kvConf = tmp.split("=");
+			if (TaskManagerOptions.HDFS_JARS.key().equals(kvConf[0])) {
+				// only process HDFS_JARS now
+				if (kvConf[1].equals(onlineUserHdfsFiles)) {
+					logAndSysout("onlineUserHdfsFiles = [" + onlineUserHdfsFiles + "] and upgradeUserHdfsFiles = ["
+						+ kvConf[1] + "] is same, not need upgrade!");
+				} else {
+					upgradeUserHdfsFiles = kvConf[1];
+				}
+				break;
+			}
+		}
+
+		if (upgradeUserHdfsFiles == null) {
+			throw new FlinkException("no file need upgrade");
+		}
+
+		final String userHdfsFiles = upgradeUserHdfsFiles;
+
+		final CustomCommandLine activeCommandLine = getActiveCustomCommandLine(commandLine);
+
+		runClusterAction(activeCommandLine, commandLine,
+			clusterClient ->
+			{
+				try {
+					clusterClient.triggerUpgradeVertex(jobID, taskRange, userHdfsFiles).get(clientTimeout.toMillis(), TimeUnit.MILLISECONDS);
+				} catch (Exception e) {
+					throw new FlinkException("Could not upgrade job yaml " + jobID + '.', e);
+				}
+			});
+		logAndSysout("upgrade job yaml success! " + jobID);
+	}
+
 
 	// --------------------------------------------------------------------------------------------
 	//  Interaction with programs and JobManager
@@ -858,6 +916,21 @@ public class CliFrontend {
 	 */
 	private <ClusterID> void runClusterAction(CustomCommandLine activeCommandLine, CommandLine commandLine, ClusterAction<ClusterID> clusterAction) throws FlinkException {
 		final Configuration executorConfig = activeCommandLine.applyCommandLineOptionsToConfiguration(commandLine);
+		final ClusterClientFactory<ClusterID> clusterClientFactory = clusterClientServiceLoader.getClusterClientFactory(executorConfig);
+
+		final ClusterID clusterId = clusterClientFactory.getClusterId(executorConfig);
+		if (clusterId == null) {
+			throw new FlinkException("No cluster id was specified. Please specify a cluster to which you would like to connect.");
+		}
+
+		try (final ClusterDescriptor<ClusterID> clusterDescriptor = clusterClientFactory.createClusterDescriptor(executorConfig)) {
+			try (final ClusterClient<ClusterID> clusterClient = clusterDescriptor.retrieve(clusterId).getClusterClient()) {
+				clusterAction.runAction(clusterClient);
+			}
+		}
+	}
+
+	private <ClusterID> void runClusterAction(Configuration executorConfig, ClusterAction<ClusterID> clusterAction) throws FlinkException {
 		final ClusterClientFactory<ClusterID> clusterClientFactory = clusterClientServiceLoader.getClusterClientFactory(executorConfig);
 
 		final ClusterID clusterId = clusterClientFactory.getClusterId(executorConfig);

@@ -63,6 +63,8 @@ public class SubtaskExecutionAttemptDetailsInfo implements ResponseBody {
 
 	public static final String FIELD_NAME_TASKMANAGER_ID = "taskmanager-id";
 
+	public static final String FIELD_NAME_USER_HDFS_FILES = "user-hdfs-files";
+
 	@JsonProperty(FIELD_NAME_SUBTASK_INDEX)
 	private final int subtaskIndex;
 
@@ -96,6 +98,9 @@ public class SubtaskExecutionAttemptDetailsInfo implements ResponseBody {
 	@JsonProperty(FIELD_NAME_TASKMANAGER_ID)
 	private final String taskmanagerId;
 
+	@JsonProperty(FIELD_NAME_USER_HDFS_FILES)
+	private final String userHdfsFiles;
+
 	@JsonCreator
 	public SubtaskExecutionAttemptDetailsInfo(
 			@JsonProperty(FIELD_NAME_SUBTASK_INDEX) int subtaskIndex,
@@ -107,7 +112,8 @@ public class SubtaskExecutionAttemptDetailsInfo implements ResponseBody {
 			@JsonProperty(FIELD_NAME_END_TIME) long endTime,
 			@JsonProperty(FIELD_NAME_DURATION) long duration,
 			@JsonProperty(FIELD_NAME_METRICS) IOMetricsInfo ioMetricsInfo,
-			@JsonProperty(FIELD_NAME_TASKMANAGER_ID) String taskmanagerId) {
+			@JsonProperty(FIELD_NAME_TASKMANAGER_ID) String taskmanagerId,
+			@JsonProperty(FIELD_NAME_USER_HDFS_FILES) String userHdfsFiles) {
 
 		this.subtaskIndex = subtaskIndex;
 		this.status = Preconditions.checkNotNull(status);
@@ -120,6 +126,7 @@ public class SubtaskExecutionAttemptDetailsInfo implements ResponseBody {
 		this.duration = duration;
 		this.ioMetricsInfo = Preconditions.checkNotNull(ioMetricsInfo);
 		this.taskmanagerId = Preconditions.checkNotNull(taskmanagerId);
+		this.userHdfsFiles = userHdfsFiles;
 	}
 
 	public int getSubtaskIndex() {
@@ -166,6 +173,10 @@ public class SubtaskExecutionAttemptDetailsInfo implements ResponseBody {
 		return taskmanagerId;
 	}
 
+	public String getUserHdfsFiles() {
+		return userHdfsFiles;
+	}
+
 	@Override
 	public boolean equals(Object o) {
 		if (this == o) {
@@ -186,12 +197,13 @@ public class SubtaskExecutionAttemptDetailsInfo implements ResponseBody {
 			endTime == that.endTime &&
 			duration == that.duration &&
 			Objects.equals(ioMetricsInfo, that.ioMetricsInfo) &&
-			Objects.equals(taskmanagerId, that.taskmanagerId);
+			Objects.equals(taskmanagerId, that.taskmanagerId) &&
+			Objects.equals(userHdfsFiles, that.userHdfsFiles);
 	}
 
 	@Override
 	public int hashCode() {
-		return Objects.hash(subtaskIndex, status, attempt, host, startTime, startTimeCompatible, endTime, duration, ioMetricsInfo, taskmanagerId);
+		return Objects.hash(subtaskIndex, status, attempt, host, startTime, startTimeCompatible, endTime, duration, ioMetricsInfo, taskmanagerId, userHdfsFiles);
 	}
 
 	public static SubtaskExecutionAttemptDetailsInfo create(AccessExecution execution, @Nullable MetricFetcher metricFetcher, JobID jobID, JobVertexID jobVertexID) {
@@ -237,7 +249,8 @@ public class SubtaskExecutionAttemptDetailsInfo implements ResponseBody {
 			endTime,
 			duration,
 			ioMetricsInfo,
-			taskmanagerId
+			taskmanagerId,
+			execution.getUserHdfsFiles()
 		);
 	}
 }

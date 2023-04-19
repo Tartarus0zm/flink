@@ -161,7 +161,8 @@ public class TaskDeploymentDescriptorBuilder {
 			inputGates,
 			isCheckpointSchedulerEnabled,
 			isDowngradeRecovery,
-			new ConcurrentHashMap<>());
+			new ConcurrentHashMap<>(),
+			null);
 	}
 
 	public static TaskDeploymentDescriptorBuilder newBuilder(JobID jobId, Class<?> invokableClass) throws IOException {

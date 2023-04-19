@@ -37,6 +37,7 @@ import org.apache.flink.runtime.concurrent.ScheduledExecutorServiceAdapter;
 import org.apache.flink.runtime.highavailability.ClientHighAvailabilityServices;
 import org.apache.flink.runtime.highavailability.HighAvailabilityServicesUtils;
 import org.apache.flink.runtime.jobgraph.JobGraph;
+import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobmaster.JobResult;
 import org.apache.flink.runtime.leaderretrieval.LeaderRetrievalService;
 import org.apache.flink.runtime.messages.Acknowledge;
@@ -52,6 +53,7 @@ import org.apache.flink.runtime.rest.messages.JobAccumulatorsInfo;
 import org.apache.flink.runtime.rest.messages.JobAccumulatorsMessageParameters;
 import org.apache.flink.runtime.rest.messages.JobCancellationHeaders;
 import org.apache.flink.runtime.rest.messages.JobCancellationMessageParameters;
+import org.apache.flink.runtime.rest.messages.JobIDPathParameter;
 import org.apache.flink.runtime.rest.messages.JobMessageParameters;
 import org.apache.flink.runtime.rest.messages.JobUpgradeHeaders;
 import org.apache.flink.runtime.rest.messages.JobsOverviewHeaders;
@@ -80,6 +82,8 @@ import org.apache.flink.runtime.rest.messages.job.savepoints.SavepointTriggerMes
 import org.apache.flink.runtime.rest.messages.job.savepoints.SavepointTriggerRequestBody;
 import org.apache.flink.runtime.rest.messages.job.savepoints.stop.StopWithSavepointRequestBody;
 import org.apache.flink.runtime.rest.messages.job.savepoints.stop.StopWithSavepointTriggerHeaders;
+import org.apache.flink.runtime.rest.messages.job.upgrade.VertexUpgradeHeaders;
+import org.apache.flink.runtime.rest.messages.job.upgrade.VertexUpgradeRequestBody;
 import org.apache.flink.runtime.rest.messages.queue.AsynchronouslyCreatedResource;
 import org.apache.flink.runtime.rest.messages.queue.QueueStatus;
 import org.apache.flink.runtime.rest.util.RestClientException;
@@ -542,6 +546,17 @@ public class RestClusterClient<T> implements ClusterClient<T> {
 					throw new CompletionException(asynchronousOperationInfo.getFailureCause());
 				}
 			});
+	}
+
+	@Override
+	public CompletableFuture<Acknowledge> triggerUpgradeVertex(JobID jobId, String subTaskRange, String userHdfsFiles) {
+		VertexUpgradeRequestBody requestBody = new VertexUpgradeRequestBody(subTaskRange, userHdfsFiles);
+		final JobMessageParameters params = new JobMessageParameters();
+		params.jobPathParameter.resolve(jobId);
+		LOG.warn("##### send triggerUpgradeVertex request");
+		CompletableFuture<EmptyResponseBody> responseFuture = sendRequest(
+			VertexUpgradeHeaders.getInstance(), params, requestBody);
+		return responseFuture.thenApply(ignore -> Acknowledge.get());
 	}
 
 	@Override

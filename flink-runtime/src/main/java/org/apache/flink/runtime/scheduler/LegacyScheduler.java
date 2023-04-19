@@ -100,7 +100,7 @@ public class LegacyScheduler extends SchedulerBase {
 
 	@Override
 	protected void restart(Set<ExecutionVertexID> verticesToRestart, long restartDelayMS) {
-
+		throw new UnsupportedOperationException("LegacyScheduler not support restart yet!");
 	}
 
 	@Override

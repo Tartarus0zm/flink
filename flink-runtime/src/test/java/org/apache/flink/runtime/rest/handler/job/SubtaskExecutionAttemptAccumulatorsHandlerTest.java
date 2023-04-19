@@ -99,7 +99,8 @@ public class SubtaskExecutionAttemptAccumulatorsHandlerTest extends TestLogger {
 			null,
 			null,
 			subtaskIndex,
-			new long[ExecutionState.values().length]);
+			new long[ExecutionState.values().length],
+			null);
 
 		// Invoke tested method.
 		final SubtaskExecutionAttemptAccumulatorsInfo accumulatorsInfo = handler.handleRequest(request, execution);

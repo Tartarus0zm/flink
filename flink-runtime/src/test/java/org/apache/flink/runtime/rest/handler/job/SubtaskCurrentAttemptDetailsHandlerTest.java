@@ -102,7 +102,8 @@ public class SubtaskCurrentAttemptDetailsHandlerTest extends TestLogger {
 			assignedResourceLocation,
 			allocationID,
 			subtaskIndex,
-			timestamps);
+			timestamps,
+			null);
 
 		final ArchivedExecutionVertex executionVertex = new ArchivedExecutionVertex(
 			subtaskIndex,
@@ -166,7 +167,8 @@ public class SubtaskCurrentAttemptDetailsHandlerTest extends TestLogger {
 			finishedTs,
 			finishedTs - deployingTs,
 			ioMetricsInfo,
-			assignedResourceLocation.getResourceID().getResourceIdString()
+			assignedResourceLocation.getResourceID().getResourceIdString(),
+			null
 		);
 
 		assertEquals(expectedDetailsInfo, detailsInfo);

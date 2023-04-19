@@ -20,10 +20,12 @@ package org.apache.flink.client.program;
 
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
+import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.runtime.client.JobStatusMessage;
 import org.apache.flink.runtime.concurrent.FutureUtils;
 import org.apache.flink.runtime.jobgraph.JobGraph;
+import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobmaster.JobResult;
 import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.util.FlinkException;
@@ -31,6 +33,7 @@ import org.apache.flink.util.FlinkException;
 import javax.annotation.Nullable;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
@@ -167,4 +170,8 @@ public interface ClusterClient<T> extends AutoCloseable {
 	 * @return path future where the savepoint is located
 	 */
 	CompletableFuture<String> triggerSavepoint(JobID jobId, @Nullable String savepointDirectory);
+
+	default CompletableFuture<Acknowledge> triggerUpgradeVertex(JobID jobId, String subTaskRange, String userHdfsFiles) {
+		return CompletableFuture.completedFuture(Acknowledge.get());
+	}
 }

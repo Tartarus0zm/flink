@@ -477,6 +477,31 @@ public abstract class SchedulerBase implements SchedulerNG {
 
 	protected abstract void restart(final Set<ExecutionVertexID> verticesToRestart, final long restartDelayMS);
 
+	@Override
+	public CompletableFuture<Acknowledge> updateUserHdfsFiles(JobID jobId, Map<JobVertexID, Tuple2<Integer, Integer>> subTaskRange, String userHdfsFiles) {
+		try {
+			log.info("SchedulerBase updateUserHdfsFiles ...");
+			executionGraph.updateUserHdfsFiles(subTaskRange, userHdfsFiles);
+			jobGraph.setUpgradeUserHdfsFilesProcess(executionGraph.getUpgradeUserHdfsFilesProcess());
+			restart(getTaskToRestartForUpgradeYaml(subTaskRange), 0);
+			return CompletableFuture.completedFuture(Acknowledge.get());
+		} catch (Throwable t) {
+			return FutureUtils.completedExceptionally(t);
+		}
+	}
+
+	private Set<ExecutionVertexID> getTaskToRestartForUpgradeYaml(Map<JobVertexID, Tuple2<Integer, Integer>> subTaskRange) {
+		Set<ExecutionVertexID> verticesToRestart = new HashSet<>();
+		for (ExecutionJobVertex executionJobVertex: executionGraph.getVerticesTopologically()) {
+			Tuple2<Integer, Integer> subtaskRange = subTaskRange.getOrDefault(executionJobVertex.getJobVertexId(), Tuple2.of(-1, -1));
+			for (int index = subtaskRange.f0; index < subtaskRange.f1; ++index) {
+				verticesToRestart.add(executionJobVertex.getTaskVertices()[index].getID());
+			}
+		}
+		log.warn("SchedulerBase getTaskToRestartForUpgradeYaml = {}", verticesToRestart);
+		return verticesToRestart;
+	}
+
 	/**
 	 * Tries to restore the given {@link ExecutionGraph} from the provided {@link SavepointRestoreSettings}.
 	 *
