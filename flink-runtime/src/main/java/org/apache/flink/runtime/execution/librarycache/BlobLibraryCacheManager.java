@@ -189,9 +189,9 @@ public class BlobLibraryCacheManager implements LibraryCacheManager {
 			LibraryCacheEntry cacheEntry = taskCacheEntryMap.get(task);
 			if (cacheEntry != null) {
 				if (cacheEntry.unregister(task)) {
-					taskCacheEntryMap.remove(task);
 					cacheEntry.releaseClassLoader();
 				}
+				taskCacheEntryMap.remove(task);
 				if (taskCacheEntryMap.isEmpty()) {
 					cacheEntries.remove(jobId);
 				}

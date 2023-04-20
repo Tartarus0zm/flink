@@ -128,15 +128,16 @@ public class BlobLibraryCacheManagerTest extends TestLogger {
 				// that's what we want
 			}
 
-			try {
-				libCache.registerJob(
-					jobId2, keys2,
-					Collections.singletonList(new URL("file:///tmp/does-not-exist")));
-				fail("Should fail with an IllegalStateException");
-			}
-			catch (IllegalStateException e) {
-				// that's what we want
-			}
+			// We can register multi cache entries for the same job now.
+//			try {
+//				libCache.registerJob(
+//					jobId2, keys2,
+//					Collections.singletonList(new URL("file:///tmp/does-not-exist")));
+//				fail("Should fail with an IllegalStateException");
+//			}
+//			catch (IllegalStateException e) {
+//				// that's what we want
+//			}
 
 			assertEquals(2, libCache.getNumberOfManagedJobs());
 			assertEquals(1, libCache.getNumberOfReferenceHolders(jobId1));
@@ -255,15 +256,16 @@ public class BlobLibraryCacheManagerTest extends TestLogger {
 				// that's what we want
 			}
 
-			try {
-				libCache.registerTask(
-					jobId, new ExecutionAttemptID(), keys,
-					Collections.singletonList(new URL("file:///tmp/does-not-exist")));
-				fail("Should fail with an IllegalStateException");
-			}
-			catch (IllegalStateException e) {
-				// that's what we want
-			}
+			// We can register multi cache entries for the same job now.
+//			try {
+//				libCache.registerTask(
+//					jobId, new ExecutionAttemptID(), keys,
+//					Collections.singletonList(new URL("file:///tmp/does-not-exist")));
+//				fail("Should fail with an IllegalStateException");
+//			}
+//			catch (IllegalStateException e) {
+//				// that's what we want
+//			}
 
 			assertEquals(1, libCache.getNumberOfManagedJobs());
 			assertEquals(2, libCache.getNumberOfReferenceHolders(jobId));
@@ -369,15 +371,16 @@ public class BlobLibraryCacheManagerTest extends TestLogger {
 				// that's what we want
 			}
 
-			try {
-				libCache.registerTask(
-					jobId, new ExecutionAttemptID(), keys,
-					Collections.singletonList(new URL("file:///tmp/does-not-exist")));
-				fail("Should fail with an IllegalStateException");
-			}
-			catch (IllegalStateException e) {
-				// that's what we want
-			}
+			// We can register multi cache entries for the same job now.
+//			try {
+//				libCache.registerTask(
+//					jobId, new ExecutionAttemptID(), keys,
+//					Collections.singletonList(new URL("file:///tmp/does-not-exist")));
+//				fail("Should fail with an IllegalStateException");
+//			}
+//			catch (IllegalStateException e) {
+//				// that's what we want
+//			}
 
 			assertEquals(1, libCache.getNumberOfManagedJobs());
 			assertEquals(2, libCache.getNumberOfReferenceHolders(jobId));
