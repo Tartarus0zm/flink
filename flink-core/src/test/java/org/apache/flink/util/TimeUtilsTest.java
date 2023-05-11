@@ -156,13 +156,6 @@ public class TimeUtilsTest {
 			fail("exception expected");
 		} catch (IllegalArgumentException ignored) {
 		}
-
-		// negative number
-		try {
-			TimeUtils.parseDuration("-100 ms");
-			fail("exception expected");
-		} catch (IllegalArgumentException ignored) {
-		}
 	}
 
 	@Test(expected = IllegalArgumentException.class)

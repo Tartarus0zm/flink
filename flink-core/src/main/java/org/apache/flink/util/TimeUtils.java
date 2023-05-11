@@ -67,7 +67,7 @@ public class TimeUtils {
 		int pos = 0;
 
 		char current;
-		while (pos < len && (current = trimmed.charAt(pos)) >= '0' && current <= '9') {
+		while (pos < len && ((current = trimmed.charAt(pos)) >= '0' && current <= '9' || current == '-')) {
 			pos++;
 		}
 
