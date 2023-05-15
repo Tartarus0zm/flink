@@ -294,6 +294,10 @@ abstract class TableTestUtilBase(test: TableTestBase, isStreamingMode: Boolean) 
     verifyPlanNotExpected(getTableEnv.sqlQuery(sql), notExpected: _*)
   }
 
+  def verifyPlanExpected(sql: String, expected: String*): Unit = {
+    verifyPlanExpected(getTableEnv.sqlQuery(sql), expected: _*)
+  }
+
   def verifyPlanNotExpected(table: Table, notExpected: String*): Unit = {
     require(notExpected.nonEmpty)
     val relNode = TableTestUtil.toRelNode(table)
@@ -304,6 +308,19 @@ abstract class TableTestUtilBase(test: TableTestBase, isStreamingMode: Boolean) 
       withRowType = false)
     val result = notExpected.forall(!optimizedPlan.contains(_))
     val message = s"\nactual plan:\n$optimizedPlan\nnot expected:\n${notExpected.mkString(", ")}"
+    assertTrue(message, result)
+  }
+
+  def verifyPlanExpected(table: Table, expected: String*): Unit = {
+    require(expected.nonEmpty)
+    val relNode = TableTestUtil.toRelNode(table)
+    val optimizedPlan = getOptimizedPlan(
+      Array(relNode),
+      explainLevel = SqlExplainLevel.DIGEST_ATTRIBUTES,
+      withRetractTraits = false,
+      withRowType = false)
+    val result = expected.forall(optimizedPlan.contains(_))
+    val message = s"\nactual plan:\n$optimizedPlan\n expected:\n${expected.mkString(", ")}"
     assertTrue(message, result)
   }
 

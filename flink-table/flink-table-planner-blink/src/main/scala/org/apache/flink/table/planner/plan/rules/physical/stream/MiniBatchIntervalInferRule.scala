@@ -20,7 +20,7 @@ package org.apache.flink.table.planner.plan.rules.physical.stream
 
 import org.apache.flink.table.api.config.ExecutionConfigOptions
 import org.apache.flink.table.planner.plan.`trait`.{MiniBatchInterval, MiniBatchIntervalTrait, MiniBatchIntervalTraitDef, MiniBatchMode}
-import org.apache.flink.table.planner.plan.nodes.physical.stream.{StreamExecDataStreamScan, StreamExecGroupWindowAggregate, StreamExecMiniBatchAssigner, StreamExecTableSourceScan, StreamExecWatermarkAssigner, StreamPhysicalRel}
+import org.apache.flink.table.planner.plan.nodes.physical.stream.{StreamExecDataStreamScan,StreamExecDeduplicate, StreamExecGroupWindowAggregate, StreamExecMiniBatchAssigner, StreamExecTableSourceScan, StreamExecWatermarkAssigner, StreamPhysicalRel}
 import org.apache.flink.table.planner.plan.utils.FlinkRelOptUtil
 import org.apache.calcite.plan.RelOptRule._
 import org.apache.calcite.plan.hep.HepRelVertex
@@ -65,6 +65,8 @@ class MiniBatchIntervalInferRule extends RelOptRule(
     val config = FlinkRelOptUtil.getTableConfigFromContext(rel)
     val miniBatchEnabled = config.getConfiguration.getBoolean(
       ExecutionConfigOptions.TABLE_EXEC_MINIBATCH_ENABLED)
+    val miniBatchDeduplicateWaterMarkEnabled = config.getConfiguration.getBoolean(
+      ExecutionConfigOptions.TABLE_EXEC_MINIBATCH_DEDUPLICATE_WATERMARK_ENABLED)
 
     val updatedTrait = rel match {
       case _: StreamExecGroupWindowAggregate =>
@@ -74,6 +76,14 @@ class MiniBatchIntervalInferRule extends RelOptRule(
       case _: StreamExecWatermarkAssigner => MiniBatchIntervalTrait.NONE
 
       case _: StreamExecMiniBatchAssigner => MiniBatchIntervalTrait.NONE
+
+      case _: StreamExecDeduplicate => if (rel.requireWatermark && miniBatchEnabled && miniBatchDeduplicateWaterMarkEnabled) {
+        val mergedInterval = FlinkRelOptUtil.mergeMiniBatchInterval(
+          miniBatchIntervalTrait.getMiniBatchInterval, MiniBatchInterval(0, MiniBatchMode.RowTime))
+        new MiniBatchIntervalTrait(mergedInterval)
+      } else {
+        miniBatchIntervalTrait
+      }
 
       case _ => if (rel.requireWatermark && miniBatchEnabled) {
         val mergedInterval = FlinkRelOptUtil.mergeMiniBatchInterval(

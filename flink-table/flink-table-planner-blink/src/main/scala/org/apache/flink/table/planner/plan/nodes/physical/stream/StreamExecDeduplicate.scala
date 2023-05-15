@@ -73,7 +73,7 @@ class StreamExecDeduplicate(
 
   override def producesRetractions: Boolean = false
 
-  override def requireWatermark: Boolean = false
+  override def requireWatermark: Boolean = isRowtime
 
   override def deriveRowType(): RelDataType = getInput.getRowType
 

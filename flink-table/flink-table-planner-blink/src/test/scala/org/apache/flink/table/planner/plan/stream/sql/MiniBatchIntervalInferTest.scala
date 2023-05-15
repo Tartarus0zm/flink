@@ -26,7 +26,6 @@ import org.apache.flink.table.api.scala._
 import org.apache.flink.table.planner.plan.utils.WindowEmitStrategy.{TABLE_EXEC_EMIT_EARLY_FIRE_DELAY, TABLE_EXEC_EMIT_EARLY_FIRE_ENABLED}
 import org.apache.flink.table.planner.utils.{TableConfigUtils, TableTestBase}
 import org.apache.flink.table.types.logical.{BigIntType, IntType, VarCharType}
-
 import org.junit.{Before, Test}
 
 class MiniBatchIntervalInferTest extends TableTestBase {
@@ -148,6 +147,32 @@ class MiniBatchIntervalInferTest extends TableTestBase {
       """.stripMargin
 
     util.verifyPlan(sql)
+  }
+
+  @Test
+  def testRowtimeDeduplicateWithMiniBatch(): Unit = {
+    util.addTableWithWatermark("MyTable3", util.tableEnv.scan("MyTable1"), "rowtime", 0)
+    util.tableEnv.getConfig.getConfiguration.setString(
+      ExecutionConfigOptions.TABLE_EXEC_MINIBATCH_ALLOW_LATENCY, "1 s")
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      ExecutionConfigOptions.TABLE_EXEC_MINIBATCH_DEDUPLICATE_WATERMARK_ENABLED, true)
+
+    val sql = {
+      """
+        | SELECT a,b,c
+        | FROM (
+        |   SELECT a,b,c,
+        |   ROW_NUMBER() OVER (PARTITION BY c ORDER BY rowtime desc) as rk
+        |   FROM MyTable3
+        | )
+        | where rk=1
+      """.stripMargin
+    }
+    util.verifyPlanExpected(sql, "MiniBatchAssigner(interval=[1000ms], mode=[RowTime]")
+
+    util.tableEnv.getConfig.getConfiguration.setBoolean(
+      ExecutionConfigOptions.TABLE_EXEC_MINIBATCH_DEDUPLICATE_WATERMARK_ENABLED, false)
+    util.verifyPlanExpected(sql, "MiniBatchAssigner(interval=[1000ms], mode=[ProcTime]")
   }
 
   @Test

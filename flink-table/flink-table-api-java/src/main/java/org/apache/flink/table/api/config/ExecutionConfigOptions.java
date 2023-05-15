@@ -261,6 +261,13 @@ public class ExecutionConfigOptions {
 			.withDescription("Specifies whether to enable deduplicate MiniBatch only retract once optimization. " +
 				"if is enabled, mini-batch bundle only keep the first or last row in memory.");
 
+	@Documentation.TableOption(execMode = Documentation.ExecMode.STREAMING)
+	public static final ConfigOption<Boolean> TABLE_EXEC_MINIBATCH_DEDUPLICATE_WATERMARK_ENABLED =
+		key(ConfigConstants.KWAI_TABLE_CONF_PREFIX + "table.exec.mini-batch.deduplicate.watermark.enabled")
+			.defaultValue(false)
+			.withDescription("Specifies whether require watermark when mini-batch duplicate. " +
+				"if is disabled, MiniBatchAssigner will use proc-time when duplicate,else use row-time.");
+
 	public static final ConfigOption<Boolean> TABLE_EXEC_MINIBATCH_WINDOW_AGG_ENABLED =
 		key(KWAI_TABLE_CONF_PREFIX + "table.exec.mini-batch.window-agg.enabled")
 			.defaultValue(false)
