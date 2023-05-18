@@ -35,4 +35,11 @@ public class KwaiOptions {
 			.defaultValue(false)
 			.withDescription("When it is Rebalance/Rescale policy, " +
 				"whether to choose the channel with the least amount of data to write out data.");
+
+	public static final ConfigOption<Boolean> KWAI_ROCKSDB_LOCAL_DIR_UNDER_CONTAINER =
+		key("kwai.rocksdb.local.dir.under.container")
+			.booleanType()
+			.defaultValue(true)
+			.withDescription("Store the sst file of rocksdb under yarn container dir, " +
+				"then it will be clean after container finish.");
 }

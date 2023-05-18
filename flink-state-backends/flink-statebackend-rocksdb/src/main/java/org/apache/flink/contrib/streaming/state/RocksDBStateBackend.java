@@ -24,6 +24,7 @@ import org.apache.flink.api.common.typeutils.TypeSerializer;
 import org.apache.flink.configuration.CheckpointingOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.IllegalConfigurationException;
+import org.apache.flink.configuration.KwaiOptions;
 import org.apache.flink.core.fs.CloseableRegistry;
 import org.apache.flink.core.fs.Path;
 import org.apache.flink.metrics.MetricGroup;
@@ -67,6 +68,7 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Random;
 import java.util.UUID;
@@ -435,6 +437,7 @@ public class RocksDBStateBackend extends AbstractStateBackend implements Configu
 		// initialize the paths where the local RocksDB files should be stored
 		if (localRocksDbDirectories == null) {
 			// initialize from the temp directories
+			LOG.info("init rocksdb local dir from spill dir");
 			initializedDbBasePaths = env.getIOManager().getSpillingDirectories();
 		}
 		else {
@@ -459,6 +462,11 @@ public class RocksDBStateBackend extends AbstractStateBackend implements Configu
 				throw new IOException("No local storage directories available. " + errorMessage);
 			} else {
 				initializedDbBasePaths = dirs.toArray(new File[dirs.size()]);
+				List<String> listStr = new LinkedList<>();
+				for (File file : initializedDbBasePaths) {
+					listStr.add(file.getAbsolutePath());
+				}
+				LOG.info("init initializedDbBasePaths {}", String.join(",", listStr));
 			}
 		}
 
@@ -517,8 +525,15 @@ public class RocksDBStateBackend extends AbstractStateBackend implements Configu
 
 		lazyInitializeForJob(env, fileCompatibleIdentifier);
 
+
+		File localRocksdbBasePath;
+		if (env.getTaskManagerInfo().getConfiguration().get(KwaiOptions.KWAI_ROCKSDB_LOCAL_DIR_UNDER_CONTAINER)) {
+			localRocksdbBasePath = new File(System.getenv("PWD"), "rocksdb-sst");
+		} else {
+			localRocksdbBasePath = getNextStoragePath();
+		}
 		File instanceBasePath = new File(
-			getNextStoragePath(),
+			localRocksdbBasePath,
 			"job_" + jobId + "_op_" + fileCompatibleIdentifier + "_uuid_" + UUID.randomUUID());
 
 		LocalRecoveryConfig localRecoveryConfig =
