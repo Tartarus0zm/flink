@@ -1225,9 +1225,13 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 			validateRunsInMainThread();
 			log.info("The heartbeat of TaskManager with id {} timed out.", resourceID);
 
+			WorkerRegistration<WorkerType> workerRegistration = taskExecutors.get(resourceID);
 			closeTaskManagerConnection(
 				resourceID,
 				new TimeoutException("The heartbeat of TaskManager with id " + resourceID + "  timed out."));
+			if (workerRegistration != null) {
+				stopWorker(workerRegistration.getWorker());
+			}
 		}
 
 		@Override
