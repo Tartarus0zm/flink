@@ -19,6 +19,7 @@
 
 package org.apache.flink.runtime.scheduler;
 
+import org.apache.flink.api.common.ExecutionConfig;
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.common.restartstrategy.RestartStrategies;
@@ -107,7 +108,6 @@ import org.apache.flink.runtime.webmonitor.WebMonitorUtils;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.InstantiationUtil;
 import org.apache.flink.util.IterableUtils;
-import org.apache.flink.util.function.FunctionUtils;
 
 import org.apache.flink.shaded.guava18.com.google.common.collect.Iterables;
 
@@ -133,6 +133,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
+import static org.apache.flink.runtime.state.KeyGroupRangeAssignment.checkParallelismPreconditions;
 import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 import static org.apache.flink.util.Preconditions.checkState;
@@ -144,21 +145,25 @@ public abstract class SchedulerBase implements SchedulerNG {
 
 	private final Logger log;
 
-	private final JobGraph jobGraph;
+	protected final JobGraph jobGraph;
 
-	private final ExecutionGraph executionGraph;
+	private ExecutionGraph executionGraph;
 
-	private final SchedulingTopology schedulingTopology;
+	private final JobStatusListener jobStatusListener;
 
-	protected final StateLocationRetriever stateLocationRetriever;
+	private final TaskFailureListener taskFailureListener;
 
-	protected final InputsLocationsRetriever inputsLocationsRetriever;
+	private SchedulingTopology schedulingTopology;
+
+	protected StateLocationRetriever stateLocationRetriever;
+
+	protected InputsLocationsRetriever inputsLocationsRetriever;
 
 	private final BackPressureStatsTracker backPressureStatsTracker;
 
 	private final Executor ioExecutor;
 
-	private final Configuration jobMasterConfiguration;
+	protected final Configuration jobMasterConfiguration;
 
 	private SlotProvider slotProvider;
 
@@ -182,10 +187,19 @@ public abstract class SchedulerBase implements SchedulerNG {
 
 	protected final ExecutionVertexVersioner executionVertexVersioner;
 
-	private final OperationLogManager operationLogManager;
-	private final JobMasterFailOverHandler jobMasterFailOverHandler;
+	private OperationLogManager operationLogManager;
+	private JobMasterFailOverHandler jobMasterFailOverHandler;
 
 	private final long cancelJobAfterSyncSavepointTimeout;
+	// TODO: Support these values in restful interface by dynamic.
+	protected final long redundantTaskManagersWaitingTimeInRescaling;
+	protected final boolean stopWithSavepointInRescaling;
+	protected final boolean changeSourceParallelismInRescaling;
+	protected final boolean ensureRedundantTaskManagersSatisfied;
+	private final ShuffleMaster shuffleMaster;
+	private final JobMasterPartitionTracker partitionTracker;
+
+	private boolean inRescaling;
 
 	private ComponentMainThreadExecutor mainThreadExecutor = new ComponentMainThreadExecutor.DummyComponentMainThreadExecutor(
 		"SchedulerBase is not initialized with proper main thread executor. " +
@@ -209,7 +223,9 @@ public abstract class SchedulerBase implements SchedulerNG {
 		final ShuffleMaster<?> shuffleMaster,
 		final JobMasterPartitionTracker partitionTracker,
 		final ExecutionVertexVersioner executionVertexVersioner,
-		final boolean legacyScheduling) throws Exception {
+		final boolean legacyScheduling,
+		final JobStatusListener jobStatusListener,
+		final TaskFailureListener taskFailureListener) throws Exception {
 
 		this.log = checkNotNull(log);
 		this.jobGraph = checkNotNull(jobGraph);
@@ -240,22 +256,73 @@ public abstract class SchedulerBase implements SchedulerNG {
 		this.slotRequestTimeout = checkNotNull(slotRequestTimeout);
 		this.executionVertexVersioner = checkNotNull(executionVertexVersioner);
 		this.legacyScheduling = legacyScheduling;
+		this.shuffleMaster = shuffleMaster;
+		this.partitionTracker = partitionTracker;
+		this.jobStatusListener = jobStatusListener;
+		this.taskFailureListener = taskFailureListener;
 
-		this.executionGraph = createAndRestoreExecutionGraph(jobManagerJobMetricGroup, checkNotNull(shuffleMaster), checkNotNull(partitionTracker));
+		this.cancelJobAfterSyncSavepointTimeout = jobMasterConfiguration.getLong(
+			JobManagerOptions.CANCEL_AFTER_SYNC_SAVEPOINT_FINISH_TIMEOUT);
+		checkArgument(cancelJobAfterSyncSavepointTimeout > 0);
+		this.redundantTaskManagersWaitingTimeInRescaling =
+			jobMasterConfiguration
+				.get(JobManagerOptions.REDUNDANT_TASKMANAGERS_WAITING_TIME)
+				.toMillis();
+		this.stopWithSavepointInRescaling =
+			jobMasterConfiguration.getBoolean(
+				JobManagerOptions.STOP_WITH_SAVEPOINT_IN_RESCALING);
+		this.changeSourceParallelismInRescaling =
+			jobMasterConfiguration.getBoolean(
+				JobManagerOptions.CHANGE_SOURCE_PARALLELISM_IN_RESCALING);
+		this.ensureRedundantTaskManagersSatisfied =
+				jobMasterConfiguration.getBoolean(
+						JobManagerOptions.ENSURE_REDUNDANT_TASKMANAGERS_SATISFIED);
+		this.inRescaling = false;
+
+		initExecutionGraph(jobGraph.getLatestParallelism());
+	}
+
+	protected void initExecutionGraph(int parallelism) throws Exception {
+		if (parallelism != ExecutionConfig.PARALLELISM_DEFAULT) {
+		jobGraph.getVertices().forEach(jobVertex -> {
+			if (!jobVertex.isInputVertex() || changeSourceParallelismInRescaling){
+				jobVertex.setParallelism(parallelism);
+			}
+		});
+		log.info("Reset job's parallelism to {},changeSourceParallelismInRescaling:{}.",
+				parallelism,
+				changeSourceParallelismInRescaling);
+		}
+		boolean executionGraphUpdated = (null != this.executionGraph);
+		this.executionGraph = createAndRestoreExecutionGraph(jobManagerJobMetricGroup,
+				checkNotNull(shuffleMaster),
+				checkNotNull(partitionTracker),
+				jobStatusListener,
+				taskFailureListener);
 		this.schedulingTopology = executionGraph.getSchedulingTopology();
-
 		this.stateLocationRetriever =
 			executionVertexId -> getExecutionVertex(executionVertexId).getPreferredLocationBasedOnState();
 		this.inputsLocationsRetriever = new ExecutionGraphToInputsLocationsRetrieverAdapter(executionGraph);
 
 		this.operationLogManager = new OperationLogManager(
-			OperationLogStoreLoader.loadOperationLogStore(jobGraph.getJobID(), jobMasterConfiguration));
+				OperationLogStoreLoader.loadOperationLogStore(jobGraph.getJobID(), jobMasterConfiguration));
 		this.jobMasterFailOverHandler = new JobMasterFailOverHandler(operationLogManager, executionGraph);
-		this.cancelJobAfterSyncSavepointTimeout = jobMasterConfiguration.getLong(
-			JobManagerOptions.CANCEL_AFTER_SYNC_SAVEPOINT_FINISH_TIMEOUT);
-		checkArgument(cancelJobAfterSyncSavepointTimeout > 0);
-
 		registerJobMasterFailOverHandler();
+		if (executionGraphUpdated) {
+			setMainThreadExecutor(mainThreadExecutor);
+			onExecutionGraphUpdated();
+		}
+	}
+
+	public boolean isInRescaling() {
+		return inRescaling;
+	}
+
+	public void setInRescaling(boolean inRescaling) {
+		this.inRescaling = inRescaling;
+	}
+
+	protected void onExecutionGraphUpdated(){
 	}
 
 	public void setSlotProvider(SlotProvider slotProvider) {
@@ -383,9 +450,13 @@ public abstract class SchedulerBase implements SchedulerNG {
 	private ExecutionGraph createAndRestoreExecutionGraph(
 		JobManagerJobMetricGroup currentJobManagerJobMetricGroup,
 		ShuffleMaster<?> shuffleMaster,
-		JobMasterPartitionTracker partitionTracker) throws Exception {
+		JobMasterPartitionTracker partitionTracker,
+		JobStatusListener jobStatusListener,
+		TaskFailureListener taskFailureListener) throws Exception {
 
 		ExecutionGraph newExecutionGraph = createExecutionGraph(currentJobManagerJobMetricGroup, shuffleMaster, partitionTracker);
+		newExecutionGraph.registerJobStatusListener(jobStatusListener);
+		newExecutionGraph.registerTaskFailureListener(taskFailureListener);
 
 		final CheckpointCoordinator checkpointCoordinator = newExecutionGraph.getCheckpointCoordinator();
 
@@ -715,8 +786,133 @@ public abstract class SchedulerBase implements SchedulerNG {
 	}
 
 	@Override
-	public CompletableFuture<Void> getTerminationFuture() {
-		return executionGraph.getTerminationFuture().thenApply(FunctionUtils.nullFn());
+	public CompletableFuture<Acknowledge> rescale(int parallelism) {
+		mainThreadExecutor.assertRunningInMainThread();
+		CompletableFuture<Acknowledge> resultFuture = new CompletableFuture<>();
+		log.info("Current inRescaling:{}.", inRescaling);
+		try {
+			checkParallelismPreconditions(parallelism);
+		} catch (IllegalArgumentException e){
+			resultFuture.completeExceptionally(e);
+			return resultFuture;
+		}
+		setInRescaling(true);
+		log.info("Begin to rescale the job {}({}).", jobGraph.getName(), jobGraph.getJobID());
+		CompletableFuture<Acknowledge> resourceFuture = tryAllocateResourceForRescaling(parallelism);
+		CompletableFuture<Acknowledge> stopFuture = stopInRescaling(resourceFuture, resultFuture);
+		startInRescaling(parallelism, stopFuture, resultFuture);
+		resultFuture.whenComplete((ignore, throwable) -> {
+			if (null != throwable) {
+				setInRescaling(false);
+				log.warn("Rescaling completed with error.", throwable);
+			}
+		});
+		return resultFuture;
+	}
+
+	private CompletableFuture<Acknowledge> stopInRescaling(CompletableFuture<Acknowledge> resourceFuture, CompletableFuture<Acknowledge> resultFuture){
+		return resourceFuture.whenCompleteAsync((ignore, throwable) -> {
+			mainThreadExecutor.assertRunningInMainThread();
+			if (resultFuture.isDone()) {
+				return;
+			}
+			if (!inRescaling) {
+				resultFuture.completeExceptionally(new IllegalStateException("Rescale has been terminated."));
+				return;
+			}
+			if (null != throwable) {
+				log.warn("Apply for slots in advance Exception: ", throwable);
+				if (ensureRedundantTaskManagersSatisfied) {
+					log.error("abort rescale.");
+					resultFuture.completeExceptionally(throwable);
+					return;
+				}
+			}
+
+			checkState(JobStatus.RUNNING.equals(executionGraph.getState()), "The job status is not running when stop in rescaling.");
+			log.info("Begin to stop the job {}({}) with stopWithSavepoint {} in rescaling.",
+				jobGraph.getName(),
+				jobGraph.getJobID(),
+				stopWithSavepointInRescaling);
+
+			if (stopWithSavepointInRescaling) {
+				stopWithSavepoint(null, false);
+			} else {
+				cancel();
+			}
+		}, getMainThreadExecutor());
+	}
+
+	private void startInRescaling(int parallelism, CompletableFuture<Acknowledge> stopFuture, CompletableFuture<Acknowledge> resultFuture) {
+		stopFuture.whenCompleteAsync((ack, throwable) -> {
+			mainThreadExecutor.assertRunningInMainThread();
+			if (resultFuture.isDone()) {
+				return;
+			}
+			if (null != throwable) {
+				log.warn("stopInRescaling Exception: ", throwable);
+			}
+			getTerminationFuture().thenAcceptAsync(jobStatus -> {
+				if (!inRescaling) {
+					resultFuture.completeExceptionally(new IllegalStateException("Rescale has been terminated."));
+					return;
+				}
+				if (JobStatus.CANCELED.equals(jobStatus) || JobStatus.FINISHED.equals(jobStatus)) {
+					log.info("Begin to start the job {}({}) in rescaling.", jobGraph.getName(), jobGraph.getJobID());
+					try {
+						initExecutionGraph(parallelism);
+					} catch (Exception e) {
+						log.error("Fail to rescale the job {}.", jobGraph.getJobID(), e);
+						resultFuture.completeExceptionally(e);
+						return;
+					}
+					startScheduling();
+					resultFuture.complete(Acknowledge.get());
+				} else {
+					resultFuture.completeExceptionally(new IllegalStateException("The jobStatus "
+							+ jobStatus
+							+ " is not "
+							+ JobStatus.CANCELED
+							+ " or "
+							+ JobStatus.FINISHED
+							+ " when start in rescaling."));
+				}
+			}, getMainThreadExecutor());
+		}, getMainThreadExecutor());
+	}
+
+    /**
+     * Apply for slots in advance for rescale, if the allocation of slots is abnormal or timeout,
+     * the rescaling will be terminated.
+     *
+     * @param parallelism New parallelism of execution graph.
+     * @return future for slots allocation.
+     */
+	private CompletableFuture<Acknowledge> tryAllocateResourceForRescaling(int parallelism) {
+		int parallelismDiff = parallelism - getJobGraph().getMaximumParallelism();
+		if (parallelismDiff > 0) {
+			log.info(
+				"Try to allocate {} redundant physical slot for rescaling by advance with timeout {} ms.",
+				parallelismDiff, redundantTaskManagersWaitingTimeInRescaling);
+			CompletableFuture<Acknowledge> allocateRedundantSlotsFuture = allocateRedundantSlots(parallelismDiff);
+			FutureUtils.orTimeout(allocateRedundantSlotsFuture,
+					redundantTaskManagersWaitingTimeInRescaling,
+					TimeUnit.MILLISECONDS,
+					mainThreadExecutor);
+			return allocateRedundantSlotsFuture;
+		} else {
+			log.info("rescaling to smaller,no need allocate resource in advance.");
+			return CompletableFuture.completedFuture(Acknowledge.get());
+		}
+	}
+
+	public CompletableFuture<Acknowledge> allocateRedundantSlots(int requestedSlotNumber) {
+		return CompletableFuture.completedFuture(Acknowledge.get());
+	}
+
+	@Override
+	public CompletableFuture<JobStatus> getTerminationFuture() {
+		return executionGraph.getTerminationFuture();
 	}
 
 	@Override
@@ -963,7 +1159,6 @@ public abstract class SchedulerBase implements SchedulerNG {
 	@Override
 	public CompletableFuture<String> triggerSavepoint(final String targetDirectory, final boolean cancelJob) {
 		mainThreadExecutor.assertRunningInMainThread();
-
 		final CheckpointCoordinator checkpointCoordinator = executionGraph.getCheckpointCoordinator();
 		if (checkpointCoordinator == null) {
 			throw new IllegalStateException(

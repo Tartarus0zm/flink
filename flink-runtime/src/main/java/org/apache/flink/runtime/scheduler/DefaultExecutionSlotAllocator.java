@@ -29,6 +29,7 @@ import org.apache.flink.runtime.jobmanager.scheduler.ScheduledUnit;
 import org.apache.flink.runtime.jobmaster.LogicalSlot;
 import org.apache.flink.runtime.jobmaster.SlotRequestId;
 import org.apache.flink.runtime.jobmaster.slotpool.SlotProvider;
+import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
 
@@ -244,4 +245,10 @@ public class DefaultExecutionSlotAllocator implements ExecutionSlotAllocator {
 	int getNumberOfPendingSlotAssignments() {
 		return pendingSlotAssignments.size();
 	}
+
+	@Override
+	public CompletableFuture<Acknowledge> allocateRedundantSlots(int number) {
+		return CompletableFuture.completedFuture(Acknowledge.get());
+	}
+
 }

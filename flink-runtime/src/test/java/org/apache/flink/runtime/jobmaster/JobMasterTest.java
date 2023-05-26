@@ -695,6 +695,11 @@ public class JobMasterTest extends TestLogger {
 		}
 
 		@Override
+		public CompletableFuture<Acknowledge> allocateRedundantSlots(int number) {
+			return CompletableFuture.completedFuture(Acknowledge.get());
+		}
+
+		@Override
 		public void releaseSlot(@Nonnull SlotRequestId slotRequestId, @Nullable Throwable cause) {
 			throw new UnsupportedOperationException("TestingSlotPool does not support this operation.");
 		}

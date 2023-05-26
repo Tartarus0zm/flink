@@ -57,7 +57,6 @@ import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
 import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobmanager.JobGraphStore;
-import org.apache.flink.runtime.jobmanager.JobGraphWriter;
 import org.apache.flink.runtime.jobmanager.OnCompletionActions;
 import org.apache.flink.runtime.jobmanager.PartitionProducerDisposedException;
 import org.apache.flink.runtime.jobmaster.factories.JobManagerJobMetricGroupFactory;
@@ -282,8 +281,8 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 		this.shuffleMaster = checkNotNull(shuffleMaster);
 
 		this.jobManagerJobMetricGroup = jobMetricGroupFactory.create(jobGraph);
-		this.schedulerNG = createScheduler(jobManagerJobMetricGroup);
-		this.jobStatusListener = null;
+		this.jobStatusListener = new JobManagerJobStatusListener();
+		this.schedulerNG = createScheduler(jobManagerJobMetricGroup, jobStatusListener);
 
 		this.resourceManagerConnection = null;
 		this.establishedResourceManagerConnection = null;
@@ -317,7 +316,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 			() -> totalFailDeserializedRecordNum);
 	}
 
-	private SchedulerNG createScheduler(final JobManagerJobMetricGroup jobManagerJobMetricGroup) throws Exception {
+	private SchedulerNG createScheduler(final JobManagerJobMetricGroup jobManagerJobMetricGroup, JobStatusListener jobStatusListener) throws Exception {
 		return schedulerNGFactory.createInstance(
 			log,
 			jobGraph,
@@ -333,7 +332,9 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 			jobManagerJobMetricGroup,
 			jobMasterConfiguration.getSlotRequestTimeout(),
 			shuffleMaster,
-			partitionTracker);
+			partitionTracker,
+			jobStatusListener,
+			new JobManagerTaskFailureListener());
 	}
 
 	//----------------------------------------------------------------------------------------------
@@ -409,6 +410,10 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 
 	@Override
 	public CompletableFuture<Acknowledge> cancel(Time timeout) {
+		if (schedulerNG.isInRescaling()) {
+			log.warn("The job is in rescaling, try to abort rescale.");
+			schedulerNG.setInRescaling(false);
+		}
 		schedulerNG.cancel();
 
 		return CompletableFuture.completedFuture(Acknowledge.get());
@@ -777,7 +782,9 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 			@Nullable final String targetDirectory,
 			final boolean cancelJob,
 			final Time timeout) {
-
+		if (schedulerNG.isInRescaling()) {
+			return FutureUtils.completedExceptionally(new IllegalStateException("The job is in rescaling, can not trigger savepoint, please wait a moment."));
+		}
 		return schedulerNG.triggerSavepoint(targetDirectory, cancelJob);
 	}
 
@@ -786,7 +793,9 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 			@Nullable final String targetDirectory,
 			final boolean advanceToEndOfEventTime,
 			final Time timeout) {
-
+			if (schedulerNG.isInRescaling()) {
+				return FutureUtils.completedExceptionally(new IllegalStateException("The job is in rescaling, can not stop, please wait a moment."));
+			}
 		return schedulerNG.stopWithSavepoint(targetDirectory, advanceToEndOfEventTime);
 	}
 
@@ -877,6 +886,17 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 	@Override
 	public CompletableFuture<Acknowledge> upgrade(JobID jobId, JobGraph jobGraph, Time timeout) {
 		return schedulerNG.upgrade(jobId, jobGraph);
+	}
+
+	@Override
+	public CompletableFuture<Acknowledge> rescale(int parallelism){
+		if (schedulerNG.isInRescaling()){
+			return  FutureUtils.completedExceptionally(new IllegalStateException("The job is in rescaling, can not repeat rescale, please wait a moment."));
+		}
+		if (!JobStatus.RUNNING.equals(schedulerNG.requestJobStatus())){
+			return FutureUtils.completedExceptionally(new RuntimeException("The job status is not in running,can not rescale."));
+		}
+		return schedulerNG.rescale(parallelism);
 	}
 
 	@Override
@@ -1076,7 +1096,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 		} else {
 			suspendAndClearSchedulerFields(new FlinkException("ExecutionGraph is being reset in order to be rescheduled."));
 			final JobManagerJobMetricGroup newJobManagerJobMetricGroup = jobMetricGroupFactory.create(jobGraph);
-			final SchedulerNG newScheduler = createScheduler(newJobManagerJobMetricGroup);
+			final SchedulerNG newScheduler = createScheduler(newJobManagerJobMetricGroup, jobStatusListener);
 			final CheckpointCoordinator checkpointCoordinator = newScheduler.getCheckpointCoordinator();
 			if (checkpointCoordinator != null) {
 				final boolean isCheckpointSchedulerEnabled = highAvailabilityServices.getRunningJobsRegistry().isJobCheckpointSchedulerEnabled(jobGraph.getJobID());
@@ -1094,12 +1114,6 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 	}
 
 	private void startScheduling() {
-		checkState(jobStatusListener == null);
-		// register self as job status change listener
-		jobStatusListener = new JobManagerJobStatusListener();
-		schedulerNG.registerJobStatusListener(jobStatusListener);
-		schedulerNG.registerTaskFailureListener(new JobManagerTaskFailureListener());
-
 		schedulerNG.startScheduling();
 	}
 
@@ -1146,17 +1160,22 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 		if (resourceManagerConnection != null && resourceManagerConnection.getTargetGateway() != null) {
 			resourceManagerConnection.getTargetGateway().jobStatusChanged(jobGraph.getJobID(), newJobStatus);
 		}
-
+		boolean inRescaling = schedulerNG.isInRescaling();
+		log.debug("The job {}({}) state change to {}, inRescaling [{}].", jobGraph.getName(), jobGraph.getJobID(), newJobStatus, inRescaling);
 		if (JobStatus.RUNNING == newJobStatus) {
+			if (inRescaling) {
+				schedulerNG.setInRescaling(false);
+				log.info("The job {}({}) state change to {}, rescale has completed.", jobGraph.getName(), jobGraph.getJobID(), newJobStatus);
+			}
 			sourceCoordinator.reset();
-		}
-
-		if (newJobStatus.isGloballyTerminalState()) {
+		} else if (newJobStatus.isGloballyTerminalState()) {
+			if (inRescaling && (JobStatus.FINISHED.equals(newJobStatus) || JobStatus.CANCELED.equals(newJobStatus))){
+				return;
+			}
 			runAsync(() -> registeredTaskManagers.keySet()
 				.forEach(newJobStatus == JobStatus.FINISHED
 					? partitionTracker::stopTrackingAndReleaseOrPromotePartitionsFor
 					: partitionTracker::stopTrackingAndReleasePartitionsFor));
-
 			final ArchivedExecutionGraph archivedExecutionGraph = schedulerNG.requestJob();
 			scheduledExecutorService.execute(() -> jobCompletionActions.jobReachedGloballyTerminalState(archivedExecutionGraph));
 		}

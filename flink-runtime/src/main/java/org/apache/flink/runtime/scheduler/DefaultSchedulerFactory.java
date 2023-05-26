@@ -24,6 +24,8 @@ import org.apache.flink.configuration.Configuration;
 import org.apache.flink.runtime.blob.BlobWriter;
 import org.apache.flink.runtime.checkpoint.CheckpointRecoveryFactory;
 import org.apache.flink.runtime.concurrent.ScheduledExecutorServiceAdapter;
+import org.apache.flink.runtime.executiongraph.JobStatusListener;
+import org.apache.flink.runtime.executiongraph.TaskFailureListener;
 import org.apache.flink.runtime.executiongraph.failover.flip1.FailoverStrategyFactoryLoader;
 import org.apache.flink.runtime.executiongraph.failover.flip1.RestartBackoffTimeStrategy;
 import org.apache.flink.runtime.executiongraph.failover.flip1.RestartBackoffTimeStrategyFactoryLoader;
@@ -62,7 +64,9 @@ public class DefaultSchedulerFactory implements SchedulerNGFactory {
 		final JobManagerJobMetricGroup jobManagerJobMetricGroup,
 		final Time slotRequestTimeout,
 		final ShuffleMaster<?> shuffleMaster,
-		final JobMasterPartitionTracker partitionTracker) throws Exception {
+		final JobMasterPartitionTracker partitionTracker,
+		final JobStatusListener jobStatusListener,
+		final TaskFailureListener taskFailureListener) throws Exception {
 
 		final DefaultSchedulerComponents schedulerComponents = createSchedulerComponents(
 			log,
@@ -104,6 +108,8 @@ public class DefaultSchedulerFactory implements SchedulerNGFactory {
 			restartBackoffTimeStrategy,
 			new DefaultExecutionVertexOperations(),
 			new ExecutionVertexVersioner(),
-			schedulerComponents.getAllocatorFactory());
+			schedulerComponents.getAllocatorFactory(),
+			jobStatusListener,
+			taskFailureListener);
 	}
 }

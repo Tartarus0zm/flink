@@ -153,6 +153,10 @@ public class SlotManagerImpl implements SlotManager {
 
 	private final boolean needFindPendingSlotRequest;
 
+	private CompletableFuture<Acknowledge> temporaryRedundantSlotFuture;
+
+	private int temporaryRedundantSlotNum;
+
 	public SlotManagerImpl(
 			ScheduledExecutor scheduledExecutor,
 			SlotManagerConfiguration slotManagerConfiguration,
@@ -658,8 +662,8 @@ public class SlotManagerImpl implements SlotManager {
 			pendingTaskManagerSlot = null;
 		}
 
-		LOG.info("For container {}'s slot, pendingTaskManagerSlot is {}, needFindPendingSlotRequest is {}.",
-			taskManagerConnection.getResourceID(), pendingTaskManagerSlot, needFindPendingSlotRequest);
+		LOG.info("For container {}'s slot, pendingTaskManagerSlot is {}, needFindPendingSlotRequest is {}, allocationId is {}.",
+			taskManagerConnection.getResourceID(), pendingTaskManagerSlot, needFindPendingSlotRequest, allocationId);
 
 		if (pendingTaskManagerSlot == null) {
 			updateSlot(slotId, allocationId, jobId);
@@ -1000,6 +1004,7 @@ public class SlotManagerImpl implements SlotManager {
 			allocateSlot(freeSlot, pendingSlotRequest);
 		} else {
 			freeSlots.put(freeSlot.getSlotId(), freeSlot);
+			checkTemporaryRedundantTaskManagers();
 		}
 	}
 
@@ -1399,5 +1404,27 @@ public class SlotManagerImpl implements SlotManager {
 		}
 
 		return jobIDSet;
+	}
+
+	@Override
+	public CompletableFuture<Acknowledge> allocateRedundantSlots(int number) {
+		temporaryRedundantSlotNum = number;
+		requestRedundantTaskManagers(
+				MathUtils.divideRoundUp(number - freeSlots.size(), numSlotsPerWorker),
+				null);
+		temporaryRedundantSlotFuture = new CompletableFuture<>();
+		return temporaryRedundantSlotFuture;
+	}
+
+	private void checkTemporaryRedundantTaskManagers(){
+		if (null != temporaryRedundantSlotFuture
+				&& !temporaryRedundantSlotFuture.isDone()
+				&& temporaryRedundantSlotNum > 0
+				&& freeSlots.size() >= temporaryRedundantSlotNum) {
+			LOG.info("temporaryRedundantSlotFuture completed, temporaryRedundantSlotNum is {}, current freeSlots size is {}.",
+					temporaryRedundantSlotNum,
+					freeSlots.size());
+			temporaryRedundantSlotFuture.complete(Acknowledge.get());
+		}
 	}
 }

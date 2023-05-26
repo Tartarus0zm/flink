@@ -46,12 +46,12 @@ import org.apache.flink.runtime.resourcemanager.SlotRequest;
 import org.apache.flink.runtime.resourcemanager.exceptions.UnfulfillableSlotRequestException;
 import org.apache.flink.runtime.taskexecutor.slot.SlotOffer;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
-import org.apache.flink.util.clock.Clock;
 import org.apache.flink.util.AbstractID;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.FlinkRuntimeException;
 import org.apache.flink.util.Preconditions;
+import org.apache.flink.util.clock.Clock;
 
 import org.apache.flink.shaded.guava18.com.google.common.collect.Iterables;
 
@@ -360,6 +360,12 @@ public class SlotPoolImpl implements SlotPool {
 			});
 	}
 
+	@Override
+	public CompletableFuture<Acknowledge> allocateRedundantSlots(int number) {
+		return resourceManagerGateway.allocateRedundantSlots(number);
+	}
+
+
 	private void slotRequestToResourceManagerFailed(SlotRequestId slotRequestID, Throwable failure) {
 		final PendingRequest request = pendingRequests.getKeyA(slotRequestID);
 		if (request != null) {
@@ -546,18 +552,19 @@ public class SlotPoolImpl implements SlotPool {
 
 		final PendingRequest pendingRequest = pollMatchingPendingRequest(allocatedSlot);
 
-		log.info("Returned slot is {}, matching pendingRequest is {}. There are {} pendingRequests and {} " +
-				"waitingForResourceManager", allocatedSlot.getAllocationId(), pendingRequest, pendingRequests,
-				waitingForResourceManager);
+		log.debug("Returned slot is {}, matching pendingRequest is {}. " +
+						"There are {} pendingRequests and {} waitingForResourceManager",
+				allocatedSlot.getAllocationId(), pendingRequest, pendingRequests.size(),
+				waitingForResourceManager.size());
 
 		if (pendingRequest != null) {
-			log.debug("Fulfilling pending slot request [{}] early with returned slot [{}]",
+			log.info("Fulfilling pending slot request [{}] early with returned slot [{}]",
 				pendingRequest.getSlotRequestId(), allocatedSlot.getAllocationId());
 
 			allocatedSlots.add(pendingRequest.getSlotRequestId(), allocatedSlot);
 			pendingRequest.getAllocatedSlotFuture().complete(allocatedSlot);
 		} else {
-			log.debug("Adding returned slot [{}] to available slots", allocatedSlot.getAllocationId());
+			log.info("Adding returned slot [{}] to available slots", allocatedSlot.getAllocationId());
 			availableSlots.add(allocatedSlot, clock.relativeTimeMillis());
 		}
 	}

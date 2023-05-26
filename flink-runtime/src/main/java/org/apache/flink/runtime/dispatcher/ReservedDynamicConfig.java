@@ -40,7 +40,9 @@ public enum ReservedDynamicConfig {
 
 	TOTAL_BAD_HOST("totalBadHost"),
 
-	ARCHIVE_JOB("archiveJob");
+	ARCHIVE_JOB("archiveJob"),
+
+	PARALLELISM("parallelism");
 
 	private final String name;
 

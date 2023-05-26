@@ -32,6 +32,7 @@ import org.apache.flink.runtime.jobmaster.LogicalSlot;
 import org.apache.flink.runtime.jobmaster.SlotInfo;
 import org.apache.flink.runtime.jobmaster.SlotOwner;
 import org.apache.flink.runtime.jobmaster.SlotRequestId;
+import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.resourcemanager.ResourceManagerGateway;
 import org.apache.flink.runtime.taskexecutor.slot.SlotOffer;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
@@ -216,4 +217,6 @@ public interface SlotPool extends AllocatedSlotActions, AutoCloseable {
 							TaskManagerGateway taskManagerGateway,
 							Map<SlotSharingGroupId, SlotSharingManager> slotSharingManagers,
 							SlotOwner slotOwner) throws Exception;
+
+	CompletableFuture<Acknowledge> allocateRedundantSlots(int number);
 }

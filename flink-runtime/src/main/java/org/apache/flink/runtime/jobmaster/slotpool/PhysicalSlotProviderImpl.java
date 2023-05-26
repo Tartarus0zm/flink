@@ -3,6 +3,7 @@ package org.apache.flink.runtime.jobmaster.slotpool;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.clusterframework.types.SlotProfile;
 import org.apache.flink.runtime.jobmaster.SlotRequestId;
+import org.apache.flink.runtime.messages.Acknowledge;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -88,5 +89,10 @@ public class PhysicalSlotProviderImpl implements PhysicalSlotProvider {
 	@Override
 	public void cancelSlotRequest(SlotRequestId slotRequestId, Throwable cause) {
 		slotPool.releaseSlot(slotRequestId, cause);
+	}
+
+	@Override
+	public CompletableFuture<Acknowledge> allocateRedundantSlots(int number) {
+		return slotPool.allocateRedundantSlots(number);
 	}
 }

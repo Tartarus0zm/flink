@@ -9,6 +9,7 @@ import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlot;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotProvider;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotRequest;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotRequestBulkChecker;
+import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.MathUtils;
@@ -320,5 +321,9 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator implements ExecutionSlotA
 				return null;
 			});
 		}
+	}
+	@Override
+	public CompletableFuture<Acknowledge> allocateRedundantSlots(int number) {
+		return slotProvider.allocateRedundantSlots(number);
 	}
 }

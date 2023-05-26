@@ -22,6 +22,7 @@ package org.apache.flink.runtime.scheduler;
 import org.apache.flink.runtime.jobmaster.LogicalSlot;
 import org.apache.flink.runtime.jobmaster.SlotOwner;
 import org.apache.flink.runtime.jobmaster.TestingLogicalSlotBuilder;
+import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 
 import java.util.ArrayList;
@@ -139,5 +140,10 @@ public class TestExecutionSlotAllocator implements ExecutionSlotAllocator, SlotO
 
 	public List<LogicalSlot> getReturnedSlots() {
 		return new ArrayList<>(returnedSlots);
+	}
+
+	@Override
+	public CompletableFuture<Acknowledge> allocateRedundantSlots(int number) {
+		return CompletableFuture.completedFuture(Acknowledge.get());
 	}
 }

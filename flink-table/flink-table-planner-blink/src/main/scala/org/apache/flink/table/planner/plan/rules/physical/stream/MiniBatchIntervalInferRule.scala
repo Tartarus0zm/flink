@@ -20,7 +20,7 @@ package org.apache.flink.table.planner.plan.rules.physical.stream
 
 import org.apache.flink.table.api.config.ExecutionConfigOptions
 import org.apache.flink.table.planner.plan.`trait`.{MiniBatchInterval, MiniBatchIntervalTrait, MiniBatchIntervalTraitDef, MiniBatchMode}
-import org.apache.flink.table.planner.plan.nodes.physical.stream.{StreamExecDataStreamScan,StreamExecDeduplicate, StreamExecGroupWindowAggregate, StreamExecMiniBatchAssigner, StreamExecTableSourceScan, StreamExecWatermarkAssigner, StreamPhysicalRel}
+import org.apache.flink.table.planner.plan.nodes.physical.stream._
 import org.apache.flink.table.planner.plan.utils.FlinkRelOptUtil
 import org.apache.calcite.plan.RelOptRule._
 import org.apache.calcite.plan.hep.HepRelVertex
@@ -77,7 +77,9 @@ class MiniBatchIntervalInferRule extends RelOptRule(
 
       case _: StreamExecMiniBatchAssigner => MiniBatchIntervalTrait.NONE
 
-      case _: StreamExecDeduplicate => if (rel.requireWatermark && miniBatchEnabled && miniBatchDeduplicateWaterMarkEnabled) {
+      case _: StreamExecDeduplicate => if (rel.requireWatermark
+        && miniBatchEnabled
+        && miniBatchDeduplicateWaterMarkEnabled) {
         val mergedInterval = FlinkRelOptUtil.mergeMiniBatchInterval(
           miniBatchIntervalTrait.getMiniBatchInterval, MiniBatchInterval(0, MiniBatchMode.RowTime))
         new MiniBatchIntervalTrait(mergedInterval)

@@ -307,6 +307,10 @@ public interface JobMasterGateway extends
 		throw new UnsupportedOperationException();
 	}
 
+	default CompletableFuture<Acknowledge> rescale(int parallelism) {
+		throw new UnsupportedOperationException();
+	};
+
 	default CompletableFuture<Acknowledge> triggerUpgradeUserHdfsFiles(
 		JobID jobId,
 		Map<JobVertexID, Tuple2<Integer, Integer>> subTaskRange,

@@ -19,6 +19,7 @@
 package org.apache.flink.runtime.scheduler;
 
 import org.apache.flink.runtime.executiongraph.Execution;
+import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 
 import java.util.List;
@@ -48,4 +49,6 @@ public interface ExecutionSlotAllocator {
 	 * Stop the allocator.
 	 */
 	CompletableFuture<Void> stop();
+
+	CompletableFuture<Acknowledge> allocateRedundantSlots(int number);
 }

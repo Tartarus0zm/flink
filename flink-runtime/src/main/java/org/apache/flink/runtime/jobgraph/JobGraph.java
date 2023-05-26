@@ -18,7 +18,6 @@
 
 package org.apache.flink.runtime.jobgraph;
 
-import org.apache.commons.io.FilenameUtils;
 import org.apache.flink.api.common.ExecutionConfig;
 import org.apache.flink.api.common.InvalidProgramException;
 import org.apache.flink.api.common.JobID;
@@ -27,6 +26,7 @@ import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.core.fs.Path;
 import org.apache.flink.runtime.blob.PermanentBlobKey;
+import org.apache.flink.runtime.dispatcher.ReservedDynamicConfig;
 import org.apache.flink.runtime.executiongraph.JobInformation;
 import org.apache.flink.runtime.executiongraph.TaskInformation;
 import org.apache.flink.runtime.jobgraph.tasks.JobCheckpointingSettings;
@@ -38,7 +38,8 @@ import org.apache.flink.util.InstantiationUtil;
 import org.apache.flink.util.IterableUtils;
 import org.apache.flink.util.SerializedValue;
 
-import java.io.ByteArrayOutputStream;
+import org.apache.commons.io.FilenameUtils;
+
 import java.io.IOException;
 import java.io.Serializable;
 import java.net.URISyntaxException;
@@ -761,5 +762,12 @@ public class JobGraph implements Serializable {
 
 	public Map<JobVertexID, Map<Integer, String>> getUpgradeUserHdfsFilesProcess() {
 		return upgradeUserHdfsFilesProcess;
+	}
+
+	public int getLatestParallelism() {
+		return Integer.parseInt(
+				dynamicConf.getOrDefault(
+						ReservedDynamicConfig.PARALLELISM.toString(),
+						String.valueOf(ExecutionConfig.PARALLELISM_DEFAULT)));
 	}
 }

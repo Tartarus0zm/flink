@@ -22,6 +22,7 @@ import org.apache.flink.api.common.JobID;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.clusterframework.types.SlotID;
 import org.apache.flink.runtime.instance.InstanceID;
+import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.resourcemanager.ResourceManagerId;
 import org.apache.flink.runtime.resourcemanager.SlotRequest;
 import org.apache.flink.runtime.resourcemanager.WorkerResourceSpec;
@@ -31,6 +32,7 @@ import org.apache.flink.runtime.taskexecutor.SlotReport;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -139,6 +141,11 @@ public class TestingSlotManager implements SlotManager {
 	@Override
 	public Set<JobID> getJobIDSet(InstanceID instanceId) {
 		return new HashSet<>();
+	}
+
+	@Override
+	public CompletableFuture<Acknowledge> allocateRedundantSlots(int number) {
+		return CompletableFuture.completedFuture(Acknowledge.get());
 	}
 
 	@Override

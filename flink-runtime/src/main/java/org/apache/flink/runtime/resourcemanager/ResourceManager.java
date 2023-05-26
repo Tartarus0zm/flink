@@ -665,6 +665,11 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 		}
 	}
 
+	@Override
+	public CompletableFuture<Acknowledge> allocateRedundantSlots(int number) {
+		return slotManager.allocateRedundantSlots(number);
+	}
+
 	// ------------------------------------------------------------------------
 	//  Internal methods
 	// ------------------------------------------------------------------------

@@ -25,6 +25,8 @@ import org.apache.flink.runtime.blob.BlobWriter;
 import org.apache.flink.runtime.checkpoint.CheckpointRecoveryFactory;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.executiongraph.ExecutionGraph;
+import org.apache.flink.runtime.executiongraph.JobStatusListener;
+import org.apache.flink.runtime.executiongraph.TaskFailureListener;
 import org.apache.flink.runtime.executiongraph.restart.RestartStrategyFactory;
 import org.apache.flink.runtime.io.network.partition.JobMasterPartitionTracker;
 import org.apache.flink.runtime.jobgraph.JobGraph;
@@ -67,7 +69,9 @@ public class LegacyScheduler extends SchedulerBase {
 			final JobManagerJobMetricGroup jobManagerJobMetricGroup,
 			final Time slotRequestTimeout,
 			final ShuffleMaster<?> shuffleMaster,
-			final JobMasterPartitionTracker partitionTracker) throws Exception {
+			final JobMasterPartitionTracker partitionTracker,
+			final JobStatusListener jobStatusListener,
+			final TaskFailureListener taskFailureListener) throws Exception {
 
 		super(
 			log,
@@ -87,7 +91,9 @@ public class LegacyScheduler extends SchedulerBase {
 			shuffleMaster,
 			partitionTracker,
 			new ExecutionVertexVersioner(),
-			true);
+			true,
+			jobStatusListener,
+			taskFailureListener);
 
 		this.startUpAction = startUpAction;
 	}

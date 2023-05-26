@@ -334,6 +334,11 @@ public class TestingResourceManagerGateway implements ResourceManagerGateway {
 	}
 
 	@Override
+	public CompletableFuture<Acknowledge> allocateRedundantSlots(int number) {
+		return CompletableFuture.completedFuture(Acknowledge.get());
+	}
+
+	@Override
 	public ResourceManagerId getFencingToken() {
 		return resourceManagerId;
 	}

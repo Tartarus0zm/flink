@@ -32,6 +32,8 @@ import org.apache.flink.runtime.concurrent.FutureUtils;
 import org.apache.flink.runtime.concurrent.ScheduledExecutor;
 import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.executiongraph.ExecutionVertex;
+import org.apache.flink.runtime.executiongraph.JobStatusListener;
+import org.apache.flink.runtime.executiongraph.TaskFailureListener;
 import org.apache.flink.runtime.executiongraph.failover.flip1.ExecutionFailureHandler;
 import org.apache.flink.runtime.executiongraph.failover.flip1.FailoverStrategy;
 import org.apache.flink.runtime.executiongraph.failover.flip1.FailureHandlingResult;
@@ -47,6 +49,7 @@ import org.apache.flink.runtime.jobmaster.LogicalSlot;
 import org.apache.flink.runtime.jobmaster.slotpool.Scheduler;
 import org.apache.flink.runtime.jobmaster.slotpool.SlotProvider;
 import org.apache.flink.runtime.jobmaster.slotpool.ThrowingSlotProvider;
+import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.metrics.groups.JobManagerJobMetricGroup;
 import org.apache.flink.runtime.rest.handler.legacy.backpressure.BackPressureStatsTracker;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
@@ -93,17 +96,24 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 
 	private final ClassLoader userCodeLoader;
 
-	private final ExecutionSlotAllocator executionSlotAllocator;
+	private ExecutionSlotAllocator executionSlotAllocator;
 
-	private final ExecutionFailureHandler executionFailureHandler;
+	private ExecutionFailureHandler executionFailureHandler;
 
 	private final ScheduledExecutor delayExecutor;
 
-	private final SchedulingStrategy schedulingStrategy;
+	private SchedulingStrategyFactory schedulingStrategyFactory;
+
+	private final FailoverStrategy.Factory failoverStrategyFactory;
+	private final RestartBackoffTimeStrategy restartBackoffTimeStrategy;
+
+	private final ExecutionSlotAllocatorFactory executionSlotAllocatorFactory;
+
+	private SchedulingStrategy schedulingStrategy;
 
 	private final ExecutionVertexOperations executionVertexOperations;
 
-	private final Set<ExecutionVertexID> verticesWaitingForRestart;
+	private Set<ExecutionVertexID> verticesWaitingForRestart;
 
 	private final Consumer<ComponentMainThreadExecutor> startUpAction;
 
@@ -129,7 +139,9 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 		final RestartBackoffTimeStrategy restartBackoffTimeStrategy,
 		final ExecutionVertexOperations executionVertexOperations,
 		final ExecutionVertexVersioner executionVertexVersioner,
-		final ExecutionSlotAllocatorFactory executionSlotAllocatorFactory) throws Exception {
+		final ExecutionSlotAllocatorFactory executionSlotAllocatorFactory,
+		final JobStatusListener jobStatusListener,
+		final TaskFailureListener taskFailureListener) throws Exception {
 
 		super(
 			log,
@@ -149,29 +161,40 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 			shuffleMaster,
 			partitionTracker,
 			executionVertexVersioner,
-			false);
+			false,
+			jobStatusListener,
+			taskFailureListener);
 
 		this.log = log;
 
 		this.delayExecutor = checkNotNull(delayExecutor);
 		this.userCodeLoader = checkNotNull(userCodeLoader);
 		this.executionVertexOperations = checkNotNull(executionVertexOperations);
+		this.schedulingStrategyFactory = schedulingStrategyFactory;
+		this.failoverStrategyFactory = failoverStrategyFactory;
+		this.restartBackoffTimeStrategy = restartBackoffTimeStrategy;
+		this.executionSlotAllocatorFactory = executionSlotAllocatorFactory;
 
+		onExecutionGraphUpdated();
+		this.startUpAction = startUpAction;
+		setSlotProvider(getNewSlotProvider());
+	}
+
+	@Override
+	protected void onExecutionGraphUpdated() {
 		final FailoverStrategy failoverStrategy = failoverStrategyFactory.create(
-			getSchedulingTopology(),
-			getResultPartitionAvailabilityChecker(), jobMasterConfiguration);
+				getSchedulingTopology(),
+				getResultPartitionAvailabilityChecker(), jobMasterConfiguration);
 		log.info("Using failover strategy {} for {} ({}).", failoverStrategy, jobGraph.getName(), jobGraph.getJobID());
 
 		this.executionFailureHandler = new ExecutionFailureHandler(
-			getSchedulingTopology(),
-			failoverStrategy,
-			restartBackoffTimeStrategy);
+				getSchedulingTopology(),
+				failoverStrategy,
+				restartBackoffTimeStrategy);
 		this.schedulingStrategy = schedulingStrategyFactory.createInstance(this, getSchedulingTopology());
 		this.executionSlotAllocator = checkNotNull(executionSlotAllocatorFactory)
-			.createInstance(new DefaultExecutionSlotAllocationContext());
+				.createInstance(new DefaultExecutionSlotAllocationContext());
 		this.verticesWaitingForRestart = new HashSet<>();
-		this.startUpAction = startUpAction;
-		setSlotProvider(getNewSlotProvider());
 	}
 
 	private SlotProvider getNewSlotProvider() {
@@ -185,6 +208,10 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 			return new ThrowingSlotProvider();
 		}
 	}
+	@Override
+	public CompletableFuture<Acknowledge> allocateRedundantSlots(int number) {
+		return executionSlotAllocator.allocateRedundantSlots(number);
+	}
 
 	// ------------------------------------------------------------------------
 	// SchedulerNG
@@ -195,7 +222,7 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 		super.setMainThreadExecutor(mainThreadExecutor);
 		startUpAction.accept(mainThreadExecutor);
 		if (getSlotProvider() instanceof Scheduler) {
-			((Scheduler)getSlotProvider()).start(mainThreadExecutor);
+			((Scheduler) getSlotProvider()).start(mainThreadExecutor);
 		}
 	}
 

@@ -1,6 +1,7 @@
 package org.apache.flink.runtime.jobmaster.slotpool;
 
 import org.apache.flink.runtime.jobmaster.SlotRequestId;
+import org.apache.flink.runtime.messages.Acknowledge;
 
 import java.util.concurrent.CompletableFuture;
 
@@ -33,4 +34,6 @@ public interface PhysicalSlotProvider {
 	default SlotProvider asSlotProvider() {
 		return null;
 	}
+
+	CompletableFuture<Acknowledge> allocateRedundantSlots(int number);
 }

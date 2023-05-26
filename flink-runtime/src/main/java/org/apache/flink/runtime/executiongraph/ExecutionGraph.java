@@ -29,8 +29,8 @@ import org.apache.flink.api.common.time.Time;
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.JobManagerOptions;
-import org.apache.flink.core.fs.Path;
 import org.apache.flink.configuration.TaskManagerOptions;
+import org.apache.flink.core.fs.Path;
 import org.apache.flink.metrics.Counter;
 import org.apache.flink.metrics.SimpleCounter;
 import org.apache.flink.runtime.JobException;
@@ -93,6 +93,7 @@ import org.apache.flink.util.SerializedThrowable;
 import org.apache.flink.util.SerializedValue;
 import org.apache.flink.util.StringUtils;
 import org.apache.flink.util.clock.SystemClock;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -123,7 +124,6 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
-import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 import static org.apache.flink.util.Preconditions.checkState;
 
@@ -265,16 +265,16 @@ public class ExecutionGraph implements AccessExecutionGraph {
 	/** Counts all restarts. Used by other Gauges/Meters and does not register to metric group. */
 	private final Counter numberOfRestartsCounter = new SimpleCounter();
 
-	/** Last gain ${@link #numberOfRestartsCounter},which is used to calculate the increment */
+	/** Last gain ${@link #numberOfRestartsCounter},which is used to calculate the increment.*/
 	private long lastNumberOfRestarts;
 
-	/** Job first running timestamp */
+	/** Job first running timestamp. */
 	private long firstRunningTimestamp = -1;
 
-	/** Job total restarting time in milliseconds */
+	/** Job total restarting time in milliseconds. */
 	private long totalRestartingMilliseconds = 0;
 
-	/** Job last restarting timestamp */
+	/** Job last restarting timestamp. */
 	private volatile long lastRestartingTimeStamp;
 
 	// ------ Configuration of the Execution -------
@@ -792,13 +792,12 @@ public class ExecutionGraph implements AccessExecutionGraph {
 		return totalRestartingMilliseconds;
 	}
 
-
 	public long getFirstRunningTimestamp() {
 		return this.firstRunningTimestamp;
 	}
 
 	public void setFirstRunningTimestamp() {
-		if(firstRunningTimestamp < 0){
+		if (firstRunningTimestamp < 0) {
 			this.firstRunningTimestamp = getAllTasksRunningTimestamp();
 
 		}
@@ -806,7 +805,7 @@ public class ExecutionGraph implements AccessExecutionGraph {
 
 	/**
 	 * If the {@link JobStatus} changes to {@link JobStatus#RESTARTING} several times before all task running, only the earliest one
-	 * will be recorded
+	 * will be recorded.
 	 */
 	public void setLastRestartingTimestamp() {
 		if (lastRestartingTimeStamp < 0) {

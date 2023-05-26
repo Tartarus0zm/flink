@@ -240,4 +240,6 @@ public interface ResourceManagerGateway extends FencedRpcGateway<ResourceManager
 	 * @return Future containing the thread dump information
 	 */
 	CompletableFuture<ThreadDumpInfo> requestThreadDump(ResourceID taskManagerId, @RpcTimeout Time timeout);
+
+	CompletableFuture<Acknowledge> allocateRedundantSlots(int number);
 }

@@ -22,6 +22,8 @@ import org.apache.flink.annotation.PublicEvolving;
 import org.apache.flink.annotation.docs.Documentation;
 import org.apache.flink.configuration.description.Description;
 
+import java.time.Duration;
+
 import static org.apache.flink.configuration.ConfigOptions.key;
 import static org.apache.flink.configuration.description.LinkElement.link;
 import static org.apache.flink.configuration.description.TextElement.text;
@@ -272,6 +274,31 @@ public class JobManagerOptions {
 			.withDescription("The kafka bootstrapServers to send when the job or the checkpoint encounter exceptions.");
 
 	// ---------------------------------------------------------------------------------------------
+	public static final ConfigOption<Duration> REDUNDANT_TASKMANAGERS_WAITING_TIME =
+		key("jobmanager.scheduler.rescaling.redundant-taskmanagers-waiting-time")
+			.durationType()
+			.defaultValue(Duration.ofSeconds(30))
+			.withDescription(
+				"The time to wait redundant taskmanagers' allocation in rescaling.");
+
+	public static final ConfigOption<Boolean> STOP_WITH_SAVEPOINT_IN_RESCALING =
+		key("jobmanager.scheduler.rescaling.stop-with-savepoint")
+			.booleanType()
+			.defaultValue(false)
+			.withDescription("Whether to stop with savepoint in rescaling.");
+
+	public static final ConfigOption<Boolean> ENSURE_REDUNDANT_TASKMANAGERS_SATISFIED =
+			key("jobmanager.scheduler.rescaling.ensure-redundant-taskmanagers-satisfied")
+				.booleanType()
+				.defaultValue(false)
+				.withDescription(
+							"Whether to abort rescaling when failed to allocate resource in advance.");
+
+	public static final ConfigOption<Boolean> CHANGE_SOURCE_PARALLELISM_IN_RESCALING =
+		key("jobmanager.scheduler.rescaling.change-source-parallelism")
+			.booleanType()
+			.defaultValue(false)
+			.withDescription("Whether to change source parallelism in rescaling.");
 
 	private JobManagerOptions() {
 		throw new IllegalAccessError();

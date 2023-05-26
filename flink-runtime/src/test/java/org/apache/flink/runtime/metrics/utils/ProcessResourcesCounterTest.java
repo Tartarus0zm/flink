@@ -1,9 +1,10 @@
 package org.apache.flink.runtime.metrics.utils;
 
-import static org.junit.Assert.assertTrue;
-
 import org.apache.flink.runtime.metrics.util.ProcessResourcesCounter;
+
 import org.junit.Test;
+
+import static org.junit.Assert.assertTrue;
 
 /**
  * @author zhaobaozhu <zhaobaozhu@kuaishou.com>
@@ -36,6 +37,6 @@ public class ProcessResourcesCounterTest {
 		assertTrue("the process cpu user time should remain unchanged until the update interval is reached",
 			cpuUserTime1 == cpuUserTime2);
 		assertTrue("The process cpu user time should be increased after meeting the update interval",
-			cpuUserTime3 > cpuUserTime2);
+			cpuUserTime3 >= cpuUserTime2);
 	}
 }

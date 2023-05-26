@@ -120,3 +120,5 @@ public interface SlotProvider {
 		@Nullable SlotSharingGroupId slotSharingGroupId,
 		Throwable cause);
 }
+
+

@@ -14,6 +14,7 @@ import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotProvider;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotRequest;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotRequestBulk;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotRequestBulkChecker;
+import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.scheduler.SharedSlotProfileRetriever.SharedSlotProfileRetrieverFactory;
 import org.apache.flink.runtime.scheduler.SharedSlotTestingUtils.TestingPhysicalSlot;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
@@ -509,6 +510,11 @@ public class EvenlySpreadOutTaskExecutionSlotAllocatorTest extends TestLogger {
 		@Override
 		public void cancelSlotRequest(SlotRequestId slotRequestId, Throwable cause) {
 			cancellations.put(slotRequestId, cause);
+		}
+
+		@Override
+		public CompletableFuture<Acknowledge> allocateRedundantSlots(int number) {
+			return CompletableFuture.completedFuture(Acknowledge.get());
 		}
 
 		private PhysicalSlotRequest getFirstRequestOrFail() {

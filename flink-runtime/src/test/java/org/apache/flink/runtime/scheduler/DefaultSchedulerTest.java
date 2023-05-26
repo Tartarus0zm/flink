@@ -36,6 +36,8 @@ import org.apache.flink.runtime.executiongraph.AccessExecutionJobVertex;
 import org.apache.flink.runtime.executiongraph.ArchivedExecutionVertex;
 import org.apache.flink.runtime.executiongraph.ErrorInfo;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
+import org.apache.flink.runtime.executiongraph.JobStatusListener;
+import org.apache.flink.runtime.executiongraph.TaskFailureListener;
 import org.apache.flink.runtime.executiongraph.failover.flip1.RestartPipelinedRegionStrategy;
 import org.apache.flink.runtime.executiongraph.failover.flip1.TestRestartBackoffTimeStrategy;
 import org.apache.flink.runtime.io.network.partition.NoOpJobMasterPartitionTracker;
@@ -127,6 +129,10 @@ public class DefaultSchedulerTest extends TestLogger {
 	private TestExecutionSlotAllocatorFactory executionSlotAllocatorFactory;
 
 	private TestExecutionSlotAllocator testExecutionSlotAllocator;
+
+	private JobStatusListener jobStatusListener =
+			(ignoredA, ignoredB, ignoredC, ignoredD) -> {};
+	private TaskFailureListener taskFailureListener = (ignoredA, ignoredB) -> {};
 
 	@Before
 	public void setUp() throws Exception {
@@ -808,7 +814,9 @@ public class DefaultSchedulerTest extends TestLogger {
 			testRestartBackoffTimeStrategy,
 			testExecutionVertexOperations,
 			executionVertexVersioner,
-			executionSlotAllocatorFactory);
+			executionSlotAllocatorFactory,
+			jobStatusListener,
+			taskFailureListener);
 	}
 
 	private void startScheduling(final SchedulerNG scheduler) {

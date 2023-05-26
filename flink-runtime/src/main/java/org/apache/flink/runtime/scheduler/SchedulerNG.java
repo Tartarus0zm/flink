@@ -92,7 +92,13 @@ public interface SchedulerNG {
 
 	void cancel();
 
-	CompletableFuture<Void> getTerminationFuture();
+	CompletableFuture<Acknowledge> rescale(int parallelism);
+
+	boolean isInRescaling();
+
+	void setInRescaling(boolean b);
+
+	CompletableFuture<JobStatus> getTerminationFuture();
 
 	void handleGlobalFailure(Throwable cause);
 

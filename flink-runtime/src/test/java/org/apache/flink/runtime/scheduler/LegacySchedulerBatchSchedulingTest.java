@@ -30,6 +30,7 @@ import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutorServiceAda
 import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.executiongraph.JobStatusListener;
+import org.apache.flink.runtime.executiongraph.TaskFailureListener;
 import org.apache.flink.runtime.executiongraph.restart.NoRestartStrategy;
 import org.apache.flink.runtime.io.network.partition.NoOpJobMasterPartitionTracker;
 import org.apache.flink.runtime.jobgraph.JobGraph;
@@ -85,6 +86,10 @@ public class LegacySchedulerBatchSchedulingTest extends TestLogger {
 
 	private static ScheduledExecutorService singleThreadScheduledExecutorService;
 	private static ComponentMainThreadExecutor mainThreadExecutor;
+
+	private JobStatusListener jobStatusListener =
+			(ignoredA, ignoredB, ignoredC, ignoredD) -> {};
+	private TaskFailureListener taskFailureListener = (ignoredA, ignoredB) -> {};
 
 	@BeforeClass
 	public static void setupClass() {
@@ -208,7 +213,9 @@ public class LegacySchedulerBatchSchedulingTest extends TestLogger {
 			UnregisteredMetricGroups.createUnregisteredJobManagerJobMetricGroup(),
 			slotRequestTimeout,
 			NettyShuffleMaster.INSTANCE,
-			NoOpJobMasterPartitionTracker.INSTANCE);
+			NoOpJobMasterPartitionTracker.INSTANCE,
+			jobStatusListener,
+			taskFailureListener);
 
 		legacyScheduler.setMainThreadExecutor(mainThreadExecutor);
 
