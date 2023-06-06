@@ -26,7 +26,6 @@ import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.accumulators.Accumulator;
 import org.apache.flink.api.common.accumulators.AccumulatorHelper;
 import org.apache.flink.api.common.time.Time;
-import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.configuration.MemorySize;
 import org.apache.flink.core.io.InputSplit;
@@ -117,6 +116,8 @@ public class ExecutionJobVertex implements AccessExecutionJobVertex, Archiveable
 	private final boolean maxParallelismConfigured;
 
 	private int maxParallelism;
+
+	private boolean maxParallelismChanged = false;
 
 	private final ResourceProfile resourceProfile;
 
@@ -315,6 +316,9 @@ public class ExecutionJobVertex implements AccessExecutionJobVertex, Archiveable
 				"Overriding max parallelism is not in valid bounds (1..%s), found: %s",
 				KeyGroupRangeAssignment.UPPER_BOUND_MAX_PARALLELISM, maxParallelism);
 
+		if (this.maxParallelism > 0 && this.maxParallelism != maxParallelism) {
+			maxParallelismChanged = true;
+		}
 		this.maxParallelism = maxParallelism;
 	}
 
@@ -427,6 +431,11 @@ public class ExecutionJobVertex implements AccessExecutionJobVertex, Archiveable
 				JarScopeTaskInfo jarScopeTaskInfo = entry.getValue();
 				if (jarScopeTaskInfo.getSubtasks().get(subTaskIndex)) {
 					taskVertices[subTaskIndex].getCurrentExecutionAttempt().setUserJar(userJar);
+					if (maxParallelismChanged) {
+						maxParallelismChanged = false;
+						initTaskInformationOrBlobKey();
+						jarScopeTaskInfo.setTaskInformationOrBlobKey(taskInformationOrBlobKey);
+					}
 					return jarScopeTaskInfo.getTaskInformationOrBlobKey();
 				}
 			}
@@ -741,6 +750,10 @@ public class ExecutionJobVertex implements AccessExecutionJobVertex, Archiveable
 
 		public Either<SerializedValue<TaskInformation>, PermanentBlobKey> getTaskInformationOrBlobKey() {
 			return taskInformationOrBlobKey;
+		}
+
+		public void setTaskInformationOrBlobKey(Either<SerializedValue<TaskInformation>, PermanentBlobKey> taskInformationOrBlobKey) {
+			this.taskInformationOrBlobKey = taskInformationOrBlobKey;
 		}
 	}
 }

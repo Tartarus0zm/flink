@@ -222,7 +222,7 @@ public class FlinkYarnSessionCli extends AbstractCustomCommandLine {
 		nodeLabel = new Option(shortPrefix + "nl", longPrefix + "nodeLabel", true, "Specify YARN node label for the YARN application");
 		help = new Option(shortPrefix + "h", longPrefix + "help", false, "Help for the Yarn session CLI.");
 		qingTengTokenAndOwners = new Option(shortPrefix + "qtk", longPrefix + "qingTengTokenAndOwners", true, "Set the QingTeng token and owners with delimiter % for the application on YARN.");
-		adaptType = new Option(shortPrefix + "t", longPrefix + "type", true,
+		adaptType = new Option(shortPrefix + "ut", longPrefix + "type", true,
 			"The type for runtime upgrade.");
 		adaptRange = new Option(shortPrefix + "r", longPrefix + "range", true,
 			"The subtask range for runtime upgrade.");
