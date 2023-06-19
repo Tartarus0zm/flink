@@ -18,6 +18,7 @@
 
 package org.apache.flink.yarn;
 
+import org.apache.commons.collections.CollectionUtils;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.cache.DistributedCache;
 import org.apache.flink.api.java.tuple.Tuple2;
@@ -800,7 +801,9 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 			preUploadedFiles);
 
 		List<String> hdfsJars = registerHdfsFiles(hdfsFiles, fs, paths, localResources, envShipResourceList);
-		configuration.setString(TaskManagerOptions.HDFS_JARS.key(), String.join(",", hdfsJars));
+		if (!CollectionUtils.isEmpty(hdfsJars)) {
+			configuration.setString(TaskManagerOptions.HDFS_JARS.key(), String.join(",", hdfsJars));
+		}
 
 		if (userJarInclusion == YarnConfigOptions.UserJarInclusion.ORDER) {
 			systemClassPaths.addAll(userClassPaths);
