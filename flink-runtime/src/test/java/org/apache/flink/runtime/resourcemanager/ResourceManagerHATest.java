@@ -70,6 +70,7 @@ public class ResourceManagerHATest extends TestLogger {
 				TestingUtils.infiniteTime(),
 				TestingUtils.infiniteTime(),
 				0,
+				-1,
 				false,
 				true,
 				AnyMatchingSlotMatchingStrategy.INSTANCE,

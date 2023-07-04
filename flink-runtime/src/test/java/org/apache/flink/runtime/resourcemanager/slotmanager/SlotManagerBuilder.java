@@ -97,6 +97,7 @@ public class SlotManagerBuilder {
 			slotRequestTimeout,
 			taskManagerTimeout,
 			bakContainers,
+			-1,
 			false,
 			waitResultConsumedBeforeRelease,
 			slotMatchingStrategy,

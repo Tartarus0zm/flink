@@ -23,6 +23,7 @@ import org.apache.flink.configuration.AkkaOptions;
 import org.apache.flink.configuration.ClusterOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.JobManagerOptions;
+import org.apache.flink.configuration.PipelineOptions;
 import org.apache.flink.configuration.ResourceManagerOptions;
 import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.runtime.akka.AkkaUtils;
@@ -44,6 +45,7 @@ public class SlotManagerConfiguration {
 	private final Time slotRequestTimeout;
 	private final Time taskManagerTimeout;
 	private final int redundantTaskManagerNum;
+	private final int initialTaskManagerNum;
 	private final boolean enableHostRedundantTaskManagers;
 	private final boolean waitResultConsumedBeforeRelease;
 	private final SlotMatchingStrategy slotMatchingStrategy;
@@ -55,6 +57,7 @@ public class SlotManagerConfiguration {
 			Time slotRequestTimeout,
 			Time taskManagerTimeout,
 			int redundantTaskManagerNum,
+			int initialTaskManagerNum,
 			boolean enableHostRedundantTaskManagers,
 			boolean waitResultConsumedBeforeRelease,
 			SlotMatchingStrategy slotMatchingStrategy,
@@ -65,6 +68,7 @@ public class SlotManagerConfiguration {
 		this.slotRequestTimeout = Preconditions.checkNotNull(slotRequestTimeout);
 		this.taskManagerTimeout = Preconditions.checkNotNull(taskManagerTimeout);
 		this.redundantTaskManagerNum = redundantTaskManagerNum;
+		this.initialTaskManagerNum = initialTaskManagerNum;
 		this.enableHostRedundantTaskManagers = enableHostRedundantTaskManagers;
 		this.waitResultConsumedBeforeRelease = waitResultConsumedBeforeRelease;
 		this.slotMatchingStrategy = slotMatchingStrategy;
@@ -86,6 +90,10 @@ public class SlotManagerConfiguration {
 
 	public int getRedundantTaskManagerNum() {
 		return redundantTaskManagerNum;
+	}
+
+	public int getInitialTaskManagerNum() {
+		return initialTaskManagerNum;
 	}
 
 	public boolean isEnableHostRedundantTaskManagers() {
@@ -126,6 +134,8 @@ public class SlotManagerConfiguration {
 		Preconditions.checkArgument(configuration.getInteger(ResourceManagerOptions.REDUNDANT_TASK_MANAGER_NUM) >= 0);
 		final int redundantTaskManagerNum = configuration.getInteger(ResourceManagerOptions.REDUNDANT_TASK_MANAGER_NUM);
 
+		final int initialTaskManagerNum = configuration.getInteger(ResourceManagerOptions.INITIAL_TASKMANAGER_NUM);
+
 		final boolean enableHostRedundantTaskManagers = configuration.getBoolean(ResourceManagerOptions.ENABLE_HOST_REDUNDANT_TASKMANAGERS);
 
 		boolean waitResultConsumedBeforeRelease =
@@ -148,6 +158,7 @@ public class SlotManagerConfiguration {
 			slotRequestTimeout,
 			taskManagerTimeout,
 			redundantTaskManagerNum,
+			initialTaskManagerNum,
 			enableHostRedundantTaskManagers,
 			waitResultConsumedBeforeRelease,
 			slotMatchingStrategy,

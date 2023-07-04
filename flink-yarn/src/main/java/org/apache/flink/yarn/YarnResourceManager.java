@@ -85,6 +85,7 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedList;
@@ -173,6 +174,7 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 	private final String kwaiFlinkDocument;
 
 	private final AtomicInteger reAllocatedContainerNum = new AtomicInteger();
+	private int recoveredContainerNum = 0;
 
 	public YarnResourceManager(
 			RpcService rpcService,
@@ -296,6 +298,7 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 			registerApplicationMasterResponseReflector.getContainersFromPreviousAttempts(registerApplicationMasterResponse);
 
 		log.info("Recovered {} containers from previous attempts ({}).", containersFromPreviousAttempts.size(), containersFromPreviousAttempts);
+		recoveredContainerNum = containersFromPreviousAttempts.size();
 
 		for (final Container container : containersFromPreviousAttempts) {
 			workerNodeMap.put(new ResourceID(container.getId().toString()), new YarnWorkerNode(container));
@@ -393,16 +396,33 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 
 	@Override
 	public AllocateResourceResult startNewWorker(WorkerResourceSpec workerResourceSpec, Map<String, Object> extraInfo) {
+		return startNewWorker(workerResourceSpec, extraInfo, 1).get(0);
+	}
+
+	@Override
+	public List<AllocateResourceResult> startNewWorker(WorkerResourceSpec workerResourceSpec,
+													   Map<String, Object> extraInfo, int number) {
+		AllocateResourceResult resourceResult;
+
 		if (!isLastPrioritySatisfied(extraInfo)) {
-			return AllocateResourceResult.FAILED;
+			resourceResult = AllocateResourceResult.FAILED;
+		} else if (recoveredContainerNum + pendingPreRequestContainers < number) {
+			recoveredContainerNum = 0;
+			pendingPreRequestContainers = 0;
+			requestYarnContainer(workerResourceSpec, extraInfo, number - recoveredContainerNum - pendingPreRequestContainers);
+			resourceResult = AllocateResourceResult.SUCCESS;
+		} else {
+			// Reuse recoveredContainerNum firstly.
+			recoveredContainerNum = 0;
+			pendingPreRequestContainers = recoveredContainerNum + pendingPreRequestContainers - number;
+			resourceResult = AllocateResourceResult.PRE_ALLOCATE;
 		}
 
-		if (!hasPendingPreRequestContainers()) {
-			requestYarnContainer(workerResourceSpec, extraInfo);
-			return AllocateResourceResult.SUCCESS;
-		} else {
-			return AllocateResourceResult.PRE_ALLOCATE;
+		List<AllocateResourceResult> resourceResults = new ArrayList<>();
+		for (int i = 0; i < number; ++i) {
+			resourceResults.add(resourceResult);
 		}
+		return resourceResults;
 	}
 
 	private boolean isLastPrioritySatisfied(Map<String, Object> extraInfo) {
@@ -423,16 +443,6 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 			return true;
 		} else {
 			log.warn("Last priority requests {} are not satisfied.", lastPriorityRequests.get(0));
-			return false;
-		}
-	}
-
-	private boolean hasPendingPreRequestContainers() {
-		if (pendingPreRequestContainers > 0) {
-			log.info("{} containers are in the way, reuse one to avoid duplicate-request", pendingPreRequestContainers);
-			--pendingPreRequestContainers;
-			return true;
-		} else {
 			return false;
 		}
 	}
@@ -548,13 +558,10 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 			pendingRequestResourceFutures.size());
 
 		final Iterator<Container> containerIterator = containers.iterator();
-		final Iterator<AMRMClient.ContainerRequest> pendingContainerRequestIterator =
-			getPendingRequestsAndCheckConsistency(priority, resource, pendingRequestResourceFutures.size()).iterator();
 
 		int numAccepted = 0;
-		while (containerIterator.hasNext() && pendingContainerRequestIterator.hasNext()) {
+		while (containerIterator.hasNext() && !pendingRequestResourceFutures.isEmpty()) {
 			final Container container = containerIterator.next();
-			final AMRMClient.ContainerRequest pendingRequest = pendingContainerRequestIterator.next();
 			final ResourceID resourceId = getContainerResourceId(container);
 
 			final CompletableFuture<YarnWorkerNode> requestResourceFuture = pendingRequestResourceFutures.poll();
@@ -566,9 +573,20 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 
 			startTaskExecutorInContainerAsync(
 				container, taskExecutorProcessSpec, resourceId, requestResourceFuture);
-			removeContainerRequest(pendingRequest);
 
 			numAccepted++;
+		}
+
+		if (pendingRequestResourceFutures.isEmpty()) {
+			final List<AMRMClient.ContainerRequest> pendingContainerRequestIterator = resourceManagerClient.getMatchingRequests(priority, ResourceRequest.ANY, resource)
+				.stream()
+				.flatMap(Collection::stream)
+				.collect(Collectors.toList());
+			for (AMRMClient.ContainerRequest containerRequest: pendingContainerRequestIterator) {
+				removeContainerRequest(containerRequest);
+			}
+			log.info("Remove {} container requests in yarn client when all the resources are allocated.",
+				pendingContainerRequestIterator.size());
 		}
 
 		int numExcess = 0;
@@ -597,8 +615,7 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 					if (slowContainerReplaceNum.addAndGet(1) <= slowContainerReplaceMaxNum) {
 						blacklist.reportAndUpdateNormalBlacklist(
 							new BlackNode(host, null, new Exception(resourceId + " may be in slow node.")));
-						requestYarnContainer(WorkerResourceSpec.fromTaskExecutorProcessSpec(taskExecutorProcessSpec), null);
-						reAllocatedContainerNum.addAndGet(1);
+						requestYarnContainer(WorkerResourceSpec.fromTaskExecutorProcessSpec(taskExecutorProcessSpec), null, 1);						reAllocatedContainerNum.addAndGet(1);
 					}
 				}
 			}
@@ -607,23 +624,6 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 
 	public int getReAllocatedContainerNum() {
 		return reAllocatedContainerNum.get();
-	}
-
-	private Collection<AMRMClient.ContainerRequest> getPendingRequestsAndCheckConsistency(
-		Priority priority, Resource resource, int expectedNum) {
-		final List<AMRMClient.ContainerRequest> matchingRequests =
-			resourceManagerClient.getMatchingRequests(priority, ResourceRequest.ANY, resource)
-				.stream()
-				.flatMap(Collection::stream)
-				.collect(Collectors.toList());
-
-		Preconditions.checkState(
-			matchingRequests.size() == expectedNum,
-			"The RMClient's and YarnResourceManagers internal state about the number of pending container requests for priority %s has diverged. " +
-				"Number client's pending container requests %s != Number RM's pending container requests %s.",
-			priority.getPriority(), matchingRequests.size(), expectedNum);
-
-		return matchingRequests;
 	}
 
 	private void startTaskExecutorInContainerAsync(
@@ -689,7 +689,6 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 	}
 
 	private void removeContainerRequest(AMRMClient.ContainerRequest pendingContainerRequest) {
-		log.info("Removing container request {}.", pendingContainerRequest);
 		resourceManagerClient.removeContainerRequest(pendingContainerRequest);
 	}
 
@@ -801,7 +800,7 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 			final int requiredCount = entry.getValue();
 
 			while (requiredCount > getNumPendingWorkersFor(workerResourceSpec)) {
-				requestYarnContainer(workerResourceSpec, null);
+				requestYarnContainer(workerResourceSpec, null, 1);
 			}
 		}
 	}
@@ -815,7 +814,7 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 	protected void preRequestContainerIfRequired(final ResourceID completedResourceId) {
 		// If pending container is allocated fail, allocate another one. This hardly happen.
 		if (isRequiredMoreThanPending()) {
-			requestYarnContainer(defaultWorkerResourceSpec, null);
+			requestYarnContainer(defaultWorkerResourceSpec, null, 1);
 			log.warn("Required taskmanagers are more than pending taskmanagers");
 			return;
 		}
@@ -826,7 +825,7 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 				++pendingPreRequestContainers;
 				log.info("Request yarn container in advance. preRequestContainers is {}, limit is {}",
 					preRequestContainers, maxPreRequestContainers);
-				requestYarnContainer(defaultWorkerResourceSpec, null);
+				requestYarnContainer(defaultWorkerResourceSpec, null, 1);
 			} else {
 				log.info("No job is running in {}. No need to preRequest container", completedResourceId);
 			}
@@ -862,75 +861,99 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 		}
 	}
 
-	private void requestYarnContainer(WorkerResourceSpec workerResourceSpec, Map<String, Object> extraInfo) {
+	private void requestYarnContainer(WorkerResourceSpec workerResourceSpec, Map<String, Object> extraInfo, int number) {
+		if (number <= 0) {
+			log.warn("Unexpected container request number: {}.", number);
+			return;
+		}
+
 		final TaskExecutorProcessSpec taskExecutorProcessSpec =
 			TaskExecutorProcessUtils.processSpecFromWorkerResourceSpec(flinkConfig, workerResourceSpec);
 
-		updateBlacklist(extraInfo);
-
-		int numPendingWorkers = notifyNewWorkerRequested(workerResourceSpec);
+		int numPendingWorkers = 0;
+		for (int i = 0; i < number; ++i) {
+			updateBlacklist(extraInfo);
+			numPendingWorkers = notifyNewWorkerRequested(workerResourceSpec);
+		}
 		log.info(
-			"Requesting new worker with resource spec {}, current pending count: {}.",
+			"Requesting {} new workers with resource spec {}, current pending count: {}.",
+			number,
 			workerResourceSpec,
 			numPendingWorkers);
 
-		CompletableFuture<YarnWorkerNode> requestResourceFuture = requestResourceInternal(taskExecutorProcessSpec, extraInfo);
-		FutureUtils.assertNoException(
-			requestResourceFuture.handle(
-				(worker, exception) -> {
-					final int count = notifyNewWorkerAllocated(workerResourceSpec);
-					if (exception != null) {
-						log.warn(
-							"Failed requesting worker with resource spec {}, current pending count: {}",
-							workerResourceSpec,
-							count,
-							exception);
-					} else {
-						final ResourceID resourceId = worker.getResourceID();
-						workerNodeMap.put(resourceId, worker);
-						log.info(
-							"Requested worker {} with resource spec {}, current pending count: {}",
-							resourceId.getStringWithMetadata(),
-							workerResourceSpec,
-							count);
-					}
-					return null;
-				}));
+		for (CompletableFuture<YarnWorkerNode> requestResourceFuture:
+			requestResourceInternal(taskExecutorProcessSpec, extraInfo, number)) {
+			FutureUtils.assertNoException(
+				requestResourceFuture.handle(
+					(worker, exception) -> {
+						final int count = notifyNewWorkerAllocated(workerResourceSpec);
+						if (exception != null) {
+							log.warn(
+								"Failed requesting worker with resource spec {}, current pending count: {}",
+								workerResourceSpec,
+								count,
+								exception);
+						} else {
+							final ResourceID resourceId = worker.getResourceID();
+							workerNodeMap.put(resourceId, worker);
+							log.info(
+								"Requested worker {} with resource spec {}, current pending count: {}",
+								resourceId.getStringWithMetadata(),
+								workerResourceSpec,
+								count);
+						}
+						return null;
+					}));
+		}
 	}
 
-	private CompletableFuture<YarnWorkerNode> requestResourceInternal(TaskExecutorProcessSpec taskExecutorProcessSpec, Map<String, Object> extraInfo) {
+	private List<CompletableFuture<YarnWorkerNode>> requestResourceInternal(TaskExecutorProcessSpec taskExecutorProcessSpec, Map<String, Object> extraInfo, int number) {
 		checkInitialized();
-
-		final CompletableFuture<YarnWorkerNode> requestResourceFuture = new CompletableFuture<>();
 
 		final Optional<TaskExecutorProcessSpecContainerResourcePriorityAdapter.PriorityAndResource> priorityAndResourceOpt =
 			taskExecutorProcessSpecContainerResourcePriorityAdapter.getPriorityAndResource(taskExecutorProcessSpec, extraInfo);
 
 		if (!priorityAndResourceOpt.isPresent()) {
+			final CompletableFuture<YarnWorkerNode> requestResourceFuture = new CompletableFuture<>();
 			requestResourceFuture.completeExceptionally(
 				new ResourceManagerException(
 					String.format(
 						"Could not compute the container Resource from the given TaskExecutorProcessSpec %s. "
 							+ "This usually indicates the requested resource is larger than Yarn's max container resource limit.",
 						taskExecutorProcessSpec)));
+			return Collections.singletonList(requestResourceFuture);
 		} else {
 			final Priority priority = priorityAndResourceOpt.get().getPriority();
 			final Resource resource = priorityAndResourceOpt.get().getResource();
 
-			resourceManagerClient.addContainerRequest(getContainerRequest(resource, priority));
+			List<AMRMClient.ContainerRequest> containerRequestList = new ArrayList<>();
+			for (int i = 0; i < number; ++i) {
+				containerRequestList.add(getContainerRequest(resource, priority));
+			}
+
+			// Make the batch-add operation fast enough which will not be interrupted by yarn's heartbeat.
+			for (int i = 0; i < number; ++i) {
+				resourceManagerClient.addContainerRequest(containerRequestList.get(i));
+			}
+
+			final List<CompletableFuture<YarnWorkerNode>> futures = new ArrayList<>();
+			for (int i = 0; i < number; ++i) {
+				final CompletableFuture<YarnWorkerNode> requestResourceFuture = new CompletableFuture<>();
+				futures.add(requestResourceFuture);
+				requestResourceFutures.computeIfAbsent(taskExecutorProcessSpec, ignore -> new LinkedList<>()).add(requestResourceFuture);
+			}
 
 			// make sure we transmit the request fast and receive fast news of granted allocations
 			resourceManagerClient.setHeartbeatInterval(containerRequestHeartbeatIntervalMillis);
 
-			requestResourceFutures.computeIfAbsent(taskExecutorProcessSpec, ignore -> new LinkedList<>()).add(requestResourceFuture);
-
 			log.info(
-				"Requesting new TaskExecutor container with resource {}, priority {}.",
+				"Requesting new TaskExecutor container with resource {}, priority {}, number {}.",
 				taskExecutorProcessSpec,
-				priority);
-		}
+				priority,
+				number);
 
-		return requestResourceFuture;
+			return futures;
+		}
 	}
 
 

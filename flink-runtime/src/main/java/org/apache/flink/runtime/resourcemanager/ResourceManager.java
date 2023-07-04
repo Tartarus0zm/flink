@@ -18,6 +18,7 @@
 
 package org.apache.flink.runtime.resourcemanager;
 
+import com.google.common.collect.Lists;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
@@ -77,6 +78,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -1135,6 +1137,11 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 	public abstract AllocateResourceResult startNewWorker(WorkerResourceSpec workerResourceSpec,
 	                                       Map<String, Object> extraInfo);
 
+	public List<AllocateResourceResult> startNewWorker(WorkerResourceSpec workerResourceSpec, Map<String, Object> extraInfo,
+												 int number) {
+		return new ArrayList<>();
+	}
+
 	/**
 	 * Callback when a worker was started.
 	 * @param resourceID The worker resource id
@@ -1175,6 +1182,11 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 															Map<String, Object> extraInfo) {
 			validateRunsInMainThread();
 			return startNewWorker(workerResourceSpec, extraInfo);
+		}
+
+		@Override
+		public List<AllocateResourceResult> allocateResource(WorkerResourceSpec workerResourceSpec, Map<String, Object> extraInfo, int number) {
+			return startNewWorker(workerResourceSpec, extraInfo, number);
 		}
 
 		@Override

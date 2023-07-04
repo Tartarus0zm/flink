@@ -37,6 +37,8 @@ import org.apache.flink.types.Either;
 import org.apache.flink.util.InstantiationUtil;
 import org.apache.flink.util.IterableUtils;
 import org.apache.flink.util.SerializedValue;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import org.apache.commons.io.FilenameUtils;
 
@@ -73,6 +75,9 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
  * define the characteristics of the concrete operation and intermediate data.
  */
 public class JobGraph implements Serializable {
+
+	private static final Logger log = LoggerFactory.getLogger(JobGraph.class);
+
 
 	private static final long serialVersionUID = 1L;
 
@@ -351,6 +356,22 @@ public class JobGraph implements Serializable {
 	 */
 	public JobVertex[] getVerticesAsArray() {
 		return this.taskVertices.values().toArray(new JobVertex[this.taskVertices.size()]);
+	}
+
+	public int getRequiredSlotNum() {
+		Map<SlotSharingGroup, Integer> slotSharingGroupMaxParallelism = new HashMap<>();
+		for (JobVertex vertex : taskVertices.values()) {
+			SlotSharingGroup slotSharingGroup = vertex.getSlotSharingGroup();
+			int newMaxParallelism = Math.max(slotSharingGroupMaxParallelism.getOrDefault(slotSharingGroup, 0), vertex.getParallelism());
+			slotSharingGroupMaxParallelism.put(slotSharingGroup, newMaxParallelism);
+		}
+
+		int totalSlotNum = 0;
+		for (Integer slotNum: slotSharingGroupMaxParallelism.values()) {
+			totalSlotNum += slotNum;
+		}
+		log.info("The job require {} slots.", totalSlotNum);
+		return totalSlotNum;
 	}
 
 	public Set<SlotSharingGroup> getSlotSharingGroups() {

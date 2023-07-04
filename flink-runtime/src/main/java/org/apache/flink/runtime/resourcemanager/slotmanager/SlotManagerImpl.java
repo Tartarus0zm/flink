@@ -92,6 +92,7 @@ public class SlotManagerImpl implements SlotManager {
 	private final Time taskManagerTimeout;
 
 	private final int redundantTaskManagerNum;
+	private int initialTaskManagerNum;
 	private final boolean enableHostRedundantTaskManagers;
 
 	/** For the specified priority, no two workers should be in one host */
@@ -172,6 +173,7 @@ public class SlotManagerImpl implements SlotManager {
 		this.taskManagerTimeout = slotManagerConfiguration.getTaskManagerTimeout();
 		this.waitResultConsumedBeforeRelease = slotManagerConfiguration.isWaitResultConsumedBeforeRelease();
 		this.redundantTaskManagerNum = slotManagerConfiguration.getRedundantTaskManagerNum();
+		this.initialTaskManagerNum = slotManagerConfiguration.getInitialTaskManagerNum();
 		this.enableHostRedundantTaskManagers = slotManagerConfiguration.isEnableHostRedundantTaskManagers();
 		this.defaultWorkerResourceSpec = slotManagerConfiguration.getDefaultWorkerResourceSpec();
 		this.numSlotsPerWorker = slotManagerConfiguration.getNumSlotsPerWorker();
@@ -662,7 +664,7 @@ public class SlotManagerImpl implements SlotManager {
 			pendingTaskManagerSlot = null;
 		}
 
-		LOG.info("For container {}'s slot, pendingTaskManagerSlot is {}, needFindPendingSlotRequest is {}, allocationId is {}.",
+		LOG.debug("For container {}'s slot, pendingTaskManagerSlot is {}, needFindPendingSlotRequest is {}, allocationId is {}.",
 			taskManagerConnection.getResourceID(), pendingTaskManagerSlot, needFindPendingSlotRequest, allocationId);
 
 		if (pendingTaskManagerSlot == null) {
@@ -997,7 +999,7 @@ public class SlotManagerImpl implements SlotManager {
 		}
 
 		PendingSlotRequest pendingSlotRequest = findMatchingRequest(freeSlot.getResourceProfile());
-		LOG.info("There are {} pendingSlotRequests and matching one is {}.", pendingSlotRequests.size(),
+		LOG.debug("There are {} pendingSlotRequests and matching one is {}.", pendingSlotRequests.size(),
 			pendingSlotRequest);
 
 		if (null != pendingSlotRequest) {
@@ -1161,6 +1163,8 @@ public class SlotManagerImpl implements SlotManager {
 	 */
 	@VisibleForTesting
 	void checkTaskManagerValid() {
+		requestInitialTaskManagers();
+
 		if (!taskManagerRegistrations.isEmpty()) {
 			long currentTime = System.currentTimeMillis();
 
@@ -1252,15 +1256,26 @@ public class SlotManagerImpl implements SlotManager {
 		return currentTime - taskManagerRegistration.getIdleSince() >= taskManagerTimeout.toMilliseconds();
 	}
 
+	private void requestInitialTaskManagers() {
+		if (initialTaskManagerNum > 0) {
+			resourceActions.allocateResource(defaultWorkerResourceSpec, null, initialTaskManagerNum);
+			for (int i = 0; i < numSlotsPerWorker * initialTaskManagerNum; ++i) {
+				PendingTaskManagerSlot pendingTaskManagerSlot = new PendingTaskManagerSlot(defaultSlotResourceProfile);
+				pendingSlots.put(pendingTaskManagerSlot.getTaskManagerSlotId(), pendingTaskManagerSlot);
+			}
+			LOG.info("Request {} initial taskamangers with {} slots.", initialTaskManagerNum, numSlotsPerWorker);
+		}
+		initialTaskManagerNum = -1;
+	}
+
 	private void requestRedundantTaskManagers(int num, Map<String, Object> extraInfo) {
 		LOG.info("Request {} redundant taskManagers, extraInfo is {}", num, extraInfo);
-		for (int i = 0; i < num; ++i) {
-			try {
-				resourceActions.allocateResource(defaultWorkerResourceSpec, extraInfo);
-			} catch (Exception e) {
-				LOG.warn("Can not allocate resource when extra containers are not enough.", e);
-				return;
-			}
+
+		try {
+			resourceActions.allocateResource(defaultWorkerResourceSpec, extraInfo, num);
+		} catch (Exception e) {
+			LOG.warn("Can not allocate resource when extra containers are not enough.", e);
+			return;
 		}
 	}
 

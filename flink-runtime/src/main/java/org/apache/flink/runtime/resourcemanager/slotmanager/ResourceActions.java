@@ -24,6 +24,8 @@ import org.apache.flink.runtime.instance.InstanceID;
 import org.apache.flink.runtime.resourcemanager.AllocateResourceResult;
 import org.apache.flink.runtime.resourcemanager.WorkerResourceSpec;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -46,6 +48,10 @@ public interface ResourceActions {
 	 * @return whether the resource can be allocated
 	 */
 	AllocateResourceResult allocateResource(WorkerResourceSpec workerResourceSpec, Map<String, Object> extraInfo);
+
+	default List<AllocateResourceResult> allocateResource(WorkerResourceSpec workerResourceSpec, Map<String, Object> extraInfo, int number) {
+		return new ArrayList<>();
+	}
 
 	/**
 	 * Notifies that an allocation failure has occurred.

@@ -185,6 +185,11 @@ public class ResourceManagerOptions {
 		key("slotmanager.redundant-taskmanager-num")
 			.defaultValue(0);
 
+	public static final ConfigOption<Integer> INITIAL_TASKMANAGER_NUM =
+		key("slotmanager.initial-taskmanager-num")
+			.intType()
+			.defaultValue(-1);
+
 	public static final ConfigOption<Boolean> ENABLE_HOST_REDUNDANT_TASKMANAGERS =
 		key("slotmanager.enable-host-redundant-taskmanagers")
 			.defaultValue(false)

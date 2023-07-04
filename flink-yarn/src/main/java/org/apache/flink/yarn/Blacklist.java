@@ -190,7 +190,9 @@ public class Blacklist {
 		while (entryIter.hasNext()) {
 			updatePendingBlackNode(entryIter, currentTime);
 		}
-		log.info("Updated pendingBlacklist is {}", pendingBlacklist);
+		if (!pendingBlacklist.isEmpty()) {
+			log.info("Updated pendingBlacklist is {}", pendingBlacklist);
+		}
 	}
 
 	private void updatePendingBlackNode(Iterator<Map.Entry<String, List<BlackNode>>> entryIter, long currentTime) {

@@ -49,6 +49,7 @@ import org.apache.flink.runtime.entrypoint.ClusterEntrypoint;
 import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.jobmanager.HighAvailabilityMode;
 import org.apache.flink.util.FlinkException;
+import org.apache.flink.util.MathUtils;
 import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.ShutdownHookUtil;
 import org.apache.flink.util.StringUtils;
@@ -523,6 +524,7 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 				: ClusterEntrypoint.ExecutionMode.NORMAL;
 
 		flinkConfiguration.setString(ClusterEntrypoint.EXECUTION_MODE, executionMode.toString());
+		configInitialTaskManagerNum(jobGraph);
 
 		ApplicationReport report = startAppMaster(
 				flinkConfiguration,
@@ -548,6 +550,14 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 				throw new RuntimeException("Error while creating RestClusterClient.", e);
 			}
 		};
+	}
+
+	private void configInitialTaskManagerNum(JobGraph jobGraph) {
+		if (jobGraph != null && !flinkConfiguration.contains(ResourceManagerOptions.INITIAL_TASKMANAGER_NUM)) {
+			flinkConfiguration.set(ResourceManagerOptions.INITIAL_TASKMANAGER_NUM,
+				MathUtils.divideRoundUp(jobGraph.getRequiredSlotNum(),
+					flinkConfiguration.get(TaskManagerOptions.NUM_TASK_SLOTS)));
+		}
 	}
 
 	private ClusterSpecification validateClusterResources(
