@@ -122,7 +122,7 @@ public abstract class ActiveResourceManager <WorkerType extends ResourceIDRetrie
 
 	protected abstract double getCpuCores(final Configuration configuration);
 
-	protected int getNumPendingWorkers() {
+	public int getNumPendingWorkers() {
 		return pendingWorkerCounter.getTotalNum();
 	}
 

@@ -57,6 +57,7 @@ import org.apache.flink.runtime.util.TestingFatalErrorHandler;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.TestLogger;
 import org.apache.flink.util.function.RunnableWithException;
+import org.apache.flink.yarn.configuration.YarnConfigOptions;
 import org.apache.flink.yarn.entrypoint.YarnWorkerResourceSpecFactory;
 
 import org.apache.flink.shaded.guava18.com.google.common.collect.ImmutableList;
@@ -162,6 +163,10 @@ public class YarnResourceManagerTest extends TestLogger {
 		flinkConfig.set(TaskManagerOptions.TOTAL_FLINK_MEMORY, MemorySize.parse("1g"));
 		// not upload flink-hadoop.xml
 		flinkConfig.setBoolean(KWAI_FLINK_CLIENT_UPLOAD_HADOOP_CONF, false);
+
+		flinkConfig.setLong(YarnConfigOptions.SLOW_CONTAINER_CHECK_SEC, 0);
+		flinkConfig.setInteger(YarnConfigOptions.CONTAINER_LAUNCHER_NUMBER, 3);
+		flinkConfig.setInteger(YarnConfigOptions.SLOW_CONTAINER_REPLACE_MAX_NUM, 1000);
 
 		File root = folder.getRoot();
 		File home = new File(root, "home");
@@ -560,6 +565,22 @@ public class YarnResourceManagerTest extends TestLogger {
 				resourceManager.onStartContainerError(testingContainer.getId(), new Exception("start error"));
 				verify(mockResourceManagerClient, VERIFICATION_TIMEOUT).releaseAssignedContainer(testingContainer.getId());
 				verify(mockResourceManagerClient, VERIFICATION_TIMEOUT.times(2)).addContainerRequest(any(AMRMClient.ContainerRequest.class));
+			});
+		}};
+	}
+
+	@Test
+	public void testPendingWorkersCorrectAfterMultiReallocation() throws Exception {
+		new Context() {{
+			runTest(() -> {
+				int reAllocateNum = 1000;
+				for (int containerId = 0; containerId < reAllocateNum; ++containerId) {
+					resourceManager.reAllocateContainersIfTimeout(Collections.singletonList(mockContainer("container", 1234, containerId, resourceManager.getContainerResource())));
+				}
+				while (resourceManager.getReAllocatedContainerNum() != reAllocateNum) {
+					Thread.sleep(100);
+				}
+				assertEquals(reAllocateNum, resourceManager.getNumPendingWorkers());
 			});
 		}};
 	}

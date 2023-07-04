@@ -172,6 +172,8 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 	private final long yarnBlackNodeTimeout;
 	private final String kwaiFlinkDocument;
 
+	private final AtomicInteger reAllocatedContainerNum = new AtomicInteger();
+
 	public YarnResourceManager(
 			RpcService rpcService,
 			String resourceManagerEndpointId,
@@ -576,26 +578,35 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 		}
 
 		if (slowContainerCheckSec > 0) {
-			final List<Container> requiredContainers = containers.subList(0, numAccepted);
-			executor.schedule(() -> {
-				for (Container container : requiredContainers) {
-					String host = container.getNodeId().getHost();
-					ResourceID resourceId = new ResourceID(container.getId().toString());
-					if (!taskExecutors.containsKey(resourceId)) {
-						log.warn("It takes more than {} seconds to start and register {} in {}.",
-							slowContainerCheckSec, resourceId, host);
-						if (slowContainerReplaceNum.addAndGet(1) <= slowContainerReplaceMaxNum) {
-							blacklist.reportAndUpdateNormalBlacklist(
-								new BlackNode(host, null, new Exception(resourceId + " may be in slow node.")));
-							requestYarnContainer(WorkerResourceSpec.fromTaskExecutorProcessSpec(taskExecutorProcessSpec), null);
-						}
-					}
-				}
-			}, slowContainerCheckSec, TimeUnit.SECONDS);
+			reAllocateContainersIfTimeout(containers.subList(0, numAccepted));
 		}
 
 		log.info("Accepted {} requested containers, returned {} excess containers, {} pending container requests of resource {} with priority {}.",
 			numAccepted, numExcess, pendingRequestResourceFutures.size(), resource, priority);
+	}
+
+	@VisibleForTesting
+	void reAllocateContainersIfTimeout(List<Container> requiredContainers) {
+		getMainThreadExecutor().schedule(() -> {
+			for (Container container : requiredContainers) {
+				String host = container.getNodeId().getHost();
+				ResourceID resourceId = new ResourceID(container.getId().toString());
+				if (!taskExecutors.containsKey(resourceId)) {
+					log.warn("It takes more than {} seconds to start and register {} in {}.",
+						slowContainerCheckSec, resourceId, host);
+					if (slowContainerReplaceNum.addAndGet(1) <= slowContainerReplaceMaxNum) {
+						blacklist.reportAndUpdateNormalBlacklist(
+							new BlackNode(host, null, new Exception(resourceId + " may be in slow node.")));
+						requestYarnContainer(WorkerResourceSpec.fromTaskExecutorProcessSpec(taskExecutorProcessSpec), null);
+						reAllocatedContainerNum.addAndGet(1);
+					}
+				}
+			}
+		}, slowContainerCheckSec, TimeUnit.SECONDS);
+	}
+
+	public int getReAllocatedContainerNum() {
+		return reAllocatedContainerNum.get();
 	}
 
 	private Collection<AMRMClient.ContainerRequest> getPendingRequestsAndCheckConsistency(
