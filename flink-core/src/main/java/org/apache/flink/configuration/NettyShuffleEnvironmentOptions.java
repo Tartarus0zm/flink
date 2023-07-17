@@ -280,6 +280,15 @@ public class NettyShuffleEnvironmentOptions {
 			.withDeprecatedKeys("taskmanager.net.request-backoff.max")
 			.withDescription("Maximum backoff in milliseconds for partition requests of input channels.");
 
+	/** The maximum number of tpc connections between taskmanagers for data communication. */
+	@Documentation.Section(Documentation.Sections.ALL_TASK_MANAGER_NETWORK)
+	public static final ConfigOption<Integer> MAX_NUM_TCP_CONNECTIONS =
+		key("taskmanager.network.max-num-tcp-connections")
+			.intType()
+			.defaultValue(1)
+			.withDescription(
+				"The maximum number of tpc connections between taskmanagers for data communication.");
+
 	// ------------------------------------------------------------------------
 
 	@Documentation.ExcludeFromDocumentation("dev use only; likely temporary")

@@ -21,6 +21,7 @@ package org.apache.flink.runtime.io.network.netty;
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.runtime.io.network.ConnectionID;
+import org.apache.flink.runtime.io.network.NetworkClientHandler;
 import org.apache.flink.util.NetUtils;
 
 import org.apache.flink.shaded.netty4.io.netty.channel.ChannelHandler;
@@ -38,12 +39,15 @@ import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.net.UnknownHostException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import static org.mockito.Mockito.mock;
 
 @Ignore
 public class PartitionRequestClientFactoryTest {
@@ -128,6 +132,52 @@ public class PartitionRequestClientFactoryTest {
 				client.shutdown();
 			}
 		}
+	}
+
+	@Test
+	public void testReuseNettyPartitionRequestClient() throws Exception {
+		NettyTestUtil.NettyServerAndClient nettyServerAndClient = createNettyServerAndClient();
+		try {
+			checkReuseNettyPartitionRequestClient(nettyServerAndClient, 1);
+			checkReuseNettyPartitionRequestClient(nettyServerAndClient, 2);
+			checkReuseNettyPartitionRequestClient(nettyServerAndClient, 5);
+			checkReuseNettyPartitionRequestClient(nettyServerAndClient, 10);
+		} finally {
+			nettyServerAndClient.client().shutdown();
+			nettyServerAndClient.server().shutdown();
+		}
+	}
+
+	private void checkReuseNettyPartitionRequestClient(
+		NettyTestUtil.NettyServerAndClient nettyServerAndClient, int maxNumberOfConnections)
+		throws Exception {
+		final Set<NettyPartitionRequestClient> set = new HashSet<>();
+
+		final PartitionRequestClientFactory factory =
+			new PartitionRequestClientFactory(
+				nettyServerAndClient.client(), maxNumberOfConnections);
+		for (int i = 0; i < Math.max(100, maxNumberOfConnections); i++) {
+			final ConnectionID connectionID =
+				nettyServerAndClient.getConnectionID((int) (Math.random() * Integer.MAX_VALUE));
+			set.add(factory.createPartitionRequestClient(connectionID));
+		}
+		assertTrue(set.size() <= maxNumberOfConnections);
+	}
+
+	private NettyTestUtil.NettyServerAndClient createNettyServerAndClient() throws Exception {
+		return NettyTestUtil.initServerAndClient(
+			new NettyProtocol(null, null) {
+
+				@Override
+				public ChannelHandler[] getServerChannelHandlers() {
+					return new ChannelHandler[10];
+				}
+
+				@Override
+				public ChannelHandler[] getClientChannelHandlers() {
+					return new ChannelHandler[] {mock(NetworkClientHandler.class)};
+				}
+			});
 	}
 
 	private static class CountDownLatchOnConnectHandler extends ChannelOutboundHandlerAdapter {
