@@ -28,6 +28,7 @@ import org.apache.flink.streaming.connectors.kafka.internals.FlinkKafkaProducerS
 import org.apache.flink.streaming.connectors.kafka.internals.KeyedSerializationSchemaWrapper;
 import org.apache.flink.streaming.connectors.kafka.internals.ProducerRecordWrapper;
 import org.apache.flink.streaming.connectors.kafka.internals.ProducerWrapper;
+import org.apache.flink.streaming.connectors.kafka.internals.util.KafkaUtils;
 import org.apache.flink.streaming.connectors.kafka.partitioner.FlinkFixedPartitioner;
 import org.apache.flink.streaming.connectors.kafka.partitioner.FlinkKafkaDelegatePartitioner;
 import org.apache.flink.streaming.connectors.kafka.partitioner.FlinkKafkaPartitioner;
@@ -191,6 +192,9 @@ public class FlinkKafkaTwoClustersProducer010<T> extends FlinkKafkaTwoClustersPr
 
 		producerConfigTimeoutInit(producerConfig1);
 		producerConfigTimeoutInit(producerConfig2);
+
+		KafkaUtils.initKafkaAuthProperties(producerConfig1);
+		KafkaUtils.initKafkaAuthProperties(producerConfig2);
 
 		LOG.info("FlinkKafkaTwoClustersProducer uses {} producer strategy", producerMode);
 		if (producerMode == ProducerMode.MASTER_SLAVE) {
