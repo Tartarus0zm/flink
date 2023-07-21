@@ -118,14 +118,19 @@ public class BlobLibraryCacheManager implements LibraryCacheManager {
 			LibraryCacheEntry entry = null;
 
 			boolean jobCached = false;
+
+			HashSet<String> classPathStrSet = new HashSet<>();
+			for (URL url : requiredClasspaths) {
+				classPathStrSet.add(url.toString());
+			}
 			for (LibraryCacheEntry cacheEntry: cacheEntries.getOrDefault(jobId, EMPTY_LIBRARY_CACHE_MAP).values()) {
 				jobCached = true;
 				Set<PermanentBlobKey> libraries = cacheEntry.libraries;
 				Set<String> classPaths = cacheEntry.classPaths;
 				if (libraries.size() == requiredJarFiles.size()
 					&& new HashSet<>(requiredJarFiles).containsAll(libraries)
-					&& classPaths.size() == requiredClasspaths.size()
-					&& new HashSet<>(requiredClasspaths).containsAll(classPaths)) {
+					&& classPaths.size() == classPathStrSet.size()
+					&& classPathStrSet.containsAll(classPaths)) {
 					entry = cacheEntry;
 					break;
 				}
