@@ -1,0 +1,8 @@
+syntax = "proto3";
+
+package org.apache.flink.metrics.kafkagateway.proto;
+option java_outer_classname = "KafkaMessageAggProto";
+
+message KafkaMessageAgg {
+    repeated bytes messages = 1;
+}

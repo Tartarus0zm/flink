@@ -1488,6 +1488,9 @@ under the License.
 						<exclude>flink-python/lib/**</exclude>
 						<exclude>flink-python/dev/download/**</exclude>
 						<exclude>flink-python/docs/_build/**</exclude>
+
+						<!-- flink-metrics-kafka proto file -->
+						<exclude>flink-metrics/flink-metrics-kafkagateway/src/main/protobuf/**</exclude>
 					</excludes>
 				</configuration>
 			</plugin>
