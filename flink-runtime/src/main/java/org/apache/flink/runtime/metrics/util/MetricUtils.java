@@ -79,8 +79,13 @@ public class MetricUtils {
 	public static ProcessMetricGroup instantiateProcessMetricGroup(
 			final MetricRegistry metricRegistry,
 			final String hostname,
-			final Optional<Time> systemResourceProbeInterval) {
+			final Optional<Time> systemResourceProbeInterval,
+			final Optional<Time> processResourceProbeInterval,
+			final double cpuCoresConfiguration,
+			final long memorySizeBytesConfiguration) {
 		final ProcessMetricGroup processMetricGroup = ProcessMetricGroup.create(metricRegistry, hostname);
+		instantiateProcessResourceMetrics(processMetricGroup.addGroup(METRIC_GROUP_PROCESS_NAME),
+			cpuCoresConfiguration, memorySizeBytesConfiguration, processResourceProbeInterval);
 
 		createAndInitializeStatusMetricGroup(processMetricGroup);
 
@@ -106,7 +111,7 @@ public class MetricUtils {
 			Optional<Time> systemResourceProbeInterval,
 			double processCpuVcores,
 			long processMemory,
-			long processResourceProbeInterval) {
+			Optional<Time> processResourceProbeInterval) {
 		final TaskManagerMetricGroup taskManagerMetricGroup = new TaskManagerMetricGroup(
 			metricRegistry,
 			hostName,
@@ -247,20 +252,35 @@ public class MetricUtils {
 		}
 	}
 
-	private static void instantiateProcessResourceMetrics(MetricGroup metrics, double cpuCoresConfiguration,
-		long memorySizeBytesConfiguration,
-		long processResourceProbeInterval) {
-		final ProcessResourcesCounter processResourcesCounter =
-			new ProcessResourcesCounter(processResourceProbeInterval);
-		processResourcesCounter.start();
-		final ProcessResourceUtils processResourceUtils =
-			new ProcessResourceUtils(processResourcesCounter, cpuCoresConfiguration, memorySizeBytesConfiguration);
-		LOG.info("Instantiate process resource metrics with pid:{}",
-			processResourcesCounter.getProcess().getProcessID());
-		metrics.gauge("ProcessCpuUsed", processResourceUtils::getProcessCpuUsed);
-		metrics.gauge("ProcessMemoryUsed", processResourceUtils::getProcessMemoryUsed);
-		metrics.gauge("ProcessCpuUsage", processResourceUtils::getProcessCpuUsage);
-		metrics.gauge("ProcessMemoryUsage", processResourceUtils::getProcessMemoryUsage);
+	private static void instantiateProcessResourceMetrics(
+			MetricGroup metrics,
+			double cpuCoresConfiguration,
+			long memorySizeBytesConfiguration,
+			Optional<Time> processResourceProbeInterval) {
+		if (processResourceProbeInterval.isPresent()) {
+			final ProcessResourcesCounter processResourcesCounter =
+					new ProcessResourcesCounter(
+							processResourceProbeInterval.get().toMilliseconds());
+			processResourcesCounter.start();
+			final ProcessResourceUtils processResourceUtils =
+					new ProcessResourceUtils(
+							processResourcesCounter,
+							cpuCoresConfiguration,
+							memorySizeBytesConfiguration);
+			LOG.info(
+					"Instantiate process resource metrics for {} with pid:{},"
+						+ "cpuCoresConfiguration:{},memorySizeBytesConfiguration:{}.",
+					metrics.getAllVariables(),
+					processResourcesCounter.getProcess().getProcessID(),
+					cpuCoresConfiguration,
+					memorySizeBytesConfiguration);
+			metrics.gauge("ProcessCpuUsed", processResourceUtils::getProcessCpuUsed);
+			metrics.gauge("ProcessMemoryUsed", processResourceUtils::getProcessMemoryUsed);
+			metrics.gauge("ProcessCpuUsage", processResourceUtils::getProcessCpuUsage);
+			metrics.gauge("ProcessMemoryUsage", processResourceUtils::getProcessMemoryUsage);
+			metrics.gauge("ProcessThreadCount", processResourceUtils::getThreadCount);
+			metrics.gauge("ProcessFDCount", processResourceUtils::getFDCount);
+        }
 	}
 
 	private static final class AttributeGauge<T> implements Gauge<T> {
@@ -316,6 +336,14 @@ public class MetricUtils {
 
 		public double getProcessMemoryUsage() {
 			return processResourcesCounter.getProcessMemoryUsed() * 1.0D / memorySizeBytesConfiguration;
+		}
+
+		public int getThreadCount() {
+			return processResourcesCounter.getThreadCount();
+		}
+
+		public long getFDCount() {
+			return processResourcesCounter.getFDCount();
 		}
 	}
 

@@ -12,31 +12,43 @@ import static org.junit.Assert.assertTrue;
  */
 public class ProcessResourcesCounterTest {
 	@Test
-	public void testGetProcessResources() {
+	public void testGetProcessResources() throws InterruptedException {
 		ProcessResourcesCounter processResourcesCounter = new ProcessResourcesCounter(100);
-		double cpuUsed = processResourcesCounter.getProcessCpuUsed();
-		double memoryUsed = processResourcesCounter.getProcessMemoryUsed();
-		assertTrue("the process cpu used should greater than 0", cpuUsed > 0);
-		assertTrue("the process memory used used should greater than 0", memoryUsed > 0);
+		processResourcesCounter.start();
+		try {
+			Thread.sleep(200);
+			double cpuUsed = processResourcesCounter.getProcessCpuUsed();
+			double memoryUsed = processResourcesCounter.getProcessMemoryUsed();
+			assertTrue("the process cpu used should greater than 0", cpuUsed > 0);
+			assertTrue("the process memory used used should greater than 0", memoryUsed > 0);
+		} finally {
+			processResourcesCounter.shutdown();
+		}
 	}
 
 	@Test
 	public void testUpdateProcessResources() throws InterruptedException {
 		ProcessResourcesCounter processResourcesCounter = new ProcessResourcesCounter(500);
 		processResourcesCounter.start();
-		Thread.sleep(100);
+		try {
+			Thread.sleep(200);
 
-		long cpuUserTime1 = processResourcesCounter.getProcess().getUserTime();
-		processResourcesCounter.getProcessCpuUsed();
-		long cpuUserTime2 = processResourcesCounter.getProcess().getUserTime();
+			long upTime1 = processResourcesCounter.getProcess().getUpTime();
+			processResourcesCounter.getProcessCpuUsed();
+			long upTime2 = processResourcesCounter.getProcess().getUpTime();
 
-		Thread.sleep(500);
-		processResourcesCounter.getProcessCpuUsed();
-		long cpuUserTime3 = processResourcesCounter.getProcess().getUserTime();
+			Thread.sleep(500);
+			processResourcesCounter.getProcessCpuUsed();
+			long upTime3 = processResourcesCounter.getProcess().getUpTime();
 
-		assertTrue("the process cpu user time should remain unchanged until the update interval is reached",
-			cpuUserTime1 == cpuUserTime2);
-		assertTrue("The process cpu user time should be increased after meeting the update interval",
-			cpuUserTime3 >= cpuUserTime2);
+			assertTrue(
+				"the process up time should remain unchanged until the update interval is reached",
+				upTime1 == upTime2);
+			assertTrue(
+				"The process up time should be increased after meeting the update interval",
+				upTime3 > upTime2);
+		} finally {
+			processResourcesCounter.shutdown();
+		}
 	}
 }

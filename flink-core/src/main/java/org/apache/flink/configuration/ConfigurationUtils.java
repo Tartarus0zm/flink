@@ -77,9 +77,18 @@ public class ConfigurationUtils {
 	/**
 	 * @return extracted {@link MetricOptions#PROCESS_RESOURCE_METRICS_PROBING_INTERVAL}
 	 */
-	public static long getProcessResourceMetricsProbingMinInterval(Configuration configuration) {
-		return configuration.getLong(PROCESS_RESOURCE_METRICS_PROBING_INTERVAL);
+	public static Optional<Time> getProcessResourceMetricsProbingMinInterval(Configuration configuration) {
+		return Optional.of(
+			Time.milliseconds(
+				Math.max(
+					configuration.getLong(PROCESS_RESOURCE_METRICS_PROBING_INTERVAL),
+					PROCESS_RESOURCE_METRICS_PROBING_INTERVAL.defaultValue())));
 	}
+
+    /** @return extracted {@link JobManagerOptions#JOB_MANAGER_CPU_CORES} */
+    public static Double getJobManagerCPUCores(Configuration configuration) {
+        return configuration.getDouble(JobManagerOptions.JOB_MANAGER_CPU_CORES);
+		}
 
 
 	/**

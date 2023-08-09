@@ -19,6 +19,8 @@
 package org.apache.flink.kubernetes.entrypoint;
 
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.JobManagerOptions;
+import org.apache.flink.kubernetes.configuration.KubernetesConfigOptions;
 import org.apache.flink.runtime.entrypoint.ClusterEntrypoint;
 import org.apache.flink.runtime.entrypoint.SessionClusterEntrypoint;
 import org.apache.flink.runtime.entrypoint.component.DefaultDispatcherResourceManagerComponentFactory;
@@ -48,8 +50,11 @@ public class KubernetesSessionClusterEntrypoint extends SessionClusterEntrypoint
 		SignalHandler.register(LOG);
 		JvmShutdownSafeguard.installAsShutdownHook(LOG);
 
-		final ClusterEntrypoint entrypoint = new KubernetesSessionClusterEntrypoint(
-			KubernetesEntrypointUtils.loadConfiguration());
+		Configuration configuration = KubernetesEntrypointUtils.loadConfiguration();
+		configuration.setDouble(
+			JobManagerOptions.JOB_MANAGER_CPU_CORES,
+			configuration.getDouble(KubernetesConfigOptions.JOB_MANAGER_CPU));
+		final ClusterEntrypoint entrypoint = new KubernetesSessionClusterEntrypoint(configuration);
 		ClusterEntrypoint.runClusterEntrypoint(entrypoint);
 	}
 }

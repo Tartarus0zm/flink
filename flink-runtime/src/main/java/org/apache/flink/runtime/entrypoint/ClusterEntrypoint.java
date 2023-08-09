@@ -280,7 +280,10 @@ public abstract class ClusterEntrypoint implements AutoCloseableAsync, FatalErro
 			processMetricGroup = MetricUtils.instantiateProcessMetricGroup(
 				metricRegistry,
 				hostname,
-				ConfigurationUtils.getSystemResourceMetricsProbingInterval(configuration));
+				ConfigurationUtils.getSystemResourceMetricsProbingInterval(configuration),
+				ConfigurationUtils.getProcessResourceMetricsProbingMinInterval(configuration),
+				ConfigurationUtils.getJobManagerCPUCores(configuration),
+				ConfigurationUtils.getJobManagerHeapMemory(configuration).getBytes());
 
 			archivedExecutionGraphStore = createSerializableExecutionGraphStore(configuration, commonRpcService.getScheduledExecutor());
 		}

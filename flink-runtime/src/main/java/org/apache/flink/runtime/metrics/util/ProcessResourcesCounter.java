@@ -11,44 +11,46 @@ import oshi.software.os.OperatingSystem;
  */
 public class ProcessResourcesCounter extends Thread {
 	private static final Logger LOG = LoggerFactory.getLogger(ProcessResourcesCounter.class);
+	private static final int CPU_PROBE_INTERVAL_MS = 150;
 	private final SystemInfo systemInfo = new SystemInfo();
 	private final OperatingSystem os = systemInfo.getOperatingSystem();
 	private OSProcess process;
 	private long probeIntervalMs;
-	private long lastUpTime;
-	private long lastUserTime;
-	private long lastKernelTime;
+	private double  cpuUsed;
 	private volatile boolean running = true;
 	public ProcessResourcesCounter(long probeIntervalMs) {
 		this.process = os.getProcess(os.getProcessId());
-		this.lastUpTime = process.getUpTime();
-		this.lastUserTime = process.getUserTime();
-		this.lastKernelTime = process.getKernelTime();
 		this.probeIntervalMs = probeIntervalMs;
 	}
 
 	private void updateProcessResources() {
 		LOG.debug("Update process resources[pid: {},name:{}]", process.getProcessID(), process.getName());
-		lastKernelTime = process.getKernelTime();
-		lastUserTime = process.getUserTime();
-		lastUpTime = process.getUpTime();
 		this.process.updateAttributes();
 	}
 
+	private void updateCPUUsed() {
+		long lastKernelTime = process.getKernelTime();
+		long lastUserTime = process.getUserTime();
+		long lastUpTime = process.getUpTime();
+		updateProcessResources();
+		this.cpuUsed =
+			process.getUpTime() > lastUpTime
+			? (process.getUserTime() - lastUserTime + process.getKernelTime() - lastKernelTime) * 1.0D / (process.getUpTime() - lastUpTime)
+			: (process.getUserTime() + process.getKernelTime()) * 1.0D / process.getUpTime();
+	}
+
+
 	public double getProcessCpuUsed() {
-		double processCpuUsed;
-		if (process.getUpTime() > lastUpTime) {
-			processCpuUsed = (process.getUserTime() - lastUserTime + process.getKernelTime() - lastKernelTime)
-				* 1.0D / (process.getUpTime() - lastUpTime);
-		} else {
-			processCpuUsed = (process.getUserTime() + process.getKernelTime()) * 1.0D / process.getUpTime();
-		}
-		return processCpuUsed > 0.0D ? processCpuUsed : 0.0D;
+		return cpuUsed > 0.0D ? cpuUsed : 0.0D;
 	}
 
 	public long getProcessMemoryUsed() {
 		return process.getResidentSetSize() > 0 ? process.getResidentSetSize() : 0;
 	}
+
+	public long getFDCount() { return process.getOpenFiles(); }
+
+	public int getThreadCount() { return this.process.getThreadCount(); }
 
 	public OSProcess getProcess() {
 		return process;
@@ -59,13 +61,20 @@ public class ProcessResourcesCounter extends Thread {
 		try {
 			while (running) {
 				updateProcessResources();
+				Thread.sleep(CPU_PROBE_INTERVAL_MS);
+				updateCPUUsed();
 				Thread.sleep(probeIntervalMs);
 			}
-		} catch (InterruptedException e) {
+		} catch (Exception e) {
 			if (running) {
 				LOG.warn("{} has failed", ProcessResourcesCounter.class.getSimpleName(), e);
 			}
 		}
 	}
 
+	public void shutdown() throws InterruptedException {
+		running = false;
+		interrupt();
+		join();
+	}
 }

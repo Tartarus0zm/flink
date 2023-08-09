@@ -291,7 +291,10 @@ public class MiniCluster implements JobExecutorService, AutoCloseableAsync {
 				processMetricGroup = MetricUtils.instantiateProcessMetricGroup(
 					metricRegistry,
 					RpcUtils.getHostname(commonRpcService),
-					ConfigurationUtils.getSystemResourceMetricsProbingInterval(configuration));
+					ConfigurationUtils.getSystemResourceMetricsProbingInterval(configuration),
+					ConfigurationUtils.getProcessResourceMetricsProbingMinInterval(configuration),
+					ConfigurationUtils.getJobManagerCPUCores(configuration),
+					ConfigurationUtils.getJobManagerHeapMemory(configuration).getBytes());
 
 				ioExecutor = Executors.newFixedThreadPool(
 					Hardware.getNumberCPUCores(),

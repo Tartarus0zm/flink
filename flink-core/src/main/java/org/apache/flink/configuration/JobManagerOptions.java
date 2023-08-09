@@ -90,6 +90,15 @@ public class JobManagerOptions {
 		.withDescription("JVM heap size for the JobManager.");
 
 	/**
+	 * The cpu cores used by JobManager.
+	 */
+	@Documentation.Section(Documentation.Sections.ALL_JOB_MANAGER)
+	public static final ConfigOption<Double> JOB_MANAGER_CPU_CORES =
+		key("jobmanager.cpu.cores")
+			.defaultValue(1.0D)
+			.withDescription("The cores used by JobManager.");
+
+	/**
 	 * JVM heap size (in megabytes) for the JobManager.
 	 * @deprecated use {@link #JOB_MANAGER_HEAP_MEMORY}
 	 */
