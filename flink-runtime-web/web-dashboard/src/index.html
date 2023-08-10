@@ -33,6 +33,24 @@
   <meta name="theme-color" content="#ffffff">
   <base href="/">
 </head>
+<script src="https://h1.static.yximgs.com/udata/pkg/ks-track-platform-new/weblogger/3.10.18-feat.10/log.browser.js"></script>
+<script src="https://h1.static.yximgs.com/udata/pkg/ks-track-platform-new/weblogger/3.10.18-feat.10/plugins/autotrack.js"></script>
+<script src="https://h1.static.yximgs.com/udata/pkg/ks-track-platform-new/weblogger/3.10.18-feat.10/plugins/staylength.js"></script>
+<script>
+  const getCookieItem = function (sKey) {
+    return decodeURIComponent(document.cookie.replace(new RegExp("(?:(?:^|.*;)\\s*" + encodeURIComponent(sKey).replace(/[-.+*]/g, "\\$&") + "\\s*\\=\\s*([^;]*).*$)|^.*$"), "$1")) || null;
+  };
+  new Weblog({
+    env: 'production',
+    plugins: [
+      new AutoTrack(),
+      new StayLength(),
+    ],
+  }, {
+    product_name: 'flink-web',
+    user_id: getCookieItem('tiangong_user_id') || getCookieItem('kooc-login-key') || '',
+  });
+</script>
 <body>
   <flink-root></flink-root>
 </body>
