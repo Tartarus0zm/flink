@@ -48,11 +48,11 @@
     </div>
   </div>
   <flink-navigation [listOfNavigation]="listOfNavigation"></flink-navigation>
-  <div class="operate">
-    <span *ngIf="statusTips">{{ statusTips }}</span>
-    <ng-container *ngIf="!statusTips">
-      <a nz-popconfirm nzTitle="Cancel Job?" (nzOnConfirm)="cancelJob()" *ngIf="jobDetail.state=='RUNNING' || jobDetail.state=='CREATED' || jobDetail.state=='RESTARTING'">Cancel Job</a>
-    </ng-container>
-  </div>
+<!--  <div class="operate">-->
+<!--    <span *ngIf="statusTips">{{ statusTips }}</span>-->
+<!--    <ng-container *ngIf="!statusTips">-->
+<!--      <a nz-popconfirm nzTitle="Cancel Job?" (nzOnConfirm)="cancelJob()" *ngIf="jobDetail.state=='RUNNING' || jobDetail.state=='CREATED' || jobDetail.state=='RESTARTING'">Cancel Job</a>-->
+<!--    </ng-container>-->
+<!--  </div>-->
 </div>
 <nz-skeleton [nzActive]="true" *ngIf="isLoading"></nz-skeleton>
