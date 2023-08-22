@@ -725,6 +725,7 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 			// namespace defined in config? else use applicationId as default.
 			zkNamespace = configuration.getString(HighAvailabilityOptions.HA_CLUSTER_ID, String.valueOf(appId));
 			setZookeeperNamespace(zkNamespace);
+			LOG.info("Yarn sets {} to {} If not config.", HighAvailabilityOptions.HA_CLUSTER_ID.key(), zkNamespace);
 		}
 
 		configuration.setString(HighAvailabilityOptions.HA_CLUSTER_ID, zkNamespace);
