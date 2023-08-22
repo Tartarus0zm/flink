@@ -1398,7 +1398,8 @@ public class CheckpointCoordinator {
 			periodicScheduling = false;
 
 			if (currentPeriodicTrigger != null) {
-				currentPeriodicTrigger.cancel(false);
+				boolean result = currentPeriodicTrigger.cancel(false);
+				LOG.info("The result of cancelling currentPeriodicTrigger is {}.", result);
 				currentPeriodicTrigger = null;
 			}
 
@@ -1526,18 +1527,22 @@ public class CheckpointCoordinator {
 
 		@Override
 		public void run() {
-			try {
-				long currentTimestamp = System.currentTimeMillis();
-				if (periodicSavepointInterval > 0
-					&& currentTimestamp - latestSavepointTriggerTime >= periodicSavepointInterval) {
-					latestSavepointTriggerTime = currentTimestamp;
-					triggerCheckpoint(currentTimestamp, true, savepointProperties, checkpointStorage.getPeriodicSavepointPath());
-				} else {
-					triggerCheckpoint(currentTimestamp, true, checkpointProperties, null);
+			if (isCheckpointSchedulerEnabled) {
+				try {
+					long currentTimestamp = System.currentTimeMillis();
+					if (periodicSavepointInterval > 0
+						&& currentTimestamp - latestSavepointTriggerTime >= periodicSavepointInterval) {
+						latestSavepointTriggerTime = currentTimestamp;
+						triggerCheckpoint(currentTimestamp, true, savepointProperties, checkpointStorage.getPeriodicSavepointPath());
+					} else {
+						triggerCheckpoint(currentTimestamp, true, checkpointProperties, null);
+					}
+				} catch (Exception e) {
+					LOG.error("Exception while triggering checkpoint for job {}.", job, e);
 				}
-			}
-			catch (Exception e) {
-				LOG.error("Exception while triggering checkpoint for job {}.", job, e);
+			} else {
+				LOG.warn("The checkpoint scheduler is disabled when triggering the checkpoint, " +
+					"triggerRequestQueued: {}, periodicScheduling: {}.", triggerRequestQueued, periodicScheduling);
 			}
 		}
 	}
