@@ -305,6 +305,8 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 			long discoveryIntervalMillis,
 			boolean useMetrics,
 			Properties props) {
+		updateConfig(props);
+
 		conf = GlobalConfiguration.loadConfiguration();
 		topics = KafkaUtils.updateConfig(conf, props, topics);
 
@@ -320,6 +322,12 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 
 		checkGroupId(props, conf.getBoolean(KafkaOptions.CHECK_GROUP_ID_PREFIX));
 		this.properties = props;
+	}
+
+	private void updateConfig(Properties properties) {
+		if (!properties.containsKey("retry.for.authorize.failed")) {
+			properties.setProperty("retry.for.authorize.failed", "false");
+		}
 	}
 
 	/**
