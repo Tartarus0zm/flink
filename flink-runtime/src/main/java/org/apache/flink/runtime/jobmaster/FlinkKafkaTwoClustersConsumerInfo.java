@@ -32,12 +32,11 @@ public class FlinkKafkaTwoClustersConsumerInfo {
 
 		Map<String, Integer> operatorConsumers = topicConsumers.getOrDefault(topicName, new HashMap<>());
 		operatorConsumers.put(operatorUniqueID, parallel);
-		Preconditions.checkArgument(operatorConsumers.size() <= 2,
-			"Two clusters' kafka operator should be 2 for topic " + topicName);
 		topicConsumers.put(topicName, operatorConsumers);
 
 		int consumerNum = getTotalConsumerNum(topicName);
-		LOG.info("{} tasks consume topic {}", consumerNum, topicName);
+		LOG.info("For kafka az failover, topic: {}, operators: {}, total tasks num: {}",
+			topicName, operatorConsumers.keySet(), consumerNum);
 
 		return consumerNum;
 	}
