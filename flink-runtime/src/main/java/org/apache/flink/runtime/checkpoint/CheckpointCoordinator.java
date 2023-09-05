@@ -77,6 +77,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
@@ -206,8 +207,9 @@ public class CheckpointCoordinator {
 	private final JobExceptionInfo checkpointFailureInfo;
 
 	private final String periodicSavepointPath;
-	private long periodicSavepointInterval;
+	private final long periodicSavepointInterval;
 	private final CheckpointProperties savepointProperties;
+	private final AtomicLong latestSavepointTriggerTime = new AtomicLong(System.currentTimeMillis());
 
 	// --------------------------------------------------------------------------------------------
 
@@ -1388,6 +1390,7 @@ public class CheckpointCoordinator {
 			stopCheckpointScheduler();
 
 			periodicScheduling = true;
+			latestSavepointTriggerTime.set(System.currentTimeMillis());
 			currentPeriodicTrigger = scheduleTriggerWithDelay(getRandomInitDelay());
 		}
 	}
@@ -1523,16 +1526,14 @@ public class CheckpointCoordinator {
 	// ------------------------------------------------------------------------
 
 	private final class ScheduledTrigger implements Runnable {
-		private long latestSavepointTriggerTime = System.currentTimeMillis();
-
 		@Override
 		public void run() {
 			if (isCheckpointSchedulerEnabled) {
 				try {
 					long currentTimestamp = System.currentTimeMillis();
 					if (periodicSavepointInterval > 0
-						&& currentTimestamp - latestSavepointTriggerTime >= periodicSavepointInterval) {
-						latestSavepointTriggerTime = currentTimestamp;
+						&& currentTimestamp - latestSavepointTriggerTime.get() >= periodicSavepointInterval) {
+						latestSavepointTriggerTime.set(currentTimestamp);
 						triggerCheckpoint(currentTimestamp, true, savepointProperties, checkpointStorage.getPeriodicSavepointPath());
 					} else {
 						triggerCheckpoint(currentTimestamp, true, checkpointProperties, null);
