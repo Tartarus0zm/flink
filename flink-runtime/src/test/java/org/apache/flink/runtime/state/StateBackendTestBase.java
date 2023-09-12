@@ -87,6 +87,7 @@ import com.esotericsoftware.kryo.Kryo;
 import com.esotericsoftware.kryo.io.Input;
 import com.esotericsoftware.kryo.io.Output;
 import org.apache.commons.io.output.ByteArrayOutputStream;
+import org.assertj.core.api.Assertions;
 import org.hamcrest.Matchers;
 import org.junit.After;
 import org.junit.Assert;
@@ -465,31 +466,25 @@ public abstract class StateBackendTestBase<B extends AbstractStateBackend> exten
         CheckpointableKeyedStateBackend<Integer> backend =
                 createKeyedBackend(IntSerializer.INSTANCE);
         try {
-            final String ns1 = "ns1";
-            ValueState<Integer> keyedState1 =
-                    backend.getPartitionedState(
-                            ns1,
-                            StringSerializer.INSTANCE,
-                            new ValueStateDescriptor<>(fieldName, IntSerializer.INSTANCE));
-
-            final String ns2 = "ns2";
-            ValueState<Integer> keyedState2 =
-                    backend.getPartitionedState(
-                            ns2,
+            String[] namespaces = new String[] {"ns1", "ns2"};
+            InternalValueState<Integer, String, Integer> keyedState =
+                    backend.createOrUpdateInternalState(
                             StringSerializer.INSTANCE,
                             new ValueStateDescriptor<>(fieldName, IntSerializer.INSTANCE));
 
             for (int key = 0; key < elementsNum; key++) {
                 backend.setCurrentKey(key);
-                keyedState1.update(key * 2);
-                keyedState2.update(key * 2);
+                for (String ns : namespaces) {
+                    keyedState.setCurrentNamespace(ns);
+                    keyedState.update(key * 2);
+                }
             }
 
             try (Stream<Tuple2<Integer, String>> stream = backend.getKeysAndNamespaces(fieldName)) {
                 final Map<String, Set<Integer>> keysByNamespace = new HashMap<>();
                 stream.forEach(
                         entry -> {
-                            assertThat("Unexpected namespace", entry.f1, isOneOf(ns1, ns2));
+                            assertThat("Unexpected namespace", entry.f1, isOneOf(namespaces));
                             assertThat(
                                     "Unexpected key",
                                     entry.f0,
@@ -499,6 +494,48 @@ public abstract class StateBackendTestBase<B extends AbstractStateBackend> exten
                                     keysByNamespace.computeIfAbsent(entry.f1, k -> new HashSet<>());
                             assertTrue("Duplicate key for namespace", keys.add(entry.f0));
                         });
+                Assertions.assertThat(keysByNamespace.size())
+                        .withFailMessage("Unexpected namespaces count")
+                        .isEqualTo(namespaces.length);
+            }
+
+            // make snapshot
+            KeyedStateHandle snapshot =
+                    runSnapshot(
+                            backend.snapshot(
+                                    682375462378L,
+                                    2,
+                                    createStreamFactory(),
+                                    CheckpointOptions.forCheckpointWithDefaultLocation()),
+                            new SharedStateRegistryImpl());
+
+            IOUtils.closeQuietly(backend);
+            backend.dispose();
+
+            // restore backend
+            backend = restoreKeyedBackend(IntSerializer.INSTANCE, snapshot, env);
+
+            try (Stream<Tuple2<Integer, String>> stream = backend.getKeysAndNamespaces(fieldName)) {
+                final Map<String, Set<Integer>> keysByNamespace = new HashMap<>();
+                stream.forEach(
+                        entry -> {
+                            Assertions.assertThat(entry.f1)
+                                    .withFailMessage("Unexpected namespace")
+                                    .isIn(namespaces);
+                            Assertions.assertThat(entry.f0)
+                                    .withFailMessage("Unexpected key")
+                                    .isGreaterThanOrEqualTo(0)
+                                    .isLessThan(elementsNum);
+
+                            Set<Integer> keys =
+                                    keysByNamespace.computeIfAbsent(entry.f1, k -> new HashSet<>());
+                            Assertions.assertThat(keys.add(entry.f0))
+                                    .withFailMessage("Duplicate key for namespace")
+                                    .isTrue();
+                        });
+                Assertions.assertThat(keysByNamespace.size())
+                        .withFailMessage("Unexpected namespaces count")
+                        .isEqualTo(namespaces.length);
             }
         } finally {
             IOUtils.closeQuietly(backend);
