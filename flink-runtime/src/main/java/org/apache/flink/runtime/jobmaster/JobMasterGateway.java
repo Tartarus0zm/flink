@@ -277,6 +277,8 @@ public interface JobMasterGateway extends
 	 */
 	void notifyAllocationFailure(AllocationID allocationID, Exception cause);
 
+	void updateLabels(ResourceID resourceID, Map<String, String> labels);
+
 	/**
 	 * Update the aggregate and return the new value.
 	 *

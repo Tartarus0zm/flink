@@ -23,6 +23,8 @@ import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 
 import java.io.Serializable;
+import java.util.HashMap;
+import java.util.Map;
 
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
@@ -45,6 +47,8 @@ public class SlotRequest implements Serializable {
 	/** Address of the emitting job manager */
 	private final String targetAddress;
 
+	private final Map<String, String> labels;
+
 	public SlotRequest(
 			JobID jobId,
 			AllocationID allocationId,
@@ -54,6 +58,20 @@ public class SlotRequest implements Serializable {
 		this.allocationId = checkNotNull(allocationId);
 		this.resourceProfile = checkNotNull(resourceProfile);
 		this.targetAddress = checkNotNull(targetAddress);
+		this.labels = new HashMap<>();
+	}
+
+	public SlotRequest(
+		JobID jobId,
+		AllocationID allocationId,
+		ResourceProfile resourceProfile,
+		String targetAddress,
+		Map<String, String> labels) {
+		this.jobId = checkNotNull(jobId);
+		this.allocationId = checkNotNull(allocationId);
+		this.resourceProfile = checkNotNull(resourceProfile);
+		this.targetAddress = checkNotNull(targetAddress);
+		this.labels = labels;
 	}
 
 	/**

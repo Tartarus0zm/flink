@@ -18,13 +18,12 @@
 
 package org.apache.flink.runtime.taskexecutor;
 
-import com.google.common.collect.Lists;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.time.Time;
-import org.apache.flink.configuration.KwaiOptions;
 import org.apache.flink.configuration.TaskManagerOptions;
+import org.apache.flink.configuration.UpgradeOptions;
 import org.apache.flink.runtime.accumulators.AccumulatorSnapshot;
 import org.apache.flink.runtime.blob.BlobCacheService;
 import org.apache.flink.runtime.blob.TransientBlobCache;
@@ -55,7 +54,6 @@ import org.apache.flink.runtime.heartbeat.HeartbeatManager;
 import org.apache.flink.runtime.heartbeat.HeartbeatServices;
 import org.apache.flink.runtime.heartbeat.HeartbeatTarget;
 import org.apache.flink.runtime.highavailability.HighAvailabilityServices;
-import org.apache.flink.runtime.highavailability.HighAvailabilityServicesUtils;
 import org.apache.flink.runtime.instance.HardwareDescription;
 import org.apache.flink.runtime.instance.InstanceID;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionConsumableNotifier;
@@ -122,8 +120,8 @@ import org.apache.flink.runtime.taskmanager.TaskExecutionState;
 import org.apache.flink.runtime.taskmanager.TaskManagerActions;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
 import org.apache.flink.runtime.util.HDFSUtils;
-import org.apache.flink.runtime.util.HadoopUtils;
 import org.apache.flink.runtime.util.JvmUtils;
+import org.apache.flink.runtime.util.LabelUtil;
 import org.apache.flink.runtime.util.LogLevelUtil;
 import org.apache.flink.types.SerializableOptional;
 import org.apache.flink.util.ExceptionUtils;
@@ -251,6 +249,9 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 
 	private final Map<JobID, ReusableTaskComponents> reusableTaskComponentsMap = new HashMap<>();
 
+	private final boolean reuseTaskmanagerToUpgrade;
+	private final Map<String, String> labels = new HashMap<>();
+
 	public TaskExecutor(
 			RpcService rpcService,
 			TaskManagerConfiguration taskManagerConfiguration,
@@ -300,6 +301,8 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 		final ResourceID resourceId = taskExecutorServices.getTaskManagerLocation().getResourceID();
 		this.jobManagerHeartbeatManager = createJobManagerHeartbeatManager(heartbeatServices, resourceId);
 		this.resourceManagerHeartbeatManager = createResourceManagerHeartbeatManager(heartbeatServices, resourceId);
+		this.reuseTaskmanagerToUpgrade = taskManagerConfiguration.getConfiguration().
+			getBoolean(UpgradeOptions.RUNTIME_UPGRADE_REUSE_TASKMANAGER);
 
 		this.taskManagerMetricGroup.gauge(MetricNames.NUM_TASKS, this.taskSlotTable::getNumTasks);
 	}
@@ -629,23 +632,7 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 			taskMetricGroup.gauge(MetricNames.IS_BACKPRESSURED, task::isBackPressured);
 			taskMetricGroup.gauge(MetricNames.TASK_CPU_USAGE, task::getTaskCPUUsage);
 
-			// 判断是否需要下载hdfs文件
-			String userHdfsFiles = tdd.getUserHdfsFiles();
-			String configUserHdfsFiles = taskManagerConfiguration.getConfiguration().getString(TaskManagerOptions.HDFS_JARS.key(), null);
-			if (StringUtils.isNotEmpty(userHdfsFiles) && !userHdfsFiles.equals(configUserHdfsFiles)) {
-				log.info("kwai dynamic upgrade need download hdfs files : {}", userHdfsFiles);
-				String[] dynamicUpgradeFiles = userHdfsFiles.split(",");
-				File parentDir = new File(System.getenv("PWD") + "/hdfs-files");
-				if (!parentDir.exists()) {
-					parentDir.mkdirs();
-				}
-				List<String> upgradeFiles = HDFSUtils.downloadHDFSFiles(dynamicUpgradeFiles, parentDir, taskManagerConfiguration.getConfiguration());
-				task.addHdfsJarClassPaths(upgradeFiles);
-			} else {
-				List<String> hdfsJars = taskManagerConfiguration.getConfiguration().get(TaskManagerOptions.HDFS_JARS);
-				log.info("kwai add hdfsJars : {}", hdfsJars);
-				task.addHdfsJarClassPaths(hdfsJars);
-			}
+			updateUserHdfsFiles(tdd, task);
 
 			log.info("Received task {}.", task.getTaskInfo().getTaskNameWithSubtasks());
 
@@ -674,6 +661,45 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 			}
 		} catch (TaskSubmissionException e) {
 			return FutureUtils.completedExceptionally(e);
+		}
+	}
+
+	private void updateUserHdfsFiles(TaskDeploymentDescriptor tdd, Task task) {
+		// 判断是否需要下载hdfs文件
+		String userHdfsFiles = tdd.getUserHdfsFiles();
+		String configUserHdfsFiles = taskManagerConfiguration.getConfiguration().getString(TaskManagerOptions.HDFS_JARS.key(), null);
+		String finalUserHdfsFiles;
+		if (StringUtils.isNotEmpty(userHdfsFiles) && !userHdfsFiles.equals(configUserHdfsFiles)) {
+			log.info("kwai dynamic upgrade need download hdfs files : {}", userHdfsFiles);
+			String[] dynamicUpgradeFiles = userHdfsFiles.split(",");
+			File parentDir = new File(System.getenv("PWD") + "/hdfs-files");
+			if (!parentDir.exists()) {
+				parentDir.mkdirs();
+			}
+			List<String> upgradeFiles = HDFSUtils.downloadHDFSFiles(dynamicUpgradeFiles, parentDir, taskManagerConfiguration.getConfiguration());
+			task.addHdfsJarClassPaths(upgradeFiles);
+
+			finalUserHdfsFiles = userHdfsFiles;
+		} else {
+			List<String> hdfsJars = taskManagerConfiguration.getConfiguration().get(TaskManagerOptions.HDFS_JARS);
+			log.info("kwai add hdfsJars : {}", hdfsJars);
+			task.addHdfsJarClassPaths(hdfsJars);
+
+			finalUserHdfsFiles = configUserHdfsFiles;
+		}
+
+		if (!reuseTaskmanagerToUpgrade && !StringUtils.isEmpty(finalUserHdfsFiles)) {
+			if (!labels.containsKey(LabelUtil.USER_HDFS_JARS)) {
+				labels.put(LabelUtil.USER_HDFS_JARS, finalUserHdfsFiles);
+				log.info("Add label {}: {}", LabelUtil.USER_HDFS_JARS, labels.get(LabelUtil.USER_HDFS_JARS));
+			} else if (!labels.get(LabelUtil.USER_HDFS_JARS).equals(finalUserHdfsFiles)) {
+				// This should not happen.
+				String errInfo = String.format("The taskmanager's label %s changes, old value: %s, new value %s. " +
+					"Terminate the taskmanager.", LabelUtil.USER_HDFS_JARS, labels.get(LabelUtil.USER_HDFS_JARS),
+					finalUserHdfsFiles);
+				log.error(errInfo);
+				onFatalError(new RuntimeException(errInfo));
+			}
 		}
 	}
 
@@ -1113,7 +1139,8 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 			taskManagerLocation.dataPort(),
 			hardwareDescription,
 			taskManagerConfiguration.getDefaultSlotResourceProfile(),
-			taskManagerConfiguration.getTotalResourceProfile()
+			taskManagerConfiguration.getTotalResourceProfile(),
+			labels
 		);
 
 		resourceManagerConnection =
@@ -1261,6 +1288,7 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 
 				while (reservedSlotsIterator.hasNext()) {
 					SlotOffer offer = reservedSlotsIterator.next().generateSlotOffer();
+					offer.getResourceProfile().setTaskManagerLabels(labels);
 					reservedSlots.add(offer);
 				}
 
@@ -2126,7 +2154,8 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 		@Override
 		public TaskExecutorHeartbeatPayload retrievePayload(ResourceID resourceID) {
 			validateRunsInMainThread();
-			return new TaskExecutorHeartbeatPayload(taskSlotTable.createSlotReport(getResourceID()), partitionTracker.createClusterPartitionReport());
+			return new TaskExecutorHeartbeatPayload(taskSlotTable.createSlotReport(getResourceID()),
+				partitionTracker.createClusterPartitionReport(), labels);
 		}
 	}
 }

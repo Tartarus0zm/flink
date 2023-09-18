@@ -16,9 +16,7 @@
  * limitations under the License.
  */
 
-package org.apache.flink.client.cli;
-
-import org.apache.flink.configuration.ConfigOption;
+package org.apache.flink.configuration;
 
 import java.util.Map;
 
@@ -43,4 +41,12 @@ public class UpgradeOptions {
 			.mapType()
 			.noDefaultValue()
 			.withDescription("The key is the job vertex and the value is subtask range such as vertex0:[0-10].");
+
+	// TODO: Support the param when upgrading by restful in runtime.
+	public static final ConfigOption<Boolean> RUNTIME_UPGRADE_REUSE_TASKMANAGER =
+		key("runtime.upgrade.reuse-taskmanager")
+			.defaultValue(true)
+			.withDescription("Whether to reuse the existing taskmanagers when upgrading. " +
+				"If not, flink will ensure that the upgraded task is deployed into a new allocated taskmanager." +
+				"Users can disable the param if the old taskmanager will interrupt the new task.");
 }

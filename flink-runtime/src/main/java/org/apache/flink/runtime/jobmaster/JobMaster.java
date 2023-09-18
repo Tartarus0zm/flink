@@ -818,6 +818,11 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 	}
 
 	@Override
+	public void updateLabels(ResourceID resourceID, Map<String, String> labels) {
+		slotPool.updateLabels(resourceID, labels);
+	}
+
+	@Override
 	public CompletableFuture<Object> updateGlobalAggregate(String aggregateName, Object aggregand,
 														   byte[] serilizedAggregationFunction) {
 		if (ReservedGlobalAggregateName.get(aggregateName) != null) {

@@ -5,6 +5,8 @@ import org.apache.flink.runtime.clusterframework.types.SlotProfile;
 import org.apache.flink.runtime.jobmaster.SlotRequestId;
 import org.apache.flink.runtime.messages.Acknowledge;
 
+import org.apache.flink.runtime.taskexecutor.TaskExecutor;
+import org.apache.flink.runtime.util.LabelUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -43,9 +45,6 @@ public class PhysicalSlotProviderImpl implements PhysicalSlotProvider {
 		ResourceProfile resourceProfile = slotProfile.getPhysicalSlotResourceProfile();
 
 		Optional<PhysicalSlot> availablePhysicalSlot = tryAllocateFromAvailable(slotRequestId, slotProfile);
-
-		LOG.info("Received slot request [{}] with resource requirements: {}. SlotPool has availablePhysicalSlot: {}.",
-			slotRequestId, resourceProfile, availablePhysicalSlot.isPresent());
 
 		CompletableFuture<PhysicalSlot> slotFuture;
 		slotFuture = availablePhysicalSlot

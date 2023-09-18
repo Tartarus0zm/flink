@@ -37,6 +37,7 @@ import org.apache.flink.runtime.resourcemanager.exceptions.UnfulfillableSlotRequ
 import org.apache.flink.runtime.resourcemanager.registration.TaskExecutorConnection;
 import org.apache.flink.runtime.taskexecutor.SlotReport;
 import org.apache.flink.runtime.taskexecutor.SlotStatus;
+import org.apache.flink.runtime.taskexecutor.TaskExecutor;
 import org.apache.flink.runtime.taskexecutor.TaskExecutorGateway;
 import org.apache.flink.runtime.taskexecutor.exceptions.SlotAllocationException;
 import org.apache.flink.runtime.taskexecutor.exceptions.SlotOccupiedException;
@@ -506,6 +507,15 @@ public class SlotManagerImpl implements SlotManager {
 		}
 	}
 
+	@Override
+	public void updateLabels(InstanceID instanceId, Map<String, String> labels) {
+		for (TaskManagerSlot taskManagerSlot: slots.values()) {
+			if (instanceId.equals(taskManagerSlot.getInstanceId())) {
+				taskManagerSlot.setTaskManagerLabels(labels);
+			}
+		}
+	}
+
 	/**
 	 * Free the given slot from the given allocation. If the slot is still allocated by the given
 	 * allocation id, then the slot will be marked as free and will be subject to new slot requests.
@@ -582,7 +592,6 @@ public class SlotManagerImpl implements SlotManager {
 	 * profile. Null if there is no such slot request pending.
 	 */
 	protected PendingSlotRequest findMatchingRequest(ResourceProfile slotResourceProfile) {
-
 		for (PendingSlotRequest pendingSlotRequest : pendingSlotRequests.values()) {
 			if (!pendingSlotRequest.isAssigned() && slotResourceProfile.isMatching(pendingSlotRequest.getResourceProfile())) {
 				return pendingSlotRequest;

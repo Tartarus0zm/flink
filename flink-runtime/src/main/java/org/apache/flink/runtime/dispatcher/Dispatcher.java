@@ -249,7 +249,7 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 	}
 
 	private void enhanceUpgradeInfo(JobGraph mainJob) throws IOException {
-		List<JobGraph> upgradedJobGraphs = getUpgradedJobGraphsByOrder(mainJob.getJobID());
+		List<JobGraph> upgradedJobGraphs = getUpgradedJobGraphsByOrder(mainJob);
 
 		if (!upgradedJobGraphs.isEmpty()) {
 			mainJob.addJobGraphToUpgrade(upgradedJobGraphs);
@@ -262,7 +262,8 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 		jobUpgradeInfos.put(mainJob.getJobID(), jobUpgradeInfo);
 	}
 
-	private List<JobGraph> getUpgradedJobGraphsByOrder(JobID mainJob) {
+	private List<JobGraph> getUpgradedJobGraphsByOrder(JobGraph mainJob) {
+		JobID mainJobId = mainJob.getJobID();
 		List<JobGraph> jobGraphs = new ArrayList<>();
 		for (JobID jobID: getJobIds()) {
 			JobGraph jobGraph;
@@ -273,9 +274,15 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 					String.format("Could not recover job with job id %s.", jobID),
 					e);
 			}
-			if (jobGraph != null && mainJob.equals(jobGraph.getTargetJobIdToUpgrade())) {
-				log.info("Recover upgraded jobGraph {} for job {}.", jobGraph.getJobID(), mainJob);
+			if (jobGraph != null && mainJobId.equals(jobGraph.getTargetJobIdToUpgrade())) {
+				log.info("Recover upgraded jobGraph {} for job {}.", jobGraph.getJobID(), mainJobId);
 				jobGraphs.add(jobGraph);
+			}
+			// Bugfix: The upgraded user hdfs files are missed after the master failover.
+			if (jobGraph != null && mainJobId.equals(jobGraph.getJobID())) {
+				log.info("Recover the jobGraph's upgraded hdfs files {} from zk.",
+					jobGraph.getUpgradeUserHdfsFilesProcess());
+				mainJob.setUpgradeUserHdfsFilesProcess(jobGraph.getUpgradeUserHdfsFilesProcess());
 			}
 		}
 		jobGraphs.sort((a, b) -> Integer.signum((int) (a.getGenerateTimestamp() - b.getGenerateTimestamp())));

@@ -655,6 +655,11 @@ public class JobMasterTest extends TestLogger {
 			throw new UnsupportedOperationException("TestingSlotPool does not support this operation.");
 		}
 
+		@Override
+		public void updateLabels(ResourceID resourceID, Map<String, String> labels) {
+
+		}
+
 		@Nonnull
 		@Override
 		public CompletableFuture<PhysicalSlot> requestNewAllocatedSlot(@Nonnull SlotRequestId slotRequestId, @Nonnull ResourceProfile resourceProfile, Time timeout) {

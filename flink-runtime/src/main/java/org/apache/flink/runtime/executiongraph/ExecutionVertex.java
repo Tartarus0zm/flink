@@ -40,10 +40,13 @@ import org.apache.flink.runtime.jobmanager.scheduler.CoLocationGroup;
 import org.apache.flink.runtime.jobmanager.scheduler.LocationPreferenceConstraint;
 import org.apache.flink.runtime.jobmaster.LogicalSlot;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
+import org.apache.flink.runtime.taskexecutor.TaskExecutor;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
 import org.apache.flink.runtime.util.EvictingBoundedList;
+import org.apache.flink.runtime.util.LabelUtil;
 import org.apache.flink.util.ExceptionUtils;
 
+import org.apache.flink.util.StringUtils;
 import org.slf4j.Logger;
 
 import javax.annotation.Nonnull;
@@ -52,6 +55,7 @@ import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
@@ -243,7 +247,19 @@ public class ExecutionVertex implements AccessExecutionVertex, Archiveable<Archi
 	}
 
 	public ResourceProfile getResourceProfile() {
-		return this.jobVertex.getResourceProfile();
+		ResourceProfile resourceProfile = this.jobVertex.getResourceProfile();
+
+		if (!StringUtils.isNullOrWhitespaceOnly(userHdfsFiles)) {
+			resourceProfile.getTaskManagerLabels().putAll(
+				new HashMap<String, String>() {
+					{
+						LOG.info("Add labels {}: {} for task {}.", LabelUtil.USER_HDFS_JARS, userHdfsFiles,
+							taskNameWithSubtask);
+						put(LabelUtil.USER_HDFS_JARS, userHdfsFiles);
+					}
+				});
+		}
+		return resourceProfile;
 	}
 
 	@Override

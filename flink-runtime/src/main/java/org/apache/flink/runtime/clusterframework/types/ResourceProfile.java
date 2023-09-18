@@ -23,6 +23,8 @@ import org.apache.flink.api.common.operators.ResourceSpec;
 import org.apache.flink.api.common.resources.CPUResource;
 import org.apache.flink.api.common.resources.Resource;
 import org.apache.flink.configuration.MemorySize;
+import org.apache.flink.runtime.taskexecutor.TaskExecutor;
+import org.apache.flink.runtime.util.LabelUtil;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -106,8 +108,11 @@ public class ResourceProfile implements Serializable {
 	@Nullable // can be null only for UNKNOWN
 	private final MemorySize networkMemory;
 
-	/** A extensible field for user specified resources from {@link ResourceSpec}. */
+	/** An extensible field for user specified resources from {@link ResourceSpec}. */
 	private final Map<String, Resource> extendedResources = new HashMap<>(1);
+
+	// TODO: Put labels somewhere which is related with taskManagers.
+	private Map<String, String> taskManagerLabels = new HashMap<>();
 
 	// ------------------------------------------------------------------------
 
@@ -140,6 +145,29 @@ public class ResourceProfile implements Serializable {
 		if (extendedResources != null) {
 			this.extendedResources.putAll(extendedResources);
 		}
+	}
+
+	private ResourceProfile(
+		final CPUResource cpuCores,
+		final MemorySize taskHeapMemory,
+		final MemorySize taskOffHeapMemory,
+		final MemorySize managedMemory,
+		final MemorySize networkMemory,
+		final Map<String, Resource> extendedResources,
+		final Map<String, String> labels) {
+
+		checkNotNull(cpuCores);
+		checkArgument(cpuCores instanceof CPUResource, "cpuCores must be CPUResource");
+
+		this.cpuCores = cpuCores;
+		this.taskHeapMemory = checkNotNull(taskHeapMemory);
+		this.taskOffHeapMemory = checkNotNull(taskOffHeapMemory);
+		this.managedMemory = checkNotNull(managedMemory);
+		this.networkMemory = checkNotNull(networkMemory);
+		if (extendedResources != null) {
+			this.extendedResources.putAll(extendedResources);
+		}
+		this.taskManagerLabels = labels;
 	}
 
 	/**
@@ -241,13 +269,23 @@ public class ResourceProfile implements Serializable {
 		}
 	}
 
+	public void setTaskManagerLabels(Map<String, String> taskManagerLabels) {
+		if (taskManagerLabels != null) {
+			this.taskManagerLabels = taskManagerLabels;
+		}
+	}
+
+	public Map<String, String> getTaskManagerLabels() {
+		return taskManagerLabels;
+	}
+
 	/**
 	 * Check whether required resource profile can be matched.
 	 *
 	 * @param required the required resource profile
 	 * @return true if the requirement is matched, otherwise false
 	 */
-	public boolean isMatching(final ResourceProfile required) {
+	private boolean isResourceMatching(final ResourceProfile required) {
 		checkNotNull(required, "Cannot check matching with null resources");
 
 		if (this.equals(ANY)) {
@@ -281,6 +319,10 @@ public class ResourceProfile implements Serializable {
 			return true;
 		}
 		return false;
+	}
+
+	public boolean isMatching(final ResourceProfile required) {
+		return isResourceMatching(required) && LabelUtil.isMatch(this, required);
 	}
 
 	public boolean isCPUEqualAndMemoryMatching(final ResourceProfile required) {
@@ -332,6 +374,7 @@ public class ResourceProfile implements Serializable {
 		return result;
 	}
 
+	// The function is not re-written for labels. To compare labels, use LabelUtil.isMatch().
 	@Override
 	public boolean equals(Object obj) {
 		if (obj == this) {
@@ -552,6 +595,7 @@ public class ResourceProfile implements Serializable {
 		private MemorySize managedMemory = MemorySize.ZERO;
 		private MemorySize networkMemory = MemorySize.ZERO;
 		private Map<String, Resource> extendedResources = new HashMap<>();
+		private Map<String, String> labels = new HashMap<>();
 
 		private Builder() {
 		}
@@ -625,7 +669,8 @@ public class ResourceProfile implements Serializable {
 				taskOffHeapMemory,
 				managedMemory,
 				networkMemory,
-				extendedResources);
+				extendedResources,
+				labels);
 		}
 	}
 }

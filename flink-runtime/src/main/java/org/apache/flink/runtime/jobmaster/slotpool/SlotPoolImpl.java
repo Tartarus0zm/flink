@@ -44,8 +44,10 @@ import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.resourcemanager.ResourceManagerGateway;
 import org.apache.flink.runtime.resourcemanager.SlotRequest;
 import org.apache.flink.runtime.resourcemanager.exceptions.UnfulfillableSlotRequestException;
+import org.apache.flink.runtime.taskexecutor.TaskExecutor;
 import org.apache.flink.runtime.taskexecutor.slot.SlotOffer;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
+import org.apache.flink.runtime.util.LabelUtil;
 import org.apache.flink.util.AbstractID;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
@@ -62,6 +64,7 @@ import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -422,6 +425,17 @@ public class SlotPoolImpl implements SlotPool {
 			return Optional.of(allocatedSlot);
 		} else {
 			return Optional.empty();
+		}
+	}
+
+	@Override
+	public void updateLabels(ResourceID resourceID, Map<String, String> labels) {
+		Set<AllocatedSlot> allocatedSlotSet = allocatedSlots.getSlotsByTaskManager().get(resourceID);
+		if (allocatedSlotSet != null) {
+			for (AllocatedSlot allocatedSlot: allocatedSlotSet) {
+				allocatedSlot.getResourceProfile().setTaskManagerLabels(labels);
+				log.info("Set allocatedSlot {}'s labels {}.", resourceID, Collections.singletonList(labels));
+			}
 		}
 	}
 

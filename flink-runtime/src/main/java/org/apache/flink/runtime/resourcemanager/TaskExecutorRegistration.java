@@ -23,6 +23,8 @@ import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.instance.HardwareDescription;
 
 import java.io.Serializable;
+import java.util.HashMap;
+import java.util.Map;
 
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
@@ -62,6 +64,8 @@ public class TaskExecutorRegistration implements Serializable {
 	 */
 	private final ResourceProfile totalResourceProfile;
 
+	private final Map<String, String> labels;
+
 	public TaskExecutorRegistration(
 			final String taskExecutorAddress,
 			final ResourceID resourceId,
@@ -69,12 +73,25 @@ public class TaskExecutorRegistration implements Serializable {
 			final HardwareDescription hardwareDescription,
 			final ResourceProfile defaultSlotResourceProfile,
 			final ResourceProfile totalResourceProfile) {
+		this(taskExecutorAddress, resourceId, dataPort, hardwareDescription, defaultSlotResourceProfile,
+			totalResourceProfile, new HashMap<>());
+	}
+
+	public TaskExecutorRegistration(
+		final String taskExecutorAddress,
+		final ResourceID resourceId,
+		final int dataPort,
+		final HardwareDescription hardwareDescription,
+		final ResourceProfile defaultSlotResourceProfile,
+		final ResourceProfile totalResourceProfile,
+		final Map<String, String> labels) {
 		this.taskExecutorAddress = checkNotNull(taskExecutorAddress);
 		this.resourceId = checkNotNull(resourceId);
 		this.dataPort = dataPort;
 		this.hardwareDescription = checkNotNull(hardwareDescription);
 		this.defaultSlotResourceProfile = checkNotNull(defaultSlotResourceProfile);
 		this.totalResourceProfile = checkNotNull(totalResourceProfile);
+		this.labels = labels;
 	}
 
 	public String getTaskExecutorAddress() {
@@ -99,5 +116,9 @@ public class TaskExecutorRegistration implements Serializable {
 
 	public ResourceProfile getTotalResourceProfile() {
 		return totalResourceProfile;
+	}
+
+	public Map<String, String> getLabels() {
+		return labels;
 	}
 }

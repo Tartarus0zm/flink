@@ -124,6 +124,11 @@ public class TestingSlotManager implements SlotManager {
 	}
 
 	@Override
+	public void updateLabels(InstanceID instanceId, Map<String, String> labels) {
+
+	}
+
+	@Override
 	public void freeSlot(SlotID slotId, AllocationID allocationId) {
 
 	}

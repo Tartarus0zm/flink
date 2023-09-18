@@ -20,6 +20,8 @@ package org.apache.flink.runtime.taskexecutor;
 import org.apache.flink.runtime.taskexecutor.partition.ClusterPartitionReport;
 
 import java.io.Serializable;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * Payload for heartbeats sent from the TaskExecutor to the ResourceManager.
@@ -30,10 +32,19 @@ public class TaskExecutorHeartbeatPayload implements Serializable {
 
 	private final SlotReport slotReport;
 	private final ClusterPartitionReport clusterPartitionReport;
+	private final Map<String, String> labels;
 
 	public TaskExecutorHeartbeatPayload(SlotReport slotReport, ClusterPartitionReport clusterPartitionReport) {
 		this.slotReport = slotReport;
 		this.clusterPartitionReport = clusterPartitionReport;
+		this.labels = new HashMap<>();
+	}
+
+	public TaskExecutorHeartbeatPayload(SlotReport slotReport, ClusterPartitionReport clusterPartitionReport,
+										Map<String, String> labels) {
+		this.slotReport = slotReport;
+		this.clusterPartitionReport = clusterPartitionReport;
+		this.labels = labels;
 	}
 
 	public SlotReport getSlotReport() {
@@ -44,11 +55,16 @@ public class TaskExecutorHeartbeatPayload implements Serializable {
 		return clusterPartitionReport;
 	}
 
+	public Map<String, String> getLabels() {
+		return labels;
+	}
+
 	@Override
 	public String toString() {
 		return "TaskExecutorHeartbeatPayload{" +
 			"slotReport=" + slotReport +
 			", clusterPartitionReport=" + clusterPartitionReport +
+			", labels=" + labels +
 			'}';
 	}
 }

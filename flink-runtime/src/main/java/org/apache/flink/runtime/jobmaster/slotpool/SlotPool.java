@@ -163,6 +163,8 @@ public interface SlotPool extends AllocatedSlotActions, AutoCloseable {
 		@Nonnull SlotRequestId slotRequestId,
 		@Nonnull AllocationID allocationID);
 
+	void updateLabels(ResourceID resourceID, Map<String, String> labels);
+
 	/**
 	 * Request the allocation of a new slot from the resource manager. This method will not return a slot from the
 	 * already available slots from the pool, but instead will add a new slot to that pool that is immediately allocated

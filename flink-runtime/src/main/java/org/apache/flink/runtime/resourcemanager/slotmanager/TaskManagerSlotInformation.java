@@ -22,6 +22,8 @@ import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.clusterframework.types.SlotID;
 import org.apache.flink.runtime.instance.InstanceID;
 
+import java.util.Map;
+
 /**
  * Basic information about a {@link TaskManagerSlot}.
  */

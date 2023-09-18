@@ -63,6 +63,7 @@ import javax.annotation.Nullable;
 import java.net.InetSocketAddress;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
@@ -316,6 +317,10 @@ public class TestingJobMasterGateway implements JobMasterGateway {
 	@Override
 	public void notifyAllocationFailure(AllocationID allocationID, Exception cause) {
 		notifyAllocationFailureConsumer.accept(allocationID, cause);
+	}
+
+	@Override
+	public void updateLabels(ResourceID resourceID, Map<String, String> labels) {
 	}
 
 	@Override

@@ -127,6 +127,8 @@ public interface SlotManager extends AutoCloseable {
 	 */
 	boolean reportSlotStatus(InstanceID instanceId, SlotReport slotReport);
 
+	void updateLabels(InstanceID instanceId, Map<String, String> labels);
+
 	/**
 	 * Free the given slot from the given allocation. If the slot is still allocated by the given
 	 * allocation id, then the slot will be marked as free and will be subject to new slot requests.

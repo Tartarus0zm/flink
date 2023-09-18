@@ -18,7 +18,6 @@
 
 package org.apache.flink.runtime.resourcemanager;
 
-import com.google.common.collect.Lists;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
@@ -76,6 +75,7 @@ import javax.annotation.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -167,6 +167,8 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 
 	/** PreRequestedContainer is visible to job only after register. This var is to avoid job's duplicate-request. */
 	protected int pendingPreRequestContainers;
+
+	private final Map<ResourceID, Map<String, String>> taskManagerLabels = new HashMap<>();
 
 	public ResourceManager(
 			RpcService rpcService,
@@ -775,6 +777,7 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 
 			log.info("Registering TaskManager with ResourceID {} ({}) at ResourceManager", taskExecutorResourceId, taskExecutorAddress);
 			taskExecutors.put(taskExecutorResourceId, registration);
+			updateLabels(registration, taskExecutorRegistration.getLabels());
 
 			taskManagerHeartbeatManager.monitorTarget(taskExecutorResourceId, new HeartbeatTarget<Void>() {
 				@Override
@@ -797,6 +800,19 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 				registration.getInstanceID(),
 				resourceId,
 				clusterInformation);
+		}
+	}
+
+	private void updateLabels(WorkerRegistration<WorkerType> registration, Map<String, String> labels) {
+		InstanceID instanceID = registration.getInstanceID();
+		ResourceID resourceID = registration.getResourceID();
+		if (!labels.equals(taskManagerLabels.get(resourceID))) {
+			taskManagerLabels.put(resourceID, labels);
+			log.info("The taskmanager {}(InstanceId {})'s labels are updated to {}.", resourceID, instanceID,
+				Collections.singletonList(labels));
+
+			slotManager.updateLabels(instanceID, labels);
+			updateLabelsToJobManager(resourceID, labels);
 		}
 	}
 
@@ -1164,6 +1180,16 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 		slotManager.setFailUnfulfillableRequest(failUnfulfillableRequest);
 	}
 
+	public void updateLabelsToJobManager(ResourceID resourceID, Map<String, String> labels) {
+		validateRunsInMainThread();
+
+		for (JobManagerRegistration jobManagerRegistration: jobManagerRegistrations.values()) {
+			if (jobManagerRegistration != null) {
+				jobManagerRegistration.getJobManagerGateway().updateLabels(resourceID, labels);
+			}
+		}
+	}
+
 	// ------------------------------------------------------------------------
 	//  Static utility classes
 	// ------------------------------------------------------------------------
@@ -1257,6 +1283,8 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 				InstanceID instanceId = workerRegistration.getInstanceID();
 
 				slotManager.reportSlotStatus(instanceId, payload.getSlotReport());
+
+				updateLabels(workerRegistration, payload.getLabels());
 			}
 		}
 

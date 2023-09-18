@@ -28,6 +28,8 @@ import org.apache.flink.util.Preconditions;
 
 import javax.annotation.Nullable;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 
 import static org.apache.flink.util.Preconditions.checkNotNull;
@@ -159,6 +161,10 @@ public class TaskManagerSlot implements TaskManagerSlotInformation {
 	@Override
 	public boolean isMatchingRequirement(ResourceProfile required) {
 		return resourceProfile.isMatching(required);
+	}
+
+	public void setTaskManagerLabels(Map<String, String> taskManagerLabels) {
+		resourceProfile.setTaskManagerLabels(taskManagerLabels);
 	}
 
 	/**
