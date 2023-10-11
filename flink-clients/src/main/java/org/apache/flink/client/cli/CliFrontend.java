@@ -704,10 +704,9 @@ public class CliFrontend {
 				// only process HDFS_JARS now
 				if (kvConf[1].equals(onlineUserHdfsFiles)) {
 					logAndSysout("onlineUserHdfsFiles = [" + onlineUserHdfsFiles + "] and upgradeUserHdfsFiles = ["
-						+ kvConf[1] + "] is same, not need upgrade!");
-				} else {
-					upgradeUserHdfsFiles = kvConf[1];
+						+ kvConf[1] + "] is same, just restart the related tasks!");
 				}
+				upgradeUserHdfsFiles = kvConf[1];
 				break;
 			}
 		}
