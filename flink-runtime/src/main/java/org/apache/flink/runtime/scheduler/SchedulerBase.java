@@ -757,6 +757,10 @@ public abstract class SchedulerBase implements SchedulerNG {
 						executionGraph.getState());
 				}
 				return null;
+			}, mainThreadExecutor).whenCompleteAsync((t, throwable) -> {
+				if (throwable != null) {
+					log.error("Unexpected error when reconcile the job.", throwable);
+				}
 			});
 		}
 	}

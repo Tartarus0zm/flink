@@ -69,6 +69,7 @@ import org.apache.flink.runtime.taskexecutor.TaskExecutorHeartbeatPayload;
 import org.apache.flink.runtime.taskexecutor.TaskExecutorRegistrationSuccess;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
+import org.apache.hadoop.yarn.api.records.Container;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -129,6 +130,8 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 
 	/** All currently registered TaskExecutors with there framework specific worker information. */
 	protected final Map<ResourceID, WorkerRegistration<WorkerType>> taskExecutors;
+
+	protected final Set<ResourceID> unregisteredTaskExecutors = new HashSet<>();
 
 	/** Ongoing registration of TaskExecutors per resource ID. */
 	private final Map<ResourceID, CompletableFuture<TaskExecutorGateway>> taskExecutorGatewayFutures;
@@ -777,6 +780,7 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 
 			log.info("Registering TaskManager with ResourceID {} ({}) at ResourceManager", taskExecutorResourceId, taskExecutorAddress);
 			taskExecutors.put(taskExecutorResourceId, registration);
+			unregisteredTaskExecutors.remove(taskExecutorResourceId);
 			updateLabels(registration, taskExecutorRegistration.getLabels());
 
 			taskManagerHeartbeatManager.monitorTarget(taskExecutorResourceId, new HeartbeatTarget<Void>() {

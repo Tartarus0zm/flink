@@ -87,12 +87,14 @@ import java.util.Base64;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Queue;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -303,6 +305,32 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 		for (final Container container : containersFromPreviousAttempts) {
 			workerNodeMap.put(new ResourceID(container.getId().toString()), new YarnWorkerNode(container));
 		}
+
+		reAllocateContainersIfTimeout(containersFromPreviousAttempts, containersFromPreviousAttempts.size());
+	}
+
+	@VisibleForTesting
+	void reAllocateContainersIfTimeout(List<Container> containers, int requestLimit) {
+		for (Container container: containers) {
+			unregisteredTaskExecutors.add(new ResourceID(container.getId().toString()));
+		}
+
+		getMainThreadExecutor().schedule(() -> {
+			Set<ResourceID> dealtTaskExecutors = new HashSet<>();
+			for (Container container: containers) {
+				ResourceID resourceId = new ResourceID(container.getId().toString());
+				int requestNum = 0;
+				if (unregisteredTaskExecutors.contains(resourceId) && ++requestNum <= requestLimit) {
+					dealtTaskExecutors.add(resourceId);
+					String host = container.getNodeId().getHost();
+					log.warn("It takes more than {} seconds to register the container {} in {}.",
+						slowContainerCheckSec, resourceId, host);
+					requestYarnContainer(WorkerResourceSpec.fromTaskExecutorProcessSpec(taskExecutorProcessSpec), null, 1);
+					reAllocatedContainerNum.addAndGet(1);
+				}
+			}
+			unregisteredTaskExecutors.removeAll(dealtTaskExecutors);
+		}, slowContainerCheckSec, TimeUnit.SECONDS);
 	}
 
 	protected NMClientAsync createAndStartNodeManagerClient(YarnConfiguration yarnConfiguration) {
@@ -596,30 +624,11 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 		}
 
 		if (slowContainerCheckSec > 0) {
-			reAllocateContainersIfTimeout(containers.subList(0, numAccepted));
+			reAllocateContainersIfTimeout(containers.subList(0, numAccepted), slowContainerReplaceMaxNum);
 		}
 
 		log.info("Accepted {} requested containers, returned {} excess containers, {} pending container requests of resource {} with priority {}.",
 			numAccepted, numExcess, pendingRequestResourceFutures.size(), resource, priority);
-	}
-
-	@VisibleForTesting
-	void reAllocateContainersIfTimeout(List<Container> requiredContainers) {
-		getMainThreadExecutor().schedule(() -> {
-			for (Container container : requiredContainers) {
-				String host = container.getNodeId().getHost();
-				ResourceID resourceId = new ResourceID(container.getId().toString());
-				if (!taskExecutors.containsKey(resourceId)) {
-					log.warn("It takes more than {} seconds to start and register {} in {}.",
-						slowContainerCheckSec, resourceId, host);
-					if (slowContainerReplaceNum.addAndGet(1) <= slowContainerReplaceMaxNum) {
-						blacklist.reportAndUpdateNormalBlacklist(
-							new BlackNode(host, null, new Exception(resourceId + " may be in slow node.")));
-						requestYarnContainer(WorkerResourceSpec.fromTaskExecutorProcessSpec(taskExecutorProcessSpec), null, 1);						reAllocatedContainerNum.addAndGet(1);
-					}
-				}
-			}
-		}, slowContainerCheckSec, TimeUnit.SECONDS);
 	}
 
 	public int getReAllocatedContainerNum() {

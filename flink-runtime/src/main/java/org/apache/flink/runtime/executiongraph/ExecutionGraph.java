@@ -954,7 +954,6 @@ public class ExecutionGraph implements AccessExecutionGraph {
 
 	public void enableNgScheduling(final InternalFailuresListener internalTaskFailuresListener) {
 		checkNotNull(internalTaskFailuresListener);
-		checkState(this.internalTaskFailuresListener == null, "enableNgScheduling can be only called once");
 		this.internalTaskFailuresListener = internalTaskFailuresListener;
 		this.legacyScheduling = false;
 	}
