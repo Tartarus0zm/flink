@@ -575,7 +575,10 @@ public class YarnResourceManagerTest extends TestLogger {
 			runTest(() -> {
 				int reAllocateNum = 1000;
 				for (int containerId = 0; containerId < reAllocateNum; ++containerId) {
-					resourceManager.reAllocateContainersIfTimeout(Collections.singletonList(mockContainer("container", 1234, containerId, resourceManager.getContainerResource())));
+					resourceManager.reAllocateContainersIfTimeout(
+						Collections.singletonList(mockContainer(
+							"container", 1234, containerId, resourceManager.getContainerResource())),
+						3);
 				}
 				while (resourceManager.getReAllocatedContainerNum() != reAllocateNum) {
 					Thread.sleep(100);
