@@ -108,6 +108,11 @@ under the License.
 	<profiles>
 		<profile>
 			<id>skip-webui-build</id>
+			<activation>
+				<property>
+					<name>skip-webui-build</name>
+				</property>
+			</activation>
 			<build>
 				<pluginManagement>
 					<plugins>
