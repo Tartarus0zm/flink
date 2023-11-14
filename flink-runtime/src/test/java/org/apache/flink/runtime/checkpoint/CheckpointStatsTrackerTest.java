@@ -21,6 +21,7 @@ package org.apache.flink.runtime.checkpoint;
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.core.execution.SavepointFormatType;
 import org.apache.flink.metrics.Gauge;
+import org.apache.flink.metrics.Meter;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.metrics.groups.UnregisteredMetricsGroup;
 import org.apache.flink.runtime.executiongraph.ExecutionGraph;
@@ -283,6 +284,7 @@ public class CheckpointStatsTrackerTest {
     @Test
     public void testMetricsRegistration() throws Exception {
         final Collection<String> registeredGaugeNames = new ArrayList<>();
+        final Collection<String> registeredMeterNames = new ArrayList<>();
 
         MetricGroup metricGroup =
                 new UnregisteredMetricsGroup() {
@@ -292,6 +294,14 @@ public class CheckpointStatsTrackerTest {
                             registeredGaugeNames.add(name);
                         }
                         return gauge;
+                    }
+
+                    @Override
+                    public <M extends Meter> M meter(String name, M meter) {
+                        if (meter != null) {
+                            registeredMeterNames.add(name);
+                        }
+                        return meter;
                     }
                 };
 
@@ -305,6 +315,8 @@ public class CheckpointStatsTrackerTest {
                                 CheckpointStatsTracker.NUMBER_OF_IN_PROGRESS_CHECKPOINTS_METRIC,
                                 CheckpointStatsTracker.NUMBER_OF_COMPLETED_CHECKPOINTS_METRIC,
                                 CheckpointStatsTracker.NUMBER_OF_FAILED_CHECKPOINTS_METRIC,
+                                CheckpointStatsTracker
+                                        .NUMBER_OF_CONSECUTIVE_FAILED_CHECKPOINTS_METRIC,
                                 CheckpointStatsTracker.LATEST_RESTORED_CHECKPOINT_TIMESTAMP_METRIC,
                                 CheckpointStatsTracker.LATEST_COMPLETED_CHECKPOINT_SIZE_METRIC,
                                 CheckpointStatsTracker.LATEST_COMPLETED_CHECKPOINT_FULL_SIZE_METRIC,
@@ -316,7 +328,15 @@ public class CheckpointStatsTrackerTest {
                                 CheckpointStatsTracker
                                         .LATEST_COMPLETED_CHECKPOINT_EXTERNAL_PATH_METRIC,
                                 CheckpointStatsTracker.LATEST_COMPLETED_CHECKPOINT_ID_METRIC)));
-        assertEquals(12, registeredGaugeNames.size());
+        assertEquals(13, registeredGaugeNames.size());
+
+        assertTrue(
+                registeredMeterNames.containsAll(
+                        Arrays.asList(
+                                CheckpointStatsTracker.INCREMENT_OF_TOTAL_CHECKPOINTS,
+                                CheckpointStatsTracker.INCREMENT_OF_COMPLETED_CHECKPOINTS,
+                                CheckpointStatsTracker.INCREMENT_OF_FAILED_CHECKPOINTS)));
+        assertEquals(3, registeredMeterNames.size());
     }
 
     /**
@@ -347,7 +367,7 @@ public class CheckpointStatsTrackerTest {
         CheckpointStatsTracker stats = new CheckpointStatsTracker(0, metricGroup, new JobID());
 
         // Make sure to adjust this test if metrics are added/removed
-        assertEquals(12, registeredGauges.size());
+        assertEquals(13, registeredGauges.size());
 
         // Check initial values
         Gauge<Long> numCheckpoints =
@@ -365,6 +385,11 @@ public class CheckpointStatsTrackerTest {
                 (Gauge<Long>)
                         registeredGauges.get(
                                 CheckpointStatsTracker.NUMBER_OF_FAILED_CHECKPOINTS_METRIC);
+        Gauge<Long> numConsecutiveFailedCheckpoints =
+                (Gauge<Long>)
+                        registeredGauges.get(
+                                CheckpointStatsTracker
+                                        .NUMBER_OF_CONSECUTIVE_FAILED_CHECKPOINTS_METRIC);
         Gauge<Long> latestRestoreTimestamp =
                 (Gauge<Long>)
                         registeredGauges.get(
@@ -406,6 +431,7 @@ public class CheckpointStatsTrackerTest {
         assertEquals(Integer.valueOf(0), numInProgressCheckpoints.getValue());
         assertEquals(Long.valueOf(0), numCompletedCheckpoints.getValue());
         assertEquals(Long.valueOf(0), numFailedCheckpoints.getValue());
+        assertEquals(Long.valueOf(0), numConsecutiveFailedCheckpoints.getValue());
         assertEquals(Long.valueOf(-1), latestRestoreTimestamp.getValue());
         assertEquals(Long.valueOf(-1), latestCompletedSize.getValue());
         assertEquals(Long.valueOf(-1), latestCompletedFullSize.getValue());
@@ -428,6 +454,7 @@ public class CheckpointStatsTrackerTest {
         assertEquals(Integer.valueOf(1), numInProgressCheckpoints.getValue());
         assertEquals(Long.valueOf(0), numCompletedCheckpoints.getValue());
         assertEquals(Long.valueOf(0), numFailedCheckpoints.getValue());
+        assertEquals(Long.valueOf(0), numConsecutiveFailedCheckpoints.getValue());
 
         long ackTimestamp = 11231230L;
         long checkpointedSize = 123L;
@@ -461,6 +488,7 @@ public class CheckpointStatsTrackerTest {
         assertEquals(Integer.valueOf(0), numInProgressCheckpoints.getValue());
         assertEquals(Long.valueOf(1), numCompletedCheckpoints.getValue());
         assertEquals(Long.valueOf(0), numFailedCheckpoints.getValue());
+        assertEquals(Long.valueOf(0), numConsecutiveFailedCheckpoints.getValue());
         assertEquals(Long.valueOf(-1), latestRestoreTimestamp.getValue());
         assertEquals(Long.valueOf(checkpointedSize), latestCompletedSize.getValue());
         assertEquals(Long.valueOf(fullCheckpointSize), latestCompletedFullSize.getValue());
@@ -487,6 +515,7 @@ public class CheckpointStatsTrackerTest {
         assertEquals(Integer.valueOf(0), numInProgressCheckpoints.getValue());
         assertEquals(Long.valueOf(1), numCompletedCheckpoints.getValue());
         assertEquals(Long.valueOf(1), numFailedCheckpoints.getValue()); // one failed now
+        assertEquals(Long.valueOf(1), numConsecutiveFailedCheckpoints.getValue());
         assertEquals(Long.valueOf(0), latestCompletedId.getValue());
 
         // Check restore
@@ -504,6 +533,7 @@ public class CheckpointStatsTrackerTest {
         assertEquals(Integer.valueOf(0), numInProgressCheckpoints.getValue());
         assertEquals(Long.valueOf(1), numCompletedCheckpoints.getValue());
         assertEquals(Long.valueOf(1), numFailedCheckpoints.getValue());
+        assertEquals(Long.valueOf(1), numConsecutiveFailedCheckpoints.getValue());
         assertEquals(Long.valueOf(0), latestCompletedId.getValue());
 
         assertEquals(Long.valueOf(restoreTimestamp), latestRestoreTimestamp.getValue());

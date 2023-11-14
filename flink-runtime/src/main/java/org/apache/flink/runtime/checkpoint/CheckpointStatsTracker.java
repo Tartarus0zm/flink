@@ -20,7 +20,9 @@ package org.apache.flink.runtime.checkpoint;
 
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.JobID;
+import org.apache.flink.metrics.DelegatedCounter;
 import org.apache.flink.metrics.Gauge;
+import org.apache.flink.metrics.MeterView;
 import org.apache.flink.metrics.Metric;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
@@ -340,6 +342,19 @@ public class CheckpointStatsTracker {
     static final String NUMBER_OF_FAILED_CHECKPOINTS_METRIC = "numberOfFailedCheckpoints";
 
     @VisibleForTesting
+    static final String NUMBER_OF_CONSECUTIVE_FAILED_CHECKPOINTS_METRIC =
+            "numberConsecutiveFailedCheckpoints";
+
+    @VisibleForTesting
+    static final String INCREMENT_OF_TOTAL_CHECKPOINTS = "incrementOfTotalCheckpoints";
+
+    @VisibleForTesting
+    static final String INCREMENT_OF_COMPLETED_CHECKPOINTS = "incrementOfCompletedCheckpoints";
+
+    @VisibleForTesting
+    static final String INCREMENT_OF_FAILED_CHECKPOINTS = "incrementOfFailedCheckpoints";
+
+    @VisibleForTesting
     static final String LATEST_RESTORED_CHECKPOINT_TIMESTAMP_METRIC =
             "lastCheckpointRestoreTimestamp";
 
@@ -373,12 +388,25 @@ public class CheckpointStatsTracker {
      * @param metricGroup Metric group to use for the metrics.
      */
     private void registerMetrics(MetricGroup metricGroup) {
-        metricGroup.gauge(NUMBER_OF_CHECKPOINTS_METRIC, new CheckpointsCounter());
+        metricGroup.gauge(NUMBER_OF_CHECKPOINTS_METRIC, counts::getTotalNumberOfCheckpoints);
         metricGroup.gauge(
-                NUMBER_OF_IN_PROGRESS_CHECKPOINTS_METRIC, new InProgressCheckpointsCounter());
+                NUMBER_OF_IN_PROGRESS_CHECKPOINTS_METRIC, counts::getNumberOfInProgressCheckpoints);
         metricGroup.gauge(
-                NUMBER_OF_COMPLETED_CHECKPOINTS_METRIC, new CompletedCheckpointsCounter());
-        metricGroup.gauge(NUMBER_OF_FAILED_CHECKPOINTS_METRIC, new FailedCheckpointsCounter());
+                NUMBER_OF_COMPLETED_CHECKPOINTS_METRIC, counts::getNumberOfCompletedCheckpoints);
+        metricGroup.gauge(
+                NUMBER_OF_FAILED_CHECKPOINTS_METRIC, counts::getNumberOfFailedCheckpoints);
+        metricGroup.gauge(
+                NUMBER_OF_CONSECUTIVE_FAILED_CHECKPOINTS_METRIC,
+                counts::getNumberOfConsecutiveFailedCheckpoints);
+        metricGroup.meter(
+                INCREMENT_OF_TOTAL_CHECKPOINTS,
+                new MeterView(new DelegatedCounter(counts::getTotalNumberOfCheckpoints)));
+        metricGroup.meter(
+                INCREMENT_OF_COMPLETED_CHECKPOINTS,
+                new MeterView(new DelegatedCounter(counts::getNumberOfCompletedCheckpoints)));
+        metricGroup.meter(
+                INCREMENT_OF_FAILED_CHECKPOINTS,
+                new MeterView(new DelegatedCounter(counts::getNumberOfFailedCheckpoints)));
         metricGroup.gauge(
                 LATEST_RESTORED_CHECKPOINT_TIMESTAMP_METRIC,
                 new LatestRestoredCheckpointTimestampGauge());
@@ -401,34 +429,6 @@ public class CheckpointStatsTracker {
                 new LatestCompletedCheckpointExternalPathGauge());
         metricGroup.gauge(
                 LATEST_COMPLETED_CHECKPOINT_ID_METRIC, new LatestCompletedCheckpointIdGauge());
-    }
-
-    private class CheckpointsCounter implements Gauge<Long> {
-        @Override
-        public Long getValue() {
-            return counts.getTotalNumberOfCheckpoints();
-        }
-    }
-
-    private class InProgressCheckpointsCounter implements Gauge<Integer> {
-        @Override
-        public Integer getValue() {
-            return counts.getNumberOfInProgressCheckpoints();
-        }
-    }
-
-    private class CompletedCheckpointsCounter implements Gauge<Long> {
-        @Override
-        public Long getValue() {
-            return counts.getNumberOfCompletedCheckpoints();
-        }
-    }
-
-    private class FailedCheckpointsCounter implements Gauge<Long> {
-        @Override
-        public Long getValue() {
-            return counts.getNumberOfFailedCheckpoints();
-        }
     }
 
     private class LatestRestoredCheckpointTimestampGauge implements Gauge<Long> {

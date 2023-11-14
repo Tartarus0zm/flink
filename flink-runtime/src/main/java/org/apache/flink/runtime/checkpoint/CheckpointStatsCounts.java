@@ -46,9 +46,12 @@ public class CheckpointStatsCounts implements Serializable {
     /** Number of failed checkpoints. */
     private long numFailedCheckpoints;
 
+    /** Number of consecutive failed checkpoints. */
+    private long numConsecutiveFailedCheckpoints;
+
     /** Creates the initial zero checkpoint counts. */
     CheckpointStatsCounts() {
-        this(0, 0, 0, 0, 0);
+        this(0, 0, 0, 0, 0, 0);
     }
 
     /**
@@ -59,25 +62,31 @@ public class CheckpointStatsCounts implements Serializable {
      * @param numInProgressCheckpoints Number of in progress checkpoints.
      * @param numCompletedCheckpoints Number of successfully completed checkpoints.
      * @param numFailedCheckpoints Number of failed checkpoints.
+     * @param numConsecutiveFailedCheckpoints Number of consecutive failed checkpoints.
      */
     private CheckpointStatsCounts(
             long numRestoredCheckpoints,
             long numTotalCheckpoints,
             int numInProgressCheckpoints,
             long numCompletedCheckpoints,
-            long numFailedCheckpoints) {
+            long numFailedCheckpoints,
+            long numConsecutiveFailedCheckpoints) {
 
         checkArgument(numRestoredCheckpoints >= 0, "Negative number of restored checkpoints");
         checkArgument(numTotalCheckpoints >= 0, "Negative total number of checkpoints");
         checkArgument(numInProgressCheckpoints >= 0, "Negative number of in progress checkpoints");
         checkArgument(numCompletedCheckpoints >= 0, "Negative number of completed checkpoints");
         checkArgument(numFailedCheckpoints >= 0, "Negative number of failed checkpoints");
+        checkArgument(
+                numConsecutiveFailedCheckpoints >= 0,
+                "Negative number of consecutive failed checkpoints");
 
         this.numRestoredCheckpoints = numRestoredCheckpoints;
         this.numTotalCheckpoints = numTotalCheckpoints;
         this.numInProgressCheckpoints = numInProgressCheckpoints;
         this.numCompletedCheckpoints = numCompletedCheckpoints;
         this.numFailedCheckpoints = numFailedCheckpoints;
+        this.numConsecutiveFailedCheckpoints = numConsecutiveFailedCheckpoints;
     }
 
     /**
@@ -125,6 +134,15 @@ public class CheckpointStatsCounts implements Serializable {
         return numFailedCheckpoints;
     }
 
+    /**
+     * Returns the number of consecutive failed checkpoints.
+     *
+     * @return Number of consecutive failed checkpoints.
+     */
+    public long getNumberOfConsecutiveFailedCheckpoints() {
+        return numConsecutiveFailedCheckpoints;
+    }
+
     /** Increments the number of restored checkpoints. */
     void incrementRestoredCheckpoints() {
         numRestoredCheckpoints++;
@@ -147,6 +165,7 @@ public class CheckpointStatsCounts implements Serializable {
             numInProgressCheckpoints--;
         }
         numCompletedCheckpoints++;
+        numConsecutiveFailedCheckpoints = 0;
     }
 
     /**
@@ -160,6 +179,7 @@ public class CheckpointStatsCounts implements Serializable {
             numInProgressCheckpoints--;
         }
         numFailedCheckpoints++;
+        numConsecutiveFailedCheckpoints++;
     }
 
     /**
@@ -182,7 +202,8 @@ public class CheckpointStatsCounts implements Serializable {
                 numTotalCheckpoints,
                 numInProgressCheckpoints,
                 numCompletedCheckpoints,
-                numFailedCheckpoints);
+                numFailedCheckpoints,
+                numConsecutiveFailedCheckpoints);
     }
 
     private boolean canDecrementOfInProgressCheckpointsNumber() {
