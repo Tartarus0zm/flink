@@ -789,6 +789,8 @@ public class MultipleInputStreamTaskTest {
                         .build()) {
             Gauge<Long> taskInputWatermarkGauge =
                     (Gauge<Long>) taskMetricGroup.get(MetricNames.IO_CURRENT_INPUT_WATERMARK);
+            Gauge<Long> taskInputWatermarkDiffGauge =
+                    (Gauge<Long>) taskMetricGroup.get(MetricNames.IO_CURRENT_INPUT_WATERMARK_DIFF);
             Gauge<Long> mainInput1WatermarkGauge =
                     (Gauge<Long>)
                             mainOperatorMetricGroup.get(MetricNames.currentInputWatermarkName(1));
@@ -801,6 +803,10 @@ public class MultipleInputStreamTaskTest {
             Gauge<Long> mainInputWatermarkGauge =
                     (Gauge<Long>)
                             mainOperatorMetricGroup.get(MetricNames.IO_CURRENT_INPUT_WATERMARK);
+            Gauge<Long> mainInputWatermarkDiffGauge =
+                    (Gauge<Long>)
+                            mainOperatorMetricGroup.get(
+                                    MetricNames.IO_CURRENT_INPUT_WATERMARK_DIFF);
             Gauge<Long> mainOutputWatermarkGauge =
                     (Gauge<Long>)
                             mainOperatorMetricGroup.get(MetricNames.IO_CURRENT_OUTPUT_WATERMARK);
@@ -812,7 +818,9 @@ public class MultipleInputStreamTaskTest {
                             chainedOperatorMetricGroup.get(MetricNames.IO_CURRENT_OUTPUT_WATERMARK);
 
             assertEquals(Long.MIN_VALUE, taskInputWatermarkGauge.getValue().longValue());
+            assertEquals(-1L, taskInputWatermarkDiffGauge.getValue().longValue());
             assertEquals(Long.MIN_VALUE, mainInputWatermarkGauge.getValue().longValue());
+            assertEquals(-1L, mainInputWatermarkDiffGauge.getValue().longValue());
             assertEquals(Long.MIN_VALUE, mainInput1WatermarkGauge.getValue().longValue());
             assertEquals(Long.MIN_VALUE, mainInput2WatermarkGauge.getValue().longValue());
             assertEquals(Long.MIN_VALUE, mainInput3WatermarkGauge.getValue().longValue());
@@ -822,7 +830,9 @@ public class MultipleInputStreamTaskTest {
 
             testHarness.processElement(new Watermark(1L), 0);
             assertEquals(Long.MIN_VALUE, taskInputWatermarkGauge.getValue().longValue());
+            assertEquals(-1L, taskInputWatermarkDiffGauge.getValue().longValue());
             assertEquals(Long.MIN_VALUE, mainInputWatermarkGauge.getValue().longValue());
+            assertEquals(-1L, mainInputWatermarkDiffGauge.getValue().longValue());
             assertEquals(1L, mainInput1WatermarkGauge.getValue().longValue());
             assertEquals(Long.MIN_VALUE, mainInput2WatermarkGauge.getValue().longValue());
             assertEquals(Long.MIN_VALUE, mainInput3WatermarkGauge.getValue().longValue());
@@ -833,7 +843,9 @@ public class MultipleInputStreamTaskTest {
             addSourceRecords(testHarness, 1, 2);
             testHarness.processAll();
             assertEquals(Long.MIN_VALUE, taskInputWatermarkGauge.getValue().longValue());
+            assertEquals(-1L, taskInputWatermarkDiffGauge.getValue().longValue());
             assertEquals(Long.MIN_VALUE, mainInputWatermarkGauge.getValue().longValue());
+            assertEquals(-1L, mainInputWatermarkDiffGauge.getValue().longValue());
             assertEquals(1L, mainInput1WatermarkGauge.getValue().longValue());
             assertEquals(2L, mainInput2WatermarkGauge.getValue().longValue());
             assertEquals(Long.MIN_VALUE, mainInput3WatermarkGauge.getValue().longValue());
@@ -843,7 +855,9 @@ public class MultipleInputStreamTaskTest {
 
             testHarness.processElement(new Watermark(2L), 1);
             assertEquals(1L, taskInputWatermarkGauge.getValue().longValue());
+            assertEquals(1L, taskInputWatermarkDiffGauge.getValue().longValue());
             assertEquals(1L, mainInputWatermarkGauge.getValue().longValue());
+            assertEquals(1L, mainInputWatermarkDiffGauge.getValue().longValue());
             assertEquals(1L, mainInput1WatermarkGauge.getValue().longValue());
             assertEquals(2L, mainInput2WatermarkGauge.getValue().longValue());
             assertEquals(2L, mainInput3WatermarkGauge.getValue().longValue());
@@ -855,7 +869,9 @@ public class MultipleInputStreamTaskTest {
             addSourceRecords(testHarness, 1, 3);
             testHarness.processAll();
             assertEquals(2L, taskInputWatermarkGauge.getValue().longValue());
+            assertEquals(2L, taskInputWatermarkDiffGauge.getValue().longValue());
             assertEquals(2L, mainInputWatermarkGauge.getValue().longValue());
+            assertEquals(2L, mainInputWatermarkDiffGauge.getValue().longValue());
             assertEquals(4L, mainInput1WatermarkGauge.getValue().longValue());
             assertEquals(3L, mainInput2WatermarkGauge.getValue().longValue());
             assertEquals(2L, mainInput3WatermarkGauge.getValue().longValue());

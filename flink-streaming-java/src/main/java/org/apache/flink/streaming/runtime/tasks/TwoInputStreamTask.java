@@ -20,12 +20,15 @@ package org.apache.flink.streaming.runtime.tasks;
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.runtime.execution.Environment;
 import org.apache.flink.runtime.io.network.partition.consumer.IndexedInputGate;
+import org.apache.flink.runtime.metrics.MetricNames;
 import org.apache.flink.streaming.api.operators.TwoInputStreamOperator;
 import org.apache.flink.streaming.runtime.io.StreamTwoInputProcessorFactory;
 import org.apache.flink.streaming.runtime.io.checkpointing.CheckpointBarrierHandler;
 import org.apache.flink.streaming.runtime.io.checkpointing.CheckpointedInputGate;
 import org.apache.flink.streaming.runtime.io.checkpointing.InputProcessorUtil;
 import org.apache.flink.streaming.runtime.partitioner.StreamPartitioner;
+import org.apache.flink.streaming.runtime.watermarkstatus.CombinedStatusWatermarkValve;
+import org.apache.flink.streaming.runtime.watermarkstatus.StatusWatermarkValve;
 
 import javax.annotation.Nullable;
 
@@ -83,10 +86,18 @@ public class TwoInputStreamTask<IN1, IN2, OUT> extends AbstractTwoInputStreamTas
 
         checkState(checkpointedInputGates.length == 2);
 
+        StatusWatermarkValve[] statusWatermarkValves =
+                new StatusWatermarkValve[checkpointedInputGates.length];
+        statusWatermarkValves[0] =
+                new StatusWatermarkValve(checkpointedInputGates[0].getNumberOfInputChannels());
+        statusWatermarkValves[1] =
+                new StatusWatermarkValve(checkpointedInputGates[1].getNumberOfInputChannels());
+
         inputProcessor =
                 StreamTwoInputProcessorFactory.create(
                         this,
                         checkpointedInputGates,
+                        statusWatermarkValves,
                         getEnvironment().getIOManager(),
                         getEnvironment().getMemoryManager(),
                         getEnvironment().getMetricGroup().getIOMetricGroup(),
@@ -104,6 +115,19 @@ public class TwoInputStreamTask<IN1, IN2, OUT> extends AbstractTwoInputStreamTas
                         gatePartitioners,
                         getEnvironment().getTaskInfo(),
                         getCanEmitBatchOfRecords());
+
+        CombinedStatusWatermarkValve combinedStatusWatermarkValve =
+                new CombinedStatusWatermarkValve(statusWatermarkValves);
+        mainOperator
+                .getMetricGroup()
+                .gauge(
+                        MetricNames.IO_CURRENT_INPUT_WATERMARK_DIFF,
+                        combinedStatusWatermarkValve::getWatermarkDiff);
+        getEnvironment()
+                .getMetricGroup()
+                .gauge(
+                        MetricNames.IO_CURRENT_INPUT_WATERMARK_DIFF,
+                        combinedStatusWatermarkValve::getWatermarkDiff);
     }
 
     // This is needed for StreamMultipleInputProcessor#processInput to preserve the existing

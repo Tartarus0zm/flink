@@ -55,12 +55,15 @@ class StatusWatermarkValveTest {
     void testSingleInputIncreasingWatermarks() throws Exception {
         StatusWatermarkOutput valveOutput = new StatusWatermarkOutput();
         StatusWatermarkValve valve = new StatusWatermarkValve(1);
+        assertThat(valve.getWatermarkDiff()).isEqualTo(-1);
 
         valve.inputWatermark(new Watermark(0), 0, valveOutput);
+        assertThat(valve.getWatermarkDiff()).isEqualTo(0);
         assertThat(valveOutput.popLastSeenOutput()).isEqualTo(new Watermark(0));
         assertThat(valveOutput.popLastSeenOutput()).isNull();
 
         valve.inputWatermark(new Watermark(25), 0, valveOutput);
+        assertThat(valve.getWatermarkDiff()).isEqualTo(0);
         assertThat(valveOutput.popLastSeenOutput()).isEqualTo(new Watermark(25));
         assertThat(valveOutput.popLastSeenOutput()).isNull();
     }
@@ -143,10 +146,12 @@ class StatusWatermarkValveTest {
 
         valve.inputWatermark(new Watermark(0), 0, valveOutput);
         valve.inputWatermark(new Watermark(0), 1, valveOutput);
+        assertThat(valve.getWatermarkDiff()).isEqualTo(-1);
         assertThat(valveOutput.popLastSeenOutput()).isNull();
 
         // now, all channels have watermarks
         valve.inputWatermark(new Watermark(0), 2, valveOutput);
+        assertThat(valve.getWatermarkDiff()).isEqualTo(0);
         assertThat(valveOutput.popLastSeenOutput()).isEqualTo(new Watermark(0));
         assertThat(valveOutput.popLastSeenOutput()).isNull();
     }
@@ -168,19 +173,23 @@ class StatusWatermarkValveTest {
         valve.inputWatermark(new Watermark(12), 0, valveOutput);
         valve.inputWatermark(new Watermark(8), 2, valveOutput);
         valve.inputWatermark(new Watermark(10), 2, valveOutput);
+        assertThat(valve.getWatermarkDiff()).isEqualTo(12);
         assertThat(valveOutput.popLastSeenOutput()).isNull();
 
         valve.inputWatermark(new Watermark(15), 1, valveOutput);
+        assertThat(valve.getWatermarkDiff()).isEqualTo(5);
         // lowest watermark across all channels is now channel 2, with watermark @ 10
         assertThat(valveOutput.popLastSeenOutput()).isEqualTo(new Watermark(10));
         assertThat(valveOutput.popLastSeenOutput()).isNull();
 
         valve.inputWatermark(new Watermark(17), 2, valveOutput);
+        assertThat(valve.getWatermarkDiff()).isEqualTo(5);
         // lowest watermark across all channels is now channel 0, with watermark @ 12
         assertThat(valveOutput.popLastSeenOutput()).isEqualTo(new Watermark(12));
         assertThat(valveOutput.popLastSeenOutput()).isNull();
 
         valve.inputWatermark(new Watermark(20), 0, valveOutput);
+        assertThat(valve.getWatermarkDiff()).isEqualTo(5);
         // lowest watermark across all channels is now channel 1, with watermark @ 15
         assertThat(valveOutput.popLastSeenOutput()).isEqualTo(new Watermark(15));
         assertThat(valveOutput.popLastSeenOutput()).isNull();
@@ -195,11 +204,13 @@ class StatusWatermarkValveTest {
         valve.inputWatermark(new Watermark(25), 0, valveOutput);
         valve.inputWatermark(new Watermark(10), 1, valveOutput);
         valve.inputWatermark(new Watermark(17), 2, valveOutput);
+        assertThat(valve.getWatermarkDiff()).isEqualTo(15);
         assertThat(valveOutput.popLastSeenOutput()).isEqualTo(new Watermark(10));
 
         valve.inputWatermark(new Watermark(12), 0, valveOutput);
         valve.inputWatermark(new Watermark(8), 1, valveOutput);
         valve.inputWatermark(new Watermark(15), 2, valveOutput);
+        assertThat(valve.getWatermarkDiff()).isEqualTo(15);
         assertThat(valveOutput.popLastSeenOutput()).isNull();
     }
 
@@ -248,19 +259,23 @@ class StatusWatermarkValveTest {
 
         valve.inputWatermark(new Watermark(15), 0, valveOutput);
         valve.inputWatermark(new Watermark(10), 1, valveOutput);
+        assertThat(valve.getWatermarkDiff()).isEqualTo(-1);
         assertThat(valveOutput.popLastSeenOutput()).isNull();
 
         valve.inputWatermarkStatus(WatermarkStatus.IDLE, 2, valveOutput);
+        assertThat(valve.getWatermarkDiff()).isEqualTo(5);
         // min watermark should be computed from remaining ACTIVE channels
         assertThat(valveOutput.popLastSeenOutput()).isEqualTo(new Watermark(10));
         assertThat(valveOutput.popLastSeenOutput()).isNull();
 
         valve.inputWatermark(new Watermark(18), 1, valveOutput);
+        assertThat(valve.getWatermarkDiff()).isEqualTo(3);
         // now, min watermark should be 15 from channel #0
         assertThat(valveOutput.popLastSeenOutput()).isEqualTo(new Watermark(15));
         assertThat(valveOutput.popLastSeenOutput()).isNull();
 
         valve.inputWatermark(new Watermark(20), 0, valveOutput);
+        assertThat(valve.getWatermarkDiff()).isEqualTo(2);
         // now, min watermark should be 18 from channel #1
         assertThat(valveOutput.popLastSeenOutput()).isEqualTo(new Watermark(18));
         assertThat(valveOutput.popLastSeenOutput()).isNull();

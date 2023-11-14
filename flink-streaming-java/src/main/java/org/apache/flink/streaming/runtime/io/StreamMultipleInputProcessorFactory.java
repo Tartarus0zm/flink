@@ -70,6 +70,7 @@ public class StreamMultipleInputProcessorFactory {
     public static StreamMultipleInputProcessor create(
             TaskInvokable ownerTask,
             CheckpointedInputGate[] checkpointedInputGates,
+            StatusWatermarkValve[] statusWatermarkValves,
             StreamConfig.InputConfig[] configuredInputs,
             IOManager ioManager,
             MemoryManager memoryManager,
@@ -112,9 +113,7 @@ public class StreamMultipleInputProcessorFactory {
                                 checkpointedInputGates[networkInput.getInputGateIndex()],
                                 networkInput.getTypeSerializer(),
                                 ioManager,
-                                new StatusWatermarkValve(
-                                        checkpointedInputGates[networkInput.getInputGateIndex()]
-                                                .getNumberOfInputChannels()),
+                                statusWatermarkValves[networkInput.getInputGateIndex()],
                                 i,
                                 inflightDataRescalingDescriptor,
                                 gatePartitioners,

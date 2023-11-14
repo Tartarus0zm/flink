@@ -42,6 +42,7 @@ public class MetricNames {
     @Deprecated public static final String IO_CURRENT_INPUT_1_WATERMARK = "currentInput1Watermark";
     @Deprecated public static final String IO_CURRENT_INPUT_2_WATERMARK = "currentInput2Watermark";
     public static final String IO_CURRENT_INPUT_WATERMARK_PATERN = "currentInput%dWatermark";
+    public static final String IO_CURRENT_INPUT_WATERMARK_DIFF = "currentInputWatermarkDiff";
     public static final String IO_CURRENT_OUTPUT_WATERMARK = "currentOutputWatermark";
 
     public static final String NUM_RUNNING_JOBS = "numRunningJobs";

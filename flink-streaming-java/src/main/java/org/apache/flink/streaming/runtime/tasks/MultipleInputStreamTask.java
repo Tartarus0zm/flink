@@ -45,6 +45,8 @@ import org.apache.flink.streaming.runtime.metrics.MinWatermarkGauge;
 import org.apache.flink.streaming.runtime.metrics.WatermarkGauge;
 import org.apache.flink.streaming.runtime.partitioner.StreamPartitioner;
 import org.apache.flink.streaming.runtime.streamrecord.StreamRecord;
+import org.apache.flink.streaming.runtime.watermarkstatus.CombinedStatusWatermarkValve;
+import org.apache.flink.streaming.runtime.watermarkstatus.StatusWatermarkValve;
 import org.apache.flink.util.concurrent.FutureUtils;
 
 import javax.annotation.Nullable;
@@ -158,10 +160,19 @@ public class MultipleInputStreamTask<OUT>
                         checkpointBarrierHandler,
                         configuration);
 
+        StatusWatermarkValve[] statusWatermarkValves =
+                new StatusWatermarkValve[checkpointedInputGates.length];
+
+        for (int i = 0; i < checkpointedInputGates.length; ++i) {
+            statusWatermarkValves[i] =
+                    new StatusWatermarkValve(checkpointedInputGates[i].getNumberOfInputChannels());
+        }
+
         inputProcessor =
                 StreamMultipleInputProcessorFactory.create(
                         this,
                         checkpointedInputGates,
+                        statusWatermarkValves,
                         inputs,
                         getEnvironment().getIOManager(),
                         getEnvironment().getMemoryManager(),
@@ -179,6 +190,19 @@ public class MultipleInputStreamTask<OUT>
                         gatePartitioners,
                         getEnvironment().getTaskInfo(),
                         getCanEmitBatchOfRecords());
+
+        CombinedStatusWatermarkValve combinedStatusWatermarkValve =
+                new CombinedStatusWatermarkValve(statusWatermarkValves);
+        mainOperator
+                .getMetricGroup()
+                .gauge(
+                        MetricNames.IO_CURRENT_INPUT_WATERMARK_DIFF,
+                        combinedStatusWatermarkValve::getWatermarkDiff);
+        getEnvironment()
+                .getMetricGroup()
+                .gauge(
+                        MetricNames.IO_CURRENT_INPUT_WATERMARK_DIFF,
+                        combinedStatusWatermarkValve::getWatermarkDiff);
     }
 
     protected Optional<CheckpointBarrierHandler> getCheckpointBarrierHandler() {

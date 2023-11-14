@@ -64,9 +64,11 @@ import static org.apache.flink.util.Preconditions.checkState;
 @Internal
 public class OneInputStreamTask<IN, OUT> extends StreamTask<OUT, OneInputStreamOperator<IN, OUT>> {
 
+    private final WatermarkGauge inputWatermarkGauge = new WatermarkGauge();
+
     @Nullable private CheckpointBarrierHandler checkpointBarrierHandler;
 
-    private final WatermarkGauge inputWatermarkGauge = new WatermarkGauge();
+    @Nullable private StatusWatermarkValve statusWatermarkValve;
 
     /**
      * Constructor for initialization, possibly with initial state (recovery / savepoint / etc).
@@ -102,6 +104,10 @@ public class OneInputStreamTask<IN, OUT> extends StreamTask<OUT, OneInputStreamO
             CheckpointedInputGate inputGate = createCheckpointedInputGate();
             Counter numRecordsIn = setupNumRecordsInCounter(mainOperator);
             DataOutput<IN> output = createDataOutput(numRecordsIn);
+
+            int numberOfInputChannels = inputGate.getNumberOfInputChannels();
+            statusWatermarkValve = new StatusWatermarkValve(numberOfInputChannels);
+
             StreamTaskInput<IN> input = createTaskInput(inputGate);
 
             StreamConfig.InputConfig[] inputConfigs =
@@ -120,7 +126,19 @@ public class OneInputStreamTask<IN, OUT> extends StreamTask<OUT, OneInputStreamO
                     .reuseRecordsInputCounter(numRecordsIn);
 
             inputProcessor = new StreamOneInputProcessor<>(input, output, operatorChain);
+
+            mainOperator
+                    .getMetricGroup()
+                    .gauge(
+                            MetricNames.IO_CURRENT_INPUT_WATERMARK_DIFF,
+                            statusWatermarkValve::getWatermarkDiff);
+            getEnvironment()
+                    .getMetricGroup()
+                    .gauge(
+                            MetricNames.IO_CURRENT_INPUT_WATERMARK_DIFF,
+                            statusWatermarkValve::getWatermarkDiff);
         }
+
         mainOperator
                 .getMetricGroup()
                 .gauge(MetricNames.IO_CURRENT_INPUT_WATERMARK, inputWatermarkGauge);
@@ -188,8 +206,6 @@ public class OneInputStreamTask<IN, OUT> extends StreamTask<OUT, OneInputStreamO
     }
 
     private StreamTaskInput<IN> createTaskInput(CheckpointedInputGate inputGate) {
-        int numberOfInputChannels = inputGate.getNumberOfInputChannels();
-        StatusWatermarkValve statusWatermarkValve = new StatusWatermarkValve(numberOfInputChannels);
 
         TypeSerializer<IN> inSerializer =
                 configuration.getTypeSerializerIn1(getUserCodeClassLoader());

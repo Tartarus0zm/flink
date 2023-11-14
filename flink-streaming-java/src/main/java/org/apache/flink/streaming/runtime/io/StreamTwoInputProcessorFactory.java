@@ -61,6 +61,7 @@ public class StreamTwoInputProcessorFactory {
     public static <IN1, IN2> StreamMultipleInputProcessor create(
             TaskInvokable ownerTask,
             CheckpointedInputGate[] checkpointedInputGates,
+            StatusWatermarkValve[] statusWatermarkValves,
             IOManager ioManager,
             MemoryManager memoryManager,
             TaskIOMetricGroup taskIOMetricGroup,
@@ -88,8 +89,7 @@ public class StreamTwoInputProcessorFactory {
                         checkpointedInputGates[0],
                         typeSerializer1,
                         ioManager,
-                        new StatusWatermarkValve(
-                                checkpointedInputGates[0].getNumberOfInputChannels()),
+                        statusWatermarkValves[0],
                         0,
                         inflightDataRescalingDescriptor,
                         gatePartitioners,
@@ -101,8 +101,7 @@ public class StreamTwoInputProcessorFactory {
                         checkpointedInputGates[1],
                         typeSerializer2,
                         ioManager,
-                        new StatusWatermarkValve(
-                                checkpointedInputGates[1].getNumberOfInputChannels()),
+                        statusWatermarkValves[1],
                         1,
                         inflightDataRescalingDescriptor,
                         gatePartitioners,

@@ -22,6 +22,7 @@ import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.typeutils.TypeSerializer;
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.metrics.Counter;
+import org.apache.flink.metrics.Gauge;
 import org.apache.flink.metrics.SimpleCounter;
 import org.apache.flink.metrics.groups.OperatorMetricGroup;
 import org.apache.flink.runtime.checkpoint.CheckpointException;
@@ -916,6 +917,8 @@ public abstract class OperatorChain<OUT, OP extends StreamOperator<OUT>>
                 .gauge(
                         MetricNames.IO_CURRENT_INPUT_WATERMARK,
                         currentOperatorOutput.getWatermarkGauge()::getValue);
+        operator.getMetricGroup()
+                .gauge(MetricNames.IO_CURRENT_INPUT_WATERMARK_DIFF, (Gauge<Long>) () -> 0L);
 
         return closer.register(currentOperatorOutput);
     }

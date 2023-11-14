@@ -81,6 +81,52 @@ public class StatusWatermarkValve {
         this.lastOutputWatermarkStatus = WatermarkStatus.ACTIVE;
     }
 
+    public long getMinWatermark() {
+        long minWatermark = Long.MAX_VALUE;
+        for (InputChannelStatus channelStatus : channelStatuses) {
+            if (channelStatus.watermarkStatus.isIdle()) {
+                continue;
+            }
+
+            minWatermark = Math.min(minWatermark, channelStatus.watermark);
+        }
+
+        return minWatermark;
+    }
+
+    public long getMaxWatermark() {
+        long maxWatermark = Long.MIN_VALUE;
+        for (InputChannelStatus channelStatus : channelStatuses) {
+            if (channelStatus.watermarkStatus.isIdle()) {
+                continue;
+            }
+
+            maxWatermark = Math.max(maxWatermark, channelStatus.watermark);
+        }
+
+        return maxWatermark;
+    }
+
+    public long getWatermarkDiff() {
+        long minWatermark = Long.MAX_VALUE;
+        long maxWatermark = Long.MIN_VALUE;
+
+        for (InputChannelStatus channelStatus : channelStatuses) {
+            if (channelStatus.watermarkStatus.isIdle()) {
+                continue;
+            }
+
+            minWatermark = Math.min(minWatermark, channelStatus.watermark);
+            maxWatermark = Math.max(maxWatermark, channelStatus.watermark);
+        }
+
+        if (minWatermark == Long.MAX_VALUE || minWatermark == Long.MIN_VALUE) {
+            return -1;
+        } else {
+            return maxWatermark - minWatermark;
+        }
+    }
+
     /**
      * Feed a {@link Watermark} into the valve. If the input triggers the valve to output a new
      * Watermark, {@link DataOutput#emitWatermark(Watermark)} will be called to process the new
