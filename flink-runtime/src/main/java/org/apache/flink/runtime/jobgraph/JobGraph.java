@@ -348,6 +348,11 @@ public class JobGraph implements Serializable {
 		return this.taskVertices.keySet();
 	}
 
+	public Map<JobVertexID, JobVertex> getTaskVertices() {
+		return this.taskVertices;
+	}
+
+
 	/**
 	 * Returns an array of all job vertices that are registered with the job graph. The order in which the vertices
 	 * appear in the list is not defined.

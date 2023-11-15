@@ -424,6 +424,21 @@ public class TaskManagerOptions {
 				+ " the configured min/max size, the min/max size will be used. The exact size of Network Memory can be"
 				+ " explicitly specified by setting the min/max size to the same value.");
 
+	/** Whether to adjust Network Memory size for TaskExecutors adaptively. */
+	@Documentation.Section(Documentation.Sections.COMMON_MEMORY)
+	public static final ConfigOption<Boolean> NETWORK_MEMORY_ADAPTIVE_ENABLED =
+			key("taskmanager.memory.network.adaptive.enabled")
+					.booleanType()
+					.defaultValue(false)
+					.withDescription(
+							String.format(
+									"When set to true, the client will automatically infer the Network Memory size "
+											+ "required by TaskManager based on the jobGraph, and the parameter '%s', '%s',"
+											+ " '%s' will not work.",
+									NETWORK_MEMORY_FRACTION.key(),
+									NETWORK_MEMORY_MIN.key(),
+									NETWORK_MEMORY_MAX.key()));
+
 	/**
 	 * JVM Metaspace Size for the TaskExecutors.
 	 */

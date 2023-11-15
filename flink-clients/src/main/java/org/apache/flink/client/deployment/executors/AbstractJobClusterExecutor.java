@@ -20,7 +20,6 @@ package org.apache.flink.client.deployment.executors;
 
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.api.dag.Pipeline;
-import org.apache.flink.configuration.UpgradeOptions;
 import org.apache.flink.client.cli.ExecutionConfigAccessor;
 import org.apache.flink.client.deployment.ClusterClientFactory;
 import org.apache.flink.client.deployment.ClusterClientJobClientAdapter;
@@ -29,6 +28,9 @@ import org.apache.flink.client.deployment.ClusterSpecification;
 import org.apache.flink.client.program.ClusterClient;
 import org.apache.flink.client.program.ClusterClientProvider;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.MemorySize;
+import org.apache.flink.configuration.TaskManagerOptions;
+import org.apache.flink.configuration.UpgradeOptions;
 import org.apache.flink.core.execution.JobClient;
 import org.apache.flink.core.execution.PipelineExecutor;
 import org.apache.flink.runtime.jobgraph.JobGraph;
@@ -64,6 +66,22 @@ public class AbstractJobClusterExecutor<ClusterID, ClientFactory extends Cluster
 	public CompletableFuture<JobClient> execute(@Nonnull final Pipeline pipeline,
 												@Nonnull final Configuration configuration) throws Exception {
 		final JobGraph jobGraph = ExecutorUtils.getJobGraph(pipeline, configuration);
+
+		boolean networkMemorySizeAdaptiveEnabled =
+				configuration.get(TaskManagerOptions.NETWORK_MEMORY_ADAPTIVE_ENABLED);
+		if (networkMemorySizeAdaptiveEnabled) {
+			MemorySize memorySize =
+					ExecutorUtils.forecastNetworkMemorySizeForTaskManager(
+							jobGraph,
+							configuration);
+
+			configuration.set(TaskManagerOptions.NETWORK_MEMORY_MIN, memorySize);
+			configuration.set(TaskManagerOptions.NETWORK_MEMORY_MAX, memorySize);
+			LOG.info(
+					"{} is true,reset TaskManager Network Memory size to {} adaptively",
+					TaskManagerOptions.NETWORK_MEMORY_ADAPTIVE_ENABLED.key(),
+					memorySize.toHumanReadableString());
+		}
 
 		if (configuration.getBoolean(DOWNGRADE_RECOVERY)) {
 			jobGraph.setDowngradeRecovery(true);
