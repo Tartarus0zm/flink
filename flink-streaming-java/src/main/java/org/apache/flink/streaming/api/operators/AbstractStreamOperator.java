@@ -245,6 +245,16 @@ public abstract class AbstractStreamOperator<OUT>
     public final void initializeState(StreamTaskStateInitializer streamTaskStateManager)
             throws Exception {
 
+        final long startMillis = System.currentTimeMillis();
+
+        final String operatorIdentifier =
+                config.getOperatorName()
+                        + "_("
+                        + (1 + runtimeContext.getIndexOfThisSubtask())
+                        + "/"
+                        + runtimeContext.getNumberOfParallelSubtasks()
+                        + ")";
+
         final TypeSerializer<?> keySerializer =
                 config.getStateKeySerializer(getUserCodeClassloader());
 
@@ -255,7 +265,7 @@ public abstract class AbstractStreamOperator<OUT>
         final StreamOperatorStateContext context =
                 streamTaskStateManager.streamOperatorStateContext(
                         getOperatorID(),
-                        getClass().getSimpleName(),
+                        operatorIdentifier,
                         getProcessingTimeService(),
                         this,
                         keySerializer,
@@ -273,6 +283,12 @@ public abstract class AbstractStreamOperator<OUT>
         timeServiceManager = context.internalTimerServiceManager();
         stateHandler.initializeOperatorState(this);
         runtimeContext.setKeyedStateStore(stateHandler.getKeyedStateStore().orElse(null));
+
+        long duration = System.currentTimeMillis() - startMillis;
+        LOG.info(
+                "{} - finished initializing of state, took {} ms.",
+                getOperatorIdentifier(),
+                duration);
     }
 
     /**
@@ -410,6 +426,15 @@ public abstract class AbstractStreamOperator<OUT>
         } else {
             return getClass().getSimpleName();
         }
+    }
+
+    protected String getOperatorIdentifier() {
+        return config.getOperatorName()
+                + "_("
+                + (1 + runtimeContext.getIndexOfThisSubtask())
+                + "/"
+                + runtimeContext.getNumberOfParallelSubtasks()
+                + ")";
     }
 
     /**

@@ -39,8 +39,7 @@ public interface StreamTaskStateInitializer {
      * runs in the stream task that owns this manager.
      *
      * @param operatorID the id of the operator for which the context is created. Cannot be null.
-     * @param operatorClassName the classname of the operator instance for which the context is
-     *     created. Cannot be null.
+     * @param operatorIdentifierText The identifier text of the operator.
      * @param processingTimeService
      * @param keyContext the key context of the operator instance for which the context is created
      *     Cannot be null.
@@ -56,7 +55,7 @@ public interface StreamTaskStateInitializer {
      */
     StreamOperatorStateContext streamOperatorStateContext(
             @Nonnull OperatorID operatorID,
-            @Nonnull String operatorClassName,
+            @Nonnull String operatorIdentifierText,
             @Nonnull ProcessingTimeService processingTimeService,
             @Nonnull KeyContext keyContext,
             @Nullable TypeSerializer<?> keySerializer,

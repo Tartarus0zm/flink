@@ -78,6 +78,8 @@ public class StreamOperatorStateHandler {
 
     protected static final Logger LOG = LoggerFactory.getLogger(StreamOperatorStateHandler.class);
 
+    private static final long LOG_SNAPSHOT_DURATION_THRESHOLD = 5_000L;
+
     /** Backend for keyed state. This might be empty if we're not on a keyed stream. */
     @Nullable private final CheckpointableKeyedStateBackend<?> keyedStateBackend;
 
@@ -219,11 +221,31 @@ public class StreamOperatorStateHandler {
                             snapshotContext.getRawKeyedOperatorStateOutput(), operatorName);
                 }
             }
+
+            long operatorSnapshotStartMillis = System.currentTimeMillis();
             streamOperator.snapshotState(snapshotContext);
+            long operatorSnapshotEndMillis = System.currentTimeMillis();
+
+            long operatorSnapshotDuration = operatorSnapshotEndMillis - operatorSnapshotStartMillis;
+            if (operatorSnapshotDuration >= LOG_SNAPSHOT_DURATION_THRESHOLD) {
+                LOG.warn(
+                        "{} - finished snapshotting of operator, took {} ms.",
+                        operatorName,
+                        operatorSnapshotDuration);
+            }
 
             snapshotInProgress.setKeyedStateRawFuture(snapshotContext.getKeyedStateStreamFuture());
             snapshotInProgress.setOperatorStateRawFuture(
                     snapshotContext.getOperatorStateStreamFuture());
+
+            long rawStateSnapshotEndMillis = System.currentTimeMillis();
+            long rawStateSnapshotDuration = rawStateSnapshotEndMillis - operatorSnapshotEndMillis;
+            if (rawStateSnapshotDuration >= LOG_SNAPSHOT_DURATION_THRESHOLD) {
+                LOG.warn(
+                        "{} - finished snapshotting of raw state, took {} ms.",
+                        operatorName,
+                        rawStateSnapshotDuration);
+            }
 
             if (null != operatorStateBackend) {
                 snapshotInProgress.setOperatorStateManagedFuture(

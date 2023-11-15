@@ -44,13 +44,14 @@ import org.apache.flink.runtime.state.StatePartitionStreamProvider;
 import org.apache.flink.runtime.state.StreamStateHandle;
 import org.apache.flink.runtime.state.TaskStateManager;
 import org.apache.flink.runtime.state.ttl.TtlTimeProvider;
-import org.apache.flink.runtime.util.OperatorSubtaskDescriptionText;
 import org.apache.flink.streaming.runtime.tasks.ProcessingTimeService;
 import org.apache.flink.streaming.runtime.tasks.StreamTaskCancellationContext;
 import org.apache.flink.util.CloseableIterable;
 import org.apache.flink.util.Preconditions;
 
 import org.apache.commons.io.IOUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -77,6 +78,8 @@ import static org.apache.flink.runtime.state.StateUtil.unexpectedStateHandleExce
  * everything required to restore state in the backends from checkpoints or savepoints.
  */
 public class StreamTaskStateInitializerImpl implements StreamTaskStateInitializer {
+
+    private static final Logger LOG = LoggerFactory.getLogger(StreamTaskStateInitializerImpl.class);
 
     /**
      * The environment of the task. This is required as parameter to construct state backends via
@@ -130,7 +133,7 @@ public class StreamTaskStateInitializerImpl implements StreamTaskStateInitialize
     @Override
     public StreamOperatorStateContext streamOperatorStateContext(
             @Nonnull OperatorID operatorID,
-            @Nonnull String operatorClassName,
+            @Nonnull String operatorIdentifier,
             @Nonnull ProcessingTimeService processingTimeService,
             @Nonnull KeyContext keyContext,
             @Nullable TypeSerializer<?> keySerializer,
@@ -139,16 +142,6 @@ public class StreamTaskStateInitializerImpl implements StreamTaskStateInitialize
             double managedMemoryFraction,
             boolean isUsingCustomRawKeyedState)
             throws Exception {
-
-        TaskInfo taskInfo = environment.getTaskInfo();
-        OperatorSubtaskDescriptionText operatorSubtaskDescription =
-                new OperatorSubtaskDescriptionText(
-                        operatorID,
-                        operatorClassName,
-                        taskInfo.getIndexOfThisSubtask(),
-                        taskInfo.getNumberOfParallelSubtasks());
-
-        final String operatorIdentifierText = operatorSubtaskDescription.toString();
 
         final PrioritizedOperatorSubtaskState prioritizedOperatorSubtaskStates =
                 taskStateManager.prioritizedOperatorState(operatorID);
@@ -162,23 +155,42 @@ public class StreamTaskStateInitializerImpl implements StreamTaskStateInitialize
         try {
 
             // -------------- Keyed State Backend --------------
+
+            long keyedStateInitializeStartMillis = System.currentTimeMillis();
             keyedStatedBackend =
                     keyedStatedBackend(
                             keySerializer,
-                            operatorIdentifierText,
+                            operatorIdentifier,
                             prioritizedOperatorSubtaskStates,
                             streamTaskCloseableRegistry,
                             metricGroup,
                             managedMemoryFraction);
 
+            long keyedStateInitializeDuration =
+                    System.currentTimeMillis() - keyedStateInitializeStartMillis;
+            LOG.info(
+                    "{} - finished initializing keyed state, took {} ms.",
+                    operatorIdentifier,
+                    keyedStateInitializeDuration);
+
             // -------------- Operator State Backend --------------
+            long operatorStateInitializeStartMillis = System.currentTimeMillis();
             operatorStateBackend =
                     operatorStateBackend(
-                            operatorIdentifierText,
+                            operatorIdentifier,
                             prioritizedOperatorSubtaskStates,
                             streamTaskCloseableRegistry);
 
+            long operatorStateInitializeDuration =
+                    System.currentTimeMillis() - operatorStateInitializeStartMillis;
+            LOG.info(
+                    "{} - finished initializing operator state, took {} ms.",
+                    operatorIdentifier,
+                    operatorStateInitializeDuration);
+
             // -------------- Raw State Streams --------------
+            long rawStateInitializeStartMillis = System.currentTimeMillis();
+
             rawKeyedStateInputs =
                     rawKeyedStateInputs(
                             prioritizedOperatorSubtaskStates
@@ -192,6 +204,13 @@ public class StreamTaskStateInitializerImpl implements StreamTaskStateInitialize
                                     .getPrioritizedRawOperatorState()
                                     .iterator());
             streamTaskCloseableRegistry.registerCloseable(rawOperatorStateInputs);
+
+            long rawStateInitializeDuration =
+                    System.currentTimeMillis() - rawStateInitializeStartMillis;
+            LOG.info(
+                    "{} - finished initializing raw state, took {} ms.",
+                    operatorIdentifier,
+                    rawStateInitializeDuration);
 
             // -------------- Internal Timer Service Manager --------------
             if (keyedStatedBackend != null) {

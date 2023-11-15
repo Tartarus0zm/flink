@@ -18,6 +18,7 @@
 package org.apache.flink.streaming.runtime.tasks;
 
 import org.apache.flink.annotation.VisibleForTesting;
+import org.apache.flink.metrics.Gauge;
 import org.apache.flink.runtime.checkpoint.CheckpointException;
 import org.apache.flink.runtime.checkpoint.CheckpointMetaData;
 import org.apache.flink.runtime.checkpoint.CheckpointMetricsBuilder;
@@ -29,6 +30,7 @@ import org.apache.flink.runtime.execution.Environment;
 import org.apache.flink.runtime.io.network.api.CancelCheckpointMarker;
 import org.apache.flink.runtime.io.network.api.CheckpointBarrier;
 import org.apache.flink.runtime.jobgraph.OperatorID;
+import org.apache.flink.runtime.metrics.MetricNames;
 import org.apache.flink.runtime.state.CheckpointStateOutputStream;
 import org.apache.flink.runtime.state.CheckpointStateToolset;
 import org.apache.flink.runtime.state.CheckpointStorage;
@@ -102,6 +104,9 @@ class SubtaskCheckpointCoordinatorImpl implements SubtaskCheckpointCoordinator {
     private long maxAbortedCheckpointId = 0;
 
     private long lastCheckpointId;
+
+    private long lastCheckpointSyncDuration;
+    private long lastCheckpointAsyncDuration;
 
     /** Lock that guards state of AsyncCheckpointRunnable registry. * */
     private final Object lock;
@@ -193,6 +198,17 @@ class SubtaskCheckpointCoordinatorImpl implements SubtaskCheckpointCoordinator {
         this.enableCheckpointAfterTasksFinished = enableCheckpointAfterTasksFinished;
         this.registerTimer = registerTimer;
         this.clock = SystemClock.getInstance();
+
+        env.getMetricGroup()
+                .getIOMetricGroup()
+                .gauge(
+                        MetricNames.CHECKPOINT_SYNC_DURATION,
+                        (Gauge<Long>) () -> lastCheckpointSyncDuration);
+        env.getMetricGroup()
+                .getIOMetricGroup()
+                .gauge(
+                        MetricNames.CHECKPOINT_ASYNC_DURATION,
+                        (Gauge<Long>) () -> lastCheckpointAsyncDuration);
     }
 
     private static ChannelStateWriter openChannelStateWriter(
@@ -682,6 +698,10 @@ class SubtaskCheckpointCoordinatorImpl implements SubtaskCheckpointCoordinator {
         // we are transferring ownership over snapshotInProgressList for cleanup to the thread,
         // active on submit
         asyncOperationsThreadPool.execute(asyncCheckpointRunnable);
+
+        CompletableFuture<?> completableFuture = asyncCheckpointRunnable.getFinishedFuture();
+        completableFuture.thenRun(
+                () -> lastCheckpointAsyncDuration = metrics.getAsyncDurationMillis());
     }
 
     private Consumer<AsyncCheckpointRunnable> unregisterConsumer() {
@@ -727,7 +747,10 @@ class SubtaskCheckpointCoordinatorImpl implements SubtaskCheckpointCoordinator {
             checkpointStorage.clearCacheFor(checkpointId);
         }
 
-        LOG.debug(
+        long syncDurationNanos = System.nanoTime() - started;
+        checkpointMetrics.setSyncDurationMillis(syncDurationNanos / 1_000_000);
+
+        LOG.info(
                 "{} - finished synchronous part of checkpoint {}. Alignment duration: {} ms, snapshot duration {} ms, is unaligned checkpoint : {}",
                 taskName,
                 checkpointId,
@@ -735,7 +758,8 @@ class SubtaskCheckpointCoordinatorImpl implements SubtaskCheckpointCoordinator {
                 checkpointMetrics.getSyncDurationMillis(),
                 checkpointOptions.isUnalignedCheckpoint());
 
-        checkpointMetrics.setSyncDurationMillis((System.nanoTime() - started) / 1_000_000);
+        lastCheckpointSyncDuration = checkpointMetrics.getSyncDurationMillis();
+
         return true;
     }
 

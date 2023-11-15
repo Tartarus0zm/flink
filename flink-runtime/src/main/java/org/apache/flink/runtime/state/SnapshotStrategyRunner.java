@@ -44,6 +44,9 @@ public final class SnapshotStrategyRunner<T extends StateObject, SR extends Snap
     private static final String LOG_ASYNC_COMPLETED_TEMPLATE =
             "{} ({}, asynchronous part) in thread {} took {} ms.";
 
+    private static final long LOG_SYNC_DURATION_THRESHOLD_MS = 5_000L;
+    private static final long LOG_ASYNC_DURATION_THRESHOLD_MS = 30_000L;
+
     /**
      * Descriptive name of the snapshot strategy that will appear in the log outputs and {@link
      * #toString()}.
@@ -75,7 +78,14 @@ public final class SnapshotStrategyRunner<T extends StateObject, SR extends Snap
             throws Exception {
         long startTime = System.currentTimeMillis();
         SR snapshotResources = snapshotStrategy.syncPrepareResources(checkpointId);
-        logCompletedInternal(LOG_SYNC_COMPLETED_TEMPLATE, streamFactory, startTime);
+        if (executionType == SnapshotExecutionType.ASYNCHRONOUS) {
+            logCompletedInternal(
+                    LOG_SYNC_COMPLETED_TEMPLATE,
+                    streamFactory,
+                    startTime,
+                    LOG_SYNC_DURATION_THRESHOLD_MS);
+        }
+
         SnapshotStrategy.SnapshotResultSupplier<T> asyncSnapshot =
                 snapshotStrategy.asyncSnapshot(
                         snapshotResources,
@@ -100,25 +110,51 @@ public final class SnapshotStrategyRunner<T extends StateObject, SR extends Snap
 
                     @Override
                     protected void logAsyncSnapshotComplete(long startTime) {
-                        logCompletedInternal(
-                                LOG_ASYNC_COMPLETED_TEMPLATE, streamFactory, startTime);
+                        if (executionType == SnapshotExecutionType.ASYNCHRONOUS) {
+                            logCompletedInternal(
+                                    LOG_ASYNC_COMPLETED_TEMPLATE,
+                                    streamFactory,
+                                    startTime,
+                                    LOG_ASYNC_DURATION_THRESHOLD_MS);
+                        }
                     }
                 }.toAsyncSnapshotFutureTask(cancelStreamRegistry);
 
         if (executionType == SnapshotExecutionType.SYNCHRONOUS) {
             asyncSnapshotTask.run();
+
+            logCompletedInternal(
+                    LOG_SYNC_COMPLETED_TEMPLATE,
+                    streamFactory,
+                    startTime,
+                    LOG_SYNC_DURATION_THRESHOLD_MS);
         }
 
         return asyncSnapshotTask;
     }
 
     private void logCompletedInternal(
-            @Nonnull String template, @Nonnull Object checkpointOutDescription, long startTime) {
+            @Nonnull String template,
+            @Nonnull Object checkpointOutDescription,
+            long startTime,
+            long threshold) {
 
         long duration = (System.currentTimeMillis() - startTime);
-
-        LOG.debug(
-                template, description, checkpointOutDescription, Thread.currentThread(), duration);
+        if (duration >= threshold) {
+            LOG.warn(
+                    template,
+                    description,
+                    checkpointOutDescription,
+                    Thread.currentThread(),
+                    duration);
+        } else {
+            LOG.debug(
+                    template,
+                    description,
+                    checkpointOutDescription,
+                    Thread.currentThread(),
+                    duration);
+        }
     }
 
     @Override

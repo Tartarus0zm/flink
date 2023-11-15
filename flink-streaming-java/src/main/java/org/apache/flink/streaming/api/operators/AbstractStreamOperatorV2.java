@@ -184,13 +184,15 @@ public abstract class AbstractStreamOperatorV2<OUT>
     @Override
     public final void initializeState(StreamTaskStateInitializer streamTaskStateManager)
             throws Exception {
+        long startMillis = System.currentTimeMillis();
+
         final TypeSerializer<?> keySerializer =
                 config.getStateKeySerializer(getUserCodeClassloader());
 
         final StreamOperatorStateContext context =
                 streamTaskStateManager.streamOperatorStateContext(
                         getOperatorID(),
-                        getClass().getSimpleName(),
+                        getOperatorIdentifier(),
                         getProcessingTimeService(),
                         this,
                         keySerializer,
@@ -205,6 +207,10 @@ public abstract class AbstractStreamOperatorV2<OUT>
         stateHandler = new StreamOperatorStateHandler(context, getExecutionConfig(), cancelables);
         timeServiceManager = context.internalTimerServiceManager();
         stateHandler.initializeOperatorState(this);
+
+        long duration = System.currentTimeMillis() - startMillis;
+        LOG.info(
+                "{} - finished initializing state, took {} ms.", getOperatorIdentifier(), duration);
     }
 
     /**
@@ -338,6 +344,15 @@ public abstract class AbstractStreamOperatorV2<OUT>
         } else {
             return getClass().getSimpleName();
         }
+    }
+
+    protected String getOperatorIdentifier() {
+        return config.getOperatorName()
+                + "_("
+                + (1 + runtimeContext.getIndexOfThisSubtask())
+                + "/"
+                + runtimeContext.getNumberOfParallelSubtasks()
+                + ")";
     }
 
     /**
