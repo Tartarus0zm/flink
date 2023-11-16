@@ -370,6 +370,31 @@ public class MetricOptions {
                                     + "' is enabled.");
 
     /**
+     * Whether Flink should report process resource metrics such as machine's CPU, memory or network
+     * usage.
+     */
+    public static final ConfigOption<Boolean> PROCESS_RESOURCE_METRICS =
+            key("metrics.process-resource")
+                    .booleanType()
+                    .defaultValue(false)
+                    .withDescription(
+                            "Flag indicating whether Flink should report process resource metrics such as CPU and memory usage.");
+
+    /**
+     * Interval between probing of process resource metrics specified in milliseconds. Has an effect
+     * only when {@link #PROCESS_RESOURCE_METRICS} is enabled.
+     */
+    public static final ConfigOption<Long> PROCESS_RESOURCE_METRICS_PROBING_INTERVAL =
+            key("metrics.process-resource-probing-interval")
+                    .longType()
+                    .defaultValue(5000L)
+                    .withDescription(
+                            "Interval between probing of process resource metrics specified in milliseconds. Has an effect"
+                                    + " only when '"
+                                    + PROCESS_RESOURCE_METRICS.key()
+                                    + "' is enabled.");
+
+    /**
      * The default network port range for Flink's internal metric query service. The {@code "0"}
      * means that Flink searches for a free port.
      */

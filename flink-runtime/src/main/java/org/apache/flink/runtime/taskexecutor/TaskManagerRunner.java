@@ -625,7 +625,9 @@ public class TaskManagerRunner implements FatalErrorHandler {
                         metricRegistry,
                         externalAddress,
                         resourceID,
-                        taskManagerServicesConfiguration.getSystemResourceMetricsProbingInterval());
+                        taskManagerServicesConfiguration.getSystemResourceMetricsProbingInterval(),
+                        taskManagerServicesConfiguration
+                                .getProcessResourceMetricsProbingInterval());
 
         final ExecutorService ioExecutor =
                 Executors.newFixedThreadPool(

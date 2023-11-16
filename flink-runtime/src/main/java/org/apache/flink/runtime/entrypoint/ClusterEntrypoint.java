@@ -421,6 +421,8 @@ public abstract class ClusterEntrypoint implements AutoCloseableAsync, FatalErro
                             metricRegistry,
                             hostname,
                             ConfigurationUtils.getSystemResourceMetricsProbingInterval(
+                                    configuration),
+                            ConfigurationUtils.getProcessResourceMetricsProbingInterval(
                                     configuration));
 
             executionGraphInfoStore =

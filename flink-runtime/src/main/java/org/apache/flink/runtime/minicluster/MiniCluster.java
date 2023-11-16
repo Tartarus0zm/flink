@@ -411,6 +411,8 @@ public class MiniCluster implements AutoCloseableAsync {
                                 metricRegistry,
                                 RpcUtils.getHostname(commonRpcService),
                                 ConfigurationUtils.getSystemResourceMetricsProbingInterval(
+                                        configuration),
+                                ConfigurationUtils.getProcessResourceMetricsProbingInterval(
                                         configuration));
 
                 ioExecutor =

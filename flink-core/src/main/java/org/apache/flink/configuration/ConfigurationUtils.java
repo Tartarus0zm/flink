@@ -38,6 +38,8 @@ import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 
+import static org.apache.flink.configuration.MetricOptions.PROCESS_RESOURCE_METRICS;
+import static org.apache.flink.configuration.MetricOptions.PROCESS_RESOURCE_METRICS_PROBING_INTERVAL;
 import static org.apache.flink.configuration.MetricOptions.SYSTEM_RESOURCE_METRICS;
 import static org.apache.flink.configuration.MetricOptions.SYSTEM_RESOURCE_METRICS_PROBING_INTERVAL;
 import static org.apache.flink.configuration.StructuredOptionsSplitter.escapeWithSingleQuote;
@@ -60,6 +62,21 @@ public class ConfigurationUtils {
             return Optional.of(
                     Time.milliseconds(
                             configuration.getLong(SYSTEM_RESOURCE_METRICS_PROBING_INTERVAL)));
+        }
+    }
+
+    /**
+     * @return extracted {@link MetricOptions#PROCESS_RESOURCE_METRICS_PROBING_INTERVAL} or {@code
+     *     Optional.empty()} if {@link MetricOptions#PROCESS_RESOURCE_METRICS} are disabled.
+     */
+    public static Optional<Time> getProcessResourceMetricsProbingInterval(
+            Configuration configuration) {
+        if (!configuration.getBoolean(PROCESS_RESOURCE_METRICS)) {
+            return Optional.empty();
+        } else {
+            return Optional.of(
+                    Time.milliseconds(
+                            configuration.getLong(PROCESS_RESOURCE_METRICS_PROBING_INTERVAL)));
         }
     }
 

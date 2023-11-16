@@ -115,6 +115,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReferenceFieldUpdater;
 import java.util.function.Consumer;
 
+import static org.apache.flink.runtime.metrics.MetricNames.TASK_CPU_USAGE;
 import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 import static org.apache.flink.util.Preconditions.checkState;
@@ -431,6 +432,8 @@ public class Task
 
         // finally, create the executing thread, but do not start it
         executingThread = new Thread(TASK_THREADS_GROUP, this, taskNameWithSubtask);
+
+        metrics.gauge(TASK_CPU_USAGE, new TaskCpuUsageGauge(executingThread.getId()));
     }
 
     // ------------------------------------------------------------------------

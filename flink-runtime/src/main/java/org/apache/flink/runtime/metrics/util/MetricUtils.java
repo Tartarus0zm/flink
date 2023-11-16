@@ -64,6 +64,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
+import static org.apache.flink.runtime.metrics.util.ProcessResourcesMetricsInitializer.instantiateProcessMetrics;
 import static org.apache.flink.runtime.metrics.util.SystemResourcesMetricsInitializer.instantiateSystemMetrics;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
@@ -88,7 +89,8 @@ public class MetricUtils {
     public static ProcessMetricGroup instantiateProcessMetricGroup(
             final MetricRegistry metricRegistry,
             final String hostname,
-            final Optional<Time> systemResourceProbeInterval) {
+            final Optional<Time> systemResourceProbeInterval,
+            final Optional<Time> processResourceProbeInterval) {
         final ProcessMetricGroup processMetricGroup =
                 ProcessMetricGroup.create(metricRegistry, hostname);
 
@@ -97,6 +99,9 @@ public class MetricUtils {
         systemResourceProbeInterval.ifPresent(
                 interval -> instantiateSystemMetrics(processMetricGroup, interval));
 
+        processResourceProbeInterval.ifPresent(
+                interval -> instantiateProcessMetrics(processMetricGroup, interval));
+
         return processMetricGroup;
     }
 
@@ -104,16 +109,20 @@ public class MetricUtils {
             MetricRegistry metricRegistry,
             String hostName,
             ResourceID resourceID,
-            Optional<Time> systemResourceProbeInterval) {
+            Optional<Time> systemResourceProbeInterval,
+            Optional<Time> processResourceProbeInterval) {
         final TaskManagerMetricGroup taskManagerMetricGroup =
                 TaskManagerMetricGroup.createTaskManagerMetricGroup(
                         metricRegistry, hostName, resourceID);
 
         MetricGroup statusGroup = createAndInitializeStatusMetricGroup(taskManagerMetricGroup);
 
-        if (systemResourceProbeInterval.isPresent()) {
-            instantiateSystemMetrics(taskManagerMetricGroup, systemResourceProbeInterval.get());
-        }
+        systemResourceProbeInterval.ifPresent(
+                time -> instantiateSystemMetrics(taskManagerMetricGroup, time));
+
+        processResourceProbeInterval.ifPresent(
+                time -> instantiateProcessMetrics(taskManagerMetricGroup, time));
+
         return Tuple2.of(taskManagerMetricGroup, statusGroup);
     }
 

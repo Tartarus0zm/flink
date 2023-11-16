@@ -73,6 +73,7 @@ public class MetricNames {
         return String.format(IO_CURRENT_INPUT_WATERMARK_PATERN, index);
     }
 
+    public static final String TASK_CPU_USAGE = "taskCpuUsage";
     public static final String TASK_IDLE_TIME = "idleTimeMs" + SUFFIX_RATE;
     public static final String TASK_BUSY_TIME = "busyTimeMs" + SUFFIX_RATE;
     public static final String TASK_BACK_PRESSURED_TIME = "backPressuredTimeMs" + SUFFIX_RATE;

@@ -86,6 +86,8 @@ public class TaskManagerServicesConfiguration {
 
     private Optional<Time> systemResourceMetricsProbingInterval;
 
+    private Optional<Time> processResourceMetricsProbingInterval;
+
     private final TaskExecutorResourceSpec taskExecutorResourceSpec;
 
     private final FlinkUserCodeClassLoaders.ResolveOrder classLoaderResolveOrder;
@@ -218,6 +220,10 @@ public class TaskManagerServicesConfiguration {
 
     public Optional<Time> getSystemResourceMetricsProbingInterval() {
         return systemResourceMetricsProbingInterval;
+    }
+
+    public Optional<Time> getProcessResourceMetricsProbingInterval() {
+        return processResourceMetricsProbingInterval;
     }
 
     RetryingRegistrationConfiguration getRetryingRegistrationConfiguration() {
