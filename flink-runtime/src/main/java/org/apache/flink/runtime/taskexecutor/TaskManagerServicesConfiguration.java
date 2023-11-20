@@ -113,6 +113,7 @@ public class TaskManagerServicesConfiguration {
             long timerServiceShutdownTimeout,
             RetryingRegistrationConfiguration retryingRegistrationConfiguration,
             Optional<Time> systemResourceMetricsProbingInterval,
+            Optional<Time> processResourceMetricsProbingInterval,
             FlinkUserCodeClassLoaders.ResolveOrder classLoaderResolveOrder,
             String[] alwaysParentFirstLoaderPatterns,
             int numIoThreads,
@@ -145,6 +146,8 @@ public class TaskManagerServicesConfiguration {
 
         this.systemResourceMetricsProbingInterval =
                 checkNotNull(systemResourceMetricsProbingInterval);
+        this.processResourceMetricsProbingInterval =
+                checkNotNull(processResourceMetricsProbingInterval);
 
         this.nodeId = checkNotNull(nodeId);
     }
@@ -342,6 +345,7 @@ public class TaskManagerServicesConfiguration {
                 timerServiceShutdownTimeout,
                 retryingRegistrationConfiguration,
                 ConfigurationUtils.getSystemResourceMetricsProbingInterval(configuration),
+                ConfigurationUtils.getProcessResourceMetricsProbingInterval(configuration),
                 FlinkUserCodeClassLoaders.ResolveOrder.fromString(classLoaderResolveOrder),
                 alwaysParentFirstLoaderPatterns,
                 numIoThreads,
