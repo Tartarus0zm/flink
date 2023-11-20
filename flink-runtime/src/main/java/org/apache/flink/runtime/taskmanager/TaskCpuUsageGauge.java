@@ -26,16 +26,12 @@ import org.slf4j.LoggerFactory;
 
 import java.lang.management.ManagementFactory;
 
-/**
- * A utility class to monitor the cpu usage of task threads.
- */
+/** A utility class to monitor the cpu usage of task threads. */
 public class TaskCpuUsageGauge implements Gauge<Double>, View {
 
     private static final Logger LOG = LoggerFactory.getLogger(TaskCpuUsageGauge.class);
 
-    /**
-     * The identifier of the thread.
-     */
+    /** The identifier of the thread. */
     private final long threadId;
 
     private long lastCpuTime;
@@ -60,13 +56,15 @@ public class TaskCpuUsageGauge implements Gauge<Double>, View {
             long currentProbeTime = System.nanoTime();
 
             if (lastProbeTime > 0) {
-                cpuUsage = 100.0d * (currentCpuTime - lastCpuTime) / (currentProbeTime
-                        - lastProbeTime);
+                cpuUsage =
+                        100.0d
+                                * (currentCpuTime - lastCpuTime)
+                                / (currentProbeTime - lastProbeTime);
             }
 
             lastCpuTime = currentCpuTime;
             lastProbeTime = currentProbeTime;
-        } catch (Exception e){
+        } catch (Exception e) {
             LOG.warn("Could not properly update the cpu usage for thread {}.", threadId, e);
         }
     }

@@ -430,9 +430,17 @@ public class Task
 
         invokableHasBeenCanceled = new AtomicBoolean(false);
 
+        String threadName;
+        if (taskNameWithSubtask != null && taskNameWithSubtask.length() > 80) {
+            LOG.warn(
+                    "The task name {} exceeded the 80 characters length limit and was truncated.",
+                    taskNameWithSubtask);
+            threadName = taskNameWithSubtask.substring(0, 80);
+        } else {
+            threadName = taskNameWithSubtask;
+        }
         // finally, create the executing thread, but do not start it
-        executingThread = new Thread(TASK_THREADS_GROUP, this, taskNameWithSubtask);
-
+        executingThread = new Thread(TASK_THREADS_GROUP, this, threadName);
         metrics.gauge(TASK_CPU_USAGE, new TaskCpuUsageGauge(executingThread.getId()));
     }
 

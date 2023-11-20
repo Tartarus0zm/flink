@@ -1766,6 +1766,14 @@ public final class ConfigConstants {
 
     public static final Charset DEFAULT_CHARSET = StandardCharsets.UTF_8;
 
+    // ---------------------------- Kwai Config ------------------------------
+
+    /**
+     * The prefix of kwai table conf, if start with this prefix, then add the config to
+     * TableConfig#Configuration.
+     */
+    public static final String KWAI_TABLE_CONF_PREFIX = "kwai.table.conf.";
+
     /** Not instantiable. */
     private ConfigConstants() {}
 }

@@ -160,6 +160,7 @@ object FunctionCodeGenerator {
 
         @Override
         public ${samHeader._2} throws Exception {
+          $ELEMENT_FUNCTION_RESULT_CACHE
           ${samHeader._3.mkString("\n")}
           ${ctx.reusePerRecordCode()}
           ${ctx.reuseLocalVariableCode()}
@@ -223,6 +224,7 @@ object FunctionCodeGenerator {
 
         @Override
         public boolean apply($ROW_DATA $input1Term, $ROW_DATA $input2Term) throws Exception {
+          $ELEMENT_FUNCTION_RESULT_CACHE
           ${ctx.reusePerRecordCode()}
           ${ctx.reuseLocalVariableCode()}
           ${ctx.reuseInputUnboxingCode()}

@@ -20,6 +20,7 @@ package org.apache.flink.table.planner.runtime.stream.sql;
 
 import org.apache.flink.api.common.ExecutionConfig;
 import org.apache.flink.api.java.typeutils.runtime.kryo.KryoSerializer;
+import org.apache.flink.configuration.CoreOptions;
 import org.apache.flink.core.fs.Path;
 import org.apache.flink.table.annotation.DataTypeHint;
 import org.apache.flink.table.annotation.FunctionHint;
@@ -554,6 +555,36 @@ public class FunctionITCase extends StreamingTestBase {
         assertThat(actualRows).isEqualTo(Arrays.asList(Row.of("hello")));
 
         tEnv().executeSql("drop temporary function lowerUdf");
+    }
+
+    /** function result reuse test. */
+    @Test
+    public void testBuildInFunctionResultReuseReturnPrimitiveType() throws Exception {
+        tEnv().getConfig()
+                .set(CoreOptions.KWAI_TABLE_CONF_FLINK_SQL_FUNCTION_RESULT_REUSE_ENABLE, true);
+        List<Row> sourceData =
+                Arrays.asList(
+                        Row.of("1", "1000", 1, 1),
+                        Row.of("2", "0200", 2, 2),
+                        Row.of("3", "0030", 3, 3),
+                        Row.of("4", "0004", 4, 4));
+        TestCollectionTableFactory.reset();
+        TestCollectionTableFactory.initData(sourceData);
+        String sourceDDL =
+                "create table t1(a varchar, b varchar, c int, d int) with ('connector' = 'COLLECTION')";
+        String sinkDDL =
+                "create table t2(a varchar, b varchar, c int, d int) with ('connector' = 'COLLECTION')";
+        String query =
+                "select t1.a, t1.b, position(t1.a in t1.b) as c, position(t1.a in t1.b) as d from t1";
+        tEnv().executeSql(sourceDDL);
+        tEnv().executeSql(sinkDDL);
+        Table t2 = tEnv().sqlQuery(query);
+        t2.executeInsert("t2").await();
+        List<Row> result = TestCollectionTableFactory.RESULT();
+        List<Row> expected = sourceData;
+        assertThat(result).isEqualTo(expected);
+        tEnv().executeSql("drop table t1");
+        tEnv().executeSql("drop table t2");
     }
 
     /** Test udf class. */

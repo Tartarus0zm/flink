@@ -19,6 +19,7 @@ package org.apache.flink.table.planner.codegen
 
 import org.apache.flink.api.common.ExecutionConfig
 import org.apache.flink.api.common.typeinfo.{AtomicType => AtomicTypeInfo}
+import org.apache.flink.configuration.CoreOptions
 import org.apache.flink.table.data._
 import org.apache.flink.table.data.binary.{BinaryRowData, BinaryStringData}
 import org.apache.flink.table.data.utils.JoinedRowData
@@ -29,6 +30,7 @@ import org.apache.flink.table.planner.codegen.calls.CurrentTimePointCallGen
 import org.apache.flink.table.planner.plan.nodes.exec.spec.SortSpec
 import org.apache.flink.table.planner.plan.utils.SortUtil
 import org.apache.flink.table.planner.typeutils.SymbolUtil.calciteToCommon
+import org.apache.flink.table.planner.utils.FunctionResultTermCache
 import org.apache.flink.table.runtime.typeutils.TypeCheckUtils.{isCharacterString, isReference, isTemporal}
 import org.apache.flink.table.types.logical._
 import org.apache.flink.table.types.logical.LogicalTypeRoot._
@@ -51,10 +53,15 @@ object GenerateUtils {
       returnType: LogicalType,
       operands: Seq[GeneratedExpression],
       resultNullable: Boolean = false,
+      functionMethod: String = null,
       wrapTryCatch: Boolean = false)(call: Seq[String] => String): GeneratedExpression = {
-    generateCallWithStmtIfArgsNotNull(ctx, returnType, operands, resultNullable, wrapTryCatch) {
-      args => ("", call(args))
-    }
+    generateCallWithStmtIfArgsNotNull(
+      ctx,
+      returnType,
+      operands,
+      resultNullable,
+      functionMethod,
+      wrapTryCatch)(args => ("", call(args)))
   }
 
   /** Generates a call with auxiliary statements and result expression. */
@@ -63,6 +70,7 @@ object GenerateUtils {
       returnType: LogicalType,
       operands: Seq[GeneratedExpression],
       resultNullable: Boolean = false,
+      functionMethod: String = null,
       wrapTryCatch: Boolean = false)(call: Seq[String] => (String, String)): GeneratedExpression = {
     val resultTypeTerm = if (resultNullable) {
       boxedTypeTermForType(returnType)
@@ -81,11 +89,46 @@ object GenerateUtils {
 
     val (stmt, result) = call(operands.map(_.resultTerm))
 
+    var optimizedResult = s"$resultTerm = $result;"
+    if (
+      functionMethod != null && ctx.tableConfig.get(
+        CoreOptions.KWAI_TABLE_CONF_FLINK_SQL_FUNCTION_RESULT_REUSE_ENABLE)
+    ) {
+      val resultReuseBoxedResultTypeTerm = if (resultNullable) {
+        resultTypeTerm
+      } else {
+        boxedTypeTermForType(returnType)
+      }
+      val functionInfoOption = FunctionResultTermCache.cacheFunctionInfoAndJavaTerm(
+        functionMethod,
+        operands,
+        resultTerm,
+        resultReuseBoxedResultTypeTerm)
+      if (functionInfoOption.isEmpty) {
+        optimizedResult = s"""
+                             |$resultTerm = $result;
+                             |$FUNCTION_RESULT_CACHE_TERM.put("$resultTerm", $resultTerm);
+           """.stripMargin
+      } else {
+        val cachedfunctionInfo = functionInfoOption.get
+        optimizedResult =
+          s"""
+             |if ($FUNCTION_RESULT_CACHE_TERM.containsKey("${cachedfunctionInfo.getJavaTerm}")) {
+             |  $resultTerm = (${cachedfunctionInfo.getFunctionResultType})
+             |      $FUNCTION_RESULT_CACHE_TERM.get("${cachedfunctionInfo.getJavaTerm}");
+             |} else {
+             |  $resultTerm = $result;
+             |  $FUNCTION_RESULT_CACHE_TERM.put("${cachedfunctionInfo.getJavaTerm}", $resultTerm);
+             |}
+           """.stripMargin
+      }
+    }
+
     val wrappedResultAssignment = if (wrapTryCatch) {
       s"""
          |try {
          |  $stmt
-         |  $resultTerm = $result;
+         |  $optimizedResult
          |} catch (Throwable ${newName("ignored")}) {
          |  $nullTerm = true;
          |  $resultTerm = $defaultValue;
@@ -94,7 +137,7 @@ object GenerateUtils {
     } else {
       s"""
          |$stmt
-         |$resultTerm = $result;
+         |$optimizedResult
          |""".stripMargin
     }
 
@@ -127,8 +170,9 @@ object GenerateUtils {
   def generateStringResultCallIfArgsNotNull(
       ctx: CodeGeneratorContext,
       operands: Seq[GeneratedExpression],
+      functionMethod: String = null,
       returnType: LogicalType)(call: Seq[String] => String): GeneratedExpression = {
-    generateCallIfArgsNotNull(ctx, returnType, operands) {
+    generateCallIfArgsNotNull(ctx, returnType, operands, functionMethod = functionMethod) {
       args => s"$BINARY_STRING.fromString(${call(args)})"
     }
   }
@@ -139,6 +183,7 @@ object GenerateUtils {
       returnType: LogicalType,
       operands: Seq[GeneratedExpression],
       resultNullable: Boolean = false,
+      functionMethod: String = null,
       wrapTryCatch: Boolean = false)(call: Seq[String] => String): GeneratedExpression = {
     val resultTypeTerm = if (resultNullable) {
       boxedTypeTermForType(returnType)
@@ -164,10 +209,45 @@ object GenerateUtils {
           x.resultTerm
         })
 
+    var optimizedResult = s"$resultTerm = ${call(parameters)};"
+    if (
+      functionMethod != null && ctx.tableConfig.get(
+        CoreOptions.KWAI_TABLE_CONF_FLINK_SQL_FUNCTION_RESULT_REUSE_ENABLE)
+    ) {
+      val resultReuseBoxedResultTypeTerm = if (resultNullable) {
+        resultTypeTerm
+      } else {
+        boxedTypeTermForType(returnType)
+      }
+      val functionInfoOption = FunctionResultTermCache.cacheFunctionInfoAndJavaTerm(
+        functionMethod,
+        operands,
+        resultTerm,
+        resultReuseBoxedResultTypeTerm)
+      if (functionInfoOption.isEmpty) {
+        optimizedResult = s"""
+                             |$resultTerm = ${call(parameters)};
+                             |$FUNCTION_RESULT_CACHE_TERM.put("$resultTerm", $resultTerm);
+           """.stripMargin
+      } else {
+        val cachedfunctionInfo = functionInfoOption.get
+        optimizedResult =
+          s"""
+             |if ($FUNCTION_RESULT_CACHE_TERM.containsKey("${cachedfunctionInfo.getJavaTerm}")) {
+             |  $resultTerm = (${cachedfunctionInfo.getFunctionResultType})
+             |    $FUNCTION_RESULT_CACHE_TERM.get("${cachedfunctionInfo.getJavaTerm}");
+             |} else {
+             |  $resultTerm = ${call(parameters)};
+             |  $FUNCTION_RESULT_CACHE_TERM.put("${cachedfunctionInfo.getJavaTerm}", $resultTerm);
+             |}
+           """.stripMargin
+      }
+    }
+
     val wrappedResultAssignment = if (wrapTryCatch) {
       s"""
          |try {
-         |  $resultTerm = ${call(parameters)};
+         |  $optimizedResult
          |} catch (Throwable ${newName("ignored")}) {
          |  $nullTerm = true;
          |  $resultTerm = $defaultValue;

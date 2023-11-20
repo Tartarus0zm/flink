@@ -30,6 +30,7 @@ import org.apache.flink.shaded.guava31.com.google.common.collect.Iterables;
 
 import java.util.List;
 
+import static org.apache.flink.configuration.ConfigConstants.KWAI_TABLE_CONF_PREFIX;
 import static org.apache.flink.configuration.ConfigOptions.key;
 
 /** The set of configuration options for core parameters. */
@@ -498,4 +499,12 @@ public class CoreOptions {
                 .longType()
                 .defaultValue(0L);
     }
+
+    /** Flink sql enable reuse function result to improve performance. */
+    public static final ConfigOption<Boolean>
+            KWAI_TABLE_CONF_FLINK_SQL_FUNCTION_RESULT_REUSE_ENABLE =
+                    key(KWAI_TABLE_CONF_PREFIX + "flink.sql.function.result.reuse.enable")
+                            .defaultValue(false)
+                            .withDescription(
+                                    "Flink sql enable reuse function result to improve performance");
 }

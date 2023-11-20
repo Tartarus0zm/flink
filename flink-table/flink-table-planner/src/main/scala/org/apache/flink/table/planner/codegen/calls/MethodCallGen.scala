@@ -38,6 +38,7 @@ class MethodCallGen(method: Method, argsNullable: Boolean = false, wrapTryCatch:
         returnType,
         operands,
         !method.getReturnType.isPrimitive,
+        null,
         wrapTryCatch)(originalTerms => convertResult(ctx, originalTerms))
     } else {
       generateCallIfArgsNotNull(
@@ -45,6 +46,7 @@ class MethodCallGen(method: Method, argsNullable: Boolean = false, wrapTryCatch:
         returnType,
         operands,
         !method.getReturnType.isPrimitive,
+        null,
         wrapTryCatch)(originalTerms => convertResult(ctx, originalTerms))
     }
   }
