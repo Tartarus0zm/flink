@@ -1769,7 +1769,6 @@ public class StreamingJobGraphGenerator {
                         coLocationGroups.computeIfAbsent(
                                 coLocationGroupKey,
                                 k -> new Tuple2<>(sharingGroup, new CoLocationGroupImpl()));
-
                 if (constraint.f0 != sharingGroup) {
                     throw new IllegalStateException(
                             "Cannot co-locate operators from different slot sharing groups");

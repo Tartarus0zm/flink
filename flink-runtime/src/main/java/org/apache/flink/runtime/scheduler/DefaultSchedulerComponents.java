@@ -21,6 +21,7 @@ package org.apache.flink.runtime.scheduler;
 
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.jobgraph.JobType;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotProvider;
@@ -34,6 +35,9 @@ import org.apache.flink.runtime.scheduler.strategy.SchedulingStrategyFactory;
 import org.apache.flink.runtime.util.SlotSelectionStrategyUtils;
 import org.apache.flink.util.clock.SystemClock;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.function.Consumer;
 
 import static org.apache.flink.util.Preconditions.checkArgument;
@@ -43,6 +47,8 @@ import static org.apache.flink.util.Preconditions.checkArgument;
  * PipelinedRegionSchedulingStrategy}.
  */
 public class DefaultSchedulerComponents {
+    private static final Logger LOG = LoggerFactory.getLogger(DefaultSchedulerComponents.class);
+    private static final String TASK_BALANCE_SCHEDULING = "task-balance";
 
     private final SchedulingStrategyFactory schedulingStrategyFactory;
     private final Consumer<ComponentMainThreadExecutor> startUpAction;
@@ -80,8 +86,18 @@ public class DefaultSchedulerComponents {
         checkArgument(
                 !isApproximateLocalRecoveryEnabled,
                 "Approximate local recovery can not be used together with PipelinedRegionScheduler for now! ");
-        return createPipelinedRegionSchedulerComponents(
-                jobType, jobMasterConfiguration, slotPool, slotRequestTimeout);
+        final String schedulingStrategy =
+                jobMasterConfiguration.getString(
+                        JobManagerOptions.DEFAULT_SCHEDULER_SCHEDULING_STRATEGY);
+        LOG.info(
+                "Using scheduling strategy {} for creating scheduler components.",
+                schedulingStrategy);
+        final boolean isTaskBalance = TASK_BALANCE_SCHEDULING.equalsIgnoreCase(schedulingStrategy);
+        return isTaskBalance
+                ? createTaskBalanceSchedulerComponents(
+                        jobType, jobMasterConfiguration, slotPool, slotRequestTimeout)
+                : createPipelinedRegionSchedulerComponents(
+                        jobType, jobMasterConfiguration, slotPool, slotRequestTimeout);
     }
 
     private static DefaultSchedulerComponents createPipelinedRegionSchedulerComponents(
@@ -104,6 +120,33 @@ public class DefaultSchedulerComponents {
                         jobType == JobType.STREAMING,
                         bulkChecker,
                         slotRequestTimeout);
+        return new DefaultSchedulerComponents(
+                new PipelinedRegionSchedulingStrategy.Factory(),
+                bulkChecker::start,
+                allocatorFactory);
+    }
+
+    private static DefaultSchedulerComponents createTaskBalanceSchedulerComponents(
+            final JobType jobType,
+            final Configuration jobMasterConfiguration,
+            final SlotPool slotPool,
+            final Time slotRequestTimeout) {
+
+        final SlotSelectionStrategy slotSelectionStrategy =
+                SlotSelectionStrategyUtils.selectSlotSelectionStrategy(
+                        jobType, jobMasterConfiguration);
+        final PhysicalSlotRequestBulkChecker bulkChecker =
+                PhysicalSlotRequestBulkCheckerImpl.createFromSlotPool(
+                        slotPool, SystemClock.getInstance());
+        final PhysicalSlotProvider physicalSlotProvider =
+                new PhysicalSlotProviderImpl(slotSelectionStrategy, slotPool);
+        final ExecutionSlotAllocatorFactory allocatorFactory =
+                new EvenlySpreadOutTaskExecutionSlotAllocatorFactory(
+                        physicalSlotProvider,
+                        jobType == JobType.STREAMING,
+                        bulkChecker,
+                        slotRequestTimeout,
+                        jobMasterConfiguration);
         return new DefaultSchedulerComponents(
                 new PipelinedRegionSchedulingStrategy.Factory(),
                 bulkChecker::start,

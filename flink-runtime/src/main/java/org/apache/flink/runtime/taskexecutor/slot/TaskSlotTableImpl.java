@@ -593,6 +593,11 @@ public class TaskSlotTableImpl<T extends TaskSlotPayload> implements TaskSlotTab
     }
 
     @Override
+    public int getNumTasks() {
+        return taskSlotMappings.size();
+    }
+
+    @Override
     public AllocationID getCurrentAllocation(int index) {
         TaskSlot<T> taskSlot = taskSlots.get(index);
         if (taskSlot == null) {

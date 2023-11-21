@@ -55,4 +55,10 @@ class SchedulingStrategyUtils {
                 .distinct()
                 .collect(Collectors.toList());
     }
+
+    static Set<ExecutionVertexID> getAllVertexIdsFromTopology(final SchedulingTopology topology) {
+        return IterableUtils.toStream(topology.getVertices())
+                .map(SchedulingExecutionVertex::getId)
+                .collect(Collectors.toSet());
+    }
 }

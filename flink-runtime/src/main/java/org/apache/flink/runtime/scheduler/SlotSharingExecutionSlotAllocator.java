@@ -184,6 +184,7 @@ class SlotSharingExecutionSlotAllocator implements ExecutionSlotAllocator {
 
         Map<ExecutionVertexID, SlotExecutionVertexAssignment> assignments =
                 allocateLogicalSlotsFromSharedSlots(slots, executionsByGroup);
+        LOG.info("Finish allocateLogicalSlotsFromSharedSlots.");
 
         // we need to pass the slots map to the createBulk method instead of using the allocator's
         // 'sharedSlots'
@@ -191,7 +192,7 @@ class SlotSharingExecutionSlotAllocator implements ExecutionSlotAllocator {
         // from the allocator's 'sharedSlots' by failed logical slots.
         SharingPhysicalSlotRequestBulk bulk = createBulk(slots, executionsByGroup);
         bulkChecker.schedulePendingRequestBulkTimeoutCheck(bulk, allocationTimeout);
-
+        LOG.info("Finished allocateSlotsForExecutionVertexes by CompletableFuture.");
         return executionVertexIds.stream().map(assignments::get).collect(Collectors.toList());
     }
 
@@ -216,7 +217,7 @@ class SlotSharingExecutionSlotAllocator implements ExecutionSlotAllocator {
         }
     }
 
-    private static Map<ExecutionVertexID, SlotExecutionVertexAssignment>
+    protected Map<ExecutionVertexID, SlotExecutionVertexAssignment>
             allocateLogicalSlotsFromSharedSlots(
                     Map<ExecutionSlotSharingGroup, SharedSlot> slots,
                     Map<ExecutionSlotSharingGroup, List<ExecutionVertexID>> executionsByGroup) {
@@ -300,17 +301,22 @@ class SlotSharingExecutionSlotAllocator implements ExecutionSlotAllocator {
         return allocatedSlots;
     }
 
-    private void releaseSharedSlot(ExecutionSlotSharingGroup executionSlotSharingGroup) {
+    protected void releaseSharedSlot(ExecutionSlotSharingGroup executionSlotSharingGroup) {
+        releaseSharedSlot(
+                executionSlotSharingGroup,
+                new FlinkException(
+                        "Slot is being returned from SlotSharingExecutionSlotAllocator."));
+    }
+
+    protected void releaseSharedSlot(
+            ExecutionSlotSharingGroup executionSlotSharingGroup, FlinkException flinkException) {
         SharedSlot slot = sharedSlots.remove(executionSlotSharingGroup);
         Preconditions.checkNotNull(slot);
         Preconditions.checkState(
                 slot.isEmpty(),
                 "Trying to remove a shared slot with physical request id %s which has assigned logical slots",
                 slot.getPhysicalSlotRequestId());
-        slotProvider.cancelSlotRequest(
-                slot.getPhysicalSlotRequestId(),
-                new FlinkException(
-                        "Slot is being returned from SlotSharingExecutionSlotAllocator."));
+        slotProvider.cancelSlotRequest(slot.getPhysicalSlotRequestId(), flinkException);
     }
 
     private ResourceProfile getPhysicalSlotResourceProfile(
@@ -362,7 +368,7 @@ class SlotSharingExecutionSlotAllocator implements ExecutionSlotAllocator {
     }
 
     /** The slot assignment for an {@link ExecutionVertex}. */
-    private static class SlotExecutionVertexAssignment {
+    protected static class SlotExecutionVertexAssignment {
 
         private final ExecutionVertexID executionVertexId;
 

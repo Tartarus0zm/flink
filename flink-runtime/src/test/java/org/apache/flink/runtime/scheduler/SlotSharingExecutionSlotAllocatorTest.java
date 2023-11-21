@@ -18,32 +18,22 @@
 
 package org.apache.flink.runtime.scheduler;
 
-import org.apache.flink.api.common.time.Time;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.clusterframework.types.SlotProfile;
-import org.apache.flink.runtime.clusterframework.types.SlotProfileTestingUtils;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.jobmaster.LogicalSlot;
 import org.apache.flink.runtime.jobmaster.SlotRequestId;
 import org.apache.flink.runtime.jobmaster.TestingPayload;
-import org.apache.flink.runtime.jobmaster.slotpool.DummyPayload;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotRequest;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotRequestBulk;
-import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotRequestBulkChecker;
-import org.apache.flink.runtime.scheduler.SharedSlotProfileRetriever.SharedSlotProfileRetrieverFactory;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.function.BiConsumerWithException;
 
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -53,24 +43,18 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.stream.Collectors;
 
-import static org.apache.flink.runtime.executiongraph.ExecutionGraphTestUtils.createExecutionAttemptId;
-import static org.apache.flink.runtime.executiongraph.ExecutionGraphTestUtils.createRandomExecutionVertexId;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Test suite for {@link SlotSharingExecutionSlotAllocator}. */
-class SlotSharingExecutionSlotAllocatorTest {
-    private static final Time ALLOCATION_TIMEOUT = Time.milliseconds(100L);
-    private static final ResourceProfile RESOURCE_PROFILE = ResourceProfile.fromResources(3, 5);
-
-    private static final ExecutionVertexID EV1 = createRandomExecutionVertexId();
-    private static final ExecutionVertexID EV2 = createRandomExecutionVertexId();
-    private static final ExecutionVertexID EV3 = createRandomExecutionVertexId();
-    private static final ExecutionVertexID EV4 = createRandomExecutionVertexId();
+class SlotSharingExecutionSlotAllocatorTest extends ExecutionSlotAllocatorTestingUtils {
 
     @Test
     void testSlotProfileRequestAskedBulkAndGroup() {
-        AllocationContext context = AllocationContext.newBuilder().addGroup(EV1, EV2).build();
+        AllocationContext context =
+                AllocationContext.newBuilder()
+                        .addGroup(EV1, EV2)
+                        .build(SlotSharingExecutionSlotAllocator.class);
         ExecutionSlotSharingGroup executionSlotSharingGroup =
                 context.getSlotSharingStrategy().getExecutionSlotSharingGroup(EV1);
 
@@ -86,7 +70,10 @@ class SlotSharingExecutionSlotAllocatorTest {
 
     @Test
     void testSlotRequestProfile() {
-        AllocationContext context = AllocationContext.newBuilder().addGroup(EV1, EV2, EV3).build();
+        AllocationContext context =
+                AllocationContext.newBuilder()
+                        .addGroup(EV1, EV2, EV3)
+                        .build(SlotSharingExecutionSlotAllocator.class);
         ResourceProfile physicalsSlotResourceProfile = RESOURCE_PROFILE.multiply(3);
 
         context.allocateSlotsFor(EV1, EV2);
@@ -101,7 +88,10 @@ class SlotSharingExecutionSlotAllocatorTest {
     @Test
     void testAllocatePhysicalSlotForNewSharedSlot() {
         AllocationContext context =
-                AllocationContext.newBuilder().addGroup(EV1, EV2).addGroup(EV3, EV4).build();
+                AllocationContext.newBuilder()
+                        .addGroup(EV1, EV2)
+                        .addGroup(EV3, EV4)
+                        .build(SlotSharingExecutionSlotAllocator.class);
 
         Map<ExecutionAttemptID, ExecutionSlotAssignment> executionSlotAssignments =
                 context.allocateSlotsFor(EV1, EV2, EV3, EV4);
@@ -113,7 +103,10 @@ class SlotSharingExecutionSlotAllocatorTest {
 
     @Test
     void testAllocateLogicalSlotFromAvailableSharedSlot() {
-        AllocationContext context = AllocationContext.newBuilder().addGroup(EV1, EV2).build();
+        AllocationContext context =
+                AllocationContext.newBuilder()
+                        .addGroup(EV1, EV2)
+                        .build(SlotSharingExecutionSlotAllocator.class);
 
         context.allocateSlotsFor(EV1);
         Map<ExecutionAttemptID, ExecutionSlotAssignment> executionSlotAssignments =
@@ -130,7 +123,10 @@ class SlotSharingExecutionSlotAllocatorTest {
     @Test
     void testDuplicateAllocationDoesNotRecreateLogicalSlotFuture()
             throws ExecutionException, InterruptedException {
-        AllocationContext context = AllocationContext.newBuilder().addGroup(EV1).build();
+        AllocationContext context =
+                AllocationContext.newBuilder()
+                        .addGroup(EV1)
+                        .build(SlotSharingExecutionSlotAllocator.class);
 
         ExecutionSlotAssignment assignment1 =
                 getAssignmentByExecutionVertexId(context.allocateSlotsFor(EV1), EV1);
@@ -149,7 +145,7 @@ class SlotSharingExecutionSlotAllocatorTest {
                         .withPhysicalSlotProvider(
                                 TestingPhysicalSlotProvider
                                         .createWithoutImmediatePhysicalSlotCreation())
-                        .build();
+                        .build(SlotSharingExecutionSlotAllocator.class);
         CompletableFuture<LogicalSlot> logicalSlotFuture =
                 getAssignmentByExecutionVertexId(context.allocateSlotsFor(EV1), EV1)
                         .getLogicalSlotFuture();
@@ -184,7 +180,7 @@ class SlotSharingExecutionSlotAllocatorTest {
                 AllocationContext.newBuilder()
                         .addGroup(EV1)
                         .setSlotWillBeOccupiedIndefinitely(slotWillBeOccupiedIndefinitely)
-                        .build();
+                        .build(SlotSharingExecutionSlotAllocator.class);
         context.allocateSlotsFor(EV1);
 
         PhysicalSlotRequest slotRequest = context.getSlotProvider().getFirstRequestOrFail();
@@ -252,7 +248,8 @@ class SlotSharingExecutionSlotAllocatorTest {
             allocationContextBuilder.withPhysicalSlotProvider(
                     TestingPhysicalSlotProvider.createWithoutImmediatePhysicalSlotCreation());
         }
-        AllocationContext context = allocationContextBuilder.build();
+        AllocationContext context =
+                allocationContextBuilder.build(SlotSharingExecutionSlotAllocator.class);
 
         Map<ExecutionAttemptID, ExecutionSlotAssignment> assignments =
                 context.allocateSlotsFor(EV1, EV2);
@@ -284,7 +281,10 @@ class SlotSharingExecutionSlotAllocatorTest {
 
     @Test
     void testPhysicalSlotReleaseLogicalSlots() throws ExecutionException, InterruptedException {
-        AllocationContext context = AllocationContext.newBuilder().addGroup(EV1, EV2).build();
+        AllocationContext context =
+                AllocationContext.newBuilder()
+                        .addGroup(EV1, EV2)
+                        .build(SlotSharingExecutionSlotAllocator.class);
         Map<ExecutionAttemptID, ExecutionSlotAssignment> assignments =
                 context.allocateSlotsFor(EV1, EV2);
         List<TestingPayload> payloads =
@@ -323,7 +323,9 @@ class SlotSharingExecutionSlotAllocatorTest {
     void testSchedulePendingRequestBulkTimeoutCheck() {
         TestingPhysicalSlotRequestBulkChecker bulkChecker =
                 new TestingPhysicalSlotRequestBulkChecker();
-        AllocationContext context = createBulkCheckerContextWithEv12GroupAndEv3Group(bulkChecker);
+        AllocationContext context =
+                createBulkCheckerContextWithEv12GroupAndEv3Group(
+                        bulkChecker, SlotSharingExecutionSlotAllocator.class);
 
         context.allocateSlotsFor(EV1, EV3);
         PhysicalSlotRequestBulk bulk = bulkChecker.getBulk();
@@ -339,7 +341,9 @@ class SlotSharingExecutionSlotAllocatorTest {
     void testRequestFulfilledInBulk() {
         TestingPhysicalSlotRequestBulkChecker bulkChecker =
                 new TestingPhysicalSlotRequestBulkChecker();
-        AllocationContext context = createBulkCheckerContextWithEv12GroupAndEv3Group(bulkChecker);
+        AllocationContext context =
+                createBulkCheckerContextWithEv12GroupAndEv3Group(
+                        bulkChecker, SlotSharingExecutionSlotAllocator.class);
 
         context.allocateSlotsFor(EV1, EV3);
         AllocationID allocationId = new AllocationID();
@@ -357,7 +361,9 @@ class SlotSharingExecutionSlotAllocatorTest {
     void testRequestBulkCancel() {
         TestingPhysicalSlotRequestBulkChecker bulkChecker =
                 new TestingPhysicalSlotRequestBulkChecker();
-        AllocationContext context = createBulkCheckerContextWithEv12GroupAndEv3Group(bulkChecker);
+        AllocationContext context =
+                createBulkCheckerContextWithEv12GroupAndEv3Group(
+                        bulkChecker, SlotSharingExecutionSlotAllocator.class);
 
         // allocate 2 physical slots for 2 groups
         Map<ExecutionAttemptID, ExecutionSlotAssignment> assignments1 =
@@ -393,16 +399,13 @@ class SlotSharingExecutionSlotAllocatorTest {
                 .isNotCompletedExceptionally();
     }
 
-    private static void releaseLogicalSlot(LogicalSlot slot) {
-        slot.tryAssignPayload(new DummyPayload(CompletableFuture.completedFuture(null)));
-        slot.releaseSlot(new Throwable());
-    }
-
     @Test
     void testBulkClearIfPhysicalSlotRequestFails() {
         TestingPhysicalSlotRequestBulkChecker bulkChecker =
                 new TestingPhysicalSlotRequestBulkChecker();
-        AllocationContext context = createBulkCheckerContextWithEv12GroupAndEv3Group(bulkChecker);
+        AllocationContext context =
+                createBulkCheckerContextWithEv12GroupAndEv3Group(
+                        bulkChecker, SlotSharingExecutionSlotAllocator.class);
 
         context.allocateSlotsFor(EV1, EV3);
         SlotRequestId slotRequestId =
@@ -426,7 +429,7 @@ class SlotSharingExecutionSlotAllocatorTest {
                         .withPhysicalSlotProvider(
                                 TestingPhysicalSlotProvider.createWithFailingPhysicalSlotCreation(
                                         new FlinkException("test failure")))
-                        .build();
+                        .build(SlotSharingExecutionSlotAllocator.class);
 
         final Map<ExecutionAttemptID, ExecutionSlotAssignment> allocatedSlots =
                 context.allocateSlotsFor(EV1, EV2);
@@ -449,7 +452,7 @@ class SlotSharingExecutionSlotAllocatorTest {
                 AllocationContext.newBuilder()
                         .addGroupAndResource(resourceProfile1, EV1, EV3)
                         .addGroupAndResource(resourceProfile2, EV2, EV4)
-                        .build();
+                        .build(SlotSharingExecutionSlotAllocator.class);
 
         context.allocateSlotsFor(EV1, EV2);
         assertThat(context.getSlotProvider().getRequests()).hasSize(2);
@@ -464,221 +467,8 @@ class SlotSharingExecutionSlotAllocatorTest {
 
     @Test
     void testSlotProviderBatchSlotRequestTimeoutCheckIsDisabled() {
-        final AllocationContext context = AllocationContext.newBuilder().build();
+        final AllocationContext context =
+                AllocationContext.newBuilder().build(SlotSharingExecutionSlotAllocator.class);
         assertThat(context.getSlotProvider().isBatchSlotRequestTimeoutCheckEnabled()).isFalse();
-    }
-
-    private static List<ExecutionVertexID> getAssignIds(
-            Collection<ExecutionSlotAssignment> assignments) {
-        return assignments.stream()
-                .map(ExecutionSlotAssignment::getExecutionAttemptId)
-                .map(ExecutionAttemptID::getExecutionVertexId)
-                .collect(Collectors.toList());
-    }
-
-    private static AllocationContext createBulkCheckerContextWithEv12GroupAndEv3Group(
-            PhysicalSlotRequestBulkChecker bulkChecker) {
-        return AllocationContext.newBuilder()
-                .addGroup(EV1, EV2)
-                .addGroup(EV3)
-                .withBulkChecker(bulkChecker)
-                .withPhysicalSlotProvider(
-                        TestingPhysicalSlotProvider.createWithoutImmediatePhysicalSlotCreation())
-                .build();
-    }
-
-    private static ResourceProfile fulfilOneOfTwoSlotRequestsAndGetPendingProfile(
-            AllocationContext context, AllocationID allocationId) {
-        Map<SlotRequestId, PhysicalSlotRequest> requests = context.getSlotProvider().getRequests();
-        List<SlotRequestId> slotRequestIds = new ArrayList<>(requests.keySet());
-        assertThat(slotRequestIds).hasSize(2);
-        SlotRequestId slotRequestId1 = slotRequestIds.get(0);
-        SlotRequestId slotRequestId2 = slotRequestIds.get(1);
-        context.getSlotProvider()
-                .getResultForRequestId(slotRequestId1)
-                .complete(TestingPhysicalSlot.builder().withAllocationID(allocationId).build());
-        return requests.get(slotRequestId2).getSlotProfile().getPhysicalSlotResourceProfile();
-    }
-
-    private static ExecutionSlotAssignment getAssignmentByExecutionVertexId(
-            Map<ExecutionAttemptID, ExecutionSlotAssignment> assignments,
-            ExecutionVertexID executionVertexId) {
-        return assignments.entrySet().stream()
-                .filter(entry -> entry.getKey().getExecutionVertexId().equals(executionVertexId))
-                .map(Map.Entry::getValue)
-                .collect(Collectors.toList())
-                .get(0);
-    }
-
-    private static class AllocationContext {
-        private final TestingPhysicalSlotProvider slotProvider;
-        private final TestingSlotSharingStrategy slotSharingStrategy;
-        private final SlotSharingExecutionSlotAllocator allocator;
-        private final TestingSharedSlotProfileRetrieverFactory slotProfileRetrieverFactory;
-
-        private AllocationContext(
-                TestingPhysicalSlotProvider slotProvider,
-                TestingSlotSharingStrategy slotSharingStrategy,
-                SlotSharingExecutionSlotAllocator allocator,
-                TestingSharedSlotProfileRetrieverFactory slotProfileRetrieverFactory) {
-            this.slotProvider = slotProvider;
-            this.slotSharingStrategy = slotSharingStrategy;
-            this.allocator = allocator;
-            this.slotProfileRetrieverFactory = slotProfileRetrieverFactory;
-        }
-
-        private SlotSharingExecutionSlotAllocator getAllocator() {
-            return allocator;
-        }
-
-        private Map<ExecutionAttemptID, ExecutionSlotAssignment> allocateSlotsFor(
-                ExecutionVertexID... ids) {
-            return allocator.allocateSlotsFor(
-                    Arrays.stream(ids)
-                            .map(
-                                    executionVertexId ->
-                                            createExecutionAttemptId(executionVertexId, 0))
-                            .collect(Collectors.toList()));
-        }
-
-        private TestingSlotSharingStrategy getSlotSharingStrategy() {
-            return slotSharingStrategy;
-        }
-
-        private TestingPhysicalSlotProvider getSlotProvider() {
-            return slotProvider;
-        }
-
-        private TestingSharedSlotProfileRetrieverFactory getSlotProfileRetrieverFactory() {
-            return slotProfileRetrieverFactory;
-        }
-
-        private static Builder newBuilder() {
-            return new Builder();
-        }
-
-        private static class Builder {
-            private final Map<ExecutionVertexID[], ResourceProfile> groups = new HashMap<>();
-            private boolean slotWillBeOccupiedIndefinitely = false;
-            private PhysicalSlotRequestBulkChecker bulkChecker =
-                    new TestingPhysicalSlotRequestBulkChecker();
-
-            private TestingPhysicalSlotProvider physicalSlotProvider =
-                    TestingPhysicalSlotProvider.createWithInfiniteSlotCreation();
-
-            private Builder addGroup(ExecutionVertexID... group) {
-                groups.put(group, ResourceProfile.UNKNOWN);
-                return this;
-            }
-
-            private Builder addGroupAndResource(
-                    ResourceProfile resourceProfile, ExecutionVertexID... group) {
-                groups.put(group, resourceProfile);
-                return this;
-            }
-
-            private Builder setSlotWillBeOccupiedIndefinitely(
-                    boolean slotWillBeOccupiedIndefinitely) {
-                this.slotWillBeOccupiedIndefinitely = slotWillBeOccupiedIndefinitely;
-                return this;
-            }
-
-            private Builder withBulkChecker(PhysicalSlotRequestBulkChecker bulkChecker) {
-                this.bulkChecker = bulkChecker;
-                return this;
-            }
-
-            private Builder withPhysicalSlotProvider(
-                    TestingPhysicalSlotProvider physicalSlotProvider) {
-                this.physicalSlotProvider = physicalSlotProvider;
-                return this;
-            }
-
-            private AllocationContext build() {
-                TestingSharedSlotProfileRetrieverFactory sharedSlotProfileRetrieverFactory =
-                        new TestingSharedSlotProfileRetrieverFactory();
-                TestingSlotSharingStrategy slotSharingStrategy =
-                        TestingSlotSharingStrategy.createWithGroupsAndResources(groups);
-                SlotSharingExecutionSlotAllocator allocator =
-                        new SlotSharingExecutionSlotAllocator(
-                                physicalSlotProvider,
-                                slotWillBeOccupiedIndefinitely,
-                                slotSharingStrategy,
-                                sharedSlotProfileRetrieverFactory,
-                                bulkChecker,
-                                ALLOCATION_TIMEOUT,
-                                executionVertexID -> RESOURCE_PROFILE);
-                return new AllocationContext(
-                        physicalSlotProvider,
-                        slotSharingStrategy,
-                        allocator,
-                        sharedSlotProfileRetrieverFactory);
-            }
-        }
-    }
-
-    private static class TestingSlotSharingStrategy implements SlotSharingStrategy {
-        private final Map<ExecutionVertexID, ExecutionSlotSharingGroup> executionSlotSharingGroups;
-
-        private TestingSlotSharingStrategy(
-                Map<ExecutionVertexID, ExecutionSlotSharingGroup> executionSlotSharingGroups) {
-            this.executionSlotSharingGroups = executionSlotSharingGroups;
-        }
-
-        @Override
-        public ExecutionSlotSharingGroup getExecutionSlotSharingGroup(
-                ExecutionVertexID executionVertexId) {
-            return executionSlotSharingGroups.get(executionVertexId);
-        }
-
-        @Override
-        public Set<ExecutionSlotSharingGroup> getExecutionSlotSharingGroups() {
-            return new HashSet<>(executionSlotSharingGroups.values());
-        }
-
-        private static TestingSlotSharingStrategy createWithGroupsAndResources(
-                Map<ExecutionVertexID[], ResourceProfile> groupAndResources) {
-            Map<ExecutionVertexID, ExecutionSlotSharingGroup> executionSlotSharingGroups =
-                    new HashMap<>();
-            for (Map.Entry<ExecutionVertexID[], ResourceProfile> groupAndResource :
-                    groupAndResources.entrySet()) {
-                ExecutionSlotSharingGroup executionSlotSharingGroup =
-                        new ExecutionSlotSharingGroup();
-                executionSlotSharingGroup.setResourceProfile(groupAndResource.getValue());
-                for (ExecutionVertexID executionVertexId : groupAndResource.getKey()) {
-                    executionSlotSharingGroup.addVertex(executionVertexId);
-                    executionSlotSharingGroups.put(executionVertexId, executionSlotSharingGroup);
-                }
-            }
-            return new TestingSlotSharingStrategy(executionSlotSharingGroups);
-        }
-    }
-
-    private static class TestingSharedSlotProfileRetrieverFactory
-            implements SharedSlotProfileRetrieverFactory {
-        private final List<Set<ExecutionVertexID>> askedBulks;
-        private final List<ExecutionSlotSharingGroup> askedGroups;
-
-        private TestingSharedSlotProfileRetrieverFactory() {
-            this.askedBulks = new ArrayList<>();
-            this.askedGroups = new ArrayList<>();
-        }
-
-        @Override
-        public SharedSlotProfileRetriever createFromBulk(Set<ExecutionVertexID> bulk) {
-            askedBulks.add(bulk);
-            return (group, resourceProfile) -> {
-                askedGroups.add(group);
-                return SlotProfileTestingUtils.noLocality(resourceProfile);
-            };
-        }
-
-        private List<Set<ExecutionVertexID>> getAskedBulks() {
-            return Collections.unmodifiableList(askedBulks);
-        }
-
-        private List<ExecutionSlotSharingGroup> getAskedGroups() {
-            return Collections.unmodifiableList(askedGroups);
-        }
     }
 }

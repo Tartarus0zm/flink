@@ -21,6 +21,7 @@ package org.apache.flink.runtime.scheduler;
 
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.runtime.jobgraph.JobType;
 import org.apache.flink.runtime.jobmaster.slotpool.SlotPool;
 import org.apache.flink.runtime.jobmaster.slotpool.SlotPoolUtils;
@@ -42,12 +43,21 @@ public class DefaultSchedulerComponentsFactoryTest extends TestLogger {
 
     @Test
     public void testCreatingPipelinedSchedulingStrategyFactory() {
-
-        final DefaultSchedulerComponents components =
-                createSchedulerComponents(new Configuration());
+        Configuration configuration = new Configuration();
+        configuration.setString(
+                JobManagerOptions.DEFAULT_SCHEDULER_SCHEDULING_STRATEGY.key(),
+                JobManagerOptions.DEFAULT_SCHEDULER_SCHEDULING_STRATEGY.defaultValue());
+        DefaultSchedulerComponents components = createSchedulerComponents(configuration);
         assertThat(
                 components.getSchedulingStrategyFactory(),
                 instanceOf(PipelinedRegionSchedulingStrategy.Factory.class));
+        assertThat(
+                components.getAllocatorFactory(),
+                instanceOf(EvenlySpreadOutTaskExecutionSlotAllocatorFactory.class));
+
+        configuration.setString(
+                JobManagerOptions.DEFAULT_SCHEDULER_SCHEDULING_STRATEGY.key(), "default");
+        components = createSchedulerComponents(configuration);
         assertThat(
                 components.getAllocatorFactory(),
                 instanceOf(SlotSharingExecutionSlotAllocatorFactory.class));

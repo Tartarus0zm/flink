@@ -194,6 +194,11 @@ public class ThreadSafeTaskSlotTable<T extends TaskSlotPayload> implements TaskS
     }
 
     @Override
+    public int getNumTasks() {
+        return callAsync(() -> taskSlotTable.getNumTasks());
+    }
+
+    @Override
     public AllocationID getCurrentAllocation(int index) {
         return callAsync(() -> taskSlotTable.getCurrentAllocation(index));
     }

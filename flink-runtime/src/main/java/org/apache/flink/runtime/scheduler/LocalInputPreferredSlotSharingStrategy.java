@@ -217,9 +217,10 @@ class LocalInputPreferredSlotSharingStrategy
             // loop on job vertices so that an execution vertex will not be added into a group
             // if that group better fits another execution vertex
             for (List<SchedulingExecutionVertex> executionVertices : allVertices.values()) {
+                // 通过colocation 约束找group。找不到就通过上游producer 的groups 中找自己可用的第一个group
                 final List<SchedulingExecutionVertex> remaining =
                         tryFindOptimalAvailableExecutionSlotSharingGroupFor(executionVertices);
-
+                // 尝试从同一slotsharegroup 中的所有groups 中找第一个可用的group，找不到就创建一个新的group
                 findAvailableOrCreateNewExecutionSlotSharingGroupFor(remaining);
 
                 updateConstraintToExecutionSlotSharingGroupMap(executionVertices);

@@ -438,6 +438,42 @@ public class JobManagerOptions {
                     .defaultValue(HeartbeatManagerOptions.HEARTBEAT_TIMEOUT.defaultValue())
                     .withDescription("The timeout in milliseconds for a idle slot in Slot Pool.");
 
+    /** Config parameter determining the scheduling strategy. */
+    @Deprecated
+    @Documentation.ExcludeFromDocumentation(
+            "User normally should not be expected to change this config.")
+    public static final ConfigOption<String> SCHEDULING_STRATEGY =
+            key("jobmanager.scheduler.scheduling-strategy")
+                    .stringType()
+                    .defaultValue("task-balance")
+                    .withDescription(
+                            Description.builder()
+                                    .text(
+                                            "Determines which scheduling strategy is used to schedule tasks. Accepted values are:")
+                                    .list(
+                                            text(
+                                                    "'default': flink default PipelinedRegionScheduler,"),
+                                            text("'task-balance': kwai task balance scheduling."))
+                                    .build());
+
+    /** Config parameter determining the scheduling strategy for default scheduler. */
+    @Documentation.ExcludeFromDocumentation(
+            "User normally should not be expected to change this config.")
+    public static final ConfigOption<String> DEFAULT_SCHEDULER_SCHEDULING_STRATEGY =
+            key("jobmanager.default-scheduler.scheduling-strategy")
+                    .stringType()
+                    .defaultValue("task-balance")
+                    .withDeprecatedKeys("jobmanager.scheduler.scheduling-strategy")
+                    .withDescription(
+                            Description.builder()
+                                    .text(
+                                            "Determines which scheduling strategy is used to schedule tasks. Accepted values are:")
+                                    .list(
+                                            text(
+                                                    "'default': flink default PipelinedRegionScheduler,"),
+                                            text("'task-balance': kwai task balance scheduling."))
+                                    .build());
+
     /** Config parameter determining the scheduler implementation. */
     @Documentation.Section({
         Documentation.Sections.EXPERT_SCHEDULING,
