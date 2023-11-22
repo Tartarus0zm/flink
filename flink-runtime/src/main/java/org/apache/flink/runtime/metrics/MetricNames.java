@@ -75,6 +75,8 @@ public class MetricNames {
     }
 
     public static final String TASK_CPU_USAGE = "taskCpuUsage";
+    public static final String TASK_RECORD_PROCESS_TIME = "recordProcessTime";
+    public static final String TASK_TIMER_PROCESS_TIME = "timerProcessTime";
     public static final String TASK_IDLE_TIME = "idleTimeMs" + SUFFIX_RATE;
     public static final String TASK_BUSY_TIME = "busyTimeMs" + SUFFIX_RATE;
     public static final String TASK_BACK_PRESSURED_TIME = "backPressuredTimeMs" + SUFFIX_RATE;

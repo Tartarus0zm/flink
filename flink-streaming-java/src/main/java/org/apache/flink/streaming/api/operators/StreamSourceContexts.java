@@ -18,6 +18,7 @@
 package org.apache.flink.streaming.api.operators;
 
 import org.apache.flink.api.common.operators.ProcessingTimeService.ProcessingTimeCallback;
+import org.apache.flink.runtime.metrics.ProcessTimeHistogram;
 import org.apache.flink.streaming.api.TimeCharacteristic;
 import org.apache.flink.streaming.api.functions.source.SourceFunction;
 import org.apache.flink.streaming.api.watermark.Watermark;
@@ -54,6 +55,7 @@ public class StreamSourceContexts {
             ProcessingTimeService processingTimeService,
             Object checkpointLock,
             Output<StreamRecord<OUT>> output,
+            ProcessTimeHistogram recordProcessTime,
             long watermarkInterval,
             long idleTimeout,
             boolean emitProgressiveWatermarks) {
@@ -66,6 +68,7 @@ public class StreamSourceContexts {
                                 output,
                                 processingTimeService,
                                 checkpointLock,
+                                recordProcessTime,
                                 idleTimeout,
                                 emitProgressiveWatermarks);
 
@@ -81,10 +84,11 @@ public class StreamSourceContexts {
                                 watermarkInterval,
                                 processingTimeService,
                                 checkpointLock,
+                                recordProcessTime,
                                 idleTimeout);
                 break;
             case ProcessingTime:
-                ctx = new NonTimestampContext<>(checkpointLock, output);
+                ctx = new NonTimestampContext<>(checkpointLock, output, recordProcessTime);
                 break;
             default:
                 throw new IllegalArgumentException(String.valueOf(timeCharacteristic));
@@ -188,20 +192,29 @@ public class StreamSourceContexts {
 
         private final Object lock;
         private final Output<StreamRecord<T>> output;
+        private final ProcessTimeHistogram recordProcessTime;
         private final StreamRecord<T> reuse;
 
-        private NonTimestampContext(Object checkpointLock, Output<StreamRecord<T>> output) {
+        private NonTimestampContext(
+                Object checkpointLock,
+                Output<StreamRecord<T>> output,
+                ProcessTimeHistogram recordProcessTime) {
             this.lock =
                     Preconditions.checkNotNull(
                             checkpointLock, "The checkpoint lock cannot be null.");
             this.output = Preconditions.checkNotNull(output, "The output cannot be null.");
+            this.recordProcessTime =
+                    Preconditions.checkNotNull(
+                            recordProcessTime, "RecordProcessTime cannot be null.");
             this.reuse = new StreamRecord<>(null);
         }
 
         @Override
         public void collect(T element) {
             synchronized (lock) {
+                recordProcessTime.markStart();
                 output.collect(reuse.replace(element));
+                recordProcessTime.markStart();
             }
         }
 
@@ -253,9 +266,10 @@ public class StreamSourceContexts {
                 final long watermarkInterval,
                 final ProcessingTimeService timeService,
                 final Object checkpointLock,
+                final ProcessTimeHistogram recordProcessTime,
                 final long idleTimeout) {
 
-            super(timeService, checkpointLock, idleTimeout);
+            super(timeService, checkpointLock, recordProcessTime, idleTimeout);
 
             this.output = Preconditions.checkNotNull(output, "The output cannot be null.");
 
@@ -410,10 +424,11 @@ public class StreamSourceContexts {
                 final Output<StreamRecord<T>> output,
                 final ProcessingTimeService timeService,
                 final Object checkpointLock,
+                final ProcessTimeHistogram recordProcessTime,
                 final long idleTimeout,
                 final boolean emitProgressiveWatermarks) {
 
-            super(timeService, checkpointLock, idleTimeout);
+            super(timeService, checkpointLock, recordProcessTime, idleTimeout);
 
             this.emitProgressiveWatermarks = emitProgressiveWatermarks;
             this.output = Preconditions.checkNotNull(output, "The output cannot be null.");
@@ -469,6 +484,8 @@ public class StreamSourceContexts {
         protected final Object checkpointLock;
         protected final long idleTimeout;
 
+        protected final ProcessTimeHistogram recordProcessTime;
+
         private ScheduledFuture<?> nextCheck;
 
         /**
@@ -490,12 +507,16 @@ public class StreamSourceContexts {
         public WatermarkContext(
                 final ProcessingTimeService timeService,
                 final Object checkpointLock,
+                final ProcessTimeHistogram recordProcessTime,
                 final long idleTimeout) {
 
             this.timeService =
                     Preconditions.checkNotNull(timeService, "Time Service cannot be null.");
             this.checkpointLock =
                     Preconditions.checkNotNull(checkpointLock, "Checkpoint Lock cannot be null.");
+            this.recordProcessTime =
+                    Preconditions.checkNotNull(
+                            recordProcessTime, "RecordProcessTime cannot be null.");
 
             if (idleTimeout != -1) {
                 Preconditions.checkArgument(
@@ -517,7 +538,9 @@ public class StreamSourceContexts {
                     scheduleNextIdleDetectionTask();
                 }
 
+                recordProcessTime.markStart();
                 processAndCollect(element);
+                recordProcessTime.markEnd();
             }
         }
 
@@ -532,7 +555,9 @@ public class StreamSourceContexts {
                     scheduleNextIdleDetectionTask();
                 }
 
+                recordProcessTime.markStart();
                 processAndCollectWithTimestamp(element, timestamp);
+                recordProcessTime.markEnd();
             }
         }
 

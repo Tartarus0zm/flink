@@ -21,6 +21,7 @@ import org.apache.flink.annotation.Internal;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.MetricOptions;
+import org.apache.flink.runtime.metrics.ProcessTimeHistogram;
 import org.apache.flink.streaming.api.TimeCharacteristic;
 import org.apache.flink.streaming.api.functions.source.SourceFunction;
 import org.apache.flink.streaming.runtime.streamrecord.StreamRecord;
@@ -97,6 +98,13 @@ public class StreamSource<OUT, SRC extends SourceFunction<OUT>>
                             getRuntimeContext().getIndexOfThisSubtask());
         }
 
+        ProcessTimeHistogram recordProcessTime =
+                getContainingTask()
+                        .getEnvironment()
+                        .getMetricGroup()
+                        .getIOMetricGroup()
+                        .getRecordProcessTime();
+
         final long watermarkInterval =
                 getRuntimeContext().getExecutionConfig().getAutoWatermarkInterval();
 
@@ -106,6 +114,7 @@ public class StreamSource<OUT, SRC extends SourceFunction<OUT>>
                         getProcessingTimeService(),
                         lockingObject,
                         collector,
+                        recordProcessTime,
                         watermarkInterval,
                         -1,
                         emitProgressiveWatermarks);

@@ -29,6 +29,7 @@ import org.apache.flink.api.common.typeinfo.TypeInformation;
 import org.apache.flink.api.common.typeutils.TypeSerializer;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.metrics.Counter;
+import org.apache.flink.runtime.metrics.ProcessTimeHistogram;
 import org.apache.flink.runtime.state.JavaSerializer;
 import org.apache.flink.runtime.state.StateInitializationContext;
 import org.apache.flink.runtime.state.StateSnapshotContext;
@@ -306,12 +307,20 @@ public class ContinuousFileReaderOperator<OUT, T extends TimestampedInputSplit>
         }
         this.format.configure(new Configuration());
 
+        ProcessTimeHistogram recordProcessTime =
+                getContainingTask()
+                        .getEnvironment()
+                        .getMetricGroup()
+                        .getIOMetricGroup()
+                        .getRecordProcessTime();
+
         this.sourceContext =
                 StreamSourceContexts.getSourceContext(
                         getOperatorConfig().getTimeCharacteristic(),
                         getProcessingTimeService(),
                         new Object(), // no actual locking needed
                         output,
+                        recordProcessTime,
                         getRuntimeContext().getExecutionConfig().getAutoWatermarkInterval(),
                         -1,
                         true);

@@ -28,6 +28,7 @@ import org.apache.flink.runtime.checkpoint.SnapshotType;
 import org.apache.flink.runtime.execution.Environment;
 import org.apache.flink.runtime.io.network.api.StopMode;
 import org.apache.flink.runtime.metrics.MetricNames;
+import org.apache.flink.runtime.metrics.ProcessTimeHistogram;
 import org.apache.flink.runtime.metrics.groups.InternalSourceReaderMetricGroup;
 import org.apache.flink.streaming.api.operators.Output;
 import org.apache.flink.streaming.api.operators.SourceOperator;
@@ -117,6 +118,7 @@ public class SourceOperatorStreamTask<T> extends StreamTask<T, SourceOperator<T,
                 new AsyncDataOutputToOutput<T>(
                         operatorChain.getMainOperatorOutput(),
                         sourceOperator.getSourceMetricGroup(),
+                        getEnvironment().getMetricGroup().getIOMetricGroup().getRecordProcessTime(),
                         null);
 
         inputProcessor = new StreamOneInputProcessor<>(input, output, operatorChain);
@@ -291,22 +293,28 @@ public class SourceOperatorStreamTask<T> extends StreamTask<T, SourceOperator<T,
 
         private final Output<StreamRecord<T>> output;
         private final InternalSourceReaderMetricGroup metricGroup;
+        private final ProcessTimeHistogram recordProcessTime;
         @Nullable private final WatermarkGauge inputWatermarkGauge;
 
         public AsyncDataOutputToOutput(
                 Output<StreamRecord<T>> output,
                 InternalSourceReaderMetricGroup metricGroup,
+                ProcessTimeHistogram recordProcessTime,
                 @Nullable WatermarkGauge inputWatermarkGauge) {
 
             this.output = checkNotNull(output);
             this.inputWatermarkGauge = inputWatermarkGauge;
+            this.recordProcessTime = recordProcessTime;
             this.metricGroup = metricGroup;
         }
 
         @Override
         public void emitRecord(StreamRecord<T> streamRecord) {
             metricGroup.recordEmitted(streamRecord.getTimestamp());
+
+            recordProcessTime.markStart();
             output.collect(streamRecord);
+            recordProcessTime.markEnd();
         }
 
         @Override

@@ -30,6 +30,7 @@ import org.apache.flink.runtime.io.network.metrics.ResultPartitionBytesCounter;
 import org.apache.flink.runtime.jobgraph.IntermediateResultPartitionID;
 import org.apache.flink.runtime.metrics.DescriptiveStatisticsHistogram;
 import org.apache.flink.runtime.metrics.MetricNames;
+import org.apache.flink.runtime.metrics.ProcessTimeHistogram;
 import org.apache.flink.runtime.metrics.TimerGauge;
 import org.apache.flink.util.clock.Clock;
 import org.apache.flink.util.clock.SystemClock;
@@ -73,6 +74,9 @@ public class TaskIOMetricGroup extends ProxyMetricGroup<TaskMetricGroup> {
     private final Gauge<Long> accumulatedBackPressuredTime;
     private final Gauge<Long> accumulatedIdleTime;
     private final Gauge<Double> accumulatedBusyTime;
+
+    private final ProcessTimeHistogram recordProcessTime;
+
     private final Meter mailboxThroughput;
     private final Histogram mailboxLatency;
     private final SizeGauge mailboxSize;
@@ -139,6 +143,9 @@ public class TaskIOMetricGroup extends ProxyMetricGroup<TaskMetricGroup> {
                         this::getAccumulatedBackPressuredTimeMs);
         this.accumulatedIdleTime =
                 gauge(MetricNames.ACC_TASK_IDLE_TIME, idleTimePerSecond::getAccumulatedCount);
+
+        this.recordProcessTime =
+                histogram(MetricNames.TASK_RECORD_PROCESS_TIME, new ProcessTimeHistogram());
 
         this.numMailsProcessed = new SimpleCounter();
         this.mailboxThroughput =
@@ -288,6 +295,10 @@ public class TaskIOMetricGroup extends ProxyMetricGroup<TaskMetricGroup> {
                             - getAccumulatedBackPressuredTimeMs(),
                     0);
         }
+    }
+
+    public ProcessTimeHistogram getRecordProcessTime() {
+        return recordProcessTime;
     }
 
     public Meter getMailboxThroughput() {

@@ -25,6 +25,7 @@ import org.apache.flink.configuration.Configuration;
 import org.apache.flink.runtime.execution.CancelTaskException;
 import org.apache.flink.runtime.execution.Environment;
 import org.apache.flink.runtime.jobgraph.OperatorID;
+import org.apache.flink.runtime.metrics.ProcessTimeHistogram;
 import org.apache.flink.runtime.operators.testutils.DummyEnvironment;
 import org.apache.flink.runtime.state.memory.MemoryStateBackend;
 import org.apache.flink.streaming.api.TimeCharacteristic;
@@ -155,6 +156,7 @@ public class StreamSourceOperatorWatermarksTest {
                 processingTimeService,
                 task.getCheckpointLock(),
                 new CollectorOutput<String>(output),
+                new ProcessTimeHistogram(),
                 operator.getExecutionConfig().getAutoWatermarkInterval(),
                 -1,
                 true);

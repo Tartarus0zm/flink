@@ -26,6 +26,7 @@ import org.apache.flink.metrics.Counter;
 import org.apache.flink.runtime.execution.Environment;
 import org.apache.flink.runtime.io.network.partition.consumer.IndexedInputGate;
 import org.apache.flink.runtime.metrics.MetricNames;
+import org.apache.flink.runtime.metrics.ProcessTimeHistogram;
 import org.apache.flink.streaming.api.graph.StreamConfig;
 import org.apache.flink.streaming.api.operators.Input;
 import org.apache.flink.streaming.api.operators.OneInputStreamOperator;
@@ -102,8 +103,10 @@ public class OneInputStreamTask<IN, OUT> extends StreamTask<OUT, OneInputStreamO
 
         if (numberOfInputs > 0) {
             CheckpointedInputGate inputGate = createCheckpointedInputGate();
+            ProcessTimeHistogram recordProcessTime =
+                    getEnvironment().getMetricGroup().getIOMetricGroup().getRecordProcessTime();
             Counter numRecordsIn = setupNumRecordsInCounter(mainOperator);
-            DataOutput<IN> output = createDataOutput(numRecordsIn);
+            DataOutput<IN> output = createDataOutput(recordProcessTime, numRecordsIn);
 
             int numberOfInputChannels = inputGate.getNumberOfInputChannels();
             statusWatermarkValve = new StatusWatermarkValve(numberOfInputChannels);
@@ -198,9 +201,11 @@ public class OneInputStreamTask<IN, OUT> extends StreamTask<OUT, OneInputStreamO
         return Iterables.getOnlyElement(Arrays.asList(checkpointedInputGates));
     }
 
-    private DataOutput<IN> createDataOutput(Counter numRecordsIn) {
+    private DataOutput<IN> createDataOutput(
+            ProcessTimeHistogram recordProcessTime, Counter numRecordsIn) {
         return new StreamTaskNetworkOutput<>(
                 operatorChain.getFinishedOnRestoreInputOrDefault(mainOperator),
+                recordProcessTime,
                 inputWatermarkGauge,
                 numRecordsIn);
     }
@@ -234,14 +239,19 @@ public class OneInputStreamTask<IN, OUT> extends StreamTask<OUT, OneInputStreamO
 
         private final Input<IN> operator;
 
+        private final ProcessTimeHistogram recordProcessTime;
         private final WatermarkGauge watermarkGauge;
         private final Counter numRecordsIn;
         private final ThrowingConsumer<StreamRecord<IN>, Exception> recordProcessor;
 
         private StreamTaskNetworkOutput(
-                Input<IN> operator, WatermarkGauge watermarkGauge, Counter numRecordsIn) {
+                Input<IN> operator,
+                ProcessTimeHistogram recordProcessTime,
+                WatermarkGauge watermarkGauge,
+                Counter numRecordsIn) {
 
             this.operator = checkNotNull(operator);
+            this.recordProcessTime = checkNotNull(recordProcessTime);
             this.watermarkGauge = checkNotNull(watermarkGauge);
             this.numRecordsIn = checkNotNull(numRecordsIn);
             this.recordProcessor = RecordProcessorUtils.getRecordProcessor(operator);
@@ -249,8 +259,11 @@ public class OneInputStreamTask<IN, OUT> extends StreamTask<OUT, OneInputStreamO
 
         @Override
         public void emitRecord(StreamRecord<IN> record) throws Exception {
-            numRecordsIn.inc();
+            recordProcessTime.markStart();
             recordProcessor.accept(record);
+            recordProcessTime.markEnd();
+
+            numRecordsIn.inc();
         }
 
         @Override

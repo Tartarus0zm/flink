@@ -31,6 +31,7 @@ import org.apache.flink.runtime.checkpoint.InflightDataRescalingDescriptor;
 import org.apache.flink.runtime.io.disk.iomanager.IOManager;
 import org.apache.flink.runtime.jobgraph.tasks.TaskInvokable;
 import org.apache.flink.runtime.memory.MemoryManager;
+import org.apache.flink.runtime.metrics.ProcessTimeHistogram;
 import org.apache.flink.runtime.metrics.groups.InternalSourceReaderMetricGroup;
 import org.apache.flink.runtime.metrics.groups.TaskIOMetricGroup;
 import org.apache.flink.streaming.api.graph.StreamConfig;
@@ -206,6 +207,7 @@ public class StreamMultipleInputProcessorFactory {
                         new StreamTaskNetworkOutput<>(
                                 operatorChain.getFinishedOnRestoreInputOrDefault(
                                         operatorInputs.get(i)),
+                                ioMetricGroup.getRecordProcessTime(),
                                 inputWatermarkGauges[i],
                                 mainOperatorRecordsIn,
                                 networkRecordsIn);
@@ -223,6 +225,7 @@ public class StreamMultipleInputProcessorFactory {
                                 inputs[i],
                                 new StreamTaskSourceOutput(
                                         chainedSource.getSourceOutput(),
+                                        ioMetricGroup.getRecordProcessTime(),
                                         inputWatermarkGauges[i],
                                         chainedSource
                                                 .getSourceTaskInput()
@@ -245,6 +248,8 @@ public class StreamMultipleInputProcessorFactory {
     private static class StreamTaskNetworkOutput<T> implements PushingAsyncDataInput.DataOutput<T> {
         private final Input<T> input;
 
+        private final ProcessTimeHistogram recordProcessTime;
+
         private final WatermarkGauge inputWatermarkGauge;
 
         private final Counter mainOperatorRecordsIn;
@@ -256,10 +261,12 @@ public class StreamMultipleInputProcessorFactory {
 
         private StreamTaskNetworkOutput(
                 Input<T> input,
+                ProcessTimeHistogram recordProcessTime,
                 WatermarkGauge inputWatermarkGauge,
                 Counter mainOperatorRecordsIn,
                 Counter networkRecordsIn) {
             this.input = checkNotNull(input);
+            this.recordProcessTime = checkNotNull(recordProcessTime);
             this.inputWatermarkGauge = checkNotNull(inputWatermarkGauge);
             this.mainOperatorRecordsIn = mainOperatorRecordsIn;
             this.networkRecordsIn = networkRecordsIn;
@@ -268,7 +275,10 @@ public class StreamMultipleInputProcessorFactory {
 
         @Override
         public void emitRecord(StreamRecord<T> record) throws Exception {
+            recordProcessTime.markStart();
             recordConsumer.accept(record);
+            recordProcessTime.markEnd();
+
             mainOperatorRecordsIn.inc();
             networkRecordsIn.inc();
         }
@@ -297,9 +307,10 @@ public class StreamMultipleInputProcessorFactory {
 
         public StreamTaskSourceOutput(
                 WatermarkGaugeExposingOutput<StreamRecord<?>> chainedSourceOutput,
+                ProcessTimeHistogram processTimeHistogram,
                 WatermarkGauge inputWatermarkGauge,
                 InternalSourceReaderMetricGroup metricGroup) {
-            super(chainedSourceOutput, metricGroup, inputWatermarkGauge);
+            super(chainedSourceOutput, metricGroup, processTimeHistogram, inputWatermarkGauge);
             this.chainedOutput = chainedSourceOutput;
         }
 

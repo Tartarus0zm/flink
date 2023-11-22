@@ -18,6 +18,7 @@
 
 package org.apache.flink.streaming.api.operators;
 
+import org.apache.flink.runtime.metrics.ProcessTimeHistogram;
 import org.apache.flink.streaming.api.TimeCharacteristic;
 import org.apache.flink.streaming.api.functions.source.SourceFunction;
 import org.apache.flink.streaming.api.watermark.Watermark;
@@ -96,6 +97,7 @@ public class StreamSourceContextIdleDetectionTests {
                         processingTimeService,
                         new Object(),
                         new CollectorOutput<>(output),
+                        new ProcessTimeHistogram(),
                         0,
                         idleTimeout,
                         true);
@@ -196,6 +198,7 @@ public class StreamSourceContextIdleDetectionTests {
                         processingTimeService,
                         new Object(),
                         new CollectorOutput<String>(output),
+                        new ProcessTimeHistogram(),
                         watermarkInterval,
                         idleTimeout,
                         true);

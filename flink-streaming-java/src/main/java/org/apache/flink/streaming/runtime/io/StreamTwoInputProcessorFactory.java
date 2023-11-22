@@ -29,6 +29,7 @@ import org.apache.flink.runtime.checkpoint.InflightDataRescalingDescriptor;
 import org.apache.flink.runtime.io.disk.iomanager.IOManager;
 import org.apache.flink.runtime.jobgraph.tasks.TaskInvokable;
 import org.apache.flink.runtime.memory.MemoryManager;
+import org.apache.flink.runtime.metrics.ProcessTimeHistogram;
 import org.apache.flink.runtime.metrics.groups.TaskIOMetricGroup;
 import org.apache.flink.streaming.api.graph.StreamConfig;
 import org.apache.flink.streaming.api.operators.InputSelectable;
@@ -186,6 +187,7 @@ public class StreamTwoInputProcessorFactory {
                         RecordProcessorUtils.getRecordProcessor1(streamOperator),
                         input1WatermarkGauge,
                         0,
+                        taskIOMetricGroup.getRecordProcessTime(),
                         numRecordsIn,
                         watermarkBypass);
         StreamOneInputProcessor<IN1> processor1 =
@@ -197,6 +199,7 @@ public class StreamTwoInputProcessorFactory {
                         RecordProcessorUtils.getRecordProcessor2(streamOperator),
                         input2WatermarkGauge,
                         1,
+                        taskIOMetricGroup.getRecordProcessTime(),
                         numRecordsIn,
                         watermarkBypass);
         StreamOneInputProcessor<IN2> processor2 =
@@ -228,6 +231,8 @@ public class StreamTwoInputProcessorFactory {
         /** The input index to indicate how to process elements by two input operator. */
         private final int inputIndex;
 
+        private final ProcessTimeHistogram recordProcessTime;
+
         private final Counter numRecordsIn;
 
         private final @Nullable FinishedOnRestoreWatermarkBypass watermarkBypass;
@@ -237,20 +242,25 @@ public class StreamTwoInputProcessorFactory {
                 ThrowingConsumer<StreamRecord<T>, Exception> recordConsumer,
                 WatermarkGauge inputWatermarkGauge,
                 int inputIndex,
+                ProcessTimeHistogram recordProcessTime,
                 Counter numRecordsIn,
                 @Nullable FinishedOnRestoreWatermarkBypass watermarkBypass) {
             this.operator = checkNotNull(operator);
             this.recordConsumer = checkNotNull(recordConsumer);
             this.inputWatermarkGauge = checkNotNull(inputWatermarkGauge);
             this.inputIndex = inputIndex;
+            this.recordProcessTime = recordProcessTime;
             this.numRecordsIn = numRecordsIn;
             this.watermarkBypass = watermarkBypass;
         }
 
         @Override
         public void emitRecord(StreamRecord<T> record) throws Exception {
-            numRecordsIn.inc();
+            recordProcessTime.markStart();
             recordConsumer.accept(record);
+            recordProcessTime.markEnd();
+
+            numRecordsIn.inc();
         }
 
         @Override
