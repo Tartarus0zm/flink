@@ -39,6 +39,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
@@ -268,7 +269,7 @@ public class CompletedCheckpointTest {
         // Subsume
         checkpoint.markAsDiscardedOnSubsume().discard();
 
-        verify(state, times(1)).discardState();
+        verify(state, never()).discardState();
         assertThat(location.isDisposed()).isTrue();
         assertThat(metadata.isDisposed()).isTrue();
     }
@@ -344,7 +345,7 @@ public class CompletedCheckpointTest {
 
             checkpoint.markAsDiscardedOnShutdown(status).discard();
 
-            verify(state, times(1)).discardState();
+            verify(state, never()).discardState();
             assertThat(discardLocation.isDisposed()).isTrue();
             assertThat(discardHandle.isDisposed()).isTrue();
         }

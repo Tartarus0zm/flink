@@ -1662,10 +1662,10 @@ class CheckpointCoordinatorTest extends TestLogger {
         checkpointCoordinator.shutdown();
         completedCheckpointStore.shutdown(JobStatus.FINISHED, new CheckpointsCleaner());
 
-        // validate that the states in the second checkpoint have been discarded
-        verify(subtaskState21, times(1)).discardState();
-        verify(subtaskState22, times(1)).discardState();
-        verify(subtaskState23, times(1)).discardState();
+        // validate that all subtask states in the second checkpoint are not discarded
+        verify(subtaskState21, never()).discardState();
+        verify(subtaskState22, never()).discardState();
+        verify(subtaskState23, never()).discardState();
     }
 
     @Test
