@@ -1,0 +1,338 @@
+package org.apache.flink.streaming.connectors.kafka;
+
+import org.apache.commons.collections.map.LinkedMap;
+import org.apache.flink.api.common.serialization.DeserializationSchema;
+import org.apache.flink.api.common.state.ListState;
+import org.apache.flink.api.common.state.ListStateDescriptor;
+import org.apache.flink.api.common.typeinfo.TypeHint;
+import org.apache.flink.api.common.typeinfo.TypeInformation;
+import org.apache.flink.api.java.tuple.Tuple2;
+import org.apache.flink.api.java.typeutils.ResultTypeQueryable;
+import org.apache.flink.configuration.Configuration;
+import org.apache.flink.metrics.Counter;
+import org.apache.flink.runtime.metrics.RecordLatency;
+import org.apache.flink.runtime.state.CheckpointListener;
+import org.apache.flink.runtime.state.FunctionInitializationContext;
+import org.apache.flink.runtime.state.FunctionSnapshotContext;
+import org.apache.flink.streaming.api.checkpoint.CheckpointedFunction;
+import org.apache.flink.streaming.api.functions.source.RichParallelSourceFunction;
+import org.apache.flink.streaming.api.operators.StreamingRuntimeContext;
+import org.apache.flink.streaming.connectors.kafka.config.OffsetCommitMode;
+import org.apache.flink.streaming.connectors.kafka.config.OffsetCommitModes;
+import org.apache.flink.streaming.connectors.kafka.config.StartupMode;
+import org.apache.flink.streaming.connectors.kafka.internals.KafkaCommitCallback;
+import org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants;
+import org.apache.flink.util.PropertiesUtil;
+import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.ConsumerRebalanceListener;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.clients.consumer.ConsumerRecords;
+import org.apache.kafka.clients.consumer.KafkaConsumer;
+import org.apache.kafka.clients.consumer.OffsetAndMetadata;
+import org.apache.kafka.clients.consumer.OffsetCommitCallback;
+import org.apache.kafka.common.TopicPartition;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicReference;
+
+import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.COMMITS_FAILED_METRICS_COUNTER;
+import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.COMMITS_SUCCEEDED_METRICS_COUNTER;
+import static org.apache.flink.util.PropertiesUtil.getBoolean;
+
+public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T> implements
+	CheckpointListener,
+	ResultTypeQueryable<T>,
+	CheckpointedFunction {
+	protected static final Logger LOG = LoggerFactory.getLogger(FlinkHighLevelKafkaConsumer.class);
+
+	private static final String OFFSETS_STATE_NAME = "topic-partition-offset-states";
+	public static final String BYTE_ARRAY_DESERIALIZER = "org.apache.kafka.common.serialization.ByteArrayDeserializer";
+
+	private volatile boolean running = true;
+	private volatile boolean commitOffsetSuccess = true;
+
+	private Object checkpointLock;
+
+	private StartupMode startupMode = StartupMode.GROUP_OFFSETS;
+
+	private transient ListState<Tuple2<TopicPartition, Long>> unionOffsetStates;
+	private transient volatile TreeMap<TopicPartition, Long> restoredState;
+
+	private final Map<TopicPartition, Long> subscribedPartitionStates = new HashMap<>();
+	private final LinkedMap pendingOffsetsToCommit = new LinkedMap();
+
+	private volatile boolean commitInProgress;
+	private transient KafkaCommitCallback offsetCommitCallback;
+	private final AtomicReference<Tuple2<Map<TopicPartition, OffsetAndMetadata>, KafkaCommitCallback>> nextOffsetsToCommit;
+
+	private final String topic;
+	private final Properties properties;
+	private final DeserializationSchema<T> deserializer;
+
+	private KafkaConsumer<byte[], byte[]> consumer;
+
+	private RecordLatency kafkaToFlinkRecordLatency;
+
+	/** Counter for successful Kafka offset commits. */
+	private transient Counter successfulCommits;
+
+	/** Counter for failed Kafka offset commits. */
+	private transient Counter failedCommits;
+
+	public FlinkHighLevelKafkaConsumer(String topic, DeserializationSchema<T> valueDeserializer, Properties props) {
+		this.topic = topic;
+		this.deserializer = valueDeserializer;
+		this.properties = props;
+		this.nextOffsetsToCommit = new AtomicReference<>();
+	}
+
+	// No use, actually.
+	@Override
+	public void initializeState(FunctionInitializationContext context) throws Exception {
+		this.unionOffsetStates = context.getOperatorStateStore().getUnionListState(
+			new ListStateDescriptor<>(OFFSETS_STATE_NAME,
+				TypeInformation.of(new TypeHint<Tuple2<TopicPartition, Long>>() {})));
+		this.restoredState = new TreeMap<>(new TopicPartitionComparator());
+		for (Tuple2<TopicPartition, Long> tuple2: unionOffsetStates.get()) {
+			restoredState.put(tuple2.f0, tuple2.f1);
+		}
+		LOG.info("Consumer subtask {} restored state: {}.", getRuntimeContext().getIndexOfThisSubtask(), restoredState);
+	}
+
+	@Override
+	public void open(Configuration parameters) throws Exception {
+		kafkaToFlinkRecordLatency = getRuntimeContext().getMetricGroup().gauge(
+			KafkaConsumerMetricConstants.KAFKA_TO_FLINK_RECORD_LATENCY,
+			new RecordLatency(128));
+
+		// If enable checkpointing, commit the offset when the snapshot completed by force.
+		OffsetCommitMode offsetCommitMode = OffsetCommitModes.fromConfiguration(
+			getIsAutoCommitEnabled(),
+			true,
+			((StreamingRuntimeContext) getRuntimeContext()).isCheckpointingEnabled());
+
+		adjustAutoCommitConfig(properties, offsetCommitMode);
+		properties.setProperty(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, BYTE_ARRAY_DESERIALIZER);
+		properties.setProperty(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, BYTE_ARRAY_DESERIALIZER);
+
+		consumer = new KafkaConsumer<>(properties);
+		consumer.subscribe(Collections.singleton(topic), new ConsumerRebalanceListener() {
+			@Override
+			public void onPartitionsRevoked(Collection<TopicPartition> partitions) {
+				// Kafka log: Revoking previously assigned partitions
+				for (TopicPartition topicPartition: partitions) {
+					subscribedPartitionStates.remove(topicPartition);
+				}
+			}
+
+			@Override
+			public void onPartitionsAssigned(Collection<TopicPartition> partitions) {
+				// Kafka log: Setting newly assigned partitions
+				for (TopicPartition topicPartition : partitions) {
+					long offset = consumer.position(topicPartition);
+					LOG.info("For at-least-once, use the committed kafka offset {}: {}.", topicPartition, offset);
+					subscribedPartitionStates.put(topicPartition, offset);
+				}
+			}
+		});
+	}
+
+	protected boolean getIsAutoCommitEnabled() {
+		return getBoolean(properties, ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, true) &&
+			PropertiesUtil.getLong(properties, ConsumerConfig.AUTO_COMMIT_INTERVAL_MS_CONFIG, 5000) > 0;
+	}
+
+	static void adjustAutoCommitConfig(Properties properties, OffsetCommitMode offsetCommitMode) {
+		if (offsetCommitMode == OffsetCommitMode.ON_CHECKPOINTS || offsetCommitMode == OffsetCommitMode.DISABLED) {
+			properties.setProperty(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "false");
+		}
+	}
+
+	@Override
+	public void run(SourceContext<T> sourceContext) throws Exception {
+		this.successfulCommits = this.getRuntimeContext().getMetricGroup().counter(COMMITS_SUCCEEDED_METRICS_COUNTER);
+		this.failedCommits =  this.getRuntimeContext().getMetricGroup().counter(COMMITS_FAILED_METRICS_COUNTER);
+		this.offsetCommitCallback = new KafkaCommitCallback() {
+			@Override
+			public void onSuccess() {
+				successfulCommits.inc();
+			}
+
+			@Override
+			public void onException(Throwable cause) {
+				LOG.warn(String.format("Consumer subtask %d failed async Kafka commit.",
+					getRuntimeContext().getIndexOfThisSubtask()), cause);
+				failedCommits.inc();
+				commitOffsetSuccess = false;
+			}
+		};
+
+		this.checkpointLock = sourceContext.getCheckpointLock();
+
+		try {
+			// TODO: Use the producer and consumer model.
+			long emitCounter = 0;
+			while (running && commitOffsetSuccess) {
+				// Ensure to be in the same kafka thread, or kafka client will throw exception.
+				if (!commitInProgress) {
+					final Tuple2<Map<TopicPartition, OffsetAndMetadata>, KafkaCommitCallback> commitOffsetsAndCallback =
+						nextOffsetsToCommit.getAndSet(null);
+					if (commitOffsetsAndCallback != null) {
+						commitInProgress = true;
+						// We can consider the sync way which is fast to detect the failure
+						// but may slow in normal case.
+						consumer.commitAsync(commitOffsetsAndCallback.f0, new CommitCallback(commitOffsetsAndCallback.f1));
+						LOG.info("Begin to commitAsync kafka's offset.");
+					}
+				}
+
+				ConsumerRecords<byte[], byte[]> records = consumer.poll(1000);
+				for (TopicPartition partition: records.partitions()) {
+					List<ConsumerRecord<byte[], byte[]>> partitionRecords = records.records(partition);
+					for (ConsumerRecord<byte[], byte[]> record: partitionRecords) {
+						synchronized (checkpointLock) {
+							sourceContext.collect(deserializer.deserialize(record.value()));
+							subscribedPartitionStates.put(partition, record.offset() + 1);
+						}
+						if (emitCounter++ % 100 == 0 && record.timestamp() != 0) {
+							kafkaToFlinkRecordLatency.update(System.currentTimeMillis() - record.timestamp());
+						}
+					}
+				}
+			}
+
+			if (!commitOffsetSuccess) {
+				throw new RuntimeException("Fail the task when failing to commit kafka's offset. " +
+					"The restarted task will restore the committed kafka offset.");
+			}
+		} finally {
+			// make sure the KafkaConsumer is closed
+			try {
+				consumer.close();
+			}
+			catch (Throwable t) {
+				LOG.warn("Error while closing Kafka consumer", t);
+			}
+		}
+	}
+
+	@Override
+	public void snapshotState(FunctionSnapshotContext context) throws Exception {
+		if (!running) {
+			LOG.info("snapshotState() called on closed source");
+			return;
+		}
+
+		assert Thread.holdsLock(checkpointLock);
+
+		unionOffsetStates.clear();
+		Map<TopicPartition, OffsetAndMetadata> currentSnapshot = new HashMap<>(subscribedPartitionStates.size());
+		for (Map.Entry<TopicPartition, Long> entry: subscribedPartitionStates.entrySet()) {
+			unionOffsetStates.add(Tuple2.of(entry.getKey(), entry.getValue()));
+			currentSnapshot.put(entry.getKey(), new OffsetAndMetadata(entry.getValue()));
+		}
+		pendingOffsetsToCommit.put(context.getCheckpointId(), currentSnapshot);
+		LOG.info("For checkpoint {}, the snapshot offset is {}.", context.getCheckpointId(), currentSnapshot);
+	}
+
+	@Override
+	public void notifyCheckpointComplete(long checkpointId) throws Exception {
+		try {
+			final int posInMap = pendingOffsetsToCommit.indexOf(checkpointId);
+			if (posInMap == -1) {
+				LOG.warn("Consumer subtask {} received confirmation for unknown checkpoint id {}",
+					getRuntimeContext().getIndexOfThisSubtask(), checkpointId);
+				return;
+			}
+
+			@SuppressWarnings("unchecked")
+			Map<TopicPartition, OffsetAndMetadata> offsetsToCommit =
+				(Map<TopicPartition, OffsetAndMetadata>) pendingOffsetsToCommit.remove(posInMap);
+
+			// remove older checkpoints in map
+			for (int i = 0; i < posInMap; i++) {
+				pendingOffsetsToCommit.remove(0);
+			}
+
+			if (offsetsToCommit == null || offsetsToCommit.size() == 0) {
+				LOG.debug("Consumer subtask {} has empty checkpoint state.", getRuntimeContext().getIndexOfThisSubtask());
+				return;
+			}
+
+			if (nextOffsetsToCommit.getAndSet(Tuple2.of(offsetsToCommit, offsetCommitCallback)) != null) {
+				LOG.warn("Committing offsets to Kafka takes longer than the checkpoint interval. " +
+					"Skipping commit of previous offsets because newer complete checkpoint offsets are available. " +
+					"This does not compromise Flink's checkpoint integrity.");
+			} else {
+				LOG.debug("The checkpoint {} finished and commit the kafka offset {}.", checkpointId, offsetsToCommit);
+			}
+		} catch (Exception e) {
+			if (running) {
+				throw e;
+			}
+			// else ignore exception if we are no longer running
+		}
+	}
+
+//    No support
+//    public FlinkHighLevelKafkaConsumer<T> setStartFromEarliest() {
+//        this.startupMode = StartupMode.EARLIEST;
+//        return this;
+//    }
+//
+//    public FlinkHighLevelKafkaConsumer<T> setStartFromLatest() {
+//        this.startupMode = StartupMode.LATEST;
+//        return this;
+//    }
+
+	@Override
+	public void cancel() {
+		running = false;
+	}
+
+	@Override
+	public TypeInformation<T> getProducedType() {
+		return deserializer.getProducedType();
+	}
+
+	private class CommitCallback implements OffsetCommitCallback {
+
+		private final KafkaCommitCallback internalCommitCallback;
+
+		CommitCallback(KafkaCommitCallback internalCommitCallback) {
+			this.internalCommitCallback = internalCommitCallback;
+		}
+
+		@Override
+		public void onComplete(Map<TopicPartition, OffsetAndMetadata> offsets, Exception ex) {
+			commitInProgress = false;
+
+			if (ex != null) {
+				LOG.warn("Committing offsets to Kafka failed. This does not compromise Flink's checkpoints.", ex);
+				internalCommitCallback.onException(ex);
+			} else {
+				LOG.info("Succeed to commit offset {}.", offsets);
+				internalCommitCallback.onSuccess();
+			}
+		}
+	}
+
+	public static class TopicPartitionComparator implements java.util.Comparator<TopicPartition> {
+		@Override
+		public int compare(TopicPartition p1, TopicPartition p2) {
+			if (!p1.topic().equals(p2.topic())) {
+				return p1.topic().compareTo(p2.toString());
+			} else {
+				return Integer.compare(p1.partition(), p2.partition());
+			}
+		}
+	}
+}
