@@ -226,6 +226,11 @@ public class HighAvailabilityOptions {
 				" set to “creator” if the ZooKeeper server configuration has the “authProvider” property mapped to use" +
 				" SASLAuthenticationProvider and the cluster is configured to run in secure mode (Kerberos).");
 
+	public static final ConfigOption<Long> ZOOKEEPER_GRANT_LEADER_TIMEOUT =
+		key("high-availability.zookeeper.grant-leader-timeout")
+			.defaultValue(300_000L)
+			.withDescription("Defines the leader granting timeout.");
+
 	// ------------------------------------------------------------------------
 	//  Deprecated options
 	// ------------------------------------------------------------------------

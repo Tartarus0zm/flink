@@ -18,6 +18,7 @@
 
 package org.apache.flink.runtime.leaderelection;
 
+import org.apache.flink.runtime.util.ExecutorThreadFactory;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.Preconditions;
@@ -44,6 +45,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Leader election service for multiple JobManager. The leading JobManager is elected using
@@ -79,6 +83,10 @@ public class ZooKeeperLeaderElectionService implements LeaderElectionService, Le
 
 	private volatile boolean running;
 
+	private ScheduledExecutorService executorService;
+	private volatile boolean hasLeader = false;
+	private final long leaderGrantTimeout;
+
 	private final ConnectionStateListener listener = new ConnectionStateListener() {
 		@Override
 		public void stateChanged(CuratorFramework client, ConnectionState newState) {
@@ -93,12 +101,14 @@ public class ZooKeeperLeaderElectionService implements LeaderElectionService, Le
 	 * @param latchPath ZooKeeper node path for the leader election latch
 	 * @param leaderPath ZooKeeper node path for the node which stores the current leader information
 	 */
-	public ZooKeeperLeaderElectionService(CuratorFramework client, String latchPath, String leaderPath) {
+	public ZooKeeperLeaderElectionService(CuratorFramework client, String latchPath, String leaderPath,
+										  long leaderGrantTimeout) {
 		this.client = Preconditions.checkNotNull(client, "CuratorFramework client");
 		this.leaderPath = Preconditions.checkNotNull(leaderPath, "leaderPath");
 
 		leaderLatch = new LeaderLatch(client, latchPath);
 		cache = new NodeCache(client, leaderPath);
+		this.leaderGrantTimeout = leaderGrantTimeout;
 
 		issuedLeaderSessionID = null;
 		confirmedLeaderSessionID = null;
@@ -106,6 +116,34 @@ public class ZooKeeperLeaderElectionService implements LeaderElectionService, Le
 		leaderContender = null;
 
 		running = false;
+
+		checkLeaderTimeout();
+	}
+
+	private void checkLeaderTimeout() {
+		LOG.info(
+			"Begin to check whether the leader is granted in {} seconds.",
+			leaderGrantTimeout / 1000);
+
+		this.executorService =
+			Executors.newSingleThreadScheduledExecutor(
+				new ExecutorThreadFactory("LeaderElection-ExecutorService"));
+		executorService.schedule(
+			() -> {
+				if (!hasLeader) {
+					synchronized (lock) {
+						leaderContender.handleError(
+							new FlinkException(
+								"Fail to grant the leadership for "
+									+ this
+									+ "after "
+									+ leaderGrantTimeout / 60_000
+									+ " minutes."));
+					}
+				}
+			},
+			leaderGrantTimeout,
+			TimeUnit.MILLISECONDS);
 	}
 
 	/**
@@ -174,6 +212,12 @@ public class ZooKeeperLeaderElectionService implements LeaderElectionService, Le
 			exception = ExceptionUtils.firstOrSuppressed(e, exception);
 		}
 
+		try {
+			executorService.shutdownNow();
+		} catch (Exception e) {
+			exception = ExceptionUtils.firstOrSuppressed(e, exception);
+		}
+
 		if (exception != null) {
 			throw new Exception("Could not properly stop the ZooKeeperLeaderElectionService.", exception);
 		}
@@ -221,6 +265,7 @@ public class ZooKeeperLeaderElectionService implements LeaderElectionService, Le
 
 	@Override
 	public void isLeader() {
+		hasLeader = true;
 		synchronized (lock) {
 			if (running) {
 				issuedLeaderSessionID = UUID.randomUUID();

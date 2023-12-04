@@ -237,8 +237,9 @@ public class ZooKeeperUtils {
 			HighAvailabilityOptions.HA_ZOOKEEPER_LATCH_PATH) + pathSuffix;
 		final String leaderPath = configuration.getString(
 			HighAvailabilityOptions.HA_ZOOKEEPER_LEADER_PATH) + pathSuffix;
+		final long leaderGrantTimeout = configuration.getLong(HighAvailabilityOptions.ZOOKEEPER_GRANT_LEADER_TIMEOUT);
 
-		return new ZooKeeperLeaderElectionService(client, latchPath, leaderPath);
+		return new ZooKeeperLeaderElectionService(client, latchPath, leaderPath, leaderGrantTimeout);
 	}
 
 	/**
