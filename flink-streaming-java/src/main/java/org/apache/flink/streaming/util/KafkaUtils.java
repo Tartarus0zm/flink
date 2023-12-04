@@ -74,7 +74,7 @@ public class KafkaUtils {
 
 		for (String topic : topics) {
 			try {
-				String payload = "cluster=" + cluster + "&topic=" + topic;
+				String payload = "cluster=" + cluster.trim() + "&topic=" + topic.trim();
 				String response = HttpUtil.qingtengHttpGet(jobDomain , CHECK_KAFKA_TOPIC_PARTITIONS_API + payload);
 				int partitions = JsonUtil.parseKafkaClusterTopicPartitionsResult(response);
 				finalPartitions = Math.max(finalPartitions, partitions);
