@@ -18,12 +18,14 @@
 
 package org.apache.flink.runtime.executiongraph;
 
+import org.apache.commons.lang3.SerializationUtils;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.Archiveable;
 import org.apache.flink.api.common.InputDependencyConstraint;
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.JobManagerOptions;
+import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.core.io.InputSplit;
 import org.apache.flink.core.io.InputSplitAssigner;
 import org.apache.flink.runtime.JobException;
@@ -107,6 +109,9 @@ public class ExecutionVertex implements AccessExecutionVertex, Archiveable<Archi
 	private final AtomicBoolean isFailover = new AtomicBoolean(false);
 
 	private String userHdfsFiles;
+	private final boolean reuseTaskmanagerToRestart;
+
+	private final ResourceProfile resourceProfile;
 	// --------------------------------------------------------------------------------------------
 
 	/**
@@ -151,7 +156,6 @@ public class ExecutionVertex implements AccessExecutionVertex, Archiveable<Archi
 			long createTimestamp,
 			int maxPriorExecutionHistoryLength,
 			String userHdfsFiles) {
-
 		this.jobVertex = jobVertex;
 		this.subTaskIndex = subTaskIndex;
 		this.executionVertexId = new ExecutionVertexID(jobVertex.getJobVertexId(), subTaskIndex);
@@ -194,8 +198,10 @@ public class ExecutionVertex implements AccessExecutionVertex, Archiveable<Archi
 
 		this.timeout = timeout;
 		this.inputSplits = new ArrayList<>();
+		this.reuseTaskmanagerToRestart = getExecutionGraph().getJobManagerConfig()
+			.getBoolean(TaskManagerOptions.RESTART_REUSE_TASKMANAGER);
+		this.resourceProfile = SerializationUtils.clone(this.jobVertex.getResourceProfile());
 	}
-
 
 	// --------------------------------------------------------------------------------------------
 	//  Properties
@@ -247,19 +253,28 @@ public class ExecutionVertex implements AccessExecutionVertex, Archiveable<Archi
 	}
 
 	public ResourceProfile getResourceProfile() {
-		ResourceProfile resourceProfile = this.jobVertex.getResourceProfile();
-
-		if (!StringUtils.isNullOrWhitespaceOnly(userHdfsFiles)) {
-			resourceProfile.getTaskManagerLabels().putAll(
-				new HashMap<String, String>() {
-					{
-						LOG.info("Add labels {}: {} for task {}.", LabelUtil.USER_HDFS_JARS, userHdfsFiles,
-							taskNameWithSubtask);
-						put(LabelUtil.USER_HDFS_JARS, userHdfsFiles);
-					}
-				});
-		}
+		updateLabels();
 		return resourceProfile;
+	}
+
+	private void updateLabels() {
+		Map<String, String> labels = resourceProfile.getTaskManagerLabels();
+
+		boolean updated = false;
+		if (!StringUtils.isNullOrWhitespaceOnly(userHdfsFiles)
+			&& !userHdfsFiles.equals(labels.get(LabelUtil.USER_HDFS_JARS))) {
+			labels.put(LabelUtil.USER_HDFS_JARS, userHdfsFiles);
+			updated = true;
+		}
+		if (!reuseTaskmanagerToRestart && !labels.containsKey(LabelUtil.REUSE_TASK_MANAGER_IN_RESTART)) {
+			labels.put(LabelUtil.REUSE_TASK_MANAGER_IN_RESTART, "false");
+			updated = true;
+		}
+
+		if (updated) {
+			labels.put(LabelUtil.ROLE, LabelUtil.JOB_MANAGER);
+			LOG.info("Add labels {} for task {}.", labels, taskNameWithSubtask);
+		}
 	}
 
 	@Override

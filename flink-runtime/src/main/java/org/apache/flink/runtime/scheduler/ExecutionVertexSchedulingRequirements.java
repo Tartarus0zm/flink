@@ -165,7 +165,7 @@ public class ExecutionVertexSchedulingRequirements {
 
 		public ExecutionVertexSchedulingRequirements build() {
 			checkState(
-				physicalSlotResourceProfile.isMatching(taskResourceProfile),
+				physicalSlotResourceProfile.isResourceMatching(taskResourceProfile),
 				"The physical slot resources must fulfill the task slot requirements");
 
 			return new ExecutionVertexSchedulingRequirements(

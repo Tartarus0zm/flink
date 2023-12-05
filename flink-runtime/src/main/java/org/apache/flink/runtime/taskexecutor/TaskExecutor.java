@@ -250,6 +250,7 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 	private final Map<JobID, ReusableTaskComponents> reusableTaskComponentsMap = new HashMap<>();
 
 	private final boolean reuseTaskmanagerToUpgrade;
+	private final boolean reuseTaskmanagerToRestart;
 	private final Map<String, String> labels = new HashMap<>();
 
 	public TaskExecutor(
@@ -303,6 +304,8 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 		this.resourceManagerHeartbeatManager = createResourceManagerHeartbeatManager(heartbeatServices, resourceId);
 		this.reuseTaskmanagerToUpgrade = taskManagerConfiguration.getConfiguration().
 			getBoolean(UpgradeOptions.RUNTIME_UPGRADE_REUSE_TASKMANAGER);
+		this.reuseTaskmanagerToRestart = taskManagerConfiguration.getConfiguration().
+			getBoolean(TaskManagerOptions.RESTART_REUSE_TASKMANAGER);
 
 		this.taskManagerMetricGroup.gauge(MetricNames.NUM_TASKS, this.taskSlotTable::getNumTasks);
 	}
@@ -632,7 +635,8 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 			taskMetricGroup.gauge(MetricNames.IS_BACKPRESSURED, task::isBackPressured);
 			taskMetricGroup.gauge(MetricNames.TASK_CPU_USAGE, task::getTaskCPUUsage);
 
-			updateUserHdfsFiles(tdd, task);
+			String finalUserHdfsFiles = updateUserHdfsFiles(tdd, task);
+			updateLabels(finalUserHdfsFiles);
 
 			log.info("Received task {}.", task.getTaskInfo().getTaskNameWithSubtasks());
 
@@ -664,11 +668,11 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 		}
 	}
 
-	private void updateUserHdfsFiles(TaskDeploymentDescriptor tdd, Task task) {
+	private String updateUserHdfsFiles(TaskDeploymentDescriptor tdd, Task task) {
 		// 判断是否需要下载hdfs文件
 		String userHdfsFiles = tdd.getUserHdfsFiles();
 		String configUserHdfsFiles = taskManagerConfiguration.getConfiguration().getString(TaskManagerOptions.HDFS_JARS.key(), null);
-		String finalUserHdfsFiles;
+		String finalUserHdfsFiles = "";
 		if (StringUtils.isNotEmpty(userHdfsFiles) && !userHdfsFiles.equals(configUserHdfsFiles)) {
 			log.info("kwai dynamic upgrade need download hdfs files : {}", userHdfsFiles);
 			String[] dynamicUpgradeFiles = userHdfsFiles.split(",");
@@ -688,9 +692,18 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 			finalUserHdfsFiles = configUserHdfsFiles;
 		}
 
-		if (!reuseTaskmanagerToUpgrade && !StringUtils.isEmpty(finalUserHdfsFiles)) {
+		return finalUserHdfsFiles;
+	}
+
+
+	private void updateLabels(String finalUserHdfsFiles) {
+		if (!reuseTaskmanagerToRestart) {
+			labels.put(LabelUtil.TASKS_DEPLOYED_IN_TASK_MANAGER, "true");
+			log.info("Set the label {}:{} not to reuse the taskmanager in restarting.",
+				LabelUtil.TASKS_DEPLOYED_IN_TASK_MANAGER, labels.get(LabelUtil.TASKS_DEPLOYED_IN_TASK_MANAGER));
+		} else if (!reuseTaskmanagerToUpgrade && !StringUtils.isEmpty(finalUserHdfsFiles)) {
 			if (!labels.containsKey(LabelUtil.USER_HDFS_JARS)) {
-				labels.put(LabelUtil.USER_HDFS_JARS, finalUserHdfsFiles);
+				labels.put(LabelUtil.USER_HDFS_JARS, finalUserHdfsFiles + "-" + Math.random());
 				log.info("Add label {}: {}", LabelUtil.USER_HDFS_JARS, labels.get(LabelUtil.USER_HDFS_JARS));
 			} else if (!labels.get(LabelUtil.USER_HDFS_JARS).equals(finalUserHdfsFiles)) {
 				// This should not happen.
@@ -700,6 +713,10 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 				log.error(errInfo);
 				onFatalError(new RuntimeException(errInfo));
 			}
+		}
+
+		if (!labels.isEmpty()) {
+			labels.put(LabelUtil.ROLE, LabelUtil.TASK_MANAGER);
 		}
 	}
 
@@ -1727,6 +1744,10 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 			final TaskExecutionState taskExecutionState) {
 		final ExecutionAttemptID executionAttemptID = taskExecutionState.getID();
 
+		if (taskSlotTable.getNumTasks() == 0 && !reuseTaskmanagerToRestart) {
+			taskExecutionState.setResourceIDToRelease(getResourceID());
+		}
+
 		CompletableFuture<Acknowledge> futureAcknowledge = jobMasterGateway.updateTaskExecutionState(taskExecutionState);
 
 		futureAcknowledge.whenCompleteAsync(
@@ -1741,7 +1762,6 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 	private void unregisterTaskAndNotifyFinalState(
 			final JobMasterGateway jobMasterGateway,
 			final ExecutionAttemptID executionAttemptID) {
-
 		Task task = taskSlotTable.removeTask(executionAttemptID);
 		if (task != null) {
 			if (!task.getExecutionState().isTerminal()) {

@@ -285,7 +285,7 @@ public class ResourceProfile implements Serializable {
 	 * @param required the required resource profile
 	 * @return true if the requirement is matched, otherwise false
 	 */
-	private boolean isResourceMatching(final ResourceProfile required) {
+	public boolean isResourceMatching(final ResourceProfile required) {
 		checkNotNull(required, "Cannot check matching with null resources");
 
 		if (this.equals(ANY)) {
@@ -416,13 +416,16 @@ public class ResourceProfile implements Serializable {
 				oldResource == null ? resource : oldResource.merge(resource));
 		});
 
+
+		taskManagerLabels.putAll(other.taskManagerLabels);
 		return new ResourceProfile(
 			cpuCores.merge(other.cpuCores),
 			taskHeapMemory.add(other.taskHeapMemory),
 			taskOffHeapMemory.add(other.taskOffHeapMemory),
 			managedMemory.add(other.managedMemory),
 			networkMemory.add(other.networkMemory),
-			resultExtendedResource);
+			resultExtendedResource,
+			taskManagerLabels);
 	}
 
 	/**

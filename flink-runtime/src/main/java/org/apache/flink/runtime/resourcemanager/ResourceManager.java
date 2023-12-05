@@ -886,6 +886,8 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 	protected void closeTaskManagerConnection(final ResourceID resourceID, final Exception cause) {
 		preRequestContainerIfRequired(resourceID);
 
+		stopTaskManagerAtOnce(resourceID);
+
 		taskManagerHeartbeatManager.unmonitorTarget(resourceID);
 
 		WorkerRegistration<WorkerType> workerRegistration = taskExecutors.remove(resourceID);
@@ -904,6 +906,10 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 				resourceID,
 				cause.getMessage());
 		}
+	}
+
+	protected void stopTaskManagerAtOnce(final ResourceID resourceID) {
+
 	}
 
 	/**

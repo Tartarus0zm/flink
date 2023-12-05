@@ -749,6 +749,13 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 		log.warn("Error while calling YARN Node Manager to stop container {}.", containerId, throwable);
 	}
 
+	@Override
+	protected void stopTaskManagerAtOnce(final ResourceID resourceID) {
+		if (workerNodeMap.containsKey(resourceID)) {
+			stopWorker(workerNodeMap.get(resourceID));
+		}
+	}
+
 	// ------------------------------------------------------------------------
 	//  Utility methods
 	// ------------------------------------------------------------------------
@@ -836,7 +843,7 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 					preRequestContainers, maxPreRequestContainers);
 				requestYarnContainer(defaultWorkerResourceSpec, null, 1);
 			} else {
-				log.info("No job is running in {}. No need to preRequest container", completedResourceId);
+				log.debug("No job is running in {}. No need to preRequest container", completedResourceId);
 			}
 		} else {
 			log.warn("preRequestContainers({}) is beyond limit {}", preRequestContainers, maxPreRequestContainers);
@@ -1086,7 +1093,6 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 		ResourceID containerId = node.getContainerId();
 		if (blacklist.isBadContainer(hostName, containerId) && workerNodeMap.get(containerId) != null) {
 			log.warn("{}'s {} is bad. Kill it at once.", hostName, containerId);
-			stopWorker(workerNodeMap.get(containerId));
 			closeTaskManagerConnection(containerId,
 				new FlinkException("Need to add host " + hostName + "(" + containerId + ") to the blacklist.",
 					node.getOriginalThrowable()));
@@ -1100,7 +1106,6 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 
 		blacklist.reportAndUpdateNormalBlacklist(node);
 		for (ResourceID blackNodeResourceId: resourceIDList) {
-			stopWorker(workerNodeMap.get(blackNodeResourceId));
 			closeTaskManagerConnection(blackNodeResourceId,
 				new FlinkException("Kill " + blackNodeResourceId + "  in black node " + node.getHostName()));
 		}

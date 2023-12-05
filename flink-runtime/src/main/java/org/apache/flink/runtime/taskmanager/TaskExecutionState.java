@@ -19,6 +19,7 @@
 package org.apache.flink.runtime.taskmanager;
 
 import org.apache.flink.runtime.accumulators.AccumulatorSnapshot;
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.api.common.JobID;
@@ -53,6 +54,9 @@ public class TaskExecutionState implements Serializable {
 	private final AccumulatorSnapshot accumulators;
 
 	private final IOMetrics ioMetrics;
+
+	// TODO: it is not suitable to put it here. Just for simple.
+	private ResourceID resourceIDToRelease;
 
 	/**
 	 * Creates a new task execution state update, with no attached exception and no accumulators.
@@ -172,6 +176,14 @@ public class TaskExecutionState implements Serializable {
 
 	public IOMetrics getIOMetrics() {
 		return ioMetrics;
+	}
+
+	public ResourceID getResourceIDToRelease() {
+		return resourceIDToRelease;
+	}
+
+	public void setResourceIDToRelease(ResourceID resourceIDToRelease) {
+		this.resourceIDToRelease = resourceIDToRelease;
 	}
 
 	// --------------------------------------------------------------------------------------------

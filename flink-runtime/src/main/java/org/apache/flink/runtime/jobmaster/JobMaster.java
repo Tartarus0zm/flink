@@ -486,12 +486,25 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 			final TaskExecutionState taskExecutionState) {
 		checkNotNull(taskExecutionState, "taskExecutionState");
 
+		stopTaskManagerIfNoUse(taskExecutionState.getResourceIDToRelease());
+
 		if (schedulerNG.updateTaskExecutionState(taskExecutionState)) {
 			return CompletableFuture.completedFuture(Acknowledge.get());
 		} else {
 			return FutureUtils.completedExceptionally(
 				new ExecutionGraphException("The execution attempt " +
 					taskExecutionState.getID() + " was not found."));
+		}
+	}
+
+	private void stopTaskManagerIfNoUse(ResourceID resourceIDToRelease) {
+		if (resourceIDToRelease != null) {
+			TimeoutException exception = new TimeoutException(
+				"The task manager " + resourceIDToRelease + " is no-use and release it totally.");
+			disconnectTaskManager(resourceIDToRelease, exception);
+			if (resourceManagerConnection != null) {
+				resourceManagerConnection.getTargetGateway().disconnectTaskManager(resourceIDToRelease, exception);
+			}
 		}
 	}
 

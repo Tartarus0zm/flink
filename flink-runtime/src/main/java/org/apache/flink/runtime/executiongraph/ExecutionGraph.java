@@ -367,6 +367,8 @@ public class ExecutionGraph implements AccessExecutionGraph {
 	private final String defaultUserHdfsFiles;
 	private final Map<JobVertexID, Map<Integer, String>> upgradeUserHdfsFilesProcess = new HashMap<>();
 
+	private final Configuration jobManagerConfig;
+
 	// --------------------------------------------------------------------------------------------
 	//   Constructors
 	// --------------------------------------------------------------------------------------------
@@ -461,6 +463,11 @@ public class ExecutionGraph implements AccessExecutionGraph {
 			LOG.info("ExecutionGraph recover from upgrade yaml ... ");
 		}
 		LOG.info("defaultUserHdfsFiles = {}", defaultUserHdfsFiles);
+		this.jobManagerConfig = jobManagerConfig;
+	}
+
+	public Configuration getJobManagerConfig() {
+		return jobManagerConfig;
 	}
 
 	public String getUserHdfsFiles(JobVertexID id, int subTaskIndex) {

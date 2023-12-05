@@ -577,6 +577,13 @@ public class TaskManagerOptions {
 				" alignment buffers more than the configured amount of data, the checkpoint is aborted (skipped)." +
 				" A value of -1 indicates that there is no limit.");
 
+	public static final ConfigOption<Boolean> RESTART_REUSE_TASKMANAGER =
+		key("runtime.restart.reuse-taskmanager")
+			.defaultValue(true)
+			.withDescription("Whether to reuse the existing taskmanagers when restarting. " +
+				"If not, flink will ensure that the restarted task is deployed into a new allocated taskmanager." +
+				"Users can disable the param if the old taskmanager will interrupt the new task.");
+
 	// ------------------------------------------------------------------------
 
 	/** Not intended to be instantiated. */

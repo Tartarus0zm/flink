@@ -10,7 +10,14 @@ import java.util.Map;
 public class LabelUtil {
 	private static final Logger LOG = LoggerFactory.getLogger(LabelUtil.class);
 
+	public static final String ROLE = "role";
+	public static final String JOB_MANAGER = "jobManager";
+	public static final String TASK_MANAGER = "taskManager";
+
 	public static final String USER_HDFS_JARS = "userHdfsJars";
+
+	public static final String REUSE_TASK_MANAGER_IN_RESTART = "reuseTaskManagerInRestart";
+	public static final String TASKS_DEPLOYED_IN_TASK_MANAGER = "tasksDeployedInTaskManager";
 
 	// TODO: Support param to control the matching strategy.
 	//  Currently, return true only if the actual label is empty or equals to the required label for all the keys.
@@ -18,12 +25,24 @@ public class LabelUtil {
 		Map<String, String> actualLabels = actual.getTaskManagerLabels();
 		Map<String, String> requiredLabels = required.getTaskManagerLabels();
 
+		if (!TASK_MANAGER.equals(actualLabels.get(ROLE))) {
+			return true;
+		}
+
 		boolean match = true;
-		for (Map.Entry<String, String> entry: requiredLabels.entrySet()) {
+
+		// The actual and the required may be the same object in master.
+		for (Map.Entry<String, String> entry : requiredLabels.entrySet()) {
 			String requiredKey = entry.getKey();
 			String requiredValue = entry.getValue();
 
 			if (USER_HDFS_JARS.equals(requiredKey) && !requiredValue.equals(actualLabels.getOrDefault(requiredKey, requiredValue))) {
+				match = false;
+				break;
+			}
+
+			if (REUSE_TASK_MANAGER_IN_RESTART.equals(requiredKey)
+				&& actualLabels.containsKey(TASKS_DEPLOYED_IN_TASK_MANAGER)) {
 				match = false;
 				break;
 			}
