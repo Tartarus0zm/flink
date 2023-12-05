@@ -1,11 +1,16 @@
 package org.apache.flink.runtime.util;
 
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
+import org.apache.flink.util.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.File;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 public class LabelUtil {
 	private static final Logger LOG = LoggerFactory.getLogger(LabelUtil.class);
@@ -51,5 +56,15 @@ public class LabelUtil {
 		LOG.info("For ResourceProfile matching, actual labels: {}, required labels: {}, isMatching: {}",
 			Collections.singletonList(actualLabels), Collections.singletonList(requiredLabels), match);
 		return match;
+	}
+
+	public static String getFileNamesByOrder(List<String> filePaths) {
+		return filePaths == null ? ""
+			: filePaths.stream().map(path -> new File(path).getName()).sorted().collect(Collectors.joining(","));
+	}
+
+	public static String getFileNamesByOrder(String filePaths) {
+		return StringUtils.isNullOrWhitespaceOnly(filePaths) ? ""
+			: Arrays.stream(filePaths.split(",")).map(path -> new File(path).getName()).sorted().collect(Collectors.joining(","));
 	}
 }

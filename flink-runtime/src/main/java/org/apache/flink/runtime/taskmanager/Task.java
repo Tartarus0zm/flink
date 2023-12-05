@@ -97,7 +97,10 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.net.MalformedURLException;
 import java.net.URL;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -363,7 +366,8 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 		this.taskConfiguration = taskInformation.getTaskConfiguration();
 		this.requiredJarFiles = jobInformation.getRequiredJarFileBlobKeys();
 		// 需要把更新的hdfs文件加到本地/或者直接加入classpath
-		this.requiredClasspaths = jobInformation.getRequiredClasspathURLs();
+		this.requiredClasspaths = Collections.emptyList().equals(jobInformation.getRequiredClasspathURLs())
+			? new ArrayList<>() : jobInformation.getRequiredClasspathURLs();
 		this.nameOfInvokableClass = taskInformation.getInvokableClassName();
 		this.serializedExecutionConfig = jobInformation.getSerializedExecutionConfig();
 

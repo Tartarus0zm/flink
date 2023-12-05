@@ -260,10 +260,11 @@ public class ExecutionVertex implements AccessExecutionVertex, Archiveable<Archi
 	private void updateLabels() {
 		Map<String, String> labels = resourceProfile.getTaskManagerLabels();
 
+		String sortedUserHdfsFiles = LabelUtil.getFileNamesByOrder(userHdfsFiles);
 		boolean updated = false;
-		if (!StringUtils.isNullOrWhitespaceOnly(userHdfsFiles)
-			&& !userHdfsFiles.equals(labels.get(LabelUtil.USER_HDFS_JARS))) {
-			labels.put(LabelUtil.USER_HDFS_JARS, userHdfsFiles);
+		if (!StringUtils.isNullOrWhitespaceOnly(sortedUserHdfsFiles)
+			&& !sortedUserHdfsFiles.equals(labels.get(LabelUtil.USER_HDFS_JARS))) {
+			labels.put(LabelUtil.USER_HDFS_JARS, sortedUserHdfsFiles);
 			updated = true;
 		}
 		if (!reuseTaskmanagerToRestart && !labels.containsKey(LabelUtil.REUSE_TASK_MANAGER_IN_RESTART)) {

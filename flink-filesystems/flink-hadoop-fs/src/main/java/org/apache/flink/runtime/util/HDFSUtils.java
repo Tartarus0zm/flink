@@ -18,7 +18,6 @@
 
 package org.apache.flink.runtime.util;
 
-import com.google.common.collect.Lists;
 import org.apache.flink.configuration.Configuration;
 import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.fs.LocalFileSystem;
@@ -27,6 +26,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.File;
+import java.util.Arrays;
 import java.util.LinkedList;
 import java.util.List;
 
@@ -37,7 +37,7 @@ public class HDFSUtils {
 
 	public static final Logger LOG = LoggerFactory.getLogger(HDFSUtils.class);
 
-	public static List<String> downloadHDFSFiles(String[] dynamicUpgradeFiles, File partentDir, Configuration flinkConfig) {
+	public static List<String> downloadHDFSFiles(List<String> dynamicUpgradeFiles, File partentDir, Configuration flinkConfig) {
 		List<String> result = new LinkedList<>();
 		try {
 			org.apache.hadoop.conf.Configuration hadoopConfig = HadoopUtils.getHadoopConfiguration(flinkConfig);
@@ -89,7 +89,8 @@ public class HDFSUtils {
 				}
 			}
 		} catch (Exception e) {
-			throw new RuntimeException("Kwai upgrade download files fail, "+ dynamicUpgradeFiles, e);
+			throw new RuntimeException("Kwai upgrade download files fail, " +
+				Arrays.toString(dynamicUpgradeFiles.toArray()), e);
 		}
 		return result;
 	}

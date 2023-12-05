@@ -138,6 +138,7 @@ import java.io.IOException;
 import java.lang.management.ThreadInfo;
 import java.net.InetSocketAddress;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -670,31 +671,32 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 
 	private String updateUserHdfsFiles(TaskDeploymentDescriptor tdd, Task task) {
 		// 判断是否需要下载hdfs文件
-		String userHdfsFiles = tdd.getUserHdfsFiles();
-		String configUserHdfsFiles = taskManagerConfiguration.getConfiguration().getString(TaskManagerOptions.HDFS_JARS.key(), null);
-		String finalUserHdfsFiles = "";
-		if (StringUtils.isNotEmpty(userHdfsFiles) && !userHdfsFiles.equals(configUserHdfsFiles)) {
+		String upgradeHdfsFileNames = LabelUtil.getFileNamesByOrder(tdd.getUserHdfsFiles());
+		String configHdfsFileNames = LabelUtil.getFileNamesByOrder(
+			taskManagerConfiguration.getConfiguration().get(TaskManagerOptions.HDFS_JARS));
+		String finalUserHdfsFileNames;
+
+		log.info("For hdfs files, upgrade: {}({}), config: {}({})", tdd.getUserHdfsFiles(), upgradeHdfsFileNames,
+			taskManagerConfiguration.getConfiguration().get(TaskManagerOptions.HDFS_JARS), configHdfsFileNames);
+
+		if (!StringUtils.isEmpty(upgradeHdfsFileNames) && !upgradeHdfsFileNames.equals(configHdfsFileNames)) {
+			String userHdfsFiles = tdd.getUserHdfsFiles();
 			log.info("kwai dynamic upgrade need download hdfs files : {}", userHdfsFiles);
-			String[] dynamicUpgradeFiles = userHdfsFiles.split(",");
-			File parentDir = new File(System.getenv("PWD") + "/hdfs-files");
-			if (!parentDir.exists()) {
-				parentDir.mkdirs();
-			}
-			List<String> upgradeFiles = HDFSUtils.downloadHDFSFiles(dynamicUpgradeFiles, parentDir, taskManagerConfiguration.getConfiguration());
+			List<String> upgradeFiles = checkAndDownloadHdfsFiles(Arrays.asList(userHdfsFiles.split(",")));
 			task.addHdfsJarClassPaths(upgradeFiles);
 
-			finalUserHdfsFiles = userHdfsFiles;
+			finalUserHdfsFileNames = upgradeHdfsFileNames;
 		} else {
 			List<String> hdfsJars = taskManagerConfiguration.getConfiguration().get(TaskManagerOptions.HDFS_JARS);
 			log.info("kwai add hdfsJars : {}", hdfsJars);
+			hdfsJars = checkAndDownloadHdfsFiles(hdfsJars);
 			task.addHdfsJarClassPaths(hdfsJars);
 
-			finalUserHdfsFiles = configUserHdfsFiles;
+			finalUserHdfsFileNames = configHdfsFileNames;
 		}
 
-		return finalUserHdfsFiles;
+		return finalUserHdfsFileNames;
 	}
-
 
 	private void updateLabels(String finalUserHdfsFiles) {
 		if (!reuseTaskmanagerToRestart) {
@@ -717,6 +719,23 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 
 		if (!labels.isEmpty()) {
 			labels.put(LabelUtil.ROLE, LabelUtil.TASK_MANAGER);
+		}
+	}
+
+	private List<String> checkAndDownloadHdfsFiles(List<String> hdfsJars) {
+		if (hdfsJars == null || hdfsJars.size() == 0) {
+			return hdfsJars;
+		}
+
+		File localJarFile = new File(hdfsJars.get(0));
+		if (localJarFile.isFile() && localJarFile.exists()) {
+			return hdfsJars;
+		} else {
+			File parentDir = new File(System.getenv("PWD") + "/hdfs-files");
+			if (!parentDir.exists()) {
+				parentDir.mkdirs();
+			}
+			return HDFSUtils.downloadHDFSFiles(hdfsJars, parentDir, taskManagerConfiguration.getConfiguration());
 		}
 	}
 
