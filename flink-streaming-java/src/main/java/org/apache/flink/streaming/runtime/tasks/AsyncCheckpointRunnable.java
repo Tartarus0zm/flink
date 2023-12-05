@@ -245,7 +245,7 @@ final class AsyncCheckpointRunnable implements Runnable, Closeable {
                         hasAckState ? acknowledgedTaskStateSnapshot : null,
                         hasLocalState ? localTaskStateSnapshot : null);
 
-        LOG.debug(
+        LOG.info(
                 "{} - finished asynchronous part of checkpoint {}. Asynchronous duration: {} ms",
                 taskName,
                 checkpointMetaData.getCheckpointId(),

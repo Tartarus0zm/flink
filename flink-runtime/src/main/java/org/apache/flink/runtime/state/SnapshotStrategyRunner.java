@@ -40,9 +40,9 @@ public final class SnapshotStrategyRunner<T extends StateObject, SR extends Snap
     private static final Logger LOG = LoggerFactory.getLogger(SnapshotStrategyRunner.class);
 
     private static final String LOG_SYNC_COMPLETED_TEMPLATE =
-            "{} ({}, synchronous part) in thread {} took {} ms.";
+            "checkpointId:{} {} ({}, synchronous part) in thread {} took {} ms.";
     private static final String LOG_ASYNC_COMPLETED_TEMPLATE =
-            "{} ({}, asynchronous part) in thread {} took {} ms.";
+            "checkpointId:{} {} ({}, asynchronous part) in thread {} took {} ms.";
 
     private static final long LOG_SYNC_DURATION_THRESHOLD_MS = 5_000L;
     private static final long LOG_ASYNC_DURATION_THRESHOLD_MS = 30_000L;
@@ -82,6 +82,7 @@ public final class SnapshotStrategyRunner<T extends StateObject, SR extends Snap
             logCompletedInternal(
                     LOG_SYNC_COMPLETED_TEMPLATE,
                     streamFactory,
+                    checkpointId,
                     startTime,
                     LOG_SYNC_DURATION_THRESHOLD_MS);
         }
@@ -114,6 +115,7 @@ public final class SnapshotStrategyRunner<T extends StateObject, SR extends Snap
                             logCompletedInternal(
                                     LOG_ASYNC_COMPLETED_TEMPLATE,
                                     streamFactory,
+                                    checkpointId,
                                     startTime,
                                     LOG_ASYNC_DURATION_THRESHOLD_MS);
                         }
@@ -126,6 +128,7 @@ public final class SnapshotStrategyRunner<T extends StateObject, SR extends Snap
             logCompletedInternal(
                     LOG_SYNC_COMPLETED_TEMPLATE,
                     streamFactory,
+                    checkpointId,
                     startTime,
                     LOG_SYNC_DURATION_THRESHOLD_MS);
         }
@@ -136,6 +139,7 @@ public final class SnapshotStrategyRunner<T extends StateObject, SR extends Snap
     private void logCompletedInternal(
             @Nonnull String template,
             @Nonnull Object checkpointOutDescription,
+            long checkpointId,
             long startTime,
             long threshold) {
 
@@ -143,13 +147,15 @@ public final class SnapshotStrategyRunner<T extends StateObject, SR extends Snap
         if (duration >= threshold) {
             LOG.warn(
                     template,
+                    checkpointId,
                     description,
                     checkpointOutDescription,
                     Thread.currentThread(),
                     duration);
         } else {
-            LOG.debug(
+            LOG.info(
                     template,
+                    checkpointId,
                     description,
                     checkpointOutDescription,
                     Thread.currentThread(),

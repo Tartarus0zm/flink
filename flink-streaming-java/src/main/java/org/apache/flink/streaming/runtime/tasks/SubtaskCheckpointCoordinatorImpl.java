@@ -644,14 +644,12 @@ class SubtaskCheckpointCoordinatorImpl implements SubtaskCheckpointCoordinator {
             }
         }
 
-        if (LOG.isDebugEnabled()) {
-            LOG.debug(
-                    "{} - did NOT finish synchronous part of checkpoint {}. Alignment duration: {} ms, snapshot duration {} ms",
-                    taskName,
-                    metadata.getCheckpointId(),
-                    metrics.getAlignmentDurationNanosOrDefault() / 1_000_000,
-                    metrics.getSyncDurationMillis());
-        }
+        LOG.info(
+                "{} - did NOT finish synchronous part of checkpoint {}. Alignment duration: {} ms, snapshot duration {} ms",
+                taskName,
+                metadata.getCheckpointId(),
+                metrics.getAlignmentDurationNanosOrDefault() / 1_000_000,
+                metrics.getSyncDurationMillis());
     }
 
     private void prepareInflightDataSnapshot(long checkpointId) throws CheckpointException {

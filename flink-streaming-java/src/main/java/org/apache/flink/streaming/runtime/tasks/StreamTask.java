@@ -1296,7 +1296,7 @@ public abstract class StreamTask<OUT, OP extends StreamOperator<OUT>>
             throws Exception {
 
         final SnapshotType checkpointType = checkpointOptions.getCheckpointType();
-        LOG.debug(
+        LOG.info(
                 "Starting checkpoint {} {} on task {}",
                 checkpointMetaData.getCheckpointId(),
                 checkpointType,
