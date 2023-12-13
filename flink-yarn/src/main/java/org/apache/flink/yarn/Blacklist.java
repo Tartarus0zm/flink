@@ -36,8 +36,9 @@ public class Blacklist {
 	private final int containerFailedTimesThreshold;
 	private final int yarnBlacklistNum;
 	private final double factor;
+	private final int offlineContainerThreshold;
 
-	private ConcurrentHashMap<String, List<BlackNode>> pendingBlacklist = new ConcurrentHashMap<>();
+	private final ConcurrentHashMap<String, List<BlackNode>> pendingBlacklist = new ConcurrentHashMap<>();
 	private ConcurrentHashMap<String, Long> addedBlacklist = new ConcurrentHashMap<>();
 
 	private List<String> tmpBlacklistRemovals = new ArrayList<>();
@@ -58,6 +59,7 @@ public class Blacklist {
 			ResourceManagerOptions.CONTAINER_FAILED_TIMES);
 		this.yarnBlacklistNum = flinkConfig.getInteger(ResourceManagerOptions.YARN_BLACKLIST_NUM);
 		this.factor = flinkConfig.getDouble(ResourceManagerOptions.CONTAINER_FAILED_TIMES_FACTOR);
+		this.offlineContainerThreshold = flinkConfig.getInteger(ResourceManagerOptions.OFFLINE_CONTAINER_THRESHOLD);
 
 		init(flinkConfig.getString(ResourceManagerOptions.TEMPORARY_BLACK_LIST));
 	}
@@ -121,12 +123,12 @@ public class Blacklist {
 		handleTmpBlacklist(blacklistAdditions, blacklistRemovals);
 
 		if (blacklistAdditions.size() != 0 || blacklistRemovals.size() != 0) {
-			log.debug("Blacklist additions are {}. removals are {}", blacklistAdditions, blacklistRemovals);
+			log.info("Blacklist additions are {}. removals are {}", blacklistAdditions, blacklistRemovals);
 			resourceManagerClient.updateBlacklist(blacklistAdditions, blacklistRemovals);
 
 			removePendingBlacklist(blacklistAdditions);
 			updateAddedBlacklist(blacklistAdditions, blacklistRemovals, currentTime);
-			log.debug("Final addedBlacklist is {}, pendingBlacklist is {}", addedBlacklist, pendingBlacklist);
+			log.info("Final addedBlacklist is {}, pendingBlacklist is {}", addedBlacklist, pendingBlacklist);
 		}
 	}
 
@@ -164,7 +166,8 @@ public class Blacklist {
 		if (additionSize > 0) {
 			return normalBlacklist.subList(0, Math.min(additionSize, normalBlacklist.size()));
 		} else {
-			log.error("Unexpected additionSize {}", additionSize);
+			log.error("Unexpected additionSize {}. The yarnBlacklistNum is {}, addedBlacklistNum is {}, " +
+				"blacklistRemovalNum is {}.", additionSize, yarnBlacklistNum, addedBlacklist.size(), blacklistRemovalNum);
 			return new ArrayList<>();
 		}
 	}
@@ -224,6 +227,21 @@ public class Blacklist {
 			}
 		}
 		return number >= containerFailedTimesThreshold * factor;
+	}
+
+	public boolean isOffline(String hostName, boolean reported) {
+		int reportedNum = 0;
+		if (pendingBlacklist.containsKey(hostName)) {
+			reportedNum += pendingBlacklist.get(hostName).size();
+		}
+		if (addedBlacklist.containsKey(hostName)) {
+			reportedNum += containerFailedTimesThreshold;
+		}
+		if (!reported) {
+			++reportedNum;
+		}
+		log.info("ljg reported number is {}.", reportedNum);
+		return reportedNum >= offlineContainerThreshold;
 	}
 
 	public void cleanBadContainer(String hostName, ResourceID containerId) {

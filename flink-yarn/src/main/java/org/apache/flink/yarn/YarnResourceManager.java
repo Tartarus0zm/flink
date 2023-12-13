@@ -1077,9 +1077,9 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 
 	@Override
 	public void reportBlackNode(@Nonnull BlackNode node) {
-		if (node.isTotalBad() ||
-			(yarnBlackNodeTimeout > 0 &&
-				YarnUtils.isYarnBlackNode(node.getHostName(), yarnConfig, yarnBlackNodeTimeout))) {
+		if (node.isTotalBad()
+			|| blacklist.isOffline(node.getHostName(), false)
+			|| YarnUtils.isYarnBlackNode(node.getHostName(), yarnConfig, yarnBlackNodeTimeout)) {
 			reportBlackNodeAndKillContainers(node);
 		} else {
 			log.info("Received blackNode {}", node);

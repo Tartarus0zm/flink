@@ -150,14 +150,14 @@ public class ResourceManagerOptions {
 
 	public static final ConfigOption<Integer> BLACKLIST_EXPIRATION_TIME_MIN = ConfigOptions
 		.key("resourcemanager.blacklist-expiration-time.minutes")
-		.defaultValue(3)
+		.defaultValue(10)
 		.withDescription(Description.builder()
 			.text("The timeout in minutes for an expired blacknode to be removed by resourcemanager.")
 			.build());
 
 	public static final ConfigOption<Integer> YARN_BLACKLIST_NUM =
 		key("resourcemanager.yarn-blacklist-num")
-			.defaultValue(1);
+			.defaultValue(2);
 
 	// Compatible with flink 1.6.2
 	public static final ConfigOption<Integer> PENDING_BLACKLIST_EXPIRATION_TIME_MIN = ConfigOptions
@@ -176,6 +176,10 @@ public class ResourceManagerOptions {
 	public static final ConfigOption<Double> CONTAINER_FAILED_TIMES_FACTOR =
 		key("jobmanager.container-failed-times.factor")
 			.defaultValue(1.0);
+
+	public static final ConfigOption<Integer> OFFLINE_CONTAINER_THRESHOLD =
+		key("resourcemanager.blacklist.offline.container-threshold")
+			.defaultValue(3);
 
 	public static final ConfigOption<Integer> MAX_PRE_REQUEST_CONTAINERS =
 		key("resourcemanager.max-preRequest-containers")
