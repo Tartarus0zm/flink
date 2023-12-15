@@ -43,11 +43,10 @@ import java.util.concurrent.RunnableFuture;
 import java.util.function.Consumer;
 
 import static org.apache.flink.runtime.state.ttl.StateBackendTestContext.NUMBER_OF_KEY_GROUPS;
-import static org.hamcrest.CoreMatchers.instanceOf;
-import static org.hamcrest.CoreMatchers.not;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assumptions.assumeThat;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
-import static org.junit.Assume.assumeThat;
 import static org.junit.Assume.assumeTrue;
 
 /** State TTL base test suite. */
@@ -187,6 +186,25 @@ public abstract class TtlStateTestBase {
     }
 
     @Test
+    public void testValueSetNull() throws Exception {
+        // Only test this on value state
+        assumeThat(ctx()).isInstanceOf(TtlValueStateTestContext.class);
+
+        initTest(
+                StateTtlConfig.UpdateType.OnCreateAndWrite,
+                StateTtlConfig.StateVisibility.ReturnExpiredIfNotCleanedUp);
+
+        ctx().update(ctx().updateUnexpired);
+        assertThat(ctx().get())
+                .withFailMessage(UPDATED_UNEXPIRED_AVAIL)
+                .isEqualTo(ctx().getUnexpired);
+
+        // Update null and we get empty.
+        ctx().update(null);
+        assertThat(ctx().get()).withFailMessage(EXPIRED_UNAVAIL).isEqualTo(ctx().emptyValue);
+    }
+
+    @Test
     public void testExactExpirationOnWrite() throws Exception {
         initTest(
                 StateTtlConfig.UpdateType.OnCreateAndWrite,
@@ -314,7 +332,7 @@ public abstract class TtlStateTestBase {
 
     @Test
     public void testMergeNamespaces() throws Exception {
-        assumeThat(ctx, instanceOf(TtlMergingStateTestContext.class));
+        assumeThat(ctx).isInstanceOf(TtlMergingStateTestContext.class);
 
         initTest();
 
@@ -461,7 +479,7 @@ public abstract class TtlStateTestBase {
 
     @Test(expected = StateMigrationException.class)
     public void testRestoreTtlAndRegisterNonTtlStateCompatFailure() throws Exception {
-        assumeThat(this, not(instanceOf(MockTtlStateTest.class)));
+        assumeThat(this).isNotInstanceOf(MockTtlStateTest.class);
 
         initTest();
 
