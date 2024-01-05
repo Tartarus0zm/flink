@@ -102,7 +102,7 @@ public class RocksDBStateDownloader extends RocksDBStateDataTransfer {
                 .flatMap(
                         downloadRequest ->
                                 // Take all files from shared and private state.
-                                Streams.concat(
+                                Stream.concat(
                                                 downloadRequest.getStateHandle().getSharedState()
                                                         .stream(),
                                                 downloadRequest.getStateHandle().getPrivateState()

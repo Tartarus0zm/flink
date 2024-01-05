@@ -63,7 +63,7 @@ public class RocksIncrementalCheckpointRescalingTest extends TestLogger {
 
     private final int maxParallelism = 10;
 
-    private KeySelector<String, String> keySelector = new TestKeySelector();
+    private final KeySelector<String, String> keySelector = new TestKeySelector();
 
     private String[] records;
 
