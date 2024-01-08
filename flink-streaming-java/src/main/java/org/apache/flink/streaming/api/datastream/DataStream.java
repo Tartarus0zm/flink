@@ -25,12 +25,14 @@ import org.apache.flink.api.common.eventtime.TimestampAssigner;
 import org.apache.flink.api.common.eventtime.WatermarkGenerator;
 import org.apache.flink.api.common.eventtime.WatermarkOutput;
 import org.apache.flink.api.common.eventtime.WatermarkStrategy;
+import org.apache.flink.api.common.functions.AggregateFunction;
 import org.apache.flink.api.common.functions.FilterFunction;
 import org.apache.flink.api.common.functions.FlatMapFunction;
 import org.apache.flink.api.common.functions.MapFunction;
 import org.apache.flink.api.common.functions.Partitioner;
 import org.apache.flink.api.common.functions.RichFilterFunction;
 import org.apache.flink.api.common.functions.RichFlatMapFunction;
+import org.apache.flink.api.common.functions.RichFunction;
 import org.apache.flink.api.common.functions.RichMapFunction;
 import org.apache.flink.api.common.io.OutputFormat;
 import org.apache.flink.api.common.operators.Keys;
@@ -88,6 +90,7 @@ import org.apache.flink.streaming.api.windowing.windows.Window;
 import org.apache.flink.streaming.runtime.operators.TimestampsAndWatermarksOperator;
 import org.apache.flink.streaming.runtime.operators.util.AssignerWithPeriodicWatermarksAdapter;
 import org.apache.flink.streaming.runtime.operators.util.AssignerWithPunctuatedWatermarksAdapter;
+import org.apache.flink.streaming.runtime.operators.windowing.LocalWindowAggregateOperator;
 import org.apache.flink.streaming.runtime.partitioner.BroadcastPartitioner;
 import org.apache.flink.streaming.runtime.partitioner.CustomPartitionerWrapper;
 import org.apache.flink.streaming.runtime.partitioner.ForwardPartitioner;
@@ -101,6 +104,8 @@ import org.apache.flink.util.Preconditions;
 
 import java.util.ArrayList;
 import java.util.List;
+
+import static org.apache.flink.util.Preconditions.checkArgument;
 
 /**
  * A DataStream represents a stream of elements of the same type. A DataStream
@@ -344,6 +349,43 @@ public class DataStream<T> {
 	private KeyedStream<T, Tuple> keyBy(Keys<T> keys) {
 		return new KeyedStream<>(this, clean(KeySelectorUtil.getSelectorForKeys(keys,
 				getType(), getExecutionConfig())));
+	}
+
+	/**
+	 * Stateless operator used for local window aggregation. The data will be divided into windows based on
+	 * {@link WindowAssigner} and {@link KeySelector}, data within the same window will be aggregated
+	 * using the {@link AggregateFunction}.
+	 *
+	 * @param aggregateFunction Function for aggregating data
+	 * @param windowAssigner Used to partition data into windows
+	 * @param keySelector  Partitions the data in {@link DataStream} by the given key positions
+	 * @param <ACC> The type of accumulator in aggregateFunction
+	 * @param <OUT> The type of output in aggregateFunction
+	 * @param <W> The type of window in windowAssigner
+	 * @param <K> The type of key in keySelector
+	 * @return The transformed {@link DataStream}.
+	 */
+	public <ACC, OUT, W extends TimeWindow, K> SingleOutputStreamOperator<OUT> localWindowAggregate(
+			AggregateFunction<T, ACC, OUT> aggregateFunction,
+			WindowAssigner<T, W> windowAssigner,
+			KeySelector<T, K> keySelector) {
+		if (aggregateFunction instanceof RichFunction) {
+			throw new UnsupportedOperationException(
+					"This aggregation function cannot be a RichFunction.");
+		}
+		checkArgument(
+				(windowAssigner instanceof TumblingEventTimeWindows
+						|| windowAssigner instanceof TumblingProcessingTimeWindows),
+				"The localWindowAggregate() method only support TumblingEventTimeWindows or TumblingProcessingTimeWindows");
+		TypeInformation<OUT> outType =
+				TypeExtractor.getAggregateFunctionReturnType(
+						aggregateFunction, getType(), null, false);
+		OneInputStreamOperator<T, OUT> operator =
+				new LocalWindowAggregateOperator(
+						clean(aggregateFunction),
+						windowAssigner,
+						keySelector);
+		return transform("Keyed Local Window Aggregation", outType, operator);
 	}
 
 	/**

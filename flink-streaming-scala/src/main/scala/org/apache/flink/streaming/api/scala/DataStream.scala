@@ -20,7 +20,7 @@ package org.apache.flink.streaming.api.scala
 
 import org.apache.flink.annotation.{Internal, Public, PublicEvolving}
 import org.apache.flink.api.common.ExecutionConfig
-import org.apache.flink.api.common.functions.{FilterFunction, FlatMapFunction, MapFunction, Partitioner}
+import org.apache.flink.api.common.functions._
 import org.apache.flink.api.common.io.OutputFormat
 import org.apache.flink.api.common.operators.ResourceSpec
 import org.apache.flink.api.common.serialization.SerializationSchema
@@ -424,6 +424,22 @@ class DataStream[T](stream: JavaStream[T]) {
     val keyType: TypeInformation[K] = implicitly[TypeInformation[K]]
 
     asScalaStream(new JavaKeyedStream(stream, cleanFun, keyType))
+  }
+
+  /**
+   *
+   * @param aggregateFunction Function for aggregating data
+   * @param windowAssigner    Used to partition data into windows
+   * @param keySelector       partitions the data in DataStream by the given key positions
+   * @tparam ACC The type of accumulator in aggregateFunction
+   * @tparam OUT The type of output in aggregateFunction
+   * @tparam W   The type of window in windowAssigner
+   * @tparam K   The type of key in keySelector
+   * @return The transformed DataStream
+   */
+  def localWindowAggregate[ACC, OUT, W <: TimeWindow, K](aggregateFunction: AggregateFunction[T, ACC, OUT], windowAssigner: WindowAssigner[T, W], keySelector: KeySelector[T, K]): DataStream[OUT] = {
+    asScalaStream(javaStream.localWindowAggregate(
+      clean(aggregateFunction), windowAssigner, keySelector))
   }
 
   /**
