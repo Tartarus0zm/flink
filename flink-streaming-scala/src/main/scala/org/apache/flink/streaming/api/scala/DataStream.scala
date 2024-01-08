@@ -437,7 +437,10 @@ class DataStream[T](stream: JavaStream[T]) {
    * @tparam K   The type of key in keySelector
    * @return The transformed DataStream
    */
-  def localWindowAggregate[ACC, OUT, W <: TimeWindow, K](aggregateFunction: AggregateFunction[T, ACC, OUT], windowAssigner: WindowAssigner[T, W], keySelector: KeySelector[T, K]): DataStream[OUT] = {
+  def localWindowAggregate[ACC, OUT, W <: TimeWindow, K](
+        aggregateFunction: AggregateFunction[T, ACC, OUT],
+        windowAssigner: WindowAssigner[T, W],
+        keySelector: KeySelector[T, K]): DataStream[OUT] = {
     asScalaStream(javaStream.localWindowAggregate(
       clean(aggregateFunction), windowAssigner, keySelector))
   }
