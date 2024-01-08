@@ -258,6 +258,7 @@ public class LocalWindowAggregateOperator<
 			}
 			getProcessingTimeService()
 					.registerTimer(w.maxTimestamp(), this::onProcessingTime);
+			lastBundleTriggerTime = w.getStart();
 		}
 	}
 }
