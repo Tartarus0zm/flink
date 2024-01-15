@@ -21,6 +21,7 @@ import org.apache.flink.api.common.functions.{FlatMapFunction, Function}
 import org.apache.flink.api.dag.Transformation
 import org.apache.flink.configuration.ReadableConfig
 import org.apache.flink.table.api.{TableException, ValidationException}
+import org.apache.flink.table.api.config.ExecutionConfigOptions
 import org.apache.flink.table.data.{BoxedWrapperRowData, RowData}
 import org.apache.flink.table.functions.FunctionKind
 import org.apache.flink.table.planner.functions.bridging.BridgingSqlFunction
@@ -37,6 +38,7 @@ object CalcCodeGenerator {
       ctx: CodeGeneratorContext,
       inputTransform: Transformation[RowData],
       outputType: RowType,
+      config: ReadableConfig,
       projection: Seq[RexNode],
       condition: Option[RexNode],
       retainHeader: Boolean = false,
@@ -51,6 +53,7 @@ object CalcCodeGenerator {
       inputType,
       outputType,
       classOf[BoxedWrapperRowData],
+      config,
       projection,
       condition,
       eagerInputUnboxingCode = true,
@@ -85,6 +88,7 @@ object CalcCodeGenerator {
       inputType,
       returnType,
       outRowClass,
+      tableConfig,
       calcProjection,
       calcCondition,
       collectorTerm = collectorTerm,
@@ -108,6 +112,7 @@ object CalcCodeGenerator {
       inputType: RowType,
       outRowType: RowType,
       outRowClass: Class[_ <: RowData],
+      tableConfig: ReadableConfig,
       projection: Seq[RexNode],
       condition: Option[RexNode],
       inputTerm: String = CodeGenUtils.DEFAULT_INPUT1_TERM,
@@ -120,6 +125,17 @@ object CalcCodeGenerator {
     // but we don't allow that for now
     projection.foreach(_.accept(ScalarFunctionsValidator))
     condition.foreach(_.accept(ScalarFunctionsValidator))
+    val subExprEliminateEnabled =
+      tableConfig.get(ExecutionConfigOptions.TABLE_EXEC_SQL_CODEGEN_SUBEXPRESSION_ELIMINATION)
+    if (subExprEliminateEnabled) {
+      if (condition.isDefined) {
+        // find common subExpression among condition exprs.
+        ctx.buildReusableExpr(condition.get)
+      }
+      // find common subExpression among project exprs.
+      projection.foreach(p => ctx.buildReusableExpr(p))
+      ctx.validateReusableSubExprs()
+    }
 
     val exprGenerator = new ExprCodeGenerator(ctx, false)
       .bindInput(inputType, inputTerm = inputTerm)

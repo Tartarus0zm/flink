@@ -457,6 +457,12 @@ class ExprCodeGenerator(ctx: CodeGeneratorContext, nullableInput: Boolean)
     throw new CodeGenException("Dynamic parameter references are not supported yet.")
 
   override def visitCall(call: RexCall): GeneratedExpression = {
+    // reuse the generated code if possible.
+    ctx.getReusableGenExpr(call) match {
+      case Some(expr) => return expr
+      case _ =>
+    }
+
     val resultType = FlinkTypeFactory.toLogicalType(call.getType)
     if (call.getKind == SqlKind.SEARCH) {
       return generateSearch(
@@ -478,7 +484,14 @@ class ExprCodeGenerator(ctx: CodeGeneratorContext, nullableInput: Boolean)
       case (o @ _, _) => o.accept(this)
     }
 
-    generateCallExpression(ctx, call, operands, resultType)
+    val expr = generateCallExpression(ctx, call, operands, resultType)
+
+    if (ctx.isReusableExpr(call)) {
+      // only reuse resultTerm and nullTerm, it will be executed only once.
+      val reusedExpr = GeneratedExpression(expr.resultTerm, expr.nullTerm, "", expr.resultType)
+      ctx.addReusedGenExpr(call, reusedExpr)
+    }
+    expr
   }
 
   override def visitOver(over: RexOver): GeneratedExpression =

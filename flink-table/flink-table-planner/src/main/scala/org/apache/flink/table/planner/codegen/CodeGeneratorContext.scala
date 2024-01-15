@@ -35,6 +35,8 @@ import org.apache.flink.table.types.logical.LogicalTypeRoot._
 import org.apache.flink.table.utils.DateTimeUtils
 import org.apache.flink.util.InstantiationUtil
 
+import org.apache.calcite.rex.{RexCall, RexNode}
+
 import java.time.ZoneId
 import java.util.TimeZone
 import java.util.function.{Supplier => JSupplier}
@@ -49,6 +51,12 @@ class CodeGeneratorContext(val tableConfig: ReadableConfig, val classLoader: Cla
 
   // holding a list of objects that could be used passed into generated class
   val references: mutable.ArrayBuffer[AnyRef] = new mutable.ArrayBuffer[AnyRef]()
+
+  private val reusableSubExprs = new ReusableSubExprs
+
+  // used for common subExpression elimination in condition.
+  private val reusableGenExprs: mutable.Map[Int, GeneratedExpression] =
+    mutable.Map[Int, GeneratedExpression]()
 
   // set of strings (lines) that will be concatenated into a single class header comment
   private val reusableHeaderComments: mutable.LinkedHashSet[String] =
@@ -165,6 +173,27 @@ class CodeGeneratorContext(val tableConfig: ReadableConfig, val classLoader: Cla
   def addReusableHeaderComment(comment: String): Unit = {
     reusableHeaderComments.add(comment)
   }
+
+  def getReusableGenExpr(call: RexCall): Option[GeneratedExpression] = {
+    val reusedExprId = reusableSubExprs.getReusedSubExpr(call)
+    if (reusedExprId.isDefined && reusableGenExprs.contains(reusedExprId.get)) {
+      Some(reusableGenExprs(reusedExprId.get))
+    } else {
+      None
+    }
+  }
+
+  def addReusedGenExpr(expr: RexCall, genExpr: GeneratedExpression): Unit = {
+    reusableGenExprs.put(System.identityHashCode(expr), genExpr)
+  }
+
+  def validateReusableSubExprs(): Unit = reusableSubExprs.validateAndClear()
+
+  /** find reusable subexpressions in `expr`. */
+  def buildReusableExpr(expr: RexNode): Unit = reusableSubExprs.addExpr(expr)
+
+  /** check whether the given expression can be reused by other expressions. */
+  def isReusableExpr(expr: RexCall): Boolean = reusableSubExprs.isReusableSubExpr(expr)
 
   // ---------------------------------------------------------------------------------
   // Local Variables for Code Split

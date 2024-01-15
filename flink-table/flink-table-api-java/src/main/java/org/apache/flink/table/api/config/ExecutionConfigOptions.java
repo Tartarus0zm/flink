@@ -21,6 +21,7 @@ package org.apache.flink.table.api.config;
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.annotation.PublicEvolving;
 import org.apache.flink.annotation.docs.Documentation;
+import org.apache.flink.configuration.ConfigConstants;
 import org.apache.flink.configuration.ConfigOption;
 import org.apache.flink.configuration.ConfigOptions;
 import org.apache.flink.configuration.DescribedEnum;
@@ -572,6 +573,13 @@ public class ExecutionConfigOptions {
                                     + "Note: Set this option greater than 0 will cause unmatched records in outer joins to be output later than watermark, "
                                     + "leading to possible discarding of these records by downstream watermark-dependent operators, such as window operators. "
                                     + "The default value is 0, which means it will clean up unmatched records immediately.");
+
+    @Documentation.TableOption(execMode = Documentation.ExecMode.STREAMING)
+    public static final ConfigOption<Boolean> TABLE_EXEC_SQL_CODEGEN_SUBEXPRESSION_ELIMINATION =
+            key(ConfigConstants.KWAI_TABLE_CONF_PREFIX
+                            + "table.exec.sql.codegen.subexpression.elimination")
+                    .defaultValue(false)
+                    .withDescription("Whether to eliminate common subexpressions of a `Calc`.");
 
     // ------------------------------------------------------------------------------------------
     // Enum option types
