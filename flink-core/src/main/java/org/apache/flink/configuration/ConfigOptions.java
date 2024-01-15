@@ -180,7 +180,11 @@ public class ConfigOptions {
         public <T> ConfigOption<T> defaultValue(T value) {
             checkNotNull(value);
             return new ConfigOption<>(
-                    key, value.getClass(), ConfigOption.EMPTY_DESCRIPTION, value, false);
+                    key,
+                    value.getClass(),
+                    ConfigOption.EMPTY_DESCRIPTION,
+                    value,
+                    new ListType(false, null));
         }
 
         /**
@@ -194,7 +198,11 @@ public class ConfigOptions {
         @Deprecated
         public ConfigOption<String> noDefaultValue() {
             return new ConfigOption<>(
-                    key, String.class, ConfigOption.EMPTY_DESCRIPTION, null, false);
+                    key,
+                    String.class,
+                    ConfigOption.EMPTY_DESCRIPTION,
+                    null,
+                    new ListType(false, null));
         }
     }
 
@@ -214,7 +222,11 @@ public class ConfigOptions {
 
         /** Defines that the option's type should be a list of previously defined atomic type. */
         public ListConfigOptionBuilder<T> asList() {
-            return new ListConfigOptionBuilder<>(key, clazz);
+            return new ListConfigOptionBuilder<>(key, clazz, ';');
+        }
+
+        public ListConfigOptionBuilder<T> asList(char delimiter) {
+            return new ListConfigOptionBuilder<>(key, clazz, delimiter);
         }
 
         /**
@@ -224,7 +236,8 @@ public class ConfigOptions {
          * @return The config option with the default value.
          */
         public ConfigOption<T> defaultValue(T value) {
-            return new ConfigOption<>(key, clazz, ConfigOption.EMPTY_DESCRIPTION, value, false);
+            return new ConfigOption<>(
+                    key, clazz, ConfigOption.EMPTY_DESCRIPTION, value, new ListType(false, null));
         }
 
         /**
@@ -234,7 +247,11 @@ public class ConfigOptions {
          */
         public ConfigOption<T> noDefaultValue() {
             return new ConfigOption<>(
-                    key, clazz, Description.builder().text("").build(), null, false);
+                    key,
+                    clazz,
+                    Description.builder().text("").build(),
+                    null,
+                    new ListType(false, null));
         }
     }
 
@@ -247,9 +264,12 @@ public class ConfigOptions {
         private final String key;
         private final Class<E> clazz;
 
-        ListConfigOptionBuilder(String key, Class<E> clazz) {
+        private final char delimiter;
+
+        ListConfigOptionBuilder(String key, Class<E> clazz, char delimiter) {
             this.key = key;
             this.clazz = clazz;
+            this.delimiter = delimiter;
         }
 
         /**
@@ -261,7 +281,11 @@ public class ConfigOptions {
         @SafeVarargs
         public final ConfigOption<List<E>> defaultValues(E... values) {
             return new ConfigOption<>(
-                    key, clazz, ConfigOption.EMPTY_DESCRIPTION, Arrays.asList(values), true);
+                    key,
+                    clazz,
+                    ConfigOption.EMPTY_DESCRIPTION,
+                    Arrays.asList(values),
+                    new ListType(true, delimiter));
         }
 
         /**
@@ -270,7 +294,32 @@ public class ConfigOptions {
          * @return The config option without a default value.
          */
         public ConfigOption<List<E>> noDefaultValue() {
-            return new ConfigOption<>(key, clazz, ConfigOption.EMPTY_DESCRIPTION, null, true);
+            return new ConfigOption<>(
+                    key,
+                    clazz,
+                    ConfigOption.EMPTY_DESCRIPTION,
+                    null,
+                    new ListType(true, delimiter));
+        }
+    }
+
+    /** If ConfigOption is list, it will be spilt by delimiter. */
+    @PublicEvolving
+    public static class ListType {
+        private final boolean isList;
+        private final Character delimiter;
+
+        public ListType(boolean isList, Character delimiter) {
+            this.isList = isList;
+            this.delimiter = isList ? checkNotNull(delimiter) : delimiter;
+        }
+
+        public boolean isList() {
+            return isList;
+        }
+
+        public Character getDelimiter() {
+            return delimiter;
         }
     }
 

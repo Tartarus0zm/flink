@@ -197,6 +197,10 @@ public class InitTaskManagerDecorator extends AbstractKubernetesStepDecorator {
                         new EnvVarSourceBuilder()
                                 .withNewFieldRef(API_VERSION, POD_NODE_ID_FIELD_PATH)
                                 .build())
+                .endEnv()
+                .addNewEnv()
+                .withName(Constants.ENV_FLINK_POD_NAME)
+                .withValue(kubernetesTaskManagerParameters.getPodName())
                 .endEnv();
         getFlinkLogDirEnv().ifPresent(mainContainerBuilder::addToEnv);
 

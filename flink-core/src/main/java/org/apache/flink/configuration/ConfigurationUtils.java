@@ -356,12 +356,12 @@ public class ConfigurationUtils {
     }
 
     @SuppressWarnings("unchecked")
-    static <T> T convertToList(Object rawValue, Class<?> atomicClass) {
+    static <T> T convertToList(Object rawValue, Class<?> atomicClass, char delimiter) {
         if (rawValue instanceof List) {
             return (T) rawValue;
         } else {
             return (T)
-                    StructuredOptionsSplitter.splitEscaped(rawValue.toString(), ';').stream()
+                    StructuredOptionsSplitter.splitEscaped(rawValue.toString(), delimiter).stream()
                             .map(s -> convertValue(s, atomicClass))
                             .collect(Collectors.toList());
         }

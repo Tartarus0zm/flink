@@ -85,7 +85,7 @@ public interface KubernetesParameters {
     Optional<String> getFlinkLogDirInPod();
 
     /** The docker entrypoint that starts processes in the container. */
-    String getContainerEntrypoint();
+    List<String> getContainerEntrypoint();
 
     /** Whether the logback.xml is located. */
     boolean hasLogback();

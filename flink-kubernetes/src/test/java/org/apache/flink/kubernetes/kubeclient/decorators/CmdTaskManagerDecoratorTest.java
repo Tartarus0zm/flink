@@ -26,6 +26,7 @@ import org.apache.flink.kubernetes.utils.KubernetesUtils;
 import org.apache.flink.runtime.clusterframework.TaskExecutorProcessUtils;
 
 import io.fabric8.kubernetes.api.model.EnvVarBuilder;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -61,9 +62,9 @@ class CmdTaskManagerDecoratorTest extends KubernetesTaskManagerTestBase {
     @Test
     void testTaskManagerStartCommandsAndArgs() {
         final FlinkPod resultFlinkPod = cmdTaskManagerDecorator.decorateFlinkPod(baseFlinkPod);
-        final String entryCommand = flinkConfig.get(KubernetesConfigOptions.KUBERNETES_ENTRY_PATH);
-        assertThat(resultFlinkPod.getMainContainer().getCommand())
-                .containsExactlyInAnyOrder(entryCommand);
+        final List<String> entryCommand =
+                flinkConfig.get(KubernetesConfigOptions.KUBERNETES_ENTRY_PATH);
+        Assertions.assertEquals(resultFlinkPod.getMainContainer().getCommand(), entryCommand);
         List<String> flinkCommands =
                 KubernetesUtils.getStartCommandWithBashWrapper(
                         Constants.KUBERNETES_TASK_MANAGER_SCRIPT_PATH

@@ -26,6 +26,7 @@ import org.apache.flink.kubernetes.kubeclient.KubernetesJobManagerTestBase;
 import org.apache.flink.kubernetes.utils.Constants;
 import org.apache.flink.kubernetes.utils.KubernetesUtils;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -73,9 +74,9 @@ class CmdJobManagerDecoratorTest extends KubernetesJobManagerTestBase {
     private void testJobManagerCommandsAndArgs(String target) {
         flinkConfig.set(DeploymentOptions.TARGET, target);
         final FlinkPod resultFlinkPod = cmdJobManagerDecorator.decorateFlinkPod(baseFlinkPod);
-        final String entryCommand = flinkConfig.get(KubernetesConfigOptions.KUBERNETES_ENTRY_PATH);
-        assertThat(resultFlinkPod.getMainContainer().getCommand())
-                .containsExactlyInAnyOrder(entryCommand);
+        final List<String> entryCommand =
+                flinkConfig.get(KubernetesConfigOptions.KUBERNETES_ENTRY_PATH);
+        Assertions.assertEquals(resultFlinkPod.getMainContainer().getCommand(), entryCommand);
         List<String> flinkCommands =
                 KubernetesUtils.getStartCommandWithBashWrapper(
                         Constants.KUBERNETES_JOB_MANAGER_SCRIPT_PATH

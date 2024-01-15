@@ -87,14 +87,14 @@ class KubernetesTaskManagerFactoryTest extends KubernetesTaskManagerTestBase {
         assertThat(resultMainContainer.getImagePullPolicy())
                 .isEqualTo(CONTAINER_IMAGE_PULL_POLICY.name());
 
-        assertThat(resultMainContainer.getEnv()).hasSize(5);
+        assertThat(resultMainContainer.getEnv()).hasSize(6);
         assertThat(
                         resultMainContainer.getEnv().stream()
                                 .anyMatch(envVar -> envVar.getName().equals("key1")))
                 .isTrue();
 
         assertThat(resultMainContainer.getPorts()).hasSize(1);
-        assertThat(resultMainContainer.getCommand()).hasSize(1);
+        assertThat(resultMainContainer.getCommand()).hasSize(2);
         // The args list is [bash, -c, 'java -classpath $FLINK_CLASSPATH ...'].
         assertThat(resultMainContainer.getArgs()).hasSize(3);
         assertThat(resultMainContainer.getVolumeMounts()).hasSize(4);

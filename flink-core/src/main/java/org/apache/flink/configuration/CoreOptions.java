@@ -316,7 +316,7 @@ public class CoreOptions {
     public static final ConfigOption<Boolean> FLINK_STD_REDIRECT_TO_FILE =
             ConfigOptions.key("env.stdout-err.redirect-to-file")
                     .booleanType()
-                    .defaultValue(false)
+                    .defaultValue(true)
                     .withDescription(
                             "Whether redirect stdout and stderr to files when running foreground. "
                                     + "If enabled, logs won't append the console too. "

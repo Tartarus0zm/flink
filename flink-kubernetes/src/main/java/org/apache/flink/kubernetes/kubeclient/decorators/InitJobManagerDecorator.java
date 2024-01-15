@@ -160,6 +160,13 @@ public class InitJobManagerDecorator extends AbstractKubernetesStepDecorator {
                         new EnvVarSourceBuilder()
                                 .withNewFieldRef(API_VERSION, POD_IP_FIELD_PATH)
                                 .build())
+                .endEnv()
+                .addNewEnv()
+                .withName(Constants.ENV_FLINK_POD_NAME)
+                .withValueFrom(
+                        new EnvVarSourceBuilder()
+                                .withNewFieldRef(API_VERSION, "metadata.name")
+                                .build())
                 .endEnv();
         getFlinkLogDirEnv().ifPresent(mainContainerBuilder::addToEnv);
         return mainContainerBuilder.build();

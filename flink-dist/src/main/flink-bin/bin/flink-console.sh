@@ -24,6 +24,10 @@ USAGE="Usage: flink-console.sh (taskexecutor|zookeeper|historyserver|standalones
 SERVICE=$1
 ARGS=("${@:2}") # get remaining arguments as array
 
+export HADOOP_HOME=/opt/hadoop
+export HADOOP_CONF_DIR=$HADOOP_HOME/etc/hadoop
+export HADOOP_CLASSPATH=`$HADOOP_HOME/bin/hadoop classpath`
+
 bin=`dirname "$0"`
 bin=`cd "$bin"; pwd`
 
@@ -100,7 +104,7 @@ if [ -f "$pid" ]; then
 fi
 id=$([ -f "$pid" ] && echo $(wc -l < "$pid") || echo "0")
 
-FLINK_LOG_PREFIX="${FLINK_LOG_DIR}/flink-${FLINK_IDENT_STRING}-${SERVICE}-${id}-${HOSTNAME}"
+FLINK_LOG_PREFIX="${FLINK_LOG_DIR}/${CLUSTER_COMPONENT}"
 log="${FLINK_LOG_PREFIX}.log"
 out="${FLINK_LOG_PREFIX}.out"
 err="${FLINK_LOG_PREFIX}.err"
@@ -118,11 +122,21 @@ echo $$ >> "$pid" 2>/dev/null
 # Evaluate user options for local variable expansion
 FLINK_ENV_JAVA_OPTS=$(eval echo ${FLINK_ENV_JAVA_OPTS})
 
+echo "FLINK_ENV_JAVA_OPTS: $FLINK_ENV_JAVA_OPTS"
+
 if [ "${STD_REDIRECT_TO_FILE}" == "true" ]; then
   # disable console appender to avoid redundant logs in out file
   log_setting=("-Dconsole.log.level=OFF" "${log_setting[@]}")
   exec 1>"${out}"
   exec 2>"${err}"
 fi
+
+mkdir /opt/flink/log/"$_FLINK_POD_NAME"
+
+echo  "kubernetes.flink.log.dir: /opt/flink/log/$_FLINK_POD_NAME"
+
+echo "classpath: `manglePathList "$FLINK_TM_CLASSPATH:$SQL_GATEWAY_CLASSPATH:$INTERNAL_HADOOP_CLASSPATHS"`"
+
+echo "start command: " "$JAVA_RUN" $JVM_ARGS ${FLINK_ENV_JAVA_OPTS} "${log_setting[@]}" -classpath "`manglePathList "$FLINK_TM_CLASSPATH:$SQL_GATEWAY_CLASSPATH:$INTERNAL_HADOOP_CLASSPATHS"`" ${CLASS_TO_RUN} "${ARGS[@]}"
 
 exec "$JAVA_RUN" $JVM_ARGS ${FLINK_ENV_JAVA_OPTS} "${log_setting[@]}" -classpath "`manglePathList "$FLINK_TM_CLASSPATH:$SQL_GATEWAY_CLASSPATH:$INTERNAL_HADOOP_CLASSPATHS"`" ${CLASS_TO_RUN} "${ARGS[@]}"

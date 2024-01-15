@@ -111,8 +111,10 @@ public class Constants {
     public static final String POD_TEMPLATE_VOLUME = "pod-template-volume";
 
     // Kubernetes start scripts
-    public static final String KUBERNETES_JOB_MANAGER_SCRIPT_PATH = "kubernetes-jobmanager.sh";
-    public static final String KUBERNETES_TASK_MANAGER_SCRIPT_PATH = "kubernetes-taskmanager.sh";
+    public static final String KUBERNETES_JOB_MANAGER_SCRIPT_PATH =
+            "/opt/flink/bin/kubernetes-jobmanager.sh";
+    public static final String KUBERNETES_TASK_MANAGER_SCRIPT_PATH =
+            "/opt/flink/bin/kubernetes-taskmanager.sh";
 
     public static final String ENV_TM_JVM_MEM_OPTS = "FLINK_TM_JVM_MEM_OPTS";
 
@@ -120,4 +122,6 @@ public class Constants {
     // performance.
     // https://kubernetes.io/docs/reference/using-api/api-concepts/#the-resourceversion-parameter
     public static final String KUBERNETES_ZERO_RESOURCE_VERSION = "0";
+
+    public static final String ENV_FLINK_POD_NAME = "_FLINK_POD_NAME";
 }

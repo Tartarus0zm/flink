@@ -136,8 +136,8 @@ public abstract class AbstractKubernetesParameters implements KubernetesParamete
     }
 
     @Override
-    public String getContainerEntrypoint() {
-        return flinkConfig.getString(KubernetesConfigOptions.KUBERNETES_ENTRY_PATH);
+    public List<String> getContainerEntrypoint() {
+        return flinkConfig.get(KubernetesConfigOptions.KUBERNETES_ENTRY_PATH);
     }
 
     @Override

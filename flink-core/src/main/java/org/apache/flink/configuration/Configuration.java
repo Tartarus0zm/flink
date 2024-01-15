@@ -726,7 +726,8 @@ public class Configuration extends ExecutionConfig.GlobalJobParameters
 
         try {
             if (option.isList()) {
-                return rawValue.map(v -> ConfigurationUtils.convertToList(v, clazz));
+                return rawValue.map(
+                        v -> ConfigurationUtils.convertToList(v, clazz, option.getDelimiter()));
             } else {
                 return rawValue.map(v -> ConfigurationUtils.convertValue(v, clazz));
             }

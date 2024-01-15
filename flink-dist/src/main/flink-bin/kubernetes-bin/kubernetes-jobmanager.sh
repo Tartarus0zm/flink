@@ -39,4 +39,6 @@ if [ ! -z "${DYNAMIC_PARAMETERS}" ]; then
     ARGS=(${DYNAMIC_PARAMETERS[@]} "${ARGS[@]}")
 fi
 
+export CLUSTER_COMPONENT=jobmanager
+
 exec "${FLINK_BIN_DIR}"/flink-console.sh ${ENTRY_POINT_NAME} "${ARGS[@]}"

@@ -39,6 +39,7 @@ fi
 # Add TaskManager specific JVM options
 export FLINK_ENV_JAVA_OPTS="${FLINK_ENV_JAVA_OPTS} ${FLINK_ENV_JAVA_OPTS_TM}"
 export JVM_ARGS="$JVM_ARGS $FLINK_TM_JVM_MEM_OPTS"
+export CLUSTER_COMPONENT=taskmanager
 
 ARGS=("--configDir" "${FLINK_CONF_DIR}" "${ARGS[@]}")
 

@@ -19,6 +19,7 @@
 package org.apache.flink.configuration;
 
 import org.apache.flink.annotation.PublicEvolving;
+import org.apache.flink.configuration.ConfigOptions.ListType;
 import org.apache.flink.configuration.description.Description;
 
 import java.util.Arrays;
@@ -70,7 +71,7 @@ public class ConfigOption<T> {
      */
     private final Class<?> clazz;
 
-    private final boolean isList;
+    private final ConfigOptions.ListType listType;
 
     // ------------------------------------------------------------------------
 
@@ -78,8 +79,16 @@ public class ConfigOption<T> {
         return clazz;
     }
 
+    public ListType getListType() {
+        return listType;
+    }
+
     boolean isList() {
-        return isList;
+        return listType.isList();
+    }
+
+    char getDelimiter() {
+        return listType.getDelimiter();
     }
 
     /**
@@ -89,8 +98,8 @@ public class ConfigOption<T> {
      * @param clazz describes type of the ConfigOption, see description of the clazz field
      * @param description Description for that option
      * @param defaultValue The default value for this option
-     * @param isList tells if the ConfigOption describes a list option, see description of the clazz
-     *     field
+     * @param listType tells if the ConfigOption describes a list option, see description of the
+     *     clazz field
      * @param fallbackKeys The list of fallback keys, in the order to be checked
      */
     ConfigOption(
@@ -98,14 +107,14 @@ public class ConfigOption<T> {
             Class<?> clazz,
             Description description,
             T defaultValue,
-            boolean isList,
+            ConfigOptions.ListType listType,
             FallbackKey... fallbackKeys) {
         this.key = checkNotNull(key);
         this.description = description;
         this.defaultValue = defaultValue;
         this.fallbackKeys = fallbackKeys == null || fallbackKeys.length == 0 ? EMPTY : fallbackKeys;
         this.clazz = checkNotNull(clazz);
-        this.isList = isList;
+        this.listType = checkNotNull(listType);
     }
 
     // ------------------------------------------------------------------------
@@ -131,7 +140,7 @@ public class ConfigOption<T> {
         final FallbackKey[] mergedAlternativeKeys =
                 Stream.concat(newFallbackKeys, currentAlternativeKeys).toArray(FallbackKey[]::new);
         return new ConfigOption<>(
-                key, clazz, description, defaultValue, isList, mergedAlternativeKeys);
+                key, clazz, description, defaultValue, listType, mergedAlternativeKeys);
     }
 
     /**
@@ -156,7 +165,7 @@ public class ConfigOption<T> {
                 Stream.concat(currentAlternativeKeys, newDeprecatedKeys)
                         .toArray(FallbackKey[]::new);
         return new ConfigOption<>(
-                key, clazz, description, defaultValue, isList, mergedAlternativeKeys);
+                key, clazz, description, defaultValue, listType, mergedAlternativeKeys);
     }
 
     /**
@@ -178,7 +187,7 @@ public class ConfigOption<T> {
      * @return A new config option, with given description.
      */
     public ConfigOption<T> withDescription(final Description description) {
-        return new ConfigOption<>(key, clazz, description, defaultValue, isList, fallbackKeys);
+        return new ConfigOption<>(key, clazz, description, defaultValue, listType, fallbackKeys);
     }
 
     // ------------------------------------------------------------------------

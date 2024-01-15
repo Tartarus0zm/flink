@@ -288,10 +288,11 @@ public class KubernetesConfigOptions {
                                     .build());
 
     /** The following config options need to be set according to the image. */
-    public static final ConfigOption<String> KUBERNETES_ENTRY_PATH =
+    public static final ConfigOption<List<String>> KUBERNETES_ENTRY_PATH =
             key("kubernetes.entry.path")
                     .stringType()
-                    .defaultValue("/docker-entrypoint.sh")
+                    .asList(',')
+                    .defaultValues("/bin/tini", "--")
                     .withDescription(
                             "The entrypoint script of kubernetes in the image. It will be used as command for jobmanager "
                                     + "and taskmanager container.");
