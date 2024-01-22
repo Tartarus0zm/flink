@@ -24,8 +24,8 @@ import org.apache.flink.kubernetes.configuration.KubernetesConfigOptions;
 import org.apache.flink.util.FileUtils;
 import org.apache.flink.util.concurrent.ExecutorThreadFactory;
 
+import com.kuaishou.dataarch.kawi.client.KwaiKubeClientFactory;
 import io.fabric8.kubernetes.client.Config;
-import io.fabric8.kubernetes.client.KubernetesClientBuilder;
 import io.fabric8.kubernetes.client.KubernetesClientException;
 import io.fabric8.kubernetes.client.NamespacedKubernetesClient;
 import org.slf4j.Logger;
@@ -81,6 +81,9 @@ public class FlinkKubeClientFactory {
             config = Config.autoConfigure(kubeContext);
         }
 
+        config.setMaxConcurrentRequestsPerHost(100);
+        config.setMaxConcurrentRequests(500);
+
         final String namespace = flinkConfig.getString(KubernetesConfigOptions.NAMESPACE);
         final String userAgent =
                 flinkConfig.getString(KubernetesConfigOptions.KUBERNETES_CLIENT_USER_AGENT);
@@ -88,9 +91,20 @@ public class FlinkKubeClientFactory {
         config.setUserAgent(userAgent);
         LOG.debug("Setting Kubernetes client namespace: {}, userAgent: {}", namespace, userAgent);
 
-        return new KubernetesClientBuilder()
-                .withConfig(config)
-                .build()
+        if (flinkConfig.containsKey(KubernetesConfigOptions.ROUTER_ADDRESS.key())) {
+            System.setProperty(
+                    "routerAddress", flinkConfig.getString(KubernetesConfigOptions.ROUTER_ADDRESS));
+            LOG.info(
+                    "Set k8s routerAddress to {}.",
+                    flinkConfig.getString(KubernetesConfigOptions.ROUTER_ADDRESS));
+        }
+
+        KwaiKubeClientFactory kwaiKubeClientFactory = new KwaiKubeClientFactory();
+        kwaiKubeClientFactory.init(config, false);
+        return kwaiKubeClientFactory
+                .getKubernetesClient(
+                        flinkConfig.getString(KubernetesConfigOptions.AVAILABILITY_ZONE),
+                        flinkConfig.getString(KubernetesConfigOptions.QUEUE))
                 .adapt(NamespacedKubernetesClient.class);
     }
 

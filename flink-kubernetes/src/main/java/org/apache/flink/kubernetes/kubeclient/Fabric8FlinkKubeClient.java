@@ -120,7 +120,8 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
                 "Start to create deployment with spec {}{}",
                 System.lineSeparator(),
                 KubernetesUtils.tryToGetPrettyPrintYaml(deployment));
-        final Deployment createdDeployment = this.internalClient.resource(deployment).create();
+        final Deployment createdDeployment =
+                this.internalClient.resource(deployment).createOrReplace();
 
         // Note that we should use the uid of the created Deployment for the OwnerReference.
         setOwnerReference(createdDeployment, accompanyingResources);
@@ -137,6 +138,7 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
                                 this.internalClient
                                         .apps()
                                         .deployments()
+                                        .inNamespace(this.namespace)
                                         .withName(KubernetesUtils.getDeploymentName(clusterId))
                                         .get();
                         if (masterDeployment == null) {
@@ -161,7 +163,9 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
                             KubernetesUtils.tryToGetPrettyPrintYaml(
                                     kubernetesPod.getInternalResource()));
 
-                    this.internalClient.resource(kubernetesPod.getInternalResource()).create();
+                    this.internalClient
+                            .resource(kubernetesPod.getInternalResource())
+                            .createOrReplace();
                 },
                 kubeClientExecutorService);
     }
@@ -221,7 +225,12 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
 
     @Override
     public Optional<KubernetesService> getService(String serviceName) {
-        final Service service = this.internalClient.services().withName(serviceName).get();
+        final Service service =
+                this.internalClient
+                        .services()
+                        .inNamespace(this.namespace)
+                        .withName(serviceName)
+                        .get();
         if (service == null) {
             LOG.debug("Service {} does not exist", serviceName);
             return Optional.empty();
@@ -269,8 +278,8 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
         return CompletableFuture.runAsync(
                         () ->
                                 this.internalClient
-                                        .resource(configMap.getInternalResource())
-                                        .create(),
+                                        .configMaps()
+                                        .create(configMap.getInternalResource()),
                         kubeClientExecutorService)
                 .exceptionally(
                         throwable -> {
@@ -320,9 +329,11 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
                     if (maybeUpdate.isPresent()) {
                         try {
                             internalClient
-                                    .resource(maybeUpdate.get().getInternalResource())
-                                    .lockResourceVersion()
-                                    .update();
+                                    .configMaps()
+                                    .inNamespace(this.namespace)
+                                    .withName(configMapName)
+                                    .lockResourceVersion(maybeUpdate.get().getResourceVersion())
+                                    .replace(maybeUpdate.get().getInternalResource());
                             return true;
                         } catch (Throwable throwable) {
                             LOG.debug(
@@ -368,7 +379,7 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
             throw new FlinkRuntimeException(
                     String.format("Pod template file %s does not exist.", file));
         }
-        return new KubernetesPod(this.internalClient.pods().load(file).item());
+        return new KubernetesPod(this.internalClient.pods().load(file).get());
     }
 
     @Override
@@ -396,7 +407,10 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
                                                             .endPort()
                                                             .endSpec()
                                                             .build();
-                                            this.internalClient.resource(updatedService).update();
+                                            this.internalClient
+                                                    .services()
+                                                    .withName(serviceName)
+                                                    .replace(updatedService);
                                         }),
                 kubeClientExecutorService);
     }

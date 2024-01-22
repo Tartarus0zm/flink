@@ -31,7 +31,8 @@ under the License.
 	<packaging>jar</packaging>
 
 	<properties>
-		<kubernetes.client.version>6.9.2</kubernetes.client.version>
+		<kubernetes.client.version>5.11.2</kubernetes.client.version>
+		<kwai-kubernetes.client.version>1.17</kwai-kubernetes.client.version>
 		<surefire.module.config><!--
 			CommonTestUtils#setEnv
 			-->--add-opens=java.base/java.util=ALL-UNNAMED
@@ -63,10 +64,9 @@ under the License.
 		</dependency>
 
 		<dependency>
-			<groupId>io.fabric8</groupId>
-			<artifactId>kubernetes-client</artifactId>
-			<version>${kubernetes.client.version}</version>
-			<optional>${flink.markBundledAsOptional}</optional>
+			<groupId>com.kuaishou.dataarch</groupId>
+			<artifactId>kwai-kubernetes-client</artifactId>
+			<version>${kwai-kubernetes.client.version}</version>
 		</dependency>
 
 		<!-- test dependencies -->
@@ -121,6 +121,7 @@ under the License.
 									<include>com.squareup.okio:okio</include>
 									<include>org.snakeyaml:*</include>
 									<include>org.yaml:*</include>
+									<include>com.kuaishou.dataarch:kwai-kubernetes-client</include>
 
 									<include>META-INF/services/org.apache.flink.*</include>
 								</includes>

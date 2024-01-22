@@ -218,9 +218,15 @@ public class KubernetesConfigOptions {
     public static final ConfigOption<String> NAMESPACE =
             key("kubernetes.namespace")
                     .stringType()
-                    .defaultValue("default")
+                    .defaultValue("dataarch-flink")
                     .withDescription(
                             "The namespace that will be used for running the jobmanager and taskmanager pods.");
+
+    public static final ConfigOption<String> AVAILABILITY_ZONE =
+            key("kubernetes.availability-zone").stringType().noDefaultValue();
+
+    public static final ConfigOption<String> QUEUE =
+            key("kubernetes.queue").stringType().noDefaultValue();
 
     public static final ConfigOption<Map<String, String>> JOB_MANAGER_LABELS =
             key("kubernetes.jobmanager.labels")
@@ -482,7 +488,7 @@ public class KubernetesConfigOptions {
     public static final ConfigOption<String> KUBERNETES_CLIENT_USER_AGENT =
             key("kubernetes.client.user-agent")
                     .stringType()
-                    .defaultValue("flink")
+                    .defaultValue("flink-client")
                     .withDescription(
                             "The user agent to be used for contacting with Kubernetes APIServer.");
 
@@ -540,6 +546,9 @@ public class KubernetesConfigOptions {
                     .defaultValue("/flink-artifact")
                     .withDescription(
                             "FLink on k8s application mode uses the init-container volume to download files to the {$FLINK_HOME}/artifact directory in pod");
+
+    public static final ConfigOption<String> ROUTER_ADDRESS =
+            key("kubernetes.routerAddress").stringType().noDefaultValue().withDescription("");
 
     private static String getDefaultFlinkImage() {
         // The default container image that ties to the exact needed versions of both Flink and
