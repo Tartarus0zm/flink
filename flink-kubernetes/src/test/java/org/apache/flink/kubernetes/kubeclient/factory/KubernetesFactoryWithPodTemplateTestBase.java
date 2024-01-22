@@ -29,6 +29,7 @@ import org.apache.flink.kubernetes.configuration.KubernetesConfigOptionsInternal
 import org.apache.flink.kubernetes.configuration.KubernetesDeploymentTarget;
 import org.apache.flink.kubernetes.entrypoint.KubernetesSessionClusterEntrypoint;
 import org.apache.flink.kubernetes.kubeclient.FlinkPod;
+import org.apache.flink.kubernetes.kubeclient.parameters.AbstractKubernetesParametersTest;
 import org.apache.flink.kubernetes.utils.Constants;
 import org.apache.flink.kubernetes.utils.KubernetesUtils;
 
@@ -85,11 +86,19 @@ public abstract class KubernetesFactoryWithPodTemplateTestBase extends Kubernete
 
     @Test
     void testInitContainerFromPodTemplate() {
+        final FlinkPod flinkPod =
+                KubernetesUtils.loadPodFromTemplateFile(
+                        flinkKubeClient,
+                        KubernetesPodTemplateTestUtils.getPodTemplateFile(),
+                        KubernetesPodTemplateTestUtils.TESTING_MAIN_CONTAINER_NAME);
         assertThat(resultPod.getSpec().getInitContainers())
                 .containsExactly(
                         // The expected init container is defined in the
                         // test/resources/testing-pod-template.yaml.
-                        KubernetesPodTemplateTestUtils.createInitContainer());
+                        KubernetesUtils.getInitContainerArtifact(
+                                flinkPod,
+                                new AbstractKubernetesParametersTest.TestingKubernetesParameters(
+                                        flinkConfig)));
     }
 
     @Test

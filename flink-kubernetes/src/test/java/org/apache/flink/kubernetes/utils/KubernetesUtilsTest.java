@@ -28,6 +28,7 @@ import org.apache.flink.kubernetes.KubernetesPodTemplateTestUtils;
 import org.apache.flink.kubernetes.KubernetesTestBase;
 import org.apache.flink.kubernetes.configuration.KubernetesConfigOptions;
 import org.apache.flink.kubernetes.kubeclient.FlinkPod;
+import org.apache.flink.kubernetes.kubeclient.parameters.AbstractKubernetesParametersTest;
 import org.apache.flink.util.FlinkRuntimeException;
 
 import org.junit.jupiter.api.Test;
@@ -140,7 +141,11 @@ class KubernetesUtilsTest extends KubernetesTestBase {
                         KubernetesPodTemplateTestUtils.TESTING_MAIN_CONTAINER_NAME);
         assertThat(flinkPod.getPodWithoutMainContainer().getSpec().getInitContainers()).hasSize(1);
         assertThat(flinkPod.getPodWithoutMainContainer().getSpec().getInitContainers().get(0))
-                .isEqualTo(KubernetesPodTemplateTestUtils.createInitContainer());
+                .isEqualTo(
+                        KubernetesUtils.getInitContainerArtifact(
+                                flinkPod,
+                                new AbstractKubernetesParametersTest.TestingKubernetesParameters(
+                                        flinkConfig)));
     }
 
     @Test

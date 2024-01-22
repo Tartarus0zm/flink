@@ -123,5 +123,7 @@ public class Constants {
     // https://kubernetes.io/docs/reference/using-api/api-concepts/#the-resourceversion-parameter
     public static final String KUBERNETES_ZERO_RESOURCE_VERSION = "0";
 
+    public static final String KUBERNETES_INIT_CONTAINER_ARTIFACT = "artifacts-fetcher";
+
     public static final String ENV_FLINK_POD_NAME = "_FLINK_POD_NAME";
 }

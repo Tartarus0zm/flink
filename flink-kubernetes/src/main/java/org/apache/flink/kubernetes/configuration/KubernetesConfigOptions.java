@@ -519,6 +519,28 @@ public class KubernetesConfigOptions {
                             "The node label whose value is the same as the node name. "
                                     + "Currently, this will only be used to set the node affinity of TM pods to avoid being scheduled on blocked nodes.");
 
+    public static final ConfigOption<String> INIT_CONTAINER_ARTIFACT_IMAGE =
+            key("kubernetes.init-container.image")
+                    .stringType()
+                    .defaultValue(
+                            "registry.corp.kuaishou.com/data_arch/flink/flink-k8s-artifacts-1.18.0:U1")
+                    .withDescription(
+                            "FLink on k8s application mode uses the init-container image to download files to the {$FLINK_HOME}/artifacts directory");
+
+    public static final ConfigOption<String> INIT_CONTAINER_ARTIFACT_VOLUME =
+            key("kubernetes.init-container.artifact.volume")
+                    .stringType()
+                    .defaultValue("flink-artifact")
+                    .withDescription(
+                            "FLink on k8s application mode uses the init-container volume to download files.");
+
+    public static final ConfigOption<String> INIT_CONTAINER_ARTIFACT_VOLUME_PATH =
+            key("kubernetes.init-container.artifact.path")
+                    .stringType()
+                    .defaultValue("/flink-artifact")
+                    .withDescription(
+                            "FLink on k8s application mode uses the init-container volume to download files to the {$FLINK_HOME}/artifact directory in pod");
+
     private static String getDefaultFlinkImage() {
         // The default container image that ties to the exact needed versions of both Flink and
         // Scala.

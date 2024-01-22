@@ -18,8 +18,10 @@
 
 package org.apache.flink.kubernetes.kubeclient.parameters;
 
+import org.apache.flink.configuration.ConfigOption;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.DeploymentOptionsInternal;
+import org.apache.flink.configuration.PipelineOptions;
 import org.apache.flink.kubernetes.configuration.KubernetesConfigOptions;
 import org.apache.flink.kubernetes.utils.Constants;
 import org.apache.flink.kubernetes.utils.KubernetesUtils;
@@ -94,6 +96,14 @@ public abstract class AbstractKubernetesParameters implements KubernetesParamete
     public String getImage() {
         final String containerImage =
                 flinkConfig.getString(KubernetesConfigOptions.CONTAINER_IMAGE);
+        checkArgument(
+                !containerImage.trim().isEmpty(),
+                "Invalid " + KubernetesConfigOptions.CONTAINER_IMAGE + ".");
+        return containerImage;
+    }
+
+    public String getImage(ConfigOption<String> imageName) {
+        final String containerImage = flinkConfig.getString(imageName);
         checkArgument(
                 !containerImage.trim().isEmpty(),
                 "Invalid " + KubernetesConfigOptions.CONTAINER_IMAGE + ".");
@@ -205,5 +215,9 @@ public abstract class AbstractKubernetesParameters implements KubernetesParamete
 
     public boolean isHostNetworkEnabled() {
         return flinkConfig.getBoolean(KubernetesConfigOptions.KUBERNETES_HOSTNETWORK_ENABLED);
+    }
+
+    public List<String> getHdfsJarFiles() {
+        return flinkConfig.get(PipelineOptions.HDFS_JARS);
     }
 }

@@ -22,6 +22,7 @@ import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.DeploymentOptionsInternal;
 import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.configuration.MemorySize;
+import org.apache.flink.configuration.PipelineOptions;
 import org.apache.flink.core.testutils.CommonTestUtils;
 import org.apache.flink.kubernetes.configuration.KubernetesConfigOptions;
 import org.apache.flink.kubernetes.kubeclient.Fabric8FlinkKubeClient;
@@ -38,6 +39,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -52,6 +54,9 @@ public class KubernetesTestBase {
     protected static final String CONTAINER_IMAGE = "flink-k8s-test:latest";
     protected static final String KEYTAB_FILE = "keytab";
     protected static final String KRB5_CONF_FILE = "krb5.conf";
+
+    protected static final String HDFS_JAR = "hdfs://path/of/StateMachineExample.jar";
+
     protected static final KubernetesConfigOptions.ImagePullPolicy CONTAINER_IMAGE_PULL_POLICY =
             KubernetesConfigOptions.ImagePullPolicy.IfNotPresent;
     protected static final int JOB_MANAGER_MEMORY = 768;
@@ -77,6 +82,7 @@ public class KubernetesTestBase {
         flinkConfig.set(
                 JobManagerOptions.TOTAL_PROCESS_MEMORY, MemorySize.ofMebiBytes(JOB_MANAGER_MEMORY));
         flinkConfig.set(DeploymentOptionsInternal.CONF_DIR, flinkConfDir.toString());
+        flinkConfig.set(PipelineOptions.HDFS_JARS, Collections.singletonList(HDFS_JAR));
     }
 
     protected void onSetup() throws Exception {}

@@ -29,6 +29,7 @@ import org.apache.flink.kubernetes.highavailability.KubernetesJobGraphStoreUtil;
 import org.apache.flink.kubernetes.highavailability.KubernetesStateHandleStore;
 import org.apache.flink.kubernetes.kubeclient.FlinkKubeClient;
 import org.apache.flink.kubernetes.kubeclient.FlinkPod;
+import org.apache.flink.kubernetes.kubeclient.parameters.AbstractKubernetesParameters;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesConfigMap;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesPod;
 import org.apache.flink.runtime.checkpoint.CompletedCheckpoint;
@@ -63,6 +64,8 @@ import io.fabric8.kubernetes.api.model.Quantity;
 import io.fabric8.kubernetes.api.model.ResourceRequirements;
 import io.fabric8.kubernetes.api.model.ResourceRequirementsBuilder;
 import io.fabric8.kubernetes.api.model.Service;
+import io.fabric8.kubernetes.api.model.VolumeMount;
+import io.fabric8.kubernetes.api.model.VolumeMountBuilder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -647,4 +650,89 @@ public class KubernetesUtils {
     }
 
     private KubernetesUtils() {}
+
+    /**
+     * use init container to download user's jar to ${FLINK_HOME}/artifacts.
+     *
+     * @param flinkPod \
+     * @param kubernetesParameters \
+     * @return init-container
+     */
+    public static Container getInitContainerArtifact(
+            FlinkPod flinkPod, AbstractKubernetesParameters kubernetesParameters) {
+        Configuration flinkConfig = kubernetesParameters.getFlinkConfiguration();
+
+        // init-image
+        final String initImage =
+                KubernetesUtils.resolveUserDefinedValue(
+                        flinkConfig,
+                        KubernetesConfigOptions.INIT_CONTAINER_ARTIFACT_IMAGE,
+                        kubernetesParameters.getImage(
+                                KubernetesConfigOptions.INIT_CONTAINER_ARTIFACT_IMAGE),
+                        flinkPod.getMainContainer().getImage(),
+                        "init container image");
+
+        final String imagePullPolicy =
+                KubernetesUtils.resolveUserDefinedValue(
+                        flinkConfig,
+                        KubernetesConfigOptions.CONTAINER_IMAGE_PULL_POLICY,
+                        kubernetesParameters.getImagePullPolicy().name(),
+                        flinkPod.getMainContainer().getImagePullPolicy(),
+                        "inti container image pull policy");
+
+        // init command
+        List<String> initHdfsJarCommand = getInitCommand(kubernetesParameters, flinkConfig);
+
+        // VolumeMounts
+        VolumeMount[] volumeMounts = getVolumeMounts(flinkConfig);
+
+        return new ContainerBuilder()
+                .withName(Constants.KUBERNETES_INIT_CONTAINER_ARTIFACT)
+                .withImage(initImage)
+                .withImagePullPolicy(imagePullPolicy)
+                .withCommand(initHdfsJarCommand)
+                .withVolumeMounts(volumeMounts)
+                .addNewEnv()
+                .withName(Constants.ENV_HADOOP_CONF_DIR)
+                .withValue(Constants.HADOOP_CONF_DIR_IN_POD)
+                .endEnv()
+                .build();
+    }
+
+    private static VolumeMount[] getVolumeMounts(Configuration flinkConfig) {
+        VolumeMount artifactsMount =
+                new VolumeMountBuilder()
+                        .withName(
+                                flinkConfig.getString(
+                                        KubernetesConfigOptions.INIT_CONTAINER_ARTIFACT_VOLUME))
+                        .withMountPath(
+                                flinkConfig.getString(
+                                        KubernetesConfigOptions
+                                                .INIT_CONTAINER_ARTIFACT_VOLUME_PATH))
+                        .build();
+
+        VolumeMount hadoopConfMount =
+                new VolumeMountBuilder()
+                        .withName(Constants.HADOOP_CONF_VOLUME)
+                        .withMountPath(Constants.HADOOP_CONF_DIR_IN_POD)
+                        .build();
+
+        return new VolumeMount[] {artifactsMount, hadoopConfMount};
+    }
+
+    private static List<String> getInitCommand(
+            AbstractKubernetesParameters kubernetesParameters, Configuration flinkConfig) {
+        LOG.info("required jar files : {}", kubernetesParameters.getHdfsJarFiles().toString());
+
+        String hdfsJar = String.join(" ", kubernetesParameters.getHdfsJarFiles());
+        String hdfsJarCommand =
+                "hdfs dfs -get "
+                        + hdfsJar
+                        + " "
+                        + flinkConfig.getString(
+                                KubernetesConfigOptions.INIT_CONTAINER_ARTIFACT_VOLUME_PATH);
+
+        LOG.info("init container command : {}", hdfsJarCommand);
+        return KubernetesUtils.getStartCommandWithBashWrapper(hdfsJarCommand);
+    }
 }
