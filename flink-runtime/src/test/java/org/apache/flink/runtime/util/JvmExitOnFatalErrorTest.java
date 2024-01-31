@@ -231,6 +231,8 @@ public class JvmExitOnFatalErrorTest {
 						true,
 						false,
 						new ConcurrentHashMap<>(),
+						null,
+						null,
 						executor);
 
 				System.err.println("starting task thread");

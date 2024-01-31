@@ -296,6 +296,8 @@ public class InterruptSensitiveRestoreTest {
 			true,
 			false,
 			new ConcurrentHashMap<>(),
+			null,
+			null,
 			mock(Executor.class));
 	}
 

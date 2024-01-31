@@ -274,6 +274,8 @@ public class SynchronousCheckpointITCase {
 				true,
 				false,
 				new ConcurrentHashMap<>(),
+				null,
+				null,
 				executor);
 	}
 

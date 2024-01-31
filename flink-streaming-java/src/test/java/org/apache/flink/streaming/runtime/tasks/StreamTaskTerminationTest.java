@@ -199,6 +199,8 @@ public class StreamTaskTerminationTest extends TestLogger {
 			true,
 			false,
 			new ConcurrentHashMap<>(),
+			null,
+			null,
 			Executors.directExecutor());
 
 		CompletableFuture<Void> taskRun = CompletableFuture.runAsync(

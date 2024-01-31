@@ -223,6 +223,8 @@ public class TaskAsyncCallTest extends TestLogger {
 			true,
 			false,
 			new ConcurrentHashMap<>(),
+			null,
+			null,
 			executor);
 	}
 

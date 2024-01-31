@@ -631,13 +631,12 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 				tdd.isCheckpointSchedulerEnabled(),
 				tdd.isDowngradeRecovery(),
 				tdd.getDynamicConf(),
+				tdd.getUserHdfsFiles(),
+				new TaskExecutorActionsImpl(),
 				getRpcService().getExecutor());
 
 			taskMetricGroup.gauge(MetricNames.IS_BACKPRESSURED, task::isBackPressured);
 			taskMetricGroup.gauge(MetricNames.TASK_CPU_USAGE, task::getTaskCPUUsage);
-
-			String finalUserHdfsFiles = updateUserHdfsFiles(tdd, task);
-			updateLabels(finalUserHdfsFiles);
 
 			log.info("Received task {}.", task.getTaskInfo().getTaskNameWithSubtasks());
 
@@ -669,35 +668,6 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 		}
 	}
 
-	private String updateUserHdfsFiles(TaskDeploymentDescriptor tdd, Task task) {
-		// 判断是否需要下载hdfs文件
-		String upgradeHdfsFileNames = LabelUtil.getFileNamesByOrder(tdd.getUserHdfsFiles());
-		String configHdfsFileNames = LabelUtil.getFileNamesByOrder(
-			taskManagerConfiguration.getConfiguration().get(TaskManagerOptions.HDFS_JARS));
-		String finalUserHdfsFileNames;
-
-		log.info("For hdfs files, upgrade: {}({}), config: {}({})", tdd.getUserHdfsFiles(), upgradeHdfsFileNames,
-			taskManagerConfiguration.getConfiguration().get(TaskManagerOptions.HDFS_JARS), configHdfsFileNames);
-
-		if (!StringUtils.isEmpty(upgradeHdfsFileNames) && !upgradeHdfsFileNames.equals(configHdfsFileNames)) {
-			String userHdfsFiles = tdd.getUserHdfsFiles();
-			log.info("kwai dynamic upgrade need download hdfs files : {}", userHdfsFiles);
-			List<String> upgradeFiles = checkAndDownloadHdfsFiles(Arrays.asList(userHdfsFiles.split(",")));
-			task.addHdfsJarClassPaths(upgradeFiles);
-
-			finalUserHdfsFileNames = upgradeHdfsFileNames;
-		} else {
-			List<String> hdfsJars = taskManagerConfiguration.getConfiguration().get(TaskManagerOptions.HDFS_JARS);
-			log.info("kwai add hdfsJars : {}", hdfsJars);
-			hdfsJars = checkAndDownloadHdfsFiles(hdfsJars);
-			task.addHdfsJarClassPaths(hdfsJars);
-
-			finalUserHdfsFileNames = configHdfsFileNames;
-		}
-
-		return finalUserHdfsFileNames;
-	}
-
 	private void updateLabels(String finalUserHdfsFiles) {
 		if (!reuseTaskmanagerToRestart) {
 			labels.put(LabelUtil.TASKS_DEPLOYED_IN_TASK_MANAGER, "true");
@@ -719,23 +689,6 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 
 		if (!labels.isEmpty()) {
 			labels.put(LabelUtil.ROLE, LabelUtil.TASK_MANAGER);
-		}
-	}
-
-	private List<String> checkAndDownloadHdfsFiles(List<String> hdfsJars) {
-		if (hdfsJars == null || hdfsJars.size() == 0) {
-			return hdfsJars;
-		}
-
-		File localJarFile = new File(hdfsJars.get(0));
-		if (localJarFile.isFile() && localJarFile.exists()) {
-			return hdfsJars;
-		} else {
-			File parentDir = new File(System.getenv("PWD") + "/hdfs-files");
-			if (!parentDir.exists()) {
-				parentDir.mkdirs();
-			}
-			return HDFSUtils.downloadHDFSFiles(hdfsJars, parentDir, taskManagerConfiguration.getConfiguration());
 		}
 	}
 
@@ -2195,6 +2148,13 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 			validateRunsInMainThread();
 			return new TaskExecutorHeartbeatPayload(taskSlotTable.createSlotReport(getResourceID()),
 				partitionTracker.createClusterPartitionReport(), labels);
+		}
+	}
+
+	private class TaskExecutorActionsImpl implements TaskExecutorActions {
+		@Override
+		public void updateLabels(String finalUserHdfsFiles) {
+			TaskExecutor.this.updateLabels(finalUserHdfsFiles);
 		}
 	}
 }

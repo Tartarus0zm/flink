@@ -237,6 +237,8 @@ public class TaskCheckpointingBehaviourTest extends TestLogger {
 				true,
 				false,
 				new ConcurrentHashMap<>(),
+				null,
+				null,
 				Executors.directExecutor());
 	}
 

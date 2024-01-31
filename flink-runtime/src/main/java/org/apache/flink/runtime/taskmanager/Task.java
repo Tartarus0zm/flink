@@ -73,8 +73,11 @@ import org.apache.flink.runtime.taskexecutor.ConnectionReporter;
 import org.apache.flink.runtime.taskexecutor.GlobalAggregateManager;
 import org.apache.flink.runtime.taskexecutor.KvStateService;
 import org.apache.flink.runtime.taskexecutor.PartitionProducerStateChecker;
+import org.apache.flink.runtime.taskexecutor.TaskExecutorActions;
 import org.apache.flink.runtime.taskexecutor.slot.TaskSlotPayload;
 import org.apache.flink.runtime.util.FatalExitExceptionHandler;
+import org.apache.flink.runtime.util.HDFSUtils;
+import org.apache.flink.runtime.util.LabelUtil;
 import org.apache.flink.runtime.util.Runnables;
 import org.apache.flink.types.Either;
 import org.apache.flink.util.ExceptionUtils;
@@ -265,6 +268,11 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 	private final boolean downgradeRecovery;
 
 	private final ConcurrentHashMap<String, String> dynamicConf;
+
+	private final String userHdfsFiles;
+
+	private final TaskExecutorActions taskExecutorActions;
+
 	// ------------------------------------------------------------------------
 	//  Fields that control the task execution. All these fields are volatile
 	//  (which means that they introduce memory barriers), to establish
@@ -340,6 +348,8 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 		boolean isCheckpointSchedulerEnabled,
 		boolean downgradeRecovery,
 		@Nonnull ConcurrentHashMap<String, String> dynamicConf,
+		String userHdfsFiles,
+		TaskExecutorActions taskExecutorActions,
 		Executor executor) {
 
 		Preconditions.checkNotNull(jobInformation);
@@ -401,6 +411,8 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 		this.isCheckpointSchedulerEnabled = isCheckpointSchedulerEnabled;
 		this.downgradeRecovery = downgradeRecovery;
 		this.dynamicConf = dynamicConf;
+		this.userHdfsFiles = userHdfsFiles;
+		this.taskExecutorActions = taskExecutorActions;
 		this.executor = Preconditions.checkNotNull(executor);
 
 		// create the reader and writer structures
@@ -719,6 +731,8 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 			// this may involve downloading the job's JAR files and/or classes
 			LOG.info("Loading JAR files for task {}.", this);
 
+			updateUserHdfsFiles();
+
 			// 加载class信息
 			userCodeClassLoader = createUserCodeClassloader();
 			final ExecutionConfig executionConfig = serializedExecutionConfig.deserializeValue(userCodeClassLoader);
@@ -981,6 +995,54 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 			catch (Throwable t) {
 				LOG.error("Error during metrics de-registration of task {} ({}).", taskNameWithSubtask, executionId, t);
 			}
+		}
+	}
+
+	private void updateUserHdfsFiles() {
+		// 判断是否需要下载hdfs文件
+		String upgradeHdfsFileNames = LabelUtil.getFileNamesByOrder(userHdfsFiles);
+		String configHdfsFileNames = LabelUtil.getFileNamesByOrder(
+			taskManagerConfig.getConfiguration().get(TaskManagerOptions.HDFS_JARS));
+
+		String finalUserHdfsFileNames;
+
+		LOG.info("For hdfs files, upgrade: {}({}), config: {}({})", userHdfsFiles, upgradeHdfsFileNames,
+			taskManagerConfig.getConfiguration().get(TaskManagerOptions.HDFS_JARS), configHdfsFileNames);
+
+		if (!StringUtils.isEmpty(upgradeHdfsFileNames) && !upgradeHdfsFileNames.equals(configHdfsFileNames)) {
+			LOG.info("kwai dynamic upgrade need download hdfs files : {}", userHdfsFiles);
+			List<String> upgradeFiles = checkAndDownloadHdfsFiles(Arrays.asList(userHdfsFiles.split(",")));
+			addHdfsJarClassPaths(upgradeFiles);
+
+			finalUserHdfsFileNames = upgradeHdfsFileNames;
+		} else {
+			List<String> hdfsJars = taskManagerConfig.getConfiguration().get(TaskManagerOptions.HDFS_JARS);
+			LOG.info("kwai add hdfsJars : {}", hdfsJars);
+			hdfsJars = checkAndDownloadHdfsFiles(hdfsJars);
+			addHdfsJarClassPaths(hdfsJars);
+
+			finalUserHdfsFileNames = configHdfsFileNames;
+		}
+
+		if (taskExecutorActions != null) {
+			taskExecutorActions.updateLabels(finalUserHdfsFileNames);
+		}
+	}
+
+	private List<String> checkAndDownloadHdfsFiles(List<String> hdfsJars) {
+		if (hdfsJars == null || hdfsJars.size() == 0) {
+			return hdfsJars;
+		}
+
+		File localJarFile = new File(hdfsJars.get(0));
+		if (localJarFile.isFile() && localJarFile.exists()) {
+			return hdfsJars;
+		} else {
+			File parentDir = new File(System.getenv("PWD") + "/hdfs-files");
+			if (!parentDir.exists()) {
+				parentDir.mkdirs();
+			}
+			return HDFSUtils.downloadHDFSFiles(hdfsJars, parentDir, taskManagerConfig.getConfiguration());
 		}
 	}
 

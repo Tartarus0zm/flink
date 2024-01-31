@@ -1269,6 +1269,8 @@ public class StreamTaskTest extends TestLogger {
 			true,
 			false,
 			new ConcurrentHashMap<>(),
+			null,
+			null,
 			executor);
 	}
 

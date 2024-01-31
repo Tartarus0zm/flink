@@ -486,9 +486,10 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 			final TaskExecutionState taskExecutionState) {
 		checkNotNull(taskExecutionState, "taskExecutionState");
 
+		boolean updated = schedulerNG.updateTaskExecutionState(taskExecutionState);
 		stopTaskManagerIfNoUse(taskExecutionState.getResourceIDToRelease());
 
-		if (schedulerNG.updateTaskExecutionState(taskExecutionState)) {
+		if (updated) {
 			return CompletableFuture.completedFuture(Acknowledge.get());
 		} else {
 			return FutureUtils.completedExceptionally(
@@ -499,7 +500,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 
 	private void stopTaskManagerIfNoUse(ResourceID resourceIDToRelease) {
 		if (resourceIDToRelease != null) {
-			TimeoutException exception = new TimeoutException(
+			FlinkException exception = new FlinkException(
 				"The task manager " + resourceIDToRelease + " is no-use and release it totally.");
 			disconnectTaskManager(resourceIDToRelease, exception);
 			if (resourceManagerConnection != null) {
