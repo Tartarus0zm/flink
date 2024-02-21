@@ -256,7 +256,7 @@ under the License.
 						</goals>
 						<configuration>
 							<nodeVersion>v10.9.0</nodeVersion>
-							<nodeDownloadRoot>https://npm.taobao.org/mirrors/node/</nodeDownloadRoot>
+							<nodeDownloadRoot>https://registry.npmmirror.com/-/binary/node/</nodeDownloadRoot>
 						</configuration>
 					</execution>
 					<execution>

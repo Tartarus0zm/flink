@@ -425,6 +425,11 @@ public class KafkaConsumerThread010<T> extends Thread {
 				log.info("Detect whether cluster is alive. Only kafka 0.10.0 supports this function.");
 				dynamicConsumer.getTopicMetadata(topic);
 				log.info("Cluster is alive.");
+			} catch (WakeupException e) {
+				// a WakeupException may be thrown if the consumer was invoked wakeup() when
+				// getTopicMetadata.In this case, We will skip this cluster detection
+				log.info(
+						"WakeupException occurred during cluster detection, skip this cluster detection");
 			} catch (KafkaException e) {
 				lastAbnormalConsumeTime = currentAbnormalConsumeTime;
 				handleGlobalFailure(e, currentAbnormalConsumeTime);
