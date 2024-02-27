@@ -155,12 +155,14 @@ public class NettyTestUtil {
 		checkArgument(segmentSize > 0);
 		checkNotNull(config);
 
-		return new NettyConfig(
+		try (NetUtils.Port port = NetUtils.getAvailablePort()) {
+			return new NettyConfig(
 				InetAddress.getLocalHost(),
-				NetUtils.getAvailablePort(),
+				port.getPort(),
 				segmentSize,
 				1,
 				config);
+		}
 	}
 
 	// ------------------------------------------------------------------------

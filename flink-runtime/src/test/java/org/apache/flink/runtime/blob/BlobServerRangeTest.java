@@ -96,17 +96,19 @@ public class BlobServerRangeTest extends TestLogger {
 				Assert.fail("An exception was thrown while preparing the test " + e.getMessage());
 			}
 		}
-		int availablePort = NetUtils.getAvailablePort();
-		Configuration conf = new Configuration();
-		conf.setString(BlobServerOptions.PORT, sockets[0].getLocalPort() + "," + sockets[1].getLocalPort() + "," + availablePort);
-		conf.setString(BlobServerOptions.STORAGE_DIRECTORY, temporaryFolder.newFolder().getAbsolutePath());
+		try (NetUtils.Port port = NetUtils.getAvailablePort()) {
+			int availablePort = port.getPort();
+			Configuration conf = new Configuration();
+			conf.setString(BlobServerOptions.PORT, sockets[0].getLocalPort() + "," + sockets[1].getLocalPort() + "," + availablePort);
+			conf.setString(BlobServerOptions.STORAGE_DIRECTORY, temporaryFolder.newFolder().getAbsolutePath());
 
-		// this thing is going to throw an exception
-		try {
+			// this thing is going to throw an exception
 			BlobServer server = new BlobServer(conf, new VoidBlobStore());
 			server.start();
 			Assert.assertEquals(availablePort, server.getPort());
 			server.close();
+		} catch (Exception e) {
+			throw new RuntimeException(e);
 		} finally {
 			for (int i = 0; i < numAllocated; ++i) {
 				sockets[i].close();

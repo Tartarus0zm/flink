@@ -18,6 +18,7 @@
 
 package org.apache.flink.test.runtime;
 
+import akka.actor.ActorSystem;
 import org.apache.flink.api.common.functions.FlatMapFunction;
 import org.apache.flink.api.java.DataSet;
 import org.apache.flink.api.java.ExecutionEnvironment;
@@ -35,12 +36,11 @@ import org.apache.flink.testutils.junit.category.AlsoRunWithLegacyScheduler;
 import org.apache.flink.util.Collector;
 import org.apache.flink.util.NetUtils;
 import org.apache.flink.util.TestLogger;
-
-import akka.actor.ActorSystem;
 import org.junit.AssumptionViolatedException;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
+import scala.Some;
 
 import java.io.IOException;
 import java.net.Inet6Address;
@@ -50,8 +50,6 @@ import java.net.NetworkInterface;
 import java.net.ServerSocket;
 import java.util.Enumeration;
 import java.util.List;
-
-import scala.Some;
 
 import static org.junit.Assert.fail;
 
@@ -144,11 +142,13 @@ public class IPv6HostnamesITCase extends TestLogger {
 
 							// test whether Akka's netty can bind to the address
 							log.info("Testing whether Akka can use " + addr);
-							int port = NetUtils.getAvailablePort();
-							ActorSystem as = AkkaUtils.createActorSystem(
+							try (NetUtils.Port portWithLock = NetUtils.getAvailablePort()) {
+								int port = portWithLock.getPort();
+								ActorSystem as = AkkaUtils.createActorSystem(
 									new Configuration(),
 									new Some<scala.Tuple2<String, Object>>(new scala.Tuple2<String, Object>(addr.getHostAddress(), port)));
-							as.terminate();
+								as.terminate();
+							}
 
 							log.info("Using address " + addr);
 							return (Inet6Address) addr;

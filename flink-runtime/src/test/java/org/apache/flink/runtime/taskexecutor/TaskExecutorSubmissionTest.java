@@ -413,40 +413,42 @@ public class TaskExecutorSubmissionTest extends TestLogger {
 	 */
 	@Test(timeout = 10000L)
 	public void testRemotePartitionNotFound() throws Exception {
-		final int dataPort = NetUtils.getAvailablePort();
-		Configuration config = new Configuration();
-		config.setInteger(NettyShuffleEnvironmentOptions.DATA_PORT, dataPort);
-		config.setInteger(NettyShuffleEnvironmentOptions.NETWORK_REQUEST_BACKOFF_INITIAL, 100);
-		config.setInteger(NettyShuffleEnvironmentOptions.NETWORK_REQUEST_BACKOFF_MAX, 200);
+		try (NetUtils.Port port = NetUtils.getAvailablePort()) {
+			final int dataPort = port.getPort();
+			Configuration config = new Configuration();
+			config.setInteger(NettyShuffleEnvironmentOptions.DATA_PORT, dataPort);
+			config.setInteger(NettyShuffleEnvironmentOptions.NETWORK_REQUEST_BACKOFF_INITIAL, 100);
+			config.setInteger(NettyShuffleEnvironmentOptions.NETWORK_REQUEST_BACKOFF_MAX, 200);
 
-		// Remote location (on the same TM though) for the partition
-		NettyShuffleDescriptor sdd =
-			NettyShuffleDescriptorBuilder.newBuilder().setDataPort(dataPort).buildRemote();
-		TaskDeploymentDescriptor tdd = createReceiver(sdd);
-		ExecutionAttemptID eid = tdd.getExecutionAttemptId();
+			// Remote location (on the same TM though) for the partition
+			NettyShuffleDescriptor sdd =
+				NettyShuffleDescriptorBuilder.newBuilder().setDataPort(dataPort).buildRemote();
+			TaskDeploymentDescriptor tdd = createReceiver(sdd);
+			ExecutionAttemptID eid = tdd.getExecutionAttemptId();
 
-		final CompletableFuture<Void> taskRunningFuture = new CompletableFuture<>();
-		final CompletableFuture<Void> taskFailedFuture = new CompletableFuture<>();
+			final CompletableFuture<Void> taskRunningFuture = new CompletableFuture<>();
+			final CompletableFuture<Void> taskFailedFuture = new CompletableFuture<>();
 
-		try (TaskSubmissionTestEnvironment env =
-			new TaskSubmissionTestEnvironment.Builder(jobId)
-				.setSlotSize(2)
-				.addTaskManagerActionListener(eid, ExecutionState.RUNNING, taskRunningFuture)
-				.addTaskManagerActionListener(eid, ExecutionState.FAILED, taskFailedFuture)
-				.setMetricQueryServiceAddress(metricQueryServiceAddress)
-				.setConfiguration(config)
-				.setLocalCommunication(false)
-				.useRealNonMockShuffleEnvironment()
-				.build()) {
-			TaskExecutorGateway tmGateway = env.getTaskExecutorGateway();
-			TaskSlotTable<Task> taskSlotTable = env.getTaskSlotTable();
+			try (TaskSubmissionTestEnvironment env =
+					 new TaskSubmissionTestEnvironment.Builder(jobId)
+						 .setSlotSize(2)
+						 .addTaskManagerActionListener(eid, ExecutionState.RUNNING, taskRunningFuture)
+						 .addTaskManagerActionListener(eid, ExecutionState.FAILED, taskFailedFuture)
+						 .setMetricQueryServiceAddress(metricQueryServiceAddress)
+						 .setConfiguration(config)
+						 .setLocalCommunication(false)
+						 .useRealNonMockShuffleEnvironment()
+						 .build()) {
+				TaskExecutorGateway tmGateway = env.getTaskExecutorGateway();
+				TaskSlotTable<Task> taskSlotTable = env.getTaskSlotTable();
 
-			taskSlotTable.allocateSlot(0, jobId, tdd.getAllocationId(), Time.seconds(60));
-			tmGateway.submitTask(tdd, env.getJobMasterId(), timeout).get();
-			taskRunningFuture.get();
+				taskSlotTable.allocateSlot(0, jobId, tdd.getAllocationId(), Time.seconds(60));
+				tmGateway.submitTask(tdd, env.getJobMasterId(), timeout).get();
+				taskRunningFuture.get();
 
-			taskFailedFuture.get();
-			assertThat(taskSlotTable.getTask(eid).getFailureCause(), instanceOf(PartitionNotFoundException.class));
+				taskFailedFuture.get();
+				assertThat(taskSlotTable.getTask(eid).getFailureCause(), instanceOf(PartitionNotFoundException.class));
+			}
 		}
 	}
 

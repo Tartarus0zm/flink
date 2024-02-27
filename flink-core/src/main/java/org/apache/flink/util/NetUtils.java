@@ -122,15 +122,31 @@ public class NetUtils {
 	 *
 	 * @return A non-occupied port.
 	 */
-	public static int getAvailablePort() {
+	public static Port getAvailablePort() {
+		return getAvailablePort(FileLock.TEMP_DIR);
+	}
+
+	/**
+	 * Find a non-occupied port.
+	 *
+	 * @param dir The directory of file lock.
+	 * @return A non-occupied port.
+	 */
+	public static Port getAvailablePort(String dir) {
 		for (int i = 0; i < 50; i++) {
 			try (ServerSocket serverSocket = new ServerSocket(0)) {
 				int port = serverSocket.getLocalPort();
 				if (port != 0) {
-					return port;
+					FileLock fileLock = new FileLock(dir,NetUtils.class.getName() + port);
+					if (fileLock.tryLock()) {
+						LOG.info("Find available port {} try {} times", port, i);
+						return new Port(port, fileLock);
+					} else {
+						fileLock.unlockAndDestroy();
+					}
 				}
+			} catch (IOException ignored) {
 			}
-			catch (IOException ignored) {}
 		}
 
 		throw new RuntimeException("Could not find a free permitted port on the machine.");
@@ -449,5 +465,30 @@ public class NetUtils {
 	 */
 	public static boolean isValidHostPort(int port) {
 		return 0 <= port && port <= 65535;
+	}
+
+	/**
+	 * Port wrapper class which holds a {@link FileLock} until it releases. Used to avoid race
+	 * condition among multiple threads/processes.
+	 */
+	public static class Port implements AutoCloseable {
+		private final int port;
+		private final FileLock fileLock;
+
+		public Port(int port, FileLock fileLock) throws IOException {
+			Preconditions.checkNotNull(fileLock, "FileLock should not be null");
+			Preconditions.checkState(fileLock.isValid(), "FileLock should be locked");
+			this.port = port;
+			this.fileLock = fileLock;
+		}
+
+		public int getPort() {
+			return port;
+		}
+
+		@Override
+		public void close() throws Exception {
+			fileLock.unlockAndDestroy();
+		}
 	}
 }

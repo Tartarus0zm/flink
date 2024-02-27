@@ -17,19 +17,6 @@
 
 package org.apache.flink.streaming.connectors.kafka;
 
-import org.apache.flink.networking.NetworkFailuresProxy;
-import org.apache.flink.streaming.api.datastream.DataStream;
-import org.apache.flink.streaming.api.datastream.DataStreamSink;
-import org.apache.flink.streaming.api.operators.StreamSink;
-import org.apache.flink.streaming.connectors.kafka.internals.Kafka08PartitionDiscoverer;
-import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartitionLeader;
-import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicsDescriptor;
-import org.apache.flink.streaming.connectors.kafka.internals.ZookeeperOffsetHandler;
-import org.apache.flink.streaming.connectors.kafka.partitioner.FlinkKafkaPartitioner;
-import org.apache.flink.streaming.connectors.kafka.testutils.ZooKeeperStringSerializer;
-import org.apache.flink.streaming.util.serialization.KeyedSerializationSchema;
-import org.apache.flink.util.NetUtils;
-
 import kafka.admin.AdminUtils;
 import kafka.api.PartitionMetadata;
 import kafka.common.KafkaException;
@@ -45,12 +32,25 @@ import org.apache.curator.framework.CuratorFramework;
 import org.apache.curator.framework.CuratorFrameworkFactory;
 import org.apache.curator.retry.ExponentialBackoffRetry;
 import org.apache.curator.test.TestingServer;
+import org.apache.flink.networking.NetworkFailuresProxy;
+import org.apache.flink.streaming.api.datastream.DataStream;
+import org.apache.flink.streaming.api.datastream.DataStreamSink;
+import org.apache.flink.streaming.api.operators.StreamSink;
+import org.apache.flink.streaming.connectors.kafka.internals.Kafka08PartitionDiscoverer;
+import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartitionLeader;
+import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicsDescriptor;
+import org.apache.flink.streaming.connectors.kafka.internals.ZookeeperOffsetHandler;
+import org.apache.flink.streaming.connectors.kafka.partitioner.FlinkKafkaPartitioner;
+import org.apache.flink.streaming.connectors.kafka.testutils.ZooKeeperStringSerializer;
+import org.apache.flink.streaming.util.serialization.KeyedSerializationSchema;
+import org.apache.flink.util.NetUtils;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.TopicPartition;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import scala.collection.Seq;
 
 import java.io.File;
 import java.net.BindException;
@@ -62,8 +62,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
-
-import scala.collection.Seq;
 
 import static org.apache.flink.util.NetUtils.hostAndPortToUrlString;
 import static org.junit.Assert.assertTrue;
@@ -379,22 +377,21 @@ public class KafkaTestEnvironmentImpl extends KafkaTestEnvironment {
 		final int numTries = 5;
 
 		for (int i = 1; i <= numTries; i++) {
-			int kafkaPort = NetUtils.getAvailablePort();
-			kafkaProperties.put("port", Integer.toString(kafkaPort));
+			try (NetUtils.Port port = NetUtils.getAvailablePort()) {
+				int kafkaPort = port.getPort();
+				kafkaProperties.put("port", Integer.toString(kafkaPort));
 
-			if (config.isHideKafkaBehindProxy()) {
-				NetworkFailuresProxy proxy = createProxy(KAFKA_HOST, kafkaPort);
-				kafkaProperties.put("advertised.port", Integer.toString(proxy.getLocalPort()));
-			}
+				if (config.isHideKafkaBehindProxy()) {
+					NetworkFailuresProxy proxy = createProxy(KAFKA_HOST, kafkaPort);
+					kafkaProperties.put("advertised.port", Integer.toString(proxy.getLocalPort()));
+				}
 
-			KafkaConfig kafkaConfig = new KafkaConfig(kafkaProperties);
+				KafkaConfig kafkaConfig = new KafkaConfig(kafkaProperties);
 
-			try {
 				KafkaServer server = new KafkaServer(kafkaConfig, SystemTime$.MODULE$);
 				server.startup();
 				return server;
-			}
-			catch (KafkaException e) {
+			} catch (KafkaException e) {
 				if (e.getCause() instanceof BindException) {
 					// port conflict, retry...
 					LOG.info("Port conflict when starting Kafka Broker. Retrying...");

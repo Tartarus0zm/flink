@@ -96,20 +96,26 @@ public class NettyClientServerSslTest extends TestLogger {
 
 		NettyProtocol protocol = new NoOpProtocol();
 
-		NettyConfig nettyConfig = createNettyConfig(sslConfig);
+		NettyServerAndClient serverAndClient;
+		try (NetUtils.Port port = NetUtils.getAvailablePort()) {
+			NettyConfig nettyConfig = createNettyConfig(sslConfig, port);
 
-		final NettyBufferPool bufferPool = new NettyBufferPool(1);
-		final NettyServer server = NettyTestUtil.initServer(
-			nettyConfig,
-			bufferPool,
-			sslHandlerFactory ->
-				new TestingServerChannelInitializer(
-					protocol,
-					sslHandlerFactory,
-					serverChannelInitComplete,
-					serverSslHandler));
-		final NettyClient client = NettyTestUtil.initClient(nettyConfig, protocol, bufferPool);
-		final NettyServerAndClient serverAndClient = new NettyServerAndClient(server, client);
+			final NettyBufferPool bufferPool = new NettyBufferPool(1);
+			final NettyServer server =
+				NettyTestUtil.initServer(
+					nettyConfig,
+					bufferPool,
+					sslHandlerFactory ->
+						new TestingServerChannelInitializer(
+							protocol,
+							sslHandlerFactory,
+							serverChannelInitComplete,
+							serverSslHandler));
+			final NettyClient client = NettyTestUtil.initClient(nettyConfig, protocol, bufferPool);
+			serverAndClient = new NettyServerAndClient(server, client);
+		}
+		Assert.assertNotNull(
+			"serverAndClient is null due to fail to get a free port", serverAndClient);
 
 		Channel ch = NettyTestUtil.connect(serverAndClient);
 
@@ -164,10 +170,9 @@ public class NettyClientServerSslTest extends TestLogger {
 		// Modify the keystore password to an incorrect one
 		config.setString(SecurityOptions.SSL_INTERNAL_KEYSTORE_PASSWORD, "invalidpassword");
 
-		NettyConfig nettyConfig = createNettyConfig(config);
-
 		NettyTestUtil.NettyServerAndClient serverAndClient = null;
-		try {
+		try (NetUtils.Port port = NetUtils.getAvailablePort()) {
+			NettyConfig nettyConfig = createNettyConfig(config, port);
 			serverAndClient = NettyTestUtil.initServerAndClient(protocol, nettyConfig);
 			Assert.fail("Created server and client from invalid configuration");
 		} catch (Exception e) {
@@ -189,9 +194,14 @@ public class NettyClientServerSslTest extends TestLogger {
 		// Use a server certificate which is not present in the truststore
 		config.setString(SecurityOptions.SSL_INTERNAL_KEYSTORE, "src/test/resources/untrusted.keystore");
 
-		NettyConfig nettyConfig = createNettyConfig(config);
+		NettyTestUtil.NettyServerAndClient serverAndClient;
+		try (NetUtils.Port port = NetUtils.getAvailablePort()) {
+			NettyConfig nettyConfig = createNettyConfig(config, port);
 
-		NettyTestUtil.NettyServerAndClient serverAndClient = NettyTestUtil.initServerAndClient(protocol, nettyConfig);
+			serverAndClient = NettyTestUtil.initServerAndClient(protocol, nettyConfig);
+		}
+		Assert.assertNotNull(
+			"serverAndClient is null due to fail to get a free port", serverAndClient);
 
 		Channel ch = NettyTestUtil.connect(serverAndClient);
 		ch.pipeline().addLast(new StringDecoder()).addLast(new StringEncoder());
@@ -210,15 +220,23 @@ public class NettyClientServerSslTest extends TestLogger {
 		// give the client a different keystore / certificate
 		clientConfig.setString(SecurityOptions.SSL_INTERNAL_KEYSTORE, "src/test/resources/untrusted.keystore");
 
-		final NettyConfig nettyServerConfig = createNettyConfig(serverConfig);
-		final NettyConfig nettyClientConfig = createNettyConfig(clientConfig);
+		NettyServerAndClient serverAndClient;
+		try (NetUtils.Port serverPort = NetUtils.getAvailablePort();
+			 NetUtils.Port clientPort = NetUtils.getAvailablePort()) {
+			final NettyConfig nettyServerConfig = createNettyConfig(serverConfig, serverPort);
+			final NettyConfig nettyClientConfig = createNettyConfig(clientConfig, clientPort);
 
-		final NettyBufferPool bufferPool = new NettyBufferPool(1);
-		final NettyProtocol protocol = new NoOpProtocol();
+			final NettyBufferPool bufferPool = new NettyBufferPool(1);
+			final NettyProtocol protocol = new NoOpProtocol();
 
-		final NettyServer server = NettyTestUtil.initServer(nettyServerConfig, protocol, bufferPool);
-		final NettyClient client = NettyTestUtil.initClient(nettyClientConfig, protocol, bufferPool);
-		final NettyServerAndClient serverAndClient = new NettyServerAndClient(server, client);
+			final NettyServer server =
+				NettyTestUtil.initServer(nettyServerConfig, protocol, bufferPool);
+			final NettyClient client =
+				NettyTestUtil.initClient(nettyClientConfig, protocol, bufferPool);
+			serverAndClient = new NettyServerAndClient(server, client);
+		}
+		Assert.assertNotNull(
+			"serverAndClient is null due to fail to get a free port", serverAndClient);
 
 		final Channel ch = NettyTestUtil.connect(serverAndClient);
 		ch.pipeline().addLast(new StringDecoder()).addLast(new StringEncoder());
@@ -238,9 +256,13 @@ public class NettyClientServerSslTest extends TestLogger {
 		// pin the certificate based on internal cert
 		config.setString(SecurityOptions.SSL_INTERNAL_CERT_FINGERPRINT, SSLUtilsTest.getCertificateFingerprint(config, "flink.test"));
 
-		NettyConfig nettyConfig = createNettyConfig(config);
-
-		NettyTestUtil.NettyServerAndClient serverAndClient = NettyTestUtil.initServerAndClient(protocol, nettyConfig);
+		NettyTestUtil.NettyServerAndClient serverAndClient;
+		try (NetUtils.Port port = NetUtils.getAvailablePort()) {
+			NettyConfig nettyConfig = createNettyConfig(config, port);
+			serverAndClient = NettyTestUtil.initServerAndClient(protocol, nettyConfig);
+		}
+		Assert.assertNotNull(
+			"serverAndClient is null due to fail to get a free port", serverAndClient);
 
 		Channel ch = NettyTestUtil.connect(serverAndClient);
 		ch.pipeline().addLast(new StringDecoder()).addLast(new StringEncoder());
@@ -259,9 +281,13 @@ public class NettyClientServerSslTest extends TestLogger {
 		// pin the certificate based on internal cert
 		config.setString(SecurityOptions.SSL_INTERNAL_CERT_FINGERPRINT, SSLUtilsTest.getCertificateFingerprint(config, "flink.test").replaceAll("[0-9A-Z]", "0"));
 
-		NettyConfig nettyConfig = createNettyConfig(config);
-
-		NettyTestUtil.NettyServerAndClient serverAndClient = NettyTestUtil.initServerAndClient(protocol, nettyConfig);
+		NettyTestUtil.NettyServerAndClient serverAndClient;
+		try (NetUtils.Port port = NetUtils.getAvailablePort()) {
+			NettyConfig nettyConfig = createNettyConfig(config, port);
+			serverAndClient = NettyTestUtil.initServerAndClient(protocol, nettyConfig);
+		}
+		Assert.assertNotNull(
+			"serverAndClient is null due to fail to get a free port", serverAndClient);
 
 		Channel ch = NettyTestUtil.connect(serverAndClient);
 		ch.pipeline().addLast(new StringDecoder()).addLast(new StringEncoder());
@@ -275,13 +301,14 @@ public class NettyClientServerSslTest extends TestLogger {
 		return SSLUtilsTest.createInternalSslConfigWithKeyAndTrustStores(sslProvider);
 	}
 
-	private static NettyConfig createNettyConfig(Configuration config) {
+	private static NettyConfig createNettyConfig(Configuration config, NetUtils.Port availablePort)
+		throws Exception {
 		return new NettyConfig(
-				InetAddress.getLoopbackAddress(),
-				NetUtils.getAvailablePort(),
-				NettyTestUtil.DEFAULT_SEGMENT_SIZE,
-				1,
-				config);
+			InetAddress.getLoopbackAddress(),
+			availablePort.getPort(),
+			NettyTestUtil.DEFAULT_SEGMENT_SIZE,
+			1,
+			config);
 	}
 
 	private static final class NoOpProtocol extends NettyProtocol {

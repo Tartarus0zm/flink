@@ -52,7 +52,7 @@ import static org.mockito.Mockito.mock;
 @Ignore
 public class PartitionRequestClientFactoryTest {
 
-	private final static int SERVER_PORT = NetUtils.getAvailablePort();
+	private final static NetUtils.Port SERVER_PORT = NetUtils.getAvailablePort();
 
 	@Test
 	public void testResourceReleaseAfterInterruptedConnect() throws Exception {
@@ -131,6 +131,8 @@ public class PartitionRequestClientFactoryTest {
 			if (client != null) {
 				client.shutdown();
 			}
+
+			SERVER_PORT.close();
 		}
 	}
 
@@ -211,7 +213,7 @@ public class PartitionRequestClientFactoryTest {
 	// ------------------------------------------------------------------------
 
 	private static Tuple2<NettyServer, NettyClient> createNettyServerAndClient(NettyProtocol protocol) throws IOException {
-		final NettyConfig config = new NettyConfig(InetAddress.getLocalHost(), SERVER_PORT, 32 * 1024, 1, new Configuration());
+		final NettyConfig config = new NettyConfig(InetAddress.getLocalHost(), SERVER_PORT.getPort(), 32 * 1024, 1, new Configuration());
 
 		final NettyServer server = new NettyServer(config);
 		final NettyClient client = new NettyClient(config);
@@ -237,6 +239,6 @@ public class PartitionRequestClientFactoryTest {
 	}
 
 	private static ConnectionID createServerConnectionID(int connectionIndex) throws UnknownHostException {
-		return new ConnectionID(new InetSocketAddress(InetAddress.getLocalHost(), SERVER_PORT), connectionIndex);
+		return new ConnectionID(new InetSocketAddress(InetAddress.getLocalHost(), SERVER_PORT.getPort()), connectionIndex);
 	}
 }

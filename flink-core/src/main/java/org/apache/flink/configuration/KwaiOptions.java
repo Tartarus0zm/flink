@@ -42,4 +42,10 @@ public class KwaiOptions {
 			.defaultValue(true)
 			.withDescription("Store the sst file of rocksdb under yarn container dir, " +
 				"then it will be clean after container finish.");
+
+	public static final ConfigOption<String> KWAI_TEMP_DIR =
+		key("kwai.tmp.dirs")
+			.stringType()
+			.defaultValue("/tmp")
+			.withDescription("The tmp dir of internal instead of java.io.tmpdir");
 }

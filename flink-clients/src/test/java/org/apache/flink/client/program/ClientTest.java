@@ -56,6 +56,7 @@ import org.apache.flink.testutils.junit.category.AlsoRunWithLegacyScheduler;
 import org.apache.flink.util.NetUtils;
 import org.apache.flink.util.TestLogger;
 
+import org.junit.After;
 import org.junit.Before;
 import org.junit.ClassRule;
 import org.junit.Test;
@@ -98,6 +99,8 @@ public class ClientTest extends TestLogger {
 
 	private static final String FAIL_MESSAGE = "Invalid program should have thrown ProgramInvocationException.";
 
+	private NetUtils.Port port;
+
 	@Before
 	public void setUp() throws Exception {
 
@@ -105,11 +108,18 @@ public class ClientTest extends TestLogger {
 		env.generateSequence(1, 1000).output(new DiscardingOutputFormat<>());
 		plan = env.createProgramPlan();
 
-		final int freePort = NetUtils.getAvailablePort();
+		port = NetUtils.getAvailablePort();
 		config = new Configuration();
 		config.setString(JobManagerOptions.ADDRESS, "localhost");
-		config.setInteger(JobManagerOptions.PORT, freePort);
+		config.setInteger(JobManagerOptions.PORT, port.getPort());
 		config.setString(AkkaOptions.ASK_TIMEOUT, AkkaOptions.ASK_TIMEOUT.defaultValue());
+	}
+
+	@After
+	public void tearDown() throws Exception {
+		if (port != null) {
+			port.close();
+		}
 	}
 
 	private Configuration fromPackagedProgram(final PackagedProgram program, final int parallelism, final boolean detached) {

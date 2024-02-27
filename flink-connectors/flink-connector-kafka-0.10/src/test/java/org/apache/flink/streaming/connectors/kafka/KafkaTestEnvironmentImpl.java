@@ -17,15 +17,6 @@
 
 package org.apache.flink.streaming.connectors.kafka;
 
-import org.apache.flink.networking.NetworkFailuresProxy;
-import org.apache.flink.streaming.api.datastream.DataStream;
-import org.apache.flink.streaming.api.datastream.DataStreamSink;
-import org.apache.flink.streaming.api.operators.StreamSink;
-import org.apache.flink.streaming.connectors.kafka.partitioner.FlinkKafkaPartitioner;
-import org.apache.flink.streaming.connectors.kafka.testutils.ZooKeeperStringSerializer;
-import org.apache.flink.streaming.util.serialization.KeyedSerializationSchema;
-import org.apache.flink.util.NetUtils;
-
 import kafka.admin.AdminUtils;
 import kafka.common.KafkaException;
 import kafka.metrics.KafkaMetricsReporter;
@@ -36,6 +27,14 @@ import org.I0Itec.zkclient.ZkClient;
 import org.apache.commons.collections.list.UnmodifiableList;
 import org.apache.commons.io.FileUtils;
 import org.apache.curator.test.TestingServer;
+import org.apache.flink.networking.NetworkFailuresProxy;
+import org.apache.flink.streaming.api.datastream.DataStream;
+import org.apache.flink.streaming.api.datastream.DataStreamSink;
+import org.apache.flink.streaming.api.operators.StreamSink;
+import org.apache.flink.streaming.connectors.kafka.partitioner.FlinkKafkaPartitioner;
+import org.apache.flink.streaming.connectors.kafka.testutils.ZooKeeperStringSerializer;
+import org.apache.flink.streaming.util.serialization.KeyedSerializationSchema;
+import org.apache.flink.util.NetUtils;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
@@ -46,6 +45,7 @@ import org.apache.kafka.common.requests.MetadataResponse;
 import org.apache.kafka.common.utils.Time;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import scala.collection.mutable.ArraySeq;
 
 import java.io.File;
 import java.net.BindException;
@@ -58,8 +58,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
-
-import scala.collection.mutable.ArraySeq;
 
 import static org.apache.flink.util.NetUtils.hostAndPortToUrlString;
 import static org.junit.Assert.assertTrue;
@@ -392,31 +390,30 @@ public class KafkaTestEnvironmentImpl extends KafkaTestEnvironment {
 		final int numTries = 5;
 
 		for (int i = 1; i <= numTries; i++) {
-			int kafkaPort = NetUtils.getAvailablePort();
-			kafkaProperties.put("port", Integer.toString(kafkaPort));
+			try (NetUtils.Port port = NetUtils.getAvailablePort()) {
+				int kafkaPort = port.getPort();
+				kafkaProperties.put("port", Integer.toString(kafkaPort));
 
-			if (config.isHideKafkaBehindProxy()) {
-				NetworkFailuresProxy proxy = createProxy(KAFKA_HOST, kafkaPort);
-				kafkaProperties.put("advertised.port", proxy.getLocalPort());
-			}
+				if (config.isHideKafkaBehindProxy()) {
+					NetworkFailuresProxy proxy = createProxy(KAFKA_HOST, kafkaPort);
+					kafkaProperties.put("advertised.port", proxy.getLocalPort());
+				}
 
-			//to support secure kafka cluster
-			if (config.isSecureMode()) {
-				LOG.info("Adding Kafka secure configurations");
-				kafkaProperties.put("listeners", "SASL_PLAINTEXT://" + KAFKA_HOST + ":" + kafkaPort);
-				kafkaProperties.put("advertised.listeners", "SASL_PLAINTEXT://" + KAFKA_HOST + ":" + kafkaPort);
-				kafkaProperties.putAll(getSecureProperties());
-			}
+				//to support secure kafka cluster
+				if (config.isSecureMode()) {
+					LOG.info("Adding Kafka secure configurations");
+					kafkaProperties.put("listeners", "SASL_PLAINTEXT://" + KAFKA_HOST + ":" + kafkaPort);
+					kafkaProperties.put("advertised.listeners", "SASL_PLAINTEXT://" + KAFKA_HOST + ":" + kafkaPort);
+					kafkaProperties.putAll(getSecureProperties());
+				}
 
-			KafkaConfig kafkaConfig = new KafkaConfig(kafkaProperties);
+				KafkaConfig kafkaConfig = new KafkaConfig(kafkaProperties);
 
-			try {
 				scala.Option<String> stringNone = scala.Option.apply(null);
 				KafkaServer server = new KafkaServer(kafkaConfig, Time.SYSTEM, stringNone, new ArraySeq<KafkaMetricsReporter>(0));
 				server.startup();
 				return server;
-			}
-			catch (KafkaException e) {
+			} catch (KafkaException e) {
 				if (e.getCause() instanceof BindException) {
 					// port conflict, retry...
 					LOG.info("Port conflict when starting Kafka Broker. Retrying...");

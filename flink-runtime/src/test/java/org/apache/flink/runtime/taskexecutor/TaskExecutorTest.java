@@ -1604,26 +1604,28 @@ public class TaskExecutorTest extends TestLogger {
 
 	@Test(timeout = 10000L)
 	public void testLogNotFoundHandling() throws Throwable {
-		final int dataPort = NetUtils.getAvailablePort();
-		Configuration config = new Configuration();
-		config.setInteger(NettyShuffleEnvironmentOptions.DATA_PORT, dataPort);
-		config.setInteger(NettyShuffleEnvironmentOptions.NETWORK_REQUEST_BACKOFF_INITIAL, 100);
-		config.setInteger(NettyShuffleEnvironmentOptions.NETWORK_REQUEST_BACKOFF_MAX, 200);
-		config.setString(ConfigConstants.TASK_MANAGER_LOG_PATH_KEY, "/i/dont/exist");
+		try (NetUtils.Port port = NetUtils.getAvailablePort()) {
+			final int dataPort = port.getPort();
+			Configuration config = new Configuration();
+			config.setInteger(NettyShuffleEnvironmentOptions.DATA_PORT, dataPort);
+			config.setInteger(NettyShuffleEnvironmentOptions.NETWORK_REQUEST_BACKOFF_INITIAL, 100);
+			config.setInteger(NettyShuffleEnvironmentOptions.NETWORK_REQUEST_BACKOFF_MAX, 200);
+			config.setString(ConfigConstants.TASK_MANAGER_LOG_PATH_KEY, "/i/dont/exist");
 
-		try (TaskSubmissionTestEnvironment env =
-			new Builder(jobId)
-				.setConfiguration(config)
-				.setLocalCommunication(false)
-				.setMetricQueryServiceAddress(metricQueryServiceAddress)
-				.build()) {
-			TaskExecutorGateway tmGateway = env.getTaskExecutorGateway();
-			try {
-				CompletableFuture<TransientBlobKey> logFuture =
-					tmGateway.requestFileUpload(FileType.LOG, timeout);
-				logFuture.get();
-			} catch (Exception e) {
-				assertThat(e.getMessage(), containsString("The file LOG does not exist on the TaskExecutor."));
+			try (TaskSubmissionTestEnvironment env =
+					 new Builder(jobId)
+						 .setConfiguration(config)
+						 .setLocalCommunication(false)
+						 .setMetricQueryServiceAddress(metricQueryServiceAddress)
+						 .build()) {
+				TaskExecutorGateway tmGateway = env.getTaskExecutorGateway();
+				try {
+					CompletableFuture<TransientBlobKey> logFuture =
+						tmGateway.requestFileUpload(FileType.LOG, timeout);
+					logFuture.get();
+				} catch (Exception e) {
+					assertThat(e.getMessage(), containsString("The file LOG does not exist on the TaskExecutor."));
+				}
 			}
 		}
 	}

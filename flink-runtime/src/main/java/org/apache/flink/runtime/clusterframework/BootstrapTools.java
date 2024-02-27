@@ -18,6 +18,10 @@
 
 package org.apache.flink.runtime.clusterframework;
 
+import akka.actor.ActorSystem;
+import com.typesafe.config.Config;
+import org.apache.commons.cli.CommandLine;
+import org.apache.commons.cli.Option;
 import org.apache.flink.configuration.AkkaOptions;
 import org.apache.flink.configuration.ConfigConstants;
 import org.apache.flink.configuration.ConfigOption;
@@ -25,27 +29,23 @@ import org.apache.flink.configuration.ConfigOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.ConfigurationUtils;
 import org.apache.flink.configuration.CoreOptions;
+import org.apache.flink.configuration.KwaiOptions;
 import org.apache.flink.configuration.ResourceManagerOptions;
 import org.apache.flink.configuration.WebOptions;
 import org.apache.flink.runtime.akka.AkkaUtils;
 import org.apache.flink.runtime.entrypoint.parser.CommandLineOptions;
-import org.apache.flink.util.NetUtils;
-import org.apache.flink.util.OperatingSystem;
-
 import org.apache.flink.shaded.guava18.com.google.common.escape.Escaper;
 import org.apache.flink.shaded.guava18.com.google.common.escape.Escapers;
 import org.apache.flink.shaded.netty4.io.netty.channel.ChannelException;
-
-import akka.actor.ActorSystem;
-import com.typesafe.config.Config;
-import org.apache.commons.cli.CommandLine;
-import org.apache.commons.cli.Option;
+import org.apache.flink.util.NetUtils;
+import org.apache.flink.util.OperatingSystem;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import scala.Some;
+import scala.Tuple2;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
-
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
@@ -56,9 +56,6 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.Random;
 import java.util.stream.Stream;
-
-import scala.Some;
-import scala.Tuple2;
 
 import static org.apache.flink.configuration.ConfigOptions.key;
 
@@ -161,9 +158,13 @@ public class BootstrapTools {
 		}
 
 		while (portsIterator.hasNext()) {
-			final int port = portsIterator.next();
-
+			int port = portsIterator.next();
+			NetUtils.Port portWithLock = null;
 			try {
+				if (port == 0) {
+					portWithLock = NetUtils.getAvailablePort(configuration.getString(KwaiOptions.KWAI_TEMP_DIR));
+					port = portWithLock.getPort();
+				}
 				return startActorSystem(
 					configuration,
 					actorSystemName,
@@ -171,14 +172,17 @@ public class BootstrapTools {
 					port,
 					logger,
 					actorSystemExecutorConfiguration);
-			}
-			catch (Exception e) {
+			} catch (Exception e) {
 				// we can continue to try if this contains a netty channel exception
 				Throwable cause = e.getCause();
 				if (!(cause instanceof org.jboss.netty.channel.ChannelException ||
 						cause instanceof java.net.BindException)) {
 					throw e;
 				} // else fall through the loop and try the next port
+			} finally {
+				if (portWithLock != null) {
+					portWithLock.close();
+				}
 			}
 		}
 
