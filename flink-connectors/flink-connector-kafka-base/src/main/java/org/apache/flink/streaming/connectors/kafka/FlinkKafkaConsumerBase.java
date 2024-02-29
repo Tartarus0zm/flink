@@ -26,6 +26,7 @@ import org.apache.flink.api.common.state.ListStateDescriptor;
 import org.apache.flink.api.common.state.OperatorStateStore;
 import org.apache.flink.api.common.typeinfo.TypeHint;
 import org.apache.flink.api.common.typeinfo.TypeInformation;
+import org.apache.flink.api.common.typeutils.base.StringSerializer;
 import org.apache.flink.api.java.ClosureCleaner;
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.api.java.tuple.Tuple3;
@@ -137,6 +138,8 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 	/** State name of the consumer's partition offset states. */
 	private static final String OFFSETS_STATE_NAME = "topic-partition-offset-states";
 
+	private static final String KWAI_KAFKA_CLUSTER_STATE_NAME = "kwai-kafka-cluster";
+
 	public static final String ENV_KUAISHOU_FLINK_APP_OWNERS = "KUAISHOU_FLINK_APP_OWNERS";
 
 	public static final String ENV_KUAISHOU_FLINK_QINGTENG_TOKEN = "kuaishou.bigdata.token.FLINK_QINGTENG";
@@ -238,6 +241,7 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 
 	/** Accessor for state in the operator state backend. */
 	private transient ListState<Tuple2<KafkaTopicPartition, Long>> unionOffsetStates;
+	private transient ListState<String> kwaiKafkaClusterName;
 
 	/**
 	 * Flag indicating whether the consumer is restored from older state written with Flink 1.1 or 1.2.
@@ -713,6 +717,21 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 			properties.setProperty(TWO_CLUSTERS_CONSUMER_TOPIC, twoClustersConsumerTopic);
 
 			reportParallelToJobMaster(twoClustersConsumerTopic);
+		}
+
+		// check kafka cluster
+		if (conf.getBoolean(CHECK_STATE_COMPATIBILITY) && kwaiKafkaClusterName.get() != null) {
+			String clusterNameFromState = "";
+			for (String clusterState : kwaiKafkaClusterName.get()) {
+				clusterNameFromState = clusterState;
+			}
+			LOG.info("Kwai Kafka check state : topicCluster is {}, state cluster is {}", topicCluster, clusterNameFromState);
+			if (StringUtils.isNotEmpty(clusterNameFromState)
+				&& StringUtils.isNotEmpty(topicCluster)
+				&& !clusterNameFromState.equalsIgnoreCase(topicCluster)) {
+				throw new RuntimeException("This consumer topic cluster is " + topicCluster
+					+ ", not match " + clusterNameFromState + " restored!");
+			}
 		}
 
 		if (restoredState != null) {
@@ -1230,6 +1249,9 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 				OFFSETS_STATE_NAME,
 				TypeInformation.of(new TypeHint<Tuple2<KafkaTopicPartition, Long>>() {})));
 
+		this.kwaiKafkaClusterName = stateStore.getListState(new ListStateDescriptor<String>(
+			KWAI_KAFKA_CLUSTER_STATE_NAME, StringSerializer.INSTANCE));
+
 		if (context.isRestored() && !restoredFromOldState) {
 			restoredState = new TreeMap<>(new KafkaTopicPartition.Comparator());
 
@@ -1262,6 +1284,8 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 			LOG.debug("snapshotState() called on closed source");
 		} else {
 			unionOffsetStates.clear();
+			kwaiKafkaClusterName.clear();
+			kwaiKafkaClusterName.add(topicCluster);
 
 			final AbstractFetcher<?, ?> fetcher = this.kafkaFetcher;
 			if (fetcher == null) {
