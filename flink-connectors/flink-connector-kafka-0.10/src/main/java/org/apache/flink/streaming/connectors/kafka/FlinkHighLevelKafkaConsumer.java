@@ -43,6 +43,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.COMMITS_FAILED_METRICS_COUNTER;
@@ -56,6 +57,7 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
 	protected static final Logger LOG = LoggerFactory.getLogger(FlinkHighLevelKafkaConsumer.class);
 
 	private static final int MAX_ABNORMAL_COMMIT_NUM = 3;
+	private static final int MAX_COMMIT_RETRIES = 3;
 	private static final String OFFSETS_STATE_NAME = "topic-partition-offset-states";
 	public static final String BYTE_ARRAY_DESERIALIZER = "org.apache.kafka.common.serialization.ByteArrayDeserializer";
 
@@ -90,6 +92,8 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
 
 	/** Counter for failed Kafka offset commits. */
 	private transient Counter failedCommits;
+
+	private AtomicInteger failCommitTimes = new AtomicInteger(0);
 
 	public FlinkHighLevelKafkaConsumer(String topic, DeserializationSchema<T> valueDeserializer, Properties props) {
 		this.topic = topic;
@@ -192,7 +196,7 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
 				// Ensure to be in the same kafka thread, or kafka client will throw exception.
 				if (!commitInProgress) {
 					final Tuple2<Map<TopicPartition, OffsetAndMetadata>, KafkaCommitCallback> commitOffsetsAndCallback =
-						nextOffsetsToCommit.getAndSet(null);
+						nextOffsetsToCommit.get();
 					if (commitOffsetsAndCallback != null) {
 						commitInProgress = true;
 						// We can consider the sync way which is fast to detect the failure
@@ -248,6 +252,7 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
 			currentSnapshot.put(entry.getKey(), new OffsetAndMetadata(entry.getValue()));
 		}
 		pendingOffsetsToCommit.put(context.getCheckpointId(), currentSnapshot);
+		failCommitTimes.set(0);
 		LOG.info("For checkpoint {}, the snapshot offset is {}.", context.getCheckpointId(), currentSnapshot);
 	}
 
@@ -351,9 +356,16 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
 			commitInProgress = false;
 
 			if (ex != null) {
-				LOG.warn("Committing offsets to Kafka failed. This does not compromise Flink's checkpoints.", ex);
-				internalCommitCallback.onException(ex);
+				int failTimes = failCommitTimes.addAndGet(1);
+				if (failTimes >= MAX_COMMIT_RETRIES) {
+					LOG.warn("Committing offsets to Kafka failed. This does not compromise Flink's checkpoints.", ex);
+					internalCommitCallback.onException(ex);
+				} else {
+					LOG.warn("Fail to commit offsets {} times and retry.", failTimes, ex);
+				}
 			} else {
+				nextOffsetsToCommit.set(null);
+				failCommitTimes.set(0);
 				LOG.info("Succeed to commit offset {}.", offsets);
 				internalCommitCallback.onSuccess();
 			}
