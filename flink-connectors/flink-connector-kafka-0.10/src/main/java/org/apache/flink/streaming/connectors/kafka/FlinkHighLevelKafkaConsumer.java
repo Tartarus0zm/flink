@@ -22,6 +22,7 @@ import org.apache.flink.streaming.connectors.kafka.config.OffsetCommitModes;
 import org.apache.flink.streaming.connectors.kafka.config.StartupMode;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaCommitCallback;
 import org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants;
+import org.apache.flink.streaming.connectors.kafka.internals.util.KafkaUtils;
 import org.apache.flink.util.PropertiesUtil;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRebalanceListener;
@@ -117,6 +118,8 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
 
 	@Override
 	public void open(Configuration parameters) throws Exception {
+		KafkaUtils.initKafkaAuthProperties(properties);
+
 		kafkaToFlinkRecordLatency = getRuntimeContext().getMetricGroup().gauge(
 			KafkaConsumerMetricConstants.KAFKA_TO_FLINK_RECORD_LATENCY,
 			new RecordLatency(128));
