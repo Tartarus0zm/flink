@@ -1,10 +1,15 @@
 package org.apache.flink.streaming.connectors.kafka.internals.util;
 
+import com.kuaishou.keycenter.KeyCenter;
+import com.kuaishou.keycenter.security.KeyExchangeEncryptor;
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.GlobalConfiguration;
 import org.apache.flink.configuration.KafkaOptions;
 import org.apache.flink.configuration.RestOptions;
+import org.apache.flink.streaming.connectors.kafka.FlinkKafkaConsumerBase;
 import org.apache.flink.streaming.connectors.kafka.config.KafkaConnectorConfig;
+import org.apache.flink.streaming.connectors.kafka.internals.authorization.AuthorizationResult;
 import org.apache.flink.util.HttpUtil;
 
 import com.google.gson.JsonObject;
@@ -18,6 +23,7 @@ import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -261,5 +267,75 @@ public class KafkaUtils {
 		} catch (Exception e) {
 			LOG.warn("KafkaUtils initKafkaAuthProperties got Exception", e);
 		}
+	}
+
+	public static Map<String, KeyExchangeEncryptor> getTopicEncryptor(Properties properties, String topics) throws Exception {
+		Configuration conf = GlobalConfiguration.loadConfiguration();
+		String cluster = updateAndGetCluster(conf, properties, conf.get(RestOptions.JOB_RUNNTIME_DOMAIN));
+		return getTopicEncryptor(cluster, topics);
+	}
+
+	public static Map<String, KeyExchangeEncryptor> getTopicEncryptor(String cluster, String topics)
+		throws Exception {
+		checkNotNull(topics);
+
+		String owners = checkAppAuthorizationAndOwners();
+
+		if (StringUtils.isEmpty(cluster)) {
+			throw new RuntimeException("Get Kafka cluster from QingTeng failed.");
+		}
+
+		Map<String, KeyExchangeEncryptor> decryptors = new HashMap<>();
+		List<AuthorizationResult> authorizationResults = getAuthorizationResult(cluster, topics, owners, "");
+
+		if (authorizationResults.isEmpty()) {
+			throw new RuntimeException("Authorization results are empty.");
+		}
+
+		String keyCenterUrl = HttpUtil.getKeyCenterUrl();
+		for (AuthorizationResult authorizationResult : authorizationResults) {
+			KeyExchangeEncryptor encryptor = KeyExchangeEncryptor.newBuilder()
+				.setGatewayUrl(keyCenterUrl)
+				.setKeyName(authorizationResult.getKeyName())
+				.setSecurityToken(authorizationResult.getToken())
+				.setEnv(KeyCenter.SecretData.Env.ONLINE)
+				.build();
+			decryptors.put(authorizationResult.getTopic(), encryptor);
+		}
+		return decryptors;
+	}
+
+	private static String checkAppAuthorizationAndOwners() {
+		String appAuthorization = System.getenv(FlinkKafkaConsumerBase.ENV_KUAISHOU_FLINK_QINGTENG_TOKEN);
+		if (!Boolean.parseBoolean(appAuthorization)) {
+			throw new RuntimeException("Yarn didn't give the authorization to the Flink App. " +
+				"Please go to check whether has a correct QingTeng Token.");
+		}
+
+		String owners = System.getenv(FlinkKafkaConsumerBase.ENV_KUAISHOU_FLINK_APP_OWNERS);
+		if (owners == null || owners.isEmpty()) {
+			throw new RuntimeException("Don't have Flink App owners.");
+		}
+
+		return owners;
+	}
+
+	private static List<AuthorizationResult> getAuthorizationResult(String cluster, String topics, String owners, String secretKey) throws Exception {
+		List<JsonObject> resourcesArray = new ArrayList<>();
+		for (String topic : topics.split(",")) {
+			resourcesArray.add(org.apache.flink.streaming.util.JsonUtil.createResourceUrnJson(cluster, topic));
+		}
+
+		String payload = org.apache.flink.streaming.util.JsonUtil.createPayloadJson(owners, secretKey, resourcesArray);
+		String authorizationCenterUrl = HttpUtil.getAuthorizationCenterUlr();
+
+		LOG.info(
+			"Fetcher getAuthorizationResult, authorizationCenterUrl:{}, request:{}",
+			authorizationCenterUrl,
+			payload);
+		String response = HttpUtil.sendPost(authorizationCenterUrl, payload);
+		LOG.info("Fetcher getAuthorizationResult, response:{}", response);
+
+		return AuthorizationResult.parseAuthorizationResult(owners, response);
 	}
 }

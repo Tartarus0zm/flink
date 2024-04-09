@@ -1,5 +1,7 @@
 package org.apache.flink.streaming.connectors.kafka;
 
+import com.kuaishou.keycenter.security.CoderException;
+import com.kuaishou.keycenter.security.KeyExchangeEncryptor;
 import org.apache.commons.collections.map.LinkedMap;
 import org.apache.flink.api.common.serialization.DeserializationSchema;
 import org.apache.flink.api.common.state.ListState;
@@ -62,6 +64,8 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
 	private static final String OFFSETS_STATE_NAME = "topic-partition-offset-states";
 	public static final String BYTE_ARRAY_DESERIALIZER = "org.apache.kafka.common.serialization.ByteArrayDeserializer";
 
+	private static final String NULL_DECRYPTOR = "Decryptor is null for topic ";
+
 	private volatile boolean running = true;
 	private volatile boolean commitOffsetSuccess = true;
 
@@ -95,6 +99,9 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
 	private transient Counter failedCommits;
 
 	private AtomicInteger failCommitTimes = new AtomicInteger(0);
+
+	private boolean enableDataDecryption = false;
+	protected Map<String, KeyExchangeEncryptor> decryptors;
 
 	public FlinkHighLevelKafkaConsumer(String topic, DeserializationSchema<T> valueDeserializer, Properties props) {
 		this.topic = topic;
@@ -175,6 +182,8 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
 				}
 			}
 		});
+
+		this.decryptors = KafkaUtils.getTopicEncryptor(properties, topic);
 	}
 
 	protected boolean getIsAutoCommitEnabled() {
@@ -214,7 +223,7 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
 					List<ConsumerRecord<byte[], byte[]>> partitionRecords = records.records(partition);
 					for (ConsumerRecord<byte[], byte[]> record: partitionRecords) {
 						synchronized (checkpointLock) {
-							sourceContext.collect(deserializer.deserialize(record.value()));
+							sourceContext.collect(deserializer.deserialize(decryptRecordValue(record).value()));
 							subscribedPartitionStates.put(partition, record.offset() + 1);
 						}
 						if (emitCounter++ % 100 == 0 && record.timestamp() != 0) {
@@ -236,6 +245,22 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
 			catch (Throwable t) {
 				LOG.warn("Error while closing Kafka consumer", t);
 			}
+		}
+	}
+
+	private ConsumerRecord<byte[], byte[]> decryptRecordValue(ConsumerRecord<byte[], byte[]> record)
+		throws CoderException {
+		if (enableDataDecryption) {
+			KeyExchangeEncryptor decryptor = decryptors.get(record.topic());
+
+			if (decryptor == null) {
+				throw new RuntimeException(NULL_DECRYPTOR + record.topic());
+			}
+
+			return new ConsumerRecord<>(record.topic(), record.partition(), record.offset(),
+				record.key(), decryptor.decrypt(record.value()));
+		} else {
+			return record;
 		}
 	}
 
@@ -335,6 +360,11 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
 //        this.startupMode = StartupMode.LATEST;
 //        return this;
 //    }
+
+	public FlinkHighLevelKafkaConsumer<T> enableDataDecryption() {
+		this.enableDataDecryption = true;
+		return this;
+	}
 
 	@Override
 	public void cancel() {

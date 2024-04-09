@@ -973,9 +973,8 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 		}
 
 		if (enableDataDecryption) {
-			String owners = checkAppAuthorizationAndOwners();
 			checkTopicsDescriptor();
-			kafkaFetcher.enableDataDecryption(owners, properties.getProperty(KafkaUtils.KWAI_KAFKA_TOPIC_CLUSTER), getTopics());
+			kafkaFetcher.enableDataDecryption(properties.getProperty(KafkaUtils.KWAI_KAFKA_TOPIC_CLUSTER), getTopics());
 			LOG.info("Init kafka data decryption environment success.");
 		}
 

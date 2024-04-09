@@ -35,6 +35,7 @@ import org.apache.flink.streaming.api.operators.StreamingRuntimeContext;
 import org.apache.flink.streaming.connectors.kafka.config.OffsetCommitMode;
 import org.apache.flink.streaming.connectors.kafka.internals.authorization.AuthorizationResult;
 import org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants;
+import org.apache.flink.streaming.connectors.kafka.internals.util.KafkaUtils;
 import org.apache.flink.streaming.runtime.tasks.ProcessingTimeCallback;
 import org.apache.flink.streaming.runtime.tasks.ProcessingTimeService;
 import org.apache.flink.streaming.util.JsonUtil;
@@ -140,7 +141,7 @@ public abstract class AbstractFetcher<T, KPH> {
 	protected volatile boolean running = true;
 
 	protected boolean enableDataDecryption = false;
-	protected final Map<String, KeyExchangeEncryptor> decryptors;
+	protected Map<String, KeyExchangeEncryptor> decryptors;
 	private String brokerList;
 
 	private volatile InputCounter inputCounter = new InputCounter();
@@ -263,8 +264,6 @@ public abstract class AbstractFetcher<T, KPH> {
 		KafkaConfig kafkaConfig = runtimeContext.getExecutionConfig().getKafkaConfig();
 		this.samplingLossRate = kafkaConfig.getSamplingLossRate();
 		this.maxFailDeserializedRecordNum = kafkaConfig.getMaxFailDeserializedRecordNum();
-
-		decryptors = new HashMap<>();
 
 		this.globalAggregateManager = runtimeContext.getGlobalAggregateManager();
 		this.executionAttemptID = runtimeContext.getExecutionId();
@@ -720,51 +719,9 @@ public abstract class AbstractFetcher<T, KPH> {
 		}
 	}
 
-	public void enableDataDecryption(String owners, String cluster, String topics) throws Exception {
-		checkNotNull(owners);
-		checkNotNull(topics);
-
-		if (StringUtils.isEmpty(cluster)) {
-			throw new RuntimeException("Get Kafka cluster from QingTeng failed.");
-		}
-
-		List<AuthorizationResult> authorizationResults = getAuthorizationResult(cluster, topics, owners, "");
-
-		if (authorizationResults.isEmpty()) {
-			throw new RuntimeException("Authorization results are empty.");
-		}
-
+	public void enableDataDecryption(String cluster, String topics) throws Exception {
 		this.enableDataDecryption = true;
-
-		String keyCenterUrl = HttpUtil.getKeyCenterUrl();
-		for (AuthorizationResult authorizationResult : authorizationResults) {
-			KeyExchangeEncryptor encryptor = KeyExchangeEncryptor.newBuilder()
-				.setGatewayUrl(keyCenterUrl)
-				.setKeyName(authorizationResult.getKeyName())
-				.setSecurityToken(authorizationResult.getToken())
-				.setEnv(KeyCenter.SecretData.Env.ONLINE)
-				.build();
-			decryptors.put(authorizationResult.getTopic(), encryptor);
-		}
-	}
-
-	private List<AuthorizationResult> getAuthorizationResult(String cluster, String topics, String owners, String secretKey) throws Exception {
-		List<JsonObject> resourcesArray = new ArrayList<>();
-		for (String topic : topics.split(",")) {
-			resourcesArray.add(JsonUtil.createResourceUrnJson(cluster, topic));
-		}
-
-		String payload = JsonUtil.createPayloadJson(owners, secretKey, resourcesArray);
-		String authorizationCenterUrl = HttpUtil.getAuthorizationCenterUlr();
-
-		LOG.info(
-			"Fetcher getAuthorizationResult, authorizationCenterUrl:{}, request:{}",
-			authorizationCenterUrl,
-			payload);
-		String response = HttpUtil.sendPost(authorizationCenterUrl, payload);
-		LOG.info("Fetcher getAuthorizationResult, response:{}", response);
-
-		return AuthorizationResult.parseAuthorizationResult(owners, response);
+		this.decryptors = KafkaUtils.getTopicEncryptor(cluster, topics);
 	}
 
 	public void setBrokerList(String brokerList) {
