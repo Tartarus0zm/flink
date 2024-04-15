@@ -310,6 +310,8 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 
 	private final Object lock = new Object();
 
+	private final boolean rollbackClasspathBugfix4Kwaistream;
+
 	private static final ThreadMXBean threadMXBean = ManagementFactory.getThreadMXBean();
 
 	/**
@@ -385,6 +387,7 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 		this.taskCancellationInterval = tmConfig.getLong(TaskManagerOptions.TASK_CANCELLATION_INTERVAL);
 		this.taskCancellationTimeout = tmConfig.getLong(TaskManagerOptions.TASK_CANCELLATION_TIMEOUT);
 		this.checkPartitionProducerState = tmConfig.getBoolean(TaskManagerOptions.CHECK_PARTITION_PRODUCER_STATE);
+		this.rollbackClasspathBugfix4Kwaistream = tmConfig.getBoolean(TaskManagerOptions.ROLLBACK_CLASSPATH_BUG);
 
 		this.memoryManager = Preconditions.checkNotNull(memManager);
 		this.ioManager = Preconditions.checkNotNull(ioManager);
@@ -631,31 +634,50 @@ public class Task implements Runnable, TaskSlotPayload, TaskActions, PartitionPr
 			return;
 		}
 
-		for (String hdfsJar : hdfsJars) {
-			if (StringUtils.isEmpty(hdfsJar)) {
-				continue;
-			}
+		if (rollbackClasspathBugfix4Kwaistream) {
+			LOG.info("enable rollback user-first bugfix for kwaistream sql");
+			// Bug Description:
+			// 1. when hdfsJars size less than 3, will add nothing.
+			// 2. when hdfsJars size greater than or equal to 3, will miss add the first and last jar.
+			if (hdfsJars.size() > 2) {
+				for (int i = 1; i < hdfsJars.size() - 1; i++) {
+					String hdfsJar = hdfsJars.get(i);
+					if (StringUtils.isEmpty(hdfsJar)) {
+						continue;
+					}
 
-			if (hdfsJar.startsWith("[")) {
-				LOG.warn("##### {} need remove first char.", hdfsJar);
-				hdfsJar = hdfsJar.substring(1);
-			}
-			if (hdfsJar.endsWith("]")) {
-				LOG.warn("##### {} need remove last char.", hdfsJar);
-				hdfsJar = hdfsJar.substring(0, hdfsJar.length() - 1);
-			}
-
-			try {
-				File localJarFile = new File(hdfsJar);
-				if (localJarFile.isFile() && localJarFile.exists()) {
-					requiredClasspaths.add(localJarFile.toURI().toURL());
-					LOG.info("Add hdfs jar: {}, url: {}", hdfsJar, localJarFile.toURI().toURL());
-				} else {
-					LOG.warn("Hdfs jar is not a file or doesn't exist, hdfs jar: {}", hdfsJar);
+					try {
+						File localJarFile = new File(hdfsJar);
+						if (localJarFile.isFile() && localJarFile.exists()) {
+							requiredClasspaths.add(localJarFile.toURI().toURL());
+							LOG.info("Rollback bugfix : Add hdfs jar: {}, url: {}", hdfsJar, localJarFile.toURI().toURL());
+						} else {
+							LOG.warn("Rollback bugfix : Hdfs jar is not a file or doesn't exist, hdfs jar: {}", hdfsJar);
+						}
+					} catch (MalformedURLException e) {
+						LOG.error("Rollback bugfix : Local jar file can't cast to URL file: {}", hdfsJar);
+						throw new IllegalArgumentException("Rollback bugfix : Invalid URL", e);
+					}
 				}
-			} catch (MalformedURLException e) {
-				LOG.error("Local jar file can't cast to URL file: {}", hdfsJar);
-				throw new IllegalArgumentException("Invalid URL", e);
+			}
+		} else {
+			for (String hdfsJar : hdfsJars) {
+				if (StringUtils.isEmpty(hdfsJar)) {
+					continue;
+				}
+
+				try {
+					File localJarFile = new File(hdfsJar);
+					if (localJarFile.isFile() && localJarFile.exists()) {
+						requiredClasspaths.add(localJarFile.toURI().toURL());
+						LOG.info("Add hdfs jar: {}, url: {}", hdfsJar, localJarFile.toURI().toURL());
+					} else {
+						LOG.warn("Hdfs jar is not a file or doesn't exist, hdfs jar: {}", hdfsJar);
+					}
+				} catch (MalformedURLException e) {
+					LOG.error("Local jar file can't cast to URL file: {}", hdfsJar);
+					throw new IllegalArgumentException("Invalid URL", e);
+				}
 			}
 		}
 	}

@@ -584,6 +584,13 @@ public class TaskManagerOptions {
 				"If not, flink will ensure that the restarted task is deployed into a new allocated taskmanager." +
 				"Users can disable the param if the old taskmanager will interrupt the new task.");
 
+	public static final ConfigOption<Boolean> ROLLBACK_CLASSPATH_BUG =
+		key("taskmanager.user-first.classpath.rollback.enabled")
+			.booleanType()
+			.defaultValue(false)
+			.withDescription("We fix user-hdfs-jars miss load some jar's bug, but for some kwaistream sql this will " +
+				"conflict with worker jar, so add this config to rollback bugfix.");
+
 	// ------------------------------------------------------------------------
 
 	/** Not intended to be instantiated. */
