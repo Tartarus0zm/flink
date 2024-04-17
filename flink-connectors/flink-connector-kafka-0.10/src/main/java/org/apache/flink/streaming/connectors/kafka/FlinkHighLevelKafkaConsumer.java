@@ -183,7 +183,9 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
 			}
 		});
 
-		this.decryptors = KafkaUtils.getTopicEncryptor(properties, topic);
+		if (enableDataDecryption) {
+			this.decryptors = KafkaUtils.getTopicEncryptor(properties, topic);
+		}
 	}
 
 	protected boolean getIsAutoCommitEnabled() {
