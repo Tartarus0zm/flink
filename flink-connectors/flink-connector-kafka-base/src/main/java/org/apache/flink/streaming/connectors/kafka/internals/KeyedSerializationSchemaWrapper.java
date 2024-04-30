@@ -23,6 +23,9 @@ import org.apache.flink.streaming.util.serialization.KeyedSerializationSchema;
 
 import org.apache.kafka.clients.producer.ProducerRecord;
 
+import java.lang.reflect.Method;
+import java.util.List;
+
 /**
  * A simple wrapper for using the SerializationSchema with the KeyedSerializationSchema
  * interface.
@@ -38,6 +41,8 @@ public class KeyedSerializationSchemaWrapper<T> implements KeyedSerializationSch
 	public KeyedSerializationSchemaWrapper(SerializationSchema<T> serializationSchema) {
 		this.serializationSchema = serializationSchema;
 	}
+
+	private transient Method setMarkMethod;
 
 	@Override
 	public byte[] serializeKey(T element) {
@@ -57,6 +62,25 @@ public class KeyedSerializationSchemaWrapper<T> implements KeyedSerializationSch
 	public ProducerRecord<byte[], byte[]> wrap(ProducerRecord<byte[], byte[]> record, T element) {
 		if (serializationSchema instanceof KafkaNewRecordSerializationSchema) {
 			return ((KafkaNewRecordSerializationSchema<T>) serializationSchema).wrap(record, element);
+		}
+
+		if (serializationSchema instanceof KafkaTagRecordSerializationSchema) {
+			// In the KafkaNewRecordSerializationSchema scenario,
+			// a jar conflict occurs when serializing the KafkaNewRecordSerializationSchema
+			// because the wrap method has a ProducerRecord in its entry parameter and
+			// there is a low version of kafka-client in the hadoop lib.
+			// So we introduce a new interface to remove the ProducerRecord dependency to avoid jar conflicts.
+			List<String> tags = ((KafkaTagRecordSerializationSchema<T>) serializationSchema).tags(element);
+			try {
+				if (setMarkMethod == null) {
+					setMarkMethod = ProducerRecord.class.getDeclaredMethod("mark", List.class);
+					setMarkMethod.setAccessible(true);
+				}
+				//set kafka tag
+				setMarkMethod.invoke(record, tags);
+			} catch (Exception e) {
+				throw new RuntimeException(e);
+			}
 		}
 		return record;
 	}
