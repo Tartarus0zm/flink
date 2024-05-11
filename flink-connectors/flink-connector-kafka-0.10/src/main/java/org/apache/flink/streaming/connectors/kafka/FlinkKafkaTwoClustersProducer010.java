@@ -21,6 +21,7 @@ import org.apache.flink.annotation.PublicEvolving;
 import org.apache.flink.api.common.functions.RuntimeContext;
 import org.apache.flink.api.common.serialization.SerializationSchema;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.KafkaOptions;
 import org.apache.flink.streaming.api.operators.StreamingRuntimeContext;
 import org.apache.flink.streaming.connectors.kafka.config.ProducerMode;
 import org.apache.flink.streaming.connectors.kafka.internal.ProducerWrapper010;
@@ -251,6 +252,8 @@ public class FlinkKafkaTwoClustersProducer010<T> extends FlinkKafkaTwoClustersPr
 
 		resendRecordThread = new ResendRecordThread(producerLatch);
 		resendRecordThread.start();
+
+		setRateLimiter(conf.getDouble(KafkaOptions.JOB_SINK_LIMIT_QPS) / ctx.getNumberOfParallelSubtasks());
 	}
 
 	@Override
@@ -272,6 +275,10 @@ public class FlinkKafkaTwoClustersProducer010<T> extends FlinkKafkaTwoClustersPr
 		Long timestamp = null;
 		if (this.writeTimestampToKafka) {
 			timestamp = context.timestamp();
+		}
+
+		if (rateLimiter != null) {
+			rateLimiter.acquire();
 		}
 
 		flinkKafkaProducerStrategy.send(value, targetTopic, timestamp, serializedKey, serializedValue);

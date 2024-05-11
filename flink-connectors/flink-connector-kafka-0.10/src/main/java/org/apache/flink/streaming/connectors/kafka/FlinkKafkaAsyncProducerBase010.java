@@ -21,6 +21,7 @@ import org.apache.flink.annotation.PublicEvolving;
 import org.apache.flink.api.common.functions.RuntimeContext;
 import org.apache.flink.api.common.serialization.SerializationSchema;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.KafkaOptions;
 import org.apache.flink.metrics.Gauge;
 import org.apache.flink.streaming.connectors.kafka.internals.KeyedSerializationSchemaWrapper;
 import org.apache.flink.streaming.connectors.kafka.internals.util.KafkaUtils;
@@ -162,6 +163,8 @@ public abstract class FlinkKafkaAsyncProducerBase010<T> extends FlinkKafkaProduc
 		initCallback();
 		initDiscoverThread();
 		initAsyncMetrics();
+
+		setRateLimiter(conf.getDouble(KafkaOptions.JOB_SINK_LIMIT_QPS) / ctx.getNumberOfParallelSubtasks());
 	}
 
 	abstract void initAsyncKafkaProducer();

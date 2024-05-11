@@ -21,7 +21,11 @@ import org.apache.flink.annotation.Internal;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.ExecutionConfig;
 import org.apache.flink.api.java.ClosureCleaner;
+import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.GlobalConfiguration;
+import org.apache.flink.configuration.KafkaOptions;
 import org.apache.flink.runtime.state.FunctionInitializationContext;
+import org.apache.flink.shaded.guava18.com.google.common.util.concurrent.RateLimiter;
 import org.apache.flink.streaming.api.checkpoint.CheckpointedFunction;
 import org.apache.flink.streaming.api.functions.sink.RichSinkFunction;
 import org.apache.flink.streaming.connectors.kafka.partitioner.FlinkKafkaPartitioner;
@@ -130,6 +134,9 @@ public abstract class AbstractFlinkKafkaProducerBase<IN> extends RichSinkFunctio
 	protected static final String RETRIES_DEFAULT_VALUE = "100";
 	protected static final String RETRY_BACKOFF_MS_DEFAULT_VALUE = "500";
 
+	protected final Configuration conf;
+	protected RateLimiter rateLimiter;
+
 	/**
 	 * The main constructor for creating a AbstractFlinkKafkaProducer.
 	 *
@@ -149,6 +156,21 @@ public abstract class AbstractFlinkKafkaProducerBase<IN> extends RichSinkFunctio
 		this.flinkKafkaPartitioner = customPartitioner;
 
 		this.topicPartitionsMap = new HashMap<>();
+		this.conf = GlobalConfiguration.loadConfiguration();
+	}
+
+	protected void setRateLimiter(double permitsPerSecond) {
+		if (permitsPerSecond < 0) {
+			LOG.warn("No need to limit when permitsPerSecond is negative {}.", permitsPerSecond);
+			rateLimiter = null;
+		} else if (Double.compare(permitsPerSecond, 0) == 0) {
+			// 0 is illegal for RateLimiter, create RateLimiter with nealy 0.
+			LOG.info("Set rateLimiter to 0.000001 if permitsPerSecond is 0");
+			rateLimiter = RateLimiter.create(0.000001);
+		} else {
+			rateLimiter = RateLimiter.create(permitsPerSecond);
+		}
+		LOG.info("New rateLimiter is {}", rateLimiter);
 	}
 
 	// ---------------------------------- Properties --------------------------

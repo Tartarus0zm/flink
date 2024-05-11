@@ -117,4 +117,10 @@ public class KafkaOptions {
 		ConfigOptions.key(KafkaConfig.KAFKA_FINAL_PREFIX + "properties")
 			.stringType()
 			.noDefaultValue();
+
+	public static final ConfigOption<Double> JOB_SINK_LIMIT_QPS =
+		ConfigOptions.key("kafka.producer.job-sink-limit-QPS")
+			.doubleType()
+			.defaultValue(-1d)
+			.withDescription("Limit sink's total qps. Default value -1 means no limit.");
 }

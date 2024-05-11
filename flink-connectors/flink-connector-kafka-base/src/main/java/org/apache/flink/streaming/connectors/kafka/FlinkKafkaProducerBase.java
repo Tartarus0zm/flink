@@ -21,6 +21,7 @@ import org.apache.flink.annotation.Internal;
 import org.apache.flink.api.common.functions.RuntimeContext;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.GlobalConfiguration;
+import org.apache.flink.configuration.KafkaOptions;
 import org.apache.flink.metrics.Gauge;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.runtime.metrics.RecordLatency;
@@ -102,8 +103,6 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 	protected volatile long producerDropRecords;
 	protected volatile RecordLatency producerSendLatency;
 
-	private final Configuration conf;
-
 	/**
 	 * The main constructor for creating a FlinkKafkaProducer.
 	 *
@@ -115,7 +114,6 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 	public FlinkKafkaProducerBase(String defaultTopicId, KeyedSerializationSchema<IN> serializationSchema, Properties producerConfig, FlinkKafkaPartitioner<IN> customPartitioner) {
 		super(defaultTopicId, serializationSchema, customPartitioner);
 
-		conf = GlobalConfiguration.loadConfiguration();
 		this.defaultTopicId = KafkaUtils.updateConfig(conf, producerConfig, Arrays.asList(defaultTopicId)).get(0);
 
 		requireNonNull(producerConfig, "producerConfig not set");
@@ -148,6 +146,8 @@ public abstract class FlinkKafkaProducerBase<IN> extends AbstractFlinkKafkaProdu
 		initMetrics(ctx, this.producer.metrics());
 		initCallback();
 		initDiscoverThread();
+
+		setRateLimiter(conf.getDouble(KafkaOptions.JOB_SINK_LIMIT_QPS) / ctx.getNumberOfParallelSubtasks());
 	}
 
 	public void initArgs(RuntimeContext ctx) {

@@ -21,6 +21,7 @@ import org.apache.flink.annotation.PublicEvolving;
 import org.apache.flink.api.common.functions.RuntimeContext;
 import org.apache.flink.api.common.serialization.SerializationSchema;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.KafkaOptions;
 import org.apache.flink.metrics.Gauge;
 import org.apache.flink.streaming.api.datastream.DataStream;
 import org.apache.flink.streaming.api.datastream.DataStreamSink;
@@ -390,6 +391,8 @@ public class FlinkKafkaProducer010<T> extends FlinkKafkaProducer09<T> {
 		initMetrics(ctx, dynamicProducer.metrics());
 		initCallback();
 		initDiscoverThread();
+
+		setRateLimiter(conf.getDouble(KafkaOptions.JOB_SINK_LIMIT_QPS) / ctx.getNumberOfParallelSubtasks());
 	}
 
 	@Override
@@ -449,6 +452,10 @@ public class FlinkKafkaProducer010<T> extends FlinkKafkaProducer09<T> {
 			synchronized (pendingRecordsLock) {
 				pendingRecords++;
 			}
+		}
+
+		if (rateLimiter != null) {
+			rateLimiter.acquire();
 		}
 
 		callback = new CallbackWithTime(System.nanoTime(), logFailuresOnly);
