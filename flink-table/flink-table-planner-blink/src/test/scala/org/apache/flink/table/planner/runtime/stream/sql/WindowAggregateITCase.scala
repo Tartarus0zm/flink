@@ -166,6 +166,56 @@ class WindowAggregateITCase(
   }
 
   @Test
+  def testEventTimeSlidingEmitWindow(): Unit = {
+    Assume.assumeTrue("Not Tumble Window Skip mini-batch & two-stage test.",
+      miniBatchEnable == MINI_BATCH_OFF && aggMode == LocalGlobalOff)
+    tEnv.registerFunction("concat_distinct_agg", new ConcatDistinctAggFunction())
+
+    val stream = failingDataSource(data)
+      .assignTimestampsAndWatermarks(
+        new TimestampAndWatermarkWithOffset
+          [(Long, Int, Double, Float, BigDecimal, String, String)](10L))
+    val table = stream.toTable(tEnv,
+      'rowtime.rowtime, 'int, 'double, 'float, 'bigdec, 'string, 'name)
+    tEnv.registerTable("T1", table)
+
+    val sql =
+      """
+        |SELECT
+        |  `string`,
+        |  HOP_EMIT_START(rowtime, INTERVAL '0.005' SECOND, INTERVAL '0.010' SECOND),
+        |  HOP_EMIT_ROWTIME(rowtime, INTERVAL '0.005' SECOND, INTERVAL '0.010' SECOND),
+        |  COUNT(1),
+        |  SUM(1),
+        |  COUNT(`int`),
+        |  COUNT(DISTINCT `float`),
+        |  concat_distinct_agg(name)
+        |FROM T1
+        |GROUP BY `string`, HOP_EMIT(rowtime, INTERVAL '0.005' SECOND, INTERVAL '0.010' SECOND)
+      """.stripMargin
+
+    val sink = new TestingAppendSink
+    tEnv.sqlQuery(sql).toAppendStream[Row].addSink(sink)
+    env.execute()
+
+    val expected = Seq(
+      "Hallo,1969-12-31T23:59:59.995,1970-01-01T00:00:00.004,1,1,1,1,a",
+      "Hallo,1970-01-01T00:00:00.005,1970-01-01T00:00:00.014,0,0,0,0,null",
+      "Hello world,1970-01-01T00:00,1970-01-01T00:00:00.009,1,1,1,1,a",
+      "Hello world,1970-01-01T00:00:00.010,1970-01-01T00:00:00.019,1,1,1,1,b",
+      "Hello world,1970-01-01T00:00:00.020,1970-01-01T00:00:00.029,0,0,0,0,null",
+      "Hello,1969-12-31T23:59:59.995,1970-01-01T00:00:00.004,2,2,2,2,a",
+      "Hello,1970-01-01T00:00,1970-01-01T00:00:00.009,4,4,4,3,a|b",
+      "Hello,1970-01-01T00:00:00.005,1970-01-01T00:00:00.014,2,2,2,2,b|a",
+      "Hello,1970-01-01T00:00:00.010,1970-01-01T00:00:00.019,0,0,0,0,null",
+      "Hi,1969-12-31T23:59:59.995,1970-01-01T00:00:00.004,1,1,1,1,a",
+      "Hi,1970-01-01T00:00:00.005,1970-01-01T00:00:00.014,0,0,0,0,null",
+      "null,1970-01-01T00:00:00.025,1970-01-01T00:00:00.034,1,1,1,1,null",
+      "null,1970-01-01T00:00:00.035,1970-01-01T00:00:00.044,0,0,0,0,null")
+    assertEquals(expected.sorted, sink.getAppendResults.sorted)
+  }
+
+  @Test
   def testEventTimeSlidingWindowWithOffset(): Unit = {
     Assume.assumeTrue("Not Tumble Window Skip mini-batch & two-stage test.",
       miniBatchEnable == MINI_BATCH_OFF && aggMode == LocalGlobalOff)

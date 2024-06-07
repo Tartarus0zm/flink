@@ -17,6 +17,10 @@
 
 package org.apache.flink.table.dataformat;
 
+import org.apache.flink.table.types.logical.LogicalType;
+
+import java.util.Objects;
+
 /**
  * An interface for row used internally in Flink Table/SQL.
  *
@@ -45,4 +49,21 @@ public interface BaseRow extends TypeGetterSetters {
 	 * Set the byte header.
 	 */
 	void setHeader(byte header);
+
+	default boolean hasEqualsFirstNElements(BaseRow other, LogicalType[] types, int firstN) {
+		if (other == null) {
+			return false;
+		}
+		if (getArity() >= firstN && other.getArity() >= firstN) {
+			for (int i = 0; i < firstN; i++) {
+				Object thisElement = isNullAt(i) ? null : TypeGetterSetters.get(this, i, types[i]);
+				Object otherElement = other.isNullAt(i) ? null : TypeGetterSetters.get(other, i, types[i]);
+				if (!Objects.equals(thisElement, otherElement)) {
+					return false;
+				}
+			}
+			return true;
+		}
+		return false;
+	}
 }

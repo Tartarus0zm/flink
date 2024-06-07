@@ -23,7 +23,7 @@ import org.apache.flink.table.expressions.utils.ApiExpressionUtils.intervalOfMil
 import org.apache.flink.table.planner.calcite.FlinkRelBuilder.PlannerNamedWindowProperty
 import org.apache.flink.table.planner.expressions.PlannerWindowReference
 import org.apache.flink.table.planner.functions.sql.FlinkSqlOperatorTable
-import org.apache.flink.table.planner.plan.logical.{CumulatingGroupWindow, DynamicCumulatingGroupWindow, LogicalWindow, SessionGroupWindow, SlidingGroupWindow, TumblingGroupWindow}
+import org.apache.flink.table.planner.plan.logical.{CumulatingGroupWindow, DynamicCumulatingGroupWindow, HopEmitGroupWindow, LogicalWindow, SessionGroupWindow, SlidingGroupWindow, TumblingGroupWindow}
 import org.apache.flink.table.planner.plan.nodes.calcite.LogicalWindowAggregate
 import org.apache.flink.table.runtime.types.LogicalTypeDataTypeConverter.fromDataTypeToLogicalType
 
@@ -222,7 +222,8 @@ abstract class LogicalWindowAggregateRuleBase(description: String)
          FlinkSqlOperatorTable.TUMBLE |
          FlinkSqlOperatorTable.CUMULATE |
          FlinkSqlOperatorTable.DYNAMIC_CUMULATE |
-         FlinkSqlOperatorTable.INFINITE_CUMULATE => true
+         FlinkSqlOperatorTable.INFINITE_CUMULATE |
+         FlinkSqlOperatorTable.HOP_EMIT => true
     case _ => false
   }
 
@@ -307,6 +308,12 @@ abstract class LogicalWindowAggregateRuleBase(description: String)
               } else {
                 throw new TableException("HOP window with alignment is not supported yet.")
               }
+            case FlinkSqlOperatorTable.HOP_EMIT =>
+              if (call.getOperands.size() == 3) {
+                true
+              } else {
+                throw new TableException("HOP_EMIT window with alignment is not supported yet.")
+              }
             case FlinkSqlOperatorTable.SESSION =>
               if (call.getOperands.size() == 2) {
                 true
@@ -371,6 +378,14 @@ abstract class LogicalWindowAggregateRuleBase(description: String)
       case FlinkSqlOperatorTable.HOP =>
         val (slide, size) = (getOperandAsLong(windowExpr, 1), getOperandAsLong(windowExpr, 2))
         SlidingGroupWindow(
+          windowRef,
+          timeField,
+          intervalOfMillis(size),
+          intervalOfMillis(slide))
+
+      case FlinkSqlOperatorTable.HOP_EMIT =>
+        val (slide, size) = (getOperandAsLong(windowExpr, 1), getOperandAsLong(windowExpr, 2))
+        HopEmitGroupWindow(
           windowRef,
           timeField,
           intervalOfMillis(size),

@@ -113,6 +113,11 @@ public class SlidingWindowAssigner extends PanedWindowAssigner<TimeWindow> imple
 	}
 
 	@Override
+	public long getSize() {
+		return size;
+	}
+
+	@Override
 	public String toString() {
 		return "SlidingWindow(" + size + ", " + slide + ")";
 	}

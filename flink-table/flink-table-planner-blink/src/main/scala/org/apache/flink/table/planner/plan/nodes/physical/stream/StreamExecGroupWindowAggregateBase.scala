@@ -84,6 +84,8 @@ abstract class StreamExecGroupWindowAggregateBase(
       if isRowtimeAttribute(timeField) && hasTimeIntervalType(size) => true
     case SlidingGroupWindow(_, timeField, size, _)
       if isRowtimeAttribute(timeField) && hasTimeIntervalType(size) => true
+    case HopEmitGroupWindow(_, timeField, size, _)
+      if isRowtimeAttribute(timeField) && hasTimeIntervalType(size) => true
     case SessionGroupWindow(_, timeField, _)
       if isRowtimeAttribute(timeField) => true
     case CumulatingGroupWindow(_, timeField, step, _)
@@ -281,6 +283,7 @@ abstract class StreamExecGroupWindowAggregateBase(
 
     val needMerge = window match {
       case SlidingGroupWindow(_, _, size, _) if hasTimeIntervalType(size) => true
+      case HopEmitGroupWindow(_, _, size, _) if hasTimeIntervalType(size) => true
       case SessionGroupWindow(_, _, _) => true
       case CumulatingGroupWindow(_, _, step, _) if hasTimeIntervalType(step) => true
       case DynamicCumulatingGroupWindow(_, _, step, _) if hasTimeIntervalType(step) => true
@@ -290,6 +293,8 @@ abstract class StreamExecGroupWindowAggregateBase(
       case TumblingGroupWindow(_, _, size) if hasRowIntervalType(size) =>
         classOf[CountWindow]
       case SlidingGroupWindow(_, _, size, _) if hasRowIntervalType(size) =>
+        classOf[CountWindow]
+      case HopEmitGroupWindow(_, _, size, _) if hasRowIntervalType(size) =>
         classOf[CountWindow]
       case _ => classOf[TimeWindow]
     }
@@ -450,6 +455,25 @@ abstract class StreamExecGroupWindowAggregateBase(
         // ProcessingTimeTumblingGroupWindow
         throw new UnsupportedOperationException(
           "Event-time grouping windows on row intervals are currently not supported.")
+
+      case HopEmitGroupWindow(_, timeField, size, slide)
+        if isProctimeAttribute(timeField) && hasTimeIntervalType(size) =>
+        builder.sliding(toDuration(size), toDuration(slide), offset).enableEmitHopWindow()
+          .withProcessingTime()
+
+      case HopEmitGroupWindow(_, timeField, size, slide)
+        if isRowtimeAttribute(timeField) && hasTimeIntervalType(size) =>
+        builder.sliding(toDuration(size), toDuration(slide), offset).enableEmitHopWindow()
+          .withEventTime(timeIdx)
+
+      case HopEmitGroupWindow(_, timeField, size, slide)
+        if isProctimeAttribute(timeField) && hasRowIntervalType(size) =>
+        throw new UnsupportedOperationException(
+          "Hop-Emit grouping windows on row intervals are currently not supported.")
+
+      case HopEmitGroupWindow(_, _, _, _) =>
+        throw new UnsupportedOperationException(
+          "Hop-Emit grouping windows on row intervals are currently not supported.")
 
       case SessionGroupWindow(_, timeField, gap)
         if isProctimeAttribute(timeField) =>

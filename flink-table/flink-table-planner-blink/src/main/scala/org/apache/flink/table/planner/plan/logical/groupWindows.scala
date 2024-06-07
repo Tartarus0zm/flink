@@ -107,3 +107,15 @@ case class DynamicCumulatingGroupWindow(
 
   override def toString: String = s"DynamicCumulatingGroupWindow($alias, $timeField, $step, $idle)"
 }
+
+case class HopEmitGroupWindow(
+                               alias: PlannerWindowReference,
+                               timeField: FieldReferenceExpression,
+                               size: ValueLiteralExpression,
+                               slide: ValueLiteralExpression)
+  extends LogicalWindow(
+    alias,
+    timeField) {
+
+  override def toString: String = s"HopEmitGroupWindow($alias, $timeField, $size, $slide)"
+}

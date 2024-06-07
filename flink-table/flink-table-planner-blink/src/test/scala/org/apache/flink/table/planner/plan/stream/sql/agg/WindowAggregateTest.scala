@@ -461,6 +461,21 @@ class WindowAggregateTest extends TableTestBase {
   }
 
   @Test
+  def testHopEmitWindowWithProctime(): Unit = {
+    val sql =
+      s"""
+         |SELECT
+         |  SUM(a),
+         |  COUNT(b),
+         |  HOP_EMIT_START(proctime, INTERVAL '15' MINUTE, INTERVAL '1' HOUR),
+         |  HOP_EMIT_END(proctime, INTERVAL '15' MINUTE, INTERVAL '1' HOUR)
+         |FROM MyTable
+         |GROUP BY HOP_EMIT(proctime, INTERVAL '15' MINUTE, INTERVAL '1' HOUR)
+         |""".stripMargin
+    util.verifyPlan(sql)
+  }
+
+  @Test
   def testCumulateWindowWithRowtime(): Unit = {
     val sql =
       s"""
@@ -501,6 +516,21 @@ class WindowAggregateTest extends TableTestBase {
          |  INFINITE_CUMULATE_END(rowtime, INTERVAL '1' SECOND)
          |FROM MyTable
          |GROUP BY INFINITE_CUMULATE(rowtime, INTERVAL '1' SECOND)
+         |""".stripMargin
+    util.verifyPlan(sql)
+  }
+
+  @Test
+  def testHopEmitWindowWithRowtime(): Unit = {
+    val sql =
+      s"""
+         |SELECT
+         |  SUM(c),
+         |  COUNT(*),
+         |  HOP_EMIT_START(rowtime, INTERVAL '1' SECOND, INTERVAL '1' MINUTE),
+         |  HOP_EMIT_END(rowtime, INTERVAL '1' SECOND, INTERVAL '1' MINUTE)
+         |FROM MyTable
+         |GROUP BY HOP_EMIT(rowtime, INTERVAL '1' SECOND, INTERVAL '1' MINUTE)
          |""".stripMargin
     util.verifyPlan(sql)
   }

@@ -77,4 +77,8 @@ public abstract class WindowAssigner<W extends Window> implements Serializable {
 	public abstract boolean isEventTime();
 
 	public abstract String toString();
+
+	public long getSize() {
+		return -1;
+	}
 }

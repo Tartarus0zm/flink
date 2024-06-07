@@ -77,6 +77,7 @@ public class WindowOperatorBuilder {
 	protected boolean enableSkipSameUBUA = true;
 	protected BundleTrigger countBundleTrigger;
 	protected int bufferPaneNum;
+	protected boolean emitHopWindow = false;
 
 	public static WindowOperatorBuilder builder() {
 		return new WindowOperatorBuilder();
@@ -221,6 +222,16 @@ public class WindowOperatorBuilder {
 
 	public WindowOperatorBuilder withBufferPaneNum(int bufferPaneNum) {
 		this.bufferPaneNum = bufferPaneNum;
+		return this;
+	}
+
+	public WindowOperatorBuilder enableEmitHopWindow() {
+		this.emitHopWindow = true;
+		return this;
+	}
+
+	public WindowOperatorBuilder disableEmitHopWindow() {
+		this.emitHopWindow = false;
 		return this;
 	}
 
@@ -501,7 +512,21 @@ public class WindowOperatorBuilder {
 						windowOperatorBuilder.allowedLateness,
 						enableSkipSameUBUA
 					);
-				} else {
+				} else if (windowOperatorBuilder.emitHopWindow) {
+					return new HopEmitAggregateWindowOperator(generatedAggregateFunction,
+						generatedEqualiser,
+						windowAssigner,
+						windowOperatorBuilder.trigger,
+						windowAssigner.getWindowSerializer(new ExecutionConfig()),
+						windowOperatorBuilder.inputFieldTypes,
+						windowOperatorBuilder.accumulatorTypes,
+						windowOperatorBuilder.aggResultTypes,
+						windowOperatorBuilder.windowPropertyTypes,
+						windowOperatorBuilder.rowtimeIndex,
+						windowOperatorBuilder.sendRetraction,
+						windowOperatorBuilder.allowedLateness,
+						enableSkipSameUBUA);
+				} else  {
 					//noinspection unchecked
 					return new AggregateWindowOperator(
 						generatedAggregateFunction,
@@ -582,6 +607,20 @@ public class WindowOperatorBuilder {
 						windowOperatorBuilder.allowedLateness,
 						enableSkipSameUBUA
 					);
+				} else if (windowOperatorBuilder.emitHopWindow) {
+					return new HopEmitAggregateWindowOperator(aggregateFunction,
+						equaliser,
+						windowAssigner,
+						windowOperatorBuilder.trigger,
+						windowAssigner.getWindowSerializer(new ExecutionConfig()),
+						windowOperatorBuilder.inputFieldTypes,
+						windowOperatorBuilder.accumulatorTypes,
+						windowOperatorBuilder.aggResultTypes,
+						windowOperatorBuilder.windowPropertyTypes,
+						windowOperatorBuilder.rowtimeIndex,
+						windowOperatorBuilder.sendRetraction,
+						windowOperatorBuilder.allowedLateness,
+						enableSkipSameUBUA);
 				} else {
 					//noinspection unchecked
 					return new AggregateWindowOperator(

@@ -888,6 +888,27 @@ public class FlinkSqlOperatorTable extends ReflectiveSqlOperatorTable {
 	public static final SqlGroupedWindowFunction DYNAMIC_CUMULATE_ROWTIME = DYNAMIC_CUMULATE.auxiliary("DYNAMIC_CUMULATE_ROWTIME", SqlKind.OTHER_FUNCTION);
 	public static final SqlGroupedWindowFunction DYNAMIC_CUMULATE_PROCTIME = DYNAMIC_CUMULATE.auxiliary("DYNAMIC_CUMULATE_PROCTIME", SqlKind.OTHER_FUNCTION);
 
+	public static final SqlGroupedWindowFunction HOP_EMIT = new SqlGroupedWindowFunction(
+		"HOP_EMIT",
+		SqlKind.OTHER_FUNCTION,
+		null,
+		ReturnTypes.ARG0,
+		null,
+		OperandTypes.or(
+			OperandTypes.DATETIME_INTERVAL_INTERVAL,
+			OperandTypes.DATETIME_INTERVAL_INTERVAL_TIME),
+		SqlFunctionCategory.SYSTEM) {
+		@Override
+		public List<SqlGroupedWindowFunction> getAuxiliaryFunctions() {
+			return Arrays.asList(HOP_EMIT_START, HOP_EMIT_END, HOP_EMIT_ROWTIME, HOP_EMIT_PROCTIME);
+		}
+	};
+
+	public static final SqlGroupedWindowFunction HOP_EMIT_START = HOP_EMIT.auxiliary("HOP_EMIT_START", SqlKind.OTHER_FUNCTION);
+	public static final SqlGroupedWindowFunction HOP_EMIT_END = HOP_EMIT.auxiliary("HOP_EMIT_END", SqlKind.OTHER_FUNCTION);
+	public static final SqlGroupedWindowFunction HOP_EMIT_ROWTIME = HOP_EMIT.auxiliary("HOP_EMIT_ROWTIME", SqlKind.OTHER_FUNCTION);
+	public static final SqlGroupedWindowFunction HOP_EMIT_PROCTIME = HOP_EMIT.auxiliary("HOP_EMIT_PROCTIME", SqlKind.OTHER_FUNCTION);
+
 	// -----------------------------------------------------------------------------
 	// operators extend from Calcite
 	// -----------------------------------------------------------------------------

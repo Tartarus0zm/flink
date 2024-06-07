@@ -117,7 +117,7 @@ public abstract class WindowOperator<K, W extends Window>
 	// Configuration values and user functions
 	// ------------------------------------------------------------------------
 
-	private final WindowAssigner<W> windowAssigner;
+	protected final WindowAssigner<W> windowAssigner;
 
 	private final Trigger<W> trigger;
 
@@ -128,9 +128,9 @@ public abstract class WindowOperator<K, W extends Window>
 
 	protected final LogicalType[] accumulatorTypes;
 
-	private final LogicalType[] aggResultTypes;
+	protected final LogicalType[] aggResultTypes;
 
-	private final LogicalType[] windowPropertyTypes;
+	protected final LogicalType[] windowPropertyTypes;
 
 	protected final boolean sendRetraction;
 
@@ -607,7 +607,7 @@ public abstract class WindowOperator<K, W extends Window>
 	 */
 	protected class TriggerContext implements Trigger.OnMergeContext {
 
-		private W window;
+		protected W window;
 		private Collection<W> mergedWindows;
 
 		void setWindow(W window) {
