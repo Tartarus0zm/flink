@@ -25,6 +25,7 @@ import org.apache.flink.streaming.connectors.kafka.config.StartupMode;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaCommitCallback;
 import org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants;
 import org.apache.flink.streaming.connectors.kafka.internals.util.KafkaUtils;
+import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.PropertiesUtil;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRebalanceListener;
@@ -46,11 +47,16 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.COMMITS_FAILED_METRICS_COUNTER;
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.COMMITS_SUCCEEDED_METRICS_COUNTER;
+import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.PropertiesUtil.getBoolean;
 
 public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T> implements
@@ -103,6 +109,14 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
 	private boolean enableDataDecryption = false;
 	protected Map<String, KeyExchangeEncryptor> decryptors;
 
+	private long commitOffsetsPeriod = 30 * 1000L;
+
+	private transient ScheduledFuture<?> currentPeriodicCommitOffsetsHandler;
+
+	private transient ScheduledExecutorService executor;
+
+	private OffsetCommitMode offsetCommitMode;
+
 	public FlinkHighLevelKafkaConsumer(String topic, DeserializationSchema<T> valueDeserializer, Properties props) {
 		this.topic = topic;
 		this.deserializer = valueDeserializer;
@@ -133,6 +147,8 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
 		successfulCommits = getRuntimeContext().getMetricGroup().counter(COMMITS_SUCCEEDED_METRICS_COUNTER);
 		failedCommits = getRuntimeContext().getMetricGroup().counter(COMMITS_FAILED_METRICS_COUNTER);
 
+		this.executor = Executors.newSingleThreadScheduledExecutor();
+
 		offsetCommitCallback = new KafkaCommitCallback() {
 			@Override
 			public void onSuccess() {
@@ -149,10 +165,12 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
 		};
 
 		// If enable checkpointing, commit the offset when the snapshot completed by force.
-		OffsetCommitMode offsetCommitMode = OffsetCommitModes.fromConfiguration(
+		this.offsetCommitMode = OffsetCommitModes.fromConfiguration(
 			getIsAutoCommitEnabled(),
 			true,
 			((StreamingRuntimeContext) getRuntimeContext()).isCheckpointingEnabled());
+
+		configureCommitOffsetsHandler(!((StreamingRuntimeContext) getRuntimeContext()).isCheckpointSchedulerEnabled());
 
 		adjustAutoCommitConfig(properties, offsetCommitMode);
 		properties.setProperty(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, BYTE_ARRAY_DESERIALIZER);
@@ -240,8 +258,20 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
 					"The restarted task will restore the committed kafka offset.");
 			}
 		} finally {
-			// make sure the KafkaConsumer is closed
 			try {
+				LOG.warn("Exit the loop and check if the offset needs to be submitted.");
+				// Ensure to be in the same kafka thread, or kafka client will throw exception.
+				if (!commitInProgress) {
+					final Tuple2<Map<TopicPartition, OffsetAndMetadata>, KafkaCommitCallback> commitOffsetsAndCallback =
+						nextOffsetsToCommit.get();
+					if (commitOffsetsAndCallback != null) {
+						commitInProgress = true;
+						LOG.info("Begin commit kafka's offset with sync for savepoint?");
+						consumer.commitSync(commitOffsetsAndCallback.f0);
+						LOG.info("After commit kafka's offset with sync for savepoint?");
+					}
+				}
+				// make sure the KafkaConsumer is closed
 				consumer.close();
 			}
 			catch (Throwable t) {
@@ -368,9 +398,81 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
 		return this;
 	}
 
+	public FlinkHighLevelKafkaConsumer<T> setCommitOffsetsPeriodAfterCheckpointDynamicDisabled(long commitOffsetsPeriod) {
+		checkArgument(commitOffsetsPeriod >= 5000L,
+			"commit offsets period must be greater than or equal to 5000 ms");
+		this.commitOffsetsPeriod = commitOffsetsPeriod;
+		return this;
+	}
+
+	@Override
+	public final void configureCommitOffsetsHandler(boolean enable) {
+		if (offsetCommitMode != OffsetCommitMode.ON_CHECKPOINTS) {
+			return;
+		}
+
+		if (!running) {
+			LOG.debug("configureCommitOffsetsHandler called on closed source");
+			return;
+		}
+
+		if (enable) {
+			stopCommitOffsetsHandler();
+			currentPeriodicCommitOffsetsHandler = executor.scheduleAtFixedRate(() -> commitOffsets(), 0L, commitOffsetsPeriod, TimeUnit.MILLISECONDS);
+			LOG.info("start commit offsets handler");
+		} else {
+			stopCommitOffsetsHandler();
+			LOG.info("stop commit offsets handler");
+		}
+	}
+
+	private void commitOffsets() {
+		if (!running) {
+			LOG.debug("commitOffsets called on closed source");
+			return;
+		}
+
+		try {
+			Map<TopicPartition, OffsetAndMetadata> currentSnapshot = new HashMap<>(subscribedPartitionStates.size());
+			for (Map.Entry<TopicPartition, Long> entry: subscribedPartitionStates.entrySet()) {
+				currentSnapshot.put(entry.getKey(), new OffsetAndMetadata(entry.getValue()));
+			}
+			nextOffsetsToCommit.getAndSet(Tuple2.of(currentSnapshot, offsetCommitCallback));
+		} catch (Exception e) {
+			LOG.warn("commitInternalOffsetsToKafka got Exception ", e);
+		}
+	}
+
+	private void stopCommitOffsetsHandler() {
+		if (currentPeriodicCommitOffsetsHandler != null) {
+			currentPeriodicCommitOffsetsHandler.cancel(true);
+			currentPeriodicCommitOffsetsHandler = null;
+		}
+	}
+
 	@Override
 	public void cancel() {
 		running = false;
+		if (executor != null) {
+			try {
+				executor.shutdownNow();
+			} catch (Exception e) {
+				executor.shutdownNow();
+			}
+		}
+	}
+	@Override
+	public void close() throws Exception {
+		cancel();
+		Exception exception = null;
+		try {
+			super.close();
+		} catch (Exception e) {
+			exception = ExceptionUtils.firstOrSuppressed(e, exception);
+		}
+		if (exception != null) {
+			throw exception;
+		}
 	}
 
 	@Override
