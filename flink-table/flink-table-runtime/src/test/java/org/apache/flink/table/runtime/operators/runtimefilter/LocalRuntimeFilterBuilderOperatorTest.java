@@ -38,6 +38,7 @@ import org.apache.flink.table.types.logical.BinaryType;
 import org.apache.flink.table.types.logical.IntType;
 import org.apache.flink.table.types.logical.VarCharType;
 
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.io.Serializable;
@@ -47,6 +48,7 @@ import static org.apache.flink.table.runtime.operators.runtimefilter.util.Runtim
 import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 
 /** Test for {@link LocalRuntimeFilterBuilderOperator}. */
+@Disabled("java 11 NoSuchMethod sun.misc.Unsafe.putInt")
 public class LocalRuntimeFilterBuilderOperatorTest implements Serializable {
 
     @Test

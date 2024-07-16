@@ -1,3 +1,3 @@
 [submodule "docs/themes/book"]
 	path = docs/themes/book
-	url = git@git.corp.kuaishou.com:ks-dataarc/computing/hugo-book.git 
+	url = git@git.corp.kuaishou.com:ks-dataarc/computing/hugo-book.git

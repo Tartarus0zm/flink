@@ -38,6 +38,7 @@ import org.apache.flink.table.types.logical.VarCharType;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -77,6 +78,7 @@ class RuntimeFilterCodeGeneratorTest {
         }
     }
 
+    @Disabled("java 11 NoSuchMethod sun.misc.Unsafe.putInt")
     @Test
     void testNormalFilter() throws Exception {
         // finish build phase

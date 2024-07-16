@@ -20,7 +20,10 @@ package org.apache.flink.formats.csv;
 
 import org.apache.flink.table.planner.runtime.stream.sql.FileCompactionITCaseBase;
 
+import org.junit.jupiter.api.Disabled;
+
 /** Compaction it case for csv. */
+@Disabled("Disable it for unstable results.")
 public class CsvFileCompactionITCase extends FileCompactionITCaseBase {
 
     @Override

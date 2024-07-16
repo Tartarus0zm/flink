@@ -37,6 +37,7 @@ under the License.
 		<test.parameterProgram.name>parameter-program</test.parameterProgram.name>
 		<test.ParameterProgramNoManifest.name>parameter-program-without-manifest</test.ParameterProgramNoManifest.name>
 		<test.ParameterProgramWithEagerSink.name>parameter-program-with-eager-sink</test.ParameterProgramWithEagerSink.name>
+		<npm.proxy>--registry https://registry.npmmirror.com</npm.proxy>
 	</properties>
 
 	<dependencies>

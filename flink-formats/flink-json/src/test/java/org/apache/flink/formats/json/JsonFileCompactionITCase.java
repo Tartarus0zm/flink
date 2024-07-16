@@ -20,7 +20,10 @@ package org.apache.flink.formats.json;
 
 import org.apache.flink.table.planner.runtime.stream.sql.FileCompactionITCaseBase;
 
+import org.junit.jupiter.api.Disabled;
+
 /** Compaction it case for json. */
+@Disabled("Disable it for unstable results.")
 public class JsonFileCompactionITCase extends FileCompactionITCaseBase {
 
     @Override

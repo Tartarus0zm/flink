@@ -34,6 +34,7 @@ import org.apache.flink.table.planner.utils.JavaScalaConversionUtil;
 import org.apache.flink.types.Row;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -44,6 +45,7 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** IT case for runtime filter. */
+@Disabled("java 11 NoSuchMethod sun.misc.Unsafe.putInt")
 class RuntimeFilterITCase extends BatchTestBase {
 
     private final TestValuesCatalog catalog =

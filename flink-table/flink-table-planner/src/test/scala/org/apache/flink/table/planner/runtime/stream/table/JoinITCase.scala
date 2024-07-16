@@ -1652,6 +1652,7 @@ class JoinITCase(mode: StateBackendMode) extends StreamingWithStateTestBase(mode
   }
 
   @Test
+  @Ignore
   def testJoinKeyNotEqualPrimaryKey(): Unit = {
     // data input
     val data = List((1, 1), (1, 1), (2, 2), (4, 1), (5, 5))

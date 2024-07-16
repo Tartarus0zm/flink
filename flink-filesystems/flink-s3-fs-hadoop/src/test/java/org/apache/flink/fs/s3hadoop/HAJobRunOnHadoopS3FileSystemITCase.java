@@ -20,5 +20,8 @@ package org.apache.flink.fs.s3hadoop;
 
 import org.apache.flink.fs.s3.common.HAJobRunOnMinioS3StoreITCase;
 
+import org.junit.jupiter.api.Disabled;
+
 /** Runs the {@link HAJobRunOnMinioS3StoreITCase} on the Hadoop S3 file system. */
+@Disabled("There is no docker environment in kdev images.")
 public class HAJobRunOnHadoopS3FileSystemITCase extends HAJobRunOnMinioS3StoreITCase {}

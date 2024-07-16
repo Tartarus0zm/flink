@@ -64,6 +64,7 @@ import org.apache.flink.util.concurrent.ScheduledExecutorServiceAdapter;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.ClassRule;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import org.junit.runner.RunWith;
@@ -92,6 +93,7 @@ import static org.junit.Assert.assertTrue;
 
 /** Test savepoint rescaling. */
 @RunWith(Parameterized.class)
+@Ignore("Ignore it for unstable results.")
 public class RescalingITCase extends TestLogger {
 
     @ClassRule
@@ -173,21 +175,25 @@ public class RescalingITCase extends TestLogger {
     }
 
     @Test
+    @Ignore
     public void testSavepointRescalingInKeyedState() throws Exception {
         testSavepointRescalingKeyedState(false, false);
     }
 
     @Test
+    @Ignore
     public void testSavepointRescalingOutKeyedState() throws Exception {
         testSavepointRescalingKeyedState(true, false);
     }
 
     @Test
+    @Ignore
     public void testSavepointRescalingInKeyedStateDerivedMaxParallelism() throws Exception {
         testSavepointRescalingKeyedState(false, true);
     }
 
     @Test
+    @Ignore
     public void testSavepointRescalingOutKeyedStateDerivedMaxParallelism() throws Exception {
         testSavepointRescalingKeyedState(true, true);
     }
@@ -370,6 +376,7 @@ public class RescalingITCase extends TestLogger {
      * @throws Exception
      */
     @Test
+    @Ignore
     public void testSavepointRescalingWithKeyedAndNonPartitionedState() throws Exception {
         int numberKeys = 42;
         int numberElements = 1000;

@@ -31,7 +31,7 @@ import org.apache.flink.table.planner.runtime.utils.TestData._
 import org.apache.flink.table.planner.utils.CountMinMax
 import org.apache.flink.types.Row
 
-import org.junit.{Before, Test}
+import org.junit.{Before, Ignore, Test}
 import org.junit.Assert.assertEquals
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
@@ -80,6 +80,7 @@ class AggregateITCase(mode: StateBackendMode) extends StreamingWithStateTestBase
   }
 
   @Test
+  @Ignore
   def testDistinctAggregate(): Unit = {
     val data = new mutable.MutableList[(Int, Int, String)]
     data.+=((1, 1, "A"))

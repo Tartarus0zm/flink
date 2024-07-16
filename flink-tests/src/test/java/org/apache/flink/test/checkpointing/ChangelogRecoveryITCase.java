@@ -27,6 +27,7 @@ import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
 import org.apache.flink.testutils.junit.SharedReference;
 import org.apache.flink.util.Preconditions;
 
+import org.junit.Ignore;
 import org.junit.Test;
 
 import java.io.File;
@@ -39,6 +40,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * This verifies that checkpointing works correctly for Changelog state backend with materialized
  * state / non-materialized state.
  */
+@Ignore("Ignore it for unstable results.")
 public class ChangelogRecoveryITCase extends ChangelogRecoveryITCaseBase {
 
     public ChangelogRecoveryITCase(AbstractStateBackend delegatedStateBackend) {

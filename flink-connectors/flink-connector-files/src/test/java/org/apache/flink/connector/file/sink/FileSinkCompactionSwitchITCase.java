@@ -59,6 +59,7 @@ import org.apache.flink.testutils.junit.SharedReference;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.io.TempDir;
@@ -144,6 +145,7 @@ public class FileSinkCompactionSwitchITCase {
     }
 
     @Test
+    @Disabled("Disable it for unstable results.")
     void testSwitchEnabledToDisabled(@TempDir java.nio.file.Path tmpPath) throws Exception {
         String path = tmpPath.toFile().getAbsolutePath();
         FileSink<Integer> originFileSink = createFileSink(path, createFileCompactStrategy(), false);

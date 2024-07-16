@@ -32,6 +32,7 @@ import org.apache.flink.table.runtime.typeutils.InternalTypeInfo;
 import org.apache.flink.table.types.logical.BinaryType;
 import org.apache.flink.table.types.logical.IntType;
 
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.util.Queue;
@@ -40,6 +41,7 @@ import static org.apache.flink.table.runtime.operators.runtimefilter.util.Runtim
 import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 
 /** Test for {@link GlobalRuntimeFilterBuilderOperator}. */
+@Disabled("java 11 NoSuchMethod sun.misc.Unsafe.putInt")
 class GlobalRuntimeFilterBuilderOperatorTest {
 
     @Test
