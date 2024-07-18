@@ -39,8 +39,14 @@ public class KafkaUtils {
 	public static final String FLINK_KAFKA_CONSUMER09_CLASS_NAME = "FlinkKafkaConsumer09";
 	public static final String FLINK_KAFKA_CONSUMER010_CLASS_NAME = "FlinkKafkaConsumer010";
 	public static final String FLINK_KAFKA_CONSUMER011_CLASS_NAME = "FlinkKafkaConsumer011";
+	public static final String FLINK_KAFKA_HIGH_LEVEL_CONSUMER_CLASS_NAME = "FlinkHighLevelKafkaConsumer";
+	public static final String FLINK_KAFKA_UNIFIED_CONSUMER_CLASS_NAME = "KwaiFlinkUnifiedKafkaConsumer";
 
-	private static final String SOURCE_NAME_REGEX = SOURCE_NAME_PREFIX + "\\(.*;.*;.*\\)";
+	public static final String HIGH_LEVEL_SOURCE_NAME_PREFIX = FLINK_KAFKA_HIGH_LEVEL_CONSUMER_CLASS_NAME;
+
+	public static final String SOURCE_NAME_REGEX = ".*" + SOURCE_NAME_PREFIX + "\\(.*;.*;.*\\)";
+
+	public static final String TOPIC_NAME_REPLACE_REGEX = ".*" + SOURCE_NAME_PREFIX + "\\(";
 
 	private KafkaUtils() {}
 
@@ -65,7 +71,7 @@ public class KafkaUtils {
 			return finalPartitions;
 		}
 
-		String cluster = sourceNameRaw[0].replaceAll(SOURCE_NAME_PREFIX + "\\(", "");
+		String cluster = sourceNameRaw[0].replaceAll(TOPIC_NAME_REPLACE_REGEX, "");
 		String[] topics = sourceNameRaw[1].split(",");
 
 		if ("null".equals(cluster)) {

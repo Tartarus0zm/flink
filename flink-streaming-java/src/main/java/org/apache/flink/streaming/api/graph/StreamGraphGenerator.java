@@ -65,6 +65,8 @@ import static org.apache.flink.streaming.util.KafkaUtils.FLINK_KAFKA_CONSUMER010
 import static org.apache.flink.streaming.util.KafkaUtils.FLINK_KAFKA_CONSUMER011_CLASS_NAME;
 import static org.apache.flink.streaming.util.KafkaUtils.FLINK_KAFKA_CONSUMER08_CLASS_NAME;
 import static org.apache.flink.streaming.util.KafkaUtils.FLINK_KAFKA_CONSUMER09_CLASS_NAME;
+import static org.apache.flink.streaming.util.KafkaUtils.FLINK_KAFKA_HIGH_LEVEL_CONSUMER_CLASS_NAME;
+import static org.apache.flink.streaming.util.KafkaUtils.FLINK_KAFKA_UNIFIED_CONSUMER_CLASS_NAME;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
 /**
@@ -856,7 +858,9 @@ public class StreamGraphGenerator {
 		return (FLINK_KAFKA_CONSUMER08_CLASS_NAME.equals(sourceClassName) ||
 			FLINK_KAFKA_CONSUMER09_CLASS_NAME.equals(sourceClassName) ||
 			FLINK_KAFKA_CONSUMER010_CLASS_NAME.equals(sourceClassName) ||
-			FLINK_KAFKA_CONSUMER011_CLASS_NAME.equals(sourceClassName)) &&
+			FLINK_KAFKA_CONSUMER011_CLASS_NAME.equals(sourceClassName) ||
+			FLINK_KAFKA_HIGH_LEVEL_CONSUMER_CLASS_NAME.equals(sourceClassName) ||
+			FLINK_KAFKA_UNIFIED_CONSUMER_CLASS_NAME.equals(sourceClassName)) &&
 			executionConfig.getKafkaConfig().isSourceParallelismNormalization();
 	}
 }

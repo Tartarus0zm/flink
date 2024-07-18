@@ -123,4 +123,11 @@ public class KafkaOptions {
 			.doubleType()
 			.defaultValue(-1d)
 			.withDescription("Limit sink's total qps. Default value -1 means no limit.");
+
+	public static final ConfigOption<String> KWAI_KAFKA_CONSUMER_STRATEGY =
+		ConfigOptions.key("kafka.consumer.strategy")
+			.stringType()
+			.defaultValue("FlinkKafkaConsumer010")
+			.withDescription("We provided a unified kafka consumer api for user, this consumer is a proxy for kafka consumer." +
+				"default is low level consumer.");
 }

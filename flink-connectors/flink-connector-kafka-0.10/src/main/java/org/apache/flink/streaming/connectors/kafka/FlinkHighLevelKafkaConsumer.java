@@ -3,6 +3,8 @@ package org.apache.flink.streaming.connectors.kafka;
 import com.kuaishou.keycenter.security.CoderException;
 import com.kuaishou.keycenter.security.KeyExchangeEncryptor;
 import org.apache.commons.collections.map.LinkedMap;
+import org.apache.flink.api.common.eventtime.WatermarkStrategy;
+import org.apache.flink.api.common.io.ratelimiting.FlinkConnectorRateLimiter;
 import org.apache.flink.api.common.serialization.DeserializationSchema;
 import org.apache.flink.api.common.state.ListState;
 import org.apache.flink.api.common.state.ListStateDescriptor;
@@ -17,12 +19,16 @@ import org.apache.flink.runtime.state.CheckpointListener;
 import org.apache.flink.runtime.state.FunctionInitializationContext;
 import org.apache.flink.runtime.state.FunctionSnapshotContext;
 import org.apache.flink.streaming.api.checkpoint.CheckpointedFunction;
+import org.apache.flink.streaming.api.functions.AssignerWithPeriodicWatermarks;
+import org.apache.flink.streaming.api.functions.AssignerWithPunctuatedWatermarks;
 import org.apache.flink.streaming.api.functions.source.RichParallelSourceFunction;
 import org.apache.flink.streaming.api.operators.StreamingRuntimeContext;
 import org.apache.flink.streaming.connectors.kafka.config.OffsetCommitMode;
 import org.apache.flink.streaming.connectors.kafka.config.OffsetCommitModes;
 import org.apache.flink.streaming.connectors.kafka.config.StartupMode;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaCommitCallback;
+import org.apache.flink.streaming.connectors.kafka.internals.KafkaDeserializationSchemaWrapper;
+import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartition;
 import org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants;
 import org.apache.flink.streaming.connectors.kafka.internals.util.KafkaUtils;
 import org.apache.flink.util.ExceptionUtils;
@@ -53,6 +59,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Pattern;
 
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.COMMITS_FAILED_METRICS_COUNTER;
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.COMMITS_SUCCEEDED_METRICS_COUNTER;
@@ -62,7 +69,9 @@ import static org.apache.flink.util.PropertiesUtil.getBoolean;
 public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T> implements
 	CheckpointListener,
 	ResultTypeQueryable<T>,
-	CheckpointedFunction {
+	CheckpointedFunction,
+	FlinkUnifiedKafkaConsumer<T> {
+
 	protected static final Logger LOG = LoggerFactory.getLogger(FlinkHighLevelKafkaConsumer.class);
 
 	private static final int MAX_ABNORMAL_COMMIT_NUM = 3;
@@ -92,7 +101,7 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
 
 	private final String topic;
 	private final Properties properties;
-	private final DeserializationSchema<T> deserializer;
+	private final KafkaDeserializationSchema<T> deserializer;
 
 	private KafkaConsumer<byte[], byte[]> consumer;
 
@@ -118,10 +127,18 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
 	private OffsetCommitMode offsetCommitMode;
 
 	public FlinkHighLevelKafkaConsumer(String topic, DeserializationSchema<T> valueDeserializer, Properties props) {
-		this.topic = topic;
+		this(Collections.singletonList(topic), new KafkaDeserializationSchemaWrapper<>(valueDeserializer), props);
+	}
+
+	public FlinkHighLevelKafkaConsumer(List<String> topics, KafkaDeserializationSchema<T> valueDeserializer, Properties props) {
+		this.topic = topics.get(0);
 		this.deserializer = valueDeserializer;
 		this.properties = props;
 		this.nextOffsetsToCommit = new AtomicReference<>();
+	}
+
+	public FlinkHighLevelKafkaConsumer(Pattern subscriptionPattern, KafkaDeserializationSchema<T> valueDeserializer, Properties props) {
+		throw new UnsupportedOperationException();
 	}
 
 	// No use, actually.
@@ -243,7 +260,7 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
 					List<ConsumerRecord<byte[], byte[]>> partitionRecords = records.records(partition);
 					for (ConsumerRecord<byte[], byte[]> record: partitionRecords) {
 						synchronized (checkpointLock) {
-							sourceContext.collect(deserializer.deserialize(decryptRecordValue(record).value()));
+							sourceContext.collect(deserializer.deserialize(decryptRecordValue(record)));
 							subscribedPartitionStates.put(partition, record.offset() + 1);
 						}
 						if (emitCounter++ % 100 == 0 && record.timestamp() != 0) {
@@ -382,17 +399,6 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
 		}
 	}
 
-//    No support
-//    public FlinkHighLevelKafkaConsumer<T> setStartFromEarliest() {
-//        this.startupMode = StartupMode.EARLIEST;
-//        return this;
-//    }
-//
-//    public FlinkHighLevelKafkaConsumer<T> setStartFromLatest() {
-//        this.startupMode = StartupMode.LATEST;
-//        return this;
-//    }
-
 	public FlinkHighLevelKafkaConsumer<T> enableDataDecryption() {
 		this.enableDataDecryption = true;
 		return this;
@@ -403,6 +409,100 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
 			"commit offsets period must be greater than or equal to 5000 ms");
 		this.commitOffsetsPeriod = commitOffsetsPeriod;
 		return this;
+	}
+
+	@Override
+	public FlinkUnifiedKafkaConsumer<T> setCommitOffsetsOnCheckpoints(boolean commitOnCheckpoints) {
+		checkArgument(commitOnCheckpoints,
+			"kwai high level kafka consumer must be commit offset on checkpoint!");
+		return this;
+	}
+
+	@Override
+	public String getName() {
+		return org.apache.flink.streaming.util.KafkaUtils.HIGH_LEVEL_SOURCE_NAME_PREFIX + "(" +
+			properties.getProperty(KafkaUtils.KWAI_KAFKA_TOPIC_CLUSTER) + ";" + getTopics() +
+			";" + properties.getProperty(ConsumerConfig.GROUP_ID_CONFIG) + ")";
+	}
+
+    public FlinkHighLevelKafkaConsumer<T> setStartFromEarliest() {
+		// not support yet
+		throw new UnsupportedOperationException();
+    }
+
+    public FlinkHighLevelKafkaConsumer<T> setStartFromLatest() {
+		// not support yet
+		throw new UnsupportedOperationException();
+    }
+
+	private String getTopics() {
+		return topic;
+	}
+
+	@Override
+	public FlinkUnifiedKafkaConsumer<T> setStartFromGroupOffsets() {
+		// not support yet
+		throw new UnsupportedOperationException();
+	}
+
+	@Override
+	public FlinkUnifiedKafkaConsumer<T> setStartFromTimestamp(long startupOffsetsTimestamp) {
+		// not support yet
+		throw new UnsupportedOperationException();
+	}
+
+	@Override
+	public FlinkUnifiedKafkaConsumer<T> setStartFromSpecificOffsets(Map<KafkaTopicPartition, Long> specificStartupOffsets) {
+		// not support yet
+		throw new UnsupportedOperationException();
+	}
+
+	@Override
+	public FlinkUnifiedKafkaConsumer<T> assignTimestampsAndWatermarks(WatermarkStrategy<T> watermarkStrategy) {
+		// not support yet
+		throw new UnsupportedOperationException();
+	}
+
+	@Override
+	public FlinkUnifiedKafkaConsumer<T> assignTimestampsAndWatermarks(AssignerWithPunctuatedWatermarks<T> assigner) {
+		// not support yet
+		throw new UnsupportedOperationException();
+	}
+
+	@Override
+	public FlinkUnifiedKafkaConsumer<T> assignTimestampsAndWatermarks(AssignerWithPeriodicWatermarks<T> assigner) {
+		// not support yet
+		throw new UnsupportedOperationException();
+	}
+
+	@Override
+	public FlinkUnifiedKafkaConsumer<T> disableFilterRestoredPartitionsWithSubscribedTopics() {
+		// not support yet
+		throw new UnsupportedOperationException();
+	}
+
+	@Override
+	public FlinkUnifiedKafkaConsumer<T> enableKafkaSourceMetric(KafkaSourceMetricConfig<T> kafkaSourceMetricConfig) {
+		// not support yet
+		throw new UnsupportedOperationException();
+	}
+
+	@Override
+	public void setKafkaSourceSampleFunction(KafkaSourceSampleFunction<T> kafkaSourceSampleFunction) {
+		// not support yet
+		throw new UnsupportedOperationException();
+	}
+
+	@Override
+	public void setRateLimiter(FlinkConnectorRateLimiter kafkaRateLimiter) {
+		// not support yet
+		throw new UnsupportedOperationException();
+	}
+
+	@Override
+	public FlinkConnectorRateLimiter getRateLimiter() {
+		// not support yet
+		throw new UnsupportedOperationException();
 	}
 
 	@Override
