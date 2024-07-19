@@ -260,8 +260,10 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
 					List<ConsumerRecord<byte[], byte[]>> partitionRecords = records.records(partition);
 					for (ConsumerRecord<byte[], byte[]> record: partitionRecords) {
 						synchronized (checkpointLock) {
-							sourceContext.collect(deserializer.deserialize(decryptRecordValue(record)));
-							subscribedPartitionStates.put(partition, record.offset() + 1);
+							if (running) {
+								sourceContext.collect(deserializer.deserialize(decryptRecordValue(record)));
+								subscribedPartitionStates.put(partition, record.offset() + 1);
+							}
 						}
 						if (emitCounter++ % 100 == 0 && record.timestamp() != 0) {
 							kafkaToFlinkRecordLatency.update(System.currentTimeMillis() - record.timestamp());
@@ -276,18 +278,6 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
 			}
 		} finally {
 			try {
-				LOG.warn("Exit the loop and check if the offset needs to be submitted.");
-				// Ensure to be in the same kafka thread, or kafka client will throw exception.
-				if (!commitInProgress) {
-					final Tuple2<Map<TopicPartition, OffsetAndMetadata>, KafkaCommitCallback> commitOffsetsAndCallback =
-						nextOffsetsToCommit.get();
-					if (commitOffsetsAndCallback != null) {
-						commitInProgress = true;
-						LOG.info("Begin commit kafka's offset with sync for savepoint?");
-						consumer.commitSync(commitOffsetsAndCallback.f0);
-						LOG.info("After commit kafka's offset with sync for savepoint?");
-					}
-				}
 				// make sure the KafkaConsumer is closed
 				consumer.close();
 			}
@@ -558,6 +548,21 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
 				executor.shutdownNow();
 			} catch (Exception e) {
 				executor.shutdownNow();
+			}
+		}
+		// try best for savepoint to commit kafka offset
+		LOG.warn("Cancel task and check if the offset needs to be submitted.");
+		// this will be exec in task thread
+		if (!commitInProgress) {
+			final Tuple2<Map<TopicPartition, OffsetAndMetadata>, KafkaCommitCallback> commitOffsetsAndCallback =
+				nextOffsetsToCommit.get();
+			if (commitOffsetsAndCallback != null) {
+				commitInProgress = true;
+				LOG.info("Begin commit kafka's offset with sync for savepoint?");
+				consumer.commitSync(commitOffsetsAndCallback.f0);
+				LOG.info("After commit kafka's offset with sync for savepoint?");
+				nextOffsetsToCommit.set(null);
+				commitInProgress = false;
 			}
 		}
 	}
