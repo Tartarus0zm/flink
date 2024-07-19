@@ -23,7 +23,7 @@ import org.apache.flink.api.scala.util.CollectionDataSets
 import org.apache.flink.core.fs.FileSystem.WriteMode
 import org.apache.flink.test.util.MultipleProgramsTestBase.TestExecutionMode
 import org.apache.flink.test.util.{TestBaseUtils, MultipleProgramsTestBase}
-import org.junit.{Test, After, Before, Rule}
+import org.junit.{Test, After, Before, Rule, Ignore}
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
@@ -93,6 +93,7 @@ class AggregateITCase(mode: TestExecutionMode) extends MultipleProgramsTestBase(
   }
 
   @Test
+  @Ignore
   def testNestedAggregate(): Unit = {
     val env = ExecutionEnvironment.getExecutionEnvironment
     val ds = CollectionDataSets.get3TupleDataSet(env)

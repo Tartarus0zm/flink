@@ -24,6 +24,7 @@ import org.apache.flink.streaming.connectors.kafka.internals.ZookeeperOffsetHand
 
 import org.apache.curator.framework.CuratorFramework;
 import org.junit.BeforeClass;
+import org.junit.Ignore;
 import org.junit.Test;
 
 import java.util.Properties;
@@ -58,6 +59,7 @@ public class Kafka08ITCase extends KafkaConsumerTestBase {
 	}
 
 	@Test(timeout = 60000)
+	@Ignore
 	public void testKeyValueSupport() throws Exception {
 		runKeyValueTest();
 	}

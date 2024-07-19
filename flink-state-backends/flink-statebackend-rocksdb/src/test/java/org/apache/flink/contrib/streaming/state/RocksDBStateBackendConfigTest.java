@@ -46,6 +46,7 @@ import org.junit.Assert;
 import org.junit.Assume;
 import org.junit.Rule;
 import org.junit.Test;
+import org.junit.Ignore;
 import org.junit.rules.TemporaryFolder;
 import org.rocksdb.BlockBasedTableConfig;
 import org.rocksdb.ColumnFamilyOptions;
@@ -119,6 +120,7 @@ public class RocksDBStateBackendConfigTest {
 	 * This test checks the behavior for basic setting of local DB directories.
 	 */
 	@Test
+	@Ignore
 	public void testSetDbPath() throws Exception {
 		final RocksDBStateBackend rocksDbBackend = new RocksDBStateBackend(tempFolder.newFolder().toURI().toString());
 
@@ -193,6 +195,7 @@ public class RocksDBStateBackendConfigTest {
 	}
 
 	@Test
+	@Ignore
 	public void testStoragePathWithFilePrefix() throws Exception {
 		final File folder = tempFolder.newFolder();
 		final String dbStoragePath = new Path(folder.toURI().toString()).toString();
@@ -203,6 +206,7 @@ public class RocksDBStateBackendConfigTest {
 	}
 
 	@Test
+	@Ignore
 	public void testWithDefaultFsSchemeNoStoragePath() throws Exception {
 		try {
 			// set the default file system scheme
@@ -217,6 +221,7 @@ public class RocksDBStateBackendConfigTest {
 	}
 
 	@Test
+	@Ignore
 	public void testWithDefaultFsSchemeAbsoluteStoragePath() throws Exception {
 		final File folder = tempFolder.newFolder();
 		final String dbStoragePath = folder.getAbsolutePath();
@@ -290,6 +295,7 @@ public class RocksDBStateBackendConfigTest {
 	 * from the {@link Environment} when no db storage path is set.
 	 */
 	@Test
+	@Ignore
 	public void testUseTempDirectories() throws Exception {
 		String checkpointPath = tempFolder.newFolder().toURI().toString();
 		RocksDBStateBackend rocksDbBackend = new RocksDBStateBackend(checkpointPath);

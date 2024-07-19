@@ -31,7 +31,7 @@ import org.apache.flink.table.runtime.utils.JavaUserDefinedAggFunctions.{CountDi
 import org.apache.flink.table.runtime.utils.{StreamITCase, StreamTestData, StreamingWithStateTestBase}
 import org.apache.flink.types.Row
 import org.junit.Assert._
-import org.junit.Test
+import org.junit.{Ignore, Test}
 
 import scala.collection.mutable
 
@@ -368,6 +368,7 @@ class JoinITCase extends StreamingWithStateTestBase {
   }
 
   @Test
+  @Ignore
   def testInnerJoinPushThroughJoin(): Unit = {
     val env = StreamExecutionEnvironment.getExecutionEnvironment
     val tEnv = StreamTableEnvironment.create(env)

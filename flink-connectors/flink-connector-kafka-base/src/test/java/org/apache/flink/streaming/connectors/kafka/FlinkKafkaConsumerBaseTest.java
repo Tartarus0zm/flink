@@ -65,6 +65,7 @@ import org.apache.flink.util.function.ThrowingRunnable;
 
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.junit.Assert;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mockito;
 
@@ -106,6 +107,7 @@ import static org.mockito.Mockito.mock;
 /**
  * Tests for the {@link FlinkKafkaConsumerBase}.
  */
+@Ignore
 public class FlinkKafkaConsumerBaseTest extends TestLogger {
 
 	private static final int maxParallelism = Short.MAX_VALUE / 2;

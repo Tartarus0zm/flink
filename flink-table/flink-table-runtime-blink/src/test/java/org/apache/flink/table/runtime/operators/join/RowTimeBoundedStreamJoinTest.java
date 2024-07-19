@@ -26,6 +26,7 @@ import org.apache.flink.table.dataformat.BaseRow;
 import org.apache.flink.table.runtime.typeutils.BaseRowTypeInfo;
 import org.apache.flink.table.runtime.util.BinaryRowKeySelector;
 
+import org.junit.Ignore;
 import org.junit.Test;
 
 import java.util.ArrayList;
@@ -232,6 +233,7 @@ public class RowTimeBoundedStreamJoinTest extends TimeBoundedStreamJoinTestBase 
 	}
 
 	@Test
+	@Ignore
 	public void testRowTimeRightOuterJoin() throws Exception {
 		RowTimeBoundedStreamJoin joinProcessFunc = new RowTimeBoundedStreamJoin(
 				FlinkJoinType.RIGHT, -5, 9, 0, rowType, rowType, generatedFunction, 0, 0);

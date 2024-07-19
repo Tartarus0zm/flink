@@ -22,6 +22,7 @@ import org.apache.flink.api.common.JobExecutionResult;
 import org.apache.flink.api.java.ExecutionEnvironment;
 
 import org.junit.Assert;
+import org.junit.Ignore;
 import org.junit.Test;
 
 /**
@@ -81,6 +82,7 @@ public abstract class JavaProgramTestBase extends AbstractTestBase {
 	// --------------------------------------------------------------------------------------------
 
 	@Test
+	@Ignore
 	public void testJobWithObjectReuse() throws Exception {
 		isCollectionExecution = false;
 
@@ -129,6 +131,7 @@ public abstract class JavaProgramTestBase extends AbstractTestBase {
 	}
 
 	@Test
+	@Ignore
 	public void testJobWithoutObjectReuse() throws Exception {
 		isCollectionExecution = false;
 

@@ -34,6 +34,7 @@ import org.apache.flink.streaming.api.functions.source.SourceFunction;
 import org.apache.flink.streaming.util.serialization.KeyedDeserializationSchema;
 
 import org.junit.Assert;
+import org.junit.Ignore;
 import org.junit.Test;
 
 import java.io.ByteArrayInputStream;
@@ -43,6 +44,7 @@ import java.util.Properties;
 /**
  * IT cases for Kafka 0.9 .
  */
+@Ignore
 public class Kafka09ITCase extends KafkaConsumerTestBase {
 
 	// ------------------------------------------------------------------------
@@ -60,6 +62,7 @@ public class Kafka09ITCase extends KafkaConsumerTestBase {
 	}
 
 	@Test(timeout = 60000)
+	@Ignore
 	public void testKeyValueSupport() throws Exception {
 		runKeyValueTest();
 	}

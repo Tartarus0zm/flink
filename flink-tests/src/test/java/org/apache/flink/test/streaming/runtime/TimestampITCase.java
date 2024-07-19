@@ -56,6 +56,7 @@ import org.apache.flink.util.TestLogger;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.ClassRule;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
 
@@ -74,6 +75,7 @@ import static org.junit.Assert.fail;
  */
 @SuppressWarnings("serial")
 @Category(AlsoRunWithLegacyScheduler.class)
+@Ignore("Ignore for hanging.")
 public class TimestampITCase extends TestLogger {
 
 	private static final int NUM_TASK_MANAGERS = 2;

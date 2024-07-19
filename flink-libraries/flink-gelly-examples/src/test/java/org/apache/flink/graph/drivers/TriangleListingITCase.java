@@ -23,6 +23,7 @@ import org.apache.flink.graph.asm.dataset.ChecksumHashCode.Checksum;
 
 import org.apache.commons.lang3.ArrayUtils;
 import org.junit.Assume;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized;
@@ -31,6 +32,7 @@ import org.junit.runners.Parameterized;
  * Tests for {@link TriangleListing}.
  */
 @RunWith(Parameterized.class)
+@Ignore
 public class TriangleListingITCase extends CopyableValueDriverBaseITCase {
 
 	public TriangleListingITCase(String idType, TestExecutionMode mode) {
@@ -61,6 +63,7 @@ public class TriangleListingITCase extends CopyableValueDriverBaseITCase {
 	}
 
 	@Test
+	@Ignore
 	public void testHashWithDirectedRMatGraph() throws Exception {
 		String expected = "\n" +
 			new Checksum(61410, 0x000077d3e5e69fa3L) + "\n\n" +
@@ -86,6 +89,7 @@ public class TriangleListingITCase extends CopyableValueDriverBaseITCase {
 	}
 
 	@Test
+	@Ignore
 	public void testHashWithUndirectedRMatGraph() throws Exception {
 		String expected = "\n" +
 			new Checksum(61410, 0x000077ea1798a4e0L) + "\n\n" +

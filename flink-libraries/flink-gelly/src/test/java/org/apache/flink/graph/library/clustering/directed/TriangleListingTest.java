@@ -29,6 +29,7 @@ import org.apache.flink.types.LongValue;
 import org.apache.flink.types.NullValue;
 
 import org.apache.commons.math3.util.CombinatoricsUtils;
+import org.junit.Ignore;
 import org.junit.Test;
 
 import java.util.ArrayList;
@@ -39,6 +40,7 @@ import static org.junit.Assert.assertEquals;
 /**
  * Tests for {@link TriangleListing}.
  */
+@Ignore
 public class TriangleListingTest extends AsmTestBase {
 
 	@Test

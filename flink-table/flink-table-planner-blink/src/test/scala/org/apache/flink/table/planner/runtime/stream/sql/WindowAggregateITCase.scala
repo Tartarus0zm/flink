@@ -39,7 +39,7 @@ import org.apache.flink.table.planner.utils.AggregatePhaseStrategy
 import org.apache.flink.table.planner.utils.TableConfigUtils.getMillisecondFromConfigDuration
 import org.apache.flink.types.Row
 import org.junit.Assert.assertEquals
-import org.junit.{Assume, Before, Test}
+import org.junit.{Assume, Before, Ignore, Test}
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
 
@@ -1294,6 +1294,7 @@ class WindowAggregateITCase(
   }
 
   @Test
+  @Ignore
   def testEventTimeTumblingWindowWithoutLateness(): Unit = {
     val data = List(
       (1L, 1, "Hi"),

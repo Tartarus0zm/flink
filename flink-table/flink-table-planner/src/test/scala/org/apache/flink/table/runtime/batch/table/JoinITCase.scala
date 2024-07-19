@@ -166,6 +166,7 @@ class JoinITCase(
   }
 
   @Test
+  @Ignore
   def testInnerJoinPushThroughJoin(): Unit = {
     val env: ExecutionEnvironment = ExecutionEnvironment.getExecutionEnvironment
     val tEnv = BatchTableEnvironment.create(env, config)

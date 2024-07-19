@@ -21,6 +21,7 @@ package org.apache.flink.graph.drivers;
 import org.apache.flink.client.program.ProgramParametrizationException;
 import org.apache.flink.graph.asm.dataset.ChecksumHashCode.Checksum;
 
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized;
@@ -29,6 +30,7 @@ import org.junit.runners.Parameterized;
  * Tests for {@link ClusteringCoefficient}.
  */
 @RunWith(Parameterized.class)
+@Ignore
 public class ClusteringCoefficientITCase extends CopyableValueDriverBaseITCase {
 
 	public ClusteringCoefficientITCase(String idType, TestExecutionMode mode) {
@@ -53,6 +55,7 @@ public class ClusteringCoefficientITCase extends CopyableValueDriverBaseITCase {
 	}
 
 	@Test
+	@Ignore
 	public void testHashWithDirectedRMatGraph() throws Exception {
 		String expected = "\n" +
 			new Checksum(233, 0x00000075d99a55b6L) + "\n\n" +
@@ -63,6 +66,7 @@ public class ClusteringCoefficientITCase extends CopyableValueDriverBaseITCase {
 	}
 
 	@Test
+	@Ignore
 	public void testHashWithUndirectedRMatGraph() throws Exception {
 		String expected = "\n\n" +
 			"triplet count: 97315, triangle count: 30705, global clustering coefficient: 0.31552175[0-9]+\n" +

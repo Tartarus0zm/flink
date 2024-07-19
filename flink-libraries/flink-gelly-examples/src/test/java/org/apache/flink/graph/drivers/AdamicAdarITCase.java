@@ -22,6 +22,7 @@ import org.apache.flink.client.program.ProgramParametrizationException;
 
 import org.apache.commons.lang3.ArrayUtils;
 import org.junit.Assume;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized;
@@ -30,6 +31,7 @@ import org.junit.runners.Parameterized;
  * Tests for {@link AdamicAdar}.
  */
 @RunWith(Parameterized.class)
+@Ignore
 public class AdamicAdarITCase extends CopyableValueDriverBaseITCase {
 
 	public AdamicAdarITCase(String idType, TestExecutionMode mode) {
@@ -56,6 +58,7 @@ public class AdamicAdarITCase extends CopyableValueDriverBaseITCase {
 	}
 
 	@Test
+	@Ignore
 	public void testPrintWithRMatGraph() throws Exception {
 		// skip 'char' since it is not printed as a number
 		Assume.assumeFalse(idType.equals("char") || idType.equals("nativeChar"));

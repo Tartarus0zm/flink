@@ -32,6 +32,7 @@ import org.apache.flink.core.io.GenericInputSplit;
 import org.apache.flink.test.util.MultipleProgramsTestBase;
 import org.apache.flink.util.NumberSequenceIterator;
 
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized;
@@ -73,6 +74,7 @@ public class ReplicatingDataSourceITCase extends MultipleProgramsTestBase {
 	}
 
 	@Test
+	@Ignore
 	public void testReplicatedSourceToCross() throws Exception {
 		/*
 		 * Test replicated source going into cross

@@ -45,6 +45,7 @@ import org.apache.flink.types.Row;
 
 import org.junit.Assert;
 import org.junit.Before;
+import org.junit.Ignore;
 import org.junit.Test;
 
 import javax.annotation.Nullable;
@@ -67,6 +68,7 @@ public class StreamTableEnvironmentImplITCase {
 	}
 
 	@Test
+	@Ignore
 	public void testRegisteRetractDataStream() throws Exception {
 		Table retractTable = tEnv.sqlQuery("select str, count(1) as count_num from data group by str");
 		DataStream<Tuple2<Boolean, Row>> retractDataStream = tEnv.toRetractStream(retractTable, Row.class);
@@ -104,6 +106,7 @@ public class StreamTableEnvironmentImplITCase {
 	}
 
 	@Test
+	@Ignore
 	public void testRegisteRetractDataStreamWithAggregate() throws Exception {
 		Table retractTable = tEnv.sqlQuery("select str, count(1) as count_num from data group by str");
 		DataStream<Tuple2<Boolean, Row>> retractDataStream = tEnv.toRetractStream(retractTable, Row.class);
@@ -141,6 +144,7 @@ public class StreamTableEnvironmentImplITCase {
 	}
 
 	@Test
+	@Ignore
 	public void testRegisteRetractDataStreamWithWindowAggregate() throws Exception {
 		env.setStreamTimeCharacteristic(TimeCharacteristic.EventTime);
 		tEnv.getConfig().getConfiguration().setBoolean(

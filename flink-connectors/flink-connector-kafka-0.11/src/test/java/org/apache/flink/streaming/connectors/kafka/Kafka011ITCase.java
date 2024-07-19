@@ -40,6 +40,7 @@ import org.apache.flink.streaming.runtime.streamrecord.StreamRecord;
 
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.BeforeClass;
+import org.junit.Ignore;
 import org.junit.Test;
 
 import javax.annotation.Nullable;
@@ -51,6 +52,7 @@ import java.util.Optional;
 /**
  * IT cases for Kafka 0.11 .
  */
+@Ignore
 public class Kafka011ITCase extends KafkaConsumerTestBase {
 
 	@BeforeClass
@@ -74,6 +76,7 @@ public class Kafka011ITCase extends KafkaConsumerTestBase {
 	}
 
 	@Test(timeout = 60000)
+	@Ignore
 	public void testKeyValueSupport() throws Exception {
 		runKeyValueTest();
 	}

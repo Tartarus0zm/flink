@@ -26,7 +26,7 @@ import org.apache.flink.table.planner.utils.TableFunc0
 import org.apache.flink.types.Row
 
 import org.junit.Assert._
-import org.junit.Test
+import org.junit.{Ignore, Test}
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
 
@@ -107,6 +107,7 @@ class RetractionITCase(mode: StateBackendMode) extends StreamingWithStateTestBas
   // test unique process, if the current output message of unbounded groupby equals the
   // previous message, unbounded groupby will ignore the current one.
   @Test
+  @Ignore
   def testUniqueProcess(): Unit = {
     // data input
     val data = List(

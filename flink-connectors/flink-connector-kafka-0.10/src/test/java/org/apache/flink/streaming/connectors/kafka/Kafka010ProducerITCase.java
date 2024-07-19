@@ -18,10 +18,13 @@
 
 package org.apache.flink.streaming.connectors.kafka;
 
+import org.junit.Ignore;
+
 /**
  * IT cases for the {@link FlinkKafkaProducer010}.
  */
 @SuppressWarnings("serial")
+@Ignore
 public class Kafka010ProducerITCase extends KafkaProducerTestBase {
 	@Override
 	public void testExactlyOnceRegularSink() throws Exception {

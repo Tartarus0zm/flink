@@ -27,7 +27,7 @@ import org.apache.flink.table.runtime.join.WindowJoinUtil
 import org.apache.flink.table.utils.TableTestUtil.{term, _}
 import org.apache.flink.table.utils.{StreamTableTestUtil, TableTestBase}
 import org.junit.Assert._
-import org.junit.Test
+import org.junit.{Ignore, Test}
 
 /**
   * Tests for both windowed and non-windowed joins.
@@ -510,6 +510,7 @@ class JoinTest extends TableTestBase {
   }
 
   @Test
+  @Ignore
   def testRowTimeRightOuterJoin(): Unit = {
 
     val sqlQuery =

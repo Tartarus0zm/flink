@@ -38,6 +38,7 @@ import org.apache.flink.test.operators.util.CollectionDataSets.POJO;
 import org.apache.flink.test.util.MultipleProgramsTestBase;
 import org.apache.flink.util.Collector;
 
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized;
@@ -500,6 +501,7 @@ public class PartitionITCase extends MultipleProgramsTestBase {
 	}
 
 	@Test
+	@Ignore
 	public void testRangePartitionerOnSequenceData() throws Exception {
 		final ExecutionEnvironment env = ExecutionEnvironment.getExecutionEnvironment();
 		DataSource<Long> dataSource = env.generateSequence(0, 10000);

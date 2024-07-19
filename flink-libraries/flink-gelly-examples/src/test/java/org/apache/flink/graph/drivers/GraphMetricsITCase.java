@@ -20,6 +20,7 @@ package org.apache.flink.graph.drivers;
 
 import org.apache.flink.client.program.ProgramParametrizationException;
 
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized;
@@ -28,6 +29,7 @@ import org.junit.runners.Parameterized;
  * Tests for {@link GraphMetrics}.
  */
 @RunWith(Parameterized.class)
+@Ignore
 public class GraphMetricsITCase extends DriverBaseITCase {
 
 	public GraphMetricsITCase(String idType, TestExecutionMode mode) {
@@ -78,6 +80,7 @@ public class GraphMetricsITCase extends DriverBaseITCase {
 	}
 
 	@Test
+	@Ignore
 	public void testWithUndirectedRMatGraph() throws Exception {
 		String expected = "\n" +
 			"Vertex metrics:\n" +

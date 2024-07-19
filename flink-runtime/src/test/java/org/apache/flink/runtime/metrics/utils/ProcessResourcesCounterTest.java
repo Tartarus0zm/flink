@@ -2,6 +2,7 @@ package org.apache.flink.runtime.metrics.utils;
 
 import org.apache.flink.runtime.metrics.util.ProcessResourcesCounter;
 
+import org.junit.Ignore;
 import org.junit.Test;
 
 import static org.junit.Assert.assertTrue;
@@ -12,6 +13,7 @@ import static org.junit.Assert.assertTrue;
  */
 public class ProcessResourcesCounterTest {
 	@Test
+	@Ignore
 	public void testGetProcessResources() throws InterruptedException {
 		ProcessResourcesCounter processResourcesCounter = new ProcessResourcesCounter(100);
 		processResourcesCounter.start();

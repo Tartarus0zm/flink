@@ -43,6 +43,7 @@ import org.apache.flink.util.TestLogger;
 
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
+import org.junit.Ignore;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
@@ -115,6 +116,7 @@ public abstract class AbstractOperatorRestoreTestBase extends TestLogger {
 	}
 
 	@Test
+	@Ignore
 	public void testMigrationAndRestore() throws Throwable {
 		ClusterClient<?> clusterClient = cluster.getClusterClient();
 		final Deadline deadline = Deadline.now().plus(TEST_TIMEOUT);

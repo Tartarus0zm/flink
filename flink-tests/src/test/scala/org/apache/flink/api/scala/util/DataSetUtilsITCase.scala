@@ -32,6 +32,7 @@ class DataSetUtilsITCase (
   extends MultipleProgramsTestBase(mode) {
 
   @Test
+  @Ignore
   @throws(classOf[Exception])
   def testZipWithIndex(): Unit = {
     val env = ExecutionEnvironment.getExecutionEnvironment

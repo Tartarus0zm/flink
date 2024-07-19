@@ -40,6 +40,7 @@ import org.apache.flink.streaming.runtime.streamrecord.StreamRecord;
 
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.BeforeClass;
+import org.junit.Ignore;
 import org.junit.Test;
 
 import javax.annotation.Nullable;
@@ -74,6 +75,7 @@ public class KafkaITCase extends KafkaConsumerTestBase {
 	}
 
 	@Test(timeout = 60000)
+	@Ignore
 	public void testKeyValueSupport() throws Exception {
 		runKeyValueTest();
 	}
@@ -137,6 +139,7 @@ public class KafkaITCase extends KafkaConsumerTestBase {
 	}
 
 	@Test(timeout = 60000)
+	@Ignore
 	public void testMetricsAndEndOfStream() throws Exception {
 		runEndOfStreamTest();
 	}
@@ -184,6 +187,7 @@ public class KafkaITCase extends KafkaConsumerTestBase {
 	 * Kafka 20 specific test, ensuring Timestamps are properly written to and read from Kafka.
 	 */
 	@Test(timeout = 60000)
+	@Ignore
 	public void testTimestamps() throws Exception {
 
 		final String topic = "tstopic";

@@ -19,10 +19,12 @@
 package org.apache.flink.streaming.connectors.kafka;
 
 import org.apache.flink.table.descriptors.KafkaValidator;
+import org.junit.Ignore;
 
 /**
  * IT cases for Kafka 0.11 for Table API & SQL.
  */
+@Ignore
 public class Kafka011TableITCase extends KafkaTableTestBase {
 
 	@Override

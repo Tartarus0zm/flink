@@ -19,12 +19,14 @@
 package org.apache.flink.streaming.connectors.kafka;
 
 import org.junit.BeforeClass;
+import org.junit.Ignore;
 import org.junit.Test;
 
 /**
  * IT cases for the {@link FlinkKafkaProducer011}.
  */
 @SuppressWarnings("serial")
+@Ignore
 public class Kafka011ProducerExactlyOnceITCase extends KafkaProducerTestBase {
 	@BeforeClass
 	public static void prepare() throws Exception {

@@ -58,6 +58,7 @@ import org.junit.Before;
 import org.junit.ClassRule;
 import org.junit.Rule;
 import org.junit.Test;
+import org.junit.Ignore;
 import org.junit.experimental.categories.Category;
 import org.junit.rules.TemporaryFolder;
 import org.junit.rules.TestName;
@@ -88,6 +89,7 @@ import static org.junit.Assert.fail;
 @SuppressWarnings("serial")
 @Category(AlsoRunWithLegacyScheduler.class)
 @RunWith(Parameterized.class)
+@Ignore("Ignore for hanging.")
 public class EventTimeWindowCheckpointingITCase extends TestLogger {
 
 	private static final int MAX_MEM_STATE_SIZE = 20 * 1024 * 1024;

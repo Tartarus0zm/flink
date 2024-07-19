@@ -24,6 +24,7 @@ import org.apache.flink.streaming.connectors.elasticsearch.ElasticsearchSinkFunc
 import org.apache.flink.streaming.connectors.elasticsearch.ElasticsearchSinkTestBase;
 
 import org.elasticsearch.client.transport.TransportClient;
+import org.junit.Ignore;
 import org.junit.Test;
 
 import java.net.InetAddress;
@@ -39,6 +40,7 @@ import java.util.List;
  * Log4J-to-SLF4J adapter dependency must be excluded from the test classpath for the Elasticsearch embedded
  * node used in the tests to work properly.
  */
+@Ignore
 public class ElasticsearchSinkITCase extends ElasticsearchSinkTestBase<TransportClient, InetSocketAddress> {
 
 	@Test

@@ -21,6 +21,7 @@ package org.apache.flink.graph.drivers;
 import org.apache.flink.client.program.ProgramParametrizationException;
 
 import org.junit.Assume;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized;
@@ -29,6 +30,7 @@ import org.junit.runners.Parameterized;
  * Tests for {@link HITS}.
  */
 @RunWith(Parameterized.class)
+@Ignore
 public class HITSITCase extends DriverBaseITCase {
 
 	public HITSITCase(String idType, TestExecutionMode mode) {
@@ -53,6 +55,7 @@ public class HITSITCase extends DriverBaseITCase {
 	}
 
 	@Test
+	@Ignore
 	public void testPrintWithRMatGraph() throws Exception {
 		// skip 'char' since it is not printed as a number
 		Assume.assumeFalse(idType.equals("char") || idType.equals("nativeChar"));

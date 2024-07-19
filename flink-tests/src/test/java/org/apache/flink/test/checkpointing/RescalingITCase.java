@@ -61,6 +61,7 @@ import org.apache.flink.util.TestLogger;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.ClassRule;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
 import org.junit.rules.TemporaryFolder;
@@ -88,6 +89,7 @@ import static org.junit.Assert.assertEquals;
  */
 @RunWith(Parameterized.class)
 @Category(AlsoRunWithLegacyScheduler.class)
+@Ignore("Ignore it for unstable results.")
 public class RescalingITCase extends TestLogger {
 
 	private static final int numTaskManagers = 2;

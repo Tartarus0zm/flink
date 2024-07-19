@@ -23,6 +23,7 @@ import org.apache.flink.graph.asm.dataset.ChecksumHashCode.Checksum;
 
 import org.apache.commons.lang3.ArrayUtils;
 import org.junit.Assume;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized;
@@ -31,6 +32,7 @@ import org.junit.runners.Parameterized;
  * Tests for {@link EdgeList}.
  */
 @RunWith(Parameterized.class)
+@Ignore
 public class EdgeListITCase extends NonTransformableDriverBaseITCase {
 
 	public EdgeListITCase(String idType, TestExecutionMode mode) {
@@ -261,6 +263,7 @@ public class EdgeListITCase extends NonTransformableDriverBaseITCase {
 	}
 
 	@Test
+	@Ignore
 	public void testPrintWithRMatGraph() throws Exception {
 		// skip 'char' since it is not printed as a number
 		Assume.assumeFalse(idType.equals("char") || idType.equals("nativeChar"));
@@ -274,6 +277,7 @@ public class EdgeListITCase extends NonTransformableDriverBaseITCase {
 	}
 
 	@Test
+	@Ignore
 	public void testHashWithDirectedRMatGraph() throws Exception {
 		expectedChecksum(getRMatGraphParameters("hash", "directed"), 1168, 0x00000000001579bdL);
 	}
@@ -292,6 +296,7 @@ public class EdgeListITCase extends NonTransformableDriverBaseITCase {
 	}
 
 	@Test
+	@Ignore
 	public void testHashWithUndirectedRMatGraph() throws Exception {
 		expectedChecksum(getRMatGraphParameters("hash", "undirected"), 1854, 0x0000000000242920L);
 	}

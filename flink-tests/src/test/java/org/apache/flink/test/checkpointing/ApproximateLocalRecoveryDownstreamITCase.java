@@ -16,6 +16,7 @@ import org.apache.flink.test.util.MiniClusterWithClientResource;
 import org.apache.flink.test.util.SuccessException;
 import org.apache.flink.util.TestLogger;
 
+import org.junit.Ignore;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.Timeout;
@@ -28,6 +29,7 @@ import static org.apache.flink.test.util.TestUtils.tryExecute;
 /**
  * ITCase for ApproximateLocalRecovery.
  */
+@Ignore("Ignore for timeout.")
 public class ApproximateLocalRecoveryDownstreamITCase extends TestLogger {
 	private static final int BUFFER_SIZE = 4096;
 

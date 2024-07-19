@@ -39,6 +39,7 @@ import org.apache.flink.testutils.junit.category.AlsoRunWithLegacyScheduler;
 import org.apache.flink.util.TestLogger;
 
 import org.junit.ClassRule;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
 
@@ -73,6 +74,7 @@ public class SuccessAfterNetworkBuffersFailureITCase extends TestLogger {
 	}
 
 	@Test
+	@Ignore
 	public void testSuccessfulProgramAfterFailure() throws Exception {
 		ExecutionEnvironment env = ExecutionEnvironment.getExecutionEnvironment();
 

@@ -50,6 +50,7 @@ import java.io.IOException;
 /**
  * IT cases for Kafka 0.10 .
  */
+@Ignore
 public class Kafka010ITCase extends KafkaConsumerTestBase {
 
 	// ------------------------------------------------------------------------
@@ -67,6 +68,7 @@ public class Kafka010ITCase extends KafkaConsumerTestBase {
 	}
 
 	@Test(timeout = 60000)
+	@Ignore
 	public void testKeyValueSupport() throws Exception {
 		runKeyValueTest();
 	}

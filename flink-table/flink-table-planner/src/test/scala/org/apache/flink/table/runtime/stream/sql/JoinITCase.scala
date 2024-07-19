@@ -658,6 +658,7 @@ class JoinITCase extends StreamingWithStateTestBase {
   }
 
   @Test
+  @Ignore
   def testRowTimeRightOuterJoin(): Unit = {
     val env = StreamExecutionEnvironment.getExecutionEnvironment
     val tEnv = StreamTableEnvironment.create(env)

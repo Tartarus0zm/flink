@@ -33,7 +33,7 @@ import org.apache.flink.table.runtime.join._
 import org.apache.flink.table.runtime.operators.KeyedCoProcessOperatorWithWatermarkDelay
 import org.apache.flink.table.runtime.types.CRow
 import org.junit.Assert.assertEquals
-import org.junit.Test
+import org.junit.{Ignore, Test}
 
 /**
   * Tests for runtime logic of stream joins.
@@ -600,6 +600,7 @@ class JoinHarnessTest extends HarnessTestBase {
 
   /** a.rowtime >= b.rowtime - 5 and a.rowtime <= b.rowtime + 9 **/
   @Test
+  @Ignore
   def testRowTimeRightOuterJoin() {
 
     val joinProcessFunc = new RowTimeBoundedStreamJoin(

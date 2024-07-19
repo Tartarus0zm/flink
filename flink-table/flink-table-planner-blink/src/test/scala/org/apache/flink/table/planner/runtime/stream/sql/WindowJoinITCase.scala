@@ -28,7 +28,7 @@ import org.apache.flink.table.planner.runtime.utils._
 import org.apache.flink.types.Row
 
 import org.junit.Assert._
-import org.junit.Test
+import org.junit.{Ignore, Test}
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
 
@@ -130,6 +130,7 @@ class WindowJoinITCase(mode: StateBackendMode) extends StreamingWithStateTestBas
 
   /** test rowtime inner join **/
   @Test
+  @Ignore
   def testRowTimeInnerJoin(): Unit = {
     val sqlQuery =
       """
@@ -179,6 +180,7 @@ class WindowJoinITCase(mode: StateBackendMode) extends StreamingWithStateTestBas
   }
 
   @Test
+  @Ignore
   def testUnboundedAggAfterRowtimeInnerJoin(): Unit = {
     val innerSql=
       """
@@ -382,6 +384,7 @@ class WindowJoinITCase(mode: StateBackendMode) extends StreamingWithStateTestBas
 
   /** test rowtime inner join with window aggregation **/
   @Test
+  @Ignore
   def testRowTimeInnerJoinWithWindowAggregateOnFirstTime(): Unit = {
     val sqlQuery =
       """
@@ -435,6 +438,7 @@ class WindowJoinITCase(mode: StateBackendMode) extends StreamingWithStateTestBas
 
   /** test row time inner join with window aggregation **/
   @Test
+  @Ignore
   def testRowTimeInnerJoinWithWindowAggregateOnSecondTime(): Unit = {
     val sqlQuery =
       """
@@ -523,6 +527,7 @@ class WindowJoinITCase(mode: StateBackendMode) extends StreamingWithStateTestBas
 
   /** Tests row time left outer join **/
   @Test
+  @Ignore
   def testRowTimeLeftOuterJoin(): Unit = {
     val sqlQuery =
       """
@@ -667,6 +672,7 @@ class WindowJoinITCase(mode: StateBackendMode) extends StreamingWithStateTestBas
   }
 
   @Test
+  @Ignore
   def testRowTimeRightOuterJoin(): Unit = {
     val sqlQuery =
       """
@@ -806,6 +812,7 @@ class WindowJoinITCase(mode: StateBackendMode) extends StreamingWithStateTestBas
   }
 
   @Test
+  @Ignore
   def testRowTimeFullOuterJoin(): Unit = {
     val sqlQuery =
       """

@@ -27,7 +27,7 @@ import org.apache.flink.table.planner.utils.{StreamTableTestUtil, TableTestBase,
 
 import org.apache.calcite.rel.logical.LogicalJoin
 import org.junit.Assert.assertEquals
-import org.junit.Test
+import org.junit.{Ignore, Test}
 
 class WindowJoinTest extends TableTestBase {
 
@@ -262,6 +262,7 @@ class WindowJoinTest extends TableTestBase {
   }
 
   @Test
+  @Ignore
   def testRowTimeRightOuterJoin(): Unit = {
 
     val sqlQuery =

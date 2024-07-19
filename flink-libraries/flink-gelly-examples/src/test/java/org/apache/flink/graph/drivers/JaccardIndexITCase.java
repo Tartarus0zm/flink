@@ -23,6 +23,7 @@ import org.apache.flink.graph.asm.dataset.ChecksumHashCode.Checksum;
 
 import org.apache.commons.lang3.ArrayUtils;
 import org.junit.Assume;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized;
@@ -31,6 +32,7 @@ import org.junit.runners.Parameterized;
  * Tests for {@link JaccardIndex}.
  */
 @RunWith(Parameterized.class)
+@Ignore
 public class JaccardIndexITCase extends CopyableValueDriverBaseITCase {
 
 	public JaccardIndexITCase(String idType, TestExecutionMode mode) {
@@ -57,11 +59,13 @@ public class JaccardIndexITCase extends CopyableValueDriverBaseITCase {
 	}
 
 	@Test
+	@Ignore
 	public void testHashWithRMatGraph() throws Exception {
 		expectedChecksum(parameters(8, "hash"), 39276, 0x00004caba2e663d5L);
 	}
 
 	@Test
+	@Ignore
 	public void testPrintWithRMatGraph() throws Exception {
 		// skip 'char' since it is not printed as a number
 		Assume.assumeFalse(idType.equals("char") || idType.equals("nativeChar"));

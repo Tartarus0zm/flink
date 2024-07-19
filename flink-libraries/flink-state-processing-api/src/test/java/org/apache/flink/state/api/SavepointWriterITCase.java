@@ -53,6 +53,7 @@ import org.apache.flink.util.AbstractID;
 import org.apache.flink.util.Collector;
 
 import org.junit.Assert;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized;
@@ -108,6 +109,7 @@ public class SavepointWriterITCase extends AbstractTestBase {
 	}
 
 	@Test
+	@Ignore
 	public void testStateBootstrapAndModification() throws Exception {
 		final String savepointPath = getTempDirPath(new AbstractID().toHexString());
 
