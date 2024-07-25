@@ -290,11 +290,12 @@ public class RestartPipelinedRegionFailoverStrategy implements FailoverStrategy 
         @Override
         public boolean isAvailable(IntermediateResultPartitionID resultPartitionID) {
             return !failedPartitions.contains(resultPartitionID)
-                    && resultPartitionAvailabilityChecker.isAvailable(resultPartitionID)
-                    // If the result partition is available in the partition tracker and does not
-                    // fail, it will be available if it can be re-consumption, and it may also be
-                    // available for PIPELINED_APPROXIMATE type.
-                    && isResultPartitionIsReConsumableOrPipelinedApproximate(resultPartitionID);
+                            // If the result partition is available in the partition tracker and
+                            // does not fail, it will be available if it can be re-consumption, and
+                            // it may also be available for PIPELINED_APPROXIMATE type.
+                            && (resultPartitionAvailabilityChecker.isAvailable(resultPartitionID)
+                                    && isResultPartitionIsReConsumable(resultPartitionID))
+                    || isResultPartitionIsPipelinedApproximate(resultPartitionID);
         }
 
         public void markResultPartitionFailed(IntermediateResultPartitionID resultPartitionID) {
@@ -306,12 +307,18 @@ public class RestartPipelinedRegionFailoverStrategy implements FailoverStrategy 
             failedPartitions.remove(resultPartitionID);
         }
 
-        private boolean isResultPartitionIsReConsumableOrPipelinedApproximate(
+        private boolean isResultPartitionIsReConsumable(
                 IntermediateResultPartitionID resultPartitionID) {
             ResultPartitionType resultPartitionType =
                     resultPartitionTypeRetriever.apply(resultPartitionID);
-            return resultPartitionType.isReconsumable()
-                    || resultPartitionType == ResultPartitionType.PIPELINED_APPROXIMATE;
+            return resultPartitionType.isReconsumable();
+        }
+
+        private boolean isResultPartitionIsPipelinedApproximate(
+                IntermediateResultPartitionID resultPartitionID) {
+            ResultPartitionType resultPartitionType =
+                    resultPartitionTypeRetriever.apply(resultPartitionID);
+            return resultPartitionType == ResultPartitionType.PIPELINED_APPROXIMATE;
         }
     }
 

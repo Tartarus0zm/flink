@@ -40,8 +40,6 @@ import org.slf4j.LoggerFactory;
 
 import java.util.function.Consumer;
 
-import static org.apache.flink.util.Preconditions.checkArgument;
-
 /**
  * Components to create a {@link DefaultScheduler}. Currently only supports {@link
  * PipelinedRegionSchedulingStrategy}.
@@ -82,10 +80,6 @@ public class DefaultSchedulerComponents {
             final Configuration jobMasterConfiguration,
             final SlotPool slotPool,
             final Time slotRequestTimeout) {
-
-        checkArgument(
-                !isApproximateLocalRecoveryEnabled,
-                "Approximate local recovery can not be used together with PipelinedRegionScheduler for now! ");
         final String schedulingStrategy =
                 jobMasterConfiguration.getString(
                         JobManagerOptions.DEFAULT_SCHEDULER_SCHEDULING_STRATEGY);
