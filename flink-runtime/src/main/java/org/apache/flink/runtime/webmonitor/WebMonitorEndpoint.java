@@ -50,6 +50,7 @@ import org.apache.flink.runtime.rest.handler.job.JobAccumulatorsHandler;
 import org.apache.flink.runtime.rest.handler.job.JobCancellationHandler;
 import org.apache.flink.runtime.rest.handler.job.JobClientHeartbeatHandler;
 import org.apache.flink.runtime.rest.handler.job.JobConfigHandler;
+import org.apache.flink.runtime.rest.handler.job.JobDeploymentDetailsHandler;
 import org.apache.flink.runtime.rest.handler.job.JobDetailsHandler;
 import org.apache.flink.runtime.rest.handler.job.JobExceptionsHandler;
 import org.apache.flink.runtime.rest.handler.job.JobExecutionResultHandler;
@@ -134,6 +135,7 @@ import org.apache.flink.runtime.rest.messages.cluster.JobManagerLogListHeaders;
 import org.apache.flink.runtime.rest.messages.cluster.JobManagerStdoutFileHeader;
 import org.apache.flink.runtime.rest.messages.cluster.JobManagerThreadDumpHeaders;
 import org.apache.flink.runtime.rest.messages.cluster.ShutdownHeaders;
+import org.apache.flink.runtime.rest.messages.job.JobDeploymentDetailsHeaders;
 import org.apache.flink.runtime.rest.messages.job.JobDetailsHeaders;
 import org.apache.flink.runtime.rest.messages.job.JobManagerJobConfigurationHeaders;
 import org.apache.flink.runtime.rest.messages.job.JobManagerJobEnvironmentHeaders;
@@ -459,6 +461,15 @@ public class WebMonitorEndpoint<T extends RestfulGateway> extends RestServerEndp
                         resourceManagerRetriever,
                         metricFetcher);
 
+        final JobDeploymentDetailsHandler jobDeploymentDetailsHandler =
+                new JobDeploymentDetailsHandler(
+                        leaderRetriever,
+                        timeout,
+                        responseHeaders,
+                        JobDeploymentDetailsHeaders.getInstance(),
+                        executionGraphCache,
+                        executor);
+
         final JobDetailsHandler jobDetailsHandler =
                 new JobDetailsHandler(
                         leaderRetriever,
@@ -763,6 +774,10 @@ public class WebMonitorEndpoint<T extends RestfulGateway> extends RestServerEndp
                         subtasksAllAccumulatorsHandler.getMessageHeaders(),
                         subtasksAllAccumulatorsHandler));
         handlers.add(Tuple2.of(jobDetailsHandler.getMessageHeaders(), jobDetailsHandler));
+        handlers.add(
+                Tuple2.of(
+                        jobDeploymentDetailsHandler.getMessageHeaders(),
+                        jobDeploymentDetailsHandler));
         handlers.add(Tuple2.of(jobAccumulatorsHandler.getMessageHeaders(), jobAccumulatorsHandler));
         handlers.add(Tuple2.of(taskManagersHandler.getMessageHeaders(), taskManagersHandler));
         handlers.add(
