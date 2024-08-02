@@ -202,6 +202,15 @@ public interface FlinkKubeClient extends AutoCloseable {
     CompletableFuture<Void> updateServiceTargetPort(
             String serviceName, String portName, int targetPort);
 
+    /**
+     * Update the service ports of the given Kubernetes service.
+     *
+     * @param ingressName The name of the ingress which needs to be updated
+     * @param targetPort The updated service port
+     * @return Return the update ingress service port future
+     */
+    CompletableFuture<Void> updateIngressServicePort(String ingressName, int targetPort);
+
     /** Callback handler for kubernetes resources. */
     interface WatchCallbackHandler<T> {
 

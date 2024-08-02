@@ -204,4 +204,8 @@ public class KubernetesJobManagerParameters extends AbstractKubernetesParameters
     public String getEntrypointArgs() {
         return flinkConfig.getString(KubernetesConfigOptions.KUBERNETES_JOBMANAGER_ENTRYPOINT_ARGS);
     }
+
+    public Map<String, String> getIngressAnnotations() {
+        return flinkConfig.get(KubernetesConfigOptions.INGRESS_ANNOTATIONS);
+    }
 }

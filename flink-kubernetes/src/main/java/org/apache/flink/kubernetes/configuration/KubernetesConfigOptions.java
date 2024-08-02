@@ -33,6 +33,7 @@ import org.apache.flink.kubernetes.kubeclient.services.ServiceType;
 import org.apache.flink.kubernetes.utils.Constants;
 import org.apache.flink.runtime.util.EnvironmentInformation;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -66,6 +67,19 @@ public class KubernetesConfigOptions {
                     .withDescription(
                             "The exposed type of the rest service. "
                                     + "The exposed rest service could be used to access the Flink’s Web UI and REST endpoint.");
+
+    public static final ConfigOption<String> INGRESS_PATH_PROXY =
+            key("kubernetes.ingress.proxy")
+                    .stringType()
+                    .noDefaultValue()
+                    .withDescription(
+                            "the ingress proxy such as http://dataarch-ingress.corp.kuaishou.com:80");
+
+    public static final ConfigOption<String> INGRESS_PATH_PREFIX =
+            key("kubernetes.ingress.path-prefix")
+                    .stringType()
+                    .noDefaultValue()
+                    .withDescription("the ingress path-prefix such as ch-k8s/k8s_realtime_hb1az3");
 
     public static final ConfigOption<NodePortAddressType>
             REST_SERVICE_EXPOSED_NODE_PORT_ADDRESS_TYPE =
@@ -549,6 +563,21 @@ public class KubernetesConfigOptions {
 
     public static final ConfigOption<String> ROUTER_ADDRESS =
             key("kubernetes.routerAddress").stringType().noDefaultValue().withDescription("");
+
+    public static final ConfigOption<Map<String, String>> INGRESS_ANNOTATIONS =
+            key("kubernetes.ingress.annotations")
+                    .mapType()
+                    .defaultValue(
+                            new HashMap<String, String>() {
+                                {
+                                    put("kubernetes.io/ingress.class", "nginx");
+                                    put("nginx.ingress.kubernetes.io/rewrite-target", "/$1");
+                                    put("nginx.ingress.kubernetes.io/use-regex", "true");
+                                }
+                            })
+                    .withDescription(
+                            "The user-specified annotations that are set to the ingress. The value should be "
+                                    + "in the form of a1:v1,a2:v2");
 
     private static String getDefaultFlinkImage() {
         // The default container image that ties to the exact needed versions of both Flink and

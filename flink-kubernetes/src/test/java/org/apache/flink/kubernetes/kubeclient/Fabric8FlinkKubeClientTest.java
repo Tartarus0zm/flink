@@ -30,6 +30,7 @@ import org.apache.flink.kubernetes.configuration.KubernetesConfigOptionsInternal
 import org.apache.flink.kubernetes.configuration.KubernetesDeploymentTarget;
 import org.apache.flink.kubernetes.entrypoint.KubernetesSessionClusterEntrypoint;
 import org.apache.flink.kubernetes.kubeclient.decorators.ExternalServiceDecorator;
+import org.apache.flink.kubernetes.kubeclient.decorators.IngressDecorator;
 import org.apache.flink.kubernetes.kubeclient.decorators.InternalServiceDecorator;
 import org.apache.flink.kubernetes.kubeclient.factory.KubernetesJobManagerFactory;
 import org.apache.flink.kubernetes.kubeclient.parameters.KubernetesJobManagerParameters;
@@ -115,6 +116,7 @@ public class Fabric8FlinkKubeClientTest extends KubernetesClientTestBase {
         flinkConfig.set(BlobServerOptions.PORT, Integer.toString(BLOB_SERVER_PORT));
         flinkConfig.set(KubernetesConfigOptions.JOB_MANAGER_CPU, JOB_MANAGER_CPU);
         flinkConfig.set(KubernetesConfigOptions.JOB_MANAGER_SERVICE_ACCOUNT, SERVICE_ACCOUNT_NAME);
+        flinkConfig.set(KubernetesConfigOptions.INGRESS_PATH_PREFIX, "test-k8s");
     }
 
     @Override
@@ -183,7 +185,13 @@ public class Fabric8FlinkKubeClientTest extends KubernetesClientTestBase {
         final int updatedRestPort =
                 getServiceTargetPort(
                         CLUSTER_ID + Constants.FLINK_REST_SERVICE_SUFFIX, Constants.REST_PORT_NAME);
+
+        String ingressName = IngressDecorator.getIngressName(CLUSTER_ID);
+        flinkKubeClient.updateIngressServicePort(ingressName, expectedRestPort).get();
+        int ingressServicePort = getIngressServicePort(ingressName);
+
         assertThat(updatedRestPort).isEqualTo(expectedRestPort);
+        assertThat(ingressServicePort).isEqualTo(expectedRestPort);
     }
 
     @Test
@@ -210,6 +218,23 @@ public class Fabric8FlinkKubeClientTest extends KubernetesClientTestBase {
                         .collect(Collectors.toList());
         assertThat(ports).hasSize(1);
         return ports.get(0);
+    }
+
+    private int getIngressServicePort(String ingressName) {
+        return kubeClient
+                .network()
+                .ingress()
+                .withName(ingressName)
+                .get()
+                .getSpec()
+                .getRules()
+                .get(0)
+                .getHttp()
+                .getPaths()
+                .get(0)
+                .getBackend()
+                .getServicePort()
+                .getIntVal();
     }
 
     @Test

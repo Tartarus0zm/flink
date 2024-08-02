@@ -29,7 +29,9 @@ import org.apache.flink.kubernetes.highavailability.KubernetesJobGraphStoreUtil;
 import org.apache.flink.kubernetes.highavailability.KubernetesStateHandleStore;
 import org.apache.flink.kubernetes.kubeclient.FlinkKubeClient;
 import org.apache.flink.kubernetes.kubeclient.FlinkPod;
+import org.apache.flink.kubernetes.kubeclient.decorators.IngressDecorator;
 import org.apache.flink.kubernetes.kubeclient.parameters.AbstractKubernetesParameters;
+import org.apache.flink.kubernetes.kubeclient.parameters.KubernetesJobManagerParameters;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesConfigMap;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesPod;
 import org.apache.flink.runtime.checkpoint.CompletedCheckpoint;
@@ -66,6 +68,9 @@ import io.fabric8.kubernetes.api.model.ResourceRequirementsBuilder;
 import io.fabric8.kubernetes.api.model.Service;
 import io.fabric8.kubernetes.api.model.VolumeMount;
 import io.fabric8.kubernetes.api.model.VolumeMountBuilder;
+import io.fabric8.kubernetes.api.model.networking.v1beta1.Ingress;
+import io.fabric8.kubernetes.api.model.networking.v1beta1.IngressBuilder;
+import io.fabric8.kubernetes.api.model.networking.v1beta1.IngressRule;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -734,5 +739,29 @@ public class KubernetesUtils {
 
         LOG.info("init container command : {}", hdfsJarCommand);
         return KubernetesUtils.getStartCommandWithBashWrapper(hdfsJarCommand);
+    }
+
+    public static Ingress buildUpIngress(
+            IngressRule ingressRule,
+            KubernetesJobManagerParameters kubernetesJobManagerParameters) {
+        final Ingress ingress =
+                new IngressBuilder()
+                        .withApiVersion(Constants.NETWORKING_API_VERSION)
+                        .withKind(Constants.KIND_INGRESS)
+                        .withNewMetadata()
+                        .withLabels(kubernetesJobManagerParameters.getCommonLabels())
+                        .withName(
+                                IngressDecorator.getIngressName(
+                                        kubernetesJobManagerParameters.getClusterId()))
+                        .withNamespace(kubernetesJobManagerParameters.getNamespace())
+                        .withAnnotations(kubernetesJobManagerParameters.getIngressAnnotations())
+                        .endMetadata()
+                        .withNewSpec()
+                        .withRules(ingressRule)
+                        .endSpec()
+                        .build();
+
+        LOG.info("k8s ingress {}.", ingress.toString());
+        return ingress;
     }
 }

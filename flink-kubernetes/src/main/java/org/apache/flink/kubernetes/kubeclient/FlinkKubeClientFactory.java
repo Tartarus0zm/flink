@@ -101,11 +101,10 @@ public class FlinkKubeClientFactory {
 
         KwaiKubeClientFactory kwaiKubeClientFactory = new KwaiKubeClientFactory();
         kwaiKubeClientFactory.init(config, false);
-        return kwaiKubeClientFactory
-                .getKubernetesClient(
+        return (NamespacedKubernetesClient)
+                kwaiKubeClientFactory.getKubernetesClient(
                         flinkConfig.getString(KubernetesConfigOptions.AVAILABILITY_ZONE),
-                        flinkConfig.getString(KubernetesConfigOptions.QUEUE))
-                .adapt(NamespacedKubernetesClient.class);
+                        flinkConfig.getString(KubernetesConfigOptions.QUEUE));
     }
 
     /**

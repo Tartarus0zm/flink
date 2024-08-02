@@ -22,12 +22,14 @@ import org.apache.flink.configuration.BlobServerOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.GlobalConfiguration;
 import org.apache.flink.configuration.JobManagerOptions;
+import org.apache.flink.configuration.RestOptions;
 import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.kubernetes.configuration.KubernetesConfigOptions;
 import org.apache.flink.kubernetes.configuration.KubernetesResourceManagerDriverConfiguration;
 import org.apache.flink.kubernetes.kubeclient.FlinkKubeClient;
 import org.apache.flink.kubernetes.kubeclient.FlinkPod;
 import org.apache.flink.kubernetes.kubeclient.decorators.ExternalServiceDecorator;
+import org.apache.flink.kubernetes.kubeclient.decorators.IngressDecorator;
 import org.apache.flink.kubernetes.kubeclient.decorators.InternalServiceDecorator;
 import org.apache.flink.kubernetes.kubeclient.factory.KubernetesTaskManagerFactory;
 import org.apache.flink.kubernetes.kubeclient.parameters.KubernetesTaskManagerParameters;
@@ -298,10 +300,20 @@ public class KubernetesResourceManagerDriver
                 ResourceManagerUtils.parseRestBindPortFromWebInterfaceUrl(webInterfaceUrl);
         Preconditions.checkArgument(
                 restPort > 0, "Failed to parse rest port from " + webInterfaceUrl);
+        flinkConfig.setInteger(RestOptions.PORT, restPort);
         final String restServiceName = ExternalServiceDecorator.getExternalServiceName(clusterId);
         flinkKubeClient
                 .updateServiceTargetPort(restServiceName, Constants.REST_PORT_NAME, restPort)
                 .get();
+
+        if (flinkConfig.getString(KubernetesConfigOptions.INGRESS_PATH_PREFIX) != null) {
+            // update ingress service port
+            flinkConfig.setInteger(RestOptions.PORT, restPort);
+            flinkKubeClient
+                    .updateIngressServicePort(IngressDecorator.getIngressName(clusterId), restPort)
+                    .get();
+        }
+
         if (!HighAvailabilityMode.isHighAvailabilityModeActivated(flinkConfig)) {
             final String internalServiceName =
                     InternalServiceDecorator.getInternalServiceName(clusterId);

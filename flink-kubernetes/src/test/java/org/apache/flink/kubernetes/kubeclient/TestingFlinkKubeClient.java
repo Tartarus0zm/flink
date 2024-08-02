@@ -204,6 +204,11 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
         throw new UnsupportedOperationException();
     }
 
+    @Override
+    public CompletableFuture<Void> updateIngressServicePort(String ingressName, int targetPort) {
+        throw new UnsupportedOperationException();
+    }
+
     public static Builder builder() {
         return new Builder();
     }

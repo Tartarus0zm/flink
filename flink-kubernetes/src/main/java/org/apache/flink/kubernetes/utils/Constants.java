@@ -25,6 +25,8 @@ public class Constants {
     public static final String API_VERSION = "v1";
     public static final String APPS_API_VERSION = "apps/v1";
 
+    public static final String NETWORKING_API_VERSION = "networking.k8s.io/v1beta1";
+
     public static final String DNS_POLICY_DEFAULT = "ClusterFirst";
     public static final String DNS_POLICY_HOSTNETWORK = "ClusterFirstWithHostNet";
 
@@ -52,6 +54,7 @@ public class Constants {
     public static final String KERBEROS_KRB5CONF_FILE = "krb5.conf";
 
     public static final String FLINK_REST_SERVICE_SUFFIX = "-rest";
+    public static final String FLINK_INGRESS_SERVICE_SUFFIX = "-ingress";
 
     public static final String NAME_SEPARATOR = "-";
 
@@ -126,4 +129,5 @@ public class Constants {
     public static final String KUBERNETES_INIT_CONTAINER_ARTIFACT = "artifacts-fetcher";
 
     public static final String ENV_FLINK_POD_NAME = "_FLINK_POD_NAME";
+    public static final String KIND_INGRESS = "Ingress";
 }

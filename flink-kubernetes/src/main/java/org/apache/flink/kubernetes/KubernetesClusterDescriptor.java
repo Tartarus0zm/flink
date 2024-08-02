@@ -115,6 +115,16 @@ public class KubernetesClusterDescriptor implements ClusterDescriptor<String> {
                         new ClusterRetrieveException(
                                 "Could not get the rest endpoint of " + clusterId));
             }
+            if (configuration.contains(KubernetesConfigOptions.INGRESS_PATH_PREFIX)) {
+                String urlPrefix =
+                        "/"
+                                + configuration.get(KubernetesConfigOptions.INGRESS_PATH_PREFIX)
+                                + "/"
+                                + configuration.get(KubernetesConfigOptions.CLUSTER_ID)
+                                + configuration.get(RestOptions.URL_PREFIX);
+                configuration.set(RestOptions.URL_PREFIX, urlPrefix);
+                LOG.info("Adjust the urlPrefix to ingress {}.", urlPrefix);
+            }
 
             try {
                 // Flink client will always use Kubernetes service to contact with jobmanager. So we
@@ -138,6 +148,12 @@ public class KubernetesClusterDescriptor implements ClusterDescriptor<String> {
         final KubernetesConfigOptions.ServiceExposedType serviceType =
                 configuration.get(KubernetesConfigOptions.REST_SERVICE_EXPOSED_TYPE);
         if (serviceType.isClusterIP()) {
+            if (configuration.getString(KubernetesConfigOptions.INGRESS_PATH_PREFIX) != null) {
+                String ingressProxy = configuration.get(KubernetesConfigOptions.INGRESS_PATH_PROXY);
+                LOG.info("use ingress proxy {} for web monitor", ingressProxy);
+                return ingressProxy;
+            }
+
             resolution = AddressResolution.NO_ADDRESS_RESOLUTION;
             LOG.warn(
                     "Please note that Flink client operations(e.g. cancel, list, stop,"

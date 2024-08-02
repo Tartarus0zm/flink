@@ -48,6 +48,8 @@ import io.fabric8.kubernetes.api.model.Pod;
 import io.fabric8.kubernetes.api.model.Service;
 import io.fabric8.kubernetes.api.model.ServiceBuilder;
 import io.fabric8.kubernetes.api.model.apps.Deployment;
+import io.fabric8.kubernetes.api.model.networking.v1beta1.Ingress;
+import io.fabric8.kubernetes.api.model.networking.v1beta1.IngressBuilder;
 import io.fabric8.kubernetes.client.KubernetesClientException;
 import io.fabric8.kubernetes.client.NamespacedKubernetesClient;
 import org.slf4j.Logger;
@@ -430,5 +432,53 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
                         resource.getMetadata()
                                 .setOwnerReferences(
                                         Collections.singletonList(deploymentOwnerReference)));
+    }
+
+    @Override
+    public CompletableFuture<Void> updateIngressServicePort(String ingressName, int targetPort) {
+        LOG.info("Update ingress {} service port to {}", ingressName, targetPort);
+        return CompletableFuture.runAsync(
+                () ->
+                        getIngress(ingressName)
+                                .ifPresent(
+                                        ingress -> {
+                                            final Ingress updatedIngress =
+                                                    new IngressBuilder(ingress)
+                                                            .editSpec()
+                                                            .editFirstRule()
+                                                            .editHttp()
+                                                            .editFirstPath()
+                                                            .editBackend()
+                                                            .editServicePort()
+                                                            .withIntVal(targetPort)
+                                                            .endServicePort()
+                                                            .endBackend()
+                                                            .endPath()
+                                                            .endHttp()
+                                                            .endRule()
+                                                            .endSpec()
+                                                            .build();
+                                            this.internalClient
+                                                    .network()
+                                                    .ingress()
+                                                    .withName(ingressName)
+                                                    .patch(updatedIngress);
+                                        }),
+                kubeClientExecutorService);
+    }
+
+    private Optional<Ingress> getIngress(String ingressName) {
+        final Ingress ingress =
+                this.internalClient
+                        .network()
+                        .ingress()
+                        .inNamespace(this.namespace)
+                        .withName(ingressName)
+                        .get();
+        if (ingress == null) {
+            LOG.error("Service {} does not exist", ingressName);
+            return Optional.empty();
+        }
+        return Optional.of(ingress);
     }
 }
