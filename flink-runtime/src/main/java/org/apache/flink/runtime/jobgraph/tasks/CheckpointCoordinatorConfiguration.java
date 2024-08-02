@@ -95,7 +95,7 @@ public class CheckpointCoordinatorConfiguration implements Serializable {
 			throw new IllegalArgumentException();
 		}
 
-		if (periodicSavepointInterval > 0) {
+		if (periodicSavepointInterval > 0 && checkpointInterval != Long.MAX_VALUE) {
 			checkArgument(periodicSavepointInterval > checkpointInterval,
 				"When enable periodic savepoint, its interval should be bigger than checkpoint's");
 		}
