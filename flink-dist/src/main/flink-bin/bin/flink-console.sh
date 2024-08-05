@@ -104,14 +104,16 @@ if [ -f "$pid" ]; then
 fi
 id=$([ -f "$pid" ] && echo $(wc -l < "$pid") || echo "0")
 
-FLINK_LOG_PREFIX="${FLINK_LOG_DIR}/${CLUSTER_COMPONENT}"
+REAL_LOG_DIR=$(eval "echo $FLINK_LOG_DIR")
+echo "REAL_LOG_DIR: $REAL_LOG_DIR"
+mkdir -p "${REAL_LOG_DIR}"
+
+FLINK_LOG_PREFIX="${REAL_LOG_DIR}/${CLUSTER_COMPONENT}"
 log="${FLINK_LOG_PREFIX}.log"
 out="${FLINK_LOG_PREFIX}.out"
 err="${FLINK_LOG_PREFIX}.err"
 
-log_setting=("-Dlog.file=${log}" "-Dlog4j.configuration=file:${FLINK_CONF_DIR}/log4j-console.properties" "-Dlog4j.configurationFile=file:${FLINK_CONF_DIR}/log4j-console.properties" "-Dlogback.configurationFile=file:${FLINK_CONF_DIR}/logback-console.xml")
-
-echo "Starting $SERVICE as a console application on host $HOSTNAME."
+log_setting=(-Dlog.file="$log" -Dlog4j.configuration=file:"$FLINK_CONF_DIR"/log4j.properties -Dlog4j.configurationFile=file:"$FLINK_CONF_DIR"/log4j.properties -Dlogback.configurationFile=file:"$FLINK_CONF_DIR"/logback.xml)
 
 # Add the current process id to pid file
 echo $$ >> "$pid" 2>/dev/null
@@ -122,8 +124,6 @@ echo $$ >> "$pid" 2>/dev/null
 # Evaluate user options for local variable expansion
 FLINK_ENV_JAVA_OPTS=$(eval echo ${FLINK_ENV_JAVA_OPTS})
 
-echo "FLINK_ENV_JAVA_OPTS: $FLINK_ENV_JAVA_OPTS"
-
 if [ "${STD_REDIRECT_TO_FILE}" == "true" ]; then
   # disable console appender to avoid redundant logs in out file
   log_setting=("-Dconsole.log.level=OFF" "${log_setting[@]}")
@@ -131,12 +131,9 @@ if [ "${STD_REDIRECT_TO_FILE}" == "true" ]; then
   exec 2>"${err}"
 fi
 
-mkdir /opt/flink/log/"$_FLINK_POD_NAME"
-
-echo  "kubernetes.flink.log.dir: /opt/flink/log/$_FLINK_POD_NAME"
-
+echo "Starting $SERVICE as a console application on host $HOSTNAME."
+echo "FLINK_ENV_JAVA_OPTS: $FLINK_ENV_JAVA_OPTS"
 echo "classpath: `manglePathList "$FLINK_TM_CLASSPATH:$SQL_GATEWAY_CLASSPATH:$INTERNAL_HADOOP_CLASSPATHS"`"
-
 echo "start command: " "$JAVA_RUN" $JVM_ARGS ${FLINK_ENV_JAVA_OPTS} "${log_setting[@]}" -classpath "`manglePathList "$FLINK_TM_CLASSPATH:$SQL_GATEWAY_CLASSPATH:$INTERNAL_HADOOP_CLASSPATHS"`" ${CLASS_TO_RUN} "${ARGS[@]}"
 
 exec "$JAVA_RUN" $JVM_ARGS ${FLINK_ENV_JAVA_OPTS} "${log_setting[@]}" -classpath "`manglePathList "$FLINK_TM_CLASSPATH:$SQL_GATEWAY_CLASSPATH:$INTERNAL_HADOOP_CLASSPATHS"`" ${CLASS_TO_RUN} "${ARGS[@]}"

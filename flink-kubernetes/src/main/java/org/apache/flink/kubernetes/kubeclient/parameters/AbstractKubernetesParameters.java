@@ -220,4 +220,8 @@ public abstract class AbstractKubernetesParameters implements KubernetesParamete
     public List<String> getHdfsJarFiles() {
         return flinkConfig.get(PipelineOptions.HDFS_JARS);
     }
+
+    public List<String> getLogsFileName() {
+        return flinkConfig.get(KubernetesConfigOptions.LOGS_FILE_NAME);
+    }
 }

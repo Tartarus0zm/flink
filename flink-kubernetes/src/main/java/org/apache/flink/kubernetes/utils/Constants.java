@@ -30,8 +30,10 @@ public class Constants {
     public static final String DNS_POLICY_DEFAULT = "ClusterFirst";
     public static final String DNS_POLICY_HOSTNETWORK = "ClusterFirstWithHostNet";
 
-    public static final String CONFIG_FILE_LOGBACK_NAME = "logback-console.xml";
-    public static final String CONFIG_FILE_LOG4J_NAME = "log4j-console.properties";
+    public static final String CONFIG_FILE_LOGBACK_CONSOLE_NAME = "logback-console.xml";
+    public static final String CONFIG_FILE_LOGBACK_NAME = "logback.xml";
+    public static final String CONFIG_FILE_LOG4J_CONSOLE_NAME = "log4j-console.properties";
+    public static final String CONFIG_FILE_LOG4J_NAME = "log4j.properties";
     public static final String ENV_FLINK_LOG_DIR = "FLINK_LOG_DIR";
 
     public static final String MAIN_CONTAINER_NAME = "flink-main-container";

@@ -293,7 +293,7 @@ if [ -z "${MAX_LOG_FILE_NUMBER}" ]; then
 fi
 
 if [ -z "${STD_REDIRECT_TO_FILE}" ]; then
-    STD_REDIRECT_TO_FILE=$(readFromConfig ${KEY_ENV_STD_REDIRECT_TO_FILE} "false" "${YAML_CONF}")
+    STD_REDIRECT_TO_FILE=$(readFromConfig ${KEY_ENV_STD_REDIRECT_TO_FILE} "true" "${YAML_CONF}")
 fi
 
 if [ -z "${FLINK_LOG_DIR}" ]; then

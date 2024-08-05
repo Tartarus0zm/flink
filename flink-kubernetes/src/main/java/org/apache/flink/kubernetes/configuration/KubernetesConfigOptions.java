@@ -579,6 +579,17 @@ public class KubernetesConfigOptions {
                             "The user-specified annotations that are set to the ingress. The value should be "
                                     + "in the form of a1:v1,a2:v2");
 
+    public static final ConfigOption<List<String>> LOGS_FILE_NAME =
+            key("kubernetes.logs.file-name")
+                    .stringType()
+                    .asList(',')
+                    .defaultValues(
+                            Constants.CONFIG_FILE_LOGBACK_NAME,
+                            Constants.CONFIG_FILE_LOGBACK_CONSOLE_NAME,
+                            Constants.CONFIG_FILE_LOG4J_NAME,
+                            Constants.CONFIG_FILE_LOG4J_CONSOLE_NAME)
+                    .withDescription("The config files name of log needed by job");
+
     private static String getDefaultFlinkImage() {
         // The default container image that ties to the exact needed versions of both Flink and
         // Scala.
