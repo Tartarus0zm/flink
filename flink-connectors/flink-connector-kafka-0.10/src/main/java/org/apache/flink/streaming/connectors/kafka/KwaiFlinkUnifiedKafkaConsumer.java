@@ -1,3 +1,21 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one
+ * or more contributor license agreements.  See the NOTICE file
+ * distributed with this work for additional information
+ * regarding copyright ownership.  The ASF licenses this file
+ * to you under the Apache License, Version 2.0 (the
+ * "License"); you may not use this file except in compliance
+ * with the License.  You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package org.apache.flink.streaming.connectors.kafka;
 
 import org.apache.flink.annotation.PublicEvolving;
@@ -283,17 +301,17 @@ public class KwaiFlinkUnifiedKafkaConsumer<T> extends RichParallelSourceFunction
 	}
 
 	/** Constructing a real Consumer */
-	private static final String FlinkKafkaConsumer010 = "FlinkKafkaConsumer010";
-	private static final String FlinkHighLevelKafkaConsumer = "FlinkHighLevelKafkaConsumer";
+	public static final String FLINK_KAFKA_CONSUMER010 = "FlinkKafkaConsumer010";
+	public static final String FLINK_HIGH_LEVEL_KAFKA_CONSUMER = "FlinkHighLevelKafkaConsumer";
 
 	private FlinkUnifiedKafkaConsumer getConsumer(
 		String consumerStrategy,
 		List<String> topics, KafkaDeserializationSchema<T> deserializer,
 		Properties props) {
 		switch (consumerStrategy) {
-			case FlinkKafkaConsumer010:
+			case FLINK_KAFKA_CONSUMER010:
 				return new FlinkKafkaConsumer010(topics, deserializer, props);
-			case FlinkHighLevelKafkaConsumer:
+			case FLINK_HIGH_LEVEL_KAFKA_CONSUMER:
 				return new FlinkHighLevelKafkaConsumer(topics, deserializer, props);
 			default:
 				throw new UnsupportedOperationException();
@@ -305,9 +323,9 @@ public class KwaiFlinkUnifiedKafkaConsumer<T> extends RichParallelSourceFunction
 		Pattern subscriptionPattern,
 		KafkaDeserializationSchema<T> deserializer, Properties props) {
 		switch (consumerStrategy) {
-			case FlinkKafkaConsumer010:
+			case FLINK_KAFKA_CONSUMER010:
 				return new FlinkKafkaConsumer010(subscriptionPattern, deserializer, props);
-			case FlinkHighLevelKafkaConsumer:
+			case FLINK_HIGH_LEVEL_KAFKA_CONSUMER:
 				return new FlinkHighLevelKafkaConsumer(subscriptionPattern, deserializer, props);
 			default:
 				throw new UnsupportedOperationException();
@@ -319,10 +337,6 @@ public class KwaiFlinkUnifiedKafkaConsumer<T> extends RichParallelSourceFunction
 			"Kwai Kafka Unified Consumer Only Support Subscribe one topic!");
 		Configuration flinkConfig = GlobalConfiguration.loadConfiguration();
 		KafkaUtils.updateConfig(flinkConfig, props, topics);
-		String kafkaCluster = props.getProperty(KafkaUtils.KWAI_KAFKA_TOPIC_CLUSTER);
-		return props.getProperty(KafkaOptions.KWAI_KAFKA_CONSUMER_STRATEGY.key(),
-			flinkConfig.getString(KafkaOptions.KWAI_KAFKA_CONSUMER_STRATEGY.key()
-					+ "." + kafkaCluster + "." + topics.get(0),
-				KafkaOptions.KWAI_KAFKA_CONSUMER_STRATEGY.defaultValue()));
+		return KwaiKafkaUtil.getConsumerStrategy(topics.get(0), props, flinkConfig);
 	}
 }
