@@ -24,11 +24,17 @@ import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.CoreOptions;
 import org.apache.flink.configuration.DeploymentOptions;
 import org.apache.flink.configuration.PipelineOptions;
+import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.runtime.jobgraph.SavepointRestoreSettings;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.util.List;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
@@ -39,10 +45,20 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
 @Internal
 public class ExecutionConfigAccessor {
 
+    private static final Logger LOG = LoggerFactory.getLogger(ExecutionConfigAccessor.class);
+
     private final Configuration configuration;
+    private final List<String> userJars;
 
     private ExecutionConfigAccessor(final Configuration configuration) {
         this.configuration = checkNotNull(configuration);
+        // TODO should be completed in T5075450
+        boolean enableKwaiBlob = true;
+        this.userJars =
+                configuration.get(
+                        enableKwaiBlob
+                                ? TaskManagerOptions.BLOB_JARS
+                                : TaskManagerOptions.HDFS_JARS);
     }
 
     /** Creates an {@link ExecutionConfigAccessor} based on the provided {@link Configuration}. */
@@ -74,12 +90,31 @@ public class ExecutionConfigAccessor {
     }
 
     public List<URL> getJars() throws MalformedURLException {
-        return ConfigUtils.decodeListFromConfig(configuration, PipelineOptions.JARS, URL::new);
+        return ConfigUtils.decodeListFromConfig(
+                        configuration, PipelineOptions.JARS, this::filterUserDefinedFiles)
+                .stream()
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
     }
 
     public List<URL> getClasspaths() throws MalformedURLException {
         return ConfigUtils.decodeListFromConfig(
-                configuration, PipelineOptions.CLASSPATHS, URL::new);
+                        configuration, PipelineOptions.CLASSPATHS, this::filterUserDefinedFiles)
+                .stream()
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
+    }
+
+    private URL filterUserDefinedFiles(String url) throws MalformedURLException {
+        try {
+            if (userJars == null || !userJars.contains(url)) {
+                return new URL(url);
+            }
+            LOG.warn("Don't need to add {} to the classpaths", url);
+            return null;
+        } catch (MalformedURLException e) {
+            throw new IllegalArgumentException("Invalid URL", e);
+        }
     }
 
     public int getParallelism() {

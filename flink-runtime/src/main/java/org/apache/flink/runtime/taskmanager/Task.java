@@ -92,17 +92,21 @@ import org.apache.flink.util.WrappingRuntimeException;
 import org.apache.flink.util.concurrent.FutureUtils;
 import org.apache.flink.util.function.RunnableWithException;
 
+import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
+import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
+import java.net.MalformedURLException;
 import java.net.URL;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -115,6 +119,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReferenceFieldUpdater;
 import java.util.function.Consumer;
 
+import static org.apache.flink.configuration.TaskManagerOptions.DOWNLOAD_FILE_DIR;
 import static org.apache.flink.runtime.metrics.MetricNames.TASK_CPU_USAGE;
 import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
@@ -267,6 +272,9 @@ public class Task
     /** The factory of channel state write request executor. */
     private final ChannelStateWriteRequestExecutorFactory channelStateExecutorFactory;
 
+    // TODO should be completed in T5075450
+    private final boolean enableKwaiBlob = true;
+
     // ------------------------------------------------------------------------
     //  Fields that control the task execution. All these fields are volatile
     //  (which means that they introduce memory barriers), to establish
@@ -352,7 +360,7 @@ public class Task
         this.jobConfiguration = jobInformation.getJobConfiguration();
         this.taskConfiguration = taskInformation.getTaskConfiguration();
         this.requiredJarFiles = jobInformation.getRequiredJarFileBlobKeys();
-        this.requiredClasspaths = jobInformation.getRequiredClasspathURLs();
+        this.requiredClasspaths = new ArrayList<>(jobInformation.getRequiredClasspathURLs());
         this.nameOfInvokableClass = taskInformation.getInvokableClassName();
         this.serializedExecutionConfig = jobInformation.getSerializedExecutionConfig();
 
@@ -627,6 +635,8 @@ public class Task
             // activate safety net for task thread
             LOG.debug("Creating FileSystem stream leak safety net for task {}", this);
             FileSystemSafetyNet.initializeSafetyNetForThread();
+
+            prepareUserArtifactsIfNeeded();
 
             // first of all, get a user-code classloader
             // this may involve downloading the job's JAR files and/or classes
@@ -914,6 +924,59 @@ public class Task
         }
 
         return t;
+    }
+
+    private void prepareUserArtifactsIfNeeded() {
+        List<String> userArtifacts =
+                taskManagerConfig
+                        .getConfiguration()
+                        .get(
+                                enableKwaiBlob
+                                        ? TaskManagerOptions.BLOB_JARS
+                                        : TaskManagerOptions.HDFS_JARS);
+
+        LOG.info("Prepare the user custom artifacts {}", userArtifacts);
+
+        List<String> localArtifacts = checkAndDownloadUserArtifacts(userArtifacts);
+        addUserArtifactsToClasspath(localArtifacts);
+    }
+
+    private void addUserArtifactsToClasspath(List<String> userArtifacts) {
+        if (userArtifacts == null || userArtifacts.isEmpty()) {
+            return;
+        }
+        for (String filePath : userArtifacts) {
+            if (StringUtils.isEmpty(filePath)) {
+                continue;
+            }
+
+            try {
+                File localFile = new File(filePath);
+                if (localFile.isFile() && localFile.exists()) {
+                    requiredClasspaths.add(localFile.toURI().toURL());
+                    LOG.info("Add user artifact: {}, url: {}", filePath, localFile.toURI().toURL());
+                } else {
+                    LOG.warn("{} is not a file or doesn't exist", filePath);
+                }
+            } catch (MalformedURLException e) {
+                LOG.error("Local file can't cast to URL file: {}", filePath);
+                throw new IllegalArgumentException("Invalid URL", e);
+            }
+        }
+    }
+
+    private List<String> checkAndDownloadUserArtifacts(List<String> userArtifacts) {
+        if (userArtifacts == null || userArtifacts.isEmpty()) {
+            return userArtifacts;
+        }
+
+        File parentDir = new File(System.getenv("PWD") + "/" + DOWNLOAD_FILE_DIR);
+        if (!parentDir.exists()) {
+            Preconditions.checkState(parentDir.mkdirs());
+        }
+
+        // TODO should be completed in T5075450
+        return new ArrayList<>(userArtifacts);
     }
 
     private void restoreAndInvoke(TaskInvokable finalInvokable) throws Exception {

@@ -27,6 +27,7 @@ import org.apache.flink.util.TimeUtils;
 
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.apache.flink.configuration.ConfigOptions.key;
@@ -48,6 +49,8 @@ public class TaskManagerOptions {
     public static final String MANAGED_MEMORY_CONSUMER_NAME_STATE_BACKEND = "STATE_BACKEND";
     public static final String MANAGED_MEMORY_CONSUMER_NAME_PYTHON = "PYTHON";
 
+    public static final String DOWNLOAD_FILE_DIR = "hdfs-files";
+
     // ------------------------------------------------------------------------
     //  General TaskManager Options
     // ------------------------------------------------------------------------
@@ -67,6 +70,22 @@ public class TaskManagerOptions {
                             "JVM heap size for the TaskManagers, which are the parallel workers of"
                                     + " the system. On YARN setups, this value is automatically configured to the size of the TaskManager's"
                                     + " YARN container, minus a certain tolerance value.");
+
+    public static final ConfigOption<List<String>> HDFS_JARS =
+            key("taskmanager.user-hdfs-jars")
+                    .stringType()
+                    .asList(',')
+                    .noDefaultValue()
+                    .withDescription(
+                            "A comma-separated list of user's hdfs jars to be shipped to the cluster.");
+
+    public static final ConfigOption<List<String>> BLOB_JARS =
+            key("taskmanager.user-blob-jars")
+                    .stringType()
+                    .asList(',')
+                    .noDefaultValue()
+                    .withDescription(
+                            "A comma-separated list of user's blob jars to be shipped to the cluster.");
 
     /**
      * JVM heap size (in megabytes) for the TaskManagers.

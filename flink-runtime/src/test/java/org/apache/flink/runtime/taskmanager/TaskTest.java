@@ -49,6 +49,7 @@ import org.apache.flink.runtime.shuffle.ShuffleEnvironment;
 import org.apache.flink.runtime.state.CheckpointStorageLocationReference;
 import org.apache.flink.runtime.taskexecutor.PartitionProducerStateChecker;
 import org.apache.flink.runtime.util.NettyShuffleDescriptorBuilder;
+import org.apache.flink.runtime.util.TestingUserCodeClassLoader;
 import org.apache.flink.testutils.TestingUtils;
 import org.apache.flink.testutils.executor.TestExecutorResource;
 import org.apache.flink.util.FlinkException;
@@ -56,6 +57,7 @@ import org.apache.flink.util.TestLogger;
 import org.apache.flink.util.WrappingRuntimeException;
 import org.apache.flink.util.concurrent.Executors;
 
+import org.assertj.core.api.Assertions;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.ClassRule;
@@ -64,7 +66,10 @@ import org.junit.rules.TemporaryFolder;
 
 import javax.annotation.Nonnull;
 
+import java.io.File;
 import java.io.IOException;
+import java.net.URL;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -132,6 +137,36 @@ public class TaskTest extends TestLogger {
                 .build(Executors.directExecutor())
                 .run();
         assertTrue(wasCleanedUp);
+    }
+
+    @Test
+    public void testSupportUserArtifacts() throws Exception {
+        final File directory = TEMPORARY_FOLDER.newFolder("a");
+        final File file = new File(directory, "a.jar");
+        Assertions.assertThat(file.createNewFile()).isTrue();
+        Configuration config = new Configuration();
+        config.set(TaskManagerOptions.BLOB_JARS, Collections.singletonList(file.getAbsolutePath()));
+        List<URL> urls = new ArrayList<>();
+        final Task task =
+                createTaskBuilder()
+                        .setInvokable(TestInvokableCorrect.class)
+                        .setTaskManagerConfig(config)
+                        .setClassLoaderHandle(
+                                TestingClassLoaderLease.newBuilder()
+                                        .setGetOrResolveClassLoaderFunction(
+                                                (permanentBlobKeys, files) -> {
+                                                    urls.addAll(files);
+                                                    return TestingUserCodeClassLoader.newBuilder()
+                                                            .setClassLoader(
+                                                                    ClassLoader
+                                                                            .getSystemClassLoader())
+                                                            .build();
+                                                })
+                                        .build())
+                        .build(Executors.directExecutor());
+        task.run();
+        assertEquals(urls.size(), 1);
+        assertEquals(urls.get(0), file.toURI().toURL());
     }
 
     @Test
