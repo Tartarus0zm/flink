@@ -49,9 +49,8 @@ public class SqlReplaceTableAsConverter implements SqlNodeConverter<SqlReplaceTa
         ObjectIdentifier identifier = catalogManager.qualifyIdentifier(unresolvedIdentifier);
 
         SqlNode asQuerySqlNode = sqlReplaceTableAs.getAsQuery();
-        context.getSqlValidator().validate(asQuerySqlNode);
-        QueryOperation query =
-                new PlannerQueryOperation(context.toRelRoot(asQuerySqlNode).project());
+        SqlNode validated = context.getSqlValidator().validate(asQuerySqlNode);
+        QueryOperation query = new PlannerQueryOperation(context.toRelRoot(validated).project());
 
         // get table comment
         String tableComment =
