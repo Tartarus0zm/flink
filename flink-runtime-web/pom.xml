@@ -266,6 +266,8 @@ under the License.
 						<configuration>
 							<nodeVersion>v16.13.2</nodeVersion>
 							<npmVersion>8.1.2</npmVersion>
+							<nodeDownloadRoot>https://npmmirror.com/mirrors/node/</nodeDownloadRoot>
+							<npmDownloadRoot>https://registry.npmmirror.com/npm/-/</npmDownloadRoot>
 						</configuration>
 					</execution>
 					<execution>
