@@ -21,6 +21,7 @@ package org.apache.flink.runtime.taskexecutor;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.time.Time;
+import org.apache.flink.configuration.BatchExecutionOptions;
 import org.apache.flink.configuration.ClusterOptions;
 import org.apache.flink.management.jmx.JMXService;
 import org.apache.flink.runtime.accumulators.AccumulatorSnapshot;
@@ -95,6 +96,8 @@ import org.apache.flink.runtime.rpc.RpcEndpoint;
 import org.apache.flink.runtime.rpc.RpcService;
 import org.apache.flink.runtime.rpc.RpcServiceUtils;
 import org.apache.flink.runtime.security.token.DelegationTokenReceiverRepository;
+import org.apache.flink.runtime.shuffle.DefaultPartitionWithMetrics;
+import org.apache.flink.runtime.shuffle.PartitionWithMetrics;
 import org.apache.flink.runtime.shuffle.ShuffleDescriptor;
 import org.apache.flink.runtime.shuffle.ShuffleEnvironment;
 import org.apache.flink.runtime.state.TaskExecutorChannelStateExecutorFactoryManager;
@@ -178,6 +181,8 @@ import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static org.apache.flink.runtime.shuffle.ShuffleServiceOptions.NETTY_SHUFFLE_SERVICE_FACTORY_CLASS;
+import static org.apache.flink.runtime.shuffle.ShuffleServiceOptions.SHUFFLE_SERVICE_FACTORY_CLASS;
 import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
@@ -291,6 +296,8 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 
     private final ShuffleDescriptorsCache shuffleDescriptorsCache;
 
+    private final Set<JobID> jobPartitionToCleanupSet = new HashSet<>();
+
     public TaskExecutor(
             RpcService rpcService,
             TaskManagerConfiguration taskManagerConfiguration,
@@ -380,6 +387,16 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
                     HeartbeatServices heartbeatServices, ResourceID resourceId) {
         return heartbeatServices.createHeartbeatManager(
                 resourceId, new JobManagerHeartbeatListener(), getMainThreadExecutor(), log);
+    }
+
+    private boolean shouldRetainPartitionsOnJobManagerConnectionLost() {
+        return taskManagerConfiguration
+                        .getConfiguration()
+                        .get(BatchExecutionOptions.JOB_RECOVERY_ENABLED)
+                && taskManagerConfiguration
+                        .getConfiguration()
+                        .get(SHUFFLE_SERVICE_FACTORY_CLASS)
+                        .equals(NETTY_SHUFFLE_SERVICE_FACTORY_CLASS);
     }
 
     @Override
@@ -1297,12 +1314,13 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
         jobTable.getConnection(jobId)
                 .ifPresent(
                         jobManagerConnection ->
-                                disconnectAndTryReconnectToJobManager(jobManagerConnection, cause));
+                                disconnectAndTryReconnectToJobManager(
+                                        jobManagerConnection, cause, true));
     }
 
     private void disconnectAndTryReconnectToJobManager(
-            JobTable.Connection jobManagerConnection, Exception cause) {
-        disconnectJobManagerConnection(jobManagerConnection, cause);
+            JobTable.Connection jobManagerConnection, Exception cause, boolean releasePartitions) {
+        disconnectJobManagerConnection(jobManagerConnection, cause, releasePartitions);
         jobLeaderService.reconnect(jobManagerConnection.getJobId());
     }
 
@@ -1374,6 +1392,29 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
             ExceptionUtils.rethrowIfFatalError(t);
             return FutureUtils.completedExceptionally(t);
         }
+    }
+
+    @Override
+    public CompletableFuture<Collection<PartitionWithMetrics>> getAndRetainPartitionWithMetrics(
+            JobID jobId) {
+        jobPartitionToCleanupSet.remove(jobId);
+
+        Collection<TaskExecutorPartitionInfo> partitionInfoList =
+                partitionTracker.getTrackedPartitionsFor(jobId);
+        List<PartitionWithMetrics> partitionWithMetrics = new ArrayList<>();
+        partitionInfoList.forEach(
+                info -> {
+                    ResultPartitionID partitionId = info.getResultPartitionId();
+                    shuffleEnvironment
+                            .getMetricsIfPartitionOccupyingLocalResource(partitionId)
+                            .ifPresent(
+                                    metrics ->
+                                            partitionWithMetrics.add(
+                                                    new DefaultPartitionWithMetrics(
+                                                            info.getShuffleDescriptor(), metrics)));
+                });
+
+        return CompletableFuture.completedFuture(partitionWithMetrics);
     }
 
     // ------------------------------------------------------------------------
@@ -1720,7 +1761,8 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
             } else {
                 disconnectJobManagerConnection(
                         oldJobManagerConnection,
-                        new Exception("Found new job leader for job id " + jobId + '.'));
+                        new Exception("Found new job leader for job id " + jobId + '.'),
+                        true);
             }
         }
 
@@ -1742,14 +1784,16 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
         job.asConnection()
                 .ifPresent(
                         jobManagerConnection ->
-                                disconnectJobManagerConnection(jobManagerConnection, cause));
+                                disconnectJobManagerConnection(jobManagerConnection, cause, true));
 
         job.close();
     }
 
     private void disconnectJobManagerConnection(
-            JobTable.Connection jobManagerConnection, Exception cause) {
+            JobTable.Connection jobManagerConnection, Exception cause, boolean releasePartitions) {
         final JobID jobId = jobManagerConnection.getJobId();
+        jobPartitionToCleanupSet.add(jobId);
+
         log.info(
                 "Close JobManager connection for job {}.",
                 jobId,
@@ -1784,6 +1828,35 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
             } catch (SlotNotFoundException e) {
                 log.debug("Could not mark the slot {} inactive.", activeSlotAllocationID, e);
             }
+        }
+
+        if (!releasePartitions) {
+            // this branch is for job recovery from master failures
+            final Duration maxRegistrationDuration =
+                    taskManagerConfiguration.getMaxRegistrationDuration();
+
+            if (maxRegistrationDuration != null) {
+                log.info(
+                        "Waiting for {} mills for job {} to recover. If the job manager is not reconnected, "
+                                + "the job's partitions will be cleaned up.",
+                        maxRegistrationDuration.toMillis(),
+                        jobId);
+                scheduleRunAsync(
+                        () -> {
+                            // If the job is not recovery after wait for a period of time, we will
+                            // clean up the partitions
+                            Optional<JobTable.Job> job = jobTable.getJob(jobId);
+                            if (!job.isPresent()
+                                    || !job.get().isConnected()
+                                    || jobPartitionToCleanupSet.contains(jobId)) {
+                                scheduleResultPartitionCleanup(jobId);
+                            }
+                        },
+                        maxRegistrationDuration);
+            }
+        } else {
+            // cleanup remaining partitions once all tasks for this job have completed
+            scheduleResultPartitionCleanup(jobId);
         }
 
         // 3. Disassociate from the JobManager
@@ -1829,9 +1902,6 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
         checkNotNull(jobManagerConnection);
 
         final JobID jobId = jobManagerConnection.getJobId();
-
-        // cleanup remaining partitions once all tasks for this job have completed
-        scheduleResultPartitionCleanup(jobId);
 
         final KvStateRegistry kvStateRegistry = kvStateService.getKvStateRegistry();
 
@@ -1901,6 +1971,7 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
                     .thenRunAsync(
                             () -> {
                                 partitionTracker.stopTrackingAndReleaseJobPartitionsFor(jobId);
+                                jobPartitionToCleanupSet.remove(jobId);
                             },
                             getMainThreadExecutor());
         }
@@ -2376,7 +2447,8 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
                                                             new Exception(
                                                                     "Job leader for job id "
                                                                             + jobId
-                                                                            + " lost leadership."))));
+                                                                            + " lost leadership."),
+                                                            !shouldRetainPartitionsOnJobManagerConnectionLost())));
         }
 
         @Override
@@ -2547,7 +2619,9 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
                     .ifPresent(
                             jobManagerConnection ->
                                     disconnectAndTryReconnectToJobManager(
-                                            jobManagerConnection, cause));
+                                            jobManagerConnection,
+                                            cause,
+                                            !shouldRetainPartitionsOnJobManagerConnectionLost()));
         }
 
         @Override

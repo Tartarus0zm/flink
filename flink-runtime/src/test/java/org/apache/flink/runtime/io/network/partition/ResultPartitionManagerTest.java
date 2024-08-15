@@ -18,15 +18,19 @@
 
 package org.apache.flink.runtime.io.network.partition;
 
-import org.apache.flink.util.TestLogger;
+import org.apache.flink.runtime.shuffle.ShuffleMetrics;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+
+import java.util.Arrays;
+import java.util.Optional;
 
 import static org.apache.flink.runtime.io.network.partition.PartitionTestUtils.createPartition;
 import static org.apache.flink.runtime.io.network.partition.PartitionTestUtils.verifyCreateSubpartitionViewThrowsException;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /** Tests for {@link ResultPartitionManager}. */
-public class ResultPartitionManagerTest extends TestLogger {
+class ResultPartitionManagerTest {
 
     /**
      * Tests that {@link ResultPartitionManager#createSubpartitionView(ResultPartitionID, int,
@@ -34,7 +38,7 @@ public class ResultPartitionManagerTest extends TestLogger {
      * was not registered before.
      */
     @Test
-    public void testThrowPartitionNotFoundException() throws Exception {
+    void testThrowPartitionNotFoundException() {
         final ResultPartitionManager partitionManager = new ResultPartitionManager();
         final ResultPartition partition = createPartition();
 
@@ -46,7 +50,7 @@ public class ResultPartitionManagerTest extends TestLogger {
      * BufferAvailabilityListener)} successful if this partition was already registered before.
      */
     @Test
-    public void testCreateViewForRegisteredPartition() throws Exception {
+    void testCreateViewForRegisteredPartition() throws Exception {
         final ResultPartitionManager partitionManager = new ResultPartitionManager();
         final ResultPartition partition = createPartition();
 
@@ -61,7 +65,7 @@ public class ResultPartitionManagerTest extends TestLogger {
      * partition was already released before.
      */
     @Test
-    public void testCreateViewForReleasedPartition() throws Exception {
+    void testCreateViewForReleasedPartition() throws Exception {
         final ResultPartitionManager partitionManager = new ResultPartitionManager();
         final ResultPartition partition = createPartition();
 
@@ -69,5 +73,22 @@ public class ResultPartitionManagerTest extends TestLogger {
         partitionManager.releasePartition(partition.getPartitionId(), null);
 
         verifyCreateSubpartitionViewThrowsException(partitionManager, partition.getPartitionId());
+    }
+
+    @Test
+    public void testGetMetricsOfPartition() throws Exception {
+        final ResultPartitionManager partitionManager = new ResultPartitionManager();
+        final ResultPartition partition = createPartition();
+        partition.resultPartitionBytes.incAll(100);
+
+        partitionManager.registerResultPartition(partition);
+        Optional<ShuffleMetrics> metricsOfPartition =
+                partitionManager.getMetricsOfPartition(partition.partitionId);
+        assertThat(metricsOfPartition)
+                .hasValueSatisfying(
+                        metrics ->
+                                Arrays.equals(
+                                        metrics.getPartitionBytes().getSubpartitionBytes(),
+                                        new long[] {100}));
     }
 }
