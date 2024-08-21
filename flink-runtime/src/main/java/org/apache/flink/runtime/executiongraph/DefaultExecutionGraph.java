@@ -296,6 +296,8 @@ public class DefaultExecutionGraph implements ExecutionGraph, InternalExecutionG
 
     private final TaskDeploymentDescriptorFactory taskDeploymentDescriptorFactory;
 
+    private final boolean isApproximateLocalRecoveryEnabled;
+
     // --------------------------------------------------------------------------------------------
     //   Constructors
     // --------------------------------------------------------------------------------------------
@@ -320,7 +322,8 @@ public class DefaultExecutionGraph implements ExecutionGraph, InternalExecutionG
             ExecutionJobVertex.Factory executionJobVertexFactory,
             List<JobStatusHook> jobStatusHooks,
             MarkPartitionFinishedStrategy markPartitionFinishedStrategy,
-            TaskDeploymentDescriptorFactory taskDeploymentDescriptorFactory) {
+            TaskDeploymentDescriptorFactory taskDeploymentDescriptorFactory,
+            boolean isApproximateLocalRecoveryEnabled) {
 
         this.executionGraphId = new ExecutionGraphID();
 
@@ -389,6 +392,7 @@ public class DefaultExecutionGraph implements ExecutionGraph, InternalExecutionG
         this.markPartitionFinishedStrategy = markPartitionFinishedStrategy;
 
         this.taskDeploymentDescriptorFactory = checkNotNull(taskDeploymentDescriptorFactory);
+        this.isApproximateLocalRecoveryEnabled = isApproximateLocalRecoveryEnabled;
 
         LOG.info(
                 "Created execution graph {} for job {}.",
@@ -1708,5 +1712,10 @@ public class DefaultExecutionGraph implements ExecutionGraph, InternalExecutionG
     @Override
     public TaskDeploymentDescriptorFactory getTaskDeploymentDescriptorFactory() {
         return taskDeploymentDescriptorFactory;
+    }
+
+    @Override
+    public boolean isApproximateLocalRecoveryEnabled() {
+        return isApproximateLocalRecoveryEnabled;
     }
 }

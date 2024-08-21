@@ -20,6 +20,7 @@ package org.apache.flink.runtime.io.network.partition.consumer;
 
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.io.PullingAsyncDataInput;
+import org.apache.flink.runtime.io.network.TestingConnectionManager;
 import org.apache.flink.runtime.io.network.api.StopMode;
 import org.apache.flink.runtime.io.network.buffer.BufferBuilderTestUtils;
 import org.apache.flink.runtime.io.network.partition.NoOpResultSubpartitionView;
@@ -255,7 +256,9 @@ public class UnionInputGateTest extends InputGateTestBase {
         ResourceID location = ResourceID.generate();
         inputGate2.updateInputChannel(
                 location,
-                createRemoteWithIdAndLocation(resultPartitionID.getPartitionId(), location));
+                createRemoteWithIdAndLocation(resultPartitionID.getPartitionId(), location),
+                partitionManager,
+                new TestingConnectionManager());
 
         assertThat(unionInputGate.getChannel(0), Matchers.is(inputChannel1));
         // Check that updated input channel is visible via UnionInputGate

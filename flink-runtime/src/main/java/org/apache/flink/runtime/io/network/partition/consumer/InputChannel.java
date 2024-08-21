@@ -23,15 +23,23 @@ import org.apache.flink.runtime.checkpoint.CheckpointException;
 import org.apache.flink.runtime.checkpoint.channel.InputChannelInfo;
 import org.apache.flink.runtime.event.TaskEvent;
 import org.apache.flink.runtime.execution.CancelTaskException;
+import org.apache.flink.runtime.io.network.ConnectionID;
+import org.apache.flink.runtime.io.network.ConnectionManager;
+import org.apache.flink.runtime.io.network.TaskEventPublisher;
 import org.apache.flink.runtime.io.network.api.CheckpointBarrier;
 import org.apache.flink.runtime.io.network.api.EndOfData;
 import org.apache.flink.runtime.io.network.buffer.Buffer;
 import org.apache.flink.runtime.io.network.partition.PartitionException;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
+import org.apache.flink.runtime.io.network.partition.ResultPartitionManager;
 import org.apache.flink.runtime.io.network.partition.ResultSubpartitionView;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.apache.flink.util.Preconditions.checkArgument;
@@ -49,6 +57,8 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
  * </ol>
  */
 public abstract class InputChannel {
+    private static final Logger LOG = LoggerFactory.getLogger(InputChannel.class);
+
     /** The info of the input channel to identify it globally within a task. */
     protected final InputChannelInfo channelInfo;
 
@@ -78,6 +88,8 @@ public abstract class InputChannel {
 
     /** The current backoff (in ms). */
     private int currentBackoff;
+
+    private volatile AtomicBoolean channelAvailable = new AtomicBoolean(true);
 
     protected InputChannel(
             SingleInputGate inputGate,
@@ -114,6 +126,17 @@ public abstract class InputChannel {
     // ------------------------------------------------------------------------
     // Properties
     // ------------------------------------------------------------------------
+
+    public boolean isChannelAvailable() {
+        return channelAvailable.get();
+    }
+
+    public void setChannelUnavailable() {
+        if (channelAvailable.compareAndSet(true, false)) {
+            LOG.info("Set channel {} unavailable.", getChannelIndex());
+        }
+        notifyChannelNonEmpty();
+    }
 
     /** Returns the index of this channel within its {@link SingleInputGate}. */
     public int getChannelIndex() {
@@ -224,6 +247,21 @@ public abstract class InputChannel {
     abstract void announceBufferSize(int newBufferSize);
 
     abstract int getBuffersInUseCount();
+
+    RemoteInputChannel toRemoteInputChannel(
+            ConnectionManager connectionManager,
+            ResultPartitionID partitionId,
+            int networkBuffersPerChannel,
+            ConnectionID producerAddress) {
+        throw new UnsupportedOperationException("Cannot convert to RemoteInputChannel.");
+    }
+
+    LocalInputChannel toLocalInputChannel(
+            ResultPartitionManager partitionManager,
+            TaskEventPublisher taskEventPublisher,
+            ResultPartitionID partitionId) {
+        throw new UnsupportedOperationException("Cannot convert to LocalInputChannel.");
+    }
 
     // ------------------------------------------------------------------------
     // Error notification
@@ -352,6 +390,10 @@ public abstract class InputChannel {
 
         public boolean morePriorityEvents() {
             return nextDataType.hasPriority();
+        }
+
+        public boolean channelUnavailable() {
+            return nextDataType == Buffer.DataType.CHANNEL_UNAVAILABLE;
         }
 
         public int buffersInBacklog() {

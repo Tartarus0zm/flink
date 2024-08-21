@@ -29,6 +29,8 @@ import org.apache.flink.runtime.execution.CancelTaskException;
 import org.apache.flink.runtime.io.network.ConnectionID;
 import org.apache.flink.runtime.io.network.ConnectionManager;
 import org.apache.flink.runtime.io.network.PartitionRequestClient;
+import org.apache.flink.runtime.io.network.TaskEventPublisher;
+import org.apache.flink.runtime.io.network.api.ChannelUnavailableEvent;
 import org.apache.flink.runtime.io.network.api.CheckpointBarrier;
 import org.apache.flink.runtime.io.network.api.EventAnnouncement;
 import org.apache.flink.runtime.io.network.api.serialization.EventSerializer;
@@ -39,6 +41,7 @@ import org.apache.flink.runtime.io.network.logger.NetworkActionsLogger;
 import org.apache.flink.runtime.io.network.partition.PartitionNotFoundException;
 import org.apache.flink.runtime.io.network.partition.PrioritizedDeque;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
+import org.apache.flink.runtime.io.network.partition.ResultPartitionManager;
 import org.apache.flink.util.ExceptionUtils;
 
 import org.apache.flink.shaded.guava31.com.google.common.collect.Iterators;
@@ -211,6 +214,20 @@ public class RemoteInputChannel extends InputChannel {
     public Optional<BufferAndAvailability> getNextBuffer() throws IOException {
         checkPartitionRequestQueueInitialized();
 
+        if (!isChannelAvailable()) {
+            LOG.info(
+                    "Channel is unavailable. Release resources for task {}, channel {}",
+                    inputGate.getOwningTaskName(),
+                    getChannelIndex());
+            releaseAllResources();
+            return Optional.of(
+                    new BufferAndAvailability(
+                            EventSerializer.toBuffer(ChannelUnavailableEvent.INSTANCE, false),
+                            Buffer.DataType.CHANNEL_UNAVAILABLE,
+                            0,
+                            0));
+        }
+
         final SequenceBuffer next;
         final DataType nextDataType;
 
@@ -299,6 +316,46 @@ public class RemoteInputChannel extends InputChannel {
     int getBuffersInUseCount() {
         return getNumberOfQueuedBuffers()
                 + Math.max(0, bufferManager.getNumberOfRequiredBuffers() - initialCredit);
+    }
+
+    @Override
+    RemoteInputChannel toRemoteInputChannel(
+            ConnectionManager connectionManager,
+            ResultPartitionID partitionId,
+            int networkBuffersPerChannel,
+            ConnectionID producerAddress) {
+        return new RemoteInputChannel(
+                inputGate,
+                getChannelIndex(),
+                partitionId,
+                consumedSubpartitionIndex,
+                checkNotNull(producerAddress),
+                connectionManager,
+                initialBackoff,
+                maxBackoff,
+                initialCredit,
+                numBytesIn,
+                numBuffersIn,
+                new ChannelStateWriter.NoOpChannelStateWriter());
+    }
+
+    @Override
+    LocalInputChannel toLocalInputChannel(
+            ResultPartitionManager partitionManager,
+            TaskEventPublisher taskEventPublisher,
+            ResultPartitionID partitionId) {
+        return new LocalInputChannel(
+                inputGate,
+                getChannelIndex(),
+                partitionId,
+                consumedSubpartitionIndex,
+                partitionManager,
+                taskEventPublisher,
+                initialBackoff,
+                maxBackoff,
+                numBytesIn,
+                numBuffersIn,
+                new ChannelStateWriter.NoOpChannelStateWriter());
     }
 
     @Override

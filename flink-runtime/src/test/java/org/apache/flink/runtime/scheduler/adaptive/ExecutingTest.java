@@ -1047,5 +1047,10 @@ public class ExecutingTest extends TestLogger {
             throw new UnsupportedOperationException(
                     "This method is not supported by the MockInternalExecutionGraphAccessor.");
         }
+
+        @Override
+        public boolean isApproximateLocalRecoveryEnabled() {
+            return false;
+        }
     }
 }

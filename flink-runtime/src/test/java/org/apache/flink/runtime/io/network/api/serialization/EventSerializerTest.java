@@ -24,6 +24,7 @@ import org.apache.flink.runtime.checkpoint.CheckpointType;
 import org.apache.flink.runtime.checkpoint.SavepointType;
 import org.apache.flink.runtime.event.AbstractEvent;
 import org.apache.flink.runtime.io.network.api.CancelCheckpointMarker;
+import org.apache.flink.runtime.io.network.api.ChannelUnavailableEvent;
 import org.apache.flink.runtime.io.network.api.CheckpointBarrier;
 import org.apache.flink.runtime.io.network.api.EndOfData;
 import org.apache.flink.runtime.io.network.api.EndOfPartitionEvent;
@@ -115,7 +116,8 @@ public class EventSerializerTest {
                                 10)),
                 44),
         new SubtaskConnectionDescriptor(23, 42),
-        EndOfSegmentEvent.INSTANCE
+        EndOfSegmentEvent.INSTANCE,
+        ChannelUnavailableEvent.INSTANCE
     };
 
     @Test
@@ -144,6 +146,9 @@ public class EventSerializerTest {
 
             if (evt instanceof CheckpointBarrier) {
                 assertTrue(bufferConsumer.build().getDataType().isBlockingUpstream());
+            } else if (evt instanceof ChannelUnavailableEvent) {
+                assertEquals(
+                        Buffer.DataType.CHANNEL_UNAVAILABLE, bufferConsumer.build().getDataType());
             } else {
                 assertEquals(Buffer.DataType.EVENT_BUFFER, bufferConsumer.build().getDataType());
             }
@@ -161,6 +166,8 @@ public class EventSerializerTest {
 
             if (evt instanceof CheckpointBarrier) {
                 assertTrue(buffer.getDataType().isBlockingUpstream());
+            } else if (evt instanceof ChannelUnavailableEvent) {
+                assertEquals(Buffer.DataType.CHANNEL_UNAVAILABLE, buffer.getDataType());
             } else {
                 assertEquals(Buffer.DataType.EVENT_BUFFER, buffer.getDataType());
             }

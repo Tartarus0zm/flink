@@ -23,6 +23,7 @@ import org.apache.flink.core.memory.MemorySegmentProvider;
 import org.apache.flink.runtime.checkpoint.channel.ChannelStateWriter;
 import org.apache.flink.runtime.executiongraph.IndexRange;
 import org.apache.flink.runtime.io.network.NettyShuffleEnvironment;
+import org.apache.flink.runtime.io.network.TaskEventPublisher;
 import org.apache.flink.runtime.io.network.buffer.BufferDecompressor;
 import org.apache.flink.runtime.io.network.buffer.BufferPool;
 import org.apache.flink.runtime.io.network.buffer.NoOpBufferPool;
@@ -82,6 +83,9 @@ public class SingleInputGateBuilder {
             config -> new ThroughputCalculator(SystemClock.getInstance());
 
     private TieredStorageConsumerClient tieredStorageConsumerClient = null;
+
+    private TaskEventPublisher taskEventPublisher = null;
+    private int networkBuffersPerChannel = 2;
 
     public SingleInputGateBuilder setPartitionProducerStateProvider(
             PartitionProducerStateProvider partitionProducerStateProvider) {
@@ -166,6 +170,16 @@ public class SingleInputGateBuilder {
         return this;
     }
 
+    public SingleInputGateBuilder setTaskEventPublisher(TaskEventPublisher taskEventPublisher) {
+        this.taskEventPublisher = taskEventPublisher;
+        return this;
+    }
+
+    public SingleInputGateBuilder setNetworkBuffersPerChannel(int networkBuffersPerChannel) {
+        this.networkBuffersPerChannel = networkBuffersPerChannel;
+        return this;
+    }
+
     public SingleInputGate build() {
         SingleInputGate gate =
                 new SingleInputGate(
@@ -184,7 +198,9 @@ public class SingleInputGateBuilder {
                         maybeCreateBufferDebloater(gateIndex),
                         tieredStorageConsumerClient,
                         null,
-                        null);
+                        null,
+                        taskEventPublisher,
+                        networkBuffersPerChannel);
         if (channelFactory != null) {
             gate.setInputChannels(
                     IntStream.range(0, numberOfChannels)

@@ -211,8 +211,9 @@ public class SingleInputGateFactory {
                                 owningTaskName, gateIndex, networkInputGroup.addGroup(gateIndex)),
                         tieredStorageConsumerClient,
                         tieredStorageNettyService,
-                        tieredStorageConsumerSpecs);
-
+                        tieredStorageConsumerSpecs,
+                        taskEventPublisher,
+                        gateBuffersSpec.getEffectiveExclusiveBuffersPerChannel());
         createInputChannels(
                 owningTaskName, igdd, inputGate, subpartitionIndexRange, gateBuffersSpec, metrics);
         return inputGate;
@@ -302,12 +303,8 @@ public class SingleInputGateFactory {
                             index,
                             unknownShuffleDescriptor.getResultPartitionID(),
                             consumedSubpartitionIndex,
-                            partitionManager,
-                            taskEventPublisher,
-                            connectionManager,
                             partitionRequestInitialBackoff,
                             partitionRequestMaxBackoff,
-                            buffersPerChannel,
                             metrics);
                 },
                 nettyShuffleDescriptor ->

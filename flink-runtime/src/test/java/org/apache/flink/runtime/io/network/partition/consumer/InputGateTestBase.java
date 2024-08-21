@@ -20,6 +20,7 @@ package org.apache.flink.runtime.io.network.partition.consumer;
 
 import org.apache.flink.runtime.io.PullingAsyncDataInput;
 import org.apache.flink.runtime.io.network.NettyShuffleEnvironment;
+import org.apache.flink.runtime.io.network.TaskEventPublisher;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionType;
 
 import org.junit.Before;
@@ -92,6 +93,18 @@ public abstract class InputGateTestBase {
             NettyShuffleEnvironment environment,
             int numberOfInputChannels,
             ResultPartitionType partitionType) {
+        return createInputGate(
+                environment,
+                numberOfInputChannels,
+                partitionType,
+                new SingleInputGateTest.TestingTaskEventPublisher());
+    }
+
+    protected SingleInputGate createInputGate(
+            NettyShuffleEnvironment environment,
+            int numberOfInputChannels,
+            ResultPartitionType partitionType,
+            TaskEventPublisher eventPublisher) {
 
         SingleInputGateBuilder builder =
                 new SingleInputGateBuilder()
@@ -99,8 +112,15 @@ public abstract class InputGateTestBase {
                         .setSingleInputGateIndex(gateIndex++)
                         .setResultPartitionType(partitionType);
 
+        if (eventPublisher != null) {
+            builder = builder.setTaskEventPublisher(eventPublisher);
+        }
+
         if (environment != null) {
-            builder = builder.setupBufferPoolFactory(environment);
+            builder =
+                    builder.setupBufferPoolFactory(environment)
+                            .setNetworkBuffersPerChannel(
+                                    environment.getConfiguration().networkBuffersPerChannel());
         }
 
         SingleInputGate inputGate = builder.build();

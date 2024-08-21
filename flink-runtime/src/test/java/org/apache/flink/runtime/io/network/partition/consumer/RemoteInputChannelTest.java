@@ -1951,6 +1951,26 @@ public class RemoteInputChannelTest {
                 .isInstanceOf(IllegalStateException.class);
     }
 
+    /** Tests that reading from an unavailable channel will return channel unavailable event. */
+    @Test
+    public void testGetNextBufferAfterChannelUnavailable() throws Exception {
+        SingleInputGate inputGate = new SingleInputGateBuilder().build();
+        RemoteInputChannel channel = InputChannelTestUtils.createRemoteInputChannel(inputGate, 0);
+
+        channel.requestSubpartition();
+        final Buffer buffer = createBuffer(TestBufferFactory.BUFFER_SIZE);
+        channel.onBuffer(buffer, 0, -1);
+        assertFalse(channel.isReleased());
+        assertEquals(1, channel.getNumberOfQueuedBuffers());
+
+        // set channel unavailable
+        channel.setChannelUnavailable();
+        assertTrue(channel.getNextBuffer().isPresent());
+        assertTrue(channel.getNextBuffer().get().channelUnavailable());
+        assertTrue(channel.isReleased());
+        assertEquals(0, channel.getNumberOfQueuedBuffers());
+    }
+
     /**
      * Requests the buffers from input channel and buffer pool first and then recycles them by a
      * callable task.

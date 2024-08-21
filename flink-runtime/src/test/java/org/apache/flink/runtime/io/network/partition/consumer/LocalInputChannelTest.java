@@ -673,6 +673,30 @@ public class LocalInputChannelTest {
         assertEquals(3, localChannel.getBuffersInUseCount());
     }
 
+    /** Tests that reading from an unavailable channel will return channel unavailable event. */
+    @Test
+    public void testGetNextBufferAfterChannelUnavailable() throws Exception {
+        ResultSubpartitionView subpartitionView =
+                InputChannelTestUtils.createResultSubpartitionView(
+                        false, ResultPartitionType.PIPELINED_APPROXIMATE);
+        TestingResultPartitionManager partitionManager =
+                new TestingResultPartitionManager(subpartitionView);
+        LocalInputChannel channel =
+                createLocalInputChannel(new SingleInputGateBuilder().build(), partitionManager);
+
+        channel.requestSubpartition();
+        assertFalse(channel.isReleased());
+        assertFalse(subpartitionView.isReleased());
+
+        // set channel unavailable
+        channel.setChannelUnavailable();
+
+        assertTrue(channel.getNextBuffer().isPresent());
+        assertTrue(channel.getNextBuffer().get().channelUnavailable());
+        assertTrue(channel.isReleased());
+        assertTrue(subpartitionView.isReleased());
+    }
+
     // ---------------------------------------------------------------------------------------------
 
     /** Returns the configured number of buffers for each channel in a random order. */

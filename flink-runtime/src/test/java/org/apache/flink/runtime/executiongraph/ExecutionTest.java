@@ -22,6 +22,10 @@ import org.apache.flink.runtime.checkpoint.JobManagerTaskRestore;
 import org.apache.flink.runtime.checkpoint.TaskStateSnapshot;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutorServiceAdapter;
 import org.apache.flink.runtime.executiongraph.utils.SimpleAckingTaskManagerGateway;
+import org.apache.flink.runtime.io.network.partition.ResultPartitionType;
+import org.apache.flink.runtime.jobgraph.DistributionPattern;
+import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
+import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.jobgraph.JobGraphTestUtils;
 import org.apache.flink.runtime.jobgraph.JobVertex;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
@@ -239,6 +243,60 @@ public class ExecutionTest extends TestLogger {
                     physicalSlot.releasePayload(new FlinkException("Test exception"));
 
                     assertThat(execution.getReleaseFuture().isDone(), is(true));
+                });
+    }
+
+    /** Test downstream task can get the updated partitionInfos notified by upstream task. */
+    @Test
+    public void testNotifyDownstreamTasks() throws Exception {
+        JobVertex sender =
+                ExecutionGraphTestUtils.createJobVertex("UpStream", 1, NoOpInvokable.class);
+        IntermediateDataSetID dataSetID = new IntermediateDataSetID();
+        sender.getOrCreateResultDataSet(dataSetID, ResultPartitionType.PIPELINED_APPROXIMATE);
+
+        JobVertex receiver =
+                ExecutionGraphTestUtils.createJobVertex("DownStream", 1, NoOpInvokable.class);
+        receiver.connectNewDataSetAsInput(
+                sender,
+                DistributionPattern.ALL_TO_ALL,
+                ResultPartitionType.PIPELINED_APPROXIMATE,
+                dataSetID,
+                false);
+
+        JobGraph jobGraph = JobGraphTestUtils.streamingJobGraph(sender, receiver);
+        jobGraph.enableApproximateLocalRecovery(true);
+
+        final TestingPhysicalSlotProvider physicalSlotProvider =
+                TestingPhysicalSlotProvider.createWithLimitedAmountOfPhysicalSlots(2);
+        final SchedulerBase scheduler =
+                new DefaultSchedulerBuilder(
+                                jobGraph,
+                                testMainThreadUtil.getMainThreadExecutor(),
+                                EXECUTOR_RESOURCE.getExecutor())
+                        .setExecutionSlotAllocatorFactory(
+                                SchedulerTestingUtils.newSlotSharingExecutionSlotAllocatorFactory(
+                                        physicalSlotProvider))
+                        .build();
+
+        testMainThreadUtil.execute(scheduler::startScheduling);
+
+        final Execution upStream =
+                scheduler
+                        .getExecutionJobVertex(sender.getID())
+                        .getTaskVertices()[0]
+                        .getCurrentExecutionAttempt();
+
+        final Execution downStream =
+                scheduler
+                        .getExecutionJobVertex(receiver.getID())
+                        .getTaskVertices()[0]
+                        .getCurrentExecutionAttempt();
+
+        testMainThreadUtil.execute(
+                () -> {
+                    assertThat(downStream.getPartitionInfos().size(), is(0));
+                    upStream.notifyDownTaskPartitionInfoChange();
+                    assertThat(downStream.getPartitionInfos().size(), is(1));
                 });
     }
 

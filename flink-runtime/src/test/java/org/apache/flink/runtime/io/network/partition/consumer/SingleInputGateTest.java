@@ -443,7 +443,7 @@ public class SingleInputGateTest extends InputGateTestBase {
 
         NettyShuffleEnvironment environment = createNettyShuffleEnvironment();
         final SingleInputGate inputGate =
-                createInputGate(environment, 2, ResultPartitionType.PIPELINED);
+                createInputGate(environment, 2, ResultPartitionType.PIPELINED, taskEventPublisher);
         final InputChannel[] inputChannels = new InputChannel[2];
         try (Closer closer = Closer.create()) {
             closer.register(environment::close);
@@ -487,7 +487,9 @@ public class SingleInputGateTest extends InputGateTestBase {
             ResourceID location = ResourceID.generate();
             inputGate.updateInputChannel(
                     location,
-                    createRemoteWithIdAndLocation(unknownPartitionId.getPartitionId(), location));
+                    createRemoteWithIdAndLocation(unknownPartitionId.getPartitionId(), location),
+                    partitionManager,
+                    new TestingConnectionManager());
 
             assertThat(partitionManager.counter).isEqualTo(2);
             assertThat(taskEventPublisher.counter).isEqualTo(2);
@@ -518,7 +520,9 @@ public class SingleInputGateTest extends InputGateTestBase {
         ResourceID location = ResourceID.generate();
         inputGate.updateInputChannel(
                 location,
-                createRemoteWithIdAndLocation(resultPartitionID.getPartitionId(), location));
+                createRemoteWithIdAndLocation(resultPartitionID.getPartitionId(), location),
+                partitionManager,
+                new TestingConnectionManager());
 
         assertThat(partitionManager.counter).isEqualTo(0);
     }
@@ -559,7 +563,8 @@ public class SingleInputGateTest extends InputGateTestBase {
                         .setId(newPartitionId)
                         .setProducerLocation(location)
                         .buildLocal();
-        inputGate.updateInputChannel(location, nettyShuffleDescriptor);
+        inputGate.updateInputChannel(
+                location, nettyShuffleDescriptor, partitionManager, new TestingConnectionManager());
 
         InputChannel newChannel = inputGate.getChannel(0);
         assertThat(newChannel).isInstanceOf(LocalInputChannel.class);
@@ -770,7 +775,9 @@ public class SingleInputGateTest extends InputGateTestBase {
             inputGate.updateInputChannel(
                     ResourceID.generate(),
                     createRemoteWithIdAndLocation(
-                            resultPartitionId.getPartitionId(), ResourceID.generate()));
+                            resultPartitionId.getPartitionId(), ResourceID.generate()),
+                    network.getResultPartitionManager(),
+                    new TestingConnectionManager());
 
             RemoteInputChannel remote =
                     (RemoteInputChannel)
@@ -854,7 +861,9 @@ public class SingleInputGateTest extends InputGateTestBase {
             inputGate.updateInputChannel(
                     localLocation,
                     createRemoteWithIdAndLocation(
-                            remoteResultPartitionId.getPartitionId(), ResourceID.generate()));
+                            remoteResultPartitionId.getPartitionId(), ResourceID.generate()),
+                    network.getResultPartitionManager(),
+                    network.getConnectionManager());
 
             assertThat(
                             inputGate
@@ -875,7 +884,9 @@ public class SingleInputGateTest extends InputGateTestBase {
             inputGate.updateInputChannel(
                     localLocation,
                     createRemoteWithIdAndLocation(
-                            localResultPartitionId.getPartitionId(), localLocation));
+                            localResultPartitionId.getPartitionId(), localLocation),
+                    network.getResultPartitionManager(),
+                    network.getConnectionManager());
 
             assertThat(
                             inputGate
@@ -972,7 +983,10 @@ public class SingleInputGateTest extends InputGateTestBase {
 
         // test update channels
         gate.updateInputChannel(
-                localLocation, createRemoteWithIdAndLocation(partitionIds[2], localLocation));
+                localLocation,
+                createRemoteWithIdAndLocation(partitionIds[2], localLocation),
+                new TestingResultPartitionManager(new NoOpResultSubpartitionView()),
+                new TestingConnectionManager());
         assertChannelsType(gate, LocalInputChannel.class, Arrays.asList(info1, info2));
         assertChannelsType(gate, RemoteInputChannel.class, Arrays.asList(info3, info4));
         assertChannelsType(gate, LocalInputChannel.class, Arrays.asList(info5, info6));
@@ -1205,6 +1219,77 @@ public class SingleInputGateTest extends InputGateTestBase {
         verifyBuffersInBufferPool(false, 2);
         verifyBuffersInBufferPool(true, 500);
         verifyBuffersInBufferPool(false, 500);
+    }
+
+    /**
+     * Test for building new channel under approximately local recovery cases, new channel can be
+     * created properly and the previous channel can be replaced by the new channel.
+     */
+    @Test
+    void testBuildNewChannelWithApproximateLocalRecovery() throws Exception {
+        final NettyShuffleEnvironment network = createNettyShuffleEnvironment();
+        final SingleInputGate inputGate =
+                createInputGate(
+                        createNettyShuffleEnvironment(),
+                        1,
+                        ResultPartitionType.PIPELINED_APPROXIMATE);
+
+        try (Closer closer = Closer.create()) {
+            closer.register(network::close);
+            closer.register(inputGate::close);
+
+            RemoteInputChannel remote =
+                    InputChannelBuilder.newBuilder()
+                            .setupFromNettyShuffleEnvironment(network)
+                            .setConnectionManager(new TestingConnectionManager())
+                            .buildRemoteChannel(inputGate);
+            inputGate.setInputChannels(remote);
+            inputGate.setup();
+
+            ResourceID location = ResourceID.generate();
+            NettyShuffleDescriptor nettyShuffleDescriptor =
+                    NettyShuffleDescriptorBuilder.newBuilder()
+                            .setId(
+                                    new ResultPartitionID(
+                                            // speculative execution have the same
+                                            // IntermediateResultPartitionID with
+                                            // original, only executionAttemptID is different.
+                                            remote.getPartitionId().getPartitionId(),
+                                            ExecutionAttemptID.randomId()))
+                            .setProducerLocation(location)
+                            .buildRemote();
+
+            assertThat(inputGate.getCachedInputChannels().size()).isEqualTo(0);
+
+            inputGate.updateInputChannel(
+                    location,
+                    nettyShuffleDescriptor,
+                    new TestingResultPartitionManager(new NoOpResultSubpartitionView()),
+                    new TestingConnectionManager());
+
+            InputChannel newChannel = inputGate.getCachedInputChannels().get(0).f1;
+            assertThat(newChannel.getChannelInfo().getInputChannelIdx())
+                    .isEqualTo(remote.getChannelInfo().getInputChannelIdx());
+            assertThat(newChannel.getChannelInfo().getGateIdx())
+                    .isEqualTo(remote.getChannelInfo().getGateIdx());
+            assertThat(newChannel.getPartitionId())
+                    .isEqualTo(nettyShuffleDescriptor.getResultPartitionID());
+            assertThat(newChannel.getConsumedSubpartitionIndex())
+                    .isEqualTo(remote.getConsumedSubpartitionIndex());
+
+            assertThat(remote.isChannelAvailable()).isFalse();
+            assertThat(inputGate.getCachedInputChannels().size()).isEqualTo(1);
+
+            assertThat(inputGate.getInputChannels().size()).isEqualTo(1);
+
+            inputGate.updateInputChannelOnUpperChanged(remote);
+
+            // update map with the same key, inputChannels' size won't change
+            assertThat(inputGate.getInputChannels().size()).isEqualTo(1);
+
+            // cachedInputChannels removed
+            assertThat(inputGate.getCachedInputChannels().size()).isEqualTo(0);
+        }
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -1466,7 +1551,7 @@ public class SingleInputGateTest extends InputGateTestBase {
      * A testing implementation of {@link TaskEventPublisher} which counts the number of publish
      * times.
      */
-    private static class TestingTaskEventPublisher implements TaskEventPublisher {
+    protected static class TestingTaskEventPublisher implements TaskEventPublisher {
         private int counter = 0;
 
         @Override

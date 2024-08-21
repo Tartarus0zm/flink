@@ -341,7 +341,10 @@ public class NettyShuffleEnvironment
                 shuffleDescriptor.getClass().getName());
         for (SingleInputGate inputGate : inputGates) {
             inputGate.updateInputChannel(
-                    taskExecutorResourceId, (NettyShuffleDescriptor) shuffleDescriptor);
+                    taskExecutorResourceId,
+                    (NettyShuffleDescriptor) shuffleDescriptor,
+                    resultPartitionManager,
+                    connectionManager);
         }
         return true;
     }

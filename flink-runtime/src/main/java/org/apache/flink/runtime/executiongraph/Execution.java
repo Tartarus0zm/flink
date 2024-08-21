@@ -791,7 +791,7 @@ public class Execution
                     if (consumerState == DEPLOYING
                             || consumerState == RUNNING
                             || consumerState == INITIALIZING) {
-                        final PartitionInfo partitionInfo = createFinishedPartitionInfo(partition);
+                        final PartitionInfo partitionInfo = createPartitionInfo(partition);
                         updatedVertices.add(consumerVertexId);
 
                         if (consumerState == DEPLOYING) {
@@ -799,14 +799,24 @@ public class Execution
                         } else {
                             consumer.sendUpdatePartitionInfoRpcCall(
                                     Collections.singleton(partitionInfo));
+                            LOG.info(
+                                    "{} notify {} when partitionInfo change.",
+                                    getVertex().getTaskNameWithSubtaskIndex(),
+                                    consumer.getVertex().getTaskNameWithSubtaskIndex());
                         }
+                    } else {
+                        LOG.warn(
+                                "The task {} is {} when upper task {}'s partitions changes.",
+                                consumer.getVertex().getTaskNameWithSubtaskIndex(),
+                                consumerState,
+                                getVertex().getTaskNameWithSubtaskIndex());
                     }
                 }
             }
         }
     }
 
-    private static PartitionInfo createFinishedPartitionInfo(
+    private static PartitionInfo createPartitionInfo(
             IntermediateResultPartition consumedPartition) {
         IntermediateDataSetID intermediateDataSetID =
                 consumedPartition.getIntermediateResult().getId();
@@ -1122,6 +1132,11 @@ public class Execution
         }
     }
 
+    @VisibleForTesting
+    protected Collection<PartitionInfo> getPartitionInfos() {
+        return partitionInfos;
+    }
+
     // --------------------------------------------------------------------------------------------
     //  Internal Actions
     // --------------------------------------------------------------------------------------------
@@ -1246,7 +1261,11 @@ public class Execution
     }
 
     boolean switchToRunning() {
-        return switchTo(INITIALIZING, RUNNING);
+        if (switchTo(INITIALIZING, RUNNING)) {
+            notifyDownTaskPartitionInfoChange();
+            return true;
+        }
+        return false;
     }
 
     private boolean switchTo(ExecutionState from, ExecutionState to) {
@@ -1292,6 +1311,16 @@ public class Execution
             }
 
             return false;
+        }
+    }
+
+    @VisibleForTesting
+    protected void notifyDownTaskPartitionInfoChange() {
+        if (getVertex().getExecutionGraphAccessor().isApproximateLocalRecoveryEnabled()) {
+            for (IntermediateResultPartition intermediateResultPartition :
+                    getVertex().getProducedPartitions().values()) {
+                updatePartitionConsumers(intermediateResultPartition);
+            }
         }
     }
 

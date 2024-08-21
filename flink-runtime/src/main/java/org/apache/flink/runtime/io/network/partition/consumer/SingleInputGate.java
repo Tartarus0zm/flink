@@ -19,6 +19,7 @@
 package org.apache.flink.runtime.io.network.partition.consumer;
 
 import org.apache.flink.annotation.VisibleForTesting;
+import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.core.memory.MemorySegment;
 import org.apache.flink.core.memory.MemorySegmentFactory;
 import org.apache.flink.core.memory.MemorySegmentProvider;
@@ -28,6 +29,9 @@ import org.apache.flink.runtime.event.AbstractEvent;
 import org.apache.flink.runtime.event.TaskEvent;
 import org.apache.flink.runtime.execution.CancelTaskException;
 import org.apache.flink.runtime.executiongraph.IndexRange;
+import org.apache.flink.runtime.io.network.ConnectionID;
+import org.apache.flink.runtime.io.network.ConnectionManager;
+import org.apache.flink.runtime.io.network.TaskEventPublisher;
 import org.apache.flink.runtime.io.network.api.EndOfData;
 import org.apache.flink.runtime.io.network.api.EndOfPartitionEvent;
 import org.apache.flink.runtime.io.network.api.StopMode;
@@ -39,6 +43,7 @@ import org.apache.flink.runtime.io.network.buffer.BufferProvider;
 import org.apache.flink.runtime.io.network.partition.PartitionProducerStateProvider;
 import org.apache.flink.runtime.io.network.partition.PrioritizedDeque;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
+import org.apache.flink.runtime.io.network.partition.ResultPartitionManager;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionType;
 import org.apache.flink.runtime.io.network.partition.consumer.InputChannel.BufferAndAvailability;
 import org.apache.flink.runtime.io.network.partition.hybrid.tiered.common.TieredStoragePartitionId;
@@ -74,6 +79,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Timer;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 import static org.apache.flink.util.Preconditions.checkArgument;
@@ -158,6 +164,9 @@ public class SingleInputGate extends IndexedInputGate {
      */
     private final Map<SubpartitionInfo, InputChannel> inputChannels;
 
+    /** Cache new reconnected info and remove the info when the connection is established. */
+    private final Map<Integer, Tuple2<SubpartitionInfo, InputChannel>> cachedInputChannels;
+
     @GuardedBy("requestLock")
     private final InputChannel[] channels;
 
@@ -230,6 +239,12 @@ public class SingleInputGate extends IndexedInputGate {
     // The availability notifier will be null if the tiered storage is not enabled.
     @Nullable private final AvailabilityNotifier availabilityNotifier;
 
+    // To create local or remote InputChannel.
+    private final TaskEventPublisher taskEventPublisher;
+    private final int networkBuffersPerChannel;
+
+    private final boolean approximateLocalRecovery;
+
     public SingleInputGate(
             String owningTaskName,
             int gateIndex,
@@ -246,7 +261,9 @@ public class SingleInputGate extends IndexedInputGate {
             @Nullable BufferDebloater bufferDebloater,
             @Nullable TieredStorageConsumerClient tieredStorageConsumerClient,
             @Nullable TieredStorageNettyServiceImpl nettyService,
-            @Nullable List<TieredStorageConsumerSpec> tieredStorageConsumerSpecs) {
+            @Nullable List<TieredStorageConsumerSpec> tieredStorageConsumerSpecs,
+            TaskEventPublisher taskEventPublisher,
+            int networkBuffersPerChannel) {
 
         this.owningTaskName = checkNotNull(owningTaskName);
         Preconditions.checkArgument(0 <= gateIndex, "The gate index must be positive.");
@@ -289,6 +306,11 @@ public class SingleInputGate extends IndexedInputGate {
         } else {
             this.availabilityNotifier = null;
         }
+        this.cachedInputChannels = new ConcurrentHashMap<>();
+        this.approximateLocalRecovery =
+                consumedPartitionType == ResultPartitionType.PIPELINED_APPROXIMATE;
+        this.taskEventPublisher = taskEventPublisher;
+        this.networkBuffersPerChannel = networkBuffersPerChannel;
     }
 
     protected PrioritizedDeque<InputChannel> getInputChannelsWithData() {
@@ -482,6 +504,11 @@ public class SingleInputGate extends IndexedInputGate {
         return owningTaskName;
     }
 
+    @VisibleForTesting
+    protected Map<Integer, Tuple2<SubpartitionInfo, InputChannel>> getCachedInputChannels() {
+        return cachedInputChannels;
+    }
+
     public int getNumberOfQueuedBuffers() {
         // re-try 3 times, if fails, return 0 for "unknown"
         for (int retry = 0; retry < 3; retry++) {
@@ -589,7 +616,10 @@ public class SingleInputGate extends IndexedInputGate {
     }
 
     public void updateInputChannel(
-            ResourceID localLocation, NettyShuffleDescriptor shuffleDescriptor)
+            ResourceID localLocation,
+            NettyShuffleDescriptor shuffleDescriptor,
+            ResultPartitionManager resultPartitionManager,
+            ConnectionManager connectionManager)
             throws IOException, InterruptedException {
         synchronized (requestLock) {
             if (closeFuture.isDone()) {
@@ -597,8 +627,8 @@ public class SingleInputGate extends IndexedInputGate {
                 return;
             }
 
-            IntermediateResultPartitionID partitionId =
-                    shuffleDescriptor.getResultPartitionID().getPartitionId();
+            ResultPartitionID resultPartitionID = shuffleDescriptor.getResultPartitionID();
+            IntermediateResultPartitionID partitionId = resultPartitionID.getPartitionId();
 
             for (int subpartitionIndex = subpartitionIndexRange.getStartIndex();
                     subpartitionIndex <= subpartitionIndexRange.getEndIndex();
@@ -606,18 +636,23 @@ public class SingleInputGate extends IndexedInputGate {
                 SubpartitionInfo subpartitionInfo =
                         new SubpartitionInfo(partitionId, subpartitionIndex);
                 InputChannel current = inputChannels.get(subpartitionInfo);
+                boolean isLocal = shuffleDescriptor.isLocalTo(localLocation);
 
                 if (current instanceof UnknownInputChannel) {
                     UnknownInputChannel unknownChannel = (UnknownInputChannel) current;
-                    boolean isLocal = shuffleDescriptor.isLocalTo(localLocation);
                     InputChannel newChannel;
                     if (isLocal) {
                         newChannel =
                                 unknownChannel.toLocalInputChannel(
-                                        shuffleDescriptor.getResultPartitionID());
+                                        resultPartitionManager,
+                                        taskEventPublisher,
+                                        resultPartitionID);
                     } else {
                         RemoteInputChannel remoteInputChannel =
                                 unknownChannel.toRemoteInputChannel(
+                                        connectionManager,
+                                        resultPartitionID,
+                                        networkBuffersPerChannel,
                                         shuffleDescriptor.getConnectionId());
                         remoteInputChannel.setup();
                         newChannel = remoteInputChannel;
@@ -639,8 +674,64 @@ public class SingleInputGate extends IndexedInputGate {
                     if (--numberOfUninitializedChannels == 0) {
                         pendingEvents.clear();
                     }
+                } else if (approximateLocalRecovery) {
+                    buildNewInputChannel(
+                            shuffleDescriptor,
+                            subpartitionInfo,
+                            resultPartitionID,
+                            current,
+                            isLocal,
+                            resultPartitionManager,
+                            connectionManager);
                 }
             }
+        }
+    }
+
+    private void buildNewInputChannel(
+            NettyShuffleDescriptor shuffleDescriptor,
+            SubpartitionInfo subpartitionInfo,
+            ResultPartitionID resultPartitionID,
+            InputChannel current,
+            boolean isLocal,
+            ResultPartitionManager resultPartitionManager,
+            ConnectionManager connectionManager)
+            throws IOException {
+        ConnectionID connectionID = shuffleDescriptor.getConnectionId();
+        IntermediateResultPartitionID partitionID = resultPartitionID.getPartitionId();
+        if (current.getPartitionId().getProducerId().equals(resultPartitionID.getProducerId())) {
+            LOG.warn(
+                    "Upper task's ExecutionAttemptID {} doesn't change. No need to update input channel.",
+                    resultPartitionID.getProducerId());
+        } else {
+            LOG.info(
+                    "For {}, new partitionId is {}, ConnectionID is {}, local is {}.",
+                    owningTaskName,
+                    partitionID,
+                    connectionID,
+                    isLocal);
+
+            InputChannel newChannel;
+            if (isLocal) {
+                checkNotNull(resultPartitionManager);
+                newChannel =
+                        current.toLocalInputChannel(
+                                resultPartitionManager, taskEventPublisher, resultPartitionID);
+            } else {
+                checkNotNull(connectionManager);
+                RemoteInputChannel remoteInputChannel =
+                        current.toRemoteInputChannel(
+                                connectionManager,
+                                resultPartitionID,
+                                networkBuffersPerChannel,
+                                connectionID);
+                remoteInputChannel.setup();
+                newChannel = remoteInputChannel;
+            }
+
+            cachedInputChannels.put(
+                    newChannel.getChannelIndex(), Tuple2.of(subpartitionInfo, newChannel));
+            current.setChannelUnavailable();
         }
     }
 
@@ -813,12 +904,18 @@ public class SingleInputGate extends IndexedInputGate {
                 }
 
                 final InputChannel inputChannel = inputChannelOpt.get();
+                if (inputChannel.isReleased()) {
+                    LOG.warn("Channel {} is released before reading buffer from it.", inputChannel);
+                    return Optional.empty();
+                }
+
                 Optional<Buffer> buffer;
                 if (enabledTieredStorage()) {
                     buffer = readBufferFromTieredStore(inputChannel);
                 } else {
                     buffer = readBufferFromInputChannel(inputChannel);
                 }
+
                 if (!buffer.isPresent()) {
                     checkUnavailability();
                     continue;
@@ -842,6 +939,25 @@ public class SingleInputGate extends IndexedInputGate {
         }
     }
 
+    // Reconnect to the new channel after consuming the old channel's data in order to avoid
+    // interfere with each other.
+    @VisibleForTesting
+    protected void updateInputChannelOnUpperChanged(InputChannel previousInputChannel)
+            throws IOException, InterruptedException {
+        int channelIndex = previousInputChannel.getChannelIndex();
+        Tuple2<SubpartitionInfo, InputChannel> tuple2 = cachedInputChannels.remove(channelIndex);
+        if (tuple2 != null) {
+            LOG.info(
+                    "Encounter channel unavailable, channelIndex {}, new input channel is {}.",
+                    channelIndex,
+                    tuple2.f1);
+            inputChannels.put(tuple2.f0, tuple2.f1);
+            tuple2.f1.requestSubpartition();
+        } else {
+            throw new IOException("No new input channel to replace " + previousInputChannel);
+        }
+    }
+
     private Optional<Buffer> readBufferFromInputChannel(InputChannel inputChannel)
             throws IOException, InterruptedException {
         Optional<BufferAndAvailability> bufferAndAvailabilityOpt = inputChannel.getNextBuffer();
@@ -856,6 +972,9 @@ public class SingleInputGate extends IndexedInputGate {
         if (bufferAndAvailability.hasPriority()) {
             lastPrioritySequenceNumber[inputChannel.getChannelIndex()] =
                     bufferAndAvailability.getSequenceNumber();
+        }
+        if (bufferAndAvailability.channelUnavailable()) {
+            updateInputChannelOnUpperChanged(inputChannel);
         }
         return Optional.of(bufferAndAvailability.buffer());
     }
@@ -1059,6 +1178,10 @@ public class SingleInputGate extends IndexedInputGate {
                 consumedResultId,
                 partitionId,
                 ((PartitionProducerStateProvider.ResponseHandle responseHandle) -> {
+                    // TODO: If ApproximateLocalRecovery enabled and producer is in CANCELING, we
+                    // can retry or wait; With producer RUNNING, we can add new partitionInfo into
+                    // the returned messages from JM, and then retriggerPartitionRequest after check
+                    // and update.
                     boolean isProducingState =
                             new RemoteChannelStateChecker(partitionId, owningTaskName)
                                     .isProducerReadyOrAbortConsumption(responseHandle);
@@ -1069,6 +1192,9 @@ public class SingleInputGate extends IndexedInputGate {
                         } catch (IOException t) {
                             responseHandle.failConsumption(t);
                         }
+                    } else {
+                        LOG.warn(
+                                "Partition producer with partitionID: {}, owningTaskName: {} is not producing state! ");
                     }
                 }));
     }

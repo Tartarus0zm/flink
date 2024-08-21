@@ -131,12 +131,8 @@ public class InputChannelBuilder {
                         channelIndex,
                         partitionId,
                         consumedSubpartitionIndex,
-                        partitionManager,
-                        taskEventPublisher,
-                        connectionManager,
                         initialBackoff,
                         maxBackoff,
-                        networkBuffersPerChannel,
                         metrics);
         channel.setChannelStateWriter(stateWriter);
         return channel;

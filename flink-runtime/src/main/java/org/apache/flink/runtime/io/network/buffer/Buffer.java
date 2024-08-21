@@ -20,6 +20,7 @@ package org.apache.flink.runtime.io.network.buffer;
 
 import org.apache.flink.core.memory.MemorySegment;
 import org.apache.flink.runtime.event.AbstractEvent;
+import org.apache.flink.runtime.io.network.api.ChannelUnavailableEvent;
 import org.apache.flink.runtime.io.network.api.CheckpointBarrier;
 import org.apache.flink.runtime.io.network.partition.consumer.EndOfChannelStateEvent;
 
@@ -304,7 +305,10 @@ public interface Buffer {
         RECOVERY_COMPLETION(false, true, true, false, false),
 
         /** {@link #END_OF_SEGMENT} indicates that a segment is finished in a subpartition. */
-        END_OF_SEGMENT(false, true, false, false, false);
+        END_OF_SEGMENT(false, true, false, false, false),
+
+        /** {@link #CHANNEL_UNAVAILABLE} indicates the current channel is unavailable. */
+        CHANNEL_UNAVAILABLE(false, true, false, false, false);
 
         private final boolean isBuffer;
         private final boolean isEvent;
@@ -364,9 +368,12 @@ public interface Buffer {
                 return PRIORITIZED_EVENT_BUFFER;
             } else if (event instanceof EndOfChannelStateEvent) {
                 return RECOVERY_COMPLETION;
+            } else if (event instanceof ChannelUnavailableEvent) {
+                return CHANNEL_UNAVAILABLE;
             } else if (!(event instanceof CheckpointBarrier)) {
                 return EVENT_BUFFER;
             }
+
             CheckpointBarrier barrier = (CheckpointBarrier) event;
             if (barrier.getCheckpointOptions().needsAlignment()) {
                 if (barrier.getCheckpointOptions().isTimeoutable()) {

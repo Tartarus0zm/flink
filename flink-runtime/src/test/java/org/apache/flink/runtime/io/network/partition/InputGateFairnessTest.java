@@ -385,7 +385,9 @@ public class InputGateFairnessTest {
                     null,
                     null,
                     null,
-                    null);
+                    null,
+                    null,
+                    2);
 
             channelsWithData = getInputChannelsWithData();
 

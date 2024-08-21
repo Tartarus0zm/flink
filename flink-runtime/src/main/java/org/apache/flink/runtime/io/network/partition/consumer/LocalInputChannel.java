@@ -24,14 +24,19 @@ import org.apache.flink.runtime.checkpoint.CheckpointException;
 import org.apache.flink.runtime.checkpoint.channel.ChannelStateWriter;
 import org.apache.flink.runtime.event.TaskEvent;
 import org.apache.flink.runtime.execution.CancelTaskException;
+import org.apache.flink.runtime.io.network.ConnectionID;
+import org.apache.flink.runtime.io.network.ConnectionManager;
 import org.apache.flink.runtime.io.network.TaskEventPublisher;
+import org.apache.flink.runtime.io.network.api.ChannelUnavailableEvent;
 import org.apache.flink.runtime.io.network.api.CheckpointBarrier;
+import org.apache.flink.runtime.io.network.api.serialization.EventSerializer;
 import org.apache.flink.runtime.io.network.buffer.Buffer;
 import org.apache.flink.runtime.io.network.buffer.CompositeBuffer;
 import org.apache.flink.runtime.io.network.buffer.FileRegionBuffer;
 import org.apache.flink.runtime.io.network.logger.NetworkActionsLogger;
 import org.apache.flink.runtime.io.network.partition.BufferAvailabilityListener;
 import org.apache.flink.runtime.io.network.partition.PartitionNotFoundException;
+import org.apache.flink.runtime.io.network.partition.PipelinedApproximateSubpartitionView;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionManager;
 import org.apache.flink.runtime.io.network.partition.ResultSubpartition.BufferAndBacklog;
@@ -196,6 +201,19 @@ public class LocalInputChannel extends InputChannel implements BufferAvailabilit
     @Override
     public Optional<BufferAndAvailability> getNextBuffer() throws IOException {
         checkError();
+        if (!isChannelAvailable()) {
+            LOG.info(
+                    "Channel is unavailable. Release resources for task {}, channel {}",
+                    inputGate.getOwningTaskName(),
+                    getChannelIndex());
+            releaseAllResources();
+            return Optional.of(
+                    new BufferAndAvailability(
+                            EventSerializer.toBuffer(ChannelUnavailableEvent.INSTANCE, false),
+                            Buffer.DataType.CHANNEL_UNAVAILABLE,
+                            0,
+                            0));
+        }
 
         ResultSubpartitionView subpartitionView = this.subpartitionView;
         if (subpartitionView == null) {
@@ -228,11 +246,16 @@ public class LocalInputChannel extends InputChannel implements BufferAvailabilit
         }
 
         if (next == null) {
-            if (subpartitionView.isReleased()) {
+            if (!subpartitionView.isReleased()) {
+                return Optional.empty();
+            } else if (subpartitionView instanceof PipelinedApproximateSubpartitionView) {
+                LOG.warn(
+                        "Consumed partition {} has been released and return empty.",
+                        subpartitionView);
+                return Optional.empty();
+            } else {
                 throw new CancelTaskException(
                         "Consumed partition " + subpartitionView + " has been released.");
-            } else {
-                return Optional.empty();
             }
         }
 
@@ -361,9 +384,49 @@ public class LocalInputChannel extends InputChannel implements BufferAvailabilit
     }
 
     @Override
-    public int unsynchronizedGetNumberOfQueuedBuffers() {
-        ResultSubpartitionView view = subpartitionView;
+    RemoteInputChannel toRemoteInputChannel(
+            ConnectionManager connectionManager,
+            ResultPartitionID partitionId,
+            int networkBuffersPerChannel,
+            ConnectionID producerAddress) {
+        return new RemoteInputChannel(
+                inputGate,
+                getChannelIndex(),
+                partitionId,
+                consumedSubpartitionIndex,
+                checkNotNull(producerAddress),
+                connectionManager,
+                initialBackoff,
+                maxBackoff,
+                networkBuffersPerChannel,
+                numBytesIn,
+                numBuffersIn,
+                new ChannelStateWriter.NoOpChannelStateWriter());
+    }
 
+    @Override
+    LocalInputChannel toLocalInputChannel(
+            ResultPartitionManager partitionManager,
+            TaskEventPublisher taskEventPublisher,
+            ResultPartitionID partitionId) {
+        return new LocalInputChannel(
+                inputGate,
+                getChannelIndex(),
+                partitionId,
+                consumedSubpartitionIndex,
+                partitionManager,
+                taskEventPublisher,
+                initialBackoff,
+                maxBackoff,
+                numBytesIn,
+                numBuffersIn,
+                new ChannelStateWriter.NoOpChannelStateWriter());
+    }
+
+    @Override
+    public int unsynchronizedGetNumberOfQueuedBuffers() {
+
+        ResultSubpartitionView view = subpartitionView;
         if (view != null) {
             return view.unsynchronizedGetNumberOfQueuedBuffers();
         }

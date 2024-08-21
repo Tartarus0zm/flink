@@ -227,13 +227,26 @@ public class InputChannelTestUtils {
                 : createResultSubpartitionView();
     }
 
+    public static ResultSubpartitionView createResultSubpartitionView(
+            boolean addBuffer, ResultPartitionType resultPartitionType) throws IOException {
+        return addBuffer
+                ? createResultSubpartitionView(
+                        resultPartitionType, createFilledFinishedBufferConsumer(4096))
+                : createResultSubpartitionView(resultPartitionType);
+    }
+
     public static ResultSubpartitionView createResultSubpartitionView(BufferConsumer... buffers)
             throws IOException {
+        return createResultSubpartitionView(ResultPartitionType.PIPELINED, buffers);
+    }
+
+    public static ResultSubpartitionView createResultSubpartitionView(
+            ResultPartitionType resultPartitionType, BufferConsumer... buffers) throws IOException {
         int bufferSize = 4096;
         PipelinedResultPartition parent =
                 (PipelinedResultPartition)
                         PartitionTestUtils.createPartition(
-                                ResultPartitionType.PIPELINED,
+                                resultPartitionType,
                                 NoOpFileChannelManager.INSTANCE,
                                 true,
                                 bufferSize);

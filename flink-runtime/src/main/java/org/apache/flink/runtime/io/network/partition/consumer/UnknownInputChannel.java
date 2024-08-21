@@ -45,18 +45,10 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
  */
 class UnknownInputChannel extends InputChannel implements ChannelStateHolder {
 
-    private final ResultPartitionManager partitionManager;
-
-    private final TaskEventPublisher taskEventPublisher;
-
-    private final ConnectionManager connectionManager;
-
     /** Initial and maximum backoff (in ms) after failed partition requests. */
     private final int initialBackoff;
 
     private final int maxBackoff;
-
-    private final int networkBuffersPerChannel;
 
     private final InputChannelMetrics metrics;
 
@@ -67,12 +59,8 @@ class UnknownInputChannel extends InputChannel implements ChannelStateHolder {
             int channelIndex,
             ResultPartitionID partitionId,
             int consumedSubpartitionIndex,
-            ResultPartitionManager partitionManager,
-            TaskEventPublisher taskEventPublisher,
-            ConnectionManager connectionManager,
             int initialBackoff,
             int maxBackoff,
-            int networkBuffersPerChannel,
             InputChannelMetrics metrics) {
 
         super(
@@ -85,13 +73,9 @@ class UnknownInputChannel extends InputChannel implements ChannelStateHolder {
                 null,
                 null);
 
-        this.partitionManager = checkNotNull(partitionManager);
-        this.taskEventPublisher = checkNotNull(taskEventPublisher);
-        this.connectionManager = checkNotNull(connectionManager);
         this.metrics = checkNotNull(metrics);
         this.initialBackoff = initialBackoff;
         this.maxBackoff = maxBackoff;
-        this.networkBuffersPerChannel = networkBuffersPerChannel;
     }
 
     @Override
@@ -158,7 +142,12 @@ class UnknownInputChannel extends InputChannel implements ChannelStateHolder {
     // Graduation to a local or remote input channel at runtime
     // ------------------------------------------------------------------------
 
-    public RemoteInputChannel toRemoteInputChannel(ConnectionID producerAddress) {
+    @Override
+    public RemoteInputChannel toRemoteInputChannel(
+            ConnectionManager connectionManager,
+            ResultPartitionID partitionId,
+            int networkBuffersPerChannel,
+            ConnectionID producerAddress) {
         return new RemoteInputChannel(
                 inputGate,
                 getChannelIndex(),
@@ -174,7 +163,10 @@ class UnknownInputChannel extends InputChannel implements ChannelStateHolder {
                 channelStateWriter == null ? ChannelStateWriter.NO_OP : channelStateWriter);
     }
 
-    public LocalInputChannel toLocalInputChannel(ResultPartitionID resultPartitionID) {
+    public LocalInputChannel toLocalInputChannel(
+            ResultPartitionManager partitionManager,
+            TaskEventPublisher taskEventPublisher,
+            ResultPartitionID resultPartitionID) {
         return new LocalInputChannel(
                 inputGate,
                 getChannelIndex(),

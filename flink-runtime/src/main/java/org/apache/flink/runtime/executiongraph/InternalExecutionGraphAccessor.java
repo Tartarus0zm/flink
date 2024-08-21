@@ -128,4 +128,6 @@ public interface InternalExecutionGraphAccessor {
             JobVertexID jobVertexId, IntermediateDataSetID resultId);
 
     TaskDeploymentDescriptorFactory getTaskDeploymentDescriptorFactory();
+
+    boolean isApproximateLocalRecoveryEnabled();
 }
