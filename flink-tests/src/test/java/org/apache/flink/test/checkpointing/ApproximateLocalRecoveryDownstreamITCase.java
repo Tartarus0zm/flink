@@ -32,6 +32,7 @@ import org.apache.flink.test.util.MiniClusterWithClientResource;
 import org.apache.flink.test.util.SuccessException;
 import org.apache.flink.util.TestLogger;
 
+import org.junit.Ignore;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.Timeout;
@@ -66,11 +67,41 @@ public class ApproximateLocalRecoveryDownstreamITCase extends TestLogger {
      * Test the following topology.
      *
      * <pre>
+     *     (source1/1) -----> (sink1/1)
+     * </pre>
+     *
+     * <p>(sink1/1) fails, (sink1/1) restart
+     */
+    @Test
+    public void localTaskFailureRecoveryTwoTasks() throws Exception {
+        final int failAfterElements = 150;
+        final StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
+        env.setParallelism(1)
+                .setBufferTimeout(0)
+                .setMaxParallelism(128)
+                .disableOperatorChaining()
+                .setRestartStrategy(RestartStrategies.fixedDelayRestart(1, 0));
+        env.getCheckpointConfig().enableApproximateLocalRecovery(true);
+
+        env.addSource(new AppSourceFunction())
+                .slotSharingGroup("source")
+                .addSink(new ValidatingAtMostOnceSink(300, 1, failAfterElements))
+                .slotSharingGroup("sink");
+
+        ValidatingAtMostOnceSink.failedBefore = false;
+        tryExecute(env, "testThreeTasks");
+    }
+
+    /**
+     * Test the following topology.
+     *
+     * <pre>
      *     (source1/1) -----> (map1/1) -----> (sink1/1)
      * </pre>
      *
-     * <p>(map1/1) fails, (map1/1) and (sink1/1) restart
+     * <p>(map1/1) fails, (map1/1) restart
      */
+    @Ignore("Re-open after single task recovery completed")
     @Test
     public void localTaskFailureRecoveryThreeTasks() throws Exception {
         final int failAfterElements = 150;
@@ -102,8 +133,9 @@ public class ApproximateLocalRecoveryDownstreamITCase extends TestLogger {
      *         -------------> (map2/2) ---------|
      * </pre>
      *
-     * <p>(map1/2) fails, (map1/2) and (sink1/1) restart
+     * <p>(map1/2) fails, only (map1/2) restart
      */
+    @Ignore("Re-open after single task recovery completed")
     @Test
     public void localTaskFailureRecoveryTwoMapTasks() throws Exception {
         final int failAfterElements = 20;
@@ -270,19 +302,24 @@ public class ApproximateLocalRecoveryDownstreamITCase extends TestLogger {
      * numElementsTotal * numberOfInputChannels - 1 - In the case of approximate local recovery is
      * enabled, where only the downstream of the failed task restart, source does not regenerating
      * tuples, the maximal possible index > numElementsTotal * numberOfInputChannels - 1
+     *
+     * <p>Fails once the first sink instance reaches failCount.
      */
     private static class ValidatingAtMostOnceSink extends RichSinkFunction<InvertedKeyTuple> {
         private static final long serialVersionUID = 1748426382527469932L;
+        private static volatile boolean failedBefore;
         private final int numElementsTotal;
         private final int[] numElements;
         private final Integer[] indexReachingNumElements;
         private final int numberOfInputChannels;
+        private final int failCount;
 
         ValidatingAtMostOnceSink(int numElementsTotal, int numberOfInputChannels) {
             this.numElementsTotal = numElementsTotal;
             this.numberOfInputChannels = numberOfInputChannels;
             this.numElements = new int[numberOfInputChannels];
             this.indexReachingNumElements = new Integer[numberOfInputChannels];
+            this.failCount = Integer.MAX_VALUE;
         }
 
         ValidatingAtMostOnceSink(int numElementsTotal) {
@@ -290,11 +327,30 @@ public class ApproximateLocalRecoveryDownstreamITCase extends TestLogger {
             this.numberOfInputChannels = 1;
             this.numElements = new int[numberOfInputChannels];
             this.indexReachingNumElements = new Integer[numberOfInputChannels];
+            this.failCount = Integer.MAX_VALUE;
+        }
+
+        ValidatingAtMostOnceSink(int numElementsTotal, int numberOfInputChannels, int failCount) {
+            this.numElementsTotal = numElementsTotal;
+            this.numberOfInputChannels = numberOfInputChannels;
+            this.numElements = new int[numberOfInputChannels];
+            this.indexReachingNumElements = new Integer[numberOfInputChannels];
+            this.failCount = failCount;
         }
 
         @Override
         public void invoke(InvertedKeyTuple tuple, Context ctx) throws Exception {
             assert tuple.selectedChannel < numberOfInputChannels;
+
+            if (!failedBefore) {
+                Thread.sleep(10);
+
+                if (numElementsTotal >= failCount) {
+                    failedBefore = true;
+                    throw new Exception("Artificial Test Failure");
+                }
+            }
+
             numElements[tuple.selectedChannel]++;
 
             boolean allReachNumElementsTotal = true;

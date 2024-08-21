@@ -327,9 +327,9 @@ class RestartPipelinedRegionFailoverStrategyTest {
         RestartPipelinedRegionFailoverStrategy strategy =
                 new RestartPipelinedRegionFailoverStrategy(topology);
 
-        verifyThatFailedExecution(strategy, v1).restarts(v1, v2, v3, v4);
-        verifyThatFailedExecution(strategy, v2).restarts(v2, v4);
-        verifyThatFailedExecution(strategy, v3).restarts(v3, v4);
+        verifyThatFailedExecution(strategy, v1).restarts(v1);
+        verifyThatFailedExecution(strategy, v2).restarts(v2);
+        verifyThatFailedExecution(strategy, v3).restarts(v3);
         verifyThatFailedExecution(strategy, v4).restarts(v4);
     }
 

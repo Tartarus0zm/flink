@@ -234,6 +234,11 @@ public class RestartPipelinedRegionFailoverStrategy implements FailoverStrategy 
 
         for (SchedulingExecutionVertex vertex : regionToRestart.getVertices()) {
             for (SchedulingResultPartition producedPartition : vertex.getProducedResults()) {
+                if (producedPartition
+                        .getResultType()
+                        .equals(ResultPartitionType.PIPELINED_APPROXIMATE)) {
+                    continue;
+                }
                 for (ConsumerVertexGroup consumerVertexGroup :
                         producedPartition.getConsumerVertexGroups()) {
                     if (!visitedConsumerVertexGroups.contains(consumerVertexGroup)) {
