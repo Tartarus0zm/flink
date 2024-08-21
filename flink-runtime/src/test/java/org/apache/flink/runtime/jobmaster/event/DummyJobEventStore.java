@@ -30,12 +30,23 @@ public class DummyJobEventStore implements JobEventStore {
     public void writeEvent(JobEvent jobEvent, boolean cutBlock) {}
 
     @Override
+    public void writeEmptyEvent(String fileName) {}
+
+    @Override
     public JobEvent readEvent() throws Exception {
         return null;
+    }
+
+    @Override
+    public boolean readEmptyEvent(String fileName) {
+        return false;
     }
 
     @Override
     public boolean isEmpty() throws Exception {
         return true;
     }
+
+    @Override
+    public void clearEmptyEvent(String fileName) {}
 }

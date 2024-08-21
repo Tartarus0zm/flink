@@ -41,10 +41,11 @@ import org.apache.flink.runtime.jobgraph.OperatorID;
 import org.apache.flink.runtime.jobmaster.event.ExecutionJobVertexInitializedEvent;
 import org.apache.flink.runtime.jobmaster.event.ExecutionVertexFinishedEvent;
 import org.apache.flink.runtime.jobmaster.event.ExecutionVertexResetEvent;
-import org.apache.flink.runtime.jobmaster.event.JobEvent;
 import org.apache.flink.runtime.jobmaster.event.JobEventManager;
 import org.apache.flink.runtime.jobmaster.event.JobEventReplayHandler;
 import org.apache.flink.runtime.operators.coordination.OperatorCoordinatorHolder;
+import org.apache.flink.runtime.scheduler.DefaultJobRecoveryHandler;
+import org.apache.flink.runtime.scheduler.JobRecoveryContext;
 import org.apache.flink.runtime.scheduler.strategy.ConsumerVertexGroup;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 import org.apache.flink.runtime.shuffle.DefaultShuffleMasterSnapshotContext;
@@ -65,7 +66,6 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -79,14 +79,10 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
 import static org.apache.flink.util.Preconditions.checkState;
 
 /** Default implementation of {@link BatchJobRecoveryHandler} and {@link JobEventReplayHandler}. */
-public class DefaultBatchJobRecoveryHandler
+public class DefaultBatchJobRecoveryHandler extends DefaultJobRecoveryHandler
         implements BatchJobRecoveryHandler, JobEventReplayHandler {
 
     private final Logger log = LoggerFactory.getLogger(getClass());
-
-    private final JobEventManager jobEventManager;
-
-    private BatchJobRecoveryContext context;
 
     /** The timestamp (via {@link Clock#relativeTimeMillis()}) of the last snapshot. */
     private long lastSnapshotRelativeTime;
@@ -99,25 +95,11 @@ public class DefaultBatchJobRecoveryHandler
 
     private Clock clock;
 
-    private final Map<ExecutionVertexID, ExecutionVertexFinishedEvent>
-            executionVertexFinishedEventMap = new LinkedHashMap<>();
-
-    private final List<ExecutionJobVertexInitializedEvent> jobVertexInitializedEvents =
-            new ArrayList<>();
-
-    /**
-     * A set of JobVertex Ids associated with JobVertices whose operatorCoordinators did not
-     * successfully recover. And if any execution within these job vertices needs to be restarted in
-     * the future, all other executions within the same vertex must also be restarted to ensure the
-     * consistency and correctness of the state.
-     */
-    private final Set<JobVertexID> jobVerticesWithUnRecoveredCoordinators = new HashSet<>();
-
     private final Duration previousWorkerRecoveryTimeout;
 
     public DefaultBatchJobRecoveryHandler(
             JobEventManager jobEventManager, Configuration jobMasterConfiguration) {
-        this.jobEventManager = jobEventManager;
+        super(jobEventManager, jobMasterConfiguration);
 
         this.previousWorkerRecoveryTimeout =
                 jobMasterConfiguration.get(
@@ -129,23 +111,9 @@ public class DefaultBatchJobRecoveryHandler
     }
 
     @Override
-    public void initialize(BatchJobRecoveryContext context) {
-        this.context = checkNotNull(context);
+    public void initialize(JobRecoveryContext context) {
         this.clock = SystemClock.getInstance();
-
-        try {
-            jobEventManager.start();
-        } catch (Throwable throwable) {
-            context.failJob(
-                    throwable,
-                    System.currentTimeMillis(),
-                    FailureEnricherUtils.EMPTY_FAILURE_LABELS);
-        }
-    }
-
-    @Override
-    public void stop(boolean cleanUp) {
-        jobEventManager.stop(cleanUp);
+        super.initialize(context);
     }
 
     @Override
@@ -194,19 +162,9 @@ public class DefaultBatchJobRecoveryHandler
         }
     }
 
-    @Override
-    public boolean isRecovering() {
-        return context.getExecutionGraph().getState() == JobStatus.RECONCILING;
-    }
-
     private void restoreShuffleMaster(List<ShuffleMasterSnapshot> snapshots) {
         checkState(context.getShuffleMaster().supportsBatchSnapshot());
         context.getShuffleMaster().restoreState(snapshots);
-    }
-
-    private void startRecoveringInternal() {
-        log.info("Try to recover status from previously failed job master.");
-        context.getExecutionGraph().transitionState(JobStatus.CREATED, JobStatus.RECONCILING);
     }
 
     private void restoreOperatorCoordinators(
@@ -230,42 +188,21 @@ public class DefaultBatchJobRecoveryHandler
     }
 
     @Override
-    public void startReplay() {
-        // do nothing.
-    }
-
-    @Override
-    public void replayOneEvent(JobEvent jobEvent) {
-        if (jobEvent instanceof ExecutionVertexFinishedEvent) {
-            ExecutionVertexFinishedEvent event = (ExecutionVertexFinishedEvent) jobEvent;
-            executionVertexFinishedEventMap.put(event.getExecutionVertexId(), event);
-        } else if (jobEvent instanceof ExecutionVertexResetEvent) {
-            ExecutionVertexResetEvent event = (ExecutionVertexResetEvent) jobEvent;
-            for (ExecutionVertexID executionVertexId : event.getExecutionVertexIds()) {
-                executionVertexFinishedEventMap.remove(executionVertexId);
-            }
-        } else if (jobEvent instanceof ExecutionJobVertexInitializedEvent) {
-            jobVertexInitializedEvents.add((ExecutionJobVertexInitializedEvent) jobEvent);
-        } else {
-            throw new IllegalStateException("Unsupported job event " + jobEvent);
-        }
-    }
-
-    @Override
     public void finalizeReplay() throws Exception {
         // recover job vertex initialization info and update topology
         long currentTimeMillis = System.currentTimeMillis();
         final List<ExecutionJobVertex> initializedJobVertices = new ArrayList<>();
         for (ExecutionJobVertexInitializedEvent event : jobVertexInitializedEvents) {
             final ExecutionJobVertex jobVertex = getExecutionJobVertex(event.getJobVertexId());
-            context.initializeJobVertex(
-                    jobVertex,
-                    event.getParallelism(),
-                    event.getJobVertexInputInfos(),
-                    currentTimeMillis);
+            ((BatchJobRecoveryContext) context)
+                    .initializeJobVertex(
+                            jobVertex,
+                            event.getParallelism(),
+                            event.getJobVertexInputInfos(),
+                            currentTimeMillis);
             initializedJobVertices.add(jobVertex);
         }
-        context.updateTopology(initializedJobVertices);
+        ((BatchJobRecoveryContext) context).updateTopology(initializedJobVertices);
 
         // Because we will take operator coordinator and shuffle master snapshots and persisted
         // externally periodically. As a result, any events in the final batch that do not have an
@@ -405,6 +342,16 @@ public class DefaultBatchJobRecoveryHandler
                 jobVertexFinished);
     }
 
+    @Override
+    public void onAllTasksRunningOrFinished() {
+        // do nothing
+    }
+
+    @Override
+    public void onJobGloballyTerminated() {
+        // do nothing
+    }
+
     private Map<OperatorID, CompletableFuture<byte[]>> snapshotOperatorCoordinators() {
 
         final Map<OperatorID, CompletableFuture<byte[]>> snapshotFutures = new HashMap<>();
@@ -494,75 +441,6 @@ public class DefaultBatchJobRecoveryHandler
         resetVerticesInRecovering(verticesToReset, false);
     }
 
-    private void resetVerticesInRecovering(
-            Set<ExecutionVertexID> nextVertices, boolean baseOnResultPartitionConsumable)
-            throws Exception {
-        checkState(isRecovering());
-
-        Set<ExecutionVertexID> verticesToRestart = new HashSet<>();
-        while (!nextVertices.isEmpty()) {
-            for (ExecutionVertexID executionVertexId : nextVertices) {
-                if (!verticesToRestart.contains(executionVertexId)) {
-                    verticesToRestart.addAll(
-                            context.getTasksNeedingRestart(
-                                    executionVertexId, baseOnResultPartitionConsumable));
-                }
-            }
-
-            Set<JobVertexID> extraNeedToRestartJobVertices =
-                    verticesToRestart.stream()
-                            .map(ExecutionVertexID::getJobVertexId)
-                            .filter(jobVerticesWithUnRecoveredCoordinators::contains)
-                            .collect(Collectors.toSet());
-            jobVerticesWithUnRecoveredCoordinators.removeAll(extraNeedToRestartJobVertices);
-
-            nextVertices =
-                    extraNeedToRestartJobVertices.stream()
-                            .flatMap(
-                                    jobVertexId -> {
-                                        ExecutionJobVertex jobVertex =
-                                                getExecutionJobVertex(jobVertexId);
-                                        return Arrays.stream(jobVertex.getTaskVertices())
-                                                .map(ExecutionVertex::getID);
-                                    })
-                            .collect(Collectors.toSet());
-        }
-
-        // we only reset tasks which are not CREATED.
-        Set<ExecutionVertexID> verticesToReset =
-                verticesToRestart.stream()
-                        .filter(
-                                executionVertexID ->
-                                        getExecutionVertex(executionVertexID).getExecutionState()
-                                                != ExecutionState.CREATED)
-                        .collect(Collectors.toSet());
-
-        context.resetVerticesInRecovering(verticesToReset);
-    }
-
-    private void recoverFailed() {
-        String message =
-                String.format(
-                        "Job %s recover failed from JM failover, fail global.",
-                        context.getExecutionGraph().getJobID());
-        log.warn(message);
-        context.getExecutionGraph().transitionState(JobStatus.RECONCILING, JobStatus.RUNNING);
-
-        // clear job events and restart job event manager.
-        jobEventManager.stop(true);
-        try {
-            jobEventManager.start();
-        } catch (Throwable throwable) {
-            context.failJob(
-                    throwable,
-                    System.currentTimeMillis(),
-                    FailureEnricherUtils.EMPTY_FAILURE_LABELS);
-            return;
-        }
-
-        context.onRecoveringFailed();
-    }
-
     private void recoverFinished() {
         log.info(
                 "Job {} successfully recovered from JM failover",
@@ -573,7 +451,7 @@ public class DefaultBatchJobRecoveryHandler
         context.onRecoveringFinished(jobVerticesWithUnRecoveredCoordinators);
     }
 
-    private void checkExecutionGraphState() {
+    protected void checkExecutionGraphState() {
         for (ExecutionVertex executionVertex :
                 context.getExecutionGraph().getAllExecutionVertices()) {
             ExecutionState state = executionVertex.getExecutionState();
@@ -687,7 +565,8 @@ public class DefaultBatchJobRecoveryHandler
                                             .recoverProducedPartitions(descriptors));
 
                     // recover result partition bytes
-                    context.updateResultPartitionBytesMetrics(availablePartitionBytes);
+                    ((BatchJobRecoveryContext) context)
+                            .updateResultPartitionBytesMetrics(availablePartitionBytes);
 
                     // restart all producers of missing partitions
                     Set<ExecutionVertexID> missingPartitionVertices =
@@ -816,17 +695,6 @@ public class DefaultBatchJobRecoveryHandler
             }
         }
         return executionVertices;
-    }
-
-    private ExecutionVertex getExecutionVertex(final ExecutionVertexID executionVertexId) {
-        return context.getExecutionGraph()
-                .getAllVertices()
-                .get(executionVertexId.getJobVertexId())
-                .getTaskVertices()[executionVertexId.getSubtaskIndex()];
-    }
-
-    private ExecutionJobVertex getExecutionJobVertex(final JobVertexID jobVertexId) {
-        return context.getExecutionGraph().getAllVertices().get(jobVertexId);
     }
 
     private static class ReconcileResult {

@@ -21,33 +21,14 @@ package org.apache.flink.runtime.scheduler.adaptivebatch;
 import org.apache.flink.runtime.executiongraph.JobVertexInputInfo;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
+import org.apache.flink.runtime.scheduler.JobRecoveryHandler;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 
 import java.util.Collection;
 import java.util.Map;
 
 /** Interface for handling batch job recovery. */
-public interface BatchJobRecoveryHandler {
-
-    /** Initializes the recovery handler with the batch job recovery context. */
-    void initialize(BatchJobRecoveryContext batchJobRecoveryContext);
-
-    /** Starts the recovery process. */
-    void startRecovering();
-
-    /**
-     * Stops the job recovery handler and optionally clean up.
-     *
-     * @param cleanUp whether to clean up.
-     */
-    void stop(boolean cleanUp);
-
-    /** Determines whether the job needs to undergo recovery. */
-    boolean needRecover();
-
-    /** Determines whether the job is recovering. */
-    boolean isRecovering();
-
+public interface BatchJobRecoveryHandler extends JobRecoveryHandler {
     /**
      * Handles the reset event for a collection of execution vertices and records the event for use
      * during future batch job recovery.

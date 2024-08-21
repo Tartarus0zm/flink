@@ -1373,6 +1373,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
     private void jobStatusChanged(final JobStatus newJobStatus) {
         validateRunsInMainThread();
         if (newJobStatus.isGloballyTerminalState()) {
+            schedulerNG.onJobGlaballyTerminated();
             CompletableFuture<Void> partitionPromoteFuture;
             if (newJobStatus == JobStatus.FINISHED) {
                 Collection<ResultPartitionID> jobPartitions =

@@ -42,6 +42,13 @@ public interface JobEventStore {
     void writeEvent(JobEvent jobEvent, boolean cutBlock);
 
     /**
+     * Write empty event file as a flag.
+     *
+     * @param fileName The file name that will be created.
+     */
+    void writeEmptyEvent(String fileName);
+
+    /**
      * Read a job event.
      *
      * @return job event.
@@ -49,9 +56,23 @@ public interface JobEventStore {
     JobEvent readEvent() throws Exception;
 
     /**
+     * Read an empty event file.
+     *
+     * @return Whether the empty event file exists.
+     */
+    boolean readEmptyEvent(String fileName);
+
+    /**
      * Returns whether the store is empty.
      *
      * @return false if the store contains any job events, true otherwise.
      */
     boolean isEmpty() throws Exception;
+
+    /**
+     * Clear the empty event file.
+     *
+     * @param fileName The flag file name that will be deleted.
+     */
+    void clearEmptyEvent(String fileName);
 }

@@ -22,6 +22,7 @@ package org.apache.flink.runtime.scheduler;
 import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.ExecutionOptions;
 import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.core.failure.FailureEnricher;
 import org.apache.flink.runtime.blob.BlobWriter;
@@ -36,6 +37,8 @@ import org.apache.flink.runtime.executiongraph.failover.RestartBackoffTimeStrate
 import org.apache.flink.runtime.io.network.partition.JobMasterPartitionTracker;
 import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.jobmaster.ExecutionDeploymentTracker;
+import org.apache.flink.runtime.jobmaster.event.FileSystemJobEventStore;
+import org.apache.flink.runtime.jobmaster.event.JobEventManager;
 import org.apache.flink.runtime.jobmaster.slotpool.SlotPool;
 import org.apache.flink.runtime.jobmaster.slotpool.SlotPoolService;
 import org.apache.flink.runtime.metrics.groups.JobManagerJobMetricGroup;
@@ -122,6 +125,20 @@ public class DefaultSchedulerFactory implements SchedulerNGFactory {
                         shuffleMaster,
                         partitionTracker);
 
+        final boolean isJobRecoveryEnabled =
+                jobMasterConfiguration.getBoolean(ExecutionOptions.JOB_RECOVERY_ENABLED);
+
+        JobRecoveryHandler jobRecoveryHandler;
+        if (isJobRecoveryEnabled) {
+            FileSystemJobEventStore jobEventStore =
+                    new FileSystemJobEventStore(jobGraph.getJobID(), jobMasterConfiguration);
+            JobEventManager jobEventManager = new JobEventManager(jobEventStore);
+            jobRecoveryHandler =
+                    new DefaultJobRecoveryHandler(jobEventManager, jobMasterConfiguration);
+        } else {
+            jobRecoveryHandler = new DummyJobRecoveryHandler();
+        }
+
         return new DefaultScheduler(
                 log,
                 jobGraph,
@@ -155,7 +172,8 @@ public class DefaultSchedulerFactory implements SchedulerNGFactory {
                 rpcTimeout,
                 computeVertexParallelismStore(jobGraph),
                 new DefaultExecutionDeployer.Factory(),
-                blocklistOperations);
+                blocklistOperations,
+                jobRecoveryHandler);
     }
 
     @Override

@@ -735,14 +735,25 @@ public class BatchJobRecoveryTest {
                     public void writeEvent(JobEvent event, boolean cutBlock) {}
 
                     @Override
+                    public void writeEmptyEvent(String fileName) {}
+
+                    @Override
                     public JobEvent readEvent() throws Exception {
                         throw new Exception();
+                    }
+
+                    @Override
+                    public boolean readEmptyEvent(String fileName) {
+                        return false;
                     }
 
                     @Override
                     public boolean isEmpty() {
                         return false;
                     }
+
+                    @Override
+                    public void clearEmptyEvent(String fileName) {}
                 };
 
         final ManuallyTriggeredScheduledExecutor taskRestartExecutor =

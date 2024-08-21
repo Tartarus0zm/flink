@@ -73,6 +73,34 @@ public class JobEventManager {
     }
 
     /**
+     * Write an empty event file.
+     *
+     * @param fileName The file name that will be created..
+     */
+    public void writeEmptyEvent(String fileName) {
+        checkState(running);
+        jobEventStore.writeEmptyEvent(fileName);
+    }
+
+    /**
+     * Whether an empty event file exists.
+     *
+     * @return Whether the empty event file exists.
+     */
+    public boolean hasEmptyEvent(String fileName) {
+        return jobEventStore.readEmptyEvent(fileName);
+    }
+
+    /**
+     * Clear the empty event file.
+     *
+     * @param fileName The flag file name that will be deleted.
+     */
+    public void clearEmptyEvent(String fileName) {
+        jobEventStore.clearEmptyEvent(fileName);
+    }
+
+    /**
      * Replay all job events that have been record.
      *
      * @param replayHandler handler which will process the job event.

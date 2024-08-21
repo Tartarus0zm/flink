@@ -36,14 +36,17 @@ import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.executiongraph.Execution;
+import org.apache.flink.runtime.executiongraph.ExecutionGraph;
 import org.apache.flink.runtime.executiongraph.ExecutionJobVertex;
 import org.apache.flink.runtime.executiongraph.ExecutionVertex;
 import org.apache.flink.runtime.executiongraph.IOMetrics;
 import org.apache.flink.runtime.executiongraph.JobStatusListener;
+import org.apache.flink.runtime.executiongraph.TaskExecutionStateTransition;
 import org.apache.flink.runtime.executiongraph.failover.ExecutionFailureHandler;
 import org.apache.flink.runtime.executiongraph.failover.FailoverStrategy;
 import org.apache.flink.runtime.executiongraph.failover.FailureHandlingResult;
 import org.apache.flink.runtime.executiongraph.failover.RestartBackoffTimeStrategy;
+import org.apache.flink.runtime.executiongraph.failover.RestartPipelinedRegionFailoverStrategy;
 import org.apache.flink.runtime.failure.DefaultFailureEnricherContext;
 import org.apache.flink.runtime.io.network.ConnectionID;
 import org.apache.flink.runtime.io.network.netty.exception.TransportException;
@@ -51,6 +54,7 @@ import org.apache.flink.runtime.io.network.partition.PartitionException;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
 import org.apache.flink.runtime.jobgraph.IntermediateResultPartitionID;
 import org.apache.flink.runtime.jobgraph.JobGraph;
+import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobmanager.scheduler.CoLocationGroup;
 import org.apache.flink.runtime.jobmanager.scheduler.SlotSharingGroup;
 import org.apache.flink.runtime.metrics.groups.JobManagerJobMetricGroup;
@@ -65,6 +69,7 @@ import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
 import org.apache.flink.util.CollectionUtil;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
+import org.apache.flink.util.FlinkRuntimeException;
 import org.apache.flink.util.concurrent.FutureUtils;
 import org.apache.flink.util.concurrent.ScheduledExecutor;
 
@@ -124,6 +129,8 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 
     private final boolean retrieveTaskManagerHostName;
 
+    private final JobRecoveryHandler jobRecoveryHandler;
+
     protected DefaultScheduler(
             final Logger log,
             final JobGraph jobGraph,
@@ -150,7 +157,8 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
             final Time rpcTimeout,
             final VertexParallelismStore vertexParallelismStore,
             final ExecutionDeployer.Factory executionDeployerFactory,
-            final BlocklistOperations blocklistOperations)
+            final BlocklistOperations blocklistOperations,
+            final JobRecoveryHandler jobRecoveryHandler)
             throws Exception {
 
         super(
@@ -238,6 +246,8 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 
         this.retrieveTaskManagerHostName =
                 jobMasterConfiguration.getBoolean(JobManagerOptions.RETRIEVE_TASK_MANAGER_HOSTNAME);
+
+        this.jobRecoveryHandler = jobRecoveryHandler;
     }
 
     // ------------------------------------------------------------------------
@@ -258,6 +268,17 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 
     @Override
     protected void startSchedulingInternal() {
+        jobRecoveryHandler.initialize(new DefaultJobRecoveryContext());
+        if (jobRecoveryHandler.needRecover()) {
+            log.info("Start to recover failed job");
+            jobRecoveryHandler.startRecovering();
+        } else {
+            // Streaming job is scheduled for first time
+            startSchedulingWithStrategy();
+        }
+    }
+
+    protected void startSchedulingWithStrategy() {
         log.info(
                 "Starting scheduling with scheduling strategy [{}]",
                 schedulingStrategy.getClass().getName());
@@ -267,6 +288,13 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 
     @Override
     protected void onTaskFinished(final Execution execution, final IOMetrics ioMetrics) {
+        handleTaskFinished(execution, ioMetrics);
+        if (!isRecovering()) {
+            jobRecoveryHandler.onExecutionFinished(execution.getVertex().getID());
+        }
+    }
+
+    protected void handleTaskFinished(final Execution execution, final IOMetrics ioMetrics) {
         checkState(execution.getState() == ExecutionState.FINISHED);
 
         final ExecutionVertexID executionVertexId = execution.getVertex().getID();
@@ -291,6 +319,53 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
         handleTaskFailure(
                 execution,
                 maybeTranslateToClusterDatasetException(error, execution.getVertex().getID()));
+    }
+
+    @Override
+    protected void resetForNewExecutions(Collection<ExecutionVertexID> vertices) {
+        super.resetForNewExecutions(vertices);
+        if (!isRecovering()) {
+            jobRecoveryHandler.onExecutionVertexReset(vertices);
+        }
+    }
+
+    @Override
+    public void onJobGlaballyTerminated() {
+        jobRecoveryHandler.onJobGloballyTerminated();
+    }
+
+    @Override
+    public CompletableFuture<Void> closeAsync() {
+        // stop job event manager.
+        jobRecoveryHandler.stop(requestJobStatus().isGloballyTerminalState());
+        return super.closeAsync();
+    }
+
+    @Override
+    public boolean updateTaskExecutionState(final TaskExecutionStateTransition taskExecutionState) {
+        boolean updated = super.updateTaskExecutionState(taskExecutionState);
+        if (allTasksRunningOrFinished()) {
+            jobRecoveryHandler.onAllTasksRunningOrFinished();
+        }
+        return updated;
+    }
+
+    private boolean allTasksRunningOrFinished() {
+        for (ExecutionVertex executionVertex : getExecutionGraph().getAllExecutionVertices()) {
+            if (executionVertex.getExecutionState() != ExecutionState.RUNNING
+                    && executionVertex.getExecutionState() != ExecutionState.FINISHED) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    protected JobRecoveryHandler getJobRecoveryHandler() {
+        return jobRecoveryHandler;
+    }
+
+    private boolean isRecovering() {
+        return jobRecoveryHandler.isRecovering();
     }
 
     protected void handleTaskFailure(
@@ -690,6 +765,73 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
         @Override
         public Set<AllocationID> getReservedAllocations() {
             return reservedAllocationRefCounters.keySet();
+        }
+    }
+
+    private class DefaultJobRecoveryContext implements JobRecoveryContext {
+
+        private final FailoverStrategy restartStrategyOnResultConsumable =
+                new RestartPipelinedRegionFailoverStrategy.Factory()
+                        .create(getSchedulingTopology(), getResultPartitionAvailabilityChecker());
+
+        private final FailoverStrategy restartStrategyNotOnResultConsumable =
+                new RestartPipelinedRegionFailoverStrategy.Factory()
+                        .create(getSchedulingTopology(), ignored -> true);
+
+        @Override
+        public ExecutionGraph getExecutionGraph() {
+            return DefaultScheduler.this.getExecutionGraph();
+        }
+
+        @Override
+        public ShuffleMaster<?> getShuffleMaster() {
+            return shuffleMaster;
+        }
+
+        @Override
+        public Set<ExecutionVertexID> getTasksNeedingRestart(
+                ExecutionVertexID vertexId, boolean considerResultConsumable) {
+            if (considerResultConsumable) {
+                return restartStrategyOnResultConsumable.getTasksNeedingRestart(vertexId, null);
+            } else {
+                return restartStrategyNotOnResultConsumable.getTasksNeedingRestart(vertexId, null);
+            }
+        }
+
+        @Override
+        public ComponentMainThreadExecutor getMainThreadExecutor() {
+            return DefaultScheduler.this.getMainThreadExecutor();
+        }
+
+        @Override
+        public void resetVerticesInRecovering(Set<ExecutionVertexID> verticesToReset)
+                throws Exception {
+            for (ExecutionVertexID executionVertexID : verticesToReset) {
+                notifyCoordinatorsAboutTaskFailure(
+                        getExecutionVertex(executionVertexID).getCurrentExecutionAttempt(), null);
+            }
+            resetForNewExecutions(verticesToReset);
+            restoreState(verticesToReset, false);
+        }
+
+        @Override
+        public void onRecoveringFinished(
+                @Nullable Set<JobVertexID> jobVerticesWithUnRecoveredCoordinators) {
+            // todo: how to finish recover
+        }
+
+        @Override
+        public void onRecoveringFailed() {
+            handleGlobalFailure(
+                    new FlinkRuntimeException("Recover failed from JM failover, fail global."));
+        }
+
+        @Override
+        public void failJob(
+                Throwable cause,
+                long timestamp,
+                CompletableFuture<Map<String, String>> failureLabels) {
+            DefaultScheduler.this.failJob(cause, timestamp, failureLabels);
         }
     }
 }

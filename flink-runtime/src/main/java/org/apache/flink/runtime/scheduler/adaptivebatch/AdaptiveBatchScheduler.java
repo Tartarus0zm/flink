@@ -72,6 +72,7 @@ import org.apache.flink.runtime.scheduler.ExecutionOperations;
 import org.apache.flink.runtime.scheduler.ExecutionSlotAllocatorFactory;
 import org.apache.flink.runtime.scheduler.ExecutionVertexVersion;
 import org.apache.flink.runtime.scheduler.ExecutionVertexVersioner;
+import org.apache.flink.runtime.scheduler.JobRecoveryHandler;
 import org.apache.flink.runtime.scheduler.VertexParallelismStore;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 import org.apache.flink.runtime.scheduler.strategy.SchedulingStrategyFactory;
@@ -136,8 +137,6 @@ public class AdaptiveBatchScheduler extends DefaultScheduler {
      */
     private Set<JobVertexID> jobVerticesWithUnRecoveredCoordinators = new HashSet<>();
 
-    private final BatchJobRecoveryHandler jobRecoveryHandler;
-
     public AdaptiveBatchScheduler(
             final Logger log,
             final JobGraph jobGraph,
@@ -197,7 +196,8 @@ public class AdaptiveBatchScheduler extends DefaultScheduler {
                 computeVertexParallelismStoreForDynamicGraph(
                         jobGraph.getVertices(), defaultMaxParallelism),
                 new DefaultExecutionDeployer.Factory(),
-                blocklistOperations);
+                blocklistOperations,
+                jobRecoveryHandler);
 
         this.logicalTopology = DefaultLogicalTopology.fromJobGraph(jobGraph);
 
@@ -216,7 +216,7 @@ public class AdaptiveBatchScheduler extends DefaultScheduler {
                 createSpeculativeExecutionHandler(
                         log, jobMasterConfiguration, executionVertexVersioner, blocklistOperations);
 
-        this.jobRecoveryHandler = jobRecoveryHandler;
+        //        this.jobRecoveryHandler = jobRecoveryHandler;
     }
 
     private SpeculativeExecutionHandler createSpeculativeExecutionHandler(
@@ -246,6 +246,7 @@ public class AdaptiveBatchScheduler extends DefaultScheduler {
     protected void startSchedulingInternal() {
         speculativeExecutionHandler.init(
                 getExecutionGraph(), getMainThreadExecutor(), jobManagerJobMetricGroup);
+        JobRecoveryHandler jobRecoveryHandler = getJobRecoveryHandler();
         jobRecoveryHandler.initialize(new DefaultBatchJobRecoveryContext());
 
         if (jobRecoveryHandler.needRecover()) {
@@ -255,7 +256,7 @@ public class AdaptiveBatchScheduler extends DefaultScheduler {
                     (Void value, Throwable throwable) -> {
                         if (getExecutionGraph().getState() == JobStatus.CREATED) {
                             initializeVerticesIfPossible();
-                            super.startSchedulingInternal();
+                            startSchedulingWithStrategy();
                         }
                     });
         }
@@ -309,15 +310,12 @@ public class AdaptiveBatchScheduler extends DefaultScheduler {
 
     @VisibleForTesting
     boolean isRecovering() {
-        return jobRecoveryHandler.isRecovering();
+        return getJobRecoveryHandler().isRecovering();
     }
 
     @Override
     protected void resetForNewExecutions(Collection<ExecutionVertexID> vertices) {
         super.resetForNewExecutions(vertices);
-        if (!isRecovering()) {
-            jobRecoveryHandler.onExecutionVertexReset(vertices);
-        }
     }
 
     private void initializeJobVertex(
@@ -334,15 +332,15 @@ public class AdaptiveBatchScheduler extends DefaultScheduler {
         checkState(canInitialize(jobVertex));
         getExecutionGraph().initializeJobVertex(jobVertex, createTimestamp, jobVertexInputInfos);
         if (!isRecovering()) {
-            jobRecoveryHandler.onExecutionJobVertexInitialization(
-                    jobVertex.getJobVertex().getID(), parallelism, jobVertexInputInfos);
+            ((BatchJobRecoveryHandler) getJobRecoveryHandler())
+                    .onExecutionJobVertexInitialization(
+                            jobVertex.getJobVertex().getID(), parallelism, jobVertexInputInfos);
         }
     }
 
     @Override
     public CompletableFuture<Void> closeAsync() {
         // stop job event manager.
-        jobRecoveryHandler.stop(requestJobStatus().isGloballyTerminalState());
         speculativeExecutionHandler.stopSlowTaskDetector();
         return super.closeAsync();
     }
@@ -351,7 +349,7 @@ public class AdaptiveBatchScheduler extends DefaultScheduler {
     protected void onTaskFinished(final Execution execution, final IOMetrics ioMetrics) {
         speculativeExecutionHandler.notifyTaskFinished(execution, this::cancelPendingExecutions);
         if (!isRecovering()) {
-            jobRecoveryHandler.onExecutionFinished(execution.getVertex().getID());
+            getJobRecoveryHandler().onExecutionFinished(execution.getVertex().getID());
         }
 
         checkNotNull(ioMetrics);
@@ -367,7 +365,7 @@ public class AdaptiveBatchScheduler extends DefaultScheduler {
                         return;
                     }
                     initializeVerticesIfPossible();
-                    super.onTaskFinished(execution, ioMetrics);
+                    handleTaskFinished(execution, ioMetrics);
                 });
     }
 

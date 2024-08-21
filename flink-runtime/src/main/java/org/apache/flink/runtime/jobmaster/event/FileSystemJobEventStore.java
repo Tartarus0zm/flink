@@ -245,6 +245,18 @@ public class FileSystemJobEventStore implements JobEventStore {
         eventWriterExecutor.execute(() -> writeEventRunnable(event, cutBlock));
     }
 
+    @Override
+    public void writeEmptyEvent(String fileName) {
+        checkNotNull(fileSystem);
+
+        try {
+            Path writeFile = new Path(workingDir, fileName);
+            writeFile.getFileSystem().create(writeFile, FileSystem.WriteMode.NO_OVERWRITE);
+        } catch (Throwable throwable) {
+            LOG.warn("Error happens when creating empty event file into {}.", writeFile, throwable);
+        }
+    }
+
     @VisibleForTesting
     protected void writeEventRunnable(JobEvent event, boolean cutBlock) {
         if (corrupted) {
@@ -325,8 +337,29 @@ public class FileSystemJobEventStore implements JobEventStore {
     }
 
     @Override
+    public boolean readEmptyEvent(String fileName) {
+        try {
+            Path writeFile = new Path(workingDir, fileName);
+            return writeFile.getFileSystem().exists(writeFile);
+        } catch (Throwable throwable) {
+            LOG.warn("Error happens when reading empty event file {}.", writeFile, throwable);
+        }
+        return false;
+    }
+
+    @Override
     public boolean isEmpty() throws Exception {
         return !fileSystem.exists(workingDir) || fileSystem.listStatus(workingDir).length == 0;
+    }
+
+    @Override
+    public void clearEmptyEvent(String fileName) {
+        try {
+            Path writeFile = new Path(workingDir, fileName);
+            writeFile.getFileSystem().delete(writeFile, false);
+        } catch (Throwable throwable) {
+            LOG.warn("Error happens when delete empty event file {}.", writeFile, throwable);
+        }
     }
 
     /** If current inputStream is null, try to get a new one. */

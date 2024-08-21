@@ -130,7 +130,7 @@ public class DefaultSchedulerBuilder {
             HybridPartitionDataConsumeConstraint.UNFINISHED_PRODUCERS;
     private InputConsumableDecider.Factory inputConsumableDeciderFactory =
             AllFinishedInputConsumableDecider.Factory.INSTANCE;
-    private BatchJobRecoveryHandler jobRecoveryHandler = new DummyBatchJobRecoveryHandler();
+    private JobRecoveryHandler jobRecoveryHandler = new DummyJobRecoveryHandler();
 
     public DefaultSchedulerBuilder(
             JobGraph jobGraph,
@@ -308,8 +308,7 @@ public class DefaultSchedulerBuilder {
         return this;
     }
 
-    public DefaultSchedulerBuilder setJobRecoveryHandler(
-            BatchJobRecoveryHandler jobRecoveryHandler) {
+    public DefaultSchedulerBuilder setJobRecoveryHandler(JobRecoveryHandler jobRecoveryHandler) {
         this.jobRecoveryHandler = jobRecoveryHandler;
         return this;
     }
@@ -341,7 +340,8 @@ public class DefaultSchedulerBuilder {
                 rpcTimeout,
                 computeVertexParallelismStore(jobGraph),
                 executionDeployerFactory,
-                blocklistOperations);
+                blocklistOperations,
+                jobRecoveryHandler);
     }
 
     public AdaptiveBatchScheduler buildAdaptiveBatchJobScheduler() throws Exception {
@@ -390,7 +390,9 @@ public class DefaultSchedulerBuilder {
                 restartBackoffTimeStrategy,
                 delayExecutor,
                 vertexParallelismAndInputInfosDecider,
-                jobRecoveryHandler);
+                jobRecoveryHandler instanceof BatchJobRecoveryHandler
+                        ? (BatchJobRecoveryHandler) jobRecoveryHandler
+                        : new DummyBatchJobRecoveryHandler());
     }
 
     private ExecutionGraphFactory createExecutionGraphFactory(boolean isDynamicGraph) {

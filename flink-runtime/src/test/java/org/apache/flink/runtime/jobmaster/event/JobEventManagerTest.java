@@ -107,14 +107,25 @@ class JobEventManagerTest {
         public void writeEvent(JobEvent jobEvent, boolean cutBlock) {}
 
         @Override
+        public void writeEmptyEvent(String fileName) {}
+
+        @Override
         public JobEvent readEvent() {
             return null;
+        }
+
+        @Override
+        public boolean readEmptyEvent(String fileName) {
+            return false;
         }
 
         @Override
         public boolean isEmpty() throws Exception {
             return false;
         }
+
+        @Override
+        public void clearEmptyEvent(String fileName) {}
 
         public static void init() {
             startTimes = 0;

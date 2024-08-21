@@ -163,4 +163,21 @@ public class ExecutionOptions {
                                     + " operators. NOTE: It takes effect only in the BATCH runtime mode and requires sorted inputs"
                                     + SORT_INPUTS.key()
                                     + " to be enabled.");
+
+    public static final ConfigOption<Boolean> JOB_RECOVERY_ENABLED =
+            ConfigOptions.key("execution.job-recovery.enabled")
+                    .booleanType()
+                    .defaultValue(false)
+                    .withDescription(
+                            "A flag to enable or disable the job recovery. If enabled, tasks "
+                                    + "can working without failover until job master restarts.");
+
+    public static final ConfigOption<Duration> JOB_RECOVERY_PREVIOUS_WORKER_RECOVERY_TIMEOUT =
+            ConfigOptions.key("execution.job-recovery.previous-worker.recovery.timeout")
+                    .durationType()
+                    .defaultValue(Duration.ofSeconds(60))
+                    .withDescription(
+                            "The timeout for a new job master to wait for the previous worker to reconnect."
+                                    + "A reconnected worker will transmit the details of its status info "
+                                    + "to the new job master, enabling the job master to recover the tasks info before the previous master failed.");
 }

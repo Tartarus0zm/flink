@@ -258,4 +258,7 @@ public interface SchedulerNG extends GlobalFailureHandler, AutoCloseableAsync {
     default void notifyCheckpointCoordinator(String key, String value) {
         throw new UnsupportedOperationException();
     }
+
+    /** Scheduler behaviour when job ran into a globally terminated status. */
+    void onJobGlaballyTerminated();
 }

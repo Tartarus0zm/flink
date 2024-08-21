@@ -21,6 +21,7 @@ package org.apache.flink.runtime.scheduler.adaptivebatch;
 import org.apache.flink.runtime.executiongraph.JobVertexInputInfo;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
+import org.apache.flink.runtime.scheduler.JobRecoveryContext;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 
 import java.util.Collection;
@@ -29,7 +30,7 @@ import java.util.Map;
 /** A dummy implementation of the {@link BatchJobRecoveryHandler}. */
 public class DummyBatchJobRecoveryHandler implements BatchJobRecoveryHandler {
     @Override
-    public void initialize(BatchJobRecoveryContext batchJobRecoveryContext) {}
+    public void initialize(JobRecoveryContext jobRecoveryContext) {}
 
     @Override
     public void startRecovering() {}
@@ -58,4 +59,14 @@ public class DummyBatchJobRecoveryHandler implements BatchJobRecoveryHandler {
 
     @Override
     public void onExecutionFinished(ExecutionVertexID executionVertexId) {}
+
+    @Override
+    public void onAllTasksRunningOrFinished() {
+        // do nothing
+    }
+
+    @Override
+    public void onJobGloballyTerminated() {
+        // do nothing
+    }
 }

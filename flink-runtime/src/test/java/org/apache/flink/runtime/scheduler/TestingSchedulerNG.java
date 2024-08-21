@@ -303,6 +303,11 @@ public class TestingSchedulerNG implements SchedulerNG {
         updateJobResourceRequirementsConsumer.accept(jobResourceRequirements);
     }
 
+    @Override
+    public void onJobGlaballyTerminated() {
+        // do nothing
+    }
+
     public static Builder newBuilder() {
         return new Builder();
     }
