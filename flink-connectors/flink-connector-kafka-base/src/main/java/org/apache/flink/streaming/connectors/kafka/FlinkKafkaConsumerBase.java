@@ -49,6 +49,7 @@ import org.apache.flink.streaming.api.functions.AssignerWithPeriodicWatermarks;
 import org.apache.flink.streaming.api.functions.AssignerWithPunctuatedWatermarks;
 import org.apache.flink.streaming.api.functions.source.RichParallelSourceFunction;
 import org.apache.flink.streaming.api.operators.StreamingRuntimeContext;
+import org.apache.flink.streaming.connectors.kafka.config.KafkaConnectorConfig;
 import org.apache.flink.streaming.connectors.kafka.config.OffsetCommitMode;
 import org.apache.flink.streaming.connectors.kafka.config.OffsetCommitModes;
 import org.apache.flink.streaming.connectors.kafka.config.StartupMode;
@@ -73,6 +74,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.InputStream;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -205,6 +207,9 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 
 	/** Timestamp to determine startup offsets; only relevant when startup mode is {@link StartupMode#TIMESTAMP}. */
 	private Long startupOffsetsTimestamp;
+
+	/** Timestamp for turn back time */
+	private Long currentStartupOffsetsTimestamp;
 
 	/** User-supplied properties for Kafka. **/
 	protected final Properties properties;
@@ -816,8 +821,16 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 								", but no startup timestamp was specified.");
 					}
 
+					currentStartupOffsetsTimestamp = startupOffsetsTimestamp;
+					Duration turnBackTime = conf.get(KafkaConnectorConfig.KWAI_KAFKA_START_TURN_BACK_TIME);
+					if (turnBackTime != null && turnBackTime.toMillis() > 0) {
+						currentStartupOffsetsTimestamp = System.currentTimeMillis() - turnBackTime.toMillis();
+						LOG.warn("Turn back time is enabled, timestamp reset from {} to {}",
+							startupOffsetsTimestamp, currentStartupOffsetsTimestamp);
+					}
+
 					for (Map.Entry<KafkaTopicPartition, Long> partitionToOffset
-							: fetchOffsetsWithTimestamp(allPartitions, startupOffsetsTimestamp).entrySet()) {
+							: fetchOffsetsWithTimestamp(allPartitions, currentStartupOffsetsTimestamp).entrySet()) {
 						subscribedPartitionsToStartOffsets.put(
 							partitionToOffset.getKey(),
 							(partitionToOffset.getValue() == null)
@@ -854,7 +867,7 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 						LOG.info("Consumer subtask {} will start reading the following {} partitions from timestamp {}: {}",
 							getRuntimeContext().getIndexOfThisSubtask(),
 							subscribedPartitionsToStartOffsets.size(),
-							startupOffsetsTimestamp,
+							currentStartupOffsetsTimestamp,
 							subscribedPartitionsToStartOffsets.keySet());
 						break;
 					case SPECIFIC_OFFSETS:
