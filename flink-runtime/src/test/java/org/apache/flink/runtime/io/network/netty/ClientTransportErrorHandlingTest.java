@@ -26,6 +26,7 @@ import org.apache.flink.runtime.io.network.TaskEventDispatcher;
 import org.apache.flink.runtime.io.network.netty.NettyTestUtil.NettyServerAndClient;
 import org.apache.flink.runtime.io.network.netty.exception.LocalTransportException;
 import org.apache.flink.runtime.io.network.netty.exception.RemoteTransportException;
+import org.apache.flink.runtime.io.network.netty.exception.UnrecoverableException;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionProvider;
 import org.apache.flink.runtime.io.network.partition.consumer.InputChannelID;
@@ -55,6 +56,7 @@ import static org.apache.flink.runtime.io.network.netty.NettyTestUtil.shutdown;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -201,8 +203,12 @@ class ClientTransportErrorHandlingTest {
                                 + "was not handled correctly by the last handler.")
                 .isThrownBy(ch::checkException);
 
-        verify(rich[0], times(2)).onError(isA(RemoteTransportException.class));
-        verify(rich[1], times(1)).onError(isA(RemoteTransportException.class));
+        verify(rich[0], times(1)).onError(isA(RemoteTransportException.class));
+        verify(rich[1], times(1))
+                .onError(
+                        argThat(
+                                (UnrecoverableException e) ->
+                                        e.getCause() instanceof RemoteTransportException));
     }
 
     /**
@@ -266,7 +272,11 @@ class ClientTransportErrorHandlingTest {
 
         // All the registered channels should be notified.
         for (RemoteInputChannel r : rich) {
-            verify(r).onError(isA(RemoteTransportException.class));
+            verify(r)
+                    .onError(
+                            argThat(
+                                    (UnrecoverableException e) ->
+                                            e.getCause() instanceof RemoteTransportException));
         }
 
         shutdown(serverAndClient);
@@ -299,7 +309,11 @@ class ClientTransportErrorHandlingTest {
 
         // ...but all the registered channels should be notified.
         for (RemoteInputChannel r : rich) {
-            verify(r).onError(isA(LocalTransportException.class));
+            verify(r)
+                    .onError(
+                            argThat(
+                                    (UnrecoverableException e) ->
+                                            e.getCause() instanceof LocalTransportException));
         }
     }
 
@@ -324,15 +338,15 @@ class ClientTransportErrorHandlingTest {
                                     Throwable cause = (Throwable) invocation.getArguments()[0];
 
                                     try {
-                                        assertThat(cause)
+                                        assertThat(cause.getCause())
                                                 .isInstanceOf(RemoteTransportException.class);
                                         assertThat(cause)
                                                 .hasMessageNotContaining(
                                                         "Connection reset by peer");
 
-                                        assertThat(cause.getCause())
+                                        assertThat(cause.getCause().getCause())
                                                 .isInstanceOf(IOException.class);
-                                        assertThat(cause.getCause())
+                                        assertThat(cause.getCause().getCause())
                                                 .hasMessage("Connection reset by peer");
                                     } catch (Throwable t) {
                                         error[0] = t;

@@ -712,6 +712,36 @@ class CreditBasedPartitionRequestClientHandlerTest {
         }
     }
 
+    /**
+     * Test that channels won't be on error by handler when there is a {@link TransportException}
+     * and approximate local recovery is enabled.
+     */
+    @Test
+    public void testDoNotCloseChannelsUnderApproximateLocalRecovery() throws Exception {
+        final CreditBasedPartitionRequestClientHandler handler =
+                new CreditBasedPartitionRequestClientHandler(true);
+        NetworkBufferPool networkBufferPool = new NetworkBufferPool(1, 1024);
+        SingleInputGate inputGate = createSingleInputGate(1, networkBufferPool);
+        RemoteInputChannel inputChannel = new InputChannelBuilder().buildRemoteChannel(inputGate);
+        handler.addInputChannel(inputChannel);
+        assertThat(handler.getInputChannel(inputChannel.getInputChannelId())).isNotNull();
+
+        try {
+            handler.checkAndNotifyAllChannelsOfErrorAndClose(
+                    new RemoteTransportException(
+                            "Expected Exception", inputChannel.getConnectionId().getAddress()));
+
+            // should not close any input channel
+            assertThat(handler.getInputChannel(inputChannel.getInputChannelId())).isNotNull();
+        } finally {
+            // Release all the buffer resources
+            inputGate.close();
+
+            networkBufferPool.destroyAllBufferPools();
+            networkBufferPool.destroy();
+        }
+    }
+
     private void testReadBufferResponseWithReleasingOrRemovingChannel(
             boolean isRemoved, boolean readBeforeReleasingOrRemoving) throws Exception {
 

@@ -32,7 +32,6 @@ import org.apache.flink.test.util.MiniClusterWithClientResource;
 import org.apache.flink.test.util.SuccessException;
 import org.apache.flink.util.TestLogger;
 
-import org.junit.Ignore;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.Timeout;
@@ -101,7 +100,6 @@ public class ApproximateLocalRecoveryDownstreamITCase extends TestLogger {
      *
      * <p>(map1/1) fails, (map1/1) restart
      */
-    @Ignore("Re-open after single task recovery completed")
     @Test
     public void localTaskFailureRecoveryThreeTasks() throws Exception {
         final int failAfterElements = 150;
@@ -135,7 +133,6 @@ public class ApproximateLocalRecoveryDownstreamITCase extends TestLogger {
      *
      * <p>(map1/2) fails, only (map1/2) restart
      */
-    @Ignore("Re-open after single task recovery completed")
     @Test
     public void localTaskFailureRecoveryTwoMapTasks() throws Exception {
         final int failAfterElements = 20;

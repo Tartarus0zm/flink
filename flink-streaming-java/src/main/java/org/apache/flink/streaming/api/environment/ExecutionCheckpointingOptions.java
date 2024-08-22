@@ -294,18 +294,6 @@ public class ExecutionCheckpointingOptions {
                     .defaultValue(false)
                     .withDescription("Flag to force checkpointing in iterative jobs.");
 
-    /**
-     * Access to this option is officially only supported via {@link
-     * CheckpointConfig#enableApproximateLocalRecovery(boolean)}, but there is no good reason behind
-     * this.
-     */
-    @Internal @Documentation.ExcludeFromDocumentation
-    public static final ConfigOption<Boolean> APPROXIMATE_LOCAL_RECOVERY =
-            key("execution.checkpointing.approximate-local-recovery")
-                    .booleanType()
-                    .defaultValue(false)
-                    .withDescription("Flag to enable approximate local recovery.");
-
     public static final ConfigOption<Integer> UNALIGNED_MAX_SUBTASKS_PER_CHANNEL_STATE_FILE =
             key("execution.checkpointing.unaligned.max-subtasks-per-channel-state-file")
                     .intType()

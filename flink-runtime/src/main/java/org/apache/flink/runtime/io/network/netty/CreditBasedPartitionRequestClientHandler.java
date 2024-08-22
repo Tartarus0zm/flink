@@ -24,6 +24,7 @@ import org.apache.flink.runtime.io.network.NetworkClientHandler;
 import org.apache.flink.runtime.io.network.netty.exception.LocalTransportException;
 import org.apache.flink.runtime.io.network.netty.exception.RemoteTransportException;
 import org.apache.flink.runtime.io.network.netty.exception.TransportException;
+import org.apache.flink.runtime.io.network.netty.exception.UnrecoverableException;
 import org.apache.flink.runtime.io.network.partition.PartitionNotFoundException;
 import org.apache.flink.runtime.io.network.partition.consumer.InputChannelID;
 import org.apache.flink.runtime.io.network.partition.consumer.RemoteInputChannel;
@@ -40,9 +41,11 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.net.SocketAddress;
 import java.util.ArrayDeque;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
@@ -78,6 +81,17 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
     private volatile ChannelHandlerContext ctx;
 
     private ConnectionID connectionID;
+
+    private final boolean approximateLocalRecovery;
+
+    @VisibleForTesting
+    public CreditBasedPartitionRequestClientHandler() {
+        this(false);
+    }
+
+    public CreditBasedPartitionRequestClientHandler(boolean approximateLocalRecovery) {
+        this.approximateLocalRecovery = approximateLocalRecovery;
+    }
 
     // ------------------------------------------------------------------------
     // Input channel/receiver registration
@@ -126,7 +140,7 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
     public void channelInactive(ChannelHandlerContext ctx) throws Exception {
         final SocketAddress remoteAddr = ctx.channel().remoteAddress();
 
-        notifyAllChannelsOfErrorAndClose(
+        checkAndNotifyAllChannelsOfErrorAndClose(
                 new RemoteTransportException(
                         "Connection unexpectedly closed by remote task manager '"
                                 + remoteAddr
@@ -148,7 +162,7 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
     @Override
     public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) throws Exception {
         if (cause instanceof TransportException) {
-            notifyAllChannelsOfErrorAndClose(cause);
+            checkAndNotifyAllChannelsOfErrorAndClose(cause);
         } else {
             final SocketAddress remoteAddr = ctx.channel().remoteAddress();
 
@@ -181,7 +195,7 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
                                 cause);
             }
 
-            notifyAllChannelsOfErrorAndClose(tex);
+            checkAndNotifyAllChannelsOfErrorAndClose(tex);
         }
     }
 
@@ -190,7 +204,7 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
         try {
             decodeMsg(msg);
         } catch (Throwable t) {
-            notifyAllChannelsOfErrorAndClose(t);
+            checkAndNotifyAllChannelsOfErrorAndClose(t);
         }
     }
 
@@ -211,7 +225,7 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
                 writeAndFlushNextMessageIfPossible(ctx.channel());
             }
         } else if (msg instanceof ConnectionErrorMessage) {
-            notifyAllChannelsOfErrorAndClose(((ConnectionErrorMessage) msg).getCause());
+            checkAndNotifyAllChannelsOfErrorAndClose(((ConnectionErrorMessage) msg).getCause());
         } else {
             ctx.fireUserEventTriggered(msg);
         }
@@ -233,7 +247,31 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
     }
 
     @VisibleForTesting
-    void notifyAllChannelsOfErrorAndClose(Throwable cause) {
+    protected void checkAndNotifyAllChannelsOfErrorAndClose(Throwable cause) {
+        if (approximateLocalRecovery && cause instanceof TransportException) {
+            final SocketAddress remoteAddr = ((TransportException) cause).getAddress();
+
+            List<RemoteInputChannel> inactiveInputChannelList =
+                    inputChannels.values().stream()
+                            .filter(
+                                    inputChannel ->
+                                            inputChannel
+                                                    .getConnectionId()
+                                                    .getAddress()
+                                                    .equals(remoteAddr))
+                            .collect(Collectors.toList());
+
+            LOG.info(
+                    "Found {} inactive input channels for remoteAddr {} when approximate local recovery.",
+                    inactiveInputChannelList.size(),
+                    remoteAddr);
+        } else {
+            notifyAllChannelsOfErrorAndClose(new UnrecoverableException(cause));
+        }
+    }
+
+    @VisibleForTesting
+    void notifyAllChannelsOfErrorAndClose(UnrecoverableException cause) {
         if (channelError.compareAndSet(null, cause)) {
             try {
                 for (RemoteInputChannel inputChannel : inputChannels.values()) {
@@ -265,6 +303,8 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
         if (t != null) {
             if (t instanceof IOException) {
                 throw (IOException) t;
+            } else if (t.getCause() != null && t.getCause() instanceof IOException) {
+                throw (IOException) t.getCause();
             } else {
                 throw new IOException("There has been an error in the channel.", t);
             }
@@ -300,7 +340,7 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
             SocketAddress remoteAddr = ctx.channel().remoteAddress();
 
             if (error.isFatalError()) {
-                notifyAllChannelsOfErrorAndClose(
+                checkAndNotifyAllChannelsOfErrorAndClose(
                         new RemoteTransportException(
                                 "Fatal error at remote task manager '"
                                         + remoteAddr
@@ -410,13 +450,13 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
                 if (future.isSuccess()) {
                     writeAndFlushNextMessageIfPossible(future.channel());
                 } else if (future.cause() != null) {
-                    notifyAllChannelsOfErrorAndClose(future.cause());
+                    checkAndNotifyAllChannelsOfErrorAndClose(future.cause());
                 } else {
-                    notifyAllChannelsOfErrorAndClose(
+                    checkAndNotifyAllChannelsOfErrorAndClose(
                             new IllegalStateException("Sending cancelled by user."));
                 }
             } catch (Throwable t) {
-                notifyAllChannelsOfErrorAndClose(t);
+                checkAndNotifyAllChannelsOfErrorAndClose(t);
             }
         }
     }

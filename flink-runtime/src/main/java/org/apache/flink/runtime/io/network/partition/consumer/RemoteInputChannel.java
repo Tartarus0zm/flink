@@ -150,6 +150,10 @@ public class RemoteInputChannel extends InputChannel {
         this.channelStatePersister = new ChannelStatePersister(stateWriter, getChannelInfo());
     }
 
+    public ConnectionID getConnectionId() {
+        return connectionId;
+    }
+
     @VisibleForTesting
     void setExpectedSequenceNumber(int expectedSequenceNumber) {
         this.expectedSequenceNumber = expectedSequenceNumber;

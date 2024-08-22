@@ -18,6 +18,7 @@
 
 package org.apache.flink.runtime.io.network.netty;
 
+import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.runtime.io.network.NetworkClientHandler;
 import org.apache.flink.runtime.io.network.TaskEventPublisher;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionProvider;
@@ -32,11 +33,21 @@ public class NettyProtocol {
 
     private final ResultPartitionProvider partitionProvider;
     private final TaskEventPublisher taskEventPublisher;
+    private final boolean approximateLocalRecovery;
 
+    @VisibleForTesting
     NettyProtocol(
             ResultPartitionProvider partitionProvider, TaskEventPublisher taskEventPublisher) {
+        this(partitionProvider, taskEventPublisher, false);
+    }
+
+    NettyProtocol(
+            ResultPartitionProvider partitionProvider,
+            TaskEventPublisher taskEventPublisher,
+            boolean approximateLocalRecovery) {
         this.partitionProvider = partitionProvider;
         this.taskEventPublisher = taskEventPublisher;
+        this.approximateLocalRecovery = approximateLocalRecovery;
     }
 
     /**
@@ -119,7 +130,8 @@ public class NettyProtocol {
      * @return channel handlers
      */
     public ChannelHandler[] getClientChannelHandlers() {
-        NetworkClientHandler networkClientHandler = new CreditBasedPartitionRequestClientHandler();
+        NetworkClientHandler networkClientHandler =
+                new CreditBasedPartitionRequestClientHandler(approximateLocalRecovery);
 
         return new ChannelHandler[] {
             messageEncoder,

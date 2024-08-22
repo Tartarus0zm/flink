@@ -27,6 +27,7 @@ import org.apache.flink.runtime.io.network.buffer.BufferPool;
 import org.apache.flink.runtime.io.network.buffer.NetworkBufferPool;
 import org.apache.flink.runtime.io.network.netty.NettyMessage.PartitionRequest;
 import org.apache.flink.runtime.io.network.netty.NettyMessage.ResumeConsumption;
+import org.apache.flink.runtime.io.network.netty.exception.UnrecoverableException;
 import org.apache.flink.runtime.io.network.partition.consumer.InputChannelBuilder;
 import org.apache.flink.runtime.io.network.partition.consumer.RemoteInputChannel;
 import org.apache.flink.runtime.io.network.partition.consumer.SingleInputGate;
@@ -79,7 +80,8 @@ public class NettyPartitionRequestClientTest {
             assertFalse(client.canBeDisposed());
 
             // Client should be disposed in error
-            handler.notifyAllChannelsOfErrorAndClose(new RuntimeException());
+            handler.notifyAllChannelsOfErrorAndClose(
+                    new UnrecoverableException(new RuntimeException()));
             assertTrue(client.canBeDisposed());
         } finally {
             // Release all the buffer resources
