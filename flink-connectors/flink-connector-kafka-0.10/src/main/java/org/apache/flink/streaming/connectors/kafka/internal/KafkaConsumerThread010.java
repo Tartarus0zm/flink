@@ -12,6 +12,7 @@ import org.apache.flink.runtime.util.ReservedGlobalAggregateName;
 import org.apache.flink.streaming.connectors.kafka.FlinkKafkaConsumerBase;
 import org.apache.flink.streaming.connectors.kafka.internals.ClosableBlockingQueue;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaCommitCallback;
+import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartition;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartitionState;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartitionStateSentinel;
 import org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaMetricWrapper;
@@ -24,6 +25,7 @@ import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.consumer.InvalidOffsetException;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
+import org.apache.kafka.clients.consumer.OffsetAndTimestamp;
 import org.apache.kafka.clients.consumer.OffsetCommitCallback;
 import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.Metric;
@@ -47,6 +49,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.KAFKA_COORDINATOR_POLL_RECORD_LATENCY;
@@ -73,6 +76,7 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
 public class KafkaConsumerThread010<T> extends Thread {
 	public static final String KAFKA_CONSUMER_FAIL_CHECK_THRESHOLD = "kafka.consumer.fail.check.threshold";
 	public static final String KAFKA_CONSUMER_FAIL_CHECK_INTERVAL = "kafka.consumer.fail.check.interval";
+	public static final String KAFKA_DELAY_TIME_MS = "delay.time.ms";
 
 	private static final int DEFAULT_FAIL_CHECK_THRESHOLD = 50;
 	private static final int DEFAULT_FAIL_CHECK_INTERVAL = 30 * 1000;
@@ -397,10 +401,28 @@ public class KafkaConsumerThread010<T> extends Thread {
 		try {
 			log.info("set the flag of seek to false");
 			setSeekToEnd(false);
-			for (TopicPartition topicPartition : dynamicConsumer.assignment()) {
-				dynamicConsumer.seekToEnd(Collections.singletonList(topicPartition));
+			if (kafkaProperties.containsKey(KAFKA_DELAY_TIME_MS)) {
+				long delayTimeMs = Long.parseLong(kafkaProperties.getProperty(KAFKA_DELAY_TIME_MS));
+				long targetTimestamp = System.currentTimeMillis() - delayTimeMs;
+				log.info("consumer seek to end for delay time {} ms, seek to {}", delayTimeMs, targetTimestamp);
+				Set<TopicPartition> partitions = dynamicConsumer.assignment();
+				Map<TopicPartition, Long> partitionOffsetsRequest = new HashMap<>(partitions.size());
+				for (TopicPartition partition : partitions) {
+					partitionOffsetsRequest.put(partition, targetTimestamp);
+				}
+				Map<TopicPartition, OffsetAndTimestamp> offsetsForTimes =
+					dynamicConsumer.offsetsForTimes(partitionOffsetsRequest);
+				for (Map.Entry<TopicPartition, OffsetAndTimestamp> entry : offsetsForTimes.entrySet()) {
+					log.info("consumer seek to end for delay time: partition[{}] to {}", entry.getKey(), entry.getValue());
+					dynamicConsumer.seek(entry.getKey(), entry.getValue().offset());
+				}
+				log.info("consumer seek to end for delay time success.");
+			} else {
+				for (TopicPartition topicPartition : dynamicConsumer.assignment()) {
+					dynamicConsumer.seekToEnd(Collections.singletonList(topicPartition));
+				}
+				log.info("consumer seek to end success.");
 			}
-			log.info("consumer seek to end success.");
 		} catch (Exception e) {
 			log.warn("ignore consumer seek exception ", e);
 		}
