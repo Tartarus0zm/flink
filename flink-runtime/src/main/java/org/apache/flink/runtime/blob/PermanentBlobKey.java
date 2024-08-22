@@ -21,7 +21,7 @@ package org.apache.flink.runtime.blob;
 import org.apache.flink.annotation.VisibleForTesting;
 
 /** BLOB key referencing permanent BLOB files. */
-public final class PermanentBlobKey extends BlobKey {
+public class PermanentBlobKey extends BlobKey {
 
     /** Constructs a new BLOB key. */
     @VisibleForTesting
@@ -46,5 +46,16 @@ public final class PermanentBlobKey extends BlobKey {
      */
     PermanentBlobKey(byte[] key, byte[] random) {
         super(BlobType.PERMANENT_BLOB, key, random);
+    }
+
+    /**
+     * Constructs a new BLOB key from the given byte array.
+     *
+     * @param type the actual blob type
+     * @param key the actual key data
+     * @param random the random component of the key
+     */
+    PermanentBlobKey(BlobType type, byte[] key, byte[] random) {
+        super(type, key, random);
     }
 }

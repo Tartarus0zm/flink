@@ -27,8 +27,10 @@ import org.junit.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 
+import static org.apache.flink.runtime.blob.BlobKey.BlobType.CACHE_AGENT_BLOB;
 import static org.apache.flink.runtime.blob.BlobKey.BlobType.PERMANENT_BLOB;
 import static org.apache.flink.runtime.blob.BlobKey.BlobType.TRANSIENT_BLOB;
 import static org.hamcrest.CoreMatchers.equalTo;
@@ -58,6 +60,12 @@ public final class BlobKeyTest extends TestLogger {
     /** Second byte array to use for the random component of a {@link BlobKey}. */
     private static final byte[] RANDOM_ARRAY_2 = new byte[AbstractID.SIZE];
 
+    public static final String CHECKSUM1 = "7f5486e00d8883046cb966c23400a-133";
+    public static final String REMOTE_BLOB_PATH1 = "hdfs://test-job-name/blob/b.jar";
+
+    private static final String CHECKSUM2 = "7f5486e00d8883046cb966c23400a-163";
+    private static final String REMOTE_BLOB_PATH2 = "test-job-name/blob/a.jar";
+
     /*
      * Initialize the key and random arrays.
      */
@@ -81,6 +89,13 @@ public final class BlobKeyTest extends TestLogger {
         key = BlobKey.createKey(TRANSIENT_BLOB, KEY_ARRAY_1);
         verifyType(TRANSIENT_BLOB, key);
         assertArrayEquals(KEY_ARRAY_1, key.getHash());
+
+        // Test CacheAgentBlobKey
+        key = BlobKey.createKey(CHECKSUM1, REMOTE_BLOB_PATH1);
+        verifyType(CACHE_AGENT_BLOB, key);
+        assertEquals(key.getHashString(), CHECKSUM1);
+        assertEquals(((CacheAgentBlobKey) key).getRemoteFilePath(), REMOTE_BLOB_PATH1);
+        assertEquals(key.getFileName(), new File(REMOTE_BLOB_PATH1).getName());
     }
 
     @Test
@@ -93,9 +108,19 @@ public final class BlobKeyTest extends TestLogger {
         testSerialization(PERMANENT_BLOB);
     }
 
+    @Test
+    public void testSerializationCacheAgent() throws Exception {
+        testSerialization(CACHE_AGENT_BLOB);
+    }
+
     /** Tests the serialization/deserialization of BLOB keys. */
     private void testSerialization(BlobKey.BlobType blobType) throws Exception {
-        final BlobKey k1 = BlobKey.createKey(blobType, KEY_ARRAY_1, RANDOM_ARRAY_1);
+        final BlobKey k1;
+        if (blobType == CACHE_AGENT_BLOB) {
+            k1 = BlobKey.createKey(CHECKSUM1, REMOTE_BLOB_PATH1);
+        } else {
+            k1 = BlobKey.createKey(blobType, KEY_ARRAY_1, RANDOM_ARRAY_1);
+        }
         final BlobKey k2 = CommonTestUtils.createCopySerializable(k1);
         assertEquals(k1, k2);
         assertEquals(k1.hashCode(), k2.hashCode());
@@ -112,12 +137,28 @@ public final class BlobKeyTest extends TestLogger {
         testEquals(PERMANENT_BLOB);
     }
 
+    @Test
+    public void testEqualsCacheAgent() {
+        testEquals(CACHE_AGENT_BLOB);
+    }
+
     /** Tests the {@link BlobKey#equals(Object)} and {@link BlobKey#hashCode()} methods. */
     private void testEquals(BlobKey.BlobType blobType) {
-        final BlobKey k1 = BlobKey.createKey(blobType, KEY_ARRAY_1, RANDOM_ARRAY_1);
-        final BlobKey k2 = BlobKey.createKey(blobType, KEY_ARRAY_1, RANDOM_ARRAY_1);
-        final BlobKey k3 = BlobKey.createKey(blobType, KEY_ARRAY_2, RANDOM_ARRAY_1);
-        final BlobKey k4 = BlobKey.createKey(blobType, KEY_ARRAY_1, RANDOM_ARRAY_2);
+        final BlobKey k1;
+        final BlobKey k2;
+        final BlobKey k3;
+        final BlobKey k4;
+        if (blobType == CACHE_AGENT_BLOB) {
+            k1 = BlobKey.createKey(CHECKSUM1, REMOTE_BLOB_PATH1);
+            k2 = BlobKey.createKey(CHECKSUM1, REMOTE_BLOB_PATH1);
+            k3 = BlobKey.createKey(CHECKSUM2, REMOTE_BLOB_PATH1);
+            k4 = BlobKey.createKey(CHECKSUM1, REMOTE_BLOB_PATH2);
+        } else {
+            k1 = BlobKey.createKey(blobType, KEY_ARRAY_1, RANDOM_ARRAY_1);
+            k2 = BlobKey.createKey(blobType, KEY_ARRAY_1, RANDOM_ARRAY_1);
+            k3 = BlobKey.createKey(blobType, KEY_ARRAY_2, RANDOM_ARRAY_1);
+            k4 = BlobKey.createKey(blobType, KEY_ARRAY_1, RANDOM_ARRAY_2);
+        }
         assertTrue(k1.equals(k2));
         assertTrue(k2.equals(k1));
         assertEquals(k1.hashCode(), k2.hashCode());
@@ -151,12 +192,28 @@ public final class BlobKeyTest extends TestLogger {
         testCompares(PERMANENT_BLOB);
     }
 
+    @Test
+    public void testCompareCacheAgent() {
+        testCompares(CACHE_AGENT_BLOB);
+    }
+
     /** Tests the compares method. */
     private void testCompares(BlobKey.BlobType blobType) {
-        final BlobKey k1 = BlobKey.createKey(blobType, KEY_ARRAY_1, RANDOM_ARRAY_1);
-        final BlobKey k2 = BlobKey.createKey(blobType, KEY_ARRAY_1, RANDOM_ARRAY_1);
-        final BlobKey k3 = BlobKey.createKey(blobType, KEY_ARRAY_2, RANDOM_ARRAY_1);
-        final BlobKey k4 = BlobKey.createKey(blobType, KEY_ARRAY_1, RANDOM_ARRAY_2);
+        final BlobKey k1;
+        final BlobKey k2;
+        final BlobKey k3;
+        final BlobKey k4;
+        if (blobType == CACHE_AGENT_BLOB) {
+            k1 = BlobKey.createKey(CHECKSUM1, REMOTE_BLOB_PATH1);
+            k2 = BlobKey.createKey(CHECKSUM1, REMOTE_BLOB_PATH1);
+            k3 = BlobKey.createKey(CHECKSUM2, REMOTE_BLOB_PATH1);
+            k4 = BlobKey.createKey(CHECKSUM1, REMOTE_BLOB_PATH2);
+        } else {
+            k1 = BlobKey.createKey(blobType, KEY_ARRAY_1, RANDOM_ARRAY_1);
+            k2 = BlobKey.createKey(blobType, KEY_ARRAY_1, RANDOM_ARRAY_1);
+            k3 = BlobKey.createKey(blobType, KEY_ARRAY_2, RANDOM_ARRAY_1);
+            k4 = BlobKey.createKey(blobType, KEY_ARRAY_1, RANDOM_ARRAY_2);
+        }
         assertThat(k1.compareTo(k2), is(0));
         assertThat(k2.compareTo(k1), is(0));
         assertThat(k1.compareTo(k3), lessThan(0));
@@ -184,6 +241,11 @@ public final class BlobKeyTest extends TestLogger {
     }
 
     @Test
+    public void testStreamsCacheAgent() throws Exception {
+        testStreams(CACHE_AGENT_BLOB);
+    }
+
+    @Test
     public void testToFromStringPermanentKey() {
         testToFromString(BlobKey.createKey(PERMANENT_BLOB));
     }
@@ -193,11 +255,20 @@ public final class BlobKeyTest extends TestLogger {
         testToFromString(BlobKey.createKey(TRANSIENT_BLOB));
     }
 
+    @Test
+    public void testToFromStringCacheAgentKey() {
+        testToFromString(BlobKey.createKey(CHECKSUM1, REMOTE_BLOB_PATH1));
+    }
+
     private void testToFromString(BlobKey blobKey) {
         final String stringRepresentation = blobKey.toString();
         final BlobKey parsedBlobKey = BlobKey.fromString(stringRepresentation);
 
-        assertThat(blobKey, equalTo(parsedBlobKey));
+        if (blobKey.getType() == CACHE_AGENT_BLOB) {
+            assertEquals(blobKey.toString(), parsedBlobKey.toString());
+        } else {
+            assertThat(blobKey, equalTo(parsedBlobKey));
+        }
     }
 
     @Test(expected = IllegalStateException.class)
@@ -216,7 +287,12 @@ public final class BlobKeyTest extends TestLogger {
 
     /** Test the serialization/deserialization using input/output streams. */
     private void testStreams(BlobKey.BlobType blobType) throws IOException {
-        final BlobKey k1 = BlobKey.createKey(blobType, KEY_ARRAY_1, RANDOM_ARRAY_1);
+        final BlobKey k1;
+        if (blobType == CACHE_AGENT_BLOB) {
+            k1 = BlobKey.createKey(CHECKSUM1, REMOTE_BLOB_PATH1);
+        } else {
+            k1 = BlobKey.createKey(blobType, KEY_ARRAY_1, RANDOM_ARRAY_1);
+        }
         final ByteArrayOutputStream baos = new ByteArrayOutputStream(20);
 
         k1.writeToOutputStream(baos);
@@ -259,8 +335,10 @@ public final class BlobKeyTest extends TestLogger {
     static void verifyType(BlobKey.BlobType expected, BlobKey key) {
         if (expected == PERMANENT_BLOB) {
             assertThat(key, is(instanceOf(PermanentBlobKey.class)));
-        } else {
+        } else if (expected == TRANSIENT_BLOB) {
             assertThat(key, is(instanceOf(TransientBlobKey.class)));
+        } else {
+            assertThat(key, is(instanceOf(CacheAgentBlobKey.class)));
         }
     }
 }

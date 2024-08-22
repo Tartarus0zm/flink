@@ -115,8 +115,12 @@ public final class JobSubmitHandler
         Collection<Tuple2<String, Path>> artifacts =
                 getArtifactFilesToUpload(requestBody.artifactFileNames, nameToFile);
 
+        CompletableFuture<JobGraph> preUploadFilesJobGraphFuture =
+                addPreUploadFiles(jobGraphFuture, requestBody.jobJarFileBlobs);
+
         CompletableFuture<JobGraph> finalizedJobGraphFuture =
-                uploadJobGraphFiles(gateway, jobGraphFuture, jarFiles, artifacts, configuration);
+                uploadJobGraphFiles(
+                        gateway, preUploadFilesJobGraphFuture, jarFiles, artifacts, configuration);
 
         CompletableFuture<Acknowledge> jobSubmissionFuture =
                 finalizedJobGraphFuture.thenCompose(
@@ -227,5 +231,16 @@ public final class JobSubmitHandler
                     type + " file " + fileName + " could not be found on the server.",
                     HttpResponseStatus.BAD_REQUEST);
         }
+    }
+
+    private CompletableFuture<JobGraph> addPreUploadFiles(
+            CompletableFuture<JobGraph> jobGraphFuture, Collection<String> jarFiles) {
+
+        return jobGraphFuture.thenApply(
+                jobGraph -> {
+                    ClientUtils.addJobGraphPreUploadUserJars(
+                            jobGraph, jarFiles, configuration, log);
+                    return jobGraph;
+                });
     }
 }

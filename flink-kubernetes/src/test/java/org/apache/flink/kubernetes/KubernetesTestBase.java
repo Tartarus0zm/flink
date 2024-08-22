@@ -82,7 +82,7 @@ public class KubernetesTestBase {
         flinkConfig.set(
                 JobManagerOptions.TOTAL_PROCESS_MEMORY, MemorySize.ofMebiBytes(JOB_MANAGER_MEMORY));
         flinkConfig.set(DeploymentOptionsInternal.CONF_DIR, flinkConfDir.toString());
-        flinkConfig.set(PipelineOptions.HDFS_JARS, Collections.singletonList(HDFS_JAR));
+        flinkConfig.set(PipelineOptions.JOB_HDFS_JARS, Collections.singletonList(HDFS_JAR));
     }
 
     protected void onSetup() throws Exception {}

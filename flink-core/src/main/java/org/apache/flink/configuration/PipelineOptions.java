@@ -56,19 +56,6 @@ public class PipelineOptions {
                                     + " cluster. These have to be valid paths.");
 
     /**
-     * A list of hdfs jar files that contain the user-defined function (UDF) classes and all classes
-     * used from within the UDFs.It is added by runner.
-     */
-    public static final ConfigOption<List<String>> HDFS_JARS =
-            key("pipeline.hdfs.jars")
-                    .stringType()
-                    .asList()
-                    .noDefaultValue()
-                    .withDescription(
-                            "A semicolon-separated list of the jars to package with the hdfs job jars to be sent to the"
-                                    + " cluster. These have to be valid paths.");
-
-    /**
      * A list of URLs that are added to the classpath of each user code classloader of the program.
      * Paths must specify a protocol (e.g. file://) and be accessible on all nodes
      */
@@ -346,4 +333,22 @@ public class PipelineOptions {
                                     + "while still using watermark alignment, set this parameter to true. "
                                     + "The default value is false. Note: This parameter may be "
                                     + "removed in future releases.");
+
+    /** The blob key and etag that jar files were uploaded to blobstore. */
+    public static final ConfigOption<List<String>> JOB_BLOB_JARS =
+            key("pipeline.blob-jars")
+                    .stringType()
+                    .asList(',')
+                    .noDefaultValue()
+                    .withDescription(
+                            "The blob key and etag that jar files were uploaded to blobstore");
+
+    /** The hdfs url and checksum that jar files were uploaded to blobstore. */
+    public static final ConfigOption<List<String>> JOB_HDFS_JARS =
+            key("pipeline.hdfs-jars")
+                    .stringType()
+                    .asList(',')
+                    .noDefaultValue()
+                    .withDescription(
+                            "The hdfs url and checksum that jar files were uploaded to blobstore");
 }

@@ -21,6 +21,8 @@ package org.apache.flink.runtime.client;
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.cache.DistributedCache;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.DeploymentOptions;
+import org.apache.flink.configuration.PipelineOptions;
 import org.apache.flink.core.fs.Path;
 import org.apache.flink.runtime.blob.BlobClient;
 import org.apache.flink.runtime.blob.BlobServer;
@@ -42,6 +44,8 @@ import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.List;
+import java.util.stream.Collectors;
 
 import static org.junit.Assert.assertEquals;
 
@@ -86,7 +90,8 @@ public class ClientUtilsTest extends TestLogger {
                 () ->
                         new BlobClient(
                                 new InetSocketAddress("localhost", blobServer.getPort()),
-                                new Configuration()));
+                                new Configuration()),
+                new Configuration());
 
         assertEquals(jars.size(), jobGraph.getUserJars().size());
         assertEquals(jars.size(), jobGraph.getUserJarBlobKeys().size());
@@ -139,7 +144,8 @@ public class ClientUtilsTest extends TestLogger {
                 () ->
                         new BlobClient(
                                 new InetSocketAddress("localhost", blobServer.getPort()),
-                                new Configuration()));
+                                new Configuration()),
+                new Configuration());
 
         assertEquals(totalNumArtifacts, jobGraph.getUserArtifacts().size());
         assertEquals(
@@ -191,5 +197,46 @@ public class ClientUtilsTest extends TestLogger {
                     InstantiationUtil.<PermanentBlobKey>deserializeObject(
                             actual.blobKey, ClientUtilsTest.class.getClassLoader()));
         }
+    }
+
+    @Test
+    public void testAddJobGraphPreUploadUserJars() throws Exception {
+        java.nio.file.Path tmpDir = temporaryFolder.newFolder().toPath();
+        JobGraph jobGraph = JobGraphTestUtils.emptyJobGraph();
+        java.nio.file.Path jar1 = Files.createFile(tmpDir.resolve("jar1.jar@etag-123"));
+        java.nio.file.Path jar2 = Files.createFile(tmpDir.resolve("jar2.jar@etag-321"));
+        java.nio.file.Path jar3 = Files.createFile(tmpDir.resolve("jar3.jar"));
+        java.nio.file.Path jar4 = Files.createFile(tmpDir.resolve("jar4.jar"));
+        java.nio.file.Path jar5 = Files.createFile(tmpDir.resolve("jar5.jar"));
+        Collection<Path> preUploadJars =
+                Arrays.asList(new Path(jar1.toString()), new Path(jar2.toString()));
+        Collection<Path> uploadJars =
+                Arrays.asList(
+                        new Path(jar3.toString()),
+                        new Path(jar4.toString()),
+                        new Path(jar5.toString()));
+        Configuration configuration = new Configuration();
+        configuration.setString(DeploymentOptions.INTERNAL_TARGET, "kubernetes-application");
+        configuration.set(
+                PipelineOptions.JOB_BLOB_JARS,
+                preUploadJars.stream().map(Path::toString).collect(Collectors.toList()));
+
+        uploadJars.forEach(jobGraph::addJar);
+
+        assertEquals(uploadJars.size(), jobGraph.getUserJars().size());
+        assertEquals(0, jobGraph.getUserJarBlobKeys().size());
+
+        List<String> preUploadUserJars = ClientUtils.getPreUploadUserJars(configuration);
+        ClientUtils.addJobGraphPreUploadUserJars(jobGraph, preUploadUserJars, configuration, null);
+        ClientUtils.extractAndUploadJobGraphFiles(
+                jobGraph,
+                () ->
+                        new BlobClient(
+                                new InetSocketAddress("localhost", blobServer.getPort()),
+                                new Configuration()),
+                configuration);
+
+        assertEquals(uploadJars.size(), jobGraph.getUserJars().size());
+        assertEquals(preUploadUserJars.size(), jobGraph.getUserJarBlobKeys().size());
     }
 }

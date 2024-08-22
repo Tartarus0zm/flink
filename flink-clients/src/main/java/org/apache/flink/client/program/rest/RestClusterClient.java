@@ -31,6 +31,7 @@ import org.apache.flink.client.program.rest.retry.WaitStrategy;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.core.execution.SavepointFormatType;
 import org.apache.flink.core.fs.Path;
+import org.apache.flink.runtime.client.ClientUtils;
 import org.apache.flink.runtime.client.JobStatusMessage;
 import org.apache.flink.runtime.client.JobSubmissionException;
 import org.apache.flink.runtime.clusterframework.ApplicationStatus;
@@ -109,6 +110,7 @@ import org.apache.flink.runtime.rest.util.RestClientException;
 import org.apache.flink.runtime.rest.util.RestConstants;
 import org.apache.flink.runtime.webmonitor.retriever.LeaderRetriever;
 import org.apache.flink.util.AbstractID;
+import org.apache.flink.util.CollectionUtil;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.ExecutorUtils;
 import org.apache.flink.util.FlinkException;
@@ -356,49 +358,26 @@ public class RestClusterClient<T> implements ClusterClient<T> {
                                     new ArrayList<>(8);
                             Collection<FileUpload> filesToUpload = new ArrayList<>(8);
 
-                            filesToUpload.add(
-                                    new FileUpload(
-                                            jobGraphFile, RestConstants.CONTENT_TYPE_BINARY));
+                            List<String> userBlobJars =
+                                    ClientUtils.getPreUploadUserJars(configuration);
+                            LOG.info(
+                                    "Get job pre upload jars with checksum {} from config",
+                                    userBlobJars);
 
-                            for (Path jar : jobGraph.getUserJars()) {
-                                jarFileNames.add(jar.getName());
-                                filesToUpload.add(
-                                        new FileUpload(
-                                                Paths.get(jar.toUri()),
-                                                RestConstants.CONTENT_TYPE_JAR));
-                            }
-
-                            for (Map.Entry<String, DistributedCache.DistributedCacheEntry>
-                                    artifacts : jobGraph.getUserArtifacts().entrySet()) {
-                                final Path artifactFilePath =
-                                        new Path(artifacts.getValue().filePath);
-                                try {
-                                    // Only local artifacts need to be uploaded.
-                                    if (!artifactFilePath.getFileSystem().isDistributedFS()) {
-                                        artifactFileNames.add(
-                                                new JobSubmitRequestBody.DistributedCacheFile(
-                                                        artifacts.getKey(),
-                                                        artifactFilePath.getName()));
-                                        filesToUpload.add(
-                                                new FileUpload(
-                                                        Paths.get(artifactFilePath.getPath()),
-                                                        RestConstants.CONTENT_TYPE_BINARY));
-                                    }
-                                } catch (IOException e) {
-                                    throw new CompletionException(
-                                            new FlinkException(
-                                                    "Failed to get the FileSystem of artifact "
-                                                            + artifactFilePath
-                                                            + ".",
-                                                    e));
-                                }
-                            }
+                            extractFilesToUpload(
+                                    jobGraph,
+                                    jobGraphFile,
+                                    jarFileNames,
+                                    artifactFileNames,
+                                    filesToUpload,
+                                    CollectionUtil.isNullOrEmpty(userBlobJars));
 
                             final JobSubmitRequestBody requestBody =
                                     new JobSubmitRequestBody(
                                             jobGraphFile.getFileName().toString(),
                                             jarFileNames,
-                                            artifactFileNames);
+                                            artifactFileNames,
+                                            userBlobJars);
 
                             return Tuple2.of(
                                     requestBody, Collections.unmodifiableCollection(filesToUpload));
@@ -457,6 +436,50 @@ public class RestClusterClient<T> implements ClusterClient<T> {
                                             "Failed to submit JobGraph.",
                                             ExceptionUtils.stripCompletionException(throwable)));
                         });
+    }
+
+    private static void extractFilesToUpload(
+            JobGraph jobGraph,
+            java.nio.file.Path jobGraphFile,
+            List<String> jarFileNames,
+            List<JobSubmitRequestBody.DistributedCacheFile> artifactFileNames,
+            Collection<FileUpload> filesToUpload,
+            boolean needUploadJar) {
+        filesToUpload.add(new FileUpload(jobGraphFile, RestConstants.CONTENT_TYPE_BINARY));
+
+        for (Path jar : jobGraph.getUserJars()) {
+            if (needUploadJar) {
+                jarFileNames.add(jar.getName());
+                filesToUpload.add(
+                        new FileUpload(Paths.get(jar.toUri()), RestConstants.CONTENT_TYPE_JAR));
+            } else {
+                LOG.info("Skip upload jar file {} to flink jobmanager", jar.getName());
+            }
+        }
+
+        for (Map.Entry<String, DistributedCache.DistributedCacheEntry> artifacts :
+                jobGraph.getUserArtifacts().entrySet()) {
+            final Path artifactFilePath = new Path(artifacts.getValue().filePath);
+            try {
+                // Only local artifacts need to be uploaded.
+                if (!artifactFilePath.getFileSystem().isDistributedFS()) {
+                    artifactFileNames.add(
+                            new JobSubmitRequestBody.DistributedCacheFile(
+                                    artifacts.getKey(), artifactFilePath.getName()));
+                    filesToUpload.add(
+                            new FileUpload(
+                                    Paths.get(artifactFilePath.getPath()),
+                                    RestConstants.CONTENT_TYPE_BINARY));
+                }
+            } catch (IOException e) {
+                throw new CompletionException(
+                        new FlinkException(
+                                "Failed to get the FileSystem of artifact "
+                                        + artifactFilePath
+                                        + ".",
+                                e));
+            }
+        }
     }
 
     @Override

@@ -19,12 +19,12 @@
 package org.apache.flink.client.cli;
 
 import org.apache.flink.annotation.Internal;
+import org.apache.flink.client.ClientUtils;
 import org.apache.flink.configuration.ConfigUtils;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.CoreOptions;
 import org.apache.flink.configuration.DeploymentOptions;
 import org.apache.flink.configuration.PipelineOptions;
-import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.runtime.jobgraph.SavepointRestoreSettings;
 
 import org.slf4j.Logger;
@@ -52,13 +52,7 @@ public class ExecutionConfigAccessor {
 
     private ExecutionConfigAccessor(final Configuration configuration) {
         this.configuration = checkNotNull(configuration);
-        // TODO should be completed in T5075450
-        boolean enableKwaiBlob = true;
-        this.userJars =
-                configuration.get(
-                        enableKwaiBlob
-                                ? TaskManagerOptions.BLOB_JARS
-                                : TaskManagerOptions.HDFS_JARS);
+        this.userJars = ClientUtils.extractUserJarsFromConfig(configuration);
     }
 
     /** Creates an {@link ExecutionConfigAccessor} based on the provided {@link Configuration}. */

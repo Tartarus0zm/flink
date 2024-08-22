@@ -174,9 +174,15 @@ public class EmbeddedExecutor implements PipelineExecutor {
                 .thenCompose(
                         blobServerAddress -> {
                             try {
+                                ClientUtils.addJobGraphPreUploadUserJars(
+                                        jobGraph,
+                                        ClientUtils.getPreUploadUserJars(configuration),
+                                        configuration,
+                                        LOG);
                                 ClientUtils.extractAndUploadJobGraphFiles(
                                         jobGraph,
-                                        () -> new BlobClient(blobServerAddress, configuration));
+                                        () -> new BlobClient(blobServerAddress, configuration),
+                                        configuration);
                             } catch (FlinkException e) {
                                 throw new CompletionException(e);
                             }

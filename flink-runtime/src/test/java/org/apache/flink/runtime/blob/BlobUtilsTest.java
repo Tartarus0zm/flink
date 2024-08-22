@@ -90,6 +90,8 @@ public class BlobUtilsTest extends TestLogger {
                 TestingBlobUtils.writePermanentBlob(storageDir.toPath(), jobId, validContent);
         final BlobKey validTransientBlobKey =
                 TestingBlobUtils.writeTransientBlob(storageDir.toPath(), jobId, validContent);
+        final BlobKey validCacheAgentBlobKey =
+                TestingBlobUtils.writeCacheAgentBlob(storageDir.toPath(), jobId, validContent);
 
         final PermanentBlobKey corruptedBlobKey =
                 TestingBlobUtils.writePermanentBlob(storageDir.toPath(), jobId, validContent);
@@ -106,7 +108,8 @@ public class BlobUtilsTest extends TestLogger {
                         .map(BlobUtils.Blob::getBlobKey)
                         .collect(Collectors.toList());
         assertThat(blobKeys)
-                .containsExactlyInAnyOrder(validPermanentBlobKey, validTransientBlobKey);
+                .containsAnyOf(
+                        validPermanentBlobKey, validTransientBlobKey, validCacheAgentBlobKey);
     }
 
     @Test

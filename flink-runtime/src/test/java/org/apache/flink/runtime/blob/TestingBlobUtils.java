@@ -50,12 +50,17 @@ public class TestingBlobUtils {
     }
 
     @Nonnull
+    static PermanentBlobKey writeCacheAgentBlob(
+            Path storageDirectory, JobID jobId, byte[] fileContent) throws IOException {
+        return (CacheAgentBlobKey)
+                writeBlob(storageDirectory, jobId, fileContent, BlobKey.BlobType.CACHE_AGENT_BLOB);
+    }
+
+    @Nonnull
     static BlobKey writeBlob(
             Path storageDirectory, JobID jobId, byte[] fileContent, BlobKey.BlobType blobType)
             throws IOException {
-        final BlobKey blobKey =
-                BlobKey.createKey(blobType, BlobUtils.createMessageDigest().digest(fileContent));
-
+        final BlobKey blobKey = getBlobKey(fileContent, blobType);
         final File storageLocation =
                 new File(
                         BlobUtils.getStorageLocationPath(
@@ -63,6 +68,19 @@ public class TestingBlobUtils {
         FileUtils.createParentDirectories(storageLocation);
         FileUtils.writeByteArrayToFile(storageLocation, fileContent);
 
+        return blobKey;
+    }
+
+    @Nonnull
+    private static BlobKey getBlobKey(byte[] fileContent, BlobKey.BlobType blobType) {
+        final BlobKey blobKey;
+        if (blobType == BlobKey.BlobType.CACHE_AGENT_BLOB) {
+            blobKey = BlobKey.createKey(BlobKeyTest.CHECKSUM1, BlobKeyTest.REMOTE_BLOB_PATH1);
+        } else {
+            blobKey =
+                    BlobKey.createKey(
+                            blobType, BlobUtils.createMessageDigest().digest(fileContent));
+        }
         return blobKey;
     }
 }

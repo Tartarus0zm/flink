@@ -38,7 +38,7 @@ class ExecutionConfigAccessorTest {
         final String path1 = "http://path/to/b.jar";
         final String path2 = "http://path/to/c.jar";
         config.set(PipelineOptions.CLASSPATHS, Arrays.asList(path0, path1));
-        config.set(TaskManagerOptions.BLOB_JARS, Arrays.asList(path2, path0));
+        config.set(TaskManagerOptions.HDFS_JARS, Arrays.asList(path2, path0));
 
         ExecutionConfigAccessor executionConfigAccessor =
                 ExecutionConfigAccessor.fromConfiguration(config);
@@ -54,7 +54,7 @@ class ExecutionConfigAccessorTest {
         final String path1 = "http://path/to/b.jar";
         final String path2 = "http://path/to/c.jar";
         config.set(PipelineOptions.JARS, Arrays.asList(path0, path1));
-        config.set(TaskManagerOptions.BLOB_JARS, Arrays.asList(path2, path0));
+        config.set(TaskManagerOptions.HDFS_JARS, Arrays.asList(path2, path0));
 
         ExecutionConfigAccessor executionConfigAccessor =
                 ExecutionConfigAccessor.fromConfiguration(config);

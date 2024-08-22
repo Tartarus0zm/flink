@@ -30,9 +30,13 @@ import java.io.OutputStream;
 import java.io.Serializable;
 import java.security.MessageDigest;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
 
+import static org.apache.flink.runtime.blob.BlobKey.BlobType.CACHE_AGENT_BLOB;
 import static org.apache.flink.runtime.blob.BlobKey.BlobType.PERMANENT_BLOB;
 import static org.apache.flink.runtime.blob.BlobKey.BlobType.TRANSIENT_BLOB;
+import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
 /** A BLOB key uniquely identifies a BLOB. */
@@ -60,11 +64,26 @@ public abstract class BlobKey implements Serializable, Comparable<BlobKey> {
          * Indicates a transient BLOB whose lifecycle is managed by the user and which is not made
          * highly available.
          */
-        TRANSIENT_BLOB
+        TRANSIENT_BLOB,
+        /**
+         * Indicates a permanent BLOB download by cache-agent on k8s whose lifecycle is that of a
+         * job and which is made highly available.
+         */
+        CACHE_AGENT_BLOB
     }
 
     /** Random component of the key. */
     private final AbstractID random;
+
+    public static final Map<BlobType, String> TYPE_PREFIX_STRING =
+            new HashMap<BlobType, String>() {
+                {
+                    put(PERMANENT_BLOB, "p");
+                    put(TRANSIENT_BLOB, "t");
+                    put(CACHE_AGENT_BLOB, "c");
+                }
+            };
+    public static final String BLOB_FILE_NAME_SPLITTER = "@";
 
     /**
      * Constructs a new BLOB key.
@@ -156,6 +175,12 @@ public abstract class BlobKey implements Serializable, Comparable<BlobKey> {
         }
     }
 
+    public static BlobKey createKey(String checksum, String remoteFilePath) {
+        checkArgument(!StringUtils.isNullOrWhitespaceOnly(remoteFilePath));
+        checkArgument(!StringUtils.isNullOrWhitespaceOnly(checksum));
+        return new CacheAgentBlobKey(checksum, remoteFilePath);
+    }
+
     /**
      * Returns the hash component of this key.
      *
@@ -173,6 +198,14 @@ public abstract class BlobKey implements Serializable, Comparable<BlobKey> {
      */
     BlobType getType() {
         return type;
+    }
+
+    public String getHashString() {
+        return StringUtils.byteToHexString(key);
+    }
+
+    public String getFileName() {
+        return random.toString();
     }
 
     /**
@@ -208,7 +241,7 @@ public abstract class BlobKey implements Serializable, Comparable<BlobKey> {
 
     @Override
     public String toString() {
-        return toString(this);
+        return BlobUtils.blobKeyToString(this);
     }
 
     @Override
@@ -274,6 +307,8 @@ public abstract class BlobKey implements Serializable, Comparable<BlobKey> {
                 blobType = TRANSIENT_BLOB;
             } else if (read == PERMANENT_BLOB.ordinal()) {
                 blobType = PERMANENT_BLOB;
+            } else if (read == CACHE_AGENT_BLOB.ordinal()) {
+                blobType = CACHE_AGENT_BLOB;
             } else {
                 throw new IOException("Invalid data received for the BLOB type: " + read);
             }
@@ -289,7 +324,15 @@ public abstract class BlobKey implements Serializable, Comparable<BlobKey> {
             bytesRead += read;
         }
 
-        return createKey(blobType, key, random);
+        final BlobKey blobKey;
+        if (blobType != CACHE_AGENT_BLOB) {
+            blobKey = createKey(blobType, key, random);
+        } else {
+            final String checksum = BlobUtils.readString(inputStream);
+            final String remoteFilePath = BlobUtils.readString(inputStream);
+            blobKey = createKey(checksum, remoteFilePath);
+        }
+        return blobKey;
     }
 
     /**
@@ -305,10 +348,10 @@ public abstract class BlobKey implements Serializable, Comparable<BlobKey> {
     }
 
     static BlobKey fromString(String stringRepresentation) {
-        final String[] splits = stringRepresentation.split("-");
+        final String[] splits = stringRepresentation.split(BLOB_FILE_NAME_SPLITTER);
 
         Preconditions.checkState(
-                splits.length == 3, "Blobs have to follow the format format (t|p)-key-random");
+                splits.length == 3, "Blobs have to follow the format format (t|p|c)-key-random");
 
         final BlobType blobType;
 
@@ -320,34 +363,23 @@ public abstract class BlobKey implements Serializable, Comparable<BlobKey> {
             case 'p':
                 blobType = PERMANENT_BLOB;
                 break;
+            case 'c':
+                blobType = CACHE_AGENT_BLOB;
+                break;
             default:
                 throw new IllegalStateException(
                         String.format("Unknown blob type %s.", blobTypeCharacter));
         }
 
-        final byte[] key = StringUtils.hexStringToByte(splits[1]);
-
-        final byte[] random = StringUtils.hexStringToByte(splits[2]);
-
-        return createKey(blobType, key, random);
-    }
-
-    private static String toString(BlobKey blobKey) {
-        final String typeString;
-        switch (blobKey.type) {
-            case TRANSIENT_BLOB:
-                typeString = "t-";
-                break;
-            case PERMANENT_BLOB:
-                typeString = "p-";
-                break;
-            default:
-                // this actually never happens!
-                throw new IllegalStateException("Invalid BLOB type");
+        final BlobKey blobKey;
+        if (blobType != CACHE_AGENT_BLOB) {
+            final byte[] key = StringUtils.hexStringToByte(splits[1]);
+            final byte[] random = StringUtils.hexStringToByte(splits[2]);
+            blobKey = createKey(blobType, key, random);
+        } else {
+            blobKey = createKey(splits[1], splits[2]);
         }
-        return typeString
-                + StringUtils.byteToHexString(blobKey.key)
-                + "-"
-                + blobKey.random.toString();
+
+        return blobKey;
     }
 }

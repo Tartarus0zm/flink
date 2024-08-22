@@ -20,16 +20,27 @@ package org.apache.flink.runtime.client;
 
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.java.tuple.Tuple2;
+import org.apache.flink.configuration.CacheAgentOptions;
+import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.PipelineOptions;
 import org.apache.flink.core.fs.Path;
 import org.apache.flink.runtime.blob.BlobClient;
+import org.apache.flink.runtime.blob.BlobKey;
+import org.apache.flink.runtime.blob.BlobUtils;
 import org.apache.flink.runtime.blob.PermanentBlobKey;
 import org.apache.flink.runtime.jobgraph.JobGraph;
+import org.apache.flink.util.CollectionUtil;
 import org.apache.flink.util.FlinkException;
+import org.apache.flink.util.KubernetesCommonUtils;
+import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.function.SupplierWithException;
+
+import org.slf4j.Logger;
 
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -44,12 +55,18 @@ public enum ClientUtils {
      *
      * @param jobGraph jobgraph requiring files
      * @param clientSupplier supplier of blob client to upload files with
+     * @param configuration
      * @throws FlinkException if the upload fails
      */
     public static void extractAndUploadJobGraphFiles(
-            JobGraph jobGraph, SupplierWithException<BlobClient, IOException> clientSupplier)
+            JobGraph jobGraph,
+            SupplierWithException<BlobClient, IOException> clientSupplier,
+            Configuration configuration)
             throws FlinkException {
-        List<Path> userJars = jobGraph.getUserJars();
+        List<Path> userJars =
+                CollectionUtil.isNullOrEmpty(getPreUploadUserJars(configuration))
+                        ? jobGraph.getUserJars()
+                        : Collections.emptyList();
         Collection<Tuple2<String, Path>> userArtifacts =
                 jobGraph.getUserArtifacts().entrySet().stream()
                         .map(
@@ -161,5 +178,48 @@ public enum ClientUtils {
         for (Tuple2<String, PermanentBlobKey> blobKey : blobKeys) {
             jobGraph.setUserArtifactBlobKey(blobKey.f0, blobKey.f1);
         }
+    }
+
+    public static void addJobGraphPreUploadUserJars(
+            JobGraph jobGraph,
+            Collection<String> preUploadFiles,
+            Configuration configuration,
+            Logger log) {
+        if (preUploadFiles == null
+                || !KubernetesCommonUtils.isKubernetesExecutionMode(configuration)) {
+            return;
+        }
+
+        Collection<PermanentBlobKey> blobKeys = new ArrayList<>(preUploadFiles.size());
+        preUploadFiles.forEach(
+                pathAndChecksum -> {
+                    BlobKey blobKey =
+                            BlobUtils.extractCacheAgentBlobKey(pathAndChecksum, configuration);
+                    blobKeys.add((PermanentBlobKey) blobKey);
+                    if (log != null) {
+                        log.info(
+                                "Skip upload file {} to blob server instead add upload key {} directly",
+                                pathAndChecksum,
+                                blobKey);
+                    }
+                });
+
+        Preconditions.checkArgument(
+                blobKeys.size() == preUploadFiles.size(),
+                "The pre upload files size not equals to cache-agent blob keys");
+
+        setUserJarBlobKeys(blobKeys, jobGraph);
+    }
+
+    public static List<String> getPreUploadUserJars(Configuration configuration) {
+        List<String> userBlobJars = Collections.emptyList();
+        if (KubernetesCommonUtils.isKubernetesExecutionMode(configuration)) {
+            if (configuration.getBoolean(CacheAgentOptions.BLOB_ENABLE)) {
+                userBlobJars = configuration.get(PipelineOptions.JOB_BLOB_JARS);
+            } else {
+                userBlobJars = configuration.get(PipelineOptions.JOB_HDFS_JARS);
+            }
+        }
+        return userBlobJars;
     }
 }

@@ -1091,7 +1091,8 @@ public class MiniCluster implements AutoCloseableAsync {
                                 () ->
                                         new BlobClient(
                                                 blobServerAddress,
-                                                miniClusterConfiguration.getConfiguration()));
+                                                miniClusterConfiguration.getConfiguration()),
+                                miniClusterConfiguration.getConfiguration());
                     } catch (FlinkException e) {
                         throw new CompletionException(e);
                     }

@@ -29,8 +29,11 @@ import org.apache.flink.client.program.rest.retry.ExponentialWaitStrategy;
 import org.apache.flink.client.program.rest.retry.WaitStrategy;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.DeploymentOptions;
+import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.core.execution.JobClient;
 import org.apache.flink.core.execution.PipelineExecutorServiceLoader;
+import org.apache.flink.runtime.blob.BlobKey;
+import org.apache.flink.runtime.blob.BlobUtils;
 import org.apache.flink.runtime.client.JobInitializationException;
 import org.apache.flink.runtime.jobmaster.JobResult;
 import org.apache.flink.util.ExceptionUtils;
@@ -48,6 +51,7 @@ import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
@@ -184,5 +188,28 @@ public enum ClientUtils {
                 interval,
                 TimeUnit.MILLISECONDS);
         return scheduledExecutor;
+    }
+
+    public static List<String> extractUserJarsFromConfig(Configuration configuration) {
+        List<String> userJars;
+        userJars =
+                configuration.get(
+                        BlobUtils.isEnableKwaiBlobStore(configuration)
+                                ? TaskManagerOptions.BLOB_JARS
+                                : TaskManagerOptions.HDFS_JARS);
+        if (userJars != null) {
+            userJars =
+                    userJars.stream()
+                            .map(
+                                    fileAndChecksum -> {
+                                        String[] splits =
+                                                fileAndChecksum.split(
+                                                        BlobKey.BLOB_FILE_NAME_SPLITTER);
+                                        return splits[0];
+                                    })
+                            .collect(Collectors.toList());
+        }
+
+        return userJars;
     }
 }

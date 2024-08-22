@@ -21,13 +21,16 @@ package org.apache.flink.runtime.blob;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.configuration.BlobServerOptions;
+import org.apache.flink.configuration.CacheAgentOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.core.fs.FileSystem;
 import org.apache.flink.core.fs.Path;
 import org.apache.flink.runtime.highavailability.HighAvailabilityServicesUtils;
 import org.apache.flink.runtime.jobmanager.HighAvailabilityMode;
+import org.apache.flink.runtime.util.HDFSUtils;
 import org.apache.flink.util.FileUtils;
 import org.apache.flink.util.InstantiationUtil;
+import org.apache.flink.util.KubernetesCommonUtils;
 import org.apache.flink.util.Reference;
 import org.apache.flink.util.StringUtils;
 
@@ -44,6 +47,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.security.MessageDigest;
@@ -105,7 +109,8 @@ public class BlobUtils {
                     e);
         }
 
-        return new FileSystemBlobStore(fileSystem, clusterStoragePath.toUri().toString());
+        return new FileSystemBlobStore(
+                fileSystem, clusterStoragePath.toUri().toString(), configuration);
     }
 
     /**
@@ -479,6 +484,16 @@ public class BlobUtils {
         }
     }
 
+    public static BlobKey extractCacheAgentBlobKey(
+            String pathAndChecksum, Configuration configuration) {
+        String[] splits = pathAndChecksum.split(BlobKey.BLOB_FILE_NAME_SPLITTER);
+        return BlobUtils.isEnableKwaiBlobStore(configuration)
+                ? BlobKey.createKey(splits[1], splits[0])
+                : BlobKey.createKey(
+                        HDFSUtils.getHDFSFileCheckSum(pathAndChecksum, configuration),
+                        pathAndChecksum);
+    }
+
     interface MoveFileOperation {
         void moveFile(File source, File target) throws IOException;
     }
@@ -508,6 +523,10 @@ public class BlobUtils {
         for (Blob blob : listBlobsInDirectory(storageDir)) {
             final BlobKey blobKey = blob.getBlobKey();
             final java.nio.file.Path blobPath = blob.getPath();
+
+            if (blobKey.getType() == BlobKey.BlobType.CACHE_AGENT_BLOB) {
+                continue;
+            }
 
             final byte[] messageDigest = calculateMessageDigest(blobPath.toFile());
 
@@ -598,6 +617,47 @@ public class BlobUtils {
                 .map(Blob::getJobId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
+    }
+
+    public static String blobKeyToString(BlobKey blobKey) {
+        final String typeString;
+        String prefix = BlobKey.TYPE_PREFIX_STRING.get(blobKey.getType());
+        if (StringUtils.isNullOrWhitespaceOnly(prefix)) {
+            // this actually never happens!
+            throw new IllegalStateException("Invalid BLOB type");
+        }
+        typeString = prefix + BlobKey.BLOB_FILE_NAME_SPLITTER;
+        return typeString
+                + blobKey.getHashString()
+                + BlobKey.BLOB_FILE_NAME_SPLITTER
+                + blobKey.getFileName();
+    }
+
+    public static void writeString(OutputStream outputStream, String writeContent)
+            throws IOException {
+        if (!StringUtils.isNullOrWhitespaceOnly(writeContent)) {
+            byte[] contentBytes = writeContent.getBytes(StandardCharsets.UTF_8);
+            writeLength(contentBytes.length, outputStream);
+            outputStream.write(contentBytes);
+        } else {
+            writeLength(-1, outputStream);
+        }
+    }
+
+    public static String readString(InputStream inputStream) throws IOException {
+        String readContent = null;
+        int length = readLength(inputStream);
+        if (length > 0) {
+            byte[] bytes = new byte[length];
+            readFully(inputStream, bytes, 0, length, "String of write to InputStream");
+            readContent = new String(bytes, StandardCharsets.UTF_8);
+        }
+        return readContent;
+    }
+
+    public static boolean isEnableKwaiBlobStore(Configuration flinkConfig) {
+        return KubernetesCommonUtils.isKubernetesExecutionMode(flinkConfig)
+                && flinkConfig.getBoolean(CacheAgentOptions.BLOB_ENABLE);
     }
 
     abstract static class Blob<T extends BlobKey> {

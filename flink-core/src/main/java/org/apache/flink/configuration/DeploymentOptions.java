@@ -31,6 +31,7 @@ import static org.apache.flink.configuration.description.TextElement.text;
 /** The {@link ConfigOption configuration options} relevant for all Executors. */
 @PublicEvolving
 public class DeploymentOptions {
+    public static final String K8S_PREFIX = "kubernetes";
 
     public static final ConfigOption<String> TARGET =
             key("execution.target")
@@ -149,5 +150,21 @@ public class DeploymentOptions {
                                             "The '%s' option lists configuration keys that are allowed to be set in user programs "
                                                     + "regardless of this setting.",
                                             TextElement.text(PROGRAM_CONFIG_WILDCARDS.key()))
+                                    .build());
+
+    /**
+     * The internal deployment target used to represent origin value of {@link
+     * DeploymentOptions#TARGET} because it could be modified.
+     */
+    public static final ConfigOption<String> INTERNAL_TARGET =
+            key("execution.internal-target")
+                    .stringType()
+                    .noDefaultValue()
+                    .withDescription(
+                            Description.builder()
+                                    .text(
+                                            "The internal deployment target used to represent origin value of %s"
+                                                    + " because it could be modified.",
+                                            TextElement.code(TARGET.key()))
                                     .build());
 }

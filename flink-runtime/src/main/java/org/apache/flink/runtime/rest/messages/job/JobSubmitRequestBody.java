@@ -41,6 +41,7 @@ public final class JobSubmitRequestBody implements RequestBody {
     public static final String FIELD_NAME_JOB_GRAPH = "jobGraphFileName";
     private static final String FIELD_NAME_JOB_JARS = "jobJarFileNames";
     private static final String FIELD_NAME_JOB_ARTIFACTS = "jobArtifactFileNames";
+    private static final String FIELD_NAME_JOB_JAR_BLOBS = "jobJarFileBlobs";
 
     @JsonProperty(FIELD_NAME_JOB_GRAPH)
     @Nullable
@@ -54,12 +55,25 @@ public final class JobSubmitRequestBody implements RequestBody {
     @Nonnull
     public final Collection<DistributedCacheFile> artifactFileNames;
 
-    @JsonCreator
+    @JsonProperty(FIELD_NAME_JOB_JAR_BLOBS)
+    @Nonnull
+    public final Collection<String> jobJarFileBlobs;
+
     public JobSubmitRequestBody(
             @Nullable @JsonProperty(FIELD_NAME_JOB_GRAPH) String jobGraphFileName,
             @Nullable @JsonProperty(FIELD_NAME_JOB_JARS) Collection<String> jarFileNames,
             @Nullable @JsonProperty(FIELD_NAME_JOB_ARTIFACTS)
                     Collection<DistributedCacheFile> artifactFileNames) {
+        this(jobGraphFileName, jarFileNames, artifactFileNames, null);
+    }
+
+    @JsonCreator
+    public JobSubmitRequestBody(
+            @Nullable @JsonProperty(FIELD_NAME_JOB_GRAPH) String jobGraphFileName,
+            @Nullable @JsonProperty(FIELD_NAME_JOB_JARS) Collection<String> jarFileNames,
+            @Nullable @JsonProperty(FIELD_NAME_JOB_ARTIFACTS)
+                    Collection<DistributedCacheFile> artifactFileNames,
+            @Nullable @JsonProperty(FIELD_NAME_JOB_JAR_BLOBS) Collection<String> jobJarFileBlobs) {
         this.jobGraphFileName = jobGraphFileName;
         if (jarFileNames == null) {
             this.jarFileNames = Collections.emptyList();
@@ -70,6 +84,11 @@ public final class JobSubmitRequestBody implements RequestBody {
             this.artifactFileNames = Collections.emptyList();
         } else {
             this.artifactFileNames = artifactFileNames;
+        }
+        if (jobJarFileBlobs == null) {
+            this.jobJarFileBlobs = Collections.emptyList();
+        } else {
+            this.jobJarFileBlobs = jobJarFileBlobs;
         }
     }
 
@@ -84,12 +103,13 @@ public final class JobSubmitRequestBody implements RequestBody {
         JobSubmitRequestBody that = (JobSubmitRequestBody) o;
         return Objects.equals(jobGraphFileName, that.jobGraphFileName)
                 && Objects.equals(jarFileNames, that.jarFileNames)
-                && Objects.equals(artifactFileNames, that.artifactFileNames);
+                && Objects.equals(artifactFileNames, that.artifactFileNames)
+                && Objects.equals(jobJarFileBlobs, that.jobJarFileBlobs);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(jobGraphFileName, jarFileNames, artifactFileNames);
+        return Objects.hash(jobGraphFileName, jarFileNames, artifactFileNames, jobJarFileBlobs);
     }
 
     @Override
@@ -102,6 +122,8 @@ public final class JobSubmitRequestBody implements RequestBody {
                 + jarFileNames
                 + ", artifactFileNames="
                 + artifactFileNames
+                + ", jobJarFileBlobs="
+                + jobJarFileBlobs
                 + '}';
     }
 

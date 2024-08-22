@@ -734,6 +734,12 @@
               }
             }
           }
+        },
+        "jobJarFileBlobs" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string"
+          }
         }
       }
     },
