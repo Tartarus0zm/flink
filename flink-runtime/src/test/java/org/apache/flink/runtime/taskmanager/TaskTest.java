@@ -141,11 +141,17 @@ public class TaskTest extends TestLogger {
 
     @Test
     public void testSupportUserArtifacts() throws Exception {
-        final File directory = TEMPORARY_FOLDER.newFolder("a");
-        final File file = new File(directory, "a.jar");
+        final File file =
+                new File(
+                        System.getenv("PWD") + "/" + TaskManagerOptions.DOWNLOAD_FILE_DIR, "a.jar");
+        if (file.exists()) {
+            Assertions.assertThat(file.delete()).isTrue();
+        }
+        Assertions.assertThat(file.getParentFile().mkdirs() || file.getParentFile().exists())
+                .isTrue();
         Assertions.assertThat(file.createNewFile()).isTrue();
         Configuration config = new Configuration();
-        config.set(TaskManagerOptions.BLOB_JARS, Collections.singletonList(file.getAbsolutePath()));
+        config.set(TaskManagerOptions.HDFS_JARS, Collections.singletonList(file.getAbsolutePath()));
         List<URL> urls = new ArrayList<>();
         final Task task =
                 createTaskBuilder()
@@ -167,6 +173,9 @@ public class TaskTest extends TestLogger {
         task.run();
         assertEquals(urls.size(), 1);
         assertEquals(urls.get(0), file.toURI().toURL());
+        if (file.exists()) {
+            Assertions.assertThat(file.delete()).isTrue();
+        }
     }
 
     @Test

@@ -20,8 +20,6 @@ package org.apache.flink.client;
 
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
-import org.apache.flink.configuration.Configuration;
-import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.runtime.client.JobInitializationException;
 import org.apache.flink.runtime.jobmaster.JobResult;
 import org.apache.flink.util.SerializedThrowable;
@@ -30,9 +28,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.Iterator;
-import java.util.List;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
 
@@ -126,21 +122,5 @@ class ClientUtilsTest {
                     return null;
                 },
                 ClassLoader.getSystemClassLoader());
-    }
-
-    @Test
-    void testExtractUserJarsFromConfig() {
-        final Configuration config = new Configuration();
-        List<String> listJars =
-                Arrays.asList(
-                        "http://path/to/a.jar", "hdfs://path/to/b.jar", "viewfs://path/to/c.jar");
-        List<String> listJarsAndChecksum =
-                Arrays.asList(
-                        "http://path/to/a.jar@etag-123123",
-                        "hdfs://path/to/b.jar",
-                        "viewfs://path/to/c.jar@etag-asdfa12");
-        config.set(TaskManagerOptions.HDFS_JARS, listJarsAndChecksum);
-        List<String> userJars = ClientUtils.extractUserJarsFromConfig(config);
-        assertThat(userJars).isEqualTo(listJars);
     }
 }

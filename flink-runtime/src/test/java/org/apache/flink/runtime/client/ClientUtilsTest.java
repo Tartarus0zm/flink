@@ -23,6 +23,7 @@ import org.apache.flink.api.common.cache.DistributedCache;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.DeploymentOptions;
 import org.apache.flink.configuration.PipelineOptions;
+import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.core.fs.Path;
 import org.apache.flink.runtime.blob.BlobClient;
 import org.apache.flink.runtime.blob.BlobServer;
@@ -47,6 +48,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.Assert.assertEquals;
 
 /** Tests for {@link ClientUtils}. */
@@ -238,5 +240,21 @@ public class ClientUtilsTest extends TestLogger {
 
         assertEquals(uploadJars.size(), jobGraph.getUserJars().size());
         assertEquals(preUploadUserJars.size(), jobGraph.getUserJarBlobKeys().size());
+    }
+
+    @Test
+    public void testExtractUserJarsFromConfig() {
+        final Configuration config = new Configuration();
+        List<String> listJars =
+                Arrays.asList(
+                        "http://path/to/a.jar", "hdfs://path/to/b.jar", "viewfs://path/to/c.jar");
+        List<String> listJarsAndChecksum =
+                Arrays.asList(
+                        "http://path/to/a.jar@etag-123123",
+                        "hdfs://path/to/b.jar",
+                        "viewfs://path/to/c.jar@etag-asdfa12");
+        config.set(TaskManagerOptions.HDFS_JARS, listJarsAndChecksum);
+        List<String> userJars = ClientUtils.extractUserJarsFromConfig(config);
+        assertThat(userJars).isEqualTo(listJars);
     }
 }

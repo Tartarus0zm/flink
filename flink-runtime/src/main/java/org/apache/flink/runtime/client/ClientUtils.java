@@ -23,6 +23,7 @@ import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.configuration.CacheAgentOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.PipelineOptions;
+import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.core.fs.Path;
 import org.apache.flink.runtime.blob.BlobClient;
 import org.apache.flink.runtime.blob.BlobKey;
@@ -44,6 +45,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+
+import static org.apache.flink.util.Preconditions.checkNotNull;
 
 /** Contains utility methods for clients. */
 public enum ClientUtils {
@@ -221,5 +224,30 @@ public enum ClientUtils {
             }
         }
         return userBlobJars;
+    }
+
+    public static List<String> extractUserJarsFromConfig(Configuration configuration) {
+        return getUserArtifactsFromConfig(configuration).stream()
+                .map(ClientUtils::extractUserJarsFromArtifact)
+                .collect(Collectors.toList());
+    }
+
+    public static List<String> getUserArtifactsFromConfig(Configuration configuration) {
+        List<String> userArtifacts =
+                configuration.get(
+                        BlobUtils.isEnableKwaiBlobStore(configuration)
+                                ? TaskManagerOptions.BLOB_JARS
+                                : TaskManagerOptions.HDFS_JARS);
+
+        if (userArtifacts == null) {
+            return Collections.emptyList();
+        }
+        return userArtifacts;
+    }
+
+    public static String extractUserJarsFromArtifact(String artifact) {
+        checkNotNull(artifact);
+        String[] splits = artifact.split(BlobKey.BLOB_FILE_NAME_SPLITTER);
+        return splits[0];
     }
 }

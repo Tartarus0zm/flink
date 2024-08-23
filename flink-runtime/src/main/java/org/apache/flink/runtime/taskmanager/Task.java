@@ -30,7 +30,10 @@ import org.apache.flink.core.fs.FileSystemSafetyNet;
 import org.apache.flink.core.fs.Path;
 import org.apache.flink.core.security.FlinkSecurityManager;
 import org.apache.flink.runtime.accumulators.AccumulatorRegistry;
+import org.apache.flink.runtime.blob.BlobKey;
+import org.apache.flink.runtime.blob.BlobUtils;
 import org.apache.flink.runtime.blob.PermanentBlobKey;
+import org.apache.flink.runtime.blob.PermanentBlobService;
 import org.apache.flink.runtime.broadcast.BroadcastVariableManager;
 import org.apache.flink.runtime.checkpoint.CheckpointException;
 import org.apache.flink.runtime.checkpoint.CheckpointFailureReason;
@@ -38,6 +41,7 @@ import org.apache.flink.runtime.checkpoint.CheckpointMetaData;
 import org.apache.flink.runtime.checkpoint.CheckpointOptions;
 import org.apache.flink.runtime.checkpoint.CheckpointStoreUtil;
 import org.apache.flink.runtime.checkpoint.channel.ChannelStateWriteRequestExecutorFactory;
+import org.apache.flink.runtime.client.ClientUtils;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.deployment.InputGateDeploymentDescriptor;
 import org.apache.flink.runtime.deployment.ResultPartitionDeploymentDescriptor;
@@ -84,6 +88,7 @@ import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FatalExitExceptionHandler;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.FlinkRuntimeException;
+import org.apache.flink.util.KubernetesCommonUtils;
 import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.SerializedValue;
 import org.apache.flink.util.TaskManagerExceptionUtils;
@@ -105,9 +110,11 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.net.MalformedURLException;
 import java.net.URL;
+import java.nio.file.Files;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -118,6 +125,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReferenceFieldUpdater;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 import static org.apache.flink.configuration.TaskManagerOptions.DOWNLOAD_FILE_DIR;
 import static org.apache.flink.runtime.metrics.MetricNames.TASK_CPU_USAGE;
@@ -272,9 +280,6 @@ public class Task
     /** The factory of channel state write request executor. */
     private final ChannelStateWriteRequestExecutorFactory channelStateExecutorFactory;
 
-    // TODO should be completed in T5075450
-    private final boolean enableKwaiBlob = true;
-
     // ------------------------------------------------------------------------
     //  Fields that control the task execution. All these fields are volatile
     //  (which means that they introduce memory barriers), to establish
@@ -283,6 +288,7 @@ public class Task
 
     /** atomic flag that makes sure the invokable is canceled exactly once upon error. */
     private final AtomicBoolean invokableHasBeenCanceled;
+
     /**
      * The invokable of this task, if initialized. All accesses must copy the reference and check
      * for null, as this field is cleared as part of the disposal logic.
@@ -306,6 +312,9 @@ public class Task
      * load user code.
      */
     private UserCodeClassLoader userCodeClassLoader;
+
+    /** This permanent blob service used for downloading cache agent blobs. */
+    private final PermanentBlobService blobService;
 
     /**
      * <b>IMPORTANT:</b> This constructor may not start any work that would need to be undone in the
@@ -338,8 +347,8 @@ public class Task
             @Nonnull TaskMetricGroup metricGroup,
             PartitionProducerStateChecker partitionProducerStateChecker,
             Executor executor,
-            ChannelStateWriteRequestExecutorFactory channelStateExecutorFactory) {
-
+            ChannelStateWriteRequestExecutorFactory channelStateExecutorFactory,
+            PermanentBlobService blobService) {
         Preconditions.checkNotNull(jobInformation);
         Preconditions.checkNotNull(taskInformation);
 
@@ -450,6 +459,7 @@ public class Task
         // finally, create the executing thread, but do not start it
         executingThread = new Thread(TASK_THREADS_GROUP, this, threadName);
         metrics.gauge(TASK_CPU_USAGE, new TaskCpuUsageGauge(executingThread.getId()));
+        this.blobService = blobService;
     }
 
     // ------------------------------------------------------------------------
@@ -928,15 +938,9 @@ public class Task
 
     private void prepareUserArtifactsIfNeeded() {
         List<String> userArtifacts =
-                taskManagerConfig
-                        .getConfiguration()
-                        .get(
-                                enableKwaiBlob
-                                        ? TaskManagerOptions.BLOB_JARS
-                                        : TaskManagerOptions.HDFS_JARS);
+                ClientUtils.getUserArtifactsFromConfig(taskManagerConfig.getConfiguration());
 
         LOG.info("Prepare the user custom artifacts {}", userArtifacts);
-
         List<String> localArtifacts = checkAndDownloadUserArtifacts(userArtifacts);
         addUserArtifactsToClasspath(localArtifacts);
     }
@@ -975,8 +979,94 @@ public class Task
             Preconditions.checkState(parentDir.mkdirs());
         }
 
-        // TODO should be completed in T5075450
-        return new ArrayList<>(userArtifacts);
+        return KubernetesCommonUtils.isKubernetesExecutionMode(taskManagerConfig.getConfiguration())
+                ? getFileFromCacheAgent(userArtifacts, parentDir)
+                : getFileFromLocal(userArtifacts, parentDir);
+    }
+
+    private List<String> getFileFromLocal(List<String> userArtifacts, File parentDir) {
+        List<String> artifacts;
+        if (userArtifacts == null || userArtifacts.isEmpty()) {
+            artifacts = Collections.emptyList();
+        } else {
+            artifacts =
+                    userArtifacts.stream()
+                            .map(
+                                    userArtifact -> {
+                                        String remoteFile =
+                                                ClientUtils.extractUserJarsFromArtifact(
+                                                        userArtifact);
+                                        File localfile =
+                                                new File(parentDir, new File(remoteFile).getName());
+                                        if (!localfile.exists()) {
+                                            LOG.error(
+                                                    "Failed to get file {} from local for remote file {}",
+                                                    localfile,
+                                                    remoteFile);
+                                            throw new RuntimeException(
+                                                    String.format(
+                                                            "Failed to get file %s from local for remote file %s",
+                                                            localfile, remoteFile));
+                                        }
+
+                                        return localfile.getAbsolutePath();
+                                    })
+                            .collect(Collectors.toList());
+        }
+
+        return artifacts;
+    }
+
+    private List<String> getFileFromCacheAgent(List<String> userArtifacts, File parentDir) {
+        Preconditions.checkState(
+                KubernetesCommonUtils.isKubernetesExecutionMode(
+                        taskManagerConfig.getConfiguration()));
+
+        List<String> artifacts;
+        if (userArtifacts == null || userArtifacts.isEmpty()) {
+            artifacts = Collections.emptyList();
+        } else {
+            artifacts =
+                    userArtifacts.stream()
+                            .map(
+                                    userArtifact -> {
+                                        BlobKey blobKey =
+                                                BlobUtils.extractCacheAgentBlobKey(
+                                                        userArtifact,
+                                                        taskManagerConfig.getConfiguration());
+                                        File localfile =
+                                                new File(parentDir + "/" + blobKey.getFileName());
+
+                                        if (!localfile.exists()) {
+                                            try {
+                                                File blobFile =
+                                                        blobService.getFile(
+                                                                jobId, (PermanentBlobKey) blobKey);
+                                                Files.move(blobFile.toPath(), localfile.toPath());
+                                                if (!localfile.exists()) {
+                                                    throw new IOException(
+                                                            "Failed to move file from blob directory to "
+                                                                    + parentDir.getAbsolutePath());
+                                                }
+                                            } catch (IOException e) {
+                                                LOG.error(
+                                                        "Failed to download file {}, blob key {}",
+                                                        localfile,
+                                                        blobKey);
+                                                throw new RuntimeException(
+                                                        String.format(
+                                                                "Failed to download file %s, blob key %s",
+                                                                localfile, blobKey),
+                                                        e);
+                                            }
+                                        }
+
+                                        return localfile.getAbsolutePath();
+                                    })
+                            .collect(Collectors.toList());
+        }
+
+        return artifacts;
     }
 
     private void restoreAndInvoke(TaskInvokable finalInvokable) throws Exception {
