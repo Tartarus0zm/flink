@@ -21,6 +21,7 @@ package org.apache.flink.kubernetes;
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.client.deployment.AbstractContainerizedClusterClientFactory;
 import org.apache.flink.client.deployment.ClusterClientFactory;
+import org.apache.flink.configuration.ClusterOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.DeploymentOptions;
 import org.apache.flink.kubernetes.configuration.KubernetesConfigOptions;
@@ -28,6 +29,8 @@ import org.apache.flink.kubernetes.configuration.KubernetesDeploymentTarget;
 import org.apache.flink.kubernetes.kubeclient.FlinkKubeClientFactory;
 import org.apache.flink.kubernetes.utils.Constants;
 import org.apache.flink.util.AbstractID;
+import org.apache.flink.util.KubernetesCommonUtils;
+import org.apache.flink.util.StringUtils;
 
 import javax.annotation.Nullable;
 
@@ -52,9 +55,22 @@ public class KubernetesClusterClientFactory
     @Override
     public KubernetesClusterDescriptor createClusterDescriptor(Configuration configuration) {
         checkNotNull(configuration);
-        if (!configuration.contains(KubernetesConfigOptions.CLUSTER_ID)) {
-            final String clusterId = generateClusterId();
+        String clusterId = configuration.getString(KubernetesConfigOptions.CLUSTER_ID);
+        if (StringUtils.isNullOrWhitespaceOnly(clusterId)) {
+            clusterId = generateClusterId();
             configuration.setString(KubernetesConfigOptions.CLUSTER_ID, clusterId);
+        }
+
+        String processWorkingDir = configuration.getString(ClusterOptions.PROCESS_WORKING_DIR_BASE);
+        if (!StringUtils.isNullOrWhitespaceOnly(processWorkingDir)
+                && KubernetesCommonUtils.isKubernetesExecutionMode(configuration)) {
+            String namespace = configuration.getString(KubernetesConfigOptions.NAMESPACE);
+            configuration.setString(
+                    ClusterOptions.PROCESS_WORKING_DIR_BASE,
+                    processWorkingDir
+                            + (StringUtils.isNullOrWhitespaceOnly(namespace) ? "" : "/" + namespace)
+                            + "/"
+                            + clusterId);
         }
         return new KubernetesClusterDescriptor(configuration, FlinkKubeClientFactory.getInstance());
     }

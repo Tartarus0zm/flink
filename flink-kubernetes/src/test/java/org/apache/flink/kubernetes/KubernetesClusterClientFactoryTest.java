@@ -20,10 +20,15 @@ package org.apache.flink.kubernetes;
 
 import org.apache.flink.client.deployment.ClusterClientFactory;
 import org.apache.flink.client.deployment.ClusterClientServiceLoader;
+import org.apache.flink.client.deployment.ClusterDescriptor;
 import org.apache.flink.client.deployment.DefaultClusterClientServiceLoader;
+import org.apache.flink.configuration.ClusterOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.DeploymentOptions;
+import org.apache.flink.kubernetes.configuration.KubernetesConfigOptions;
+import org.apache.flink.kubernetes.configuration.KubernetesDeploymentTarget;
 import org.apache.flink.kubernetes.executors.KubernetesSessionClusterExecutor;
+import org.apache.flink.util.StringUtils;
 
 import org.junit.jupiter.api.Test;
 
@@ -46,5 +51,66 @@ class KubernetesClusterClientFactoryTest {
                 serviceLoader.getClusterClientFactory(configuration);
 
         assertThat(factory).isInstanceOf(KubernetesClusterClientFactory.class);
+    }
+
+    @Test
+    void testSetProcessWorkingDirectory() {
+        String workingDir = "test/working-dir";
+        String clusterId = "test-cluster-id";
+        String namespace = "test-namespace";
+        testGetProcessWorkingDir(workingDir, namespace, clusterId);
+        testGetProcessWorkingDir(null, namespace, clusterId);
+        testGetProcessWorkingDir(workingDir, null, clusterId);
+        testGetProcessWorkingDir(workingDir, namespace, null);
+        testGetProcessWorkingDir(workingDir, null, null);
+    }
+
+    private static void testGetProcessWorkingDir(
+            String workingDir, String namespace, String clusterId) {
+        final Configuration configuration = new Configuration();
+        configuration.setString(
+                DeploymentOptions.TARGET, KubernetesDeploymentTarget.APPLICATION.getName());
+        configuration.setString(
+                DeploymentOptions.INTERNAL_TARGET,
+                KubernetesDeploymentTarget.APPLICATION.getName());
+        if (workingDir != null) {
+            configuration.setString(ClusterOptions.PROCESS_WORKING_DIR_BASE, workingDir);
+        }
+        if (clusterId != null) {
+            configuration.setString(KubernetesConfigOptions.CLUSTER_ID, clusterId);
+        }
+        if (namespace != null) {
+            configuration.setString(KubernetesConfigOptions.NAMESPACE, namespace);
+        }
+
+        final ClusterClientServiceLoader serviceLoader = new DefaultClusterClientServiceLoader();
+        final ClusterClientFactory<String> factory =
+                serviceLoader.getClusterClientFactory(configuration);
+        try (final ClusterDescriptor<String> ignored =
+                factory.createClusterDescriptor(configuration)) {
+            String expect =
+                    getExpectProcessWorkingDir(workingDir, namespace, clusterId, configuration);
+            assertThat(configuration.getString(ClusterOptions.PROCESS_WORKING_DIR_BASE))
+                    .isEqualTo(expect);
+        }
+    }
+
+    private static String getExpectProcessWorkingDir(
+            String workingDir, String namespace, String clusterId, Configuration configuration) {
+        String expect = workingDir;
+        if (!StringUtils.isNullOrWhitespaceOnly(expect)) {
+            expect =
+                    expect
+                            + "/"
+                            + (StringUtils.isNullOrWhitespaceOnly(namespace)
+                                    ? KubernetesConfigOptions.NAMESPACE.defaultValue()
+                                    : namespace)
+                            + "/"
+                            + (StringUtils.isNullOrWhitespaceOnly(clusterId)
+                                    ? configuration.getString(KubernetesConfigOptions.CLUSTER_ID)
+                                    : clusterId);
+        }
+
+        return expect;
     }
 }

@@ -72,6 +72,10 @@ class KubernetesEntrypointUtils {
             configuration.setString(RestOptions.ADDRESS, ipAddress);
         }
 
+        configuration.setString(
+                JobManagerOptions.JOB_MANAGER_RESOURCE_ID,
+                System.getenv(Constants.ENV_FLINK_POD_NAME));
+
         return configuration;
     }
 

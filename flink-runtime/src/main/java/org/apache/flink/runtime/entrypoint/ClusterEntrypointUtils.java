@@ -168,7 +168,7 @@ public final class ClusterEntrypointUtils {
         return generateWorkingDirectoryFile(
                 configuration,
                 Optional.of(ClusterOptions.TASK_MANAGER_PROCESS_WORKING_DIR_BASE),
-                "tm_" + resourceId);
+                resourceId.toString());
     }
 
     /**
@@ -185,7 +185,7 @@ public final class ClusterEntrypointUtils {
         return generateWorkingDirectoryFile(
                 configuration,
                 Optional.of(ClusterOptions.JOB_MANAGER_PROCESS_WORKING_DIR_BASE),
-                "jm_" + resourceId);
+                resourceId.toString());
     }
 
     /**
