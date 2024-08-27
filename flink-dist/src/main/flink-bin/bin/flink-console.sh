@@ -104,11 +104,12 @@ if [ -f "$pid" ]; then
 fi
 id=$([ -f "$pid" ] && echo $(wc -l < "$pid") || echo "0")
 
-REAL_LOG_DIR=$(eval "echo $FLINK_LOG_DIR")
-echo "REAL_LOG_DIR: $REAL_LOG_DIR"
-mkdir -p "${REAL_LOG_DIR}"
+FLINK_LOG_DIR=$(eval "echo $FLINK_LOG_DIR")
+echo "FLINK_LOG_DIR: $FLINK_LOG_DIR"
+mkdir -p "${FLINK_LOG_DIR}"
 
-FLINK_LOG_PREFIX="${REAL_LOG_DIR}/${CLUSTER_COMPONENT}"
+
+FLINK_LOG_PREFIX="${FLINK_LOG_DIR}/${CLUSTER_COMPONENT}"
 log="${FLINK_LOG_PREFIX}.log"
 out="${FLINK_LOG_PREFIX}.out"
 err="${FLINK_LOG_PREFIX}.err"
@@ -117,6 +118,22 @@ log_setting=(-Dlog.file="$log" -Dlog4j.configuration=file:"$FLINK_CONF_DIR"/log4
 
 # Add the current process id to pid file
 echo $$ >> "$pid" 2>/dev/null
+
+# Add env LOCAL_DIRS and PWD
+if [ -n "$LOCAL_DIRS" ]; then
+    if [ ! -d "$LOCAL_DIRS" ]; then
+        mkdir -p "$LOCAL_DIRS"
+    fi
+    export LOCAL_DIRS
+    POD_DIR="$LOCAL_DIRS/$_FLINK_POD_NAME"
+    mkdir "$POD_DIR"
+    cd "$POD_DIR"
+
+    if [[ "$PWD" != "$POD_DIR" ]]; then
+        echo "Enter pod directory $LOCAL_DIRS/$_FLINK_POD_NAME failed"
+        exit
+    fi
+fi
 
 # Release the lock because the java process runs in the foreground and would block other processes from modifying the pid file
 [[ ${flock_exist} -eq 0 ]] &&  flock -u 200

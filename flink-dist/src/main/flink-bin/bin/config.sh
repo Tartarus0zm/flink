@@ -185,6 +185,9 @@ KEY_ENV_JAVA_OPTS_CLI="env.java.opts.client"
 KEY_ENV_SSH_OPTS="env.ssh.opts"
 KEY_HIGH_AVAILABILITY="high-availability.type"
 KEY_ZK_HEAP_MB="zookeeper.heap.mb"
+KEY_LOCAL_DIRS="process.working-dir"
+KEY_JOBMANAGER_LOCAL_DIRS="process.jobmanager.working-dir"
+KEY_TASKMANAGER_LOCAL_DIRS="process.taskmanager.working-dir"
 
 ########################################################################################################################
 # PATHS AND CONFIG
@@ -429,6 +432,20 @@ INTERNAL_HADOOP_CLASSPATHS="${HADOOP_CLASSPATH}:${HADOOP_CONF_DIR}:${YARN_CONF_D
 
 if [ -n "${HBASE_CONF_DIR}" ]; then
     INTERNAL_HADOOP_CLASSPATHS="${INTERNAL_HADOOP_CLASSPATHS}:${HBASE_CONF_DIR}"
+fi
+
+if [ -z "${LOCAL_DIRS}" ]; then
+    if [ "$CLUSTER_COMPONENT" = jobmanager ]; then
+        LOCAL_DIRS=$(readFromConfig ${KEY_JOBMANAGER_LOCAL_DIRS} "" "${YAML_CONF}")
+    elif [ "$CLUSTER_COMPONENT" = taskmanager ]; then
+        LOCAL_DIRS=$(readFromConfig ${KEY_TASKMANAGER_LOCAL_DIRS} "" "${YAML_CONF}")
+    else
+        kubernetes_mode=false
+    fi
+
+    if [[ -z "${LOCAL_DIRS}" && ${kubernetes_mode} != false ]]; then
+        LOCAL_DIRS=$(readFromConfig ${KEY_LOCAL_DIRS} "" "${YAML_CONF}")
+    fi
 fi
 
 # Auxiliary function which extracts the name of host from a line which
