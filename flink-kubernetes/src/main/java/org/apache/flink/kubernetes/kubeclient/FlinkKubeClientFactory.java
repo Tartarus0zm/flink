@@ -24,6 +24,7 @@ import org.apache.flink.kubernetes.configuration.KubernetesConfigOptions;
 import org.apache.flink.util.FileUtils;
 import org.apache.flink.util.concurrent.ExecutorThreadFactory;
 
+import com.kuaishou.dataarch.kawi.client.KwaiConfig;
 import com.kuaishou.dataarch.kawi.client.KwaiKubeClientFactory;
 import io.fabric8.kubernetes.client.Config;
 import io.fabric8.kubernetes.client.KubernetesClientException;
@@ -76,9 +77,9 @@ public class FlinkKubeClientFactory {
                 throw new KubernetesClientException("Load kubernetes config failed.", e);
             }
         } else {
-            LOG.debug("Trying to load default kubernetes config.");
+            LOG.debug("Trying to load kwai default kubernetes config.");
 
-            config = Config.autoConfigure(kubeContext);
+            config = KwaiConfig.buildNewConfig();
         }
 
         config.setMaxConcurrentRequestsPerHost(100);
