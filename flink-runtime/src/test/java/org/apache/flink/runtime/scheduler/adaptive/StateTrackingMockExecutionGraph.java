@@ -50,6 +50,7 @@ import org.apache.flink.runtime.executiongraph.TaskExecutionStateTransition;
 import org.apache.flink.runtime.executiongraph.failover.ResultPartitionAvailabilityChecker;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
 import org.apache.flink.runtime.jobgraph.IntermediateResultPartitionID;
+import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.JobVertex;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobgraph.tasks.CheckpointCoordinatorConfiguration;
@@ -93,6 +94,8 @@ class StateTrackingMockExecutionGraph implements ExecutionGraph {
     private static final ArchivedExecutionConfig archivedExecutionConfig =
             new ExecutionConfig().archive();
     private final Map<ExecutionAttemptID, TestingAccessExecution> executions = new HashMap<>();
+    private final JobGreyscaleUpgradeInfos jobGreyscaleUpgradeInfos =
+            new JobGreyscaleUpgradeInfos();
 
     private void transitionToState(JobStatus targetState) {
         if (!state.isTerminalState()) {
@@ -132,6 +135,16 @@ class StateTrackingMockExecutionGraph implements ExecutionGraph {
     @Override
     public void cancel() {
         transitionToState(JobStatus.CANCELLING);
+    }
+
+    @Override
+    public JobGreyscaleUpgradeInfos updateJobUpgradeInfo(
+            String version,
+            Map<JobVertexID, List<Integer>> tasks,
+            Map<String, String> configs,
+            String userJar) {
+        jobGreyscaleUpgradeInfos.updateJobInfos(version, tasks, configs, userJar);
+        return jobGreyscaleUpgradeInfos;
     }
 
     @Override

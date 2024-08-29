@@ -20,6 +20,7 @@ package org.apache.flink.runtime.dispatcher;
 
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.runtime.jobgraph.JobGraph;
+import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.JobResourceRequirements;
 import org.apache.flink.runtime.jobmanager.JobGraphStore;
 import org.apache.flink.util.FlinkException;
@@ -72,6 +73,15 @@ public class SingleJobJobGraphStore implements JobGraphStore {
                 jobId.equals(jobGraph.getJobID()),
                 String.format("The %s can only store a single job.", getClass().getSimpleName()));
         JobResourceRequirements.writeToJobGraph(jobGraph, jobResourceRequirements);
+    }
+
+    @Override
+    public void putGreyScaleUpgradeInfos(
+            JobID jobId, JobGreyscaleUpgradeInfos jobGreyscaleUpgradeInfos) throws Exception {
+        Preconditions.checkArgument(
+                jobId.equals(jobGraph.getJobID()),
+                String.format("The %s can only store a single job.", getClass().getSimpleName()));
+        JobGreyscaleUpgradeInfos.writeToJobGraph(jobGraph, jobGreyscaleUpgradeInfos);
     }
 
     @Override

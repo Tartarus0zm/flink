@@ -161,9 +161,9 @@ public final class DefaultJobTable implements JobTable {
         }
 
         @Override
-        public LibraryCacheManager.ClassLoaderHandle getClassLoaderHandle() {
+        public LibraryCacheManager.ClassLoaderHandle getClassLoaderHandle(String version) {
             verifyJobIsNotClosed();
-            return jobServices.getClassLoaderHandle();
+            return jobServices.getClassLoaderHandle(version);
         }
 
         @Override

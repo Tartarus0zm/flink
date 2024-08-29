@@ -22,6 +22,7 @@ import org.apache.flink.api.common.JobID;
 import org.apache.flink.runtime.dispatcher.cleanup.GloballyCleanableResource;
 import org.apache.flink.runtime.dispatcher.cleanup.LocallyCleanableResource;
 import org.apache.flink.runtime.jobgraph.JobGraph;
+import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.JobResourceRequirements;
 import org.apache.flink.util.concurrent.FutureUtils;
 
@@ -45,6 +46,16 @@ public interface JobGraphWriter extends LocallyCleanableResource, GloballyCleana
      * @throws Exception in case we're not able to persist the requirements for some reason
      */
     void putJobResourceRequirements(JobID jobId, JobResourceRequirements jobResourceRequirements)
+            throws Exception;
+
+    /**
+     * Persist task version for the given job.
+     *
+     * @param jobId job the given info belong to
+     * @param jobGreyscaleUpgradeInfos upgrade infos to persist
+     * @throws Exception in case we're not able to persist the upgrade infos for some reason
+     */
+    void putGreyScaleUpgradeInfos(JobID jobId, JobGreyscaleUpgradeInfos jobGreyscaleUpgradeInfos)
             throws Exception;
 
     @Override

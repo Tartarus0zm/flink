@@ -28,6 +28,7 @@ import org.apache.flink.runtime.executiongraph.DummyJobInformation;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.executiongraph.JobInformation;
 import org.apache.flink.runtime.executiongraph.TaskInformation;
+import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.util.SerializedValue;
 
@@ -50,6 +51,7 @@ public class TaskDeploymentDescriptorBuilder {
     private List<InputGateDeploymentDescriptor> inputGates;
 
     @Nullable private JobManagerTaskRestore taskRestore;
+    @Nullable private JobGreyscaleUpgradeInfos.UpgradeInfo upgradeInfo;
 
     private TaskDeploymentDescriptorBuilder(JobID jobId, String invokableClassName)
             throws IOException {
@@ -72,6 +74,7 @@ public class TaskDeploymentDescriptorBuilder {
         this.producedPartitions = Collections.emptyList();
         this.inputGates = Collections.emptyList();
         this.taskRestore = null;
+        this.upgradeInfo = null;
     }
 
     public TaskDeploymentDescriptorBuilder setSerializedJobInformation(
@@ -119,6 +122,12 @@ public class TaskDeploymentDescriptorBuilder {
         return this;
     }
 
+    public TaskDeploymentDescriptorBuilder setUpgradeInfo(
+            @Nullable JobGreyscaleUpgradeInfos.UpgradeInfo upgradeInfo) {
+        this.upgradeInfo = upgradeInfo;
+        return this;
+    }
+
     public TaskDeploymentDescriptor build() {
         return new TaskDeploymentDescriptor(
                 jobId,
@@ -128,7 +137,8 @@ public class TaskDeploymentDescriptorBuilder {
                 allocationId,
                 taskRestore,
                 producedPartitions,
-                inputGates);
+                inputGates,
+                upgradeInfo);
     }
 
     public static TaskDeploymentDescriptorBuilder newBuilder(JobID jobId, Class<?> invokableClass)

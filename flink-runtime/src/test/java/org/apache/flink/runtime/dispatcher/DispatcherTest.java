@@ -50,6 +50,7 @@ import org.apache.flink.runtime.highavailability.TestingHighAvailabilityServices
 import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.jobgraph.JobGraphBuilder;
 import org.apache.flink.runtime.jobgraph.JobGraphTestUtils;
+import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.JobResourceRequirements;
 import org.apache.flink.runtime.jobgraph.JobVertex;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
@@ -147,6 +148,7 @@ import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.core.Is.is;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
@@ -219,6 +221,78 @@ public class DispatcherTest extends AbstractDispatcherTest {
         assertTrue(
                 "jobManagerRunner was not started",
                 jobMasterLeaderElection.getStartFuture().isDone());
+    }
+
+    @Test
+    public void testGreyscaleUpgradeJob() throws Exception {
+        final CompletableFuture<JobGreyscaleUpgradeInfos> blockedUpdatesToJobMasterFuture =
+                new CompletableFuture<>();
+        final JobGreyscaleUpgradeInfos backInfos = new JobGreyscaleUpgradeInfos();
+        final JobManagerRunnerWithBlockingJobMasterFactory blockingJobMaster =
+                new JobManagerRunnerWithBlockingJobMasterFactory(
+                        builder ->
+                                withRequestJobResponse(builder)
+                                        .setGreyscaleUpgradeJobFunction(
+                                                greyscaleUpgradeInfo -> {
+                                                    backInfos.updateJobInfos(
+                                                            greyscaleUpgradeInfo.f0,
+                                                            greyscaleUpgradeInfo.f1,
+                                                            greyscaleUpgradeInfo.f2,
+                                                            greyscaleUpgradeInfo.f3);
+                                                    return blockedUpdatesToJobMasterFuture;
+                                                }));
+        TestingJobGraphStore jobGraphStore =
+                TestingJobGraphStore.newBuilder()
+                        .setPutGreyScaleUpgradeInfosConsumer(
+                                (graph, upgradeInfos) -> {
+                                    assertEquals(graph.getJobID(), jobId);
+                                    JobGreyscaleUpgradeInfos.writeToJobGraph(
+                                            jobGraph, upgradeInfos);
+                                })
+                        .build();
+        jobGraphStore.start(null);
+        haServices.setJobGraphStore(jobGraphStore);
+        dispatcher = createAndStartDispatcher(heartbeatServices, haServices, blockingJobMaster);
+        final DispatcherGateway dispatcherGateway =
+                dispatcher.getSelfGateway(DispatcherGateway.class);
+        final TestingLeaderElection jobMasterLeaderElection = new TestingLeaderElection();
+        haServices.setJobMasterLeaderElection(jobGraph.getJobID(), jobMasterLeaderElection);
+        jobMasterLeaderElection.isLeader(UUID.randomUUID());
+
+        assertThatFuture(dispatcherGateway.submitJob(jobGraph, TIMEOUT)).eventuallySucceeds();
+        blockingJobMaster.unblockJobMasterInitialization();
+        awaitStatus(dispatcherGateway, jobGraph.getJobID(), JobStatus.RUNNING);
+
+        JobVertexID jobVertexID = new JobVertexID();
+
+        CompletableFuture<Acknowledge> future =
+                dispatcherGateway.greyscaleUpgradeJob(
+                        jobId,
+                        "1",
+                        Collections.singletonMap(jobVertexID, Collections.singletonList(1)),
+                        Collections.emptyMap(),
+                        "123.jar",
+                        TIMEOUT);
+        assertFalse(JobGreyscaleUpgradeInfos.readFromJobGraph(jobGraph).isPresent());
+        blockedUpdatesToJobMasterFuture.complete(backInfos);
+        assertThatFuture(future).eventuallySucceeds();
+        assertTrue(JobGreyscaleUpgradeInfos.readFromJobGraph(jobGraph).isPresent());
+        JobGreyscaleUpgradeInfos jobGreyscaleUpgradeInfos =
+                JobGreyscaleUpgradeInfos.readFromJobGraph(jobGraph).get();
+        assertNotNull(jobGreyscaleUpgradeInfos.getUpgradeInfosOfVertex(jobVertexID));
+        assertTrue(jobGreyscaleUpgradeInfos.getUpgradeInfosOfVertex(jobVertexID).containsKey(1));
+        assertEquals(
+                jobGreyscaleUpgradeInfos.getUpgradeInfosOfVertex(jobVertexID).get(1).getVersion(),
+                "1");
+        assertEquals(
+                jobGreyscaleUpgradeInfos.getUpgradeInfosOfVertex(jobVertexID).get(1).getUserJar(),
+                "123.jar");
+        assertTrue(
+                jobGreyscaleUpgradeInfos
+                        .getUpgradeInfosOfVertex(jobVertexID)
+                        .get(1)
+                        .getConfigs()
+                        .isEmpty());
     }
 
     @Test
@@ -1682,7 +1756,8 @@ public class DispatcherTest extends AbstractDispatcherTest {
                     highAvailabilityServices.getJobResultStore(),
                     jobManagerServices
                             .getLibraryCacheManager()
-                            .registerClassLoaderLease(jobGraph.getJobID()),
+                            .registerClassLoaderLease(
+                                    jobGraph.getJobID(), JobGreyscaleUpgradeInfos.DEFAULT_VERSION),
                     fatalErrorHandler);
         }
 
@@ -1755,7 +1830,8 @@ public class DispatcherTest extends AbstractDispatcherTest {
                     highAvailabilityServices.getJobResultStore(),
                     jobManagerServices
                             .getLibraryCacheManager()
-                            .registerClassLoaderLease(jobGraph.getJobID()),
+                            .registerClassLoaderLease(
+                                    jobGraph.getJobID(), JobGreyscaleUpgradeInfos.DEFAULT_VERSION),
                     fatalErrorHandler);
         }
 
@@ -1807,7 +1883,8 @@ public class DispatcherTest extends AbstractDispatcherTest {
                     highAvailabilityServices.getJobResultStore(),
                     jobManagerServices
                             .getLibraryCacheManager()
-                            .registerClassLoaderLease(jobGraph.getJobID()),
+                            .registerClassLoaderLease(
+                                    jobGraph.getJobID(), JobGreyscaleUpgradeInfos.DEFAULT_VERSION),
                     fatalErrorHandler);
         }
 

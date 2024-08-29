@@ -23,6 +23,7 @@ import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.common.functions.AggregateFunction;
 import org.apache.flink.api.common.time.Time;
+import org.apache.flink.configuration.CheckpointingOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.core.execution.CheckpointType;
@@ -56,6 +57,7 @@ import org.apache.flink.runtime.io.network.partition.PartitionTrackerFactory;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
 import org.apache.flink.runtime.jobgraph.JobGraph;
+import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.JobResourceRequirements;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobgraph.OperatorID;
@@ -87,6 +89,7 @@ import org.apache.flink.runtime.rpc.FatalErrorHandler;
 import org.apache.flink.runtime.rpc.FencedRpcEndpoint;
 import org.apache.flink.runtime.rpc.RpcService;
 import org.apache.flink.runtime.rpc.RpcServiceUtils;
+import org.apache.flink.runtime.rpc.RpcTimeout;
 import org.apache.flink.runtime.scheduler.ExecutionGraphInfo;
 import org.apache.flink.runtime.scheduler.SchedulerNG;
 import org.apache.flink.runtime.shuffle.JobShuffleContext;
@@ -107,6 +110,7 @@ import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.FlinkRuntimeException;
 import org.apache.flink.util.InstantiationUtil;
+import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.SerializedValue;
 import org.apache.flink.util.concurrent.FutureUtils;
 
@@ -122,6 +126,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -492,6 +497,32 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
         schedulerNG.cancel();
 
         return CompletableFuture.completedFuture(Acknowledge.get());
+    }
+
+    /**
+     * Greyscale upgrade the specific job for userJar or execution config.
+     *
+     * @param version of the upgrade
+     * @param tasks to be upgraded
+     * @param configs to upgrade
+     * @param userJar to upgrade
+     * @param timeout of the operation
+     * @return A future acknowledge if the submission succeeded
+     */
+    public CompletableFuture<JobGreyscaleUpgradeInfos> greyscaleUpgradeJob(
+            String version,
+            Map<JobVertexID, List<Integer>> tasks,
+            Map<String, String> configs,
+            String userJar,
+            @RpcTimeout Time timeout) {
+        Preconditions.checkState(
+                jobMasterConfiguration
+                        .getConfiguration()
+                        .getBoolean(CheckpointingOptions.APPROXIMATE_LOCAL_RECOVERY),
+                "Greyscale update only available in approximate local recovery mode.");
+        log.info("Start greyscale upgrade job {}.", jobGraph.getJobID());
+        return CompletableFuture.completedFuture(
+                schedulerNG.updateJobUpgradeInfo(version, tasks, configs, userJar));
     }
 
     /**

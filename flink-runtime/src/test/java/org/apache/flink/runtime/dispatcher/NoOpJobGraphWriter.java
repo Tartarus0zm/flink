@@ -20,6 +20,7 @@ package org.apache.flink.runtime.dispatcher;
 
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.runtime.jobgraph.JobGraph;
+import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.JobResourceRequirements;
 import org.apache.flink.runtime.jobmanager.JobGraphWriter;
 
@@ -35,6 +36,12 @@ public enum NoOpJobGraphWriter implements JobGraphWriter {
     @Override
     public void putJobResourceRequirements(
             JobID jobId, JobResourceRequirements jobResourceRequirements) {
+        // No-op.
+    }
+
+    @Override
+    public void putGreyScaleUpgradeInfos(
+            JobID jobId, JobGreyscaleUpgradeInfos jobGreyscaleUpgradeInfos) {
         // No-op.
     }
 }

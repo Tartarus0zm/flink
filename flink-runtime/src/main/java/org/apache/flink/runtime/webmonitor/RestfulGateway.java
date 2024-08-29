@@ -30,6 +30,7 @@ import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.dispatcher.TriggerSavepointMode;
 import org.apache.flink.runtime.executiongraph.ArchivedExecutionGraph;
 import org.apache.flink.runtime.jobgraph.JobResourceRequirements;
+import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobgraph.OperatorID;
 import org.apache.flink.runtime.jobmaster.JobResult;
 import org.apache.flink.runtime.messages.Acknowledge;
@@ -49,6 +50,8 @@ import org.apache.flink.util.SerializedValue;
 import org.apache.flink.util.concurrent.FutureUtils;
 
 import java.util.Collection;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -299,6 +302,27 @@ public interface RestfulGateway extends RpcGateway {
      */
     default CompletableFuture<JobResourceRequirements> requestJobResourceRequirements(JobID jobId) {
         throw new UnsupportedOperationException("Operation is not yet implemented.");
+    }
+
+    /**
+     * Greyscale upgrade the specific job for userJar or execution config.
+     *
+     * @param jobId of the job
+     * @param version of the upgrade
+     * @param tasks to be upgraded
+     * @param configs to upgrade
+     * @param userJar to upgrade
+     * @param timeout of the operation
+     * @return A future acknowledge if the submission succeeded
+     */
+    default CompletableFuture<Acknowledge> greyscaleUpgradeJob(
+            JobID jobId,
+            String version,
+            Map<JobVertexID, List<Integer>> tasks,
+            Map<String, String> configs,
+            String userJar,
+            @RpcTimeout Time timeout) {
+        throw new UnsupportedOperationException();
     }
 
     /**

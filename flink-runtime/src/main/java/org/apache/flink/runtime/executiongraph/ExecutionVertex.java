@@ -30,6 +30,7 @@ import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
 import org.apache.flink.runtime.jobgraph.IntermediateResultPartitionID;
+import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobmaster.LogicalSlot;
 import org.apache.flink.runtime.scheduler.strategy.ConsumedPartitionGroup;
@@ -87,6 +88,8 @@ public class ExecutionVertex
     private int nextAttemptNumber;
 
     private long inputBytes;
+
+    @Nullable private JobGreyscaleUpgradeInfos.UpgradeInfo upgradeInfo;
 
     /** This field holds the allocation id of the last successful assignment. */
     @Nullable private TaskManagerLocation lastAssignedLocation;
@@ -199,6 +202,15 @@ public class ExecutionVertex
 
     public String getTaskName() {
         return this.jobVertex.getJobVertex().getName();
+    }
+
+    public void setUpgradeInfo(@Nullable JobGreyscaleUpgradeInfos.UpgradeInfo upgradeInfo) {
+        this.upgradeInfo = upgradeInfo;
+    }
+
+    @Nullable
+    public JobGreyscaleUpgradeInfos.UpgradeInfo getUpgradeInfo() {
+        return upgradeInfo;
     }
 
     /**

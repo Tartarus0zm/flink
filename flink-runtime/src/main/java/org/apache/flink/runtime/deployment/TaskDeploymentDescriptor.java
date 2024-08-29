@@ -26,6 +26,7 @@ import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.executiongraph.JobInformation;
 import org.apache.flink.runtime.executiongraph.TaskInformation;
+import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.taskexecutor.ShuffleDescriptorsCache;
 import org.apache.flink.util.FileUtils;
 import org.apache.flink.util.Preconditions;
@@ -44,7 +45,7 @@ import java.util.List;
  */
 public final class TaskDeploymentDescriptor implements Serializable {
 
-    private static final long serialVersionUID = -3233562176034358530L;
+    private static final long serialVersionUID = 1L;
 
     /**
      * Wrapper class for serialized values which may be offloaded to the {@link
@@ -126,6 +127,8 @@ public final class TaskDeploymentDescriptor implements Serializable {
     /** Information to restore the task. This can be null if there is no state to restore. */
     @Nullable private final JobManagerTaskRestore taskRestore;
 
+    @Nullable private final JobGreyscaleUpgradeInfos.UpgradeInfo upgradeInfo;
+
     public TaskDeploymentDescriptor(
             JobID jobId,
             MaybeOffloaded<JobInformation> serializedJobInformation,
@@ -134,7 +137,8 @@ public final class TaskDeploymentDescriptor implements Serializable {
             AllocationID allocationId,
             @Nullable JobManagerTaskRestore taskRestore,
             List<ResultPartitionDeploymentDescriptor> resultPartitionDeploymentDescriptors,
-            List<InputGateDeploymentDescriptor> inputGateDeploymentDescriptors) {
+            List<InputGateDeploymentDescriptor> inputGateDeploymentDescriptors,
+            @Nullable JobGreyscaleUpgradeInfos.UpgradeInfo upgradeInfo) {
 
         this.jobId = Preconditions.checkNotNull(jobId);
 
@@ -145,6 +149,7 @@ public final class TaskDeploymentDescriptor implements Serializable {
         this.allocationId = Preconditions.checkNotNull(allocationId);
 
         this.taskRestore = taskRestore;
+        this.upgradeInfo = upgradeInfo;
 
         this.producedPartitions = Preconditions.checkNotNull(resultPartitionDeploymentDescriptors);
         this.inputGates = Preconditions.checkNotNull(inputGateDeploymentDescriptors);
@@ -224,6 +229,11 @@ public final class TaskDeploymentDescriptor implements Serializable {
     @Nullable
     public JobManagerTaskRestore getTaskRestore() {
         return taskRestore;
+    }
+
+    @Nullable
+    public JobGreyscaleUpgradeInfos.UpgradeInfo getUpgradeInfo() {
+        return upgradeInfo;
     }
 
     public AllocationID getAllocationId() {

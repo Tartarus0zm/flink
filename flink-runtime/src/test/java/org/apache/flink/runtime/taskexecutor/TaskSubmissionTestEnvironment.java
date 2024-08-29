@@ -88,8 +88,7 @@ class TaskSubmissionTestEnvironment implements AutoCloseable {
 
     private final HeartbeatServices heartbeatServices = new HeartbeatServicesImpl(1000L, 1000L);
     private final TestingRpcService testingRpcService;
-    private final TaskExecutorBlobService taskExecutorBlobService =
-            NoOpTaskExecutorBlobService.INSTANCE;
+    private final TaskExecutorBlobService taskExecutorBlobService;
     private final Time timeout = Time.milliseconds(10000L);
     private final TestingFatalErrorHandler testingFatalErrorHandler =
             new TestingFatalErrorHandler();
@@ -113,7 +112,8 @@ class TaskSubmissionTestEnvironment implements AutoCloseable {
             @Nullable String metricQueryServiceAddress,
             TestingRpcService testingRpcService,
             ShuffleEnvironment<?, ?> shuffleEnvironment,
-            ScheduledExecutorService executor)
+            ScheduledExecutorService executor,
+            TaskExecutorBlobService taskExecutorBlobService)
             throws Exception {
 
         this.timerService =
@@ -129,6 +129,7 @@ class TaskSubmissionTestEnvironment implements AutoCloseable {
         this.temporaryFolder.create();
 
         this.jobMasterId = jobMasterId;
+        this.taskExecutorBlobService = taskExecutorBlobService;
 
         final TaskSlotTable<Task> taskSlotTable =
                 slotSize > 0
@@ -342,6 +343,8 @@ class TaskSubmissionTestEnvironment implements AutoCloseable {
         private TestingJobMasterGateway jobMasterGateway;
         private boolean localCommunication = true;
         private Configuration configuration = new Configuration();
+        private TaskExecutorBlobService taskExecutorBlobService =
+                NoOpTaskExecutorBlobService.INSTANCE;
 
         @SuppressWarnings("OptionalUsedAsFieldOrParameterType")
         private Optional<ShuffleEnvironment<?, ?>> optionalShuffleEnvironment = Optional.empty();
@@ -358,6 +361,11 @@ class TaskSubmissionTestEnvironment implements AutoCloseable {
 
         public Builder setMetricQueryServiceAddress(String metricQueryServiceAddress) {
             this.metricQueryServiceAddress = metricQueryServiceAddress;
+            return this;
+        }
+
+        public Builder setTaskExecutorBlobService(TaskExecutorBlobService taskExecutorBlobService) {
+            this.taskExecutorBlobService = taskExecutorBlobService;
             return this;
         }
 
@@ -439,7 +447,8 @@ class TaskSubmissionTestEnvironment implements AutoCloseable {
                     metricQueryServiceAddress,
                     testingRpcService,
                     network,
-                    executorService);
+                    executorService,
+                    taskExecutorBlobService);
         }
     }
 }

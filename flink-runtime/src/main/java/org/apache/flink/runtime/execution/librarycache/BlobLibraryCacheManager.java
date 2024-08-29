@@ -19,6 +19,7 @@
 package org.apache.flink.runtime.execution.librarycache;
 
 import org.apache.flink.api.common.JobID;
+import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.runtime.blob.PermanentBlobKey;
 import org.apache.flink.runtime.blob.PermanentBlobService;
 import org.apache.flink.runtime.rpc.FatalErrorHandler;
@@ -69,7 +70,7 @@ public class BlobLibraryCacheManager implements LibraryCacheManager {
 
     /** Registered entries per job. */
     @GuardedBy("lockObject")
-    private final Map<JobID, LibraryCacheEntry> cacheEntries = new HashMap<>();
+    private final Map<Tuple2<JobID, String>, LibraryCacheEntry> cacheEntries = new HashMap<>();
 
     /** The blob service to download libraries. */
     @GuardedBy("lockObject")
@@ -92,10 +93,12 @@ public class BlobLibraryCacheManager implements LibraryCacheManager {
     }
 
     @Override
-    public ClassLoaderLease registerClassLoaderLease(JobID jobId) {
+    public ClassLoaderLease registerClassLoaderLease(JobID jobId, String version) {
         synchronized (lockObject) {
             return cacheEntries
-                    .computeIfAbsent(jobId, jobID -> new LibraryCacheEntry(jobId))
+                    .computeIfAbsent(
+                            Tuple2.of(jobId, version),
+                            ignore -> new LibraryCacheEntry(jobId, version))
                     .obtainLease();
         }
     }
@@ -106,9 +109,9 @@ public class BlobLibraryCacheManager implements LibraryCacheManager {
      * @param jobId ID of a job
      * @return number of reference holders
      */
-    int getNumberOfReferenceHolders(JobID jobId) {
+    int getNumberOfReferenceHolders(JobID jobId, String version) {
         synchronized (lockObject) {
-            LibraryCacheEntry entry = cacheEntries.get(jobId);
+            LibraryCacheEntry entry = cacheEntries.get(Tuple2.of(jobId, version));
             return entry == null ? 0 : entry.getReferenceCount();
         }
     }
@@ -120,7 +123,11 @@ public class BlobLibraryCacheManager implements LibraryCacheManager {
      */
     int getNumberOfManagedJobs() {
         synchronized (lockObject) {
-            return cacheEntries.size();
+            return cacheEntries.keySet().stream()
+                    .map(x -> x.f0)
+                    .distinct()
+                    .collect(Collectors.toList())
+                    .size();
         }
     }
 
@@ -209,6 +216,7 @@ public class BlobLibraryCacheManager implements LibraryCacheManager {
 
     private final class LibraryCacheEntry {
         private final JobID jobId;
+        private final String version;
 
         @GuardedBy("lockObject")
         private int referenceCount;
@@ -220,8 +228,9 @@ public class BlobLibraryCacheManager implements LibraryCacheManager {
         @GuardedBy("lockObject")
         private boolean isReleased;
 
-        private LibraryCacheEntry(JobID jobId) {
+        private LibraryCacheEntry(JobID jobId, String version) {
             this.jobId = jobId;
+            this.version = version;
             referenceCount = 0;
             this.resolvedClassLoader = null;
             this.isReleased = false;
@@ -308,7 +317,7 @@ public class BlobLibraryCacheManager implements LibraryCacheManager {
 
                 if (referenceCount == 0) {
                     releaseClassLoader();
-                    cacheEntries.remove(jobId);
+                    cacheEntries.remove(Tuple2.of(jobId, version));
                 }
             }
         }

@@ -19,6 +19,7 @@
 package org.apache.flink.runtime.rest.messages.job;
 
 import org.apache.flink.runtime.rest.HttpMethodWrapper;
+import org.apache.flink.runtime.rest.handler.job.JobDeploymentDetailsHandler;
 import org.apache.flink.runtime.rest.messages.EmptyRequestBody;
 import org.apache.flink.runtime.rest.messages.JobIDPathParameter;
 import org.apache.flink.runtime.rest.messages.JobMessageParameters;
@@ -26,7 +27,7 @@ import org.apache.flink.runtime.rest.messages.RuntimeMessageHeaders;
 
 import org.apache.flink.shaded.netty4.io.netty.handler.codec.http.HttpResponseStatus;
 
-/** Message headers for the {@link JobDeploymentDetailsHeaders}. */
+/** Message headers for the {@link JobDeploymentDetailsHandler}. */
 public class JobDeploymentDetailsHeaders
         implements RuntimeMessageHeaders<
                 EmptyRequestBody, JobDeploymentInfo, JobMessageParameters> {

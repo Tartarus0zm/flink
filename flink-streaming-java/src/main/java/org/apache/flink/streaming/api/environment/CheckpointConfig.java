@@ -940,6 +940,9 @@ public class CheckpointConfig implements java.io.Serializable {
         configuration
                 .getOptional(CheckpointingOptions.CHECKPOINTS_DIRECTORY)
                 .ifPresent(this::setCheckpointStorage);
+        configuration
+                .getOptional(CheckpointingOptions.APPROXIMATE_LOCAL_RECOVERY)
+                .ifPresent(this::enableApproximateLocalRecovery);
     }
 
     /**

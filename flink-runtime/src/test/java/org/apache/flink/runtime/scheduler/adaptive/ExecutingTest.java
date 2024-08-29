@@ -56,6 +56,7 @@ import org.apache.flink.runtime.failure.FailureEnricherUtils;
 import org.apache.flink.runtime.io.network.partition.JobMasterPartitionTracker;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
 import org.apache.flink.runtime.jobgraph.IntermediateResultPartitionID;
+import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.JobVertex;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.metrics.groups.UnregisteredMetricGroups;
@@ -924,6 +925,11 @@ public class ExecutingTest extends TestLogger {
         @Override
         public BlobWriter getBlobWriter() {
             return null;
+        }
+
+        @Override
+        public JobGreyscaleUpgradeInfos getJobGreyscaleUpgradeInfos() {
+            return new JobGreyscaleUpgradeInfos();
         }
 
         @Nonnull

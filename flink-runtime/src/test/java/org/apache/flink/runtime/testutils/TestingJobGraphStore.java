@@ -20,6 +20,7 @@ package org.apache.flink.runtime.testutils;
 
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.runtime.jobgraph.JobGraph;
+import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.JobResourceRequirements;
 import org.apache.flink.runtime.jobmanager.JobGraphStore;
 import org.apache.flink.util.ExceptionUtils;
@@ -63,6 +64,9 @@ public class TestingJobGraphStore implements JobGraphStore {
     private final BiConsumerWithException<JobGraph, JobResourceRequirements, ? extends Exception>
             putJobResourceRequirementsConsumer;
 
+    private final BiConsumerWithException<JobGraph, JobGreyscaleUpgradeInfos, ? extends Exception>
+            putGreyScaleUpgradeInfosConsumer;
+
     private final BiFunction<JobID, Executor, CompletableFuture<Void>> globalCleanupFunction;
 
     private final BiFunction<JobID, Executor, CompletableFuture<Void>> localCleanupFunction;
@@ -79,6 +83,8 @@ public class TestingJobGraphStore implements JobGraphStore {
             ThrowingConsumer<JobGraph, ? extends Exception> putJobGraphConsumer,
             BiConsumerWithException<JobGraph, JobResourceRequirements, ? extends Exception>
                     putJobResourceRequirementsConsumer,
+            BiConsumerWithException<JobGraph, JobGreyscaleUpgradeInfos, ? extends Exception>
+                    putGreyScaleUpgradeInfosConsumer,
             BiFunction<JobID, Executor, CompletableFuture<Void>> globalCleanupFunction,
             BiFunction<JobID, Executor, CompletableFuture<Void>> localCleanupFunction,
             Collection<JobGraph> initialJobGraphs) {
@@ -88,6 +94,7 @@ public class TestingJobGraphStore implements JobGraphStore {
         this.recoverJobGraphFunction = recoverJobGraphFunction;
         this.putJobGraphConsumer = putJobGraphConsumer;
         this.putJobResourceRequirementsConsumer = putJobResourceRequirementsConsumer;
+        this.putGreyScaleUpgradeInfosConsumer = putGreyScaleUpgradeInfosConsumer;
         this.globalCleanupFunction = globalCleanupFunction;
         this.localCleanupFunction = localCleanupFunction;
 
@@ -128,6 +135,15 @@ public class TestingJobGraphStore implements JobGraphStore {
         final JobGraph jobGraph =
                 Preconditions.checkNotNull(storedJobs.get(jobId), "Job [%s] not found.", jobId);
         putJobResourceRequirementsConsumer.accept(jobGraph, jobResourceRequirements);
+    }
+
+    @Override
+    public void putGreyScaleUpgradeInfos(
+            JobID jobId, JobGreyscaleUpgradeInfos jobGreyscaleUpgradeInfos) throws Exception {
+        verifyIsStarted();
+        final JobGraph jobGraph =
+                Preconditions.checkNotNull(storedJobs.get(jobId), "Job [%s] not found.", jobId);
+        putGreyScaleUpgradeInfosConsumer.accept(jobGraph, jobGreyscaleUpgradeInfos);
     }
 
     @Override
@@ -179,6 +195,9 @@ public class TestingJobGraphStore implements JobGraphStore {
         private BiConsumerWithException<JobGraph, JobResourceRequirements, ? extends Exception>
                 putJobResourceRequirementsConsumer = (graph, requirements) -> {};
 
+        private BiConsumerWithException<JobGraph, JobGreyscaleUpgradeInfos, ? extends Exception>
+                putGreyScaleUpgradeInfosConsumer = (graph, upgradeInfos) -> {};
+
         private BiFunction<JobID, Executor, CompletableFuture<Void>> globalCleanupFunction =
                 (ignoredJobId, ignoredExecutor) -> FutureUtils.completedVoidFuture();
 
@@ -229,6 +248,13 @@ public class TestingJobGraphStore implements JobGraphStore {
             return this;
         }
 
+        public Builder setPutGreyScaleUpgradeInfosConsumer(
+                BiConsumerWithException<JobGraph, JobGreyscaleUpgradeInfos, ? extends Exception>
+                        putGreyScaleUpgradeInfosConsumer) {
+            this.putGreyScaleUpgradeInfosConsumer = putGreyScaleUpgradeInfosConsumer;
+            return this;
+        }
+
         public Builder setGlobalCleanupFunction(
                 BiFunction<JobID, Executor, CompletableFuture<Void>> globalCleanupFunction) {
             this.globalCleanupFunction = globalCleanupFunction;
@@ -260,6 +286,7 @@ public class TestingJobGraphStore implements JobGraphStore {
                             recoverJobGraphFunction,
                             putJobGraphConsumer,
                             putJobResourceRequirementsConsumer,
+                            putGreyScaleUpgradeInfosConsumer,
                             globalCleanupFunction,
                             localCleanupFunction,
                             initialJobGraphs);

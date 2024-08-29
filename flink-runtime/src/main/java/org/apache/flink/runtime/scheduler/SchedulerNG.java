@@ -36,6 +36,7 @@ import org.apache.flink.runtime.executiongraph.TaskExecutionStateTransition;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
 import org.apache.flink.runtime.jobgraph.JobGraph;
+import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.JobResourceRequirements;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobgraph.OperatorID;
@@ -60,6 +61,8 @@ import javax.annotation.Nullable;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -106,6 +109,12 @@ public interface SchedulerNG extends GlobalFailureHandler, AutoCloseableAsync {
     JobStatus requestJobStatus();
 
     JobDetails requestJobDetails();
+
+    JobGreyscaleUpgradeInfos updateJobUpgradeInfo(
+            String version,
+            Map<JobVertexID, List<Integer>> tasks,
+            Map<String, String> configs,
+            String userJar);
 
     // ------------------------------------------------------------------------------------
     // Methods below do not belong to Scheduler but are included due to historical reasons

@@ -45,7 +45,7 @@ public interface LibraryCacheManager {
      * @param jobId jobId for which to register a new class loader lease
      * @return a new class loader lease for the given job
      */
-    ClassLoaderLease registerClassLoaderLease(JobID jobId);
+    ClassLoaderLease registerClassLoaderLease(JobID jobId, String version);
 
     /**
      * Shuts the library cache manager down. Thereby it will close all open {@link ClassLoaderLease}

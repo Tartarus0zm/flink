@@ -25,7 +25,7 @@ public enum ContextClassLoaderLibraryCacheManager implements LibraryCacheManager
     INSTANCE;
 
     @Override
-    public ClassLoaderLease registerClassLoaderLease(JobID jobId) {
+    public ClassLoaderLease registerClassLoaderLease(JobID jobId, String version) {
         return TestingClassLoaderLease.newBuilder().build();
     }
 

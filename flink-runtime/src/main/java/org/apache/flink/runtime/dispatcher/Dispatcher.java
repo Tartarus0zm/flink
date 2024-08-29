@@ -90,6 +90,7 @@ import org.apache.flink.runtime.rpc.FatalErrorHandler;
 import org.apache.flink.runtime.rpc.FencedRpcEndpoint;
 import org.apache.flink.runtime.rpc.RpcService;
 import org.apache.flink.runtime.rpc.RpcServiceUtils;
+import org.apache.flink.runtime.rpc.RpcTimeout;
 import org.apache.flink.runtime.scheduler.ExecutionGraphInfo;
 import org.apache.flink.runtime.webmonitor.retriever.GatewayRetriever;
 import org.apache.flink.util.CollectionUtil;
@@ -714,6 +715,37 @@ public abstract class Dispatcher extends FencedRpcEndpoint<DispatcherId>
                 jobTerminationFuture,
                 (thread, throwable) -> fatalErrorHandler.onFatalError(throwable));
         registerJobManagerRunnerTerminationFuture(jobId, jobTerminationFuture);
+    }
+
+    @Override
+    public CompletableFuture<Acknowledge> greyscaleUpgradeJob(
+            JobID jobId,
+            String version,
+            Map<JobVertexID, List<Integer>> tasks,
+            Map<String, String> configs,
+            String userJar,
+            @RpcTimeout Time timeout) {
+        return getJobMasterGateway(jobId)
+                .thenCompose(
+                        gateway ->
+                                gateway.greyscaleUpgradeJob(
+                                        version, tasks, configs, userJar, timeout))
+                .thenApplyAsync(
+                        jobGreyscaleUpgradeInfos -> {
+                            try {
+                                jobGraphWriter.putGreyScaleUpgradeInfos(
+                                        jobId, jobGreyscaleUpgradeInfos);
+                                return Acknowledge.get();
+                            } catch (Exception e) {
+                                throw new CompletionException(
+                                        new RestHandlerException(
+                                                "The resource requirements could not be persisted and have not been applied. Please retry.",
+                                                HttpResponseStatus.INTERNAL_SERVER_ERROR,
+                                                e));
+                            }
+                        },
+                        ioExecutor)
+                .thenApply(ignore -> Acknowledge.get());
     }
 
     @Nullable

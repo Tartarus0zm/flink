@@ -37,7 +37,8 @@ public class TestingLibraryCacheManager implements LibraryCacheManager {
     }
 
     @Override
-    public LibraryCacheManager.ClassLoaderLease registerClassLoaderLease(JobID jobId) {
+    public LibraryCacheManager.ClassLoaderLease registerClassLoaderLease(
+            JobID jobId, String version) {
         return registerOrRetainClassLoaderFunction.apply(jobId);
     }
 

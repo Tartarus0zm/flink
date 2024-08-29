@@ -519,6 +519,16 @@ public class Task
     }
 
     @VisibleForTesting
+    public Collection<URL> getRequiredClasspaths() {
+        return requiredClasspaths;
+    }
+
+    @VisibleForTesting
+    public Collection<PermanentBlobKey> getRequiredJarFiles() {
+        return requiredJarFiles;
+    }
+
+    @VisibleForTesting
     long getTaskCancellationTimeout() {
         return taskCancellationTimeout;
     }

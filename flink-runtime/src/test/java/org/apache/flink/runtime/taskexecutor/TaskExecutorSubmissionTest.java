@@ -21,9 +21,16 @@ package org.apache.flink.runtime.taskexecutor;
 import org.apache.flink.api.common.ExecutionConfig;
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.time.Time;
+import org.apache.flink.configuration.CacheAgentOptions;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.DeploymentOptions;
 import org.apache.flink.configuration.NettyShuffleEnvironmentOptions;
+import org.apache.flink.configuration.PipelineOptions;
+import org.apache.flink.configuration.TaskManagerOptions;
+import org.apache.flink.runtime.blob.BlobUtils;
 import org.apache.flink.runtime.blob.PermanentBlobKey;
+import org.apache.flink.runtime.blob.TestingJobPermanentBlobService;
+import org.apache.flink.runtime.blob.TestingTaskExecutorBlobService;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.deployment.InputGateDeploymentDescriptor;
@@ -41,6 +48,7 @@ import org.apache.flink.runtime.io.network.partition.PartitionNotFoundException;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionType;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
 import org.apache.flink.runtime.jobgraph.IntermediateResultPartitionID;
+import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.tasks.AbstractInvokable;
 import org.apache.flink.runtime.jobmaster.JobMasterId;
 import org.apache.flink.runtime.jobmaster.TestingAbstractInvokables;
@@ -69,6 +77,7 @@ import org.junit.jupiter.api.TestInfo;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.mockito.Mockito;
 
+import java.io.File;
 import java.io.IOException;
 import java.net.URL;
 import java.util.Collection;
@@ -101,6 +110,153 @@ class TaskExecutorSubmissionTest {
     @BeforeEach
     void setUp(TestInfo testInfo) {
         this.testInfo = testInfo;
+    }
+
+    @Test
+    void testUpgradeUserJar() throws Exception {
+        final ExecutionAttemptID eid = createExecutionAttemptId();
+        final String userJar = "user.jar@123sadfa";
+        final String origin = "origin.jar@123445";
+        final String update = "update.jar@adsfkewrasdv";
+
+        final File originFile =
+                new File(
+                        System.getenv("PWD") + "/" + TaskManagerOptions.DOWNLOAD_FILE_DIR,
+                        "origin.jar");
+
+        final Configuration config = new Configuration();
+        config.set(CacheAgentOptions.BLOB_ENABLE, true);
+        config.set(DeploymentOptions.INTERNAL_TARGET, DeploymentOptions.K8S_PREFIX);
+        config.set(TaskManagerOptions.BLOB_JARS, Collections.singletonList(origin));
+        config.set(PipelineOptions.JOB_BLOB_JARS, Collections.singletonList(userJar));
+
+        final TaskDeploymentDescriptor tdd =
+                createTaskDeploymentDescriptor(
+                        eid,
+                        "test task",
+                        config,
+                        FutureCompletingInvokable.class,
+                        Collections.singletonList(
+                                (PermanentBlobKey)
+                                        BlobUtils.extractCacheAgentBlobKey(userJar, config)),
+                        Collections.emptyList(),
+                        new JobGreyscaleUpgradeInfos.UpgradeInfo(
+                                "0", Collections.emptyMap(), update));
+
+        final CompletableFuture<Void> taskRunningFuture = new CompletableFuture<>();
+
+        try (TaskSubmissionTestEnvironment env =
+                new TaskSubmissionTestEnvironment.Builder(jobId)
+                        .setSlotSize(1)
+                        .addTaskManagerActionListener(
+                                eid, ExecutionState.RUNNING, taskRunningFuture)
+                        .setTaskExecutorBlobService(
+                                TestingTaskExecutorBlobService.newBuilder()
+                                        .setJobPermanentBlobServiceSupplier(
+                                                () ->
+                                                        TestingJobPermanentBlobService.newBuilder()
+                                                                .build())
+                                        .build())
+                        .setConfiguration(config)
+                        .build(EXECUTOR_EXTENSION.getExecutor())) {
+            createFile(originFile);
+            TaskExecutorGateway tmGateway = env.getTaskExecutorGateway();
+            TaskSlotTable taskSlotTable = env.getTaskSlotTable();
+
+            taskSlotTable.allocateSlot(0, jobId, tdd.getAllocationId(), Time.seconds(60));
+            tmGateway.submitTask(tdd, env.getJobMasterId(), timeout).get();
+
+            taskRunningFuture.get();
+
+            final Task task = (Task) taskSlotTable.getTask(eid);
+            assertThat(task.getRequiredJarFiles())
+                    .containsExactly(
+                            (PermanentBlobKey) BlobUtils.extractCacheAgentBlobKey(update, config));
+            assertThat(task.getRequiredClasspaths()).containsExactly(originFile.toURI().toURL());
+        } finally {
+            if (originFile.exists()) {
+                assertThat(originFile.delete()).isTrue();
+            }
+        }
+    }
+
+    @Test
+    void testUpgradeArtifact() throws Exception {
+        final ExecutionAttemptID eid = createExecutionAttemptId();
+        final String userJar = "user.jar@123sadfa";
+        final String origin = "origin.jar@123445";
+        final String update = "update.jar@adsfkewrasdv";
+
+        final File originFile =
+                new File(
+                        System.getenv("PWD") + "/" + TaskManagerOptions.DOWNLOAD_FILE_DIR,
+                        "origin.jar");
+        final File updateFile =
+                new File(
+                        System.getenv("PWD") + "/" + TaskManagerOptions.DOWNLOAD_FILE_DIR,
+                        "update.jar");
+
+        final Configuration config = new Configuration();
+        config.set(CacheAgentOptions.BLOB_ENABLE, true);
+        config.set(DeploymentOptions.INTERNAL_TARGET, DeploymentOptions.K8S_PREFIX);
+        config.set(TaskManagerOptions.BLOB_JARS, Collections.singletonList(origin));
+        config.set(PipelineOptions.JOB_BLOB_JARS, Collections.singletonList(userJar));
+
+        final TaskDeploymentDescriptor tdd =
+                createTaskDeploymentDescriptor(
+                        eid,
+                        "test task",
+                        config,
+                        FutureCompletingInvokable.class,
+                        Collections.singletonList(
+                                (PermanentBlobKey)
+                                        BlobUtils.extractCacheAgentBlobKey(userJar, config)),
+                        Collections.emptyList(),
+                        new JobGreyscaleUpgradeInfos.UpgradeInfo(
+                                "0",
+                                Collections.singletonMap(
+                                        TaskManagerOptions.BLOB_JARS.key(), update),
+                                ""));
+
+        final CompletableFuture<Void> taskRunningFuture = new CompletableFuture<>();
+
+        try (TaskSubmissionTestEnvironment env =
+                new TaskSubmissionTestEnvironment.Builder(jobId)
+                        .setSlotSize(1)
+                        .addTaskManagerActionListener(
+                                eid, ExecutionState.RUNNING, taskRunningFuture)
+                        .setTaskExecutorBlobService(
+                                TestingTaskExecutorBlobService.newBuilder()
+                                        .setJobPermanentBlobServiceSupplier(
+                                                () ->
+                                                        TestingJobPermanentBlobService.newBuilder()
+                                                                .build())
+                                        .build())
+                        .setConfiguration(config)
+                        .build(EXECUTOR_EXTENSION.getExecutor())) {
+            createFile(originFile);
+            createFile(updateFile);
+            TaskExecutorGateway tmGateway = env.getTaskExecutorGateway();
+            TaskSlotTable taskSlotTable = env.getTaskSlotTable();
+
+            taskSlotTable.allocateSlot(0, jobId, tdd.getAllocationId(), Time.seconds(60));
+            tmGateway.submitTask(tdd, env.getJobMasterId(), timeout).get();
+
+            taskRunningFuture.get();
+
+            final Task task = (Task) taskSlotTable.getTask(eid);
+            assertThat(task.getRequiredJarFiles())
+                    .containsExactly(
+                            (PermanentBlobKey) BlobUtils.extractCacheAgentBlobKey(userJar, config));
+            assertThat(task.getRequiredClasspaths()).containsExactly(updateFile.toURI().toURL());
+        } finally {
+            if (originFile.exists()) {
+                assertThat(originFile.delete()).isTrue();
+            }
+            if (updateFile.exists()) {
+                assertThat(updateFile.delete()).isTrue();
+            }
+        }
     }
 
     /**
@@ -715,6 +871,14 @@ class TaskExecutorSubmissionTest {
                 Collections.emptyList());
     }
 
+    private static void createFile(File file) throws Exception {
+        if (file.exists()) {
+            assertThat(file.delete()).isTrue();
+        }
+        assertThat(file.getParentFile().mkdirs() || file.getParentFile().exists()).isTrue();
+        assertThat(file.createNewFile()).isTrue();
+    }
+
     static TaskDeploymentDescriptor createTaskDeploymentDescriptor(
             JobID jobId,
             String jobName,
@@ -763,7 +927,53 @@ class TaskExecutorSubmissionTest {
                 new AllocationID(),
                 null,
                 producedPartitions,
-                inputGates);
+                inputGates,
+                null);
+    }
+
+    private TaskDeploymentDescriptor createTaskDeploymentDescriptor(
+            ExecutionAttemptID executionAttemptId,
+            String taskName,
+            Configuration taskConfiguration,
+            Class<? extends AbstractInvokable> abstractInvokable,
+            Collection<PermanentBlobKey> requiredJarFiles,
+            Collection<URL> requiredClasspaths,
+            JobGreyscaleUpgradeInfos.UpgradeInfo upgradeInfo)
+            throws IOException {
+
+        JobInformation jobInformation =
+                new JobInformation(
+                        jobId,
+                        testInfo.getDisplayName(),
+                        new SerializedValue<>(new ExecutionConfig()),
+                        new Configuration(),
+                        requiredJarFiles,
+                        requiredClasspaths);
+
+        TaskInformation taskInformation =
+                new TaskInformation(
+                        executionAttemptId.getJobVertexId(),
+                        taskName,
+                        1,
+                        1,
+                        abstractInvokable.getName(),
+                        taskConfiguration);
+
+        SerializedValue<JobInformation> serializedJobInformation =
+                new SerializedValue<>(jobInformation);
+        SerializedValue<TaskInformation> serializedJobVertexInformation =
+                new SerializedValue<>(taskInformation);
+
+        return new TaskDeploymentDescriptor(
+                jobId,
+                new TaskDeploymentDescriptor.NonOffloaded<>(serializedJobInformation),
+                new TaskDeploymentDescriptor.NonOffloaded<>(serializedJobVertexInformation),
+                executionAttemptId,
+                new AllocationID(),
+                null,
+                Collections.emptyList(),
+                Collections.emptyList(),
+                upgradeInfo);
     }
 
     /** Test invokable which completes the given future when executed. */

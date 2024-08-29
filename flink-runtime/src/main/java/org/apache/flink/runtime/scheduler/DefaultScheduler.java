@@ -75,7 +75,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
-import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 import static org.apache.flink.util.Preconditions.checkState;
 
@@ -342,7 +341,7 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
         }
     }
 
-    private void restartTasksWithDelay(final FailureHandlingResult failureHandlingResult) {
+    protected void restartTasksWithDelay(final FailureHandlingResult failureHandlingResult) {
         final Set<ExecutionVertexID> verticesToRestart =
                 failureHandlingResult.getVerticesToRestart();
 
@@ -357,12 +356,13 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
             log.info(
                     "{} tasks will be restarted to recover from a global failure.",
                     verticesToRestart.size());
-        } else {
-            checkArgument(failureHandlingResult.getFailedExecution().isPresent());
+        } else if (failureHandlingResult.getFailedExecution().isPresent()) {
             log.info(
                     "{} tasks will be restarted to recover the failed task {}.",
                     verticesToRestart.size(),
                     failureHandlingResult.getFailedExecution().get().getAttemptId());
+        } else {
+            log.info("{} tasks will be restarted to greyscale upgrade.", verticesToRestart.size());
         }
 
         addVerticesToRestartPending(verticesToRestart);

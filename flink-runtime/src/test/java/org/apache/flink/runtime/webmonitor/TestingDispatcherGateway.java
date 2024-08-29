@@ -22,6 +22,7 @@ import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.api.java.tuple.Tuple2;
+import org.apache.flink.api.java.tuple.Tuple5;
 import org.apache.flink.core.execution.CheckpointType;
 import org.apache.flink.core.execution.SavepointFormatType;
 import org.apache.flink.runtime.checkpoint.CheckpointStatsSnapshot;
@@ -32,6 +33,7 @@ import org.apache.flink.runtime.dispatcher.DispatcherId;
 import org.apache.flink.runtime.dispatcher.TriggerSavepointMode;
 import org.apache.flink.runtime.executiongraph.ArchivedExecutionGraph;
 import org.apache.flink.runtime.jobgraph.JobGraph;
+import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobgraph.OperatorID;
 import org.apache.flink.runtime.jobmaster.JobResult;
 import org.apache.flink.runtime.messages.Acknowledge;
@@ -50,6 +52,8 @@ import org.apache.flink.util.function.TriFunction;
 
 import java.util.Collection;
 import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -169,7 +173,16 @@ public final class TestingDispatcherGateway extends TestingRestfulGateway
                             OperatorID,
                             SerializedValue<CoordinationRequest>,
                             CompletableFuture<CoordinationResponse>>
-                    deliverCoordinationRequestToCoordinatorFunction) {
+                    deliverCoordinationRequestToCoordinatorFunction,
+            Function<
+                            Tuple5<
+                                    JobID,
+                                    String,
+                                    Map<JobVertexID, List<Integer>>,
+                                    Map<String, String>,
+                                    String>,
+                            CompletableFuture<Acknowledge>>
+                    greyscaleUpgradeJobFunction) {
         super(
                 address,
                 hostname,
@@ -190,7 +203,8 @@ public final class TestingDispatcherGateway extends TestingRestfulGateway
                 stopWithSavepointFunction,
                 getSavepointStatusFunction,
                 clusterShutdownSupplier,
-                deliverCoordinationRequestToCoordinatorFunction);
+                deliverCoordinationRequestToCoordinatorFunction,
+                greyscaleUpgradeJobFunction);
         this.submitFunction = submitFunction;
         this.submitFailedFunction = submitFailedFunction;
         this.listFunction = listFunction;
@@ -382,7 +396,8 @@ public final class TestingDispatcherGateway extends TestingRestfulGateway
                     requestArchivedJobFunction,
                     clusterShutdownSupplier,
                     clusterShutdownWithStatusFunction,
-                    deliverCoordinationRequestToCoordinatorFunction);
+                    deliverCoordinationRequestToCoordinatorFunction,
+                    greyscaleUpgradeJobFunction);
         }
     }
 }

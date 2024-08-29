@@ -38,6 +38,7 @@ import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSet;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
 import org.apache.flink.runtime.jobgraph.JobEdge;
+import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.JobVertex;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobmanager.scheduler.CoLocationGroup;
@@ -112,6 +113,8 @@ public class ExecutionJobVertex
 
     private int numExecutionVertexFinished;
 
+    private final Map<Integer, JobGreyscaleUpgradeInfos.UpgradeInfo> upgradeInfos;
+
     /**
      * Either store a serialized task information, which is for all sub tasks the same, or the
      * permanent blob key of the offloaded task information BLOB containing the serialized task
@@ -183,6 +186,10 @@ public class ExecutionJobVertex
             }
             this.operatorCoordinators = Collections.unmodifiableList(coordinators);
         }
+        this.upgradeInfos =
+                new HashMap<>(
+                        graph.getJobGreyscaleUpgradeInfos()
+                                .getUpgradeInfosOfVertex(getJobVertexId()));
     }
 
     protected void initialize(
@@ -225,6 +232,9 @@ public class ExecutionJobVertex
                             createTimestamp,
                             executionHistorySizeLimit,
                             initialAttemptCounts.getAttemptCount(i));
+            if (upgradeInfos.containsKey(i)) {
+                vertex.setUpgradeInfo(upgradeInfos.get(i));
+            }
 
             this.taskVertices[i] = vertex;
         }
@@ -321,6 +331,13 @@ public class ExecutionJobVertex
 
     public void setMaxParallelism(int maxParallelism) {
         parallelismInfo.setMaxParallelism(maxParallelism);
+    }
+
+    public void updateUpgradeInfo(Map<Integer, JobGreyscaleUpgradeInfos.UpgradeInfo> upgradeInfos) {
+        checkState(isInitialized());
+        this.upgradeInfos.putAll(upgradeInfos);
+        upgradeInfos.forEach(
+                (key, value) -> checkNotNull(this.taskVertices[key]).setUpgradeInfo(value));
     }
 
     public InternalExecutionGraphAccessor getGraph() {

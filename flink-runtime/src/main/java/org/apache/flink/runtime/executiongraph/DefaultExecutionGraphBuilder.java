@@ -38,6 +38,7 @@ import org.apache.flink.runtime.executiongraph.failover.partitionrelease.Partiti
 import org.apache.flink.runtime.executiongraph.failover.partitionrelease.PartitionGroupReleaseStrategyFactoryLoader;
 import org.apache.flink.runtime.io.network.partition.JobMasterPartitionTracker;
 import org.apache.flink.runtime.jobgraph.JobGraph;
+import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.JobVertex;
 import org.apache.flink.runtime.jobgraph.jsonplan.JsonPlanGenerator;
 import org.apache.flink.runtime.jobgraph.tasks.CheckpointCoordinatorConfiguration;
@@ -138,6 +139,15 @@ public class DefaultExecutionGraphBuilder {
             throw new JobException("Could not create the TaskDeploymentDescriptorFactory.", e);
         }
 
+        final JobGreyscaleUpgradeInfos jobGreyscaleUpgradeInfos;
+        try {
+            jobGreyscaleUpgradeInfos =
+                    JobGreyscaleUpgradeInfos.readFromJobGraph(jobGraph)
+                            .orElse(new JobGreyscaleUpgradeInfos());
+        } catch (IOException e) {
+            throw new JobException("Could not create the JobGreyscaleUpgradeInfos.", e);
+        }
+
         // create a new execution graph, if none exists so far
         final DefaultExecutionGraph executionGraph =
                 new DefaultExecutionGraph(
@@ -161,6 +171,7 @@ public class DefaultExecutionGraphBuilder {
                         jobGraph.getJobStatusHooks(),
                         markPartitionFinishedStrategy,
                         taskDeploymentDescriptorFactory,
+                        jobGreyscaleUpgradeInfos,
                         jobGraph.isApproximateLocalRecoveryEnabled());
 
         // set the basic properties

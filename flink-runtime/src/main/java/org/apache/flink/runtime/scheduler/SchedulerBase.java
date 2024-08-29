@@ -60,6 +60,7 @@ import org.apache.flink.runtime.executiongraph.JobStatusListener;
 import org.apache.flink.runtime.executiongraph.JobStatusProvider;
 import org.apache.flink.runtime.executiongraph.MarkPartitionFinishedStrategy;
 import org.apache.flink.runtime.executiongraph.TaskExecutionStateTransition;
+import org.apache.flink.runtime.executiongraph.failover.FailureHandlingResult;
 import org.apache.flink.runtime.executiongraph.failover.ResultPartitionAvailabilityChecker;
 import org.apache.flink.runtime.executiongraph.metrics.DownTimeGauge;
 import org.apache.flink.runtime.executiongraph.metrics.UpTimeGauge;
@@ -67,6 +68,7 @@ import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionType;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
 import org.apache.flink.runtime.jobgraph.JobGraph;
+import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.JobType;
 import org.apache.flink.runtime.jobgraph.JobVertex;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
@@ -101,6 +103,7 @@ import org.apache.flink.runtime.util.IntArrayList;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.IterableUtils;
+import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.concurrent.FutureUtils;
 
 import org.slf4j.Logger;
@@ -110,6 +113,7 @@ import javax.annotation.Nullable;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -572,6 +576,9 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
 
     protected abstract long getNumberOfRestarts();
 
+    protected abstract void restartTasksWithDelay(
+            final FailureHandlingResult failureHandlingResult);
+
     protected MarkPartitionFinishedStrategy getMarkPartitionFinishedStrategy() {
         // blocking partition always need mark finished.
         return ResultPartitionType::isBlockingOrBlockingPersistentResultPartition;
@@ -610,6 +617,36 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
     // ------------------------------------------------------------------------
     // SchedulerNG
     // ------------------------------------------------------------------------
+
+    @Override
+    public JobGreyscaleUpgradeInfos updateJobUpgradeInfo(
+            String version,
+            Map<JobVertexID, List<Integer>> tasks,
+            Map<String, String> configs,
+            String userJar) {
+        JobGreyscaleUpgradeInfos newInfos =
+                executionGraph.updateJobUpgradeInfo(version, tasks, configs, userJar);
+        Set<ExecutionVertexID> executionsToRestart = new HashSet<>();
+        tasks.forEach(
+                ((jobVertexID, indices) -> {
+                    Preconditions.checkNotNull(executionGraph.getJobVertex(jobVertexID));
+                    for (int index : indices) {
+                        executionsToRestart.add(new ExecutionVertexID(jobVertexID, index));
+                    }
+                }));
+        Preconditions.checkState(!executionsToRestart.isEmpty());
+        log.info("Restart tasks {}.", executionsToRestart);
+        restartTasksWithDelay(
+                FailureHandlingResult.restartable(
+                        null,
+                        null,
+                        System.currentTimeMillis(),
+                        CompletableFuture.completedFuture(Collections.emptyMap()),
+                        executionsToRestart,
+                        0,
+                        false));
+        return newInfos;
+    }
 
     @Override
     public final void startScheduling() {

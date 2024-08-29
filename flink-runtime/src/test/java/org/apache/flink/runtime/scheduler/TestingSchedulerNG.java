@@ -20,6 +20,7 @@ package org.apache.flink.runtime.scheduler;
 
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
+import org.apache.flink.api.java.tuple.Tuple4;
 import org.apache.flink.core.execution.CheckpointType;
 import org.apache.flink.core.execution.SavepointFormatType;
 import org.apache.flink.queryablestate.KvStateID;
@@ -33,6 +34,7 @@ import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.executiongraph.TaskExecutionStateTransition;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
+import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.JobResourceRequirements;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobgraph.OperatorID;
@@ -52,6 +54,8 @@ import javax.annotation.Nullable;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -69,6 +73,10 @@ public class TestingSchedulerNG implements SchedulerNG {
     private final Consumer<Throwable> handleGlobalFailureConsumer;
     private final Supplier<JobResourceRequirements> requestJobResourceRequirementsSupplier;
     private final Consumer<JobResourceRequirements> updateJobResourceRequirementsConsumer;
+    private final Function<
+                    Tuple4<String, Map<JobVertexID, List<Integer>>, Map<String, String>, String>,
+                    JobGreyscaleUpgradeInfos>
+            updateJobUpgradeInfoFunction;
 
     private TestingSchedulerNG(
             CompletableFuture<JobStatus> jobTerminationFuture,
@@ -80,7 +88,15 @@ public class TestingSchedulerNG implements SchedulerNG {
                     triggerCheckpointFunction,
             Consumer<Throwable> handleGlobalFailureConsumer,
             Supplier<JobResourceRequirements> requestJobResourceRequirementsSupplier,
-            Consumer<JobResourceRequirements> updateJobResourceRequirementsConsumer) {
+            Consumer<JobResourceRequirements> updateJobResourceRequirementsConsumer,
+            Function<
+                            Tuple4<
+                                    String,
+                                    Map<JobVertexID, List<Integer>>,
+                                    Map<String, String>,
+                                    String>,
+                            JobGreyscaleUpgradeInfos>
+                    updateJobUpgradeInfoFunction) {
         this.jobTerminationFuture = jobTerminationFuture;
         this.startSchedulingRunnable = startSchedulingRunnable;
         this.closeAsyncSupplier = closeAsyncSupplier;
@@ -89,6 +105,7 @@ public class TestingSchedulerNG implements SchedulerNG {
         this.handleGlobalFailureConsumer = handleGlobalFailureConsumer;
         this.requestJobResourceRequirementsSupplier = requestJobResourceRequirementsSupplier;
         this.updateJobResourceRequirementsConsumer = updateJobResourceRequirementsConsumer;
+        this.updateJobUpgradeInfoFunction = updateJobUpgradeInfoFunction;
     }
 
     @Override
@@ -205,6 +222,15 @@ public class TestingSchedulerNG implements SchedulerNG {
     }
 
     @Override
+    public JobGreyscaleUpgradeInfos updateJobUpgradeInfo(
+            String version,
+            Map<JobVertexID, List<Integer>> tasks,
+            Map<String, String> configs,
+            String userJar) {
+        return updateJobUpgradeInfoFunction.apply(Tuple4.of(version, tasks, configs, userJar));
+    }
+
+    @Override
     public void acknowledgeCheckpoint(
             JobID jobID,
             ExecutionAttemptID executionAttemptID,
@@ -283,6 +309,17 @@ public class TestingSchedulerNG implements SchedulerNG {
                 ignored -> {
                     throw new UnsupportedOperationException("Not supported.");
                 };
+        private Function<
+                        Tuple4<
+                                String,
+                                Map<JobVertexID, List<Integer>>,
+                                Map<String, String>,
+                                String>,
+                        JobGreyscaleUpgradeInfos>
+                updateJobUpgradeInfoFunction =
+                        ignored -> {
+                            throw new UnsupportedOperationException("Not supported.");
+                        };
 
         public Builder setJobTerminationFuture(CompletableFuture<JobStatus> jobTerminationFuture) {
             this.jobTerminationFuture = jobTerminationFuture;
@@ -331,6 +368,19 @@ public class TestingSchedulerNG implements SchedulerNG {
             return this;
         }
 
+        public Builder setUpdateJobUpgradeInfoFunction(
+                Function<
+                                Tuple4<
+                                        String,
+                                        Map<JobVertexID, List<Integer>>,
+                                        Map<String, String>,
+                                        String>,
+                                JobGreyscaleUpgradeInfos>
+                        updateJobUpgradeInfoFunction) {
+            this.updateJobUpgradeInfoFunction = updateJobUpgradeInfoFunction;
+            return this;
+        }
+
         public TestingSchedulerNG build() {
             return new TestingSchedulerNG(
                     jobTerminationFuture,
@@ -340,7 +390,8 @@ public class TestingSchedulerNG implements SchedulerNG {
                     triggerCheckpointFunction,
                     handleGlobalFailureConsumer,
                     requestJobResourceRequirementsSupplier,
-                    updateJobResourceRequirementsConsumer);
+                    updateJobResourceRequirementsConsumer,
+                    updateJobUpgradeInfoFunction);
         }
     }
 }

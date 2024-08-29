@@ -182,6 +182,26 @@ public class TaskManagerConfiguration implements TaskManagerRuntimeInfo {
     //  Static factory methods
     // --------------------------------------------------------------------------------------------
 
+    public static TaskManagerConfiguration withNewConfiguration(
+            TaskManagerConfiguration origin, Configuration configuration) {
+        return new TaskManagerConfiguration(
+                origin.getNumberSlots(),
+                origin.getDefaultSlotResourceProfile(),
+                origin.getTotalResourceProfile(),
+                origin.getTmpDirectories(),
+                origin.getRpcTimeout(),
+                origin.getSlotTimeout(),
+                origin.getMaxRegistrationDuration(),
+                configuration,
+                origin.shouldExitJvmOnOutOfMemoryError(),
+                origin.getTaskManagerLogPath(),
+                origin.getTaskManagerStdoutPath(),
+                origin.getTaskManagerLogDir(),
+                origin.getTaskManagerExternalAddress(),
+                origin.getTmpWorkingDirectory(),
+                origin.getRetryingRegistrationConfiguration());
+    }
+
     public static TaskManagerConfiguration fromConfiguration(
             Configuration configuration,
             TaskExecutorResourceSpec taskExecutorResourceSpec,

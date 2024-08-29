@@ -36,6 +36,7 @@ import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
+import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.JobResourceRequirements;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobgraph.OperatorID;
@@ -69,6 +70,7 @@ import java.net.InetSocketAddress;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -202,6 +204,12 @@ public class TestingJobMasterGatewayBuilder {
             updateJobResourceRequirementsFunction =
                     ignored -> CompletableFuture.completedFuture(Acknowledge.get());
 
+    private Function<
+                    Tuple4<String, Map<JobVertexID, List<Integer>>, Map<String, String>, String>,
+                    CompletableFuture<JobGreyscaleUpgradeInfos>>
+            greyscaleUpgradeJobFunction =
+                    ignored -> CompletableFuture.completedFuture(new JobGreyscaleUpgradeInfos());
+
     public TestingJobMasterGatewayBuilder setAddress(String address) {
         this.address = address;
         return this;
@@ -222,6 +230,19 @@ public class TestingJobMasterGatewayBuilder {
             Function<TaskExecutionState, CompletableFuture<Acknowledge>>
                     updateTaskExecutionStateFunction) {
         this.updateTaskExecutionStateFunction = updateTaskExecutionStateFunction;
+        return this;
+    }
+
+    public TestingJobMasterGatewayBuilder setGreyscaleUpgradeJobFunction(
+            Function<
+                            Tuple4<
+                                    String,
+                                    Map<JobVertexID, List<Integer>>,
+                                    Map<String, String>,
+                                    String>,
+                            CompletableFuture<JobGreyscaleUpgradeInfos>>
+                    greyscaleUpgradeJobFunction) {
+        this.greyscaleUpgradeJobFunction = greyscaleUpgradeJobFunction;
         return this;
     }
 
@@ -485,6 +506,7 @@ public class TestingJobMasterGatewayBuilder {
                 notifyNewBlockedNodesFunction,
                 requestJobResourceRequirementsSupplier,
                 updateJobResourceRequirementsFunction,
-                getPartitionWithMetricsFunction);
+                getPartitionWithMetricsFunction,
+                greyscaleUpgradeJobFunction);
     }
 }

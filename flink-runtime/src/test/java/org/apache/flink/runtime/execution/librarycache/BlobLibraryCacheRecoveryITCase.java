@@ -27,6 +27,7 @@ import org.apache.flink.runtime.blob.BlobStoreService;
 import org.apache.flink.runtime.blob.BlobUtils;
 import org.apache.flink.runtime.blob.PermanentBlobCache;
 import org.apache.flink.runtime.blob.PermanentBlobKey;
+import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobmanager.HighAvailabilityMode;
 import org.apache.flink.util.FlinkUserCodeClassLoaders;
 import org.apache.flink.util.TestLogger;
@@ -129,7 +130,8 @@ public class BlobLibraryCacheRecoveryITCase extends TestLogger {
 
             // Register uploaded libraries
             final LibraryCacheManager.ClassLoaderLease classLoaderLease =
-                    libServer[0].registerClassLoaderLease(jobId);
+                    libServer[0].registerClassLoaderLease(
+                            jobId, JobGreyscaleUpgradeInfos.DEFAULT_VERSION);
             classLoaderLease.getOrResolveClassLoader(keys, Collections.emptyList());
 
             // Verify key 1

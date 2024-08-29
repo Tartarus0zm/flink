@@ -56,6 +56,7 @@ import org.apache.flink.runtime.io.network.partition.JobMasterPartitionTracker;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
 import org.apache.flink.runtime.jobgraph.IntermediateResultPartitionID;
+import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.JobVertex;
 import org.apache.flink.runtime.jobgraph.JobVertex.FinalizeOnMasterContext;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
@@ -238,6 +239,8 @@ public class DefaultExecutionGraph implements ExecutionGraph, InternalExecutionG
 
     private final ResultPartitionAvailabilityChecker resultPartitionAvailabilityChecker;
 
+    private final JobGreyscaleUpgradeInfos jobGreyscaleUpgradeInfos;
+
     /** Future for an ongoing or completed scheduling action. */
     @Nullable private CompletableFuture<Void> schedulingFuture;
 
@@ -323,6 +326,7 @@ public class DefaultExecutionGraph implements ExecutionGraph, InternalExecutionG
             List<JobStatusHook> jobStatusHooks,
             MarkPartitionFinishedStrategy markPartitionFinishedStrategy,
             TaskDeploymentDescriptorFactory taskDeploymentDescriptorFactory,
+            JobGreyscaleUpgradeInfos jobGreyscaleUpgradeInfos,
             boolean isApproximateLocalRecoveryEnabled) {
 
         this.executionGraphId = new ExecutionGraphID();
@@ -393,6 +397,8 @@ public class DefaultExecutionGraph implements ExecutionGraph, InternalExecutionG
 
         this.taskDeploymentDescriptorFactory = checkNotNull(taskDeploymentDescriptorFactory);
         this.isApproximateLocalRecoveryEnabled = isApproximateLocalRecoveryEnabled;
+
+        this.jobGreyscaleUpgradeInfos = jobGreyscaleUpgradeInfos;
 
         LOG.info(
                 "Created execution graph {} for job {}.",
@@ -559,6 +565,11 @@ public class DefaultExecutionGraph implements ExecutionGraph, InternalExecutionG
         } else {
             return null;
         }
+    }
+
+    @Override
+    public JobGreyscaleUpgradeInfos getJobGreyscaleUpgradeInfos() {
+        return jobGreyscaleUpgradeInfos;
     }
 
     @Override
@@ -1014,6 +1025,27 @@ public class DefaultExecutionGraph implements ExecutionGraph, InternalExecutionG
                 verticesInCreationOrder.stream()
                         .map(perVertexOperationAsync)
                         .collect(Collectors.toList()));
+    }
+
+    @Override
+    public JobGreyscaleUpgradeInfos updateJobUpgradeInfo(
+            String version,
+            Map<JobVertexID, List<Integer>> tasks,
+            Map<String, String> configs,
+            String userJar) {
+        jobGreyscaleUpgradeInfos.updateJobInfos(version, tasks, configs, userJar);
+        JobGreyscaleUpgradeInfos.UpgradeInfo upgradeInfo =
+                new JobGreyscaleUpgradeInfos.UpgradeInfo(version, configs, userJar);
+        tasks.forEach(
+                ((jobVertexID, indices) -> {
+                    ExecutionJobVertex executionJobVertex = this.tasks.get(jobVertexID);
+                    executionJobVertex.updateUpgradeInfo(
+                            indices.stream()
+                                    .collect(
+                                            Collectors.toMap(
+                                                    Function.identity(), ignore -> upgradeInfo)));
+                }));
+        return jobGreyscaleUpgradeInfos;
     }
 
     @Override

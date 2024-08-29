@@ -136,6 +136,7 @@ import java.util.stream.StreamSupport;
 import static org.apache.flink.runtime.executiongraph.ExecutionGraphTestUtils.createExecutionAttemptId;
 import static org.apache.flink.runtime.jobmaster.slotpool.SlotPoolTestUtils.createSlotOffersForResourceRequirements;
 import static org.apache.flink.runtime.scheduler.SchedulerTestingUtils.acknowledgePendingCheckpoint;
+import static org.apache.flink.runtime.scheduler.SchedulerTestingUtils.createCanceledTaskExecutionState;
 import static org.apache.flink.runtime.scheduler.SchedulerTestingUtils.createFailedTaskExecutionState;
 import static org.apache.flink.runtime.scheduler.SchedulerTestingUtils.enableCheckpointing;
 import static org.apache.flink.runtime.scheduler.SchedulerTestingUtils.getCheckpointCoordinator;
@@ -306,6 +307,40 @@ public class DefaultSchedulerTest extends TestLogger {
                 testExecutionOperations.getDeployedVertices();
 
         assertThat(desiredScheduleOrder).isEqualTo(deployedExecutionVertices);
+    }
+
+    @Test
+    void restartAfterGreyscaleUpgrade() {
+        final JobGraph jobGraph = singleJobVertexJobGraph(2);
+        final JobVertex onlyJobVertex = getOnlyJobVertex(jobGraph);
+
+        final DefaultScheduler scheduler = createSchedulerAndStartScheduling(jobGraph);
+        final ExecutionVertexID executionVertexId0 =
+                new ExecutionVertexID(onlyJobVertex.getID(), 0);
+        final ExecutionVertexID executionVertexId1 =
+                new ExecutionVertexID(onlyJobVertex.getID(), 1);
+        scheduler.updateJobUpgradeInfo(
+                "1",
+                Collections.singletonMap(onlyJobVertex.getID(), Collections.singletonList(0)),
+                Collections.emptyMap(),
+                "abc.jar");
+        final ExecutionAttemptID attemptId =
+                scheduler
+                        .requestJob()
+                        .getArchivedExecutionGraph()
+                        .getJobVertex(onlyJobVertex.getID())
+                        .getTaskVertices()[0]
+                        .getCurrentExecutionAttempt()
+                        .getAttemptId();
+        assertThat(testExecutionOperations.getCanceledExecutions()).containsExactly(attemptId);
+
+        scheduler.updateTaskExecutionState(createCanceledTaskExecutionState(attemptId));
+
+        taskRestartExecutor.triggerScheduledTasks();
+
+        assertThat(testExecutionOperations.getDeployedVertices())
+                .containsExactlyInAnyOrder(
+                        executionVertexId0, executionVertexId1, executionVertexId0);
     }
 
     @Test

@@ -38,6 +38,7 @@ import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
+import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.JobResourceRequirements;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobgraph.OperatorID;
@@ -54,6 +55,7 @@ import org.apache.flink.runtime.operators.coordination.OperatorEvent;
 import org.apache.flink.runtime.query.KvStateLocation;
 import org.apache.flink.runtime.registration.RegistrationResponse;
 import org.apache.flink.runtime.resourcemanager.ResourceManagerId;
+import org.apache.flink.runtime.rpc.RpcTimeout;
 import org.apache.flink.runtime.scheduler.ExecutionGraphInfo;
 import org.apache.flink.runtime.shuffle.PartitionWithMetrics;
 import org.apache.flink.runtime.slots.ResourceRequirement;
@@ -71,6 +73,8 @@ import javax.annotation.Nullable;
 import java.net.InetSocketAddress;
 import java.time.Duration;
 import java.util.Collection;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiFunction;
@@ -210,6 +214,12 @@ public class TestingJobMasterGateway implements JobMasterGateway {
     private final Function<JobResourceRequirements, CompletableFuture<Acknowledge>>
             updateJobResourceRequirementsFunction;
 
+    @Nonnull
+    private final Function<
+                    Tuple4<String, Map<JobVertexID, List<Integer>>, Map<String, String>, String>,
+                    CompletableFuture<JobGreyscaleUpgradeInfos>>
+            greyscaleUpgradeJobFunction;
+
     public TestingJobMasterGateway(
             @Nonnull String address,
             @Nonnull String hostname,
@@ -328,7 +338,16 @@ public class TestingJobMasterGateway implements JobMasterGateway {
                                     Duration,
                                     Set<ResultPartitionID>,
                                     CompletableFuture<Collection<PartitionWithMetrics>>>
-                            getPartitionWithMetricsFunction) {
+                            getPartitionWithMetricsFunction,
+            @Nonnull
+                    Function<
+                                    Tuple4<
+                                            String,
+                                            Map<JobVertexID, List<Integer>>,
+                                            Map<String, String>,
+                                            String>,
+                                    CompletableFuture<JobGreyscaleUpgradeInfos>>
+                            greyscaleUpgradeJobFunction) {
         this.address = address;
         this.hostname = hostname;
         this.cancelFunction = cancelFunction;
@@ -362,6 +381,7 @@ public class TestingJobMasterGateway implements JobMasterGateway {
         this.requestJobResourceRequirementsSupplier = requestJobResourceRequirementsSupplier;
         this.updateJobResourceRequirementsFunction = updateJobResourceRequirementsFunction;
         this.getPartitionWithMetricsFunction = getPartitionWithMetricsFunction;
+        this.greyscaleUpgradeJobFunction = greyscaleUpgradeJobFunction;
     }
 
     @Override
@@ -539,6 +559,16 @@ public class TestingJobMasterGateway implements JobMasterGateway {
                         registrationName,
                         kvStateId,
                         kvStateServerAddress));
+    }
+
+    @Override
+    public CompletableFuture<JobGreyscaleUpgradeInfos> greyscaleUpgradeJob(
+            String version,
+            Map<JobVertexID, List<Integer>> tasks,
+            Map<String, String> configs,
+            String userJar,
+            @RpcTimeout Time timeout) {
+        return greyscaleUpgradeJobFunction.apply(Tuple4.of(version, tasks, configs, userJar));
     }
 
     @Override

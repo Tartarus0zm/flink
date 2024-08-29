@@ -66,6 +66,7 @@ import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
 import org.apache.flink.runtime.jobgraph.JobEdge;
 import org.apache.flink.runtime.jobgraph.JobGraph;
+import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.JobResourceRequirements;
 import org.apache.flink.runtime.jobgraph.JobType;
 import org.apache.flink.runtime.jobgraph.JobVertex;
@@ -828,6 +829,16 @@ public class AdaptiveScheduler
                     ResourceListener::onNewResourceRequirements,
                     "Current state does not react to desired parallelism changes.");
         }
+    }
+
+    @Override
+    public JobGreyscaleUpgradeInfos updateJobUpgradeInfo(
+            String version,
+            Map<JobVertexID, List<Integer>> tasks,
+            Map<String, String> configs,
+            String userJar) {
+        throw new UnsupportedOperationException(
+                "Adaptive scheduler do not support greyscale upgrade.");
     }
 
     // ----------------------------------------------------------------

@@ -23,9 +23,15 @@ import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.BatchExecutionOptions;
 import org.apache.flink.configuration.ClusterOptions;
+import org.apache.flink.configuration.ConfigOption;
+import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.management.jmx.JMXService;
 import org.apache.flink.runtime.accumulators.AccumulatorSnapshot;
+import org.apache.flink.runtime.blob.BlobKey;
+import org.apache.flink.runtime.blob.BlobUtils;
 import org.apache.flink.runtime.blob.JobPermanentBlobService;
+import org.apache.flink.runtime.blob.PermanentBlobKey;
 import org.apache.flink.runtime.blob.TaskExecutorBlobService;
 import org.apache.flink.runtime.blob.TransientBlobKey;
 import org.apache.flink.runtime.blob.TransientBlobService;
@@ -33,6 +39,7 @@ import org.apache.flink.runtime.checkpoint.CheckpointException;
 import org.apache.flink.runtime.checkpoint.CheckpointFailureReason;
 import org.apache.flink.runtime.checkpoint.CheckpointOptions;
 import org.apache.flink.runtime.checkpoint.JobManagerTaskRestore;
+import org.apache.flink.runtime.client.ClientUtils;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
@@ -59,6 +66,7 @@ import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.io.network.partition.TaskExecutorPartitionInfo;
 import org.apache.flink.runtime.io.network.partition.TaskExecutorPartitionTracker;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
+import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.OperatorID;
 import org.apache.flink.runtime.jobgraph.tasks.InputSplitProvider;
 import org.apache.flink.runtime.jobgraph.tasks.TaskOperatorEventGateway;
@@ -138,6 +146,7 @@ import org.apache.flink.util.CollectionUtil;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.FlinkExpectedException;
+import org.apache.flink.util.KubernetesCommonUtils;
 import org.apache.flink.util.OptionalConsumer;
 import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.SerializedValue;
@@ -178,6 +187,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeoutException;
 import java.util.function.BiConsumer;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -733,8 +743,14 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
             GlobalAggregateManager aggregateManager =
                     jobManagerConnection.getGlobalAggregateManager();
 
+            String version =
+                    Preconditions.checkNotNull(
+                            tdd.getUpgradeInfo() == null
+                                    ? JobGreyscaleUpgradeInfos.DEFAULT_VERSION
+                                    : tdd.getUpgradeInfo().getVersion());
+
             LibraryCacheManager.ClassLoaderHandle classLoaderHandle =
-                    jobManagerConnection.getClassLoaderHandle();
+                    jobManagerConnection.getClassLoaderHandle(version);
             PartitionProducerStateChecker partitionStateChecker =
                     jobManagerConnection.getPartitionStateChecker();
 
@@ -779,6 +795,11 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
                 throw new TaskSubmissionException("Could not submit task.", e);
             }
 
+            Configuration newConfig =
+                    new Configuration(taskManagerConfiguration.getConfiguration());
+
+            setJobUpgradeInfo(tdd.getUpgradeInfo(), jobInformation, newConfig);
+
             Task task =
                     new Task(
                             jobInformation,
@@ -803,7 +824,8 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
                             aggregateManager,
                             classLoaderHandle,
                             fileCache,
-                            taskManagerConfiguration,
+                            TaskManagerConfiguration.withNewConfiguration(
+                                    taskManagerConfiguration, newConfig),
                             taskMetricGroup,
                             partitionStateChecker,
                             getRpcService().getScheduledExecutor(),
@@ -812,10 +834,11 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
             taskMetricGroup.gauge(MetricNames.IS_BACK_PRESSURED, task::isBackPressured);
 
             log.info(
-                    "Received task {} ({}), deploy into slot with allocation id {}.",
+                    "Received task {} ({}), deploy into slot with allocation id {} and version {}.",
                     task.getTaskInfo().getTaskNameWithSubtasks(),
                     tdd.getExecutionAttemptId(),
-                    tdd.getAllocationId());
+                    tdd.getAllocationId(),
+                    version);
 
             boolean taskAdded;
 
@@ -840,6 +863,66 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
             }
         } catch (TaskSubmissionException e) {
             return FutureUtils.completedExceptionally(e);
+        }
+    }
+
+    private void setJobUpgradeInfo(
+            JobGreyscaleUpgradeInfos.UpgradeInfo upgradeInfo,
+            JobInformation jobInformation,
+            Configuration configuration) {
+        if (upgradeInfo == null) {
+            return;
+        }
+        upgradeInfo
+                .getConfigs()
+                .forEach(
+                        (key, value) -> {
+                            Preconditions.checkState(
+                                    key.equals(TaskManagerOptions.BLOB_JARS.key())
+                                            || key.equals(TaskManagerOptions.HDFS_JARS.key()));
+                            ConfigOption<?> optionKey =
+                                    key.equals(TaskManagerOptions.BLOB_JARS.key())
+                                            ? TaskManagerOptions.BLOB_JARS
+                                            : TaskManagerOptions.HDFS_JARS;
+                            log.info(
+                                    "Upgrade the config {} from {} to {} for task of job {}.",
+                                    key,
+                                    configuration.get(optionKey),
+                                    value,
+                                    jobInformation.getJobId());
+                            configuration.setString(key, value);
+                        });
+        if (!StringUtils.isNullOrWhitespaceOnly(upgradeInfo.getUserJar())) {
+            Preconditions.checkState(
+                    KubernetesCommonUtils.isKubernetesExecutionMode(configuration),
+                    "Greyscale userJar is only supported in k8s mode atm.");
+            Collection<PermanentBlobKey> previousBlobKeyOfUserJar = new ArrayList<>();
+            ClientUtils.getPreUploadUserJars(configuration)
+                    .forEach(
+                            pathAndChecksum -> {
+                                BlobKey blobKey =
+                                        BlobUtils.extractCacheAgentBlobKey(
+                                                pathAndChecksum, configuration);
+                                previousBlobKeyOfUserJar.add((PermanentBlobKey) blobKey);
+                            });
+            PermanentBlobKey updateBlobKeyOfUserJar =
+                    (PermanentBlobKey)
+                            BlobUtils.extractCacheAgentBlobKey(
+                                    upgradeInfo.getUserJar(), configuration);
+
+            List<PermanentBlobKey> blobKeys =
+                    new ArrayList<>(jobInformation.getRequiredJarFileBlobKeys());
+            blobKeys.removeAll(previousBlobKeyOfUserJar);
+            blobKeys.add(updateBlobKeyOfUserJar);
+
+            log.info(
+                    "Upgrade the user jar {} for task of job {}. Blobkeys before {} and after {}",
+                    upgradeInfo.getUserJar(),
+                    jobInformation.getJobId(),
+                    jobInformation.getRequiredJarFileBlobKeys(),
+                    blobKeys);
+
+            jobInformation.updateRequiredJarFileBlobKeys(blobKeys);
         }
     }
 
@@ -1216,7 +1299,7 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
         permanentBlobService.registerJob(jobId);
 
         return TaskExecutorJobServices.create(
-                libraryCacheManager.registerClassLoaderLease(jobId),
+                version -> libraryCacheManager.registerClassLoaderLease(jobId, version),
                 () -> permanentBlobService.releaseJob(jobId));
     }
 
@@ -2724,31 +2807,38 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
     @VisibleForTesting
     static final class TaskExecutorJobServices implements JobTable.JobServices {
 
-        private final LibraryCacheManager.ClassLoaderLease classLoaderLease;
+        private final Function<String, LibraryCacheManager.ClassLoaderLease>
+                classLoaderLeaseRegister;
+
+        private final Map<String, LibraryCacheManager.ClassLoaderLease> classLoaderLeaseMap;
 
         private final Runnable closeHook;
 
         private TaskExecutorJobServices(
-                LibraryCacheManager.ClassLoaderLease classLoaderLease, Runnable closeHook) {
-            this.classLoaderLease = classLoaderLease;
+                Function<String, LibraryCacheManager.ClassLoaderLease> classLoaderLeaseRegister,
+                Runnable closeHook) {
+            this.classLoaderLeaseRegister = classLoaderLeaseRegister;
+            this.classLoaderLeaseMap = new HashMap<>();
             this.closeHook = closeHook;
         }
 
         @Override
-        public LibraryCacheManager.ClassLoaderHandle getClassLoaderHandle() {
-            return classLoaderLease;
+        public LibraryCacheManager.ClassLoaderHandle getClassLoaderHandle(String version) {
+            return classLoaderLeaseMap.computeIfAbsent(
+                    version, ignore -> classLoaderLeaseRegister.apply(version));
         }
 
         @Override
         public void close() {
-            classLoaderLease.release();
+            classLoaderLeaseMap.values().forEach(LibraryCacheManager.ClassLoaderLease::release);
             closeHook.run();
         }
 
         @VisibleForTesting
         static TaskExecutorJobServices create(
-                LibraryCacheManager.ClassLoaderLease classLoaderLease, Runnable closeHook) {
-            return new TaskExecutorJobServices(classLoaderLease, closeHook);
+                Function<String, LibraryCacheManager.ClassLoaderLease> classLoaderLeaseRegister,
+                Runnable closeHook) {
+            return new TaskExecutorJobServices(classLoaderLeaseRegister, closeHook);
         }
     }
 }

@@ -38,7 +38,7 @@ public class TestingJobServices implements JobTable.JobServices {
     }
 
     @Override
-    public LibraryCacheManager.ClassLoaderHandle getClassLoaderHandle() {
+    public LibraryCacheManager.ClassLoaderHandle getClassLoaderHandle(String version) {
         return classLoaderHandleSupplier.get();
     }
 

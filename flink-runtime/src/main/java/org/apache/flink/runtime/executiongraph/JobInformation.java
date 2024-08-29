@@ -47,7 +47,7 @@ public class JobInformation implements Serializable {
     private final Configuration jobConfiguration;
 
     /** Blob keys for the required jar files. */
-    private final Collection<PermanentBlobKey> requiredJarFileBlobKeys;
+    private Collection<PermanentBlobKey> requiredJarFileBlobKeys;
 
     /** URLs specifying the classpath to add to the class loader. */
     private final Collection<URL> requiredClasspathURLs;
@@ -85,6 +85,11 @@ public class JobInformation implements Serializable {
 
     public Collection<PermanentBlobKey> getRequiredJarFileBlobKeys() {
         return requiredJarFileBlobKeys;
+    }
+
+    public void updateRequiredJarFileBlobKeys(
+            Collection<PermanentBlobKey> requiredJarFileBlobKeys) {
+        this.requiredJarFileBlobKeys = Preconditions.checkNotNull(requiredJarFileBlobKeys);
     }
 
     public Collection<URL> getRequiredClasspathURLs() {

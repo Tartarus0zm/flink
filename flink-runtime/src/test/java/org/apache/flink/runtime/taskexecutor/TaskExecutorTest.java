@@ -2605,7 +2605,9 @@ public class TaskExecutorTest extends TestLogger {
 
         final TaskExecutor.TaskExecutorJobServices taskExecutorJobServices =
                 TaskExecutor.TaskExecutorJobServices.create(
-                        classLoaderLease, closeHookLatch::trigger);
+                        ignore -> classLoaderLease, closeHookLatch::trigger);
+
+        taskExecutorJobServices.getClassLoaderHandle("any");
 
         taskExecutorJobServices.close();
         leaseReleaseLatch.await();

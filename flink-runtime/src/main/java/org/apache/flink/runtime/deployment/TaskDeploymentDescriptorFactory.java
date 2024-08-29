@@ -49,6 +49,9 @@ import org.apache.flink.types.Either;
 import org.apache.flink.util.CompressedSerializedValue;
 import org.apache.flink.util.SerializedValue;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import javax.annotation.Nullable;
 
 import java.io.IOException;
@@ -69,6 +72,8 @@ import static org.apache.flink.util.Preconditions.checkState;
  * org.apache.flink.runtime.taskmanager.Task} from {@link Execution}.
  */
 public class TaskDeploymentDescriptorFactory {
+    private static final Logger LOG =
+            LoggerFactory.getLogger(TaskDeploymentDescriptorFactory.class);
     /**
      * This is an expert option, that we do not want to expose in the documentation. The default
      * value is good enough for almost all cases
@@ -127,7 +132,8 @@ public class TaskDeploymentDescriptorFactory {
                 allocationID,
                 taskRestore,
                 new ArrayList<>(producedPartitions),
-                createInputGateDeploymentDescriptors(executionVertex));
+                createInputGateDeploymentDescriptors(executionVertex),
+                executionVertex.getUpgradeInfo());
     }
 
     private List<InputGateDeploymentDescriptor> createInputGateDeploymentDescriptors(
@@ -343,6 +349,11 @@ public class TaskDeploymentDescriptorFactory {
             }
             // partition is already registered
             return consumedPartitionDescriptor.getShuffleDescriptor();
+        } else if (resultPartitionType.equals(ResultPartitionType.PIPELINED_APPROXIMATE)) {
+            LOG.debug(
+                    "{} is currently unknown, is condition is allowed in approximate local recovery mode.",
+                    consumedPartitionId);
+            return new UnknownShuffleDescriptor(consumedPartitionId);
         } else if (partitionDeploymentConstraint == PartitionLocationConstraint.CAN_BE_UNKNOWN) {
             // The producing task might not have registered the partition yet
             //

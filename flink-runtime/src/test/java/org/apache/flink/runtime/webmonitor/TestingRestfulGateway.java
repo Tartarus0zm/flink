@@ -22,12 +22,14 @@ import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.api.java.tuple.Tuple2;
+import org.apache.flink.api.java.tuple.Tuple5;
 import org.apache.flink.core.execution.CheckpointType;
 import org.apache.flink.core.execution.SavepointFormatType;
 import org.apache.flink.runtime.checkpoint.CheckpointStatsSnapshot;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.dispatcher.TriggerSavepointMode;
 import org.apache.flink.runtime.executiongraph.ArchivedExecutionGraph;
+import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobgraph.OperatorID;
 import org.apache.flink.runtime.jobmaster.JobResult;
 import org.apache.flink.runtime.messages.Acknowledge;
@@ -46,6 +48,8 @@ import org.apache.flink.util.function.TriFunction;
 
 import java.util.Collection;
 import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -136,6 +140,16 @@ public class TestingRestfulGateway implements RestfulGateway {
                             OperatorID operatorId,
                             SerializedValue<CoordinationRequest> serializedRequest) ->
                             FutureUtils.completedExceptionally(new UnsupportedOperationException());
+    protected static final Function<
+                    Tuple5<
+                            JobID,
+                            String,
+                            Map<JobVertexID, List<Integer>>,
+                            Map<String, String>,
+                            String>,
+                    CompletableFuture<Acknowledge>>
+            DEFAULT_GREYSCALE_UPGRADE_FUNCTION =
+                    ignore -> CompletableFuture.completedFuture(Acknowledge.get());
     static final String LOCALHOST = "localhost";
 
     protected String address;
@@ -155,6 +169,16 @@ public class TestingRestfulGateway implements RestfulGateway {
 
     protected Function<JobID, CompletableFuture<CheckpointStatsSnapshot>>
             requestCheckpointStatsSnapshotFunction;
+
+    protected Function<
+                    Tuple5<
+                            JobID,
+                            String,
+                            Map<JobVertexID, List<Integer>>,
+                            Map<String, String>,
+                            String>,
+                    CompletableFuture<Acknowledge>>
+            greyscaleUpgradeJobFunction;
 
     protected Function<JobID, CompletableFuture<JobResult>> requestJobResultFunction;
 
@@ -224,7 +248,8 @@ public class TestingRestfulGateway implements RestfulGateway {
                 DEFAULT_STOP_WITH_SAVEPOINT_FUNCTION,
                 DEFAULT_GET_SAVEPOINT_STATUS_FUNCTION,
                 DEFAULT_CLUSTER_SHUTDOWN_SUPPLIER,
-                DEFAULT_DELIVER_COORDINATION_REQUEST_TO_COORDINATOR_FUNCTION);
+                DEFAULT_DELIVER_COORDINATION_REQUEST_TO_COORDINATOR_FUNCTION,
+                DEFAULT_GREYSCALE_UPGRADE_FUNCTION);
     }
 
     public TestingRestfulGateway(
@@ -269,7 +294,16 @@ public class TestingRestfulGateway implements RestfulGateway {
                             OperatorID,
                             SerializedValue<CoordinationRequest>,
                             CompletableFuture<CoordinationResponse>>
-                    deliverCoordinationRequestToCoordinatorFunction) {
+                    deliverCoordinationRequestToCoordinatorFunction,
+            Function<
+                            Tuple5<
+                                    JobID,
+                                    String,
+                                    Map<JobVertexID, List<Integer>>,
+                                    Map<String, String>,
+                                    String>,
+                            CompletableFuture<Acknowledge>>
+                    greyscaleUpgradeJobFunction) {
         this.address = address;
         this.hostname = hostname;
         this.cancelJobFunction = cancelJobFunction;
@@ -293,6 +327,7 @@ public class TestingRestfulGateway implements RestfulGateway {
         this.clusterShutdownSupplier = clusterShutdownSupplier;
         this.deliverCoordinationRequestToCoordinatorFunction =
                 deliverCoordinationRequestToCoordinatorFunction;
+        this.greyscaleUpgradeJobFunction = greyscaleUpgradeJobFunction;
     }
 
     @Override
@@ -320,6 +355,18 @@ public class TestingRestfulGateway implements RestfulGateway {
     public CompletableFuture<CheckpointStatsSnapshot> requestCheckpointStats(
             JobID jobId, Time timeout) {
         return requestCheckpointStatsSnapshotFunction.apply(jobId);
+    }
+
+    @Override
+    public CompletableFuture<Acknowledge> greyscaleUpgradeJob(
+            JobID jobId,
+            String version,
+            Map<JobVertexID, List<Integer>> tasks,
+            Map<String, String> configs,
+            String userJar,
+            Time timeout) {
+        return greyscaleUpgradeJobFunction.apply(
+                Tuple5.of(jobId, version, tasks, configs, userJar));
     }
 
     @Override
@@ -467,6 +514,15 @@ public class TestingRestfulGateway implements RestfulGateway {
                         SerializedValue<CoordinationRequest>,
                         CompletableFuture<CoordinationResponse>>
                 deliverCoordinationRequestToCoordinatorFunction;
+        protected Function<
+                        Tuple5<
+                                JobID,
+                                String,
+                                Map<JobVertexID, List<Integer>>,
+                                Map<String, String>,
+                                String>,
+                        CompletableFuture<Acknowledge>>
+                greyscaleUpgradeJobFunction;
 
         protected AbstractBuilder() {
             cancelJobFunction = DEFAULT_CANCEL_JOB_FUNCTION;
@@ -489,6 +545,7 @@ public class TestingRestfulGateway implements RestfulGateway {
             clusterShutdownSupplier = DEFAULT_CLUSTER_SHUTDOWN_SUPPLIER;
             deliverCoordinationRequestToCoordinatorFunction =
                     DEFAULT_DELIVER_COORDINATION_REQUEST_TO_COORDINATOR_FUNCTION;
+            greyscaleUpgradeJobFunction = DEFAULT_GREYSCALE_UPGRADE_FUNCTION;
         }
 
         public T setAddress(String address) {
@@ -632,6 +689,20 @@ public class TestingRestfulGateway implements RestfulGateway {
             return self();
         }
 
+        public T setGreyscaleUpgradeJobFunction(
+                Function<
+                                Tuple5<
+                                        JobID,
+                                        String,
+                                        Map<JobVertexID, List<Integer>>,
+                                        Map<String, String>,
+                                        String>,
+                                CompletableFuture<Acknowledge>>
+                        greyscaleUpgradeJobFunction) {
+            this.greyscaleUpgradeJobFunction = greyscaleUpgradeJobFunction;
+            return self();
+        }
+
         protected abstract T self();
 
         public abstract TestingRestfulGateway build();
@@ -667,7 +738,8 @@ public class TestingRestfulGateway implements RestfulGateway {
                     stopWithSavepointFunction,
                     getSavepointStatusFunction,
                     clusterShutdownSupplier,
-                    deliverCoordinationRequestToCoordinatorFunction);
+                    deliverCoordinationRequestToCoordinatorFunction,
+                    greyscaleUpgradeJobFunction);
         }
     }
 }

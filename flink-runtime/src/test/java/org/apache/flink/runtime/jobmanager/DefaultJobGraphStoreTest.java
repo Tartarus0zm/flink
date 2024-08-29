@@ -24,6 +24,7 @@ import org.apache.flink.core.testutils.FlinkMatchers;
 import org.apache.flink.runtime.checkpoint.TestingRetrievableStateStorageHelper;
 import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.jobgraph.JobGraphTestUtils;
+import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.JobResourceRequirements;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.persistence.IntegerResourceVersion;
@@ -42,6 +43,7 @@ import org.junit.Test;
 
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -446,6 +448,78 @@ public class DefaultJobGraphStoreTest extends TestLogger {
                 () ->
                         jobGraphStore.putJobResourceRequirements(
                                 new JobID(), JobResourceRequirements.empty()));
+    }
+
+    @Test
+    public void testRecoverPersistedJobUpgradeInfos() throws Exception {
+        final Map<String, RetrievableStateHandle<JobGraph>> handles = new HashMap<>();
+        final TestingStateHandleStore<JobGraph> stateHandleStore =
+                builder.setAddFunction(
+                                (key, state) -> {
+                                    final RetrievableStateHandle<JobGraph> handle =
+                                            jobGraphStorageHelper.store(state);
+                                    handles.put(key, handle);
+                                    return handle;
+                                })
+                        .setGetFunction(
+                                key -> {
+                                    final RetrievableStateHandle<JobGraph> handle =
+                                            handles.get(key);
+                                    if (handle != null) {
+                                        return handle;
+                                    }
+                                    throw new StateHandleStore.NotExistException("Does not exist.");
+                                })
+                        .build();
+
+        final JobGreyscaleUpgradeInfos info = new JobGreyscaleUpgradeInfos();
+        info.updateJobInfos(
+                "1",
+                Collections.singletonMap(new JobVertexID(), Collections.singletonList(1)),
+                Collections.emptyMap(),
+                "abc.jar");
+
+        final JobGraphStore jobGraphStore = createAndStartJobGraphStore(stateHandleStore);
+        jobGraphStore.putJobGraph(testingJobGraph);
+        jobGraphStore.putGreyScaleUpgradeInfos(testingJobGraph.getJobID(), info);
+
+        assertStoredUpgradeInfosAre(jobGraphStore, testingJobGraph.getJobID(), info);
+
+        final JobGreyscaleUpgradeInfos updated = new JobGreyscaleUpgradeInfos();
+        info.updateJobInfos(
+                "2",
+                Collections.singletonMap(new JobVertexID(), Collections.singletonList(1)),
+                Collections.emptyMap(),
+                "cde.jar");
+
+        jobGraphStore.putGreyScaleUpgradeInfos(testingJobGraph.getJobID(), updated);
+
+        assertStoredUpgradeInfosAre(jobGraphStore, testingJobGraph.getJobID(), updated);
+    }
+
+    private static void assertStoredUpgradeInfosAre(
+            JobGraphStore jobGraphStore, JobID jobId, JobGreyscaleUpgradeInfos expected)
+            throws Exception {
+        final Optional<JobGreyscaleUpgradeInfos> maybeRecovered =
+                JobGreyscaleUpgradeInfos.readFromJobGraph(
+                        Objects.requireNonNull(jobGraphStore.recoverJobGraph(jobId)));
+        Assertions.assertThat(maybeRecovered).get().isEqualTo(expected);
+    }
+
+    @Test
+    public void testPutJobUpgradeInfosOfNonExistentJob() throws Exception {
+        final TestingStateHandleStore<JobGraph> stateHandleStore =
+                builder.setGetFunction(
+                                ignore -> {
+                                    throw new StateHandleStore.NotExistException("Does not exist.");
+                                })
+                        .build();
+        final JobGraphStore jobGraphStore = createAndStartJobGraphStore(stateHandleStore);
+        assertThrows(
+                NoSuchElementException.class,
+                () ->
+                        jobGraphStore.putGreyScaleUpgradeInfos(
+                                new JobID(), new JobGreyscaleUpgradeInfos()));
     }
 
     private JobGraphStore createAndStartJobGraphStore(

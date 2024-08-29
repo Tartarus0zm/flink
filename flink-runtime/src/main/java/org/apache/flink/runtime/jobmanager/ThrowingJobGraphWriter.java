@@ -20,6 +20,7 @@ package org.apache.flink.runtime.jobmanager;
 
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.runtime.jobgraph.JobGraph;
+import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.JobResourceRequirements;
 
 /** {@link JobGraphWriter} implementation which does not allow to store {@link JobGraph}. */
@@ -35,5 +36,11 @@ public enum ThrowingJobGraphWriter implements JobGraphWriter {
     public void putJobResourceRequirements(
             JobID jobId, JobResourceRequirements jobResourceRequirements) {
         throw new UnsupportedOperationException("Cannot persist job resource requirements.");
+    }
+
+    @Override
+    public void putGreyScaleUpgradeInfos(
+            JobID jobId, JobGreyscaleUpgradeInfos jobGreyscaleUpgradeInfos) throws Exception {
+        throw new UnsupportedOperationException("Cannot persist job upgrade infos.");
     }
 }

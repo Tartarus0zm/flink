@@ -35,6 +35,7 @@ import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.executiongraph.ExecutionJobVertex;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
+import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.JobResourceRequirements;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobgraph.OperatorID;
@@ -59,6 +60,8 @@ import javax.annotation.Nullable;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
@@ -168,6 +171,23 @@ public interface JobMasterGateway
             final JobID jobId,
             final TaskManagerRegistrationInformation taskManagerRegistrationInformation,
             @RpcTimeout final Time timeout);
+
+    /**
+     * Greyscale upgrade the specific job for userJar or execution config.
+     *
+     * @param version of this upgrade
+     * @param tasks to be upgraded
+     * @param configs to upgrade
+     * @param userJar to upgrade
+     * @param timeout of the operation
+     * @return A future acknowledge if the submission succeeded
+     */
+    CompletableFuture<JobGreyscaleUpgradeInfos> greyscaleUpgradeJob(
+            String version,
+            Map<JobVertexID, List<Integer>> tasks,
+            Map<String, String> configs,
+            String userJar,
+            @RpcTimeout Time timeout);
 
     /**
      * Sends the heartbeat to job manager from task manager.

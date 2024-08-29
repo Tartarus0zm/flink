@@ -29,6 +29,7 @@ import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.executiongraph.JobInformation;
 import org.apache.flink.runtime.executiongraph.TaskInformation;
+import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobgraph.tasks.AbstractInvokable;
 import org.apache.flink.runtime.operators.BatchTask;
@@ -41,6 +42,7 @@ import javax.annotation.Nonnull;
 import java.io.IOException;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import static org.apache.flink.runtime.executiongraph.ExecutionGraphTestUtils.createExecutionAttemptId;
@@ -70,6 +72,8 @@ class TaskDeploymentDescriptorTest {
     private static final TaskStateSnapshot taskStateHandles = new TaskStateSnapshot();
     private static final JobManagerTaskRestore taskRestore =
             new JobManagerTaskRestore(1L, taskStateHandles);
+    private static final JobGreyscaleUpgradeInfos.UpgradeInfo upgradeInfo =
+            new JobGreyscaleUpgradeInfos.UpgradeInfo("1", Collections.emptyMap(), "abc.jar");
 
     private final SerializedValue<ExecutionConfig> executionConfig =
             new SerializedValue<>(new ExecutionConfig());
@@ -156,6 +160,7 @@ class TaskDeploymentDescriptorTest {
                 allocationId,
                 taskRestore,
                 producedResults,
-                inputGates);
+                inputGates,
+                upgradeInfo);
     }
 }

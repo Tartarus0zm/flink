@@ -194,7 +194,7 @@ public interface JobTable extends AutoCloseable {
 
         GlobalAggregateManager getGlobalAggregateManager();
 
-        LibraryCacheManager.ClassLoaderHandle getClassLoaderHandle();
+        LibraryCacheManager.ClassLoaderHandle getClassLoaderHandle(String version);
 
         PartitionProducerStateChecker getPartitionStateChecker();
 
@@ -215,7 +215,7 @@ public interface JobTable extends AutoCloseable {
          *
          * @return {@link LibraryCacheManager.ClassLoaderHandle} for the associated job
          */
-        LibraryCacheManager.ClassLoaderHandle getClassLoaderHandle();
+        LibraryCacheManager.ClassLoaderHandle getClassLoaderHandle(String version);
 
         /**
          * Closes the job services.
