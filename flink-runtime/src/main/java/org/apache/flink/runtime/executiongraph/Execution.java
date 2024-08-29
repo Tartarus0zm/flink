@@ -38,6 +38,7 @@ import org.apache.flink.runtime.io.network.partition.JobMasterPartitionTracker;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
 import org.apache.flink.runtime.jobgraph.IntermediateResultPartitionID;
+import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.OperatorID;
 import org.apache.flink.runtime.jobmanager.slots.TaskManagerGateway;
 import org.apache.flink.runtime.jobmaster.LogicalSlot;
@@ -188,6 +189,7 @@ public class Execution
 
     private Map<IntermediateResultPartitionID, ResultPartitionDeploymentDescriptor>
             producedPartitions;
+    private String version;
 
     // --------------------------------------------------------------------------------------------
 
@@ -229,6 +231,10 @@ public class Execution
         this.initializingOrRunningFuture = new CompletableFuture<>();
 
         this.assignedResource = null;
+        this.version =
+                Optional.ofNullable(vertex.getUpgradeInfo())
+                        .map(JobGreyscaleUpgradeInfos.UpgradeInfo::getVersion)
+                        .orElse(JobGreyscaleUpgradeInfos.DEFAULT_VERSION);
     }
 
     // --------------------------------------------------------------------------------------------
@@ -1620,6 +1626,11 @@ public class Execution
     @Override
     public IOMetrics getIOMetrics() {
         return ioMetrics;
+    }
+
+    @Override
+    public String getVersion() {
+        return version;
     }
 
     private void updateAccumulatorsAndMetrics(

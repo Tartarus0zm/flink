@@ -505,7 +505,8 @@ public class JobExceptionsHandlerTest extends TestLogger {
                                     assignedResourceLocation,
                                     allocationID,
                                     timestamps,
-                                    endTimestamps),
+                                    endTimestamps,
+                                    "1"),
                             new ExecutionHistory(0))
                 },
                 jobVertexID,

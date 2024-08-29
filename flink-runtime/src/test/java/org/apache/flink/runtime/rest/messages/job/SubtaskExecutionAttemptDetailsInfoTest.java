@@ -71,6 +71,7 @@ public class SubtaskExecutionAttemptDetailsInfoTest
                 ioMetricsInfo,
                 "taskmanagerId",
                 statusDuration,
-                null);
+                null,
+                "1");
     }
 }

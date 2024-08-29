@@ -73,7 +73,8 @@ public class JobVertexDetailsInfoTest
                         jobVertexMetrics,
                         "taskmanagerId1",
                         statusDuration,
-                        null));
+                        null,
+                        "1"));
         vertexTaskDetailList.add(
                 new SubtaskExecutionAttemptDetailsInfo(
                         1,
@@ -98,7 +99,9 @@ public class JobVertexDetailsInfoTest
                                         jobVertexMetrics,
                                         "taskmanagerId2",
                                         statusDuration,
-                                        null))));
+                                        null,
+                                        "0")),
+                        "1"));
         vertexTaskDetailList.add(
                 new SubtaskExecutionAttemptDetailsInfo(
                         2,
@@ -111,7 +114,8 @@ public class JobVertexDetailsInfoTest
                         jobVertexMetrics,
                         "taskmanagerId3",
                         statusDuration,
-                        null));
+                        null,
+                        "2"));
 
         int parallelism = 1 + (random.nextInt() / 3);
         return new JobVertexDetailsInfo(

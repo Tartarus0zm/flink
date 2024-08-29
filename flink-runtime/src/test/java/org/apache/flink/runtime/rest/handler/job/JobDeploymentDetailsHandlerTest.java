@@ -89,7 +89,8 @@ class JobDeploymentDetailsHandlerTest {
                                         TASKMANAGER_1, InetAddress.getLoopbackAddress(), 41),
                                 null,
                                 new long[ExecutionState.values().length],
-                                new long[ExecutionState.values().length]),
+                                new long[ExecutionState.values().length],
+                                "1"),
                         new ExecutionHistory(0));
         ArchivedExecutionVertex executionVertex2 =
                 new ArchivedExecutionVertex(
@@ -105,7 +106,8 @@ class JobDeploymentDetailsHandlerTest {
                                         TASKMANAGER_2, InetAddress.getLoopbackAddress(), 42),
                                 null,
                                 new long[ExecutionState.values().length],
-                                new long[ExecutionState.values().length]),
+                                new long[ExecutionState.values().length],
+                                "2"),
                         new ExecutionHistory(0));
         vertices.add(
                 new ArchivedExecutionJobVertex(

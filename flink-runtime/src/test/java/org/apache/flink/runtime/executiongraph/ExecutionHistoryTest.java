@@ -81,6 +81,7 @@ class ExecutionHistoryTest {
                 null,
                 null,
                 new long[ExecutionState.values().length],
-                new long[ExecutionState.values().length]);
+                new long[ExecutionState.values().length],
+                "1");
     }
 }

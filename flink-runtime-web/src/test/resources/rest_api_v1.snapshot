@@ -2764,6 +2764,9 @@
                   "$ref" : "urn:jsonschema:org:apache:flink:runtime:rest:messages:job:SubtaskExecutionAttemptDetailsInfo"
                 }
               },
+              "version" : {
+                "type" : "string"
+              },
               "start_time" : {
                 "type" : "integer"
               }
@@ -3199,6 +3202,9 @@
             "$ref" : "urn:jsonschema:org:apache:flink:runtime:rest:messages:job:SubtaskExecutionAttemptDetailsInfo"
           }
         },
+        "version" : {
+          "type" : "string"
+        },
         "start_time" : {
           "type" : "integer"
         }
@@ -3307,6 +3313,9 @@
             "type" : "object",
             "$ref" : "urn:jsonschema:org:apache:flink:runtime:rest:messages:job:SubtaskExecutionAttemptDetailsInfo"
           }
+        },
+        "version" : {
+          "type" : "string"
         },
         "start_time" : {
           "type" : "integer"

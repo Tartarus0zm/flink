@@ -52,6 +52,8 @@ public class ArchivedExecution implements AccessExecution, Serializable {
 
     private final IOMetrics ioMetrics;
 
+    private final String version;
+
     public ArchivedExecution(Execution execution) {
         this(
                 execution.getUserAccumulatorsStringified(),
@@ -62,7 +64,8 @@ public class ArchivedExecution implements AccessExecution, Serializable {
                 execution.getAssignedResourceLocation(),
                 execution.getAssignedAllocationID(),
                 execution.getStateTimestamps(),
-                execution.getStateEndTimestamps());
+                execution.getStateEndTimestamps(),
+                execution.getVersion());
     }
 
     public ArchivedExecution(
@@ -74,7 +77,8 @@ public class ArchivedExecution implements AccessExecution, Serializable {
             TaskManagerLocation assignedResourceLocation,
             AllocationID assignedAllocationID,
             long[] stateTimestamps,
-            long[] stateEndTimestamps) {
+            long[] stateEndTimestamps,
+            String version) {
         this.userAccumulators = userAccumulators;
         this.ioMetrics = ioMetrics;
         this.failureInfo = failureCause;
@@ -84,6 +88,7 @@ public class ArchivedExecution implements AccessExecution, Serializable {
         this.stateTimestamps = stateTimestamps;
         this.stateEndTimestamps = stateEndTimestamps;
         this.assignedAllocationID = assignedAllocationID;
+        this.version = version;
     }
 
     // --------------------------------------------------------------------------------------------
@@ -113,6 +118,11 @@ public class ArchivedExecution implements AccessExecution, Serializable {
     @Override
     public ExecutionState getState() {
         return state;
+    }
+
+    @Override
+    public String getVersion() {
+        return version;
     }
 
     @Override

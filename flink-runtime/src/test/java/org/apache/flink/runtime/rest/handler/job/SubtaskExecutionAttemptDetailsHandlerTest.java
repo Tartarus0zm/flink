@@ -109,7 +109,8 @@ public class SubtaskExecutionAttemptDetailsHandlerTest extends TestLogger {
                                             null,
                                             null,
                                             new long[ExecutionState.values().length],
-                                            new long[ExecutionState.values().length]),
+                                            new long[ExecutionState.values().length],
+                                            "1"),
                                     new ExecutionHistory(0))
                         },
                         jobVertexId,
@@ -196,7 +197,8 @@ public class SubtaskExecutionAttemptDetailsHandlerTest extends TestLogger {
                         ioMetricsInfo,
                         "(unassigned)",
                         statusDuration,
-                        null);
+                        null,
+                        "1");
 
         assertEquals(expectedDetailsInfo, detailsInfo);
     }

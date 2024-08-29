@@ -24,6 +24,7 @@ import org.apache.flink.runtime.executiongraph.AccessExecution;
 import org.apache.flink.runtime.executiongraph.ErrorInfo;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.executiongraph.IOMetrics;
+import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.taskmanager.LocalTaskManagerLocation;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
 
@@ -70,6 +71,11 @@ public class TestingAccessExecution implements AccessExecution {
     @Override
     public int getAttemptNumber() {
         throw new UnsupportedOperationException("getAttemptNumber should not be called.");
+    }
+
+    @Override
+    public String getVersion() {
+        return JobGreyscaleUpgradeInfos.DEFAULT_VERSION;
     }
 
     @Override

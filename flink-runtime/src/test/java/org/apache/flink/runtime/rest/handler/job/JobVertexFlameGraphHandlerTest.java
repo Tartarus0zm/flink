@@ -188,7 +188,8 @@ public class JobVertexFlameGraphHandlerTest extends TestLogger {
                         null,
                         null,
                         new long[ExecutionState.values().length],
-                        new long[ExecutionState.values().length]),
+                        new long[ExecutionState.values().length],
+                        "1"),
                 new ExecutionHistory(0));
     }
 

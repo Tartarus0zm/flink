@@ -78,7 +78,8 @@ public class AggregatedTaskDetailsInfoTest
                                 ioMetricsInfo,
                                 "taskmanagerId",
                                 statusDuration,
-                                null)));
+                                null,
+                                "1")));
     }
 
     @Test

@@ -79,6 +79,11 @@ public class GreyscaleUpgradeHandler
                 Preconditions.checkNotNull(request.getRequestBody().configs);
         final String userJar = Preconditions.checkNotNull(request.getRequestBody().userJar);
 
+        if (StringUtils.isNullOrWhitespaceOnly(version)) {
+            return CompletableFuture.completedFuture(
+                    new GreyscaleUpgradeResponseBody(false, "Version should not be empty."));
+        }
+
         if (tasks.isEmpty()) {
             return CompletableFuture.completedFuture(
                     new GreyscaleUpgradeResponseBody(false, "No tasks found to be upgraded."));

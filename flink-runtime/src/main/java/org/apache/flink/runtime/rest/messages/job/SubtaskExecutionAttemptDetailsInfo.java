@@ -72,6 +72,8 @@ public class SubtaskExecutionAttemptDetailsInfo implements ResponseBody {
 
     public static final String FIELD_NAME_OTHER_CONCURRENT_ATTEMPTS = "other-concurrent-attempts";
 
+    public static final String FIELD_NAME_VERSION = "version";
+
     @JsonProperty(FIELD_NAME_SUBTASK_INDEX)
     private final int subtaskIndex;
 
@@ -111,6 +113,9 @@ public class SubtaskExecutionAttemptDetailsInfo implements ResponseBody {
     @Nullable
     private final List<SubtaskExecutionAttemptDetailsInfo> otherConcurrentAttempts;
 
+    @JsonProperty(FIELD_NAME_VERSION)
+    private final String version;
+
     @JsonCreator
     // blocked is Nullable since Jackson will assign null if the field is absent while parsing
     public SubtaskExecutionAttemptDetailsInfo(
@@ -125,7 +130,8 @@ public class SubtaskExecutionAttemptDetailsInfo implements ResponseBody {
             @JsonProperty(FIELD_NAME_TASKMANAGER_ID) String taskmanagerId,
             @JsonProperty(FIELD_NAME_STATUS_DURATION) Map<ExecutionState, Long> statusDuration,
             @JsonProperty(FIELD_NAME_OTHER_CONCURRENT_ATTEMPTS) @Nullable
-                    List<SubtaskExecutionAttemptDetailsInfo> otherConcurrentAttempts) {
+                    List<SubtaskExecutionAttemptDetailsInfo> otherConcurrentAttempts,
+            @JsonProperty(FIELD_NAME_VERSION) String version) {
 
         this.subtaskIndex = subtaskIndex;
         this.status = Preconditions.checkNotNull(status);
@@ -139,6 +145,7 @@ public class SubtaskExecutionAttemptDetailsInfo implements ResponseBody {
         this.taskmanagerId = Preconditions.checkNotNull(taskmanagerId);
         this.statusDuration = Preconditions.checkNotNull(statusDuration);
         this.otherConcurrentAttempts = otherConcurrentAttempts;
+        this.version = Preconditions.checkNotNull(version);
     }
 
     public int getSubtaskIndex() {
@@ -171,6 +178,10 @@ public class SubtaskExecutionAttemptDetailsInfo implements ResponseBody {
 
     public long getDuration() {
         return duration;
+    }
+
+    public String getVersion() {
+        return version;
     }
 
     public Map<ExecutionState, Long> getStatusDuration() {
@@ -242,7 +253,8 @@ public class SubtaskExecutionAttemptDetailsInfo implements ResponseBody {
                 ioMetricsInfo,
                 taskmanagerId,
                 getExecutionStateDuration(execution),
-                otherConcurrentAttempts);
+                otherConcurrentAttempts,
+                execution.getVersion());
     }
 
     @Override
