@@ -18,17 +18,19 @@
 
 package org.apache.flink.configuration;
 
+import static org.apache.flink.configuration.ConfigConstants.KWAI_TABLE_CONF_PREFIX;
+import static org.apache.flink.configuration.ConfigOptions.key;
+
 import org.apache.flink.annotation.PublicEvolving;
 import org.apache.flink.annotation.docs.ConfigGroup;
 import org.apache.flink.annotation.docs.ConfigGroups;
 import org.apache.flink.annotation.docs.Documentation;
 import org.apache.flink.configuration.description.Description;
-
 import org.apache.flink.shaded.guava18.com.google.common.base.Splitter;
 import org.apache.flink.shaded.guava18.com.google.common.collect.Iterables;
 
-import static org.apache.flink.configuration.ConfigConstants.KWAI_TABLE_CONF_PREFIX;
-import static org.apache.flink.configuration.ConfigOptions.key;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * The set of configuration options for core parameters.
@@ -424,13 +426,41 @@ public class CoreOptions {
 		.defaultValue("https://docs.corp.kuaishou.com/k/home/VNyfSmvKp7tE/fcADuRjM2JhdUyX-9kVickJBw#section=h.thefvz9q09lk")
 		.withDescription("flink job guide document for kwai user.");
 
-	public static final ConfigOption<String> KWS_KAUTH_ADDRESS =
-		key("kwai.kws.kauth.address")
-			.defaultValue("https://kauth-server.corp.kuaishou.com")
-			.withDescription("whether job should fast fail, when generate kws credential got exception");
+    public static final ConfigOption<String> KWS_KAUTH_ADDRESS =
+            key("kwai.kws.kauth.address")
+                    .defaultValue("http://kauth-server.internal")
+                    .withDescription(
+                            "whether job should fast fail, when generate kws credential got exception");
 
-	public static final ConfigOption<Boolean> JOB_FAST_FAIL_WHEN_KWS_CREDENTIAL_ERROR =
-		key("kwai.kws.kauth.fast-fail-on-credential-error")
-			.defaultValue(false)
-			.withDescription("whether job should fast fail, when generate kws credential got exception");
+    public static final ConfigOption<Boolean> JOB_FAST_FAIL_WHEN_KWS_CREDENTIAL_ERROR =
+            key("kwai.kws.kauth.fast-fail-on-credential-error")
+                    .defaultValue(true)
+                    .withDescription(
+                            "whether job should fast fail, when generate kws credential got exception");
+
+    public static final String DEFAULT_REGION_KWS_PATH = "/rest/platformSecurity/buildCredential";
+    public static final Map<String, String> DEFAULT_REGION_KWS_PATH_MAP =
+            new HashMap<String, String>() {
+                {
+                    put(Region.HB1.name(), DEFAULT_REGION_KWS_PATH);
+                    put(Region.HB2.name(), DEFAULT_REGION_KWS_PATH.replace("/rest", "/rest/hb2"));
+                    put(Region.SGP.name(), DEFAULT_REGION_KWS_PATH.replace("/rest", "/rest/sgp"));
+                    put(Region.HN1.name(), DEFAULT_REGION_KWS_PATH.replace("/rest", "/rest/hn"));
+                }
+            };
+
+    /** The path of kauth for request kws credential. */
+    public static final ConfigOption<Map<String, String>> KWS_KAUTH_PATH =
+            key("kwai.kws.kuath.path")
+                    .mapType()
+                    .noDefaultValue()
+                    .withDescription("The path of kauth for request kws credential");
+
+    /** The region of host. */
+    public enum Region {
+        HB1,
+        HB2,
+        SGP,
+        HN1
+    }
 }

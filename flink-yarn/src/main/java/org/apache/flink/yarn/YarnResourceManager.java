@@ -18,8 +18,15 @@
 
 package org.apache.flink.yarn;
 
+import static org.apache.flink.configuration.ConfigConstants.KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME;
+import static org.apache.flink.configuration.CoreOptions.DEFAULT_REGION_KWS_PATH;
+import static org.apache.flink.configuration.CoreOptions.DEFAULT_REGION_KWS_PATH_MAP;
+import static org.apache.flink.configuration.CoreOptions.JOB_FAST_FAIL_WHEN_KWS_CREDENTIAL_ERROR;
+import static org.apache.flink.configuration.CoreOptions.KWS_KAUTH_ADDRESS;
+
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+
 import org.apache.commons.lang.StringUtils;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.JobID;
@@ -59,7 +66,6 @@ import org.apache.flink.util.HttpUtil;
 import org.apache.flink.util.Preconditions;
 import org.apache.flink.yarn.configuration.YarnConfigOptions;
 import org.apache.flink.yarn.entrypoint.YarnJobClusterEntrypoint;
-
 import org.apache.hadoop.yarn.api.ApplicationConstants;
 import org.apache.hadoop.yarn.api.protocolrecords.RegisterApplicationMasterResponse;
 import org.apache.hadoop.yarn.api.records.Container;
@@ -76,14 +82,10 @@ import org.apache.hadoop.yarn.client.api.async.AMRMClientAsync;
 import org.apache.hadoop.yarn.client.api.async.NMClientAsync;
 import org.apache.hadoop.yarn.conf.YarnConfiguration;
 
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
-
 import java.net.InetAddress;
 import java.net.URL;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -104,9 +106,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
-import static org.apache.flink.configuration.ConfigConstants.KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME;
-import static org.apache.flink.configuration.CoreOptions.JOB_FAST_FAIL_WHEN_KWS_CREDENTIAL_ERROR;
-import static org.apache.flink.configuration.CoreOptions.KWS_KAUTH_ADDRESS;
+import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 
 /**
  * The yarn implementation of the resource manager. Used when the system is started
@@ -177,6 +178,12 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 
 	private final AtomicInteger reAllocatedContainerNum = new AtomicInteger();
 	private int recoveredContainerNum = 0;
+
+    /** Cache KWS_SERVICE_CREDENTIAL of ip for reducing visit kauth. */
+    private final Map<String, String> hostKwsCredential;
+
+    /** The request kauth path of region used for get kws token. */
+    private final Map<String, String> kwsRegionPath;
 
 	public YarnResourceManager(
 			RpcService rpcService,
@@ -253,7 +260,13 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 
 		yarnBlackNodeTimeout = flinkConfig.getLong(YarnConfigOptions.BLACK_NODE_TIMEOUT);
 		kwaiFlinkDocument = flinkConfig.getString(CoreOptions.KWAI_FLINK_DOCUMENT);
-	}
+        this.hostKwsCredential = new ConcurrentHashMap<>();
+        this.kwsRegionPath = new HashMap<>(DEFAULT_REGION_KWS_PATH_MAP);
+        this.kwsRegionPath.putAll(
+                this.flinkConfig.get(CoreOptions.KWS_KAUTH_PATH) == null
+                        ? Collections.emptyMap()
+                        : this.flinkConfig.get(CoreOptions.KWS_KAUTH_PATH));
+    }
 
 	protected AMRMClientAsync<AMRMClient.ContainerRequest> createAndStartResourceManagerClient(
 			YarnConfiguration yarnConfiguration,
@@ -1176,39 +1189,32 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 	}
 
 	private String getKWSCredentail(Configuration configuration, String host) throws Exception {
+        if (hostKwsCredential.containsKey(host)) {
+            return hostKwsCredential.get(host);
+        }
 		String credential = "";
 		try {
-			String catalog = env.get("KWS_SERVICE_CATALOG");
-			String sn = env.get("KWS_SERVICE_NAME");
-			if (StringUtils.isEmpty(catalog) || StringUtils.isEmpty(sn)) {
-				log.warn("setup kws environment, catalog or sn is empty.");
-				return credential;
-			}
-			String platform = "FLINK";
-			String ip = InetAddress.getByName(host).getHostAddress();
+				String catalog = env.get("KWS_SERVICE_CATALOG");
+				String sn = env.get("KWS_SERVICE_NAME");
+				if (StringUtils.isEmpty(catalog) || StringUtils.isEmpty(sn)) {
+					log.warn("setup kws environment, catalog or sn is empty.");
+					return credential;
+				}
+				String platform = "FLINK";
+				String ip = InetAddress.getByName(host).getHostAddress();
 
-			//generate payload
-			JsonObject jsonPayLoad = new JsonObject();
-			jsonPayLoad.addProperty("catalog", catalog);
-			jsonPayLoad.addProperty("sn", sn);
-			jsonPayLoad.addProperty("platform", platform);
-			jsonPayLoad.addProperty("ip", ip);
-			String jsonContent = jsonPayLoad.toString();
-			String payload = Base64.getEncoder().encodeToString(jsonContent.getBytes("UTF8"));
-			log.debug("kws payload:{}", payload);
-
-			//request auth interface to get sign
-			JsonObject requestJson = new JsonObject();
-			requestJson.addProperty("platform", platform);
-			requestJson.addProperty("payload", payload);
-			requestJson.addProperty("algorithm", "SHA256withRSA");
-			String requestBody = requestJson.toString();
-			String response = HttpUtil.sendPost(configuration.getString(KWS_KAUTH_ADDRESS) + getKauthRegionURL(), requestBody);
-			log.debug("request kauth response:{}", response);
-			String sign = resolveSign(response);
-			log.debug("kws sign:{}", sign);
-
-			credential = payload + "." + sign;
+				//generate payload
+				JsonObject jsonPayLoad = new JsonObject();
+				jsonPayLoad.addProperty("catalog", catalog);
+				jsonPayLoad.addProperty("sn", sn);
+				jsonPayLoad.addProperty("platform", platform);
+				jsonPayLoad.addProperty("ip", ip);
+				String requestBody = jsonPayLoad.toString();
+				String response = HttpUtil.sendPost(configuration.getString(KWS_KAUTH_ADDRESS) + getKauthRegionURL(), requestBody);
+				log.debug("request kauth response:{}", response);
+				credential = resolveCredential(response);
+				log.debug("kws credential:{}", credential);
+				hostKwsCredential.put(host, credential);
 			} catch (Exception e) {
 				if (configuration.get(JOB_FAST_FAIL_WHEN_KWS_CREDENTIAL_ERROR)) {
 					log.error("generate kws credential env got exception", e);
@@ -1220,37 +1226,22 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 		return credential;
 	}
 
-	public String getKauthRegionURL() {
-		String kauthRegionUrl = "";
-		String region = env.getOrDefault("KWS_SERVICE_REGION", "HB1").toUpperCase();
-		switch (region) {
-			case "HB1":
-				kauthRegionUrl = "/rest/platformSecurity/signPayload";
-				break;
-			case "HN1":
-				kauthRegionUrl = "/rest/hn/platformSecurity/buildCredential";
-				break;
-			case "SPG":
-				kauthRegionUrl = "/rest/sgp/platformSecurity/buildCredential";
-				break;
-			default:
-				kauthRegionUrl = "/rest/platformSecurity/signPayload";
-				break;
-		}
-		return kauthRegionUrl;
-	}
+    public String getKauthRegionURL() {
+        String region = env.getOrDefault("KWS_SERVICE_REGION", CoreOptions.Region.HB1.name()).toUpperCase();
+        return kwsRegionPath.getOrDefault(region, DEFAULT_REGION_KWS_PATH);
+    }
 
-	public String resolveSign(String response) throws Exception{
-		String sign = null;
+	public String resolveCredential(String response) throws Exception{
+		String credential = null;
 		JsonObject responseJson =  new JsonParser().parse(response).getAsJsonObject();
 		int responseCode = responseJson.get("code").getAsInt();
 		String msg = responseJson.get("msg").getAsString();
 		if (responseCode == 0) {
-			sign = responseJson.get("data").getAsJsonObject().get("sign").getAsString();
+			credential = responseJson.get("data").getAsJsonObject().get("credential").getAsString();
 		} else {
 			log.warn("kauth response code is:{}, error msg:{}", responseCode, msg);
 			throw new Exception("kauth response has error, code is:" + responseCode + ", error msg:" + msg);
 		}
-		return sign;
+		return credential;
 	}
 }
