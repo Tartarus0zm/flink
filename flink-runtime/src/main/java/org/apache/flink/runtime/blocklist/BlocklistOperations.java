@@ -18,6 +18,8 @@
 
 package org.apache.flink.runtime.blocklist;
 
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
+
 import java.util.Collection;
 
 /** Operations to perform on the blocklist. */
@@ -30,4 +32,12 @@ public interface BlocklistOperations {
      * @param newNodes the new blocked node records
      */
     void addNewBlockedNodes(Collection<BlockedNode> newNodes);
+
+    /**
+     * Add new blocked taskmanager records. If a node (identified by resource id) already exists,
+     * the newly added one will be merged with the existing one.
+     *
+     * @param newTaskManagers the new blocked taskmanager records
+     */
+    void addNewBlockedTaskManagers(Collection<ResourceID> newTaskManagers);
 }

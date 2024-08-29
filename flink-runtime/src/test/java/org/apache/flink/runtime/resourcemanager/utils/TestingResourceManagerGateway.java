@@ -128,6 +128,10 @@ public class TestingResourceManagerGateway implements ResourceManagerGateway {
             notifyNewBlockedNodesFunction =
                     ignored -> CompletableFuture.completedFuture(Acknowledge.get());
 
+    private volatile Function<Collection<ResourceID>, CompletableFuture<Acknowledge>>
+            notifyNewBlockedTaskManagersFunction =
+                    ignored -> CompletableFuture.completedFuture(Acknowledge.get());
+
     public TestingResourceManagerGateway() {
         this(
                 ResourceManagerId.generate(),
@@ -247,6 +251,12 @@ public class TestingResourceManagerGateway implements ResourceManagerGateway {
             Function<Collection<BlockedNode>, CompletableFuture<Acknowledge>>
                     notifyNewBlockedNodesFunction) {
         this.notifyNewBlockedNodesFunction = notifyNewBlockedNodesFunction;
+    }
+
+    public void setNotifyNewBlockedTaskManagersFunction(
+            Function<Collection<ResourceID>, CompletableFuture<Acknowledge>>
+                    notifyNewBlockedTaskManagersFunction) {
+        this.notifyNewBlockedTaskManagersFunction = notifyNewBlockedTaskManagersFunction;
     }
 
     @Override
@@ -523,5 +533,11 @@ public class TestingResourceManagerGateway implements ResourceManagerGateway {
     @Override
     public CompletableFuture<Acknowledge> notifyNewBlockedNodes(Collection<BlockedNode> newNodes) {
         return notifyNewBlockedNodesFunction.apply(newNodes);
+    }
+
+    @Override
+    public CompletableFuture<Acknowledge> notifyNewBlockedTaskManagers(
+            Collection<ResourceID> newTaskManagers) {
+        return notifyNewBlockedTaskManagersFunction.apply(newTaskManagers);
     }
 }

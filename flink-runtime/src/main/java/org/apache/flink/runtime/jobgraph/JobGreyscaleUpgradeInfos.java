@@ -35,7 +35,7 @@ public class JobGreyscaleUpgradeInfos implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
-    public static final String DEFAULT_VERSION = "default";
+    public static final String DEFAULT_VERSION = "0";
 
     /**
      * A key for an internal config option (intentionally prefixed with $internal to make this

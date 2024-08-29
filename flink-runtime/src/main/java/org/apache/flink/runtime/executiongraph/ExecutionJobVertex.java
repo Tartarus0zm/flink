@@ -427,6 +427,11 @@ public class ExecutionJobVertex
         return operatorCoordinators;
     }
 
+    @Nullable
+    public JobGreyscaleUpgradeInfos.UpgradeInfo getUpgradeInfos(int index) {
+        return upgradeInfos.get(index);
+    }
+
     public List<SourceCoordinator<?, ?>> getSourceCoordinators() {
         List<SourceCoordinator<?, ?>> sourceCoordinators = new ArrayList<>();
         for (OperatorCoordinatorHolder oph : operatorCoordinators) {

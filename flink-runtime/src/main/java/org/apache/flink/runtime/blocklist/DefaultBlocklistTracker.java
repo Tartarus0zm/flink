@@ -18,10 +18,13 @@
 
 package org.apache.flink.runtime.blocklist;
 
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
+
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
@@ -31,6 +34,7 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
 /** Default implementation of {@link BlocklistTracker}. */
 public class DefaultBlocklistTracker implements BlocklistTracker {
     private final Map<String, BlockedNode> blockedNodes = new HashMap<>();
+    private final Set<ResourceID> blockedTaskManagers = new HashSet<>();
 
     /**
      * Try to add a new blocked node record. If the node (identified by node id) already exists, the
@@ -56,6 +60,24 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
                 blockedNodes.put(nodeId, merged);
                 return AddStatus.MERGED;
             }
+            return AddStatus.NONE;
+        }
+    }
+
+    /**
+     * Try to add a new blocked task manager record. Do nothing if the node (identified by node id)
+     * already exists.
+     *
+     * @param newTaskManager the new blocked node record
+     * @return the add status
+     */
+    private AddStatus tryAdd(ResourceID newTaskManager) {
+        checkNotNull(newTaskManager);
+
+        if (!blockedTaskManagers.contains(newTaskManager)) {
+            blockedTaskManagers.add(newTaskManager);
+            return AddStatus.ADDED;
+        } else {
             return AddStatus.NONE;
         }
     }
@@ -87,14 +109,47 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
     }
 
     @Override
+    public BlockedTaskManagerAdditionResult addNewBlockedTaskManagers(
+            Collection<ResourceID> newTaskManagers) {
+        checkNotNull(newTaskManagers);
+
+        final Set<ResourceID> newlyTaskManagers = new HashSet<>();
+        for (ResourceID taskManager : newTaskManagers) {
+            AddStatus status = tryAdd(taskManager);
+            switch (status) {
+                case ADDED:
+                    newlyTaskManagers.add(taskManager);
+                    break;
+                case NONE:
+                    break;
+                default:
+                    throw new IllegalStateException(
+                            "Add or merge status " + status + " is not supported.");
+            }
+        }
+        return new BlockedTaskManagerAdditionResult(newlyTaskManagers);
+    }
+
+    @Override
     public boolean isBlockedNode(String nodeId) {
         checkNotNull(nodeId);
         return blockedNodes.containsKey(nodeId);
     }
 
     @Override
+    public boolean isBlockedTaskManager(ResourceID taskManagerId) {
+        checkNotNull(taskManagerId);
+        return blockedTaskManagers.contains(taskManagerId);
+    }
+
+    @Override
     public Set<String> getAllBlockedNodeIds() {
         return Collections.unmodifiableSet(blockedNodes.keySet());
+    }
+
+    @Override
+    public Collection<ResourceID> getAllBlockedTaskManagers() {
+        return Collections.unmodifiableCollection(blockedTaskManagers);
     }
 
     @Override

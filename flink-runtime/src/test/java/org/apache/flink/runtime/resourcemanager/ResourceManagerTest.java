@@ -664,8 +664,10 @@ class ResourceManagerTest {
         final Collection<BlockedNode> receivedBlockedNodes1 = new ArrayList<>();
         final Collection<BlockedNode> receivedBlockedNodes2 = new ArrayList<>();
 
-        final JobMasterGateway jobMasterGateway1 = createJobMasterGateway(receivedBlockedNodes1);
-        final JobMasterGateway jobMasterGateway2 = createJobMasterGateway(receivedBlockedNodes2);
+        final JobMasterGateway jobMasterGateway1 =
+                createJobMasterGatewayForBlockNode(receivedBlockedNodes1);
+        final JobMasterGateway jobMasterGateway2 =
+                createJobMasterGatewayForBlockNode(receivedBlockedNodes2);
 
         final JobLeaderIdService jobLeaderIdService =
                 TestingJobLeaderIdService.newBuilder()
@@ -716,6 +718,76 @@ class ResourceManagerTest {
 
         assertThat(receivedBlockedNodes1).containsExactly(blockedNode1);
         assertThat(receivedBlockedNodes2).containsExactlyInAnyOrder(blockedNode1, blockedNode2);
+    }
+
+    @ParameterizedTest
+    @EnumSource(SlotManagerType.class)
+    void testNewlyAddedBlockedTaskManagersWillBeSynchronizedToAllRegisteredJobMasters(
+            SlotManagerType slotManagerType) throws Exception {
+        final JobID jobId1 = JobID.generate();
+        final JobID jobId2 = JobID.generate();
+
+        final Collection<ResourceID> receivedBlockedTaskManager1 = new ArrayList<>();
+        final Collection<ResourceID> receivedBlockedTaskManager2 = new ArrayList<>();
+
+        final JobMasterGateway jobMasterGateway1 =
+                createJobMasterGatewayForBlockTaskManager(receivedBlockedTaskManager1);
+        final JobMasterGateway jobMasterGateway2 =
+                createJobMasterGatewayForBlockTaskManager(receivedBlockedTaskManager2);
+
+        final JobLeaderIdService jobLeaderIdService =
+                TestingJobLeaderIdService.newBuilder()
+                        .setGetLeaderIdFunction(
+                                jobId -> {
+                                    JobMasterGateway leader;
+                                    if (jobId.equals(jobId1)) {
+                                        leader = jobMasterGateway1;
+                                    } else if (jobId.equals(jobId2)) {
+                                        leader = jobMasterGateway2;
+                                    } else {
+                                        throw new IllegalArgumentException("Unknown job");
+                                    }
+                                    return CompletableFuture.completedFuture(
+                                            leader.getFencingToken());
+                                })
+                        .build();
+
+        resourceManager =
+                new ResourceManagerBuilder()
+                        .withJobLeaderIdService(jobLeaderIdService)
+                        .withBlocklistHandlerFactory(
+                                new DefaultBlocklistHandler.Factory(Duration.ofMillis(100L)))
+                        .withSlotManager(createSlotManager(slotManagerType))
+                        .buildAndStart();
+
+        final ResourceManagerGateway resourceManagerGateway =
+                resourceManager.getSelfGateway(ResourceManagerGateway.class);
+
+        // register the two job masters
+        registerJobMasterToResourceManager(resourceManagerGateway, jobMasterGateway1, jobId1);
+        registerJobMasterToResourceManager(resourceManagerGateway, jobMasterGateway2, jobId2);
+
+        // add blocked node 1
+        ResourceID resourceID1 = ResourceID.generate();
+        resourceManagerGateway
+                .notifyNewBlockedTaskManagers(Collections.singleton(resourceID1))
+                .get();
+
+        assertThat(receivedBlockedTaskManager1).containsExactly(resourceID1);
+        assertThat(receivedBlockedTaskManager2).containsExactly(resourceID1);
+
+        // disconnect job master 1
+        resourceManagerGateway.disconnectJobManager(
+                jobId1, JobStatus.FINISHED, new FlinkException("Test exception"));
+
+        // add blocked node 2
+        ResourceID resourceID2 = ResourceID.generate();
+        resourceManagerGateway
+                .notifyNewBlockedTaskManagers(Collections.singleton(resourceID2))
+                .get();
+
+        assertThat(receivedBlockedTaskManager1).containsExactly(resourceID1);
+        assertThat(receivedBlockedTaskManager2).containsExactlyInAnyOrder(resourceID1, resourceID2);
     }
 
     @ParameterizedTest
@@ -807,12 +879,28 @@ class ResourceManagerTest {
                 taskManagerId, instanceID, new SlotReport(slots), Time.seconds(5));
     }
 
-    private JobMasterGateway createJobMasterGateway(Collection<BlockedNode> receivedBlockedNodes) {
+    private JobMasterGateway createJobMasterGatewayForBlockNode(
+            Collection<BlockedNode> receivedBlockedNodes) {
         final TestingJobMasterGateway jobMasterGateway =
                 new TestingJobMasterGatewayBuilder()
                         .setNotifyNewBlockedNodesFunction(
                                 blockedNodes -> {
                                     receivedBlockedNodes.addAll(blockedNodes);
+                                    return CompletableFuture.completedFuture(Acknowledge.get());
+                                })
+                        .setAddress(UUID.randomUUID().toString())
+                        .build();
+        rpcService.registerGateway(jobMasterGateway.getAddress(), jobMasterGateway);
+        return jobMasterGateway;
+    }
+
+    private JobMasterGateway createJobMasterGatewayForBlockTaskManager(
+            Collection<ResourceID> receivedBlockedTaskManagers) {
+        final TestingJobMasterGateway jobMasterGateway =
+                new TestingJobMasterGatewayBuilder()
+                        .setNotifyNewBlockedTaskManagersFunction(
+                                blockedNodes -> {
+                                    receivedBlockedTaskManagers.addAll(blockedNodes);
                                     return CompletableFuture.completedFuture(Acknowledge.get());
                                 })
                         .setAddress(UUID.randomUUID().toString())

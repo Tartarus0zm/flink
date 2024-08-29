@@ -18,6 +18,8 @@
 
 package org.apache.flink.runtime.blocklist;
 
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
+
 import java.util.Collection;
 import java.util.Set;
 
@@ -34,12 +36,30 @@ public interface BlocklistTracker {
     BlockedNodeAdditionResult addNewBlockedNodes(Collection<BlockedNode> newNodes);
 
     /**
+     * Add new blocked taskmanager records. If a node (identified by resource id) already exists,
+     * the newly added one will be merged with the existing one.
+     *
+     * @param newTaskManagers the new blocked taskmanager records
+     * @return the addition result
+     */
+    BlockedTaskManagerAdditionResult addNewBlockedTaskManagers(
+            Collection<ResourceID> newTaskManagers);
+
+    /**
      * Returns whether the given node is blocked.
      *
      * @param nodeId ID of the node to query
      * @return true if the given node is blocked, otherwise false
      */
     boolean isBlockedNode(String nodeId);
+
+    /**
+     * Returns whether the given taskmanager is blocked.
+     *
+     * @param taskManagerId ID of the task manager to query
+     * @return true if the given task manager is blocked, otherwise false
+     */
+    boolean isBlockedTaskManager(ResourceID taskManagerId);
 
     /**
      * Get all blocked node ids.
@@ -54,6 +74,13 @@ public interface BlocklistTracker {
      * @return a collection containing all blocked nodes
      */
     Collection<BlockedNode> getAllBlockedNodes();
+
+    /**
+     * Get all blocked taskmanagers.
+     *
+     * @return a collection containing all blocked taskmanagers
+     */
+    Collection<ResourceID> getAllBlockedTaskManagers();
 
     /**
      * Remove timeout nodes.

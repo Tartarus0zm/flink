@@ -33,6 +33,7 @@ import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.queryablestate.KvStateID;
 import org.apache.flink.runtime.OperatorIDPair;
 import org.apache.flink.runtime.accumulators.AccumulatorSnapshot;
+import org.apache.flink.runtime.blocklist.BlocklistOperations;
 import org.apache.flink.runtime.checkpoint.CheckpointCoordinator;
 import org.apache.flink.runtime.checkpoint.CheckpointException;
 import org.apache.flink.runtime.checkpoint.CheckpointFailureReason;
@@ -45,6 +46,7 @@ import org.apache.flink.runtime.checkpoint.CheckpointsCleaner;
 import org.apache.flink.runtime.checkpoint.CompletedCheckpoint;
 import org.apache.flink.runtime.checkpoint.CompletedCheckpointStore;
 import org.apache.flink.runtime.checkpoint.TaskStateSnapshot;
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.deployment.TaskDeploymentDescriptorFactory;
 import org.apache.flink.runtime.execution.ExecutionState;
@@ -98,6 +100,7 @@ import org.apache.flink.runtime.scheduler.strategy.SchedulingExecutionVertex;
 import org.apache.flink.runtime.scheduler.strategy.SchedulingTopology;
 import org.apache.flink.runtime.state.KeyGroupRange;
 import org.apache.flink.runtime.state.KeyGroupRangeAssignment;
+import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
 import org.apache.flink.runtime.util.BoundedFIFOQueue;
 import org.apache.flink.runtime.util.IntArrayList;
 import org.apache.flink.util.ExceptionUtils;
@@ -112,6 +115,7 @@ import javax.annotation.Nullable;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -174,6 +178,8 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
 
     private final VertexEndOfDataListener vertexEndOfDataListener;
 
+    protected final BlocklistOperations blocklistOperations;
+
     public SchedulerBase(
             final Logger log,
             final JobGraph jobGraph,
@@ -187,7 +193,8 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
             final ComponentMainThreadExecutor mainThreadExecutor,
             final JobStatusListener jobStatusListener,
             final ExecutionGraphFactory executionGraphFactory,
-            final VertexParallelismStore vertexParallelismStore)
+            final VertexParallelismStore vertexParallelismStore,
+            final BlocklistOperations blocklistOperations)
             throws Exception {
 
         this.log = checkNotNull(log);
@@ -197,6 +204,8 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
         this.jobManagerJobMetricGroup = checkNotNull(jobManagerJobMetricGroup);
         this.executionVertexVersioner = checkNotNull(executionVertexVersioner);
         this.mainThreadExecutor = mainThreadExecutor;
+
+        this.blocklistOperations = checkNotNull(blocklistOperations);
 
         this.checkpointsCleaner = checkpointsCleaner;
         this.completedCheckpointStore =
@@ -577,7 +586,8 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
     protected abstract long getNumberOfRestarts();
 
     protected abstract void restartTasksWithDelay(
-            final FailureHandlingResult failureHandlingResult);
+            final FailureHandlingResult failureHandlingResult,
+            Collection<ResourceID> blockedTaskManagers);
 
     protected MarkPartitionFinishedStrategy getMarkPartitionFinishedStrategy() {
         // blocking partition always need mark finished.
@@ -623,19 +633,49 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
             String version,
             Map<JobVertexID, List<Integer>> tasks,
             Map<String, String> configs,
-            String userJar) {
-        JobGreyscaleUpgradeInfos newInfos =
-                executionGraph.updateJobUpgradeInfo(version, tasks, configs, userJar);
+            String userJar,
+            boolean diffWithOrigin) {
         Set<ExecutionVertexID> executionsToRestart = new HashSet<>();
+        Set<ResourceID> taskManagerToRestart = new HashSet<>();
+        // Filter the taskmanagers that should be restarted through the given restart task list
         tasks.forEach(
                 ((jobVertexID, indices) -> {
-                    Preconditions.checkNotNull(executionGraph.getJobVertex(jobVertexID));
+                    ExecutionJobVertex jobVertex =
+                            Preconditions.checkNotNull(executionGraph.getJobVertex(jobVertexID));
                     for (int index : indices) {
                         executionsToRestart.add(new ExecutionVertexID(jobVertexID, index));
+                        JobGreyscaleUpgradeInfos.UpgradeInfo old = jobVertex.getUpgradeInfos(index);
+                        if ((old == null && diffWithOrigin) || diffWithOld(configs, userJar, old)) {
+                            Optional.ofNullable(
+                                            jobVertex
+                                                    .getTaskVertices()[index]
+                                                    .getCurrentExecutionAttempt()
+                                                    .getAssignedResourceLocation())
+                                    .map(TaskManagerLocation::getResourceID)
+                                    .map(taskManagerToRestart::add);
+                        }
                     }
                 }));
+        // All the executions deployed on those taskmanagers should also be restarted.
+        executionGraph
+                .getAllExecutionVertices()
+                .forEach(
+                        executionVertex -> {
+                            if (taskManagerToRestart.contains(
+                                    executionVertex
+                                            .getCurrentExecutionAttempt()
+                                            .getAssignedResourceLocation()
+                                            .getResourceID())) {
+                                executionsToRestart.add(executionVertex.getID());
+                            }
+                        });
+        JobGreyscaleUpgradeInfos newInfos =
+                executionGraph.updateJobUpgradeInfo(version, tasks, configs, userJar);
         Preconditions.checkState(!executionsToRestart.isEmpty());
-        log.info("Restart tasks {}.", executionsToRestart);
+        log.info(
+                "Restart tasks {} and task managers {}.",
+                executionsToRestart,
+                taskManagerToRestart);
         restartTasksWithDelay(
                 FailureHandlingResult.restartable(
                         null,
@@ -644,8 +684,35 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
                         CompletableFuture.completedFuture(Collections.emptyMap()),
                         executionsToRestart,
                         0,
-                        false));
+                        false),
+                taskManagerToRestart);
         return newInfos;
+    }
+
+    private static boolean diffWithOld(
+            Map<String, String> configs,
+            String userJar,
+            JobGreyscaleUpgradeInfos.UpgradeInfo upgradeInfo) {
+        if (upgradeInfo == null) {
+            return false;
+        }
+        if (!upgradeInfo.getUserJar().equals(userJar)) {
+            return true;
+        }
+        for (Map.Entry<String, String> entry : configs.entrySet()) {
+            String key = entry.getKey();
+            String value = entry.getValue();
+            if (!upgradeInfo.getConfigs().containsKey(key)) {
+                return true;
+            }
+            Set<String> origin = new HashSet<>(Arrays.asList(value.split(",")));
+            Set<String> update =
+                    new HashSet<>(Arrays.asList(upgradeInfo.getConfigs().get(key).split(",")));
+            if (!origin.equals(update)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

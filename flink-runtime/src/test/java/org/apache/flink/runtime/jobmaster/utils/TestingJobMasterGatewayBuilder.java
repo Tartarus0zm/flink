@@ -186,6 +186,10 @@ public class TestingJobMasterGatewayBuilder {
             notifyNewBlockedNodesFunction =
                     ignored -> CompletableFuture.completedFuture(Acknowledge.get());
 
+    private Function<Collection<ResourceID>, CompletableFuture<Acknowledge>>
+            notifyNewBlockedTaskManagersFunction =
+                    ignored -> CompletableFuture.completedFuture(Acknowledge.get());
+
     private Supplier<CompletableFuture<Map<JobVertexID, Integer>>> maxParallelismPerVertexSupplier =
             () -> CompletableFuture.completedFuture(Collections.emptyMap());
 
@@ -441,6 +445,13 @@ public class TestingJobMasterGatewayBuilder {
         return this;
     }
 
+    public TestingJobMasterGatewayBuilder setNotifyNewBlockedTaskManagersFunction(
+            Function<Collection<ResourceID>, CompletableFuture<Acknowledge>>
+                    notifyNewBlockedTaskManagersFunction) {
+        this.notifyNewBlockedTaskManagersFunction = notifyNewBlockedTaskManagersFunction;
+        return this;
+    }
+
     public TestingJobMasterGatewayBuilder setMaxParallelismPerVertexSupplier(
             Supplier<CompletableFuture<Map<JobVertexID, Integer>>>
                     maxParallelismPerVertexSupplier) {
@@ -507,6 +518,7 @@ public class TestingJobMasterGatewayBuilder {
                 requestJobResourceRequirementsSupplier,
                 updateJobResourceRequirementsFunction,
                 getPartitionWithMetricsFunction,
-                greyscaleUpgradeJobFunction);
+                greyscaleUpgradeJobFunction,
+                notifyNewBlockedTaskManagersFunction);
     }
 }

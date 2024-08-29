@@ -24,6 +24,7 @@ import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.SlowTaskDetectorOptions;
 import org.apache.flink.runtime.blocklist.BlockedNode;
 import org.apache.flink.runtime.blocklist.BlocklistOperations;
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutorServiceAdapter;
 import org.apache.flink.runtime.execution.ExecutionState;
@@ -535,10 +536,16 @@ class SpeculativeExecutionTest {
 
     private static class TestBlocklistOperations implements BlocklistOperations {
         private final List<BlockedNode> blockedNodes = new ArrayList<>();
+        private final List<ResourceID> blockedTaskManagers = new ArrayList<>();
 
         @Override
         public void addNewBlockedNodes(Collection<BlockedNode> newNodes) {
             blockedNodes.addAll(newNodes);
+        }
+
+        @Override
+        public void addNewBlockedTaskManagers(Collection<ResourceID> newTaskManagers) {
+            blockedTaskManagers.addAll(newTaskManagers);
         }
 
         public Set<String> getAllBlockedNodeIds() {

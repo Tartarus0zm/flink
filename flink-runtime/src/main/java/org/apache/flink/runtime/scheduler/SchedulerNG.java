@@ -114,7 +114,8 @@ public interface SchedulerNG extends GlobalFailureHandler, AutoCloseableAsync {
             String version,
             Map<JobVertexID, List<Integer>> tasks,
             Map<String, String> configs,
-            String userJar);
+            String userJar,
+            boolean diffWithOrigin);
 
     // ------------------------------------------------------------------------------------
     // Methods below do not belong to Scheduler but are included due to historical reasons

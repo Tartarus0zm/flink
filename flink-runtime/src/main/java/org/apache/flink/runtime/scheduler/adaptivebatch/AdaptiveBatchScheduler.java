@@ -196,7 +196,8 @@ public class AdaptiveBatchScheduler extends DefaultScheduler {
                 rpcTimeout,
                 computeVertexParallelismStoreForDynamicGraph(
                         jobGraph.getVertices(), defaultMaxParallelism),
-                new DefaultExecutionDeployer.Factory());
+                new DefaultExecutionDeployer.Factory(),
+                blocklistOperations);
 
         this.logicalTopology = DefaultLogicalTopology.fromJobGraph(jobGraph);
 

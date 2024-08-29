@@ -41,6 +41,14 @@ public interface BlocklistHandler {
     void addNewBlockedNodes(Collection<BlockedNode> newNodes);
 
     /**
+     * Add new blocked taskmanager records. If a node (identified by resource id) already exists,
+     * the newly added one will be merged with the existing one.
+     *
+     * @param newTaskManagers the new blocked taskmanager records
+     */
+    void addNewBlockedTaskManagers(Collection<ResourceID> newTaskManagers);
+
+    /**
      * Returns whether the given task manager is blocked (located on blocked nodes).
      *
      * @param taskManagerId ID of the task manager to query

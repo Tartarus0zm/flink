@@ -147,10 +147,45 @@ public class DefaultBlocklistHandler implements BlocklistHandler, AutoCloseable 
     }
 
     @Override
+    public void addNewBlockedTaskManagers(Collection<ResourceID> newTaskManagers) {
+        assertRunningInMainThread();
+
+        if (newTaskManagers.isEmpty()) {
+            return;
+        }
+
+        BlockedTaskManagerAdditionResult result =
+                blocklistTracker.addNewBlockedTaskManagers(newTaskManagers);
+        Collection<ResourceID> newlyAddedTaskManagers = result.getNewlyAddedTaskManagers();
+
+        if (!newlyAddedTaskManagers.isEmpty()) {
+            if (log.isDebugEnabled()) {
+                log.debug(
+                        "Newly added {} blocked task managers, details: {}."
+                                + " Total {} blocked task managers currently, details: {}.",
+                        newlyAddedTaskManagers.size(),
+                        newlyAddedTaskManagers,
+                        blocklistTracker.getAllBlockedNodes().size(),
+                        blocklistTracker.getAllBlockedNodes());
+            } else {
+                log.info(
+                        "Newly added {} blocked task managers. Total {} blocked nodes currently.",
+                        newlyAddedTaskManagers.size(),
+                        blocklistTracker.getAllBlockedNodes().size());
+            }
+
+            blocklistListeners.forEach(
+                    listener -> listener.notifyNewBlockedTaskManagers(newlyAddedTaskManagers));
+            blocklistContext.blockTaskManagers(newlyAddedTaskManagers);
+        }
+    }
+
+    @Override
     public boolean isBlockedTaskManager(ResourceID taskManagerId) {
         assertRunningInMainThread();
-        String nodeId = checkNotNull(taskManagerNodeIdRetriever.apply(taskManagerId));
-        return blocklistTracker.isBlockedNode(nodeId);
+        String nodeId = taskManagerNodeIdRetriever.apply(taskManagerId);
+        return blocklistTracker.isBlockedNode(nodeId)
+                || blocklistTracker.isBlockedTaskManager(taskManagerId);
     }
 
     @Override
@@ -170,6 +205,11 @@ public class DefaultBlocklistHandler implements BlocklistHandler, AutoCloseable 
             Collection<BlockedNode> allBlockedNodes = blocklistTracker.getAllBlockedNodes();
             if (!allBlockedNodes.isEmpty()) {
                 blocklistListener.notifyNewBlockedNodes(allBlockedNodes);
+            }
+            Collection<ResourceID> allBlockedTaskManagers =
+                    blocklistTracker.getAllBlockedTaskManagers();
+            if (!allBlockedTaskManagers.isEmpty()) {
+                blocklistListener.notifyNewBlockedTaskManagers(allBlockedTaskManagers);
             }
         }
     }

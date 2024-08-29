@@ -908,6 +908,13 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
         return CompletableFuture.completedFuture(Acknowledge.get());
     }
 
+    @Override
+    public CompletableFuture<Acknowledge> notifyNewBlockedTaskManagers(
+            Collection<ResourceID> newTaskManagers) {
+        blocklistHandler.addNewBlockedTaskManagers(newTaskManagers);
+        return CompletableFuture.completedFuture(Acknowledge.get());
+    }
+
     // ------------------------------------------------------------------------
     //  Internal methods
     // ------------------------------------------------------------------------
@@ -1510,6 +1517,16 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 
         @Override
         public void unblockResources(Collection<BlockedNode> unBlockedNodes) {
+            // when a node is unblocked, we should trigger the resource requirements because the
+            // slots on this node become available again.
+            slotManager.triggerResourceRequirementsCheck();
+        }
+
+        @Override
+        public void blockTaskManagers(Collection<ResourceID> blockedTaskManagers) {}
+
+        @Override
+        public void unblockTaskManagers(Collection<ResourceID> unblockedTaskManagers) {
             // when a node is unblocked, we should trigger the resource requirements because the
             // slots on this node become available again.
             slotManager.triggerResourceRequirementsCheck();

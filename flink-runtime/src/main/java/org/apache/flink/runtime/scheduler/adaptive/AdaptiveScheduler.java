@@ -836,7 +836,8 @@ public class AdaptiveScheduler
             String version,
             Map<JobVertexID, List<Integer>> tasks,
             Map<String, String> configs,
-            String userJar) {
+            String userJar,
+            boolean diffWithOrigin) {
         throw new UnsupportedOperationException(
                 "Adaptive scheduler do not support greyscale upgrade.");
     }

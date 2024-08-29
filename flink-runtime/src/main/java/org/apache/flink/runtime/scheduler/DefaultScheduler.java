@@ -24,9 +24,11 @@ import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.core.failure.FailureEnricher;
 import org.apache.flink.core.failure.FailureEnricher.Context;
+import org.apache.flink.runtime.blocklist.BlocklistOperations;
 import org.apache.flink.runtime.checkpoint.CheckpointRecoveryFactory;
 import org.apache.flink.runtime.checkpoint.CheckpointsCleaner;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.execution.ExecutionState;
@@ -135,7 +137,8 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
             final ShuffleMaster<?> shuffleMaster,
             final Time rpcTimeout,
             final VertexParallelismStore vertexParallelismStore,
-            final ExecutionDeployer.Factory executionDeployerFactory)
+            final ExecutionDeployer.Factory executionDeployerFactory,
+            final BlocklistOperations blocklistOperations)
             throws Exception {
 
         super(
@@ -151,7 +154,8 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
                 mainThreadExecutor,
                 jobStatusListener,
                 executionGraphFactory,
-                vertexParallelismStore);
+                vertexParallelismStore,
+                blocklistOperations);
 
         this.log = log;
 
@@ -332,7 +336,7 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 
     protected void maybeRestartTasks(final FailureHandlingResult failureHandlingResult) {
         if (failureHandlingResult.canRestart()) {
-            restartTasksWithDelay(failureHandlingResult);
+            restartTasksWithDelay(failureHandlingResult, Collections.emptyList());
         } else {
             failJob(
                     failureHandlingResult.getError(),
@@ -341,7 +345,9 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
         }
     }
 
-    protected void restartTasksWithDelay(final FailureHandlingResult failureHandlingResult) {
+    protected void restartTasksWithDelay(
+            final FailureHandlingResult failureHandlingResult,
+            Collection<ResourceID> blockedTaskManagers) {
         final Set<ExecutionVertexID> verticesToRestart =
                 failureHandlingResult.getVerticesToRestart();
 
@@ -376,6 +382,8 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
                         FutureUtils.assertNoException(
                                 cancelFuture.thenRunAsync(
                                         () -> {
+                                            blocklistOperations.addNewBlockedTaskManagers(
+                                                    blockedTaskManagers);
                                             archiveFromFailureHandlingResult(
                                                     failureHandlingResultSnapshot);
                                             restartTasks(executionVertexVersions, globalRecovery);

@@ -26,10 +26,12 @@ import org.apache.flink.configuration.JobManagerOptions.HybridPartitionDataConsu
 import org.apache.flink.core.failure.FailureEnricher;
 import org.apache.flink.runtime.blob.BlobWriter;
 import org.apache.flink.runtime.blob.VoidBlobWriter;
+import org.apache.flink.runtime.blocklist.BlockedNode;
 import org.apache.flink.runtime.blocklist.BlocklistOperations;
 import org.apache.flink.runtime.checkpoint.CheckpointRecoveryFactory;
 import org.apache.flink.runtime.checkpoint.CheckpointsCleaner;
 import org.apache.flink.runtime.checkpoint.StandaloneCheckpointRecoveryFactory;
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.executiongraph.ExecutionJobVertex;
 import org.apache.flink.runtime.executiongraph.JobStatusListener;
@@ -115,7 +117,14 @@ public class DefaultSchedulerBuilder {
             createCustomParallelismDecider(1);
     private int defaultMaxParallelism =
             BatchExecutionOptions.ADAPTIVE_AUTO_PARALLELISM_MAX_PARALLELISM.defaultValue();
-    private BlocklistOperations blocklistOperations = ignore -> {};
+    private BlocklistOperations blocklistOperations =
+            new BlocklistOperations() {
+                @Override
+                public void addNewBlockedNodes(Collection<BlockedNode> newNodes) {}
+
+                @Override
+                public void addNewBlockedTaskManagers(Collection<ResourceID> newTaskManagers) {}
+            };
     private HybridPartitionDataConsumeConstraint hybridPartitionDataConsumeConstraint =
             HybridPartitionDataConsumeConstraint.UNFINISHED_PRODUCERS;
     private InputConsumableDecider.Factory inputConsumableDeciderFactory =
@@ -326,7 +335,8 @@ public class DefaultSchedulerBuilder {
                 shuffleMaster,
                 rpcTimeout,
                 computeVertexParallelismStore(jobGraph),
-                executionDeployerFactory);
+                executionDeployerFactory,
+                blocklistOperations);
     }
 
     public AdaptiveBatchScheduler buildAdaptiveBatchJobScheduler() throws Exception {

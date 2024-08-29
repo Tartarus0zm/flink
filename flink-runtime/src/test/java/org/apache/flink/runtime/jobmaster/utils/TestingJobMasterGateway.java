@@ -208,6 +208,8 @@ public class TestingJobMasterGateway implements JobMasterGateway {
 
     private final Function<Collection<BlockedNode>, CompletableFuture<Acknowledge>>
             notifyNewBlockedNodesFunction;
+    private final Function<Collection<ResourceID>, CompletableFuture<Acknowledge>>
+            notifyNewBlockedTaskManagersFunction;
 
     private final Supplier<CompletableFuture<JobResourceRequirements>>
             requestJobResourceRequirementsSupplier;
@@ -347,7 +349,10 @@ public class TestingJobMasterGateway implements JobMasterGateway {
                                             Map<String, String>,
                                             String>,
                                     CompletableFuture<JobGreyscaleUpgradeInfos>>
-                            greyscaleUpgradeJobFunction) {
+                            greyscaleUpgradeJobFunction,
+            @Nonnull
+                    Function<Collection<ResourceID>, CompletableFuture<Acknowledge>>
+                            notifyNewBlockedTaskManagersFunction) {
         this.address = address;
         this.hostname = hostname;
         this.cancelFunction = cancelFunction;
@@ -382,6 +387,7 @@ public class TestingJobMasterGateway implements JobMasterGateway {
         this.updateJobResourceRequirementsFunction = updateJobResourceRequirementsFunction;
         this.getPartitionWithMetricsFunction = getPartitionWithMetricsFunction;
         this.greyscaleUpgradeJobFunction = greyscaleUpgradeJobFunction;
+        this.notifyNewBlockedTaskManagersFunction = notifyNewBlockedTaskManagersFunction;
     }
 
     @Override
@@ -626,6 +632,12 @@ public class TestingJobMasterGateway implements JobMasterGateway {
     @Override
     public CompletableFuture<Acknowledge> notifyNewBlockedNodes(Collection<BlockedNode> newNodes) {
         return notifyNewBlockedNodesFunction.apply(newNodes);
+    }
+
+    @Override
+    public CompletableFuture<Acknowledge> notifyNewBlockedTaskManagers(
+            Collection<ResourceID> newTaskManagers) {
+        return notifyNewBlockedTaskManagersFunction.apply(newTaskManagers);
     }
 
     @Override

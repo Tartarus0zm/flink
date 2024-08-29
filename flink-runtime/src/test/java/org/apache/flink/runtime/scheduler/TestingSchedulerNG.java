@@ -20,7 +20,7 @@ package org.apache.flink.runtime.scheduler;
 
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
-import org.apache.flink.api.java.tuple.Tuple4;
+import org.apache.flink.api.java.tuple.Tuple5;
 import org.apache.flink.core.execution.CheckpointType;
 import org.apache.flink.core.execution.SavepointFormatType;
 import org.apache.flink.queryablestate.KvStateID;
@@ -74,7 +74,12 @@ public class TestingSchedulerNG implements SchedulerNG {
     private final Supplier<JobResourceRequirements> requestJobResourceRequirementsSupplier;
     private final Consumer<JobResourceRequirements> updateJobResourceRequirementsConsumer;
     private final Function<
-                    Tuple4<String, Map<JobVertexID, List<Integer>>, Map<String, String>, String>,
+                    Tuple5<
+                            String,
+                            Map<JobVertexID, List<Integer>>,
+                            Map<String, String>,
+                            String,
+                            Boolean>,
                     JobGreyscaleUpgradeInfos>
             updateJobUpgradeInfoFunction;
 
@@ -90,11 +95,12 @@ public class TestingSchedulerNG implements SchedulerNG {
             Supplier<JobResourceRequirements> requestJobResourceRequirementsSupplier,
             Consumer<JobResourceRequirements> updateJobResourceRequirementsConsumer,
             Function<
-                            Tuple4<
+                            Tuple5<
                                     String,
                                     Map<JobVertexID, List<Integer>>,
                                     Map<String, String>,
-                                    String>,
+                                    String,
+                                    Boolean>,
                             JobGreyscaleUpgradeInfos>
                     updateJobUpgradeInfoFunction) {
         this.jobTerminationFuture = jobTerminationFuture;
@@ -226,8 +232,10 @@ public class TestingSchedulerNG implements SchedulerNG {
             String version,
             Map<JobVertexID, List<Integer>> tasks,
             Map<String, String> configs,
-            String userJar) {
-        return updateJobUpgradeInfoFunction.apply(Tuple4.of(version, tasks, configs, userJar));
+            String userJar,
+            boolean diffWithOrigin) {
+        return updateJobUpgradeInfoFunction.apply(
+                Tuple5.of(version, tasks, configs, userJar, diffWithOrigin));
     }
 
     @Override
@@ -310,11 +318,12 @@ public class TestingSchedulerNG implements SchedulerNG {
                     throw new UnsupportedOperationException("Not supported.");
                 };
         private Function<
-                        Tuple4<
+                        Tuple5<
                                 String,
                                 Map<JobVertexID, List<Integer>>,
                                 Map<String, String>,
-                                String>,
+                                String,
+                                Boolean>,
                         JobGreyscaleUpgradeInfos>
                 updateJobUpgradeInfoFunction =
                         ignored -> {
@@ -370,11 +379,12 @@ public class TestingSchedulerNG implements SchedulerNG {
 
         public Builder setUpdateJobUpgradeInfoFunction(
                 Function<
-                                Tuple4<
+                                Tuple5<
                                         String,
                                         Map<JobVertexID, List<Integer>>,
                                         Map<String, String>,
-                                        String>,
+                                        String,
+                                        Boolean>,
                                 JobGreyscaleUpgradeInfos>
                         updateJobUpgradeInfoFunction) {
             this.updateJobUpgradeInfoFunction = updateJobUpgradeInfoFunction;

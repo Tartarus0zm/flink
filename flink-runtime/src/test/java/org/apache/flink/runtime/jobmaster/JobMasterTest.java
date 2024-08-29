@@ -28,11 +28,17 @@ import org.apache.flink.api.common.time.Time;
 import org.apache.flink.api.java.ClosureCleaner;
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.api.java.tuple.Tuple3;
+import org.apache.flink.api.java.tuple.Tuple5;
 import org.apache.flink.configuration.BlobServerOptions;
+import org.apache.flink.configuration.CacheAgentOptions;
+import org.apache.flink.configuration.CheckpointingOptions;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.DeploymentOptions;
 import org.apache.flink.configuration.HeartbeatManagerOptions;
 import org.apache.flink.configuration.JobManagerOptions;
+import org.apache.flink.configuration.PipelineOptions;
 import org.apache.flink.configuration.RestartStrategyOptions;
+import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.core.execution.SavepointFormatType;
 import org.apache.flink.core.io.InputSplit;
 import org.apache.flink.core.io.InputSplitAssigner;
@@ -52,7 +58,6 @@ import org.apache.flink.runtime.checkpoint.StandaloneCompletedCheckpointStore;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
-import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.deployment.ResultPartitionDeploymentDescriptor;
 import org.apache.flink.runtime.deployment.TaskDeploymentDescriptor;
 import org.apache.flink.runtime.execution.ExecutionState;
@@ -66,7 +71,6 @@ import org.apache.flink.runtime.heartbeat.HeartbeatServices;
 import org.apache.flink.runtime.heartbeat.HeartbeatServicesImpl;
 import org.apache.flink.runtime.heartbeat.TestingHeartbeatServices;
 import org.apache.flink.runtime.highavailability.TestingHighAvailabilityServices;
-import org.apache.flink.runtime.instance.SimpleSlotContext;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionType;
 import org.apache.flink.runtime.io.network.partition.TestingJobMasterPartitionTracker;
@@ -75,26 +79,18 @@ import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
 import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.jobgraph.JobGraphBuilder;
 import org.apache.flink.runtime.jobgraph.JobGraphTestUtils;
+import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.JobResourceRequirements;
 import org.apache.flink.runtime.jobgraph.JobVertex;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobgraph.SavepointRestoreSettings;
 import org.apache.flink.runtime.jobgraph.tasks.AbstractInvokable;
 import org.apache.flink.runtime.jobmanager.PartitionProducerDisposedException;
-import org.apache.flink.runtime.jobmanager.slots.TaskManagerGateway;
-import org.apache.flink.runtime.jobmaster.slotpool.DeclarativeSlotPoolFactory;
-import org.apache.flink.runtime.jobmaster.slotpool.FreeSlotInfoTracker;
-import org.apache.flink.runtime.jobmaster.slotpool.FreeSlotInfoTrackerTestUtils;
-import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlot;
-import org.apache.flink.runtime.jobmaster.slotpool.SlotPool;
-import org.apache.flink.runtime.jobmaster.slotpool.SlotPoolService;
-import org.apache.flink.runtime.jobmaster.slotpool.SlotPoolServiceFactory;
 import org.apache.flink.runtime.jobmaster.slotpool.TestingSlotPoolServiceBuilder;
 import org.apache.flink.runtime.jobmaster.utils.JobMasterBuilder;
 import org.apache.flink.runtime.leaderretrieval.SettableLeaderRetrievalService;
 import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.registration.RegistrationResponse;
-import org.apache.flink.runtime.resourcemanager.ResourceManagerGateway;
 import org.apache.flink.runtime.resourcemanager.ResourceManagerId;
 import org.apache.flink.runtime.resourcemanager.utils.TestingResourceManagerGateway;
 import org.apache.flink.runtime.rpc.RpcUtils;
@@ -117,7 +113,6 @@ import org.apache.flink.runtime.taskexecutor.TestingTaskExecutorGatewayBuilder;
 import org.apache.flink.runtime.taskexecutor.slot.SlotOffer;
 import org.apache.flink.runtime.taskmanager.LocalUnresolvedTaskManagerLocation;
 import org.apache.flink.runtime.taskmanager.TaskExecutionState;
-import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
 import org.apache.flink.runtime.taskmanager.UnresolvedTaskManagerLocation;
 import org.apache.flink.runtime.testtasks.NoOpInvokable;
 import org.apache.flink.runtime.testutils.CommonTestUtils;
@@ -125,7 +120,6 @@ import org.apache.flink.runtime.util.NettyShuffleDescriptorBuilder;
 import org.apache.flink.runtime.util.TestingFatalErrorHandler;
 import org.apache.flink.testutils.TestingUtils;
 import org.apache.flink.util.FlinkException;
-import org.apache.flink.util.FlinkRuntimeException;
 import org.apache.flink.util.InstantiationUtil;
 import org.apache.flink.util.TestLoggerExtension;
 import org.apache.flink.util.concurrent.FutureUtils;
@@ -140,7 +134,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
 
 import java.io.File;
 import java.io.IOException;
@@ -152,7 +145,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -316,6 +308,272 @@ class JobMasterTest {
     }
 
     @Test
+    void testGreyscaleUpgradeJob_userJarNotChange() throws Exception {
+        final String version = "123";
+        final String userJar = "a.jar";
+        final Map<String, String> configs = Collections.emptyMap();
+        final JobVertexID jobVertexID = new JobVertexID();
+
+        configuration.set(DeploymentOptions.INTERNAL_TARGET, DeploymentOptions.K8S_PREFIX);
+        configuration.set(CacheAgentOptions.BLOB_ENABLE, true);
+        configuration.set(PipelineOptions.JOB_BLOB_JARS, Collections.singletonList(userJar));
+        configuration.set(CheckpointingOptions.APPROXIMATE_LOCAL_RECOVERY, true);
+
+        final CompletableFuture<
+                        Tuple5<
+                                String,
+                                Map<JobVertexID, List<Integer>>,
+                                Map<String, String>,
+                                String,
+                                Boolean>>
+                completableFuture = new CompletableFuture<>();
+        final TestingSchedulerNG testingSchedulerNG =
+                TestingSchedulerNG.newBuilder()
+                        .setUpdateJobUpgradeInfoFunction(
+                                tuple5 -> {
+                                    completableFuture.complete(tuple5);
+                                    JobGreyscaleUpgradeInfos info = new JobGreyscaleUpgradeInfos();
+                                    info.updateJobInfos(tuple5.f0, tuple5.f1, tuple5.f2, tuple5.f3);
+                                    return info;
+                                })
+                        .build();
+        try (final JobMaster jobMaster =
+                new JobMasterBuilder(jobGraph, rpcService)
+                        .withConfiguration(configuration)
+                        .withSlotPoolServiceSchedulerFactory(
+                                DefaultSlotPoolServiceSchedulerFactory.create(
+                                        TestingSlotPoolServiceBuilder.newBuilder(),
+                                        new TestingSchedulerNGFactory(testingSchedulerNG)))
+                        .createJobMaster()) {
+
+            jobMaster.start();
+
+            final JobMasterGateway jobMasterGateway =
+                    jobMaster.getSelfGateway(JobMasterGateway.class);
+
+            CompletableFuture<JobGreyscaleUpgradeInfos> infoFuture =
+                    jobMasterGateway.greyscaleUpgradeJob(
+                            version,
+                            Collections.singletonMap(jobVertexID, Collections.singletonList(0)),
+                            configs,
+                            userJar,
+                            testingTimeout);
+
+            assertThat(infoFuture.get().getUpgradeInfosOfVertex(jobVertexID)).isNotEmpty();
+            assertThat(infoFuture.get().getUpgradeInfosOfVertex(jobVertexID)).containsKey(0);
+            assertThat(infoFuture.get().getUpgradeInfosOfVertex(jobVertexID).get(0).getVersion())
+                    .isEqualTo(version);
+            assertThat(infoFuture.get().getUpgradeInfosOfVertex(jobVertexID).get(0).getUserJar())
+                    .isEqualTo(userJar);
+            assertThat(infoFuture.get().getUpgradeInfosOfVertex(jobVertexID).get(0).getConfigs())
+                    .isEqualTo(configs);
+
+            assertThat(completableFuture).isCompleted();
+            assertThat(completableFuture.get().f4).isFalse();
+        }
+    }
+
+    @Test
+    void testGreyscaleUpgradeJob_userJarChange() throws Exception {
+        final String version = "123";
+        final String userJar = "a.jar";
+        final Map<String, String> configs = Collections.emptyMap();
+        final JobVertexID jobVertexID = new JobVertexID();
+
+        configuration.set(DeploymentOptions.INTERNAL_TARGET, DeploymentOptions.K8S_PREFIX);
+        configuration.set(CacheAgentOptions.BLOB_ENABLE, true);
+        configuration.set(PipelineOptions.JOB_BLOB_JARS, Collections.singletonList("b.jar"));
+        configuration.set(CheckpointingOptions.APPROXIMATE_LOCAL_RECOVERY, true);
+
+        final CompletableFuture<
+                        Tuple5<
+                                String,
+                                Map<JobVertexID, List<Integer>>,
+                                Map<String, String>,
+                                String,
+                                Boolean>>
+                completableFuture = new CompletableFuture<>();
+        final TestingSchedulerNG testingSchedulerNG =
+                TestingSchedulerNG.newBuilder()
+                        .setUpdateJobUpgradeInfoFunction(
+                                tuple5 -> {
+                                    completableFuture.complete(tuple5);
+                                    JobGreyscaleUpgradeInfos info = new JobGreyscaleUpgradeInfos();
+                                    info.updateJobInfos(tuple5.f0, tuple5.f1, tuple5.f2, tuple5.f3);
+                                    return info;
+                                })
+                        .build();
+        try (final JobMaster jobMaster =
+                new JobMasterBuilder(jobGraph, rpcService)
+                        .withConfiguration(configuration)
+                        .withSlotPoolServiceSchedulerFactory(
+                                DefaultSlotPoolServiceSchedulerFactory.create(
+                                        TestingSlotPoolServiceBuilder.newBuilder(),
+                                        new TestingSchedulerNGFactory(testingSchedulerNG)))
+                        .createJobMaster()) {
+
+            jobMaster.start();
+
+            final JobMasterGateway jobMasterGateway =
+                    jobMaster.getSelfGateway(JobMasterGateway.class);
+
+            CompletableFuture<JobGreyscaleUpgradeInfos> infoFuture =
+                    jobMasterGateway.greyscaleUpgradeJob(
+                            version,
+                            Collections.singletonMap(jobVertexID, Collections.singletonList(0)),
+                            configs,
+                            userJar,
+                            testingTimeout);
+
+            assertThat(infoFuture.get().getUpgradeInfosOfVertex(jobVertexID)).isNotEmpty();
+            assertThat(infoFuture.get().getUpgradeInfosOfVertex(jobVertexID)).containsKey(0);
+            assertThat(infoFuture.get().getUpgradeInfosOfVertex(jobVertexID).get(0).getVersion())
+                    .isEqualTo(version);
+            assertThat(infoFuture.get().getUpgradeInfosOfVertex(jobVertexID).get(0).getUserJar())
+                    .isEqualTo(userJar);
+            assertThat(infoFuture.get().getUpgradeInfosOfVertex(jobVertexID).get(0).getConfigs())
+                    .isEqualTo(configs);
+
+            assertThat(completableFuture).isCompleted();
+            assertThat(completableFuture.get().f4).isTrue();
+        }
+    }
+
+    @Test
+    void testGreyscaleUpgradeJob_artifactNotChange() throws Exception {
+        final String version = "123";
+        final String userJar = "";
+        final Map<String, String> configs =
+                Collections.singletonMap(TaskManagerOptions.BLOB_JARS.key(), "c.jar,b.jar,a.jar");
+        final JobVertexID jobVertexID = new JobVertexID();
+
+        configuration.set(DeploymentOptions.INTERNAL_TARGET, DeploymentOptions.K8S_PREFIX);
+        configuration.set(CacheAgentOptions.BLOB_ENABLE, true);
+        configuration.set(TaskManagerOptions.BLOB_JARS, Arrays.asList("a.jar", "b.jar", "c.jar"));
+        configuration.set(CheckpointingOptions.APPROXIMATE_LOCAL_RECOVERY, true);
+
+        final CompletableFuture<
+                        Tuple5<
+                                String,
+                                Map<JobVertexID, List<Integer>>,
+                                Map<String, String>,
+                                String,
+                                Boolean>>
+                completableFuture = new CompletableFuture<>();
+        final TestingSchedulerNG testingSchedulerNG =
+                TestingSchedulerNG.newBuilder()
+                        .setUpdateJobUpgradeInfoFunction(
+                                tuple5 -> {
+                                    completableFuture.complete(tuple5);
+                                    JobGreyscaleUpgradeInfos info = new JobGreyscaleUpgradeInfos();
+                                    info.updateJobInfos(tuple5.f0, tuple5.f1, tuple5.f2, tuple5.f3);
+                                    return info;
+                                })
+                        .build();
+        try (final JobMaster jobMaster =
+                new JobMasterBuilder(jobGraph, rpcService)
+                        .withConfiguration(configuration)
+                        .withSlotPoolServiceSchedulerFactory(
+                                DefaultSlotPoolServiceSchedulerFactory.create(
+                                        TestingSlotPoolServiceBuilder.newBuilder(),
+                                        new TestingSchedulerNGFactory(testingSchedulerNG)))
+                        .createJobMaster()) {
+
+            jobMaster.start();
+
+            final JobMasterGateway jobMasterGateway =
+                    jobMaster.getSelfGateway(JobMasterGateway.class);
+
+            CompletableFuture<JobGreyscaleUpgradeInfos> infoFuture =
+                    jobMasterGateway.greyscaleUpgradeJob(
+                            version,
+                            Collections.singletonMap(jobVertexID, Collections.singletonList(0)),
+                            configs,
+                            userJar,
+                            testingTimeout);
+
+            assertThat(infoFuture.get().getUpgradeInfosOfVertex(jobVertexID)).isNotEmpty();
+            assertThat(infoFuture.get().getUpgradeInfosOfVertex(jobVertexID)).containsKey(0);
+            assertThat(infoFuture.get().getUpgradeInfosOfVertex(jobVertexID).get(0).getVersion())
+                    .isEqualTo(version);
+            assertThat(infoFuture.get().getUpgradeInfosOfVertex(jobVertexID).get(0).getUserJar())
+                    .isEqualTo(userJar);
+            assertThat(infoFuture.get().getUpgradeInfosOfVertex(jobVertexID).get(0).getConfigs())
+                    .isEqualTo(configs);
+
+            assertThat(completableFuture).isCompleted();
+            assertThat(completableFuture.get().f4).isFalse();
+        }
+    }
+
+    @Test
+    void testGreyscaleUpgradeJob_artifactChange() throws Exception {
+        final String version = "123";
+        final String userJar = "";
+        final Map<String, String> configs =
+                Collections.singletonMap(TaskManagerOptions.BLOB_JARS.key(), "d.jar,b.jar,a.jar");
+        final JobVertexID jobVertexID = new JobVertexID();
+
+        configuration.set(DeploymentOptions.INTERNAL_TARGET, DeploymentOptions.K8S_PREFIX);
+        configuration.set(CacheAgentOptions.BLOB_ENABLE, true);
+        configuration.set(TaskManagerOptions.BLOB_JARS, Arrays.asList("a.jar", "b.jar", "c.jar"));
+        configuration.set(CheckpointingOptions.APPROXIMATE_LOCAL_RECOVERY, true);
+
+        final CompletableFuture<
+                        Tuple5<
+                                String,
+                                Map<JobVertexID, List<Integer>>,
+                                Map<String, String>,
+                                String,
+                                Boolean>>
+                completableFuture = new CompletableFuture<>();
+        final TestingSchedulerNG testingSchedulerNG =
+                TestingSchedulerNG.newBuilder()
+                        .setUpdateJobUpgradeInfoFunction(
+                                tuple5 -> {
+                                    completableFuture.complete(tuple5);
+                                    JobGreyscaleUpgradeInfos info = new JobGreyscaleUpgradeInfos();
+                                    info.updateJobInfos(tuple5.f0, tuple5.f1, tuple5.f2, tuple5.f3);
+                                    return info;
+                                })
+                        .build();
+        try (final JobMaster jobMaster =
+                new JobMasterBuilder(jobGraph, rpcService)
+                        .withConfiguration(configuration)
+                        .withSlotPoolServiceSchedulerFactory(
+                                DefaultSlotPoolServiceSchedulerFactory.create(
+                                        TestingSlotPoolServiceBuilder.newBuilder(),
+                                        new TestingSchedulerNGFactory(testingSchedulerNG)))
+                        .createJobMaster()) {
+
+            jobMaster.start();
+
+            final JobMasterGateway jobMasterGateway =
+                    jobMaster.getSelfGateway(JobMasterGateway.class);
+
+            CompletableFuture<JobGreyscaleUpgradeInfos> infoFuture =
+                    jobMasterGateway.greyscaleUpgradeJob(
+                            version,
+                            Collections.singletonMap(jobVertexID, Collections.singletonList(0)),
+                            configs,
+                            userJar,
+                            testingTimeout);
+
+            assertThat(infoFuture.get().getUpgradeInfosOfVertex(jobVertexID)).isNotEmpty();
+            assertThat(infoFuture.get().getUpgradeInfosOfVertex(jobVertexID)).containsKey(0);
+            assertThat(infoFuture.get().getUpgradeInfosOfVertex(jobVertexID).get(0).getVersion())
+                    .isEqualTo(version);
+            assertThat(infoFuture.get().getUpgradeInfosOfVertex(jobVertexID).get(0).getUserJar())
+                    .isEqualTo(userJar);
+            assertThat(infoFuture.get().getUpgradeInfosOfVertex(jobVertexID).get(0).getConfigs())
+                    .isEqualTo(configs);
+
+            assertThat(completableFuture).isCompleted();
+            assertThat(completableFuture.get().f4).isTrue();
+        }
+    }
+
+    @Test
     void testHeartbeatTimeoutWithTaskManager() throws Exception {
         runHeartbeatTest(
                 new TestingTaskExecutorGatewayBuilder()
@@ -433,7 +691,8 @@ class JobMasterTest {
                         .withHeartbeatServices(new HeartbeatServicesImpl(5L, 1000L))
                         .withSlotPoolServiceSchedulerFactory(
                                 DefaultSlotPoolServiceSchedulerFactory.create(
-                                        new TestingSlotPoolFactory(hasReceivedSlotOffers),
+                                        new JobMasterTestUtils.TestingSlotPoolFactory(
+                                                hasReceivedSlotOffers),
                                         new DefaultSchedulerFactory()))
                         .createJobMaster()) {
 
@@ -470,188 +729,6 @@ class JobMasterTest {
 
             // make sure that no assertion has been violated
             assertionFuture.get();
-        }
-    }
-
-    private static final class TestingSlotPoolFactory implements SlotPoolServiceFactory {
-
-        private final OneShotLatch hasReceivedSlotOffers;
-
-        public TestingSlotPoolFactory(OneShotLatch hasReceivedSlotOffers) {
-            this.hasReceivedSlotOffers = hasReceivedSlotOffers;
-        }
-
-        @Nonnull
-        @Override
-        public SlotPoolService createSlotPoolService(
-                @Nonnull JobID jobId, DeclarativeSlotPoolFactory declarativeSlotPoolFactory) {
-            return new TestingSlotPool(jobId, hasReceivedSlotOffers);
-        }
-    }
-
-    private static final class TestingSlotPool implements SlotPool, SlotPoolService {
-
-        private final JobID jobId;
-
-        private final OneShotLatch hasReceivedSlotOffers;
-
-        private final Map<ResourceID, Collection<SlotInfo>> registeredSlots;
-
-        private TestingSlotPool(JobID jobId, OneShotLatch hasReceivedSlotOffers) {
-            this.jobId = jobId;
-            this.hasReceivedSlotOffers = hasReceivedSlotOffers;
-            this.registeredSlots = new HashMap<>(16);
-        }
-
-        @Override
-        public void start(
-                JobMasterId jobMasterId,
-                String newJobManagerAddress,
-                ComponentMainThreadExecutor jmMainThreadScheduledExecutor) {}
-
-        @Override
-        public void close() {
-            clear();
-        }
-
-        private void clear() {
-            registeredSlots.clear();
-        }
-
-        @Override
-        public void connectToResourceManager(ResourceManagerGateway resourceManagerGateway) {
-            throw new UnsupportedOperationException(
-                    "TestingSlotPool does not support this operation.");
-        }
-
-        @Override
-        public void disconnectResourceManager() {
-            throw new UnsupportedOperationException(
-                    "TestingSlotPool does not support this operation.");
-        }
-
-        @Override
-        public boolean registerTaskManager(ResourceID resourceID) {
-            registeredSlots.computeIfAbsent(resourceID, ignored -> new ArrayList<>(16));
-            return true;
-        }
-
-        @Override
-        public boolean releaseTaskManager(ResourceID resourceId, Exception cause) {
-            registeredSlots.remove(resourceId);
-            return true;
-        }
-
-        @Override
-        public void releaseFreeSlotsOnTaskManager(ResourceID taskManagerId, Exception cause) {
-            throw new UnsupportedOperationException(
-                    "TestingSlotPool does not support this operation.");
-        }
-
-        @Override
-        public Collection<SlotOffer> offerSlots(
-                TaskManagerLocation taskManagerLocation,
-                TaskManagerGateway taskManagerGateway,
-                Collection<SlotOffer> offers) {
-            hasReceivedSlotOffers.trigger();
-            final Collection<SlotInfo> slotInfos =
-                    Optional.ofNullable(registeredSlots.get(taskManagerLocation.getResourceID()))
-                            .orElseThrow(
-                                    () -> new FlinkRuntimeException("TaskManager not registered."));
-
-            int slotIndex = slotInfos.size();
-
-            for (SlotOffer offer : offers) {
-                slotInfos.add(
-                        new SimpleSlotContext(
-                                offer.getAllocationId(),
-                                taskManagerLocation,
-                                slotIndex,
-                                taskManagerGateway));
-                slotIndex++;
-            }
-
-            return offers;
-        }
-
-        @Override
-        public Optional<ResourceID> failAllocation(
-                @Nullable ResourceID resourceID, AllocationID allocationId, Exception cause) {
-            throw new UnsupportedOperationException(
-                    "TestingSlotPool does not support this operation.");
-        }
-
-        @Override
-        public FreeSlotInfoTracker getFreeSlotInfoTracker() {
-            Map<AllocationID, SlotInfo> freeSlots =
-                    registeredSlots.values().stream()
-                            .flatMap(Collection::stream)
-                            .collect(Collectors.toMap(SlotInfo::getAllocationId, s -> s));
-            return FreeSlotInfoTrackerTestUtils.createDefaultFreeSlotInfoTracker(freeSlots);
-        }
-
-        @Override
-        public Collection<SlotInfo> getAllocatedSlotsInformation() {
-            return Collections.emptyList();
-        }
-
-        @Override
-        public Optional<PhysicalSlot> allocateAvailableSlot(
-                @Nonnull SlotRequestId slotRequestId,
-                @Nonnull AllocationID allocationID,
-                @Nonnull ResourceProfile requirementProfile) {
-            throw new UnsupportedOperationException(
-                    "TestingSlotPool does not support this operation.");
-        }
-
-        @Nonnull
-        @Override
-        public CompletableFuture<PhysicalSlot> requestNewAllocatedSlot(
-                @Nonnull SlotRequestId slotRequestId,
-                @Nonnull ResourceProfile resourceProfile,
-                @Nonnull Collection<AllocationID> preferredAllocations,
-                @Nullable Time timeout) {
-            return new CompletableFuture<>();
-        }
-
-        @Nonnull
-        @Override
-        public CompletableFuture<PhysicalSlot> requestNewAllocatedBatchSlot(
-                @Nonnull SlotRequestId slotRequestId,
-                @Nonnull ResourceProfile resourceProfile,
-                @Nonnull Collection<AllocationID> preferredAllocations) {
-            return new CompletableFuture<>();
-        }
-
-        @Override
-        public void disableBatchSlotRequestTimeoutCheck() {
-            // no action and no exception is expected
-        }
-
-        @Override
-        public AllocatedSlotReport createAllocatedSlotReport(ResourceID taskManagerId) {
-            final Collection<SlotInfo> slotInfos =
-                    registeredSlots.getOrDefault(taskManagerId, Collections.emptyList());
-
-            final List<AllocatedSlotInfo> allocatedSlotInfos =
-                    slotInfos.stream()
-                            .map(
-                                    slotInfo ->
-                                            new AllocatedSlotInfo(
-                                                    slotInfo.getPhysicalSlotNumber(),
-                                                    slotInfo.getAllocationId()))
-                            .collect(Collectors.toList());
-
-            return new AllocatedSlotReport(jobId, allocatedSlotInfos);
-        }
-
-        @Override
-        public void setIsJobRestarting(boolean isJobRestarting) {}
-
-        @Override
-        public void releaseSlot(@Nonnull SlotRequestId slotRequestId, @Nullable Throwable cause) {
-            throw new UnsupportedOperationException(
-                    "TestingSlotPool does not support this operation.");
         }
     }
 
@@ -2236,12 +2313,12 @@ class JobMasterTest {
                     new CompletableFuture<>();
 
             final TestingResourceManagerGateway resourceManagerGatewayA =
-                    createResourceManagerGateway(
+                    createResourceManagerGatewayForBlockNode(
                             firstReceivedBlockedNodeFutureOfA,
                             secondReceivedBlockedNodeFutureOfA,
                             jobManagerRegistrationFutureA);
             final TestingResourceManagerGateway resourceManagerGatewayB =
-                    createResourceManagerGateway(
+                    createResourceManagerGatewayForBlockNode(
                             firstReceivedBlockedNodeFutureOfB,
                             new CompletableFuture<>(),
                             jobManagerRegistrationFutureB);
@@ -2271,6 +2348,142 @@ class JobMasterTest {
             assertThat(firstReceivedBlockedNodeFutureOfB.get())
                     .containsExactlyInAnyOrder(blockedNode1, blockedNode2);
             assertThat(secondReceivedBlockedNodeFutureOfA).isNotDone();
+        }
+    }
+
+    @Test
+    void testBlockTaskManagersWillTriggerReleaseFreeSlots() throws Exception {
+        JobVertex jobVertex = new JobVertex("jobVertex");
+        jobVertex.setInvokableClass(NoOpInvokable.class);
+        jobVertex.setParallelism(2);
+        final JobGraph jobGraph = JobGraphTestUtils.streamingJobGraph(jobVertex);
+
+        final LocalUnresolvedTaskManagerLocation taskManagerLocation =
+                new LocalUnresolvedTaskManagerLocation();
+
+        final CompletableFuture<AllocationID> freedSlotFuture1 = new CompletableFuture<>();
+        final CompletableFuture<AllocationID> freedSlotFuture2 = new CompletableFuture<>();
+        final TestingTaskExecutorGateway testingTaskExecutorGateway =
+                new TestingTaskExecutorGatewayBuilder()
+                        .setFreeSlotFunction(
+                                (allocationID, throwable) -> {
+                                    if (!freedSlotFuture1.isDone()) {
+                                        freedSlotFuture1.complete(allocationID);
+                                    } else if (!freedSlotFuture2.isDone()) {
+                                        freedSlotFuture2.complete(allocationID);
+                                    }
+                                    return CompletableFuture.completedFuture(Acknowledge.get());
+                                })
+                        .createTestingTaskExecutorGateway();
+
+        try (final JobMaster jobMaster =
+                new JobMasterBuilder(jobGraph, rpcService)
+                        .withConfiguration(configuration)
+                        .withHighAvailabilityServices(haServices)
+                        .withHeartbeatServices(heartbeatServices)
+                        .withBlocklistHandlerFactory(
+                                new DefaultBlocklistHandler.Factory(Duration.ofMillis((100L))))
+                        .createJobMaster()) {
+
+            jobMaster.start();
+
+            final JobMasterGateway jobMasterGateway = jobMaster.getGateway();
+
+            final Collection<SlotOffer> slotOffers =
+                    registerSlotsAtJobMaster(
+                            2,
+                            jobMasterGateway,
+                            jobGraph.getJobID(),
+                            testingTaskExecutorGateway,
+                            taskManagerLocation);
+
+            // check that we accepted the offered slot
+            assertThat(slotOffers).hasSize(2);
+
+            waitUntilAllExecutionsAreScheduledOrDeployed(jobMasterGateway);
+
+            // 1 slot reserved, 1 slot free
+            jobMasterGateway
+                    .updateTaskExecutionState(
+                            SchedulerTestingUtils.createFinishedTaskExecutionState(
+                                    getExecutions(jobMasterGateway)
+                                            .iterator()
+                                            .next()
+                                            .getAttemptId()))
+                    .get();
+
+            jobMasterGateway
+                    .notifyNewBlockedTaskManagers(
+                            Collections.singleton(taskManagerLocation.getResourceID()))
+                    .get();
+
+            assertThat(freedSlotFuture1).isDone();
+            assertThat(freedSlotFuture2).isNotDone();
+        }
+    }
+
+    @Test
+    void testNewlyAddedBlockedTaskManagersWillBeSynchronizedToResourceManager() throws Exception {
+        try (final JobMaster jobMaster =
+                new JobMasterBuilder(jobGraph, rpcService)
+                        .withConfiguration(configuration)
+                        .withHighAvailabilityServices(haServices)
+                        .withBlocklistHandlerFactory(
+                                new DefaultBlocklistHandler.Factory(Duration.ofMillis(100L)))
+                        .createJobMaster()) {
+
+            jobMaster.start();
+
+            final JobMasterGateway jobMasterGateway = jobMaster.getGateway();
+
+            CompletableFuture<Void> jobManagerRegistrationFutureA = new CompletableFuture<>();
+            CompletableFuture<Void> jobManagerRegistrationFutureB = new CompletableFuture<>();
+
+            CompletableFuture<Collection<ResourceID>> firstReceivedBlockedTaskManagersFutureOfA =
+                    new CompletableFuture<>();
+            CompletableFuture<Collection<ResourceID>> secondReceivedBlockedTaskManagersFutureOfA =
+                    new CompletableFuture<>();
+
+            CompletableFuture<Collection<ResourceID>> firstReceivedBlockedTaskManagersFutureOfB =
+                    new CompletableFuture<>();
+
+            final TestingResourceManagerGateway resourceManagerGatewayA =
+                    createResourceManagerGatewayForBlockTaskManager(
+                            firstReceivedBlockedTaskManagersFutureOfA,
+                            secondReceivedBlockedTaskManagersFutureOfA,
+                            jobManagerRegistrationFutureA);
+            final TestingResourceManagerGateway resourceManagerGatewayB =
+                    createResourceManagerGatewayForBlockTaskManager(
+                            firstReceivedBlockedTaskManagersFutureOfB,
+                            new CompletableFuture<>(),
+                            jobManagerRegistrationFutureB);
+
+            // notify resource manager A as leader
+            notifyResourceManagerLeaderListeners(resourceManagerGatewayA);
+
+            // wait job manager register
+            jobManagerRegistrationFutureA.get();
+
+            // add blocked node 1
+            ResourceID resourceID1 = ResourceID.generate();
+            jobMasterGateway.notifyNewBlockedTaskManagers(Collections.singleton(resourceID1)).get();
+
+            assertThat(firstReceivedBlockedTaskManagersFutureOfA.get())
+                    .containsExactly(resourceID1);
+
+            // notify resource manager B as leader
+            notifyResourceManagerLeaderListeners(resourceManagerGatewayB);
+
+            // wait job manager register
+            jobManagerRegistrationFutureB.get();
+
+            // add blocked node 2
+            ResourceID resourceID2 = ResourceID.generate();
+            jobMasterGateway.notifyNewBlockedTaskManagers(Collections.singleton(resourceID2)).get();
+
+            assertThat(firstReceivedBlockedTaskManagersFutureOfB.get())
+                    .containsExactlyInAnyOrder(resourceID1, resourceID2);
+            assertThat(secondReceivedBlockedTaskManagersFutureOfA).isNotDone();
         }
     }
 
@@ -2389,7 +2602,7 @@ class JobMasterTest {
         }
     }
 
-    private TestingResourceManagerGateway createResourceManagerGateway(
+    private TestingResourceManagerGateway createResourceManagerGatewayForBlockNode(
             CompletableFuture<Collection<BlockedNode>> firstReceivedBlockedNodeFuture,
             CompletableFuture<Collection<BlockedNode>> secondReceivedBlockedNodeFuture,
             CompletableFuture<Void> jobManagerRegistrationFuture) {
@@ -2404,6 +2617,34 @@ class JobMasterTest {
                         firstReceivedBlockedNodeFuture.complete(blockedNodes);
                     } else if (!secondReceivedBlockedNodeFuture.isDone()) {
                         secondReceivedBlockedNodeFuture.complete(blockedNodes);
+                    }
+                    return CompletableFuture.completedFuture(Acknowledge.get());
+                });
+
+        resourceManagerGateway.setRegisterJobManagerFunction(
+                (ignoredA, ignoredB, ignoredC, ignoredD) -> {
+                    jobManagerRegistrationFuture.complete(null);
+                    return CompletableFuture.completedFuture(
+                            resourceManagerGateway.getJobMasterRegistrationSuccess());
+                });
+        return resourceManagerGateway;
+    }
+
+    private TestingResourceManagerGateway createResourceManagerGatewayForBlockTaskManager(
+            CompletableFuture<Collection<ResourceID>> firstReceivedBlockedNodeFuture,
+            CompletableFuture<Collection<ResourceID>> secondReceivedBlockedNodeFuture,
+            CompletableFuture<Void> jobManagerRegistrationFuture) {
+        final TestingResourceManagerGateway resourceManagerGateway =
+                new TestingResourceManagerGateway();
+
+        rpcService.registerGateway(resourceManagerGateway.getAddress(), resourceManagerGateway);
+
+        resourceManagerGateway.setNotifyNewBlockedTaskManagersFunction(
+                blockedTaskManagers -> {
+                    if (!firstReceivedBlockedNodeFuture.isDone()) {
+                        firstReceivedBlockedNodeFuture.complete(blockedTaskManagers);
+                    } else if (!secondReceivedBlockedNodeFuture.isDone()) {
+                        secondReceivedBlockedNodeFuture.complete(blockedTaskManagers);
                     }
                     return CompletableFuture.completedFuture(Acknowledge.get());
                 });

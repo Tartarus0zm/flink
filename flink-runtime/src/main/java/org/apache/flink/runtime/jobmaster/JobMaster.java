@@ -35,11 +35,13 @@ import org.apache.flink.runtime.blob.BlobWriter;
 import org.apache.flink.runtime.blocklist.BlockedNode;
 import org.apache.flink.runtime.blocklist.BlocklistContext;
 import org.apache.flink.runtime.blocklist.BlocklistHandler;
+import org.apache.flink.runtime.blocklist.BlocklistOperations;
 import org.apache.flink.runtime.blocklist.BlocklistUtils;
 import org.apache.flink.runtime.checkpoint.CheckpointMetrics;
 import org.apache.flink.runtime.checkpoint.CheckpointStatsSnapshot;
 import org.apache.flink.runtime.checkpoint.CompletedCheckpoint;
 import org.apache.flink.runtime.checkpoint.TaskStateSnapshot;
+import org.apache.flink.runtime.client.ClientUtils;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.execution.ExecutionState;
@@ -112,6 +114,7 @@ import org.apache.flink.util.FlinkRuntimeException;
 import org.apache.flink.util.InstantiationUtil;
 import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.SerializedValue;
+import org.apache.flink.util.StringUtils;
 import org.apache.flink.util.concurrent.FutureUtils;
 
 import org.slf4j.Logger;
@@ -424,7 +427,18 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
                         fatalErrorHandler,
                         jobStatusListener,
                         failureEnrichers,
-                        blocklistHandler::addNewBlockedNodes);
+                        new BlocklistOperations() {
+                            @Override
+                            public void addNewBlockedNodes(Collection<BlockedNode> newNodes) {
+                                blocklistHandler.addNewBlockedNodes(newNodes);
+                            }
+
+                            @Override
+                            public void addNewBlockedTaskManagers(
+                                    Collection<ResourceID> newTaskManagers) {
+                                blocklistHandler.addNewBlockedTaskManagers(newTaskManagers);
+                            }
+                        });
 
         return scheduler;
     }
@@ -520,9 +534,33 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
                         .getConfiguration()
                         .getBoolean(CheckpointingOptions.APPROXIMATE_LOCAL_RECOVERY),
                 "Greyscale update only available in approximate local recovery mode.");
+        boolean diffWithOrigin = compareUpgradeInfoWithOrigin(userJar, configs);
         log.info("Start greyscale upgrade job {}.", jobGraph.getJobID());
         return CompletableFuture.completedFuture(
-                schedulerNG.updateJobUpgradeInfo(version, tasks, configs, userJar));
+                schedulerNG.updateJobUpgradeInfo(version, tasks, configs, userJar, diffWithOrigin));
+    }
+
+    private boolean compareUpgradeInfoWithOrigin(String userJar, Map<String, String> configs) {
+        if (!StringUtils.isNullOrWhitespaceOnly(userJar)) {
+            if (ClientUtils.getPreUploadUserJars(jobMasterConfiguration.getConfiguration()).size()
+                            != 1
+                    || !ClientUtils.getPreUploadUserJars(jobMasterConfiguration.getConfiguration())
+                            .get(0)
+                            .equals(userJar)) {
+                return true;
+            }
+        }
+        if (!configs.isEmpty()) {
+            Set<String> origin =
+                    new HashSet<>(
+                            ClientUtils.getUserArtifactsFromConfig(
+                                    jobMasterConfiguration.getConfiguration()));
+            Configuration newConf = new Configuration(jobMasterConfiguration.getConfiguration());
+            newConf.addAll(Configuration.fromMap(configs));
+            Set<String> update = new HashSet<>(ClientUtils.getUserArtifactsFromConfig(newConf));
+            return !origin.equals(update);
+        }
+        return false;
     }
 
     /**
@@ -1122,6 +1160,13 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
     @Override
     public CompletableFuture<Acknowledge> notifyNewBlockedNodes(Collection<BlockedNode> newNodes) {
         blocklistHandler.addNewBlockedNodes(newNodes);
+        return CompletableFuture.completedFuture(Acknowledge.get());
+    }
+
+    @Override
+    public CompletableFuture<Acknowledge> notifyNewBlockedTaskManagers(
+            Collection<ResourceID> newTaskManagers) {
+        blocklistHandler.addNewBlockedTaskManagers(newTaskManagers);
         return CompletableFuture.completedFuture(Acknowledge.get());
     }
 
@@ -1743,5 +1788,26 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
 
         @Override
         public void unblockResources(Collection<BlockedNode> unblockedNodes) {}
+
+        @Override
+        public void blockTaskManagers(Collection<ResourceID> blockedTaskManagers) {
+            Collection<ResourceID> blockedTaskMangers =
+                    registeredTaskManagers.keySet().stream()
+                            .filter(blockedTaskManagers::contains)
+                            .collect(Collectors.toList());
+
+            blockedTaskMangers.forEach(
+                    taskManagerId -> {
+                        Exception cause =
+                                new FlinkRuntimeException(
+                                        String.format(
+                                                "TaskManager %s is blocked.",
+                                                taskManagerId.getStringWithMetadata()));
+                        slotPoolService.releaseFreeSlotsOnTaskManager(taskManagerId, cause);
+                    });
+        }
+
+        @Override
+        public void unblockTaskManagers(Collection<ResourceID> unblockedTaskManagers) {}
     }
 }

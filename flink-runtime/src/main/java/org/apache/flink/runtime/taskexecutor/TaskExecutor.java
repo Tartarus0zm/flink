@@ -23,9 +23,7 @@ import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.BatchExecutionOptions;
 import org.apache.flink.configuration.ClusterOptions;
-import org.apache.flink.configuration.ConfigOption;
 import org.apache.flink.configuration.Configuration;
-import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.management.jmx.JMXService;
 import org.apache.flink.runtime.accumulators.AccumulatorSnapshot;
 import org.apache.flink.runtime.blob.BlobKey;
@@ -873,25 +871,11 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
         if (upgradeInfo == null) {
             return;
         }
-        upgradeInfo
-                .getConfigs()
-                .forEach(
-                        (key, value) -> {
-                            Preconditions.checkState(
-                                    key.equals(TaskManagerOptions.BLOB_JARS.key())
-                                            || key.equals(TaskManagerOptions.HDFS_JARS.key()));
-                            ConfigOption<?> optionKey =
-                                    key.equals(TaskManagerOptions.BLOB_JARS.key())
-                                            ? TaskManagerOptions.BLOB_JARS
-                                            : TaskManagerOptions.HDFS_JARS;
-                            log.info(
-                                    "Upgrade the config {} from {} to {} for task of job {}.",
-                                    key,
-                                    configuration.get(optionKey),
-                                    value,
-                                    jobInformation.getJobId());
-                            configuration.setString(key, value);
-                        });
+        log.info(
+                "Upgrade the configs {} for task of job {}.",
+                upgradeInfo.getConfigs(),
+                jobInformation.getJobId());
+        configuration.addAll(Configuration.fromMap(upgradeInfo.getConfigs()));
         if (!StringUtils.isNullOrWhitespaceOnly(upgradeInfo.getUserJar())) {
             Preconditions.checkState(
                     KubernetesCommonUtils.isKubernetesExecutionMode(configuration),

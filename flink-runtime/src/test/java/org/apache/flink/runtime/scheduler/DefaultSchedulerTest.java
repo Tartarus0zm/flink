@@ -66,6 +66,7 @@ import org.apache.flink.runtime.io.network.partition.TestingJobMasterPartitionTr
 import org.apache.flink.runtime.jobgraph.DistributionPattern;
 import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.jobgraph.JobGraphTestUtils;
+import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.JobVertex;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobgraph.tasks.AbstractInvokable;
@@ -310,7 +311,7 @@ public class DefaultSchedulerTest extends TestLogger {
     }
 
     @Test
-    void restartAfterGreyscaleUpgrade() {
+    void restartAfterGreyscaleUpgrade_sameWithOrigin() {
         final JobGraph jobGraph = singleJobVertexJobGraph(2);
         final JobVertex onlyJobVertex = getOnlyJobVertex(jobGraph);
 
@@ -323,7 +324,8 @@ public class DefaultSchedulerTest extends TestLogger {
                 "1",
                 Collections.singletonMap(onlyJobVertex.getID(), Collections.singletonList(0)),
                 Collections.emptyMap(),
-                "abc.jar");
+                "abc.jar",
+                false);
         final ExecutionAttemptID attemptId =
                 scheduler
                         .requestJob()
@@ -335,6 +337,280 @@ public class DefaultSchedulerTest extends TestLogger {
         assertThat(testExecutionOperations.getCanceledExecutions()).containsExactly(attemptId);
 
         scheduler.updateTaskExecutionState(createCanceledTaskExecutionState(attemptId));
+
+        taskRestartExecutor.triggerScheduledTasks();
+
+        assertThat(testExecutionOperations.getDeployedVertices())
+                .containsExactlyInAnyOrder(
+                        executionVertexId0, executionVertexId1, executionVertexId0);
+    }
+
+    @Test
+    void restartAfterGreyscaleUpgrade_diffWithOrigin() {
+        final JobGraph jobGraph = singleJobVertexJobGraph(2);
+        final JobVertex onlyJobVertex = getOnlyJobVertex(jobGraph);
+
+        final TaskManagerLocation taskManagerLocation = new LocalTaskManagerLocation();
+        final TestingLogicalSlotBuilder logicalSlotBuilder = new TestingLogicalSlotBuilder();
+        logicalSlotBuilder.setTaskManagerLocation(taskManagerLocation);
+
+        executionSlotAllocatorFactory = new TestExecutionSlotAllocatorFactory(logicalSlotBuilder);
+
+        final DefaultScheduler scheduler = createSchedulerAndStartScheduling(jobGraph);
+        final ExecutionVertexID executionVertexId0 =
+                new ExecutionVertexID(onlyJobVertex.getID(), 0);
+        final ExecutionVertexID executionVertexId1 =
+                new ExecutionVertexID(onlyJobVertex.getID(), 1);
+        scheduler.updateJobUpgradeInfo(
+                "1",
+                Collections.singletonMap(onlyJobVertex.getID(), Collections.singletonList(0)),
+                Collections.emptyMap(),
+                "abc.jar",
+                true);
+        final ExecutionAttemptID attemptId0 =
+                scheduler
+                        .requestJob()
+                        .getArchivedExecutionGraph()
+                        .getJobVertex(onlyJobVertex.getID())
+                        .getTaskVertices()[0]
+                        .getCurrentExecutionAttempt()
+                        .getAttemptId();
+        final ExecutionAttemptID attemptId1 =
+                scheduler
+                        .requestJob()
+                        .getArchivedExecutionGraph()
+                        .getJobVertex(onlyJobVertex.getID())
+                        .getTaskVertices()[1]
+                        .getCurrentExecutionAttempt()
+                        .getAttemptId();
+        assertThat(testExecutionOperations.getCanceledExecutions())
+                .containsExactlyInAnyOrder(attemptId0, attemptId1);
+
+        scheduler.updateTaskExecutionState(createCanceledTaskExecutionState(attemptId0));
+        scheduler.updateTaskExecutionState(createCanceledTaskExecutionState(attemptId1));
+
+        taskRestartExecutor.triggerScheduledTasks();
+
+        assertThat(testExecutionOperations.getDeployedVertices())
+                .containsExactlyInAnyOrder(
+                        executionVertexId0,
+                        executionVertexId1,
+                        executionVertexId0,
+                        executionVertexId1);
+    }
+
+    @Test
+    void restartAfterGreyscaleUpgrade_diffConfig() {
+        final JobGraph jobGraph = singleJobVertexJobGraph(2);
+        final JobVertex onlyJobVertex = getOnlyJobVertex(jobGraph);
+
+        final TaskManagerLocation taskManagerLocation = new LocalTaskManagerLocation();
+        final TestingLogicalSlotBuilder logicalSlotBuilder = new TestingLogicalSlotBuilder();
+        logicalSlotBuilder.setTaskManagerLocation(taskManagerLocation);
+
+        executionSlotAllocatorFactory = new TestExecutionSlotAllocatorFactory(logicalSlotBuilder);
+
+        final DefaultScheduler scheduler = createSchedulerAndStartScheduling(jobGraph);
+        final ExecutionVertexID executionVertexId0 =
+                new ExecutionVertexID(onlyJobVertex.getID(), 0);
+        final ExecutionVertexID executionVertexId1 =
+                new ExecutionVertexID(onlyJobVertex.getID(), 1);
+        scheduler
+                .getExecutionJobVertex(onlyJobVertex.getID())
+                .updateUpgradeInfo(
+                        Collections.singletonMap(
+                                0,
+                                new JobGreyscaleUpgradeInfos.UpgradeInfo(
+                                        "2", Collections.singletonMap("a", "c,b"), "")));
+        scheduler.updateJobUpgradeInfo(
+                "1",
+                Collections.singletonMap(onlyJobVertex.getID(), Collections.singletonList(0)),
+                Collections.singletonMap("a", "d,b"),
+                "",
+                false);
+        final ExecutionAttemptID attemptId0 =
+                scheduler
+                        .requestJob()
+                        .getArchivedExecutionGraph()
+                        .getJobVertex(onlyJobVertex.getID())
+                        .getTaskVertices()[0]
+                        .getCurrentExecutionAttempt()
+                        .getAttemptId();
+        final ExecutionAttemptID attemptId1 =
+                scheduler
+                        .requestJob()
+                        .getArchivedExecutionGraph()
+                        .getJobVertex(onlyJobVertex.getID())
+                        .getTaskVertices()[1]
+                        .getCurrentExecutionAttempt()
+                        .getAttemptId();
+        assertThat(testExecutionOperations.getCanceledExecutions())
+                .containsExactlyInAnyOrder(attemptId0, attemptId1);
+
+        scheduler.updateTaskExecutionState(createCanceledTaskExecutionState(attemptId0));
+        scheduler.updateTaskExecutionState(createCanceledTaskExecutionState(attemptId1));
+
+        taskRestartExecutor.triggerScheduledTasks();
+
+        assertThat(testExecutionOperations.getDeployedVertices())
+                .containsExactlyInAnyOrder(
+                        executionVertexId0,
+                        executionVertexId1,
+                        executionVertexId0,
+                        executionVertexId1);
+    }
+
+    @Test
+    void restartAfterGreyscaleUpgrade_sameConfig() {
+        final JobGraph jobGraph = singleJobVertexJobGraph(2);
+        final JobVertex onlyJobVertex = getOnlyJobVertex(jobGraph);
+
+        final TaskManagerLocation taskManagerLocation = new LocalTaskManagerLocation();
+        final TestingLogicalSlotBuilder logicalSlotBuilder = new TestingLogicalSlotBuilder();
+        logicalSlotBuilder.setTaskManagerLocation(taskManagerLocation);
+
+        executionSlotAllocatorFactory = new TestExecutionSlotAllocatorFactory(logicalSlotBuilder);
+
+        final DefaultScheduler scheduler = createSchedulerAndStartScheduling(jobGraph);
+        final ExecutionVertexID executionVertexId0 =
+                new ExecutionVertexID(onlyJobVertex.getID(), 0);
+        final ExecutionVertexID executionVertexId1 =
+                new ExecutionVertexID(onlyJobVertex.getID(), 1);
+        scheduler
+                .getExecutionJobVertex(onlyJobVertex.getID())
+                .updateUpgradeInfo(
+                        Collections.singletonMap(
+                                0,
+                                new JobGreyscaleUpgradeInfos.UpgradeInfo(
+                                        "2", Collections.singletonMap("a", "c,b"), "")));
+        scheduler.updateJobUpgradeInfo(
+                "1",
+                Collections.singletonMap(onlyJobVertex.getID(), Collections.singletonList(0)),
+                Collections.singletonMap("a", "b,c"),
+                "",
+                true);
+        final ExecutionAttemptID attemptId0 =
+                scheduler
+                        .requestJob()
+                        .getArchivedExecutionGraph()
+                        .getJobVertex(onlyJobVertex.getID())
+                        .getTaskVertices()[0]
+                        .getCurrentExecutionAttempt()
+                        .getAttemptId();
+        assertThat(testExecutionOperations.getCanceledExecutions())
+                .containsExactlyInAnyOrder(attemptId0);
+
+        scheduler.updateTaskExecutionState(createCanceledTaskExecutionState(attemptId0));
+
+        taskRestartExecutor.triggerScheduledTasks();
+
+        assertThat(testExecutionOperations.getDeployedVertices())
+                .containsExactlyInAnyOrder(
+                        executionVertexId0, executionVertexId1, executionVertexId0);
+    }
+
+    @Test
+    void restartAfterGreyscaleUpgrade_diffUserJar() {
+        final JobGraph jobGraph = singleJobVertexJobGraph(2);
+        final JobVertex onlyJobVertex = getOnlyJobVertex(jobGraph);
+
+        final TaskManagerLocation taskManagerLocation = new LocalTaskManagerLocation();
+        final TestingLogicalSlotBuilder logicalSlotBuilder = new TestingLogicalSlotBuilder();
+        logicalSlotBuilder.setTaskManagerLocation(taskManagerLocation);
+
+        executionSlotAllocatorFactory = new TestExecutionSlotAllocatorFactory(logicalSlotBuilder);
+
+        final DefaultScheduler scheduler = createSchedulerAndStartScheduling(jobGraph);
+        final ExecutionVertexID executionVertexId0 =
+                new ExecutionVertexID(onlyJobVertex.getID(), 0);
+        final ExecutionVertexID executionVertexId1 =
+                new ExecutionVertexID(onlyJobVertex.getID(), 1);
+        scheduler
+                .getExecutionJobVertex(onlyJobVertex.getID())
+                .updateUpgradeInfo(
+                        Collections.singletonMap(
+                                0,
+                                new JobGreyscaleUpgradeInfos.UpgradeInfo(
+                                        "2", Collections.emptyMap(), "a.jar")));
+        scheduler.updateJobUpgradeInfo(
+                "1",
+                Collections.singletonMap(onlyJobVertex.getID(), Collections.singletonList(0)),
+                Collections.emptyMap(),
+                "b.jar",
+                false);
+        final ExecutionAttemptID attemptId0 =
+                scheduler
+                        .requestJob()
+                        .getArchivedExecutionGraph()
+                        .getJobVertex(onlyJobVertex.getID())
+                        .getTaskVertices()[0]
+                        .getCurrentExecutionAttempt()
+                        .getAttemptId();
+        final ExecutionAttemptID attemptId1 =
+                scheduler
+                        .requestJob()
+                        .getArchivedExecutionGraph()
+                        .getJobVertex(onlyJobVertex.getID())
+                        .getTaskVertices()[1]
+                        .getCurrentExecutionAttempt()
+                        .getAttemptId();
+        assertThat(testExecutionOperations.getCanceledExecutions())
+                .containsExactlyInAnyOrder(attemptId0, attemptId1);
+
+        scheduler.updateTaskExecutionState(createCanceledTaskExecutionState(attemptId0));
+        scheduler.updateTaskExecutionState(createCanceledTaskExecutionState(attemptId1));
+
+        taskRestartExecutor.triggerScheduledTasks();
+
+        assertThat(testExecutionOperations.getDeployedVertices())
+                .containsExactlyInAnyOrder(
+                        executionVertexId0,
+                        executionVertexId1,
+                        executionVertexId0,
+                        executionVertexId1);
+    }
+
+    @Test
+    void restartAfterGreyscaleUpgrade_sameUserJar() {
+        final JobGraph jobGraph = singleJobVertexJobGraph(2);
+        final JobVertex onlyJobVertex = getOnlyJobVertex(jobGraph);
+
+        final TaskManagerLocation taskManagerLocation = new LocalTaskManagerLocation();
+        final TestingLogicalSlotBuilder logicalSlotBuilder = new TestingLogicalSlotBuilder();
+        logicalSlotBuilder.setTaskManagerLocation(taskManagerLocation);
+
+        executionSlotAllocatorFactory = new TestExecutionSlotAllocatorFactory(logicalSlotBuilder);
+
+        final DefaultScheduler scheduler = createSchedulerAndStartScheduling(jobGraph);
+        final ExecutionVertexID executionVertexId0 =
+                new ExecutionVertexID(onlyJobVertex.getID(), 0);
+        final ExecutionVertexID executionVertexId1 =
+                new ExecutionVertexID(onlyJobVertex.getID(), 1);
+        scheduler
+                .getExecutionJobVertex(onlyJobVertex.getID())
+                .updateUpgradeInfo(
+                        Collections.singletonMap(
+                                0,
+                                new JobGreyscaleUpgradeInfos.UpgradeInfo(
+                                        "2", Collections.emptyMap(), "a.jar")));
+        scheduler.updateJobUpgradeInfo(
+                "1",
+                Collections.singletonMap(onlyJobVertex.getID(), Collections.singletonList(0)),
+                Collections.emptyMap(),
+                "a.jar",
+                true);
+        final ExecutionAttemptID attemptId0 =
+                scheduler
+                        .requestJob()
+                        .getArchivedExecutionGraph()
+                        .getJobVertex(onlyJobVertex.getID())
+                        .getTaskVertices()[0]
+                        .getCurrentExecutionAttempt()
+                        .getAttemptId();
+        assertThat(testExecutionOperations.getCanceledExecutions())
+                .containsExactlyInAnyOrder(attemptId0);
+
+        scheduler.updateTaskExecutionState(createCanceledTaskExecutionState(attemptId0));
 
         taskRestartExecutor.triggerScheduledTasks();
 

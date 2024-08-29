@@ -34,6 +34,9 @@ public class NoOpBlocklistHandler implements BlocklistHandler {
     public void addNewBlockedNodes(Collection<BlockedNode> newNodes) {}
 
     @Override
+    public void addNewBlockedTaskManagers(Collection<ResourceID> newTaskManagers) {}
+
+    @Override
     public boolean isBlockedTaskManager(ResourceID taskManagerId) {
         return false;
     }
