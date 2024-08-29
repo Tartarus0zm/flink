@@ -295,8 +295,7 @@ public class InterruptSensitiveRestoreTest {
                 UnregisteredMetricGroups.createUnregisteredTaskMetricGroup(),
                 mock(PartitionProducerStateChecker.class),
                 mock(Executor.class),
-                new ChannelStateWriteRequestExecutorFactory(jobInformation.getJobId()),
-                VoidPermanentBlobService.INSTANCE);
+                new ChannelStateWriteRequestExecutorFactory(jobInformation.getJobId()));
     }
 
     // ------------------------------------------------------------------------

@@ -255,8 +255,7 @@ public class JvmExitOnFatalErrorTest extends TestLogger {
                                 new NoOpPartitionProducerStateChecker(),
                                 executor,
                                 new ChannelStateWriteRequestExecutorFactory(
-                                        jobInformation.getJobId()),
-                                VoidPermanentBlobService.INSTANCE);
+                                        jobInformation.getJobId()));
 
                 System.err.println("starting task thread");
 

@@ -32,8 +32,8 @@ import org.apache.flink.core.security.FlinkSecurityManager;
 import org.apache.flink.runtime.accumulators.AccumulatorRegistry;
 import org.apache.flink.runtime.blob.BlobKey;
 import org.apache.flink.runtime.blob.BlobUtils;
+import org.apache.flink.runtime.blob.CacheAgentBlobKey;
 import org.apache.flink.runtime.blob.PermanentBlobKey;
-import org.apache.flink.runtime.blob.PermanentBlobService;
 import org.apache.flink.runtime.broadcast.BroadcastVariableManager;
 import org.apache.flink.runtime.checkpoint.CheckpointException;
 import org.apache.flink.runtime.checkpoint.CheckpointFailureReason;
@@ -41,6 +41,7 @@ import org.apache.flink.runtime.checkpoint.CheckpointMetaData;
 import org.apache.flink.runtime.checkpoint.CheckpointOptions;
 import org.apache.flink.runtime.checkpoint.CheckpointStoreUtil;
 import org.apache.flink.runtime.checkpoint.channel.ChannelStateWriteRequestExecutorFactory;
+import org.apache.flink.runtime.client.CacheAgentClient;
 import org.apache.flink.runtime.client.ClientUtils;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.deployment.InputGateDeploymentDescriptor;
@@ -110,7 +111,6 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.net.MalformedURLException;
 import java.net.URL;
-import java.nio.file.Files;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -313,8 +313,8 @@ public class Task
      */
     private UserCodeClassLoader userCodeClassLoader;
 
-    /** This permanent blob service used for downloading cache agent blobs. */
-    private final PermanentBlobService blobService;
+    /** This cache agent client used for downloading cache agent blobs. */
+    private final CacheAgentClient cacheAgentClient;
 
     /**
      * <b>IMPORTANT:</b> This constructor may not start any work that would need to be undone in the
@@ -347,8 +347,7 @@ public class Task
             @Nonnull TaskMetricGroup metricGroup,
             PartitionProducerStateChecker partitionProducerStateChecker,
             Executor executor,
-            ChannelStateWriteRequestExecutorFactory channelStateExecutorFactory,
-            PermanentBlobService blobService) {
+            ChannelStateWriteRequestExecutorFactory channelStateExecutorFactory) {
         Preconditions.checkNotNull(jobInformation);
         Preconditions.checkNotNull(taskInformation);
 
@@ -459,7 +458,7 @@ public class Task
         // finally, create the executing thread, but do not start it
         executingThread = new Thread(TASK_THREADS_GROUP, this, threadName);
         metrics.gauge(TASK_CPU_USAGE, new TaskCpuUsageGauge(executingThread.getId()));
-        this.blobService = blobService;
+        this.cacheAgentClient = new CacheAgentClient(this.taskManagerConfig.getConfiguration());
     }
 
     // ------------------------------------------------------------------------
@@ -1038,27 +1037,8 @@ public class Task
                                                 new File(parentDir + "/" + blobKey.getFileName());
 
                                         if (!localfile.exists()) {
-                                            try {
-                                                File blobFile =
-                                                        blobService.getFile(
-                                                                jobId, (PermanentBlobKey) blobKey);
-                                                Files.move(blobFile.toPath(), localfile.toPath());
-                                                if (!localfile.exists()) {
-                                                    throw new IOException(
-                                                            "Failed to move file from blob directory to "
-                                                                    + parentDir.getAbsolutePath());
-                                                }
-                                            } catch (IOException e) {
-                                                LOG.error(
-                                                        "Failed to download file {}, blob key {}",
-                                                        localfile,
-                                                        blobKey);
-                                                throw new RuntimeException(
-                                                        String.format(
-                                                                "Failed to download file %s, blob key %s",
-                                                                localfile, blobKey),
-                                                        e);
-                                            }
+                                            cacheAgentClient.getFileFromCacheAgent(
+                                                    localfile, (CacheAgentBlobKey) blobKey);
                                         }
 
                                         return localfile.getAbsolutePath();

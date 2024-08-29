@@ -592,7 +592,7 @@ public class MiniCluster implements AutoCloseableAsync {
             return new SingletonHighAvailabilityServicesFactory(
                     (config, embeddedLeaderElectionExecutor) ->
                             new EmbeddedHaServicesWithLeadershipControl(
-                                    embeddedLeaderElectionExecutor));
+                                    embeddedLeaderElectionExecutor, configuration));
         } else if (customMiniClusterHaServicesMode != HaServices.CONFIGURED) {
             throw new IllegalConfigurationException(
                     "Unknown HA Services Mode configured in MiniCluster configuration: "
@@ -607,7 +607,7 @@ public class MiniCluster implements AutoCloseableAsync {
             // therefore, SingletonHighAvailabilityServicesFactory is utilized here
             return new SingletonHighAvailabilityServicesFactory(
                     (config, embeddedLeaderElectionExecutor) ->
-                            new EmbeddedHaServices(embeddedLeaderElectionExecutor));
+                            new EmbeddedHaServices(embeddedLeaderElectionExecutor, configuration));
         } else {
             return new RegularHighAvailabilityServicesFactory();
         }

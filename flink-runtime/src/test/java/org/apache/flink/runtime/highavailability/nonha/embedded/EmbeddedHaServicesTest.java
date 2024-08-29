@@ -19,6 +19,7 @@
 package org.apache.flink.runtime.highavailability.nonha.embedded;
 
 import org.apache.flink.api.common.JobID;
+import org.apache.flink.configuration.Configuration;
 import org.apache.flink.runtime.leaderelection.LeaderContender;
 import org.apache.flink.runtime.leaderelection.LeaderElection;
 import org.apache.flink.runtime.leaderelection.LeaderInformation;
@@ -51,7 +52,8 @@ public class EmbeddedHaServicesTest extends TestLogger {
 
     @Before
     public void setupTest() {
-        embeddedHaServices = new EmbeddedHaServices(Executors.directExecutor());
+        embeddedHaServices =
+                new EmbeddedHaServices(Executors.directExecutor(), new Configuration());
     }
 
     @After

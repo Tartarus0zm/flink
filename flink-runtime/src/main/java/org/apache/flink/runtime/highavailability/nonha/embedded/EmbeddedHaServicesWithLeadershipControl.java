@@ -18,7 +18,9 @@
 
 package org.apache.flink.runtime.highavailability.nonha.embedded;
 
+import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.JobID;
+import org.apache.flink.configuration.Configuration;
 import org.apache.flink.runtime.checkpoint.CheckpointRecoveryFactory;
 import org.apache.flink.runtime.checkpoint.CompletedCheckpoint;
 import org.apache.flink.runtime.checkpoint.EmbeddedCompletedCheckpointStore;
@@ -36,6 +38,7 @@ public class EmbeddedHaServicesWithLeadershipControl extends EmbeddedHaServices
 
     private final CheckpointRecoveryFactory checkpointRecoveryFactory;
 
+    @VisibleForTesting
     public EmbeddedHaServicesWithLeadershipControl(Executor executor) {
         this(
                 executor,
@@ -62,12 +65,45 @@ public class EmbeddedHaServicesWithLeadershipControl extends EmbeddedHaServices
                             }
                             return new EmbeddedCompletedCheckpointStore(
                                     maxCheckpoints, checkpoints, stateRegistry);
-                        }));
+                        }),
+                new Configuration());
+    }
+
+    public EmbeddedHaServicesWithLeadershipControl(Executor executor, Configuration configuration) {
+        this(
+                executor,
+                new PerJobCheckpointRecoveryFactory<EmbeddedCompletedCheckpointStore>(
+                        (maxCheckpoints,
+                                previous,
+                                stateRegistryFactory,
+                                ioExecutor,
+                                restoreMode) -> {
+                            List<CompletedCheckpoint> checkpoints =
+                                    previous != null
+                                            ? previous.getAllCheckpoints()
+                                            : Collections.emptyList();
+                            SharedStateRegistry stateRegistry =
+                                    stateRegistryFactory.create(
+                                            ioExecutor, checkpoints, restoreMode);
+                            if (previous != null) {
+                                if (!previous.getShutdownStatus().isPresent()) {
+                                    throw new IllegalStateException(
+                                            "Completed checkpoint store from previous run has not yet shutdown.");
+                                }
+                                return new EmbeddedCompletedCheckpointStore(
+                                        maxCheckpoints, checkpoints, stateRegistry);
+                            }
+                            return new EmbeddedCompletedCheckpointStore(
+                                    maxCheckpoints, checkpoints, stateRegistry);
+                        }),
+                configuration);
     }
 
     public EmbeddedHaServicesWithLeadershipControl(
-            Executor executor, CheckpointRecoveryFactory checkpointRecoveryFactory) {
-        super(executor);
+            Executor executor,
+            CheckpointRecoveryFactory checkpointRecoveryFactory,
+            Configuration configuration) {
+        super(executor, configuration);
         this.checkpointRecoveryFactory = checkpointRecoveryFactory;
     }
 

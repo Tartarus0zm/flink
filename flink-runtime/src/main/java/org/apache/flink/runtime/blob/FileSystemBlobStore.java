@@ -20,13 +20,11 @@ package org.apache.flink.runtime.blob;
 
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.JobID;
-import org.apache.flink.configuration.CacheAgentOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.core.fs.FSDataOutputStream;
 import org.apache.flink.core.fs.FileSystem;
 import org.apache.flink.core.fs.Path;
-import org.apache.flink.runtime.client.CacheAgentParams;
-import org.apache.flink.runtime.client.CacheAgentUtils;
+import org.apache.flink.runtime.client.CacheAgentClient;
 
 import org.apache.flink.shaded.guava31.com.google.common.io.Files;
 
@@ -62,11 +60,7 @@ public class FileSystemBlobStore implements BlobStoreService {
     /** The name of the blob path. */
     public static final String BLOB_PATH_NAME = "blob";
 
-    private final Configuration flinkConfig;
-
-    public final CacheAgentOptions.LocalResourceVisibility visibility;
-    public final CacheAgentOptions.LocalResourceType resourceType;
-    private final int blobGetRetryTimes;
+    private final CacheAgentClient cacheAgentClient;
 
     @VisibleForTesting
     public FileSystemBlobStore(FileSystem fileSystem, String storagePath) throws IOException {
@@ -78,11 +72,7 @@ public class FileSystemBlobStore implements BlobStoreService {
         this.basePathCreated = false;
         this.fileSystem = checkNotNull(fileSystem);
         this.basePath = checkNotNull(storagePath) + "/" + BLOB_PATH_NAME;
-        this.flinkConfig = flinkConfig;
-        this.visibility = flinkConfig.get(CacheAgentOptions.STORAGE_VISIBILITY);
-        this.resourceType = flinkConfig.get(CacheAgentOptions.STORAGE_RESOURCE_TYPE);
-        this.blobGetRetryTimes =
-                flinkConfig.getInteger(CacheAgentOptions.CACHE_AGENT_GET_RETRY_TIMES);
+        this.cacheAgentClient = new CacheAgentClient(flinkConfig);
     }
 
     private void createBasePathIfNeeded() throws IOException {
@@ -115,46 +105,11 @@ public class FileSystemBlobStore implements BlobStoreService {
     @Override
     public boolean get(JobID jobId, BlobKey blobKey, File localFile) throws IOException {
         if (blobKey.getType() == BlobKey.BlobType.CACHE_AGENT_BLOB) {
-            return getFileFromCacheAgent(localFile, (CacheAgentBlobKey) blobKey);
+            return cacheAgentClient.getFileFromCacheAgent(localFile, (CacheAgentBlobKey) blobKey);
         } else {
             return get(
                     BlobUtils.getStorageLocationPath(basePath, jobId, blobKey), localFile, blobKey);
         }
-    }
-
-    private boolean getFileFromCacheAgent(File toFile, CacheAgentBlobKey cacheAgentBlobKey) {
-        CacheAgentParams params =
-                new CacheAgentParams(
-                        cacheAgentBlobKey.getRemoteFilePath(),
-                        toFile.getParent(),
-                        cacheAgentBlobKey.getHashString(),
-                        toFile.getName(),
-                        visibility,
-                        resourceType,
-                        BlobUtils.isEnableKwaiBlobStore(flinkConfig)
-                                ? CacheAgentOptions.StoreTYpe.BLOBSTORE
-                                : CacheAgentOptions.StoreTYpe.HDFS);
-        String failedFormat =
-                String.format(
-                        "Download %s failed from cache-agent with params %s",
-                        toFile, params.toParamsJson());
-        LOG.info("Begin get file {} from cache-agent", toFile);
-        for (int i = 0; i < blobGetRetryTimes; i++) {
-            try {
-                File file = CacheAgentUtils.downloadFileFromCacheAgent(params, flinkConfig);
-                if (file.exists()) {
-                    LOG.info("Get the blob file {} from cache-agent success", toFile);
-                    return true;
-                }
-            } catch (Exception e) {
-                LOG.error(
-                        "Failed to download file from cache-agent. file {}, params {}",
-                        toFile,
-                        params.toParamsJson(),
-                        e);
-            }
-        }
-        throw new RuntimeException(failedFormat);
     }
 
     private boolean get(String fromBlobPath, File toFile, BlobKey blobKey) throws IOException {

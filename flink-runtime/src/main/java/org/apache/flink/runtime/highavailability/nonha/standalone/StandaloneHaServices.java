@@ -19,6 +19,7 @@
 package org.apache.flink.runtime.highavailability.nonha.standalone;
 
 import org.apache.flink.api.common.JobID;
+import org.apache.flink.configuration.Configuration;
 import org.apache.flink.runtime.highavailability.HighAvailabilityServices;
 import org.apache.flink.runtime.highavailability.nonha.AbstractNonHaServices;
 import org.apache.flink.runtime.leaderelection.LeaderElection;
@@ -52,11 +53,14 @@ public class StandaloneHaServices extends AbstractNonHaServices {
      *
      * @param resourceManagerAddress The fix address of the ResourceManager
      * @param clusterRestEndpointAddress
+     * @param configuration
      */
     public StandaloneHaServices(
             String resourceManagerAddress,
             String dispatcherAddress,
-            String clusterRestEndpointAddress) {
+            String clusterRestEndpointAddress,
+            Configuration configuration) {
+        super(configuration);
         this.resourceManagerAddress =
                 checkNotNull(resourceManagerAddress, "resourceManagerAddress");
         this.dispatcherAddress = checkNotNull(dispatcherAddress, "dispatcherAddress");

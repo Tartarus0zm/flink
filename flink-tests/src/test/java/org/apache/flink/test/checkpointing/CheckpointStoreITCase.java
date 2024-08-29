@@ -149,7 +149,8 @@ public class CheckpointStoreITCase extends TestLogger {
                                 }
                                 return new StandaloneCompletedCheckpointStore(maxCheckpoints);
                             });
-            return new EmbeddedHaServicesWithLeadershipControl(executor, checkpointRecoveryFactory);
+            return new EmbeddedHaServicesWithLeadershipControl(
+                    executor, checkpointRecoveryFactory, configuration);
         }
     }
 

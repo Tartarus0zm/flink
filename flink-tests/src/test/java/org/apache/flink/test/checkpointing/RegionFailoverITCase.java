@@ -477,7 +477,8 @@ public class RegionFailoverITCase extends TestLogger {
             final CheckpointRecoveryFactory checkpointRecoveryFactory =
                     PerJobCheckpointRecoveryFactory.withoutCheckpointStoreRecovery(
                             maxCheckpoints -> new TestingCompletedCheckpointStore());
-            return new EmbeddedHaServicesWithLeadershipControl(executor, checkpointRecoveryFactory);
+            return new EmbeddedHaServicesWithLeadershipControl(
+                    executor, checkpointRecoveryFactory, configuration);
         }
     }
 }

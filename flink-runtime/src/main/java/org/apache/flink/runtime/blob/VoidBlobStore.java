@@ -19,12 +19,25 @@
 package org.apache.flink.runtime.blob;
 
 import org.apache.flink.api.common.JobID;
+import org.apache.flink.configuration.Configuration;
+import org.apache.flink.runtime.client.CacheAgentClient;
 
 import java.io.File;
 import java.io.IOException;
 
+import static org.apache.flink.util.Preconditions.checkNotNull;
+
 /** A blob store doing nothing. */
 public class VoidBlobStore implements BlobStoreService {
+    private final CacheAgentClient cacheAgentClient;
+
+    public VoidBlobStore() {
+        this.cacheAgentClient = null;
+    }
+
+    public VoidBlobStore(Configuration configuration) {
+        this.cacheAgentClient = new CacheAgentClient(configuration);
+    }
 
     @Override
     public boolean put(File localFile, JobID jobId, BlobKey blobKey) throws IOException {
@@ -33,6 +46,10 @@ public class VoidBlobStore implements BlobStoreService {
 
     @Override
     public boolean get(JobID jobId, BlobKey blobKey, File localFile) throws IOException {
+        if (blobKey.getType() == BlobKey.BlobType.CACHE_AGENT_BLOB) {
+            checkNotNull(cacheAgentClient);
+            return cacheAgentClient.getFileFromCacheAgent(localFile, (CacheAgentBlobKey) blobKey);
+        }
         return false;
     }
 

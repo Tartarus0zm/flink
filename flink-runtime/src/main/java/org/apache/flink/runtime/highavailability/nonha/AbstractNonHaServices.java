@@ -18,6 +18,7 @@
 
 package org.apache.flink.runtime.highavailability.nonha;
 
+import org.apache.flink.configuration.Configuration;
 import org.apache.flink.runtime.blob.BlobStore;
 import org.apache.flink.runtime.blob.VoidBlobStore;
 import org.apache.flink.runtime.checkpoint.CheckpointRecoveryFactory;
@@ -49,9 +50,9 @@ public abstract class AbstractNonHaServices implements HighAvailabilityServices 
 
     private boolean shutdown;
 
-    public AbstractNonHaServices() {
+    public AbstractNonHaServices(Configuration configuration) {
         this.jobResultStore = new EmbeddedJobResultStore();
-        this.voidBlobStore = new VoidBlobStore();
+        this.voidBlobStore = new VoidBlobStore(configuration);
 
         shutdown = false;
     }

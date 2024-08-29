@@ -19,6 +19,7 @@
 package org.apache.flink.runtime.highavailability.nonha.embedded;
 
 import org.apache.flink.api.common.JobID;
+import org.apache.flink.configuration.Configuration;
 import org.apache.flink.runtime.highavailability.HighAvailabilityServices;
 import org.apache.flink.runtime.highavailability.nonha.AbstractNonHaServices;
 import org.apache.flink.runtime.leaderelection.LeaderElection;
@@ -53,7 +54,8 @@ public class EmbeddedHaServices extends AbstractNonHaServices {
 
     private final EmbeddedLeaderService clusterRestEndpointLeaderService;
 
-    public EmbeddedHaServices(Executor executor) {
+    public EmbeddedHaServices(Executor executor, Configuration configuration) {
+        super(configuration);
         this.executor = Preconditions.checkNotNull(executor);
         this.resourceManagerLeaderService = createEmbeddedLeaderService(executor);
         this.dispatcherLeaderService = createEmbeddedLeaderService(executor);
