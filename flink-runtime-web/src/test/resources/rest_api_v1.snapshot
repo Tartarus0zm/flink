@@ -173,6 +173,39 @@
       }
     }
   }, {
+    "url" : "/dynamicConfig",
+    "method" : "PATCH",
+    "status-code" : "200 OK",
+    "file-upload" : false,
+    "path-parameters" : {
+      "pathParameters" : [ ]
+    },
+    "query-parameters" : {
+      "queryParameters" : [ {
+        "key" : "key",
+        "mandatory" : true
+      }, {
+        "key" : "value",
+        "mandatory" : true
+      }, {
+        "key" : "scopeId",
+        "mandatory" : true
+      } ]
+    },
+    "request" : {
+      "type" : "object",
+      "id" : "urn:jsonschema:org:apache:flink:runtime:rest:messages:EmptyRequestBody"
+    },
+    "response" : {
+      "type" : "object",
+      "id" : "urn:jsonschema:org:apache:flink:runtime:rest:messages:hotupdate:HotUpdateResponseBody",
+      "properties" : {
+        "content" : {
+          "type" : "string"
+        }
+      }
+    }
+  }, {
     "url" : "/jars",
     "method" : "GET",
     "status-code" : "200 OK",

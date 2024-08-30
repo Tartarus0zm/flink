@@ -1,0 +1,62 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one
+ * or more contributor license agreements.  See the NOTICE file
+ * distributed with this work for additional information
+ * regarding copyright ownership.  The ASF licenses this file
+ * to you under the Apache License, Version 2.0 (the
+ * "License"); you may not use this file except in compliance
+ * with the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.apache.flink.runtime.rest.handler.hotupdate;
+
+/** Supported hot update operation type. */
+public enum HotUpdateType {
+    // Supported
+
+    // Not Supported
+    HEALTH_CHECK("healthCheck"),
+    JOB_SOURCE_LIMIT_RATE("jobSourceLimitRate"),
+    JOB_SOURCE_LIMIT_QPS("jobSourceLimitQPS"),
+    JOB_SOURCE_SAMPLING_LOSS_RATE("jobSourceSamplingLossRate"),
+    SEEK_TO_END("seekToEnd"),
+    CHANGE_LOG_LEVEL("changeLogLevel"),
+
+    MAX_SOURCE_WATERMARK_DIFF("maxSourceWatermarkDiff"),
+    MAX_KAFKA_TIMESTAMP_DIFF("maxKafkaTimestampDiff"),
+    SOURCE_PROGRESS_RATE("sourceProgressRate"),
+
+    CHECKPOINT_TIMEOUT("checkpointTimeout"),
+
+    TOTAL_BAD_HOST("totalBadHost"),
+
+    ARCHIVE_JOB("archiveJob"),
+
+    PARALLELISM("parallelism");
+
+    private final String name;
+
+    HotUpdateType(String name) {
+        this.name = name;
+    }
+
+    // The prefix indicates that the conf is used by user.
+    public static final String DEFAULT_DYNAMIC_CONF_PREFIX = "dynamic.conf";
+
+    public static boolean isUserConfig(String key) {
+        return key != null && key.startsWith(DEFAULT_DYNAMIC_CONF_PREFIX);
+    }
+
+    @Override
+    public String toString() {
+        return name;
+    }
+}

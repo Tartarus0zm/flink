@@ -326,6 +326,20 @@ public interface RestfulGateway extends RpcGateway {
     }
 
     /**
+     * Hot update the configuration of a specific job.
+     *
+     * @param scopeId for the most cases, it is the job id
+     * @param key of the hot update config
+     * @param value of the hot update config
+     * @param timeout of the operation
+     * @return A future acknowledge if the submission succeeded
+     */
+    default CompletableFuture<Acknowledge> hotUpdateConfig(
+            String scopeId, String key, String value, @RpcTimeout Time timeout) {
+        throw new UnsupportedOperationException();
+    }
+
+    /**
      * Update {@link JobResourceRequirements job resource requirements} for a given job. When the
      * returned future is complete the requirements have been updated and were persisted in HA, but
      * the job may not have been rescaled (yet).

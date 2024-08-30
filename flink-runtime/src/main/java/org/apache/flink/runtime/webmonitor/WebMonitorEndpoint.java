@@ -45,6 +45,7 @@ import org.apache.flink.runtime.rest.handler.cluster.JobManagerThreadDumpHandler
 import org.apache.flink.runtime.rest.handler.cluster.ShutdownHandler;
 import org.apache.flink.runtime.rest.handler.dataset.ClusterDataSetDeleteHandlers;
 import org.apache.flink.runtime.rest.handler.dataset.ClusterDataSetListHandler;
+import org.apache.flink.runtime.rest.handler.hotupdate.HotUpdateHandler;
 import org.apache.flink.runtime.rest.handler.job.GeneratedLogUrlHandler;
 import org.apache.flink.runtime.rest.handler.job.GreyscaleUpgradeHandler;
 import org.apache.flink.runtime.rest.handler.job.JobAccumulatorsHandler;
@@ -136,6 +137,7 @@ import org.apache.flink.runtime.rest.messages.cluster.JobManagerLogListHeaders;
 import org.apache.flink.runtime.rest.messages.cluster.JobManagerStdoutFileHeader;
 import org.apache.flink.runtime.rest.messages.cluster.JobManagerThreadDumpHeaders;
 import org.apache.flink.runtime.rest.messages.cluster.ShutdownHeaders;
+import org.apache.flink.runtime.rest.messages.hotupdate.HotUpdateHeaders;
 import org.apache.flink.runtime.rest.messages.job.GreyscaleUpgradeHeaders;
 import org.apache.flink.runtime.rest.messages.job.JobDeploymentDetailsHeaders;
 import org.apache.flink.runtime.rest.messages.job.JobDetailsHeaders;
@@ -479,6 +481,10 @@ public class WebMonitorEndpoint<T extends RestfulGateway> extends RestServerEndp
                         responseHeaders,
                         GreyscaleUpgradeHeaders.getInstance());
 
+        final HotUpdateHandler hotUpdateHandler =
+                new HotUpdateHandler(
+                        leaderRetriever, timeout, responseHeaders, HotUpdateHeaders.getInstance());
+
         final JobDetailsHandler jobDetailsHandler =
                 new JobDetailsHandler(
                         leaderRetriever,
@@ -789,6 +795,7 @@ public class WebMonitorEndpoint<T extends RestfulGateway> extends RestServerEndp
                         jobDeploymentDetailsHandler));
         handlers.add(
                 Tuple2.of(greyscaleUpgradeHandler.getMessageHeaders(), greyscaleUpgradeHandler));
+        handlers.add(Tuple2.of(hotUpdateHandler.getMessageHeaders(), hotUpdateHandler));
         handlers.add(Tuple2.of(jobAccumulatorsHandler.getMessageHeaders(), jobAccumulatorsHandler));
         handlers.add(Tuple2.of(taskManagersHandler.getMessageHeaders(), taskManagersHandler));
         handlers.add(

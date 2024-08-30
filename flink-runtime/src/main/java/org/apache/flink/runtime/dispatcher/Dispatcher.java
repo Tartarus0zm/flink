@@ -748,6 +748,14 @@ public abstract class Dispatcher extends FencedRpcEndpoint<DispatcherId>
                 .thenApply(ignore -> Acknowledge.get());
     }
 
+    @Override
+    public CompletableFuture<Acknowledge> hotUpdateConfig(
+            String scopeId, String key, String value, Time timeout) {
+        log.info("Hot update with scopeId {} key {} and value {}", scopeId, key, value);
+        // do nothing at the moment
+        return CompletableFuture.completedFuture(Acknowledge.get());
+    }
+
     @Nullable
     private Void logCleanupErrorWarning(JobID jobId, Throwable cleanupError) {
         log.warn(
