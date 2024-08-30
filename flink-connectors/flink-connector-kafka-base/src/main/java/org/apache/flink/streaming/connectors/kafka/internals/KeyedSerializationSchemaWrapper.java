@@ -25,6 +25,7 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 
 import java.lang.reflect.Method;
 import java.util.List;
+import java.util.Map;
 
 /**
  * A simple wrapper for using the SerializationSchema with the KeyedSerializationSchema
@@ -43,6 +44,9 @@ public class KeyedSerializationSchemaWrapper<T> implements KeyedSerializationSch
 	}
 
 	private transient Method setMarkMethod;
+
+	private transient Method getHeadersMethod;
+	private transient Method headersAddMethod;
 
 	@Override
 	public byte[] serializeKey(T element) {
@@ -71,6 +75,7 @@ public class KeyedSerializationSchemaWrapper<T> implements KeyedSerializationSch
 			// there is a low version of kafka-client in the hadoop lib.
 			// So we introduce a new interface to remove the ProducerRecord dependency to avoid jar conflicts.
 			List<String> tags = ((KafkaTagRecordSerializationSchema<T>) serializationSchema).tags(element);
+			Map<String, byte[]> headers = ((KafkaTagRecordSerializationSchema<T>) serializationSchema).headers(element);
 			try {
 				if (setMarkMethod == null) {
 					setMarkMethod = ProducerRecord.class.getDeclaredMethod("mark", List.class);
@@ -78,6 +83,27 @@ public class KeyedSerializationSchemaWrapper<T> implements KeyedSerializationSch
 				}
 				//set kafka tag
 				setMarkMethod.invoke(record, tags);
+
+				//set kafka headers
+				if (headers != null) {
+					if (getHeadersMethod == null) {
+						getHeadersMethod = ProducerRecord.class.getDeclaredMethod("headers");
+						getHeadersMethod.setAccessible(true);
+					}
+					// get kafka headers object
+					Object kafkaHeaders = getHeadersMethod.invoke(record);
+					if (headersAddMethod == null) {
+						headersAddMethod = kafkaHeaders.getClass()
+							.getDeclaredMethod("add", String.class, byte[].class);
+						headersAddMethod.setAccessible(true);
+					}
+					//add data to kafka headers
+					if (headers != null) {
+						for (Map.Entry<String, byte[]> entry : headers.entrySet()) {
+							headersAddMethod.invoke(kafkaHeaders, entry.getKey(), entry.getValue());
+						}
+					}
+				}
 			} catch (Exception e) {
 				throw new RuntimeException(e);
 			}
