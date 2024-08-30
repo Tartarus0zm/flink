@@ -19,6 +19,7 @@
 package org.apache.flink.runtime.executiongraph.failover;
 
 import org.apache.flink.runtime.execution.ExecutionState;
+import org.apache.flink.runtime.io.network.netty.exception.UnrecoverableException;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionType;
 import org.apache.flink.runtime.io.network.partition.consumer.PartitionConnectionException;
@@ -32,6 +33,7 @@ import org.apache.flink.runtime.scheduler.strategy.TestingSchedulingTopology;
 
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Set;
@@ -185,7 +187,11 @@ class RestartPipelinedRegionFailoverStrategyTest {
         TestResultPartitionAvailabilityChecker availabilityChecker =
                 new TestResultPartitionAvailabilityChecker();
         RestartPipelinedRegionFailoverStrategy strategy =
-                new RestartPipelinedRegionFailoverStrategy(topology, availabilityChecker);
+                new RestartPipelinedRegionFailoverStrategy(
+                        topology,
+                        availabilityChecker,
+                        Duration.ofMillis(Long.MAX_VALUE),
+                        Integer.MAX_VALUE);
 
         IntermediateResultPartitionID rp1ID = v1.getProducedResults().iterator().next().getId();
         IntermediateResultPartitionID rp2ID = v2.getProducedResults().iterator().next().getId();
@@ -334,6 +340,76 @@ class RestartPipelinedRegionFailoverStrategyTest {
     }
 
     /**
+     * Tests approximate local recovery downstream failover with rate checker.
+     *
+     * <pre>
+     *     (v1) -----> (v2) -----> (v4)
+     *      |                       ^
+     *      |--------> (v3) --------|
+     * </pre>
+     */
+    @Test
+    void testRegionFailoverForPipelinedApproximateWithRateChecker() throws Exception {
+        final TestingSchedulingTopology topology = new TestingSchedulingTopology();
+
+        TestingSchedulingExecutionVertex v1 = topology.newExecutionVertex(ExecutionState.RUNNING);
+        TestingSchedulingExecutionVertex v2 = topology.newExecutionVertex(ExecutionState.RUNNING);
+        TestingSchedulingExecutionVertex v3 = topology.newExecutionVertex(ExecutionState.RUNNING);
+        TestingSchedulingExecutionVertex v4 = topology.newExecutionVertex(ExecutionState.RUNNING);
+
+        topology.connect(v1, v2, ResultPartitionType.PIPELINED_APPROXIMATE);
+        topology.connect(v1, v3, ResultPartitionType.PIPELINED_APPROXIMATE);
+        topology.connect(v2, v4, ResultPartitionType.PIPELINED_APPROXIMATE);
+        topology.connect(v3, v4, ResultPartitionType.PIPELINED_APPROXIMATE);
+
+        RestartPipelinedRegionFailoverStrategy strategy =
+                new RestartPipelinedRegionFailoverStrategy(
+                        topology, ignore -> true, Duration.ofSeconds(5), 2);
+
+        verifyThatFailedExecution(strategy, v2).restarts(v2);
+        verifyThatFailedExecution(strategy, v1).restarts(v1);
+        verifyThatFailedExecution(strategy, v2).restarts(v1, v2, v3, v4);
+        Thread.sleep(10000);
+        verifyThatFailedExecution(strategy, v2).restarts(v2);
+        verifyThatFailedExecution(strategy, v1).restarts(v1);
+        verifyThatFailedExecution(strategy, v2).restarts(v1, v2, v3, v4);
+    }
+
+    /**
+     * Tests approximate local recovery downstream failover with unrecoverable exception.
+     *
+     * <pre>
+     *     (v1) -----> (v2) -----> (v4)
+     *      |                       ^
+     *      |--------> (v3) --------|
+     * </pre>
+     */
+    @Test
+    void testRegionFailoverForPipelinedApproximateWithUnrecoverableException() throws Exception {
+        final TestingSchedulingTopology topology = new TestingSchedulingTopology();
+
+        TestingSchedulingExecutionVertex v1 = topology.newExecutionVertex(ExecutionState.RUNNING);
+        TestingSchedulingExecutionVertex v2 = topology.newExecutionVertex(ExecutionState.RUNNING);
+        TestingSchedulingExecutionVertex v3 = topology.newExecutionVertex(ExecutionState.RUNNING);
+        TestingSchedulingExecutionVertex v4 = topology.newExecutionVertex(ExecutionState.RUNNING);
+
+        topology.connect(v1, v2, ResultPartitionType.PIPELINED_APPROXIMATE);
+        topology.connect(v1, v3, ResultPartitionType.PIPELINED_APPROXIMATE);
+        topology.connect(v2, v4, ResultPartitionType.PIPELINED_APPROXIMATE);
+        topology.connect(v3, v4, ResultPartitionType.PIPELINED_APPROXIMATE);
+
+        RestartPipelinedRegionFailoverStrategy strategy =
+                new RestartPipelinedRegionFailoverStrategy(
+                        topology, ignore -> true, Duration.ofSeconds(5), 2);
+
+        verifyThatFailedExecution(
+                        strategy,
+                        v2,
+                        new UnrecoverableException(new RuntimeException("Test Exception")))
+                .restarts(v1, v2, v3, v4);
+    }
+
+    /**
      * Tests to verify region failover results of PIPELINED/BLOCKING/HYBRID_FULL/HYBRID_SELECTIVE
      * type.
      *
@@ -386,6 +462,11 @@ class RestartPipelinedRegionFailoverStrategyTest {
         return new VerificationContext(strategy, executionVertex);
     }
 
+    private static VerificationContext verifyThatFailedExecution(
+            FailoverStrategy strategy, SchedulingExecutionVertex executionVertex, Throwable cause) {
+        return new VerificationContext(strategy, executionVertex, cause);
+    }
+
     private static class VerificationContext {
         private final FailoverStrategy strategy;
         private final SchedulingExecutionVertex executionVertex;
@@ -395,6 +476,15 @@ class RestartPipelinedRegionFailoverStrategyTest {
                 FailoverStrategy strategy, SchedulingExecutionVertex executionVertex) {
             this.strategy = strategy;
             this.executionVertex = executionVertex;
+        }
+
+        private VerificationContext(
+                FailoverStrategy strategy,
+                SchedulingExecutionVertex executionVertex,
+                Throwable cause) {
+            this.strategy = strategy;
+            this.executionVertex = executionVertex;
+            this.cause = cause;
         }
 
         private VerificationContext partitionConnectionCause(

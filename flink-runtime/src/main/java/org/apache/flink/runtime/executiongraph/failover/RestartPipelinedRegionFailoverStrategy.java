@@ -18,7 +18,11 @@
 package org.apache.flink.runtime.executiongraph.failover;
 
 import org.apache.flink.annotation.VisibleForTesting;
+import org.apache.flink.api.common.time.Time;
+import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.RestartStrategyOptions;
 import org.apache.flink.runtime.execution.ExecutionState;
+import org.apache.flink.runtime.io.network.netty.exception.UnrecoverableException;
 import org.apache.flink.runtime.io.network.partition.PartitionException;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionType;
 import org.apache.flink.runtime.jobgraph.IntermediateResultPartitionID;
@@ -31,13 +35,17 @@ import org.apache.flink.runtime.scheduler.strategy.SchedulingResultPartition;
 import org.apache.flink.runtime.scheduler.strategy.SchedulingTopology;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.IterableUtils;
+import org.apache.flink.util.RateChecker;
 
+import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Queue;
 import java.util.Set;
@@ -58,6 +66,10 @@ public class RestartPipelinedRegionFailoverStrategy implements FailoverStrategy 
     private final RegionFailoverResultPartitionAvailabilityChecker
             resultPartitionAvailabilityChecker;
 
+    private final Map<ExecutionVertexID, RateChecker> failureRecords;
+    private final Time taskFailureWindow;
+    private final int maxTaskFailures;
+
     /**
      * Creates a new failover strategy to restart pipelined regions that works on the given
      * topology. The result partitions are always considered to be available if no data consumption
@@ -67,7 +79,11 @@ public class RestartPipelinedRegionFailoverStrategy implements FailoverStrategy 
      */
     @VisibleForTesting
     public RestartPipelinedRegionFailoverStrategy(SchedulingTopology topology) {
-        this(topology, resultPartitionID -> true);
+        this(
+                topology,
+                resultPartitionID -> true,
+                Duration.ofMillis(Long.MAX_VALUE),
+                Integer.MAX_VALUE);
     }
 
     /**
@@ -76,10 +92,14 @@ public class RestartPipelinedRegionFailoverStrategy implements FailoverStrategy 
      *
      * @param topology containing info about all the vertices and result partitions
      * @param resultPartitionAvailabilityChecker helps to query result partition availability
+     * @param windowSize for the task failure rate checker
+     * @param maxTaskFailures for the task failure rate checker
      */
     public RestartPipelinedRegionFailoverStrategy(
             SchedulingTopology topology,
-            ResultPartitionAvailabilityChecker resultPartitionAvailabilityChecker) {
+            ResultPartitionAvailabilityChecker resultPartitionAvailabilityChecker,
+            Duration windowSize,
+            int maxTaskFailures) {
 
         this.topology = checkNotNull(topology);
         this.resultPartitionAvailabilityChecker =
@@ -88,6 +108,9 @@ public class RestartPipelinedRegionFailoverStrategy implements FailoverStrategy 
                         (intermediateResultPartitionID ->
                                 topology.getResultPartition(intermediateResultPartitionID)
                                         .getResultType()));
+        this.failureRecords = new HashMap<>();
+        this.maxTaskFailures = maxTaskFailures;
+        this.taskFailureWindow = Time.milliseconds(windowSize.toMillis());
     }
 
     // ------------------------------------------------------------------------
@@ -117,6 +140,15 @@ public class RestartPipelinedRegionFailoverStrategy implements FailoverStrategy 
             throw new IllegalStateException(
                     "Can not find the failover region for task " + executionVertexId, cause);
         }
+        boolean singleTaskFailoverIfPossible =
+                failureRecords
+                        .computeIfAbsent(
+                                executionVertexId,
+                                ignore -> new RateChecker(taskFailureWindow, maxTaskFailures))
+                        .add();
+        if (cause instanceof UnrecoverableException) {
+            singleTaskFailoverIfPossible = false;
+        }
 
         // if the failure cause is data consumption error, mark the corresponding data partition to
         // be failed,
@@ -130,7 +162,8 @@ public class RestartPipelinedRegionFailoverStrategy implements FailoverStrategy 
 
         // calculate the tasks to restart based on the result of regions to restart
         Set<ExecutionVertexID> tasksToRestart = new HashSet<>();
-        for (SchedulingPipelinedRegion region : getRegionsToRestart(failedRegion)) {
+        for (SchedulingPipelinedRegion region :
+                getRegionsToRestart(failedRegion, singleTaskFailoverIfPossible)) {
             for (SchedulingExecutionVertex vertex : region.getVertices()) {
                 // we do not need to restart tasks which are already in the initial state
                 if (vertex.getState() != ExecutionState.CREATED) {
@@ -156,7 +189,7 @@ public class RestartPipelinedRegionFailoverStrategy implements FailoverStrategy 
      * its consumer regions are involved
      */
     private Set<SchedulingPipelinedRegion> getRegionsToRestart(
-            SchedulingPipelinedRegion failedRegion) {
+            SchedulingPipelinedRegion failedRegion, boolean singleTaskFailoverIfPossible) {
         Set<SchedulingPipelinedRegion> regionsToRestart =
                 Collections.newSetFromMap(new IdentityHashMap<>());
         Set<SchedulingPipelinedRegion> visitedRegions =
@@ -180,7 +213,11 @@ public class RestartPipelinedRegionFailoverStrategy implements FailoverStrategy 
             // if a needed input result partition is not available, its producer region is involved
             for (IntermediateResultPartitionID consumedPartitionId :
                     getConsumedPartitionsToVisit(regionToRestart, visitedConsumedResultGroups)) {
-                if (!resultPartitionAvailabilityChecker.isAvailable(consumedPartitionId)) {
+                if (!resultPartitionAvailabilityChecker.isAvailable(consumedPartitionId)
+                        || (!singleTaskFailoverIfPossible
+                                && topology.getResultPartition(consumedPartitionId)
+                                        .getResultType()
+                                        .equals(ResultPartitionType.PIPELINED_APPROXIMATE))) {
                     SchedulingResultPartition consumedPartition =
                             topology.getResultPartition(consumedPartitionId);
                     SchedulingPipelinedRegion producerRegion =
@@ -195,7 +232,10 @@ public class RestartPipelinedRegionFailoverStrategy implements FailoverStrategy 
 
             // all consumer regions of an involved region should be involved
             for (ExecutionVertexID consumerVertexId :
-                    getConsumerVerticesToVisit(regionToRestart, visitedConsumerVertexGroups)) {
+                    getConsumerVerticesToVisit(
+                            regionToRestart,
+                            visitedConsumerVertexGroups,
+                            singleTaskFailoverIfPossible)) {
                 SchedulingPipelinedRegion consumerRegion =
                         topology.getPipelinedRegionOfVertex(consumerVertexId);
                 if (!visitedRegions.contains(consumerRegion)) {
@@ -229,14 +269,16 @@ public class RestartPipelinedRegionFailoverStrategy implements FailoverStrategy 
 
     private Iterable<ExecutionVertexID> getConsumerVerticesToVisit(
             SchedulingPipelinedRegion regionToRestart,
-            Set<ConsumerVertexGroup> visitedConsumerVertexGroups) {
+            Set<ConsumerVertexGroup> visitedConsumerVertexGroups,
+            boolean singleTaskFailoverIfPossible) {
         final List<ConsumerVertexGroup> consumerVertexGroupsToVisit = new ArrayList<>();
 
         for (SchedulingExecutionVertex vertex : regionToRestart.getVertices()) {
             for (SchedulingResultPartition producedPartition : vertex.getProducedResults()) {
-                if (producedPartition
-                        .getResultType()
-                        .equals(ResultPartitionType.PIPELINED_APPROXIMATE)) {
+                if (singleTaskFailoverIfPossible
+                        && producedPartition
+                                .getResultType()
+                                .equals(ResultPartitionType.PIPELINED_APPROXIMATE)) {
                     continue;
                 }
                 for (ConsumerVertexGroup consumerVertexGroup :
@@ -333,10 +375,16 @@ public class RestartPipelinedRegionFailoverStrategy implements FailoverStrategy 
         @Override
         public FailoverStrategy create(
                 final SchedulingTopology topology,
-                final ResultPartitionAvailabilityChecker resultPartitionAvailabilityChecker) {
+                final ResultPartitionAvailabilityChecker resultPartitionAvailabilityChecker,
+                Configuration config) {
 
             return new RestartPipelinedRegionFailoverStrategy(
-                    topology, resultPartitionAvailabilityChecker);
+                    topology,
+                    resultPartitionAvailabilityChecker,
+                    config.get(RestartStrategyOptions.APPROXIMATE_RESTART_TASK_FAILURE_INTERVAL),
+                    config.get(
+                            RestartStrategyOptions
+                                    .APPROXIMATE_RESTART_MAX_TASK_FAILURES_PER_INTERVAL));
         }
     }
 }

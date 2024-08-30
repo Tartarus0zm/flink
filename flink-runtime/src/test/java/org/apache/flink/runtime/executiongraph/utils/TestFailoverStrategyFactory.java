@@ -18,6 +18,7 @@
 
 package org.apache.flink.runtime.executiongraph.utils;
 
+import org.apache.flink.configuration.Configuration;
 import org.apache.flink.runtime.executiongraph.failover.FailoverStrategy;
 import org.apache.flink.runtime.executiongraph.failover.ResultPartitionAvailabilityChecker;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
@@ -44,7 +45,8 @@ public class TestFailoverStrategyFactory implements FailoverStrategy.Factory {
     @Override
     public FailoverStrategy create(
             SchedulingTopology topology,
-            ResultPartitionAvailabilityChecker resultPartitionAvailabilityChecker) {
+            ResultPartitionAvailabilityChecker resultPartitionAvailabilityChecker,
+            Configuration config) {
         return new TestFailoverStrategy();
     }
 

@@ -884,11 +884,14 @@ public class AdaptiveBatchScheduler extends DefaultScheduler {
 
         private final FailoverStrategy restartStrategyOnResultConsumable =
                 new RestartPipelinedRegionFailoverStrategy.Factory()
-                        .create(getSchedulingTopology(), getResultPartitionAvailabilityChecker());
+                        .create(
+                                getSchedulingTopology(),
+                                getResultPartitionAvailabilityChecker(),
+                                new Configuration());
 
         private final FailoverStrategy restartStrategyNotOnResultConsumable =
                 new RestartPipelinedRegionFailoverStrategy.Factory()
-                        .create(getSchedulingTopology(), ignored -> true);
+                        .create(getSchedulingTopology(), ignored -> true, new Configuration());
 
         @Override
         public ExecutionGraph getExecutionGraph() {
