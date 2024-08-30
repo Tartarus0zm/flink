@@ -145,6 +145,9 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 
 	public static final String ENV_KUAISHOU_FLINK_APP_OWNERS = "KUAISHOU_FLINK_APP_OWNERS";
 
+	/** this group id will be set by flink runner. */
+	public static final String ENV_KUAISHOU_FLINK_APP_GROUP = "kwai.flink.group.id";
+
 	public static final String ENV_KUAISHOU_FLINK_QINGTENG_TOKEN = "kuaishou.bigdata.token.FLINK_QINGTENG";
 
 	public static final String TWO_CLUSTERS_CONSUMER = "two.clusters.consumer";
@@ -988,7 +991,8 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 
 		if (enableDataDecryption) {
 			checkTopicsDescriptor();
-			kafkaFetcher.enableDataDecryption(properties.getProperty(KafkaUtils.KWAI_KAFKA_TOPIC_CLUSTER), getTopics());
+			kafkaFetcher.enableDataDecryption(properties.getProperty(KafkaUtils.KWAI_KAFKA_TOPIC_CLUSTER), getTopics(),
+				conf.getString(KafkaConnectorConfig.KWAI_AUTH_TYPE));
 			LOG.info("Init kafka data decryption environment success.");
 		}
 

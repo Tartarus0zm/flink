@@ -43,4 +43,11 @@ public class KafkaConnectorConfig {
 			.noDefaultValue()
 			.withDescription("When user set StartFromTimestamp and set this option, " +
 				"the timestamp will be reset to current timestamp - this option.");
+
+	public static final ConfigOption<String> KWAI_AUTH_TYPE =
+		ConfigOptions.key("kwai.auth.type")
+			.stringType()
+			.defaultValue("PROJECT")
+			.withDescription(" USER/PROJECT.");
+
 }

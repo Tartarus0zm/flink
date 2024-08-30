@@ -19,16 +19,18 @@ public class JsonUtil {
 
 	private static final Logger LOG = LoggerFactory.getLogger(JsonUtil.class);
 
-	public static String createPayloadJson(String owners, String secretKey, List<JsonObject> resources) throws Exception {
+	public static String createPayloadJson(String owners, String secretKey, String groupId, String authType, List<JsonObject> resources) throws Exception {
 		checkNotNull(owners);
 		checkNotNull(secretKey);
+		checkNotNull(groupId);
+		checkNotNull(authType);
 		checkNotNull(resources);
 
 		if (owners.isEmpty() || resources.size() <= 0) {
 			return null;
 		}
 
-		return new Gson().toJson(new AuthorizationPayload(Arrays.asList(owners.split(",")), secretKey, resources));
+		return new Gson().toJson(new AuthorizationPayload(Arrays.asList(owners.split(",")), secretKey, groupId, authType, resources));
 	}
 
 	public static JsonObject createResourceUrnJson(String cluster, String topic) {
@@ -71,10 +73,14 @@ public class JsonUtil {
 	private static class AuthorizationPayload {
 		private List<String> userNames;
 		private String secretKey;
+		private String groupId;
+		private String authType;
 		private List<JsonObject> resources;
-		AuthorizationPayload(List<String> userNames, String secretKey, List<JsonObject> resources) {
+		AuthorizationPayload(List<String> userNames, String secretKey, String groupId, String authType, List<JsonObject> resources) {
 			this.userNames = userNames;
 			this.secretKey = secretKey;
+			this.groupId = groupId;
+			this.authType = authType;
 			this.resources = resources;
 		}
 	}

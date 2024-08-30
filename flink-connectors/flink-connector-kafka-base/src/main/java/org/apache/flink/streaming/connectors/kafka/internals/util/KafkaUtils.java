@@ -270,23 +270,25 @@ public class KafkaUtils {
 	}
 
 	public static Map<String, KeyExchangeEncryptor> getTopicEncryptor(Properties properties, String topics) throws Exception {
-		Configuration conf = GlobalConfiguration.loadConfiguration();
+		Configuration conf = GlobalConfiguration.getConfiguration();
 		String cluster = updateAndGetCluster(conf, properties, conf.get(RestOptions.JOB_RUNNTIME_DOMAIN));
-		return getTopicEncryptor(cluster, topics);
+		return getTopicEncryptor(cluster, topics, conf.getString(KafkaConnectorConfig.KWAI_AUTH_TYPE));
 	}
 
-	public static Map<String, KeyExchangeEncryptor> getTopicEncryptor(String cluster, String topics)
+	public static Map<String, KeyExchangeEncryptor> getTopicEncryptor(String cluster, String topics, String authType)
 		throws Exception {
 		checkNotNull(topics);
 
 		String owners = checkAppAuthorizationAndOwners();
+		String groupId = checkAppAuthorizationAndGroupId();
 
 		if (StringUtils.isEmpty(cluster)) {
 			throw new RuntimeException("Get Kafka cluster from QingTeng failed.");
 		}
 
 		Map<String, KeyExchangeEncryptor> decryptors = new HashMap<>();
-		List<AuthorizationResult> authorizationResults = getAuthorizationResult(cluster, topics, owners, "");
+		List<AuthorizationResult> authorizationResults =
+			getAuthorizationResult(cluster, topics, owners, groupId, authType, "");
 
 		if (authorizationResults.isEmpty()) {
 			throw new RuntimeException("Authorization results are empty.");
@@ -320,13 +322,29 @@ public class KafkaUtils {
 		return owners;
 	}
 
-	private static List<AuthorizationResult> getAuthorizationResult(String cluster, String topics, String owners, String secretKey) throws Exception {
+	private static String checkAppAuthorizationAndGroupId() {
+		String appAuthorization = System.getenv(FlinkKafkaConsumerBase.ENV_KUAISHOU_FLINK_QINGTENG_TOKEN);
+		if (!Boolean.parseBoolean(appAuthorization)) {
+			throw new RuntimeException("Yarn didn't give the authorization to the Flink App. " +
+				"Please go to check whether has a correct QingTeng Token.");
+		}
+
+		String groupId = System.getenv(FlinkKafkaConsumerBase.ENV_KUAISHOU_FLINK_APP_GROUP);
+		if (groupId == null || groupId.isEmpty()) {
+			throw new RuntimeException("Don't have Flink App owner's groupId.");
+		}
+		return groupId;
+	}
+
+	private static List<AuthorizationResult> getAuthorizationResult(
+		String cluster, String topics, String owners, String groupId, String authType, String secretKey) throws Exception {
 		List<JsonObject> resourcesArray = new ArrayList<>();
 		for (String topic : topics.split(",")) {
 			resourcesArray.add(org.apache.flink.streaming.util.JsonUtil.createResourceUrnJson(cluster, topic));
 		}
 
-		String payload = org.apache.flink.streaming.util.JsonUtil.createPayloadJson(owners, secretKey, resourcesArray);
+		String payload = org.apache.flink.streaming.util.JsonUtil.createPayloadJson(
+			owners, secretKey, groupId, authType, resourcesArray);
 		String authorizationCenterUrl = HttpUtil.getAuthorizationCenterUlr();
 
 		LOG.info(
@@ -336,6 +354,6 @@ public class KafkaUtils {
 		String response = HttpUtil.sendPost(authorizationCenterUrl, payload);
 		LOG.info("Fetcher getAuthorizationResult, response:{}", response);
 
-		return AuthorizationResult.parseAuthorizationResult(owners, response);
+		return AuthorizationResult.parseAuthorizationResult(owners, groupId, authType, response);
 	}
 }

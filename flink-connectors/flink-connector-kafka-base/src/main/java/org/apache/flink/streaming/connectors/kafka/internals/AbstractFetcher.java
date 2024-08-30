@@ -719,9 +719,9 @@ public abstract class AbstractFetcher<T, KPH> {
 		}
 	}
 
-	public void enableDataDecryption(String cluster, String topics) throws Exception {
+	public void enableDataDecryption(String cluster, String topics, String authType) throws Exception {
 		this.enableDataDecryption = true;
-		this.decryptors = KafkaUtils.getTopicEncryptor(cluster, topics);
+		this.decryptors = KafkaUtils.getTopicEncryptor(cluster, topics, authType);
 	}
 
 	public void setBrokerList(String brokerList) {

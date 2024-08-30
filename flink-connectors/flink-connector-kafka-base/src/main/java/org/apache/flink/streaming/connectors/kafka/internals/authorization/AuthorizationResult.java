@@ -3,6 +3,7 @@ package org.apache.flink.streaming.connectors.kafka.internals.authorization;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import org.apache.flink.streaming.connectors.kafka.config.KafkaConnectorConfig;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -46,7 +47,8 @@ public class AuthorizationResult {
 		return keyName;
 	}
 
-	public static List<AuthorizationResult> parseAuthorizationResult(String owners, String response) {
+	public static List<AuthorizationResult> parseAuthorizationResult(
+		String owners, String groupId, String authType, String response) {
 		if (response == null || response.isEmpty()) {
 			throw new RuntimeException("Authorization center response is null or empty.");
 		}
@@ -83,7 +85,9 @@ public class AuthorizationResult {
 
 			if (!jsonObject.get("result").getAsBoolean()) {
 				throw new RuntimeException("Don't have authorization for topic: " + resourceUrn[1] + " in cluster: " + resourceUrn[0] +
-					". Please make sure all of the owners: " + owners + " for this application have the authorization for the topic." +
+					(KafkaConnectorConfig.KWAI_AUTH_TYPE.defaultValue().equals(authType)
+					? ". Please make sure group : " + groupId : ". Please make sure all of the owners: " + owners)
+					+ " for this application have the authorization for the topic." +
 					"To solve the problem, refer to the documentation https://docs.corp.kuaishou.com/k/home/VNyfSmvKp7tE/fcADuRjM2JhdUyX-9kVickJBw#section=h.bdnjhxo8qo8z");
 			}
 
