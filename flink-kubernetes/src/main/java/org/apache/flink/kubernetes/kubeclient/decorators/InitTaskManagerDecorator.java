@@ -46,7 +46,9 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import static org.apache.flink.kubernetes.utils.Constants.API_VERSION;
+import static org.apache.flink.kubernetes.utils.Constants.ENV_FLINK_POD_IP_ADDRESS;
 import static org.apache.flink.kubernetes.utils.Constants.ENV_FLINK_POD_NODE_ID;
+import static org.apache.flink.kubernetes.utils.Constants.POD_IP_FIELD_PATH;
 import static org.apache.flink.kubernetes.utils.Constants.POD_NODE_ID_FIELD_PATH;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
@@ -201,6 +203,13 @@ public class InitTaskManagerDecorator extends AbstractKubernetesStepDecorator {
                 .addNewEnv()
                 .withName(Constants.ENV_FLINK_POD_NAME)
                 .withValue(kubernetesTaskManagerParameters.getPodName())
+                .endEnv()
+                .addNewEnv()
+                .withName(ENV_FLINK_POD_IP_ADDRESS)
+                .withValueFrom(
+                        new EnvVarSourceBuilder()
+                                .withNewFieldRef(API_VERSION, POD_IP_FIELD_PATH)
+                                .build())
                 .endEnv();
         getFlinkLogDirEnv().ifPresent(mainContainerBuilder::addToEnv);
 

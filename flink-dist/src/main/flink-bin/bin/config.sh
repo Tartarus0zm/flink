@@ -142,6 +142,20 @@ readFromConfig() {
     [ -z "$value" ] && echo "$defaultValue" || echo "$value"
 }
 
+# Transform map from a config string like TWS1:/rest/tws1/path,TWS2:/rest/tws2/path
+# $1: input_string to transform
+readMapFromString() {
+    local input_string=$1
+    local result_map=""
+
+    IFS=',' read -ra pairs <<< "$input_string"  # 以逗号为分隔符分割字符串
+    for pair in "${pairs[@]}"; do
+        IFS=':' read -r key value <<< "$pair"  # 以冒号为分隔符分割键值对
+        result_map="$result_map [$key]=$value"
+    done
+    echo "($result_map)"
+}
+
 ########################################################################################################################
 # DEFAULT CONFIG VALUES: These values will be used when nothing has been specified in conf/flink-conf.yaml
 # -or- the respective environment variables are not set.
@@ -162,6 +176,8 @@ DEFAULT_ENV_SSH_OPTS=""                             # Optional SSH parameters ru
 DEFAULT_YARN_CONF_DIR=""                            # YARN Configuration Directory, if necessary
 DEFAULT_HADOOP_CONF_DIR=""                          # Hadoop Configuration Directory, if necessary
 DEFAULT_HBASE_CONF_DIR=""                           # HBase Configuration Directory, if necessary
+# Kwai kws kauth path to request
+declare -A DEFAULT_KWS_AUTH_PATH=(["HB1"]="/rest/platformSecurity/buildCredential" ["HB2"]="/rest/hb2/platformSecurity/buildCredential" ["HN1"]="/rest/hn/platformSecurity/buildCredential" ["SGP"]="/rest/sgp/platformSecurity/buildCredential")
 
 ########################################################################################################################
 # CONFIG KEYS: The default values can be overwritten by the following keys in conf/flink-conf.yaml
@@ -188,6 +204,9 @@ KEY_ZK_HEAP_MB="zookeeper.heap.mb"
 KEY_LOCAL_DIRS="process.working-dir"
 KEY_JOBMANAGER_LOCAL_DIRS="process.jobmanager.working-dir"
 KEY_TASKMANAGER_LOCAL_DIRS="process.taskmanager.working-dir"
+KEY_KWS_AUTH_ADDRESS="kwai.kws.kauth.address"
+KEY_KWS_FAST_FAIL="kwai.kws.kauth.fast-fail"
+KEY_KWS_AUTH_PATH="kwai.kws.kuath.path"
 
 ########################################################################################################################
 # PATHS AND CONFIG
@@ -446,6 +465,19 @@ if [ -z "${LOCAL_DIRS}" ]; then
     if [[ -z "${LOCAL_DIRS}" && ${kubernetes_mode} != false ]]; then
         LOCAL_DIRS=$(readFromConfig ${KEY_LOCAL_DIRS} "" "${YAML_CONF}")
     fi
+fi
+
+if [ -z "${KWS_AUTH_ADDRESS}" ]; then
+    KWS_AUTH_ADDRESS=$(readFromConfig ${KEY_KWS_AUTH_ADDRESS} "http://kauth-server.internal" "${YAML_CONF}")
+fi
+
+if [ -z "${KWS_FAST_FAIL}" ]; then
+    KWS_FAST_FAIL=$(readFromConfig ${KEY_KWS_FAST_FAIL} "true" "${YAML_CONF}")
+fi
+
+if [ -z "${KWS_CONFIG_AUTH_PATH}" ]; then
+    config_map_string=$(readFromConfig ${KEY_KWS_AUTH_PATH} "" "${YAML_CONF}")
+    declare -A KWS_CONFIG_AUTH_PATH=$(readMapFromString "$config_map_string")
 fi
 
 # Auxiliary function which extracts the name of host from a line which

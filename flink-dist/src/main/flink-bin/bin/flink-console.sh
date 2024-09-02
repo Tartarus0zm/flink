@@ -17,12 +17,98 @@
 # limitations under the License.
 ################################################################################
 
+initKwsEnv() {
+    # If enable kws export KWS_CREDENTIAL to env
+    if [[ $SWITCH_KWS_ENABLE = "true" ]]; then
+        kws_lock="$LOCAL_DIRS/kws-credential.lock"
+        kws_credential_cache="$LOCAL_DIRS/kws-credential.txt"
+        if [[ -f "$kws_credential_cache" ]]; then
+            export KWS_SERVICE_CREDENTIAL=$(eval cat "$kws_credential_cache")
+            echo "Export cache KWS_CREDENTIAL: $KWS_SERVICE_CREDENTIAL"
+            return
+        fi
+
+        # Create file lock
+        if [[ ${flock_exist} -eq 0 ]]; then
+            exec 300>"$kws_lock"
+            flock 300
+
+            if [[ -f "$kws_credential_cache" ]]; then
+                export KWS_SERVICE_CREDENTIAL=$(eval cat "$kws_credential_cache")
+                echo "Export cache after lock, KWS_CREDENTIAL: $KWS_SERVICE_CREDENTIAL"
+
+                # Release file lock
+                [[ ${flock_exist} -eq 0 ]] && flock -u 300 && exec 300>&-
+                return
+            fi
+        fi
+
+        platform="FLINK"
+        pod_ip=$_POD_IP_ADDRESS
+        request_body="{\"catalog\": \"$KWS_SERVICE_CATALOG\", \"sn\": \"$KWS_SERVICE_NAME\", \"ip\": \"$pod_ip\", \"platform\": \"$platform\"}"
+        echo "request_body: $request_body"
+
+        region="HB1"
+        if [[ -n "$KWS_SERVICE_REGION" ]]; then
+            region="$KWS_SERVICE_REGION"
+        fi
+        # Add config kauth region path
+        for key in ${!DEFAULT_KWS_AUTH_PATH[@]} ; do
+            KWS_CONFIG_AUTH_PATH["$key"]="${DEFAULT_KWS_AUTH_PATH[$key]}"
+        done
+
+        region_path="${KWS_CONFIG_AUTH_PATH[$region]}"
+        echo "The request url: $KWS_AUTH_ADDRESS$region_path"
+
+        response=""
+        retry=0
+        code_regex='"code":([0-9]+)'
+        code="-1"
+        # Send a POST request to get the kws sign
+        while [[ $retry -lt 3 ]]; do
+            response=$(curl -s -X POST -H "Content-Type: application/json; charset=utf-8" -d "$request_body" "$KWS_AUTH_ADDRESS$region_path")
+            echo "response $retry: $response"
+            if [[ $response =~ $code_regex ]]; then
+                code=${BASH_REMATCH[1]}
+                if [ "$code" = "0" ]; then
+                    break
+                fi
+            fi
+            sleep 0.5
+            retry=$((retry+1))
+        done
+
+        credential_regex='"credential":"([^"]*)"'
+        credential=""
+        if [[ "$code" = "0" ]]; then
+            if [[ $response =~ $credential_regex ]]; then
+                credential=${BASH_REMATCH[1]}
+            fi
+        fi
+
+        export KWS_SERVICE_CREDENTIAL="$credential"
+        echo "KWS_CREDENTIAL: $KWS_SERVICE_CREDENTIAL"
+
+        if [[ -z "$KWS_SERVICE_CREDENTIAL" && "$KWS_FAST_FAIL" = "true" ]]; then
+            echo "Get kws credential failed"
+            exit
+        fi
+
+        echo "$KWS_SERVICE_CREDENTIAL" > "$kws_credential_cache"
+        # Release file lock
+        [[ ${flock_exist} -eq 0 ]] && flock -u 300 && exec 300>&-
+    fi
+}
+
 # Start a Flink service as a console application. Must be stopped with Ctrl-C
 # or with SIGTERM by kill or the controlling process.
 USAGE="Usage: flink-console.sh (taskexecutor|zookeeper|historyserver|standalonesession|standalonejob|kubernetes-session|kubernetes-application|kubernetes-taskmanager|sql-gateway) [args]"
 
 SERVICE=$1
 ARGS=("${@:2}") # get remaining arguments as array
+
+# export system env to the progress
+source /etc/profile
 
 export HADOOP_HOME=/opt/hadoop
 export HADOOP_CONF_DIR=$HADOOP_HOME/etc/hadoop
@@ -147,6 +233,9 @@ if [ "${STD_REDIRECT_TO_FILE}" == "true" ]; then
   exec 1>"${out}"
   exec 2>"${err}"
 fi
+
+# init kws env
+initKwsEnv ${flock_exist}
 
 echo "Starting $SERVICE as a console application on host $HOSTNAME."
 echo "FLINK_ENV_JAVA_OPTS: $FLINK_ENV_JAVA_OPTS"
