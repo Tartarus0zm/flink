@@ -25,6 +25,7 @@ import org.apache.flink.runtime.jobgraph.JobResourceRequirements;
 
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Map;
 
 /**
  * {@link JobGraph} instances for JobManagers running in {@link HighAvailabilityMode#NONE}.
@@ -58,6 +59,11 @@ public class StandaloneJobGraphStore implements JobGraphStore {
     @Override
     public void putGreyScaleUpgradeInfos(
             JobID jobId, JobGreyscaleUpgradeInfos jobGreyscaleUpgradeInfos) {
+        // Nothing to do
+    }
+
+    @Override
+    public void putHotUpdateConfigs(JobID jobId, Map<String, String> configs) throws Exception {
         // Nothing to do
     }
 

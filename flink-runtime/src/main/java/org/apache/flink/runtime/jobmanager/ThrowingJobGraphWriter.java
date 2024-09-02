@@ -23,6 +23,8 @@ import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.JobResourceRequirements;
 
+import java.util.Map;
+
 /** {@link JobGraphWriter} implementation which does not allow to store {@link JobGraph}. */
 public enum ThrowingJobGraphWriter implements JobGraphWriter {
     INSTANCE;
@@ -42,5 +44,10 @@ public enum ThrowingJobGraphWriter implements JobGraphWriter {
     public void putGreyScaleUpgradeInfos(
             JobID jobId, JobGreyscaleUpgradeInfos jobGreyscaleUpgradeInfos) throws Exception {
         throw new UnsupportedOperationException("Cannot persist job upgrade infos.");
+    }
+
+    @Override
+    public void putHotUpdateConfigs(JobID jobId, Map<String, String> configs) throws Exception {
+        throw new UnsupportedOperationException("Cannot persist job hot update configs.");
     }
 }

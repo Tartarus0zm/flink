@@ -22,6 +22,7 @@ import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.api.java.tuple.Tuple2;
+import org.apache.flink.api.java.tuple.Tuple3;
 import org.apache.flink.api.java.tuple.Tuple5;
 import org.apache.flink.core.execution.CheckpointType;
 import org.apache.flink.core.execution.SavepointFormatType;
@@ -41,6 +42,7 @@ import org.apache.flink.runtime.operators.coordination.CoordinationResponse;
 import org.apache.flink.runtime.rest.handler.async.OperationResult;
 import org.apache.flink.runtime.rest.handler.job.AsynchronousJobOperationKey;
 import org.apache.flink.runtime.rest.messages.ThreadDumpInfo;
+import org.apache.flink.runtime.rest.messages.hotupdate.HotUpdateConfigs;
 import org.apache.flink.runtime.scheduler.ExecutionGraphInfo;
 import org.apache.flink.util.SerializedValue;
 import org.apache.flink.util.concurrent.FutureUtils;
@@ -150,6 +152,14 @@ public class TestingRestfulGateway implements RestfulGateway {
                     CompletableFuture<Acknowledge>>
             DEFAULT_GREYSCALE_UPGRADE_FUNCTION =
                     ignore -> CompletableFuture.completedFuture(Acknowledge.get());
+    protected static final Function<Tuple3<String, String, String>, CompletableFuture<Acknowledge>>
+            DEFAULT_HOT_UPDATE_CONFIG_FUNCTION =
+                    ignore -> CompletableFuture.completedFuture(Acknowledge.get());
+    protected static final Supplier<CompletableFuture<HotUpdateConfigs>>
+            DEFAULT_HOT_UPDATE_CONFIGS_SUPPLIER =
+                    () ->
+                            CompletableFuture.completedFuture(
+                                    new HotUpdateConfigs(Collections.emptyList()));
     static final String LOCALHOST = "localhost";
 
     protected String address;
@@ -179,6 +189,11 @@ public class TestingRestfulGateway implements RestfulGateway {
                             String>,
                     CompletableFuture<Acknowledge>>
             greyscaleUpgradeJobFunction;
+
+    protected Function<Tuple3<String, String, String>, CompletableFuture<Acknowledge>>
+            hotUpdateConfigFunction;
+
+    protected Supplier<CompletableFuture<HotUpdateConfigs>> hotUpdateConfigsSupplier;
 
     protected Function<JobID, CompletableFuture<JobResult>> requestJobResultFunction;
 
@@ -249,7 +264,9 @@ public class TestingRestfulGateway implements RestfulGateway {
                 DEFAULT_GET_SAVEPOINT_STATUS_FUNCTION,
                 DEFAULT_CLUSTER_SHUTDOWN_SUPPLIER,
                 DEFAULT_DELIVER_COORDINATION_REQUEST_TO_COORDINATOR_FUNCTION,
-                DEFAULT_GREYSCALE_UPGRADE_FUNCTION);
+                DEFAULT_GREYSCALE_UPGRADE_FUNCTION,
+                DEFAULT_HOT_UPDATE_CONFIG_FUNCTION,
+                DEFAULT_HOT_UPDATE_CONFIGS_SUPPLIER);
     }
 
     public TestingRestfulGateway(
@@ -303,7 +320,10 @@ public class TestingRestfulGateway implements RestfulGateway {
                                     Map<String, String>,
                                     String>,
                             CompletableFuture<Acknowledge>>
-                    greyscaleUpgradeJobFunction) {
+                    greyscaleUpgradeJobFunction,
+            Function<Tuple3<String, String, String>, CompletableFuture<Acknowledge>>
+                    hotUpdateConfigFunction,
+            Supplier<CompletableFuture<HotUpdateConfigs>> hotUpdateConfigsSupplier) {
         this.address = address;
         this.hostname = hostname;
         this.cancelJobFunction = cancelJobFunction;
@@ -328,6 +348,8 @@ public class TestingRestfulGateway implements RestfulGateway {
         this.deliverCoordinationRequestToCoordinatorFunction =
                 deliverCoordinationRequestToCoordinatorFunction;
         this.greyscaleUpgradeJobFunction = greyscaleUpgradeJobFunction;
+        this.hotUpdateConfigFunction = hotUpdateConfigFunction;
+        this.hotUpdateConfigsSupplier = hotUpdateConfigsSupplier;
     }
 
     @Override
@@ -367,6 +389,17 @@ public class TestingRestfulGateway implements RestfulGateway {
             Time timeout) {
         return greyscaleUpgradeJobFunction.apply(
                 Tuple5.of(jobId, version, tasks, configs, userJar));
+    }
+
+    @Override
+    public CompletableFuture<Acknowledge> hotUpdateConfig(
+            String scopeId, String key, String value, Time timeout) {
+        return hotUpdateConfigFunction.apply(Tuple3.of(scopeId, key, value));
+    }
+
+    @Override
+    public CompletableFuture<HotUpdateConfigs> requestHotUpdateConfigs(Time timeout) {
+        return hotUpdateConfigsSupplier.get();
     }
 
     @Override
@@ -523,6 +556,9 @@ public class TestingRestfulGateway implements RestfulGateway {
                                 String>,
                         CompletableFuture<Acknowledge>>
                 greyscaleUpgradeJobFunction;
+        protected Function<Tuple3<String, String, String>, CompletableFuture<Acknowledge>>
+                hotUpdateConfigFunction;
+        protected Supplier<CompletableFuture<HotUpdateConfigs>> hotUpdateConfigsSupplier;
 
         protected AbstractBuilder() {
             cancelJobFunction = DEFAULT_CANCEL_JOB_FUNCTION;
@@ -546,6 +582,8 @@ public class TestingRestfulGateway implements RestfulGateway {
             deliverCoordinationRequestToCoordinatorFunction =
                     DEFAULT_DELIVER_COORDINATION_REQUEST_TO_COORDINATOR_FUNCTION;
             greyscaleUpgradeJobFunction = DEFAULT_GREYSCALE_UPGRADE_FUNCTION;
+            hotUpdateConfigFunction = DEFAULT_HOT_UPDATE_CONFIG_FUNCTION;
+            hotUpdateConfigsSupplier = DEFAULT_HOT_UPDATE_CONFIGS_SUPPLIER;
         }
 
         public T setAddress(String address) {
@@ -638,6 +676,19 @@ public class TestingRestfulGateway implements RestfulGateway {
                                 CompletableFuture<Acknowledge>>
                         triggerCheckpointFunction) {
             this.triggerCheckpointFunction = triggerCheckpointFunction;
+            return self();
+        }
+
+        public T setHotUpdateConfigFunction(
+                Function<Tuple3<String, String, String>, CompletableFuture<Acknowledge>>
+                        hotUpdateConfigFunction) {
+            this.hotUpdateConfigFunction = hotUpdateConfigFunction;
+            return self();
+        }
+
+        public T setHotUpdateConfigsSupplier(
+                Supplier<CompletableFuture<HotUpdateConfigs>> hotUpdateConfigsSupplier) {
+            this.hotUpdateConfigsSupplier = hotUpdateConfigsSupplier;
             return self();
         }
 
@@ -739,7 +790,9 @@ public class TestingRestfulGateway implements RestfulGateway {
                     getSavepointStatusFunction,
                     clusterShutdownSupplier,
                     deliverCoordinationRequestToCoordinatorFunction,
-                    greyscaleUpgradeJobFunction);
+                    greyscaleUpgradeJobFunction,
+                    hotUpdateConfigFunction,
+                    hotUpdateConfigsSupplier);
         }
     }
 }

@@ -28,10 +28,10 @@ import java.util.Collections;
 
 /** Hot update parameters include scopeId, key and value. */
 public class HotUpdateMessageParameters extends MessageParameters {
-    private final ScopeIdMessageQueryParameter scopeIdQueryParameter =
+    public final ScopeIdMessageQueryParameter scopeIdQueryParameter =
             new ScopeIdMessageQueryParameter();
-    private final KeyMessageQueryParameter keyQueryParameter = new KeyMessageQueryParameter();
-    private final ValueMessageQueryParameter valueQueryParameter = new ValueMessageQueryParameter();
+    public final KeyMessageQueryParameter keyQueryParameter = new KeyMessageQueryParameter();
+    public final ValueMessageQueryParameter valueQueryParameter = new ValueMessageQueryParameter();
 
     @Override
     public Collection<MessagePathParameter<?>> getPathParameters() {

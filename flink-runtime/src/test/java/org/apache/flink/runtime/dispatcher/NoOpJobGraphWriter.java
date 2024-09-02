@@ -24,6 +24,8 @@ import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.JobResourceRequirements;
 import org.apache.flink.runtime.jobmanager.JobGraphWriter;
 
+import java.util.Map;
+
 /** Testing implementation of {@link JobGraphWriter} which does nothing. */
 public enum NoOpJobGraphWriter implements JobGraphWriter {
     INSTANCE;
@@ -42,6 +44,11 @@ public enum NoOpJobGraphWriter implements JobGraphWriter {
     @Override
     public void putGreyScaleUpgradeInfos(
             JobID jobId, JobGreyscaleUpgradeInfos jobGreyscaleUpgradeInfos) {
+        // No-op.
+    }
+
+    @Override
+    public void putHotUpdateConfigs(JobID jobId, Map<String, String> configs) throws Exception {
         // No-op.
     }
 }

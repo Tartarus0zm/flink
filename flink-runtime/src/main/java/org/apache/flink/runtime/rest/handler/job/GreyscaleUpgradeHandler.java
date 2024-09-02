@@ -106,6 +106,10 @@ public class GreyscaleUpgradeHandler
                 .handle(
                         (ack, cause) -> {
                             if (cause != null) {
+                                LOG.info(
+                                        "Greyscale upgrade for job {} failed {}.",
+                                        jobId,
+                                        ExceptionUtils.stringifyException(cause));
                                 return new GreyscaleUpgradeResponseBody(
                                         false, ExceptionUtils.stringifyException(cause));
                             }

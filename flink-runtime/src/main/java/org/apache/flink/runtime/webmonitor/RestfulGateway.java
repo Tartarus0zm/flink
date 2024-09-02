@@ -43,6 +43,7 @@ import org.apache.flink.runtime.operators.coordination.CoordinationResponse;
 import org.apache.flink.runtime.rest.handler.async.OperationResult;
 import org.apache.flink.runtime.rest.handler.job.AsynchronousJobOperationKey;
 import org.apache.flink.runtime.rest.messages.ThreadDumpInfo;
+import org.apache.flink.runtime.rest.messages.hotupdate.HotUpdateConfigs;
 import org.apache.flink.runtime.rpc.RpcGateway;
 import org.apache.flink.runtime.rpc.RpcTimeout;
 import org.apache.flink.runtime.scheduler.ExecutionGraphInfo;
@@ -336,6 +337,16 @@ public interface RestfulGateway extends RpcGateway {
      */
     default CompletableFuture<Acknowledge> hotUpdateConfig(
             String scopeId, String key, String value, @RpcTimeout Time timeout) {
+        throw new UnsupportedOperationException();
+    }
+
+    /**
+     * Get all the configs ever hot updated in history.
+     *
+     * @param timeout of the operation
+     * @return A future of the configs
+     */
+    default CompletableFuture<HotUpdateConfigs> requestHotUpdateConfigs(@RpcTimeout Time timeout) {
         throw new UnsupportedOperationException();
     }
 

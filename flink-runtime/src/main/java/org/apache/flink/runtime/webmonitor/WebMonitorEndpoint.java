@@ -45,6 +45,7 @@ import org.apache.flink.runtime.rest.handler.cluster.JobManagerThreadDumpHandler
 import org.apache.flink.runtime.rest.handler.cluster.ShutdownHandler;
 import org.apache.flink.runtime.rest.handler.dataset.ClusterDataSetDeleteHandlers;
 import org.apache.flink.runtime.rest.handler.dataset.ClusterDataSetListHandler;
+import org.apache.flink.runtime.rest.handler.hotupdate.HotUpdateConfigStatusHandler;
 import org.apache.flink.runtime.rest.handler.hotupdate.HotUpdateHandler;
 import org.apache.flink.runtime.rest.handler.job.GeneratedLogUrlHandler;
 import org.apache.flink.runtime.rest.handler.job.GreyscaleUpgradeHandler;
@@ -137,6 +138,7 @@ import org.apache.flink.runtime.rest.messages.cluster.JobManagerLogListHeaders;
 import org.apache.flink.runtime.rest.messages.cluster.JobManagerStdoutFileHeader;
 import org.apache.flink.runtime.rest.messages.cluster.JobManagerThreadDumpHeaders;
 import org.apache.flink.runtime.rest.messages.cluster.ShutdownHeaders;
+import org.apache.flink.runtime.rest.messages.hotupdate.HotUpdateConfigStatusHeaders;
 import org.apache.flink.runtime.rest.messages.hotupdate.HotUpdateHeaders;
 import org.apache.flink.runtime.rest.messages.job.GreyscaleUpgradeHeaders;
 import org.apache.flink.runtime.rest.messages.job.JobDeploymentDetailsHeaders;
@@ -484,6 +486,12 @@ public class WebMonitorEndpoint<T extends RestfulGateway> extends RestServerEndp
         final HotUpdateHandler hotUpdateHandler =
                 new HotUpdateHandler(
                         leaderRetriever, timeout, responseHeaders, HotUpdateHeaders.getInstance());
+        final HotUpdateConfigStatusHandler hotUpdateConfigStatusHandler =
+                new HotUpdateConfigStatusHandler(
+                        leaderRetriever,
+                        timeout,
+                        responseHeaders,
+                        HotUpdateConfigStatusHeaders.getInstance());
 
         final JobDetailsHandler jobDetailsHandler =
                 new JobDetailsHandler(
@@ -796,6 +804,10 @@ public class WebMonitorEndpoint<T extends RestfulGateway> extends RestServerEndp
         handlers.add(
                 Tuple2.of(greyscaleUpgradeHandler.getMessageHeaders(), greyscaleUpgradeHandler));
         handlers.add(Tuple2.of(hotUpdateHandler.getMessageHeaders(), hotUpdateHandler));
+        handlers.add(
+                Tuple2.of(
+                        hotUpdateConfigStatusHandler.getMessageHeaders(),
+                        hotUpdateConfigStatusHandler));
         handlers.add(Tuple2.of(jobAccumulatorsHandler.getMessageHeaders(), jobAccumulatorsHandler));
         handlers.add(Tuple2.of(taskManagersHandler.getMessageHeaders(), taskManagersHandler));
         handlers.add(

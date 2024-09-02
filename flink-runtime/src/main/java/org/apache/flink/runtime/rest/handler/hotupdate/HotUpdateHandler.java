@@ -35,7 +35,6 @@ import org.apache.flink.runtime.webmonitor.retriever.GatewayRetriever;
 
 import org.apache.flink.shaded.netty4.io.netty.handler.codec.http.HttpResponseStatus;
 
-import org.apache.commons.lang3.EnumUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -44,7 +43,7 @@ import javax.annotation.Nonnull;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
-import static org.apache.flink.runtime.rest.handler.hotupdate.HotUpdateType.DEFAULT_DYNAMIC_CONF_PREFIX;
+import static org.apache.flink.runtime.rest.handler.hotupdate.HotUpdateUtils.DEFAULT_DYNAMIC_CONF_PREFIX;
 
 /** Unified hot update operation handler. See {@link HotUpdateType} for supported operations. */
 public class HotUpdateHandler
@@ -85,8 +84,7 @@ public class HotUpdateHandler
     }
 
     private void sanityCheck(String scopeId, String key, String value) throws RestHandlerException {
-        if (!HotUpdateType.isUserConfig(key)
-                && EnumUtils.getEnum(HotUpdateType.class, key) != null) {
+        if (!HotUpdateUtils.isUserConfig(key) && !HotUpdateType.hasType(key)) {
             throw new RestHandlerException(
                     "Unsupported dynamic key "
                             + key

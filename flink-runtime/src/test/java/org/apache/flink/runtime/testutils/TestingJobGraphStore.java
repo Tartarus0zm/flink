@@ -67,6 +67,9 @@ public class TestingJobGraphStore implements JobGraphStore {
     private final BiConsumerWithException<JobGraph, JobGreyscaleUpgradeInfos, ? extends Exception>
             putGreyScaleUpgradeInfosConsumer;
 
+    private final BiConsumerWithException<JobGraph, Map<String, String>, ? extends Exception>
+            putHotUpdateConfigsConsumer;
+
     private final BiFunction<JobID, Executor, CompletableFuture<Void>> globalCleanupFunction;
 
     private final BiFunction<JobID, Executor, CompletableFuture<Void>> localCleanupFunction;
@@ -85,6 +88,8 @@ public class TestingJobGraphStore implements JobGraphStore {
                     putJobResourceRequirementsConsumer,
             BiConsumerWithException<JobGraph, JobGreyscaleUpgradeInfos, ? extends Exception>
                     putGreyScaleUpgradeInfosConsumer,
+            BiConsumerWithException<JobGraph, Map<String, String>, ? extends Exception>
+                    putHotUpdateConfigsConsumer,
             BiFunction<JobID, Executor, CompletableFuture<Void>> globalCleanupFunction,
             BiFunction<JobID, Executor, CompletableFuture<Void>> localCleanupFunction,
             Collection<JobGraph> initialJobGraphs) {
@@ -95,6 +100,7 @@ public class TestingJobGraphStore implements JobGraphStore {
         this.putJobGraphConsumer = putJobGraphConsumer;
         this.putJobResourceRequirementsConsumer = putJobResourceRequirementsConsumer;
         this.putGreyScaleUpgradeInfosConsumer = putGreyScaleUpgradeInfosConsumer;
+        this.putHotUpdateConfigsConsumer = putHotUpdateConfigsConsumer;
         this.globalCleanupFunction = globalCleanupFunction;
         this.localCleanupFunction = localCleanupFunction;
 
@@ -144,6 +150,14 @@ public class TestingJobGraphStore implements JobGraphStore {
         final JobGraph jobGraph =
                 Preconditions.checkNotNull(storedJobs.get(jobId), "Job [%s] not found.", jobId);
         putGreyScaleUpgradeInfosConsumer.accept(jobGraph, jobGreyscaleUpgradeInfos);
+    }
+
+    @Override
+    public void putHotUpdateConfigs(JobID jobId, Map<String, String> configs) throws Exception {
+        verifyIsStarted();
+        final JobGraph jobGraph =
+                Preconditions.checkNotNull(storedJobs.get(jobId), "Job [%s] not found.", jobId);
+        putHotUpdateConfigsConsumer.accept(jobGraph, configs);
     }
 
     @Override
@@ -197,6 +211,9 @@ public class TestingJobGraphStore implements JobGraphStore {
 
         private BiConsumerWithException<JobGraph, JobGreyscaleUpgradeInfos, ? extends Exception>
                 putGreyScaleUpgradeInfosConsumer = (graph, upgradeInfos) -> {};
+
+        private BiConsumerWithException<JobGraph, Map<String, String>, ? extends Exception>
+                putHotUpdateConfigsConsumer = (graph, configs) -> {};
 
         private BiFunction<JobID, Executor, CompletableFuture<Void>> globalCleanupFunction =
                 (ignoredJobId, ignoredExecutor) -> FutureUtils.completedVoidFuture();
@@ -255,6 +272,13 @@ public class TestingJobGraphStore implements JobGraphStore {
             return this;
         }
 
+        public Builder setPutHotUpdateConfigsConsumer(
+                BiConsumerWithException<JobGraph, Map<String, String>, ? extends Exception>
+                        putHotUpdateConfigsConsumer) {
+            this.putHotUpdateConfigsConsumer = putHotUpdateConfigsConsumer;
+            return this;
+        }
+
         public Builder setGlobalCleanupFunction(
                 BiFunction<JobID, Executor, CompletableFuture<Void>> globalCleanupFunction) {
             this.globalCleanupFunction = globalCleanupFunction;
@@ -287,6 +311,7 @@ public class TestingJobGraphStore implements JobGraphStore {
                             putJobGraphConsumer,
                             putJobResourceRequirementsConsumer,
                             putGreyScaleUpgradeInfosConsumer,
+                            putHotUpdateConfigsConsumer,
                             globalCleanupFunction,
                             localCleanupFunction,
                             initialJobGraphs);

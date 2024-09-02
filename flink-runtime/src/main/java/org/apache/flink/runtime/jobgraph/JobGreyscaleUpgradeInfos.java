@@ -62,9 +62,9 @@ public class JobGreyscaleUpgradeInfos implements Serializable {
      * Write {@link JobGreyscaleUpgradeInfos greyscale upgrade infos} into the configuration of a
      * given {@link JobGraph}.
      *
-     * @param jobGraph job graph to write requirements to
+     * @param jobGraph job graph to write upgrade info to
      * @param jobGreyscaleUpgradeInfos greyscale upgrade infos to write
-     * @throws IOException in case we're not able to serialize requirements into the configuration
+     * @throws IOException in case we're not able to serialize upgrade info into the configuration
      */
     public static void writeToJobGraph(
             JobGraph jobGraph, JobGreyscaleUpgradeInfos jobGreyscaleUpgradeInfos)
@@ -79,8 +79,8 @@ public class JobGreyscaleUpgradeInfos implements Serializable {
      * Read {@link JobGreyscaleUpgradeInfos greyscale upgrade infos} from the configuration of a
      * given {@link JobGraph}.
      *
-     * @param jobGraph job graph to read requirements from
-     * @throws IOException in case we're not able to deserialize requirements from the configuration
+     * @param jobGraph job graph to read upgrade info from
+     * @throws IOException in case we're not able to deserialize upgrade info from the configuration
      */
     public static Optional<JobGreyscaleUpgradeInfos> readFromJobGraph(JobGraph jobGraph)
             throws IOException {

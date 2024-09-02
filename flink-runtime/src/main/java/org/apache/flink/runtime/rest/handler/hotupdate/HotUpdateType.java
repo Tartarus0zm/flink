@@ -18,6 +18,8 @@
 
 package org.apache.flink.runtime.rest.handler.hotupdate;
 
+import java.util.Arrays;
+
 /** Supported hot update operation type. */
 public enum HotUpdateType {
     // Supported
@@ -35,7 +37,7 @@ public enum HotUpdateType {
     SOURCE_PROGRESS_RATE("sourceProgressRate"),
 
     CHECKPOINT_TIMEOUT("checkpointTimeout"),
-
+    ENABLE_CHECKPOINT("enableCheckpoint"),
     TOTAL_BAD_HOST("totalBadHost"),
 
     ARCHIVE_JOB("archiveJob"),
@@ -48,11 +50,13 @@ public enum HotUpdateType {
         this.name = name;
     }
 
-    // The prefix indicates that the conf is used by user.
-    public static final String DEFAULT_DYNAMIC_CONF_PREFIX = "dynamic.conf";
+    public static boolean hasType(String name) {
+        return Arrays.stream(HotUpdateType.values())
+                .anyMatch(hotUpdateType -> hotUpdateType.name.equals(name));
+    }
 
-    public static boolean isUserConfig(String key) {
-        return key != null && key.startsWith(DEFAULT_DYNAMIC_CONF_PREFIX);
+    public String getName() {
+        return name;
     }
 
     @Override

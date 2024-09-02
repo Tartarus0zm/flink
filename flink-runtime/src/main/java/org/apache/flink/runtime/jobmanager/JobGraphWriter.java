@@ -26,6 +26,7 @@ import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.JobResourceRequirements;
 import org.apache.flink.util.concurrent.FutureUtils;
 
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 
@@ -57,6 +58,15 @@ public interface JobGraphWriter extends LocallyCleanableResource, GloballyCleana
      */
     void putGreyScaleUpgradeInfos(JobID jobId, JobGreyscaleUpgradeInfos jobGreyscaleUpgradeInfos)
             throws Exception;
+
+    /**
+     * Persist hot update configs for the given job.
+     *
+     * @param jobId The {@link JobID} of the job for which the local data should be cleaned up.
+     * @param configs to be persisted.
+     * @throws Exception in case we're not able to persist the hot update configs for some reason
+     */
+    void putHotUpdateConfigs(JobID jobId, Map<String, String> configs) throws Exception;
 
     @Override
     default CompletableFuture<Void> localCleanupAsync(JobID jobId, Executor executor) {

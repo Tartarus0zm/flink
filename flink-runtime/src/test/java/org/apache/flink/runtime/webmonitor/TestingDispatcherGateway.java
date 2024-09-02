@@ -22,6 +22,7 @@ import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.api.java.tuple.Tuple2;
+import org.apache.flink.api.java.tuple.Tuple3;
 import org.apache.flink.api.java.tuple.Tuple5;
 import org.apache.flink.core.execution.CheckpointType;
 import org.apache.flink.core.execution.SavepointFormatType;
@@ -44,6 +45,7 @@ import org.apache.flink.runtime.operators.coordination.CoordinationResponse;
 import org.apache.flink.runtime.rest.handler.async.OperationResult;
 import org.apache.flink.runtime.rest.handler.job.AsynchronousJobOperationKey;
 import org.apache.flink.runtime.rest.messages.ThreadDumpInfo;
+import org.apache.flink.runtime.rest.messages.hotupdate.HotUpdateConfigs;
 import org.apache.flink.runtime.rpc.RpcTimeout;
 import org.apache.flink.runtime.scheduler.ExecutionGraphInfo;
 import org.apache.flink.util.SerializedValue;
@@ -182,7 +184,10 @@ public final class TestingDispatcherGateway extends TestingRestfulGateway
                                     Map<String, String>,
                                     String>,
                             CompletableFuture<Acknowledge>>
-                    greyscaleUpgradeJobFunction) {
+                    greyscaleUpgradeJobFunction,
+            Function<Tuple3<String, String, String>, CompletableFuture<Acknowledge>>
+                    hotUpdateConfigFunction,
+            Supplier<CompletableFuture<HotUpdateConfigs>> hotUpdateConfigsSupplier) {
         super(
                 address,
                 hostname,
@@ -204,7 +209,9 @@ public final class TestingDispatcherGateway extends TestingRestfulGateway
                 getSavepointStatusFunction,
                 clusterShutdownSupplier,
                 deliverCoordinationRequestToCoordinatorFunction,
-                greyscaleUpgradeJobFunction);
+                greyscaleUpgradeJobFunction,
+                hotUpdateConfigFunction,
+                hotUpdateConfigsSupplier);
         this.submitFunction = submitFunction;
         this.submitFailedFunction = submitFailedFunction;
         this.listFunction = listFunction;
@@ -397,7 +404,9 @@ public final class TestingDispatcherGateway extends TestingRestfulGateway
                     clusterShutdownSupplier,
                     clusterShutdownWithStatusFunction,
                     deliverCoordinationRequestToCoordinatorFunction,
-                    greyscaleUpgradeJobFunction);
+                    greyscaleUpgradeJobFunction,
+                    hotUpdateConfigFunction,
+                    hotUpdateConfigsSupplier);
         }
     }
 }

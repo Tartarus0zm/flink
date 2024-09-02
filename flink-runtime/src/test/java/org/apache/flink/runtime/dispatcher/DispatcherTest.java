@@ -79,6 +79,8 @@ import org.apache.flink.runtime.messages.webmonitor.JobDetails;
 import org.apache.flink.runtime.messages.webmonitor.MultipleJobsDetails;
 import org.apache.flink.runtime.metrics.groups.UnregisteredMetricGroups;
 import org.apache.flink.runtime.rest.handler.RestHandlerException;
+import org.apache.flink.runtime.rest.handler.hotupdate.HotUpdateType;
+import org.apache.flink.runtime.rest.handler.hotupdate.HotUpdateUtils;
 import org.apache.flink.runtime.rest.handler.legacy.utils.ArchivedExecutionGraphBuilder;
 import org.apache.flink.runtime.rpc.FatalErrorHandler;
 import org.apache.flink.runtime.rpc.RpcService;
@@ -127,6 +129,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Queue;
 import java.util.UUID;
@@ -293,6 +296,44 @@ public class DispatcherTest extends AbstractDispatcherTest {
                         .get(1)
                         .getConfigs()
                         .isEmpty());
+    }
+
+    @Test
+    public void testHotUpdateJob() throws Exception {
+        final JobManagerRunnerWithBlockingJobMasterFactory blockingJobMaster =
+                new JobManagerRunnerWithBlockingJobMasterFactory(this::withRequestJobResponse);
+        TestingJobGraphStore jobGraphStore =
+                TestingJobGraphStore.newBuilder()
+                        .setPutHotUpdateConfigsConsumer(
+                                (graph, configs) -> {
+                                    assertEquals(graph.getJobID(), jobId);
+                                    HotUpdateUtils.writeToJobGraph(graph, configs);
+                                })
+                        .build();
+        jobGraphStore.start(null);
+        haServices.setJobGraphStore(jobGraphStore);
+        dispatcher = createAndStartDispatcher(heartbeatServices, haServices, blockingJobMaster);
+        final DispatcherGateway dispatcherGateway =
+                dispatcher.getSelfGateway(DispatcherGateway.class);
+        final TestingLeaderElection jobMasterLeaderElection = new TestingLeaderElection();
+        haServices.setJobMasterLeaderElection(jobGraph.getJobID(), jobMasterLeaderElection);
+        jobMasterLeaderElection.isLeader(UUID.randomUUID());
+
+        assertThatFuture(dispatcherGateway.submitJob(jobGraph, TIMEOUT)).eventuallySucceeds();
+        blockingJobMaster.unblockJobMasterInitialization();
+        awaitStatus(dispatcherGateway, jobGraph.getJobID(), JobStatus.RUNNING);
+
+        CompletableFuture<Acknowledge> future =
+                dispatcherGateway.hotUpdateConfig(
+                        jobId.toHexString(),
+                        HotUpdateType.ENABLE_CHECKPOINT.getName(),
+                        "123.jar",
+                        TIMEOUT);
+        assertThatFuture(future).eventuallySucceeds();
+        assertTrue(HotUpdateUtils.readFromJobGraph(jobGraph).isPresent());
+        Map<String, String> configs = HotUpdateUtils.readFromJobGraph(jobGraph).get();
+        assertNotNull(configs.get(HotUpdateType.ENABLE_CHECKPOINT.getName()));
+        assertEquals(configs.get(HotUpdateType.ENABLE_CHECKPOINT.getName()), "123.jar");
     }
 
     @Test

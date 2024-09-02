@@ -84,8 +84,10 @@ import org.apache.flink.runtime.resourcemanager.ResourceManagerGateway;
 import org.apache.flink.runtime.resourcemanager.ResourceOverview;
 import org.apache.flink.runtime.rest.handler.RestHandlerException;
 import org.apache.flink.runtime.rest.handler.async.OperationResult;
+import org.apache.flink.runtime.rest.handler.hotupdate.HotUpdateUtils;
 import org.apache.flink.runtime.rest.handler.job.AsynchronousJobOperationKey;
 import org.apache.flink.runtime.rest.messages.ThreadDumpInfo;
+import org.apache.flink.runtime.rest.messages.hotupdate.HotUpdateConfigs;
 import org.apache.flink.runtime.rpc.FatalErrorHandler;
 import org.apache.flink.runtime.rpc.FencedRpcEndpoint;
 import org.apache.flink.runtime.rpc.RpcService;
@@ -128,6 +130,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import static org.apache.flink.runtime.rest.handler.hotupdate.HotUpdateUtils.shouldPersist;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
 /**
@@ -187,6 +190,9 @@ public abstract class Dispatcher extends FencedRpcEndpoint<DispatcherId>
     private final Set<JobID> submittedAndWaitingTerminationJobIDs;
 
     protected final CompletableFuture<ApplicationStatus> shutDownFuture;
+
+    private final Map<String, Map<String, String>> hotUpdateConfigs = new HashMap<>();
+    private final Map<String, Map<String, String>> persistedHotUpdateConfigs = new HashMap<>();
 
     private DispatcherBootstrap dispatcherBootstrap;
 
@@ -402,6 +408,7 @@ public abstract class Dispatcher extends FencedRpcEndpoint<DispatcherId>
         checkNotNull(recoveredJob);
 
         initJobClientExpiredTime(recoveredJob);
+        recoverHotUpdateConfigs(recoveredJob);
 
         try {
             runJob(createJobMasterRunner(recoveredJob), ExecutionType.RECOVERY);
@@ -412,6 +419,18 @@ public abstract class Dispatcher extends FencedRpcEndpoint<DispatcherId>
                                     "Could not start recovered job %s.", recoveredJob.getJobID()),
                             throwable));
         }
+    }
+
+    private void recoverHotUpdateConfigs(JobGraph jobGraph) {
+        HotUpdateUtils.readFromJobGraph(jobGraph)
+                .ifPresent(
+                        configs -> {
+                            hotUpdateConfigs.put(
+                                    jobGraph.getJobID().toHexString(), new HashMap<>(configs));
+                            persistedHotUpdateConfigs.put(
+                                    jobGraph.getJobID().toHexString(), new HashMap<>(configs));
+                        });
+        log.info("Restored hot update configs are {}.", persistedHotUpdateConfigs);
     }
 
     private void initJobClientExpiredTime(JobGraph jobGraph) {
@@ -739,7 +758,7 @@ public abstract class Dispatcher extends FencedRpcEndpoint<DispatcherId>
                             } catch (Exception e) {
                                 throw new CompletionException(
                                         new RestHandlerException(
-                                                "The resource requirements could not be persisted and have not been applied. Please retry.",
+                                                "The greyscale upgrade could not be persisted and might not be applied. Please retry.",
                                                 HttpResponseStatus.INTERNAL_SERVER_ERROR,
                                                 e));
                             }
@@ -753,7 +772,41 @@ public abstract class Dispatcher extends FencedRpcEndpoint<DispatcherId>
             String scopeId, String key, String value, Time timeout) {
         log.info("Hot update with scopeId {} key {} and value {}", scopeId, key, value);
         // do nothing at the moment
-        return CompletableFuture.completedFuture(Acknowledge.get());
+        CompletableFuture<Void> completableFuture = CompletableFuture.completedFuture(null);
+
+        // persist the config
+        return completableFuture
+                .thenApplyAsync(
+                        ign -> {
+                            hotUpdateConfigs
+                                    .computeIfAbsent(scopeId, ignore -> new HashMap<>())
+                                    .put(key, value);
+                            if (shouldPersist(key)) {
+                                persistedHotUpdateConfigs
+                                        .computeIfAbsent(scopeId, ignore -> new HashMap<>())
+                                        .put(key, value);
+                                try {
+                                    jobGraphWriter.putHotUpdateConfigs(
+                                            JobID.fromHexString(scopeId),
+                                            persistedHotUpdateConfigs.get(scopeId));
+                                    return Acknowledge.get();
+                                } catch (Exception e) {
+                                    throw new CompletionException(
+                                            new RestHandlerException(
+                                                    "The hot update configs could not be persisted and might not be applied. Please retry.",
+                                                    HttpResponseStatus.INTERNAL_SERVER_ERROR,
+                                                    e));
+                                }
+                            }
+                            return Acknowledge.get();
+                        },
+                        ioExecutor)
+                .thenApply(ignore -> Acknowledge.get());
+    }
+
+    @Override
+    public CompletableFuture<HotUpdateConfigs> requestHotUpdateConfigs(Time timeout) {
+        return CompletableFuture.completedFuture(HotUpdateConfigs.from(hotUpdateConfigs));
     }
 
     @Nullable
