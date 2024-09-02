@@ -43,9 +43,9 @@ source "${HERE}/stage.sh"
 MODULE=$1
 
 if [ $MODULE == "compile" ]; then
-    mvn clean install -Dmaven.repo.local=${KCI_ENGINE_WORKSPACE}/flink -Dfast -DskipTests -Pskip-webui-build -pl '!flink-end-to-end-tests' -Dflink.forkCount=4 -Dflink.forkCountTestPackage=4 -B -nsu -Dskip.npm -Drat.ignoreErrors=true -Dmaven.wagon.http.pool=false -Dorg.slf4j.simpleLogger.showDateTime=true
+    mvn clean install -Dmaven.repo.local=${KCI_ENGINE_WORKSPACE}/flink -Dfast -DskipTests -Pall-module -Pskip-webui-build -pl '!flink-end-to-end-tests' -Dflink.forkCount=4 -Dflink.forkCountTestPackage=4 -B -nsu -Dskip.npm -Drat.ignoreErrors=true -Dmaven.wagon.http.pool=false -Dorg.slf4j.simpleLogger.showDateTime=true
 else
     MVN_TEST_MODULES=$(get_test_modules_for_stage ${MODULE})
     echo $MVN_TEST_MODULES
-    mvn verify -Dmaven.repo.local=${KCI_ENGINE_WORKSPACE}/flink $MVN_TEST_MODULES -Pskip-webui-build -B -nsu -Dmaven.wagon.http.pool=false -Dorg.slf4j.simpleLogger.showDateTime=true -Dorg.slf4j.simpleLogger.dateTimeFormat=HH:mm:ss.SSS -Dorg.slf4j.simpleLogger.log.org.apache.maven.cli.transfer.Slf4jMavenTransferListener=warn -Dmaven.test.redirectTestOutputToFile=true
+    mvn verify -Dmaven.repo.local=${KCI_ENGINE_WORKSPACE}/flink $MVN_TEST_MODULES -Pskip-webui-build -Pall-module -B -nsu -Dmaven.wagon.http.pool=false -Dorg.slf4j.simpleLogger.showDateTime=true -Dorg.slf4j.simpleLogger.dateTimeFormat=HH:mm:ss.SSS -Dorg.slf4j.simpleLogger.log.org.apache.maven.cli.transfer.Slf4jMavenTransferListener=warn -Dmaven.test.redirectTestOutputToFile=true
 fi
