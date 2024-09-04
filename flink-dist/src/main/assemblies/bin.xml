@@ -108,6 +108,13 @@ under the License.
 		</file>
 
 		<file>
+			<source>../flink-connectors/flink-connector-kafka/target/flink-connector-kafka-${project.version}.jar</source>
+			<outputDirectory>lib/</outputDirectory>
+			<destName>flink-connector-kafka-${project.version}.jar</destName>
+			<fileMode>0644</fileMode>
+		</file>
+
+		<file>
 			<source>../flink-formats/flink-csv/target/flink-csv-${project.version}.jar</source>
 			<outputDirectory>lib/</outputDirectory>
 			<destName>flink-csv-${project.version}.jar</destName>

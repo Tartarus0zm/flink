@@ -75,6 +75,48 @@ under the License.
 		</repository>
 	</repositories>
 
+	<modules>
+		<module>flink-annotations</module>
+		<module>flink-architecture-tests</module>
+		<module>flink-core</module>
+		<module>flink-java</module>
+		<module>flink-scala</module>
+		<module>flink-filesystems</module>
+		<module>flink-rpc</module>
+		<module>flink-runtime</module>
+		<module>flink-runtime-web</module>
+		<module>flink-optimizer</module>
+		<module>flink-streaming-java</module>
+		<module>flink-streaming-scala</module>
+		<module>flink-connectors</module>
+		<module>flink-formats</module>
+		<module>flink-examples</module>
+		<module>flink-clients</module>
+		<module>flink-container</module>
+		<module>flink-queryable-state</module>
+		<module>flink-tests</module>
+		<module>flink-end-to-end-tests</module>
+		<module>flink-test-utils-parent</module>
+		<module>flink-state-backends</module>
+		<module>flink-dstl</module>
+		<module>flink-libraries</module>
+		<module>flink-table</module>
+		<module>flink-quickstart</module>
+		<module>flink-contrib</module>
+		<module>flink-dist</module>
+		<module>flink-dist-scala</module>
+		<module>flink-metrics</module>
+		<module>flink-yarn</module>
+		<module>flink-yarn-tests</module>
+		<module>flink-fs-tests</module>
+		<module>flink-docs</module>
+		<module>flink-python</module>
+		<module>flink-walkthroughs</module>
+		<module>flink-kubernetes</module>
+		<module>flink-external-resources</module>
+		<module>tools/ci/flink-ci-tools</module>
+	</modules>
+
 	<properties>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 		<project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
@@ -1424,98 +1466,6 @@ under the License.
 					</plugins>
 				</pluginManagement>
 			</build>
-		</profile>
-
-		<profile>
-			<id>all-module</id>
-			<activation>
-				<activeByDefault>true</activeByDefault>
-			</activation>
-			<modules>
-				<module>flink-annotations</module>
-				<module>flink-architecture-tests</module>
-				<module>flink-core</module>
-				<module>flink-java</module>
-				<module>flink-scala</module>
-				<module>flink-filesystems</module>
-				<module>flink-rpc</module>
-				<module>flink-runtime</module>
-				<module>flink-runtime-web</module>
-				<module>flink-optimizer</module>
-				<module>flink-streaming-java</module>
-				<module>flink-streaming-scala</module>
-				<module>flink-connectors</module>
-				<module>flink-formats</module>
-				<module>flink-examples</module>
-				<module>flink-clients</module>
-				<module>flink-container</module>
-				<module>flink-queryable-state</module>
-				<module>flink-tests</module>
-				<module>flink-end-to-end-tests</module>
-				<module>flink-test-utils-parent</module>
-				<module>flink-state-backends</module>
-				<module>flink-dstl</module>
-				<module>flink-libraries</module>
-				<module>flink-table</module>
-				<module>flink-quickstart</module>
-				<module>flink-contrib</module>
-				<module>flink-dist</module>
-				<module>flink-dist-scala</module>
-				<module>flink-metrics</module>
-				<module>flink-yarn</module>
-				<module>flink-yarn-tests</module>
-				<module>flink-fs-tests</module>
-				<module>flink-docs</module>
-				<module>flink-python</module>
-				<module>flink-walkthroughs</module>
-				<module>flink-kubernetes</module>
-				<module>flink-external-resources</module>
-				<module>tools/ci/flink-ci-tools</module>
-			</modules>
-		</profile>
-
-		<profile>
-			<id>kwai-release</id>
-			<modules>
-				<module>flink-annotations</module>
-				<module>flink-architecture-tests</module>
-				<module>flink-core</module>
-				<module>flink-java</module>
-				<module>flink-scala</module>
-				<module>flink-filesystems</module>
-				<module>flink-rpc</module>
-				<module>flink-runtime</module>
-				<module>flink-runtime-web</module>
-				<module>flink-optimizer</module>
-				<module>flink-streaming-java</module>
-				<module>flink-streaming-scala</module>
-				<module>flink-connectors</module>
-				<module>flink-formats</module>
-				<module>flink-examples</module>
-				<module>flink-clients</module>
-				<module>flink-container</module>
-				<module>flink-queryable-state</module>
-				<module>flink-tests</module>
-				<module>flink-end-to-end-tests</module>
-				<module>flink-test-utils-parent</module>
-				<module>flink-state-backends</module>
-				<module>flink-dstl</module>
-				<module>flink-libraries</module>
-				<module>flink-table</module>
-				<module>flink-quickstart</module>
-				<module>flink-contrib</module>
-				<module>flink-dist</module>
-				<module>flink-dist-scala</module>
-				<module>flink-metrics</module>
-				<module>flink-yarn</module>
-				<module>flink-yarn-tests</module>
-				<module>flink-fs-tests</module>
-				<module>flink-docs</module>
-				<module>flink-python</module>
-				<module>flink-walkthroughs</module>
-				<module>flink-kubernetes</module>
-				<module>flink-external-resources</module>
-			</modules>
 		</profile>
 	</profiles>
 
