@@ -81,6 +81,11 @@ public class RegularOperatorChain<OUT, OP extends StreamOperator<OUT>>
     }
 
     @Override
+    public void dispatchOperatorEvent(SerializedValue<OperatorEvent> event) throws FlinkException {
+        operatorEventDispatcher.dispatchEventToHandlers(event);
+    }
+
+    @Override
     public void prepareSnapshotPreBarrier(long checkpointId) throws Exception {
         // go forward through the operator chain and tell each operator
         // to prepare the checkpoint

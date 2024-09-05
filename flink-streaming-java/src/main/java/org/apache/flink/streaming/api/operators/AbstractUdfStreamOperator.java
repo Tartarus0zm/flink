@@ -25,6 +25,9 @@ import org.apache.flink.api.common.functions.util.FunctionUtils;
 import org.apache.flink.api.common.state.CheckpointListener;
 import org.apache.flink.api.common.typeinfo.TypeInformation;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.runtime.operators.coordination.OperatorEvent;
+import org.apache.flink.runtime.operators.coordination.OperatorEventHandler;
+import org.apache.flink.runtime.rest.handler.hotupdate.ConfigUpdateEvent;
 import org.apache.flink.runtime.state.StateInitializationContext;
 import org.apache.flink.runtime.state.StateSnapshotContext;
 import org.apache.flink.streaming.api.checkpoint.CheckpointedFunction;
@@ -48,7 +51,7 @@ import static java.util.Objects.requireNonNull;
 @PublicEvolving
 public abstract class AbstractUdfStreamOperator<OUT, F extends Function>
         extends AbstractStreamOperator<OUT>
-        implements OutputTypeConfigurable<OUT>, UserFunctionProvider<F> {
+        implements OutputTypeConfigurable<OUT>, UserFunctionProvider<F>, OperatorEventHandler {
 
     private static final long serialVersionUID = 1L;
 
@@ -113,6 +116,20 @@ public abstract class AbstractUdfStreamOperator<OUT, F extends Function>
     public void close() throws Exception {
         super.close();
         FunctionUtils.closeFunction(userFunction);
+    }
+
+    @Override
+    public void handleOperatorEvent(OperatorEvent event) {
+        LOG.info("Received operator event: {}", event);
+        if (event instanceof ConfigUpdateEvent) {
+            getRuntimeContext()
+                    .getExecutionConfig()
+                    .hotUpdateConfig(
+                            ((ConfigUpdateEvent) event).getKey(),
+                            ((ConfigUpdateEvent) event).getValue());
+        } else {
+            throw new IllegalStateException("Received unexpected operator event " + event);
+        }
     }
 
     // ------------------------------------------------------------------------

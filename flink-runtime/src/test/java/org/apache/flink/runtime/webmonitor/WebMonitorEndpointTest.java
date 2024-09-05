@@ -19,6 +19,7 @@
 package org.apache.flink.runtime.webmonitor;
 
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.configuration.RestOptions;
 import org.apache.flink.configuration.WebOptions;
 import org.apache.flink.core.testutils.OneShotLatch;
@@ -45,6 +46,8 @@ public class WebMonitorEndpointTest extends TestLogger {
     public void cleansUpExpiredExecutionGraphs() throws Exception {
         final Configuration configuration = new Configuration();
         configuration.setString(RestOptions.ADDRESS, "localhost");
+        configuration.setString(RestOptions.BIND_PORT, "0");
+        configuration.set(JobManagerOptions.PORT, 0);
         configuration.setLong(WebOptions.REFRESH_INTERVAL, 5L);
         final ScheduledExecutorService executor = Executors.newScheduledThreadPool(1);
         final long timeout = 10000L;

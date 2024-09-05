@@ -19,6 +19,7 @@
 package org.apache.flink.runtime.rest.handler.hotupdate;
 
 import org.apache.flink.api.common.time.Time;
+import org.apache.flink.configuration.ConfigConstants;
 import org.apache.flink.runtime.rest.handler.AbstractRestHandler;
 import org.apache.flink.runtime.rest.handler.HandlerRequest;
 import org.apache.flink.runtime.rest.handler.RestHandlerException;
@@ -42,8 +43,6 @@ import javax.annotation.Nonnull;
 
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
-
-import static org.apache.flink.runtime.rest.handler.hotupdate.HotUpdateUtils.DEFAULT_DYNAMIC_CONF_PREFIX;
 
 /** Unified hot update operation handler. See {@link HotUpdateType} for supported operations. */
 public class HotUpdateHandler
@@ -89,7 +88,7 @@ public class HotUpdateHandler
                     "Unsupported dynamic key "
                             + key
                             + ". The key should be started with "
-                            + DEFAULT_DYNAMIC_CONF_PREFIX
+                            + ConfigConstants.DEFAULT_DYNAMIC_CONF_PREFIX
                             + " or reserved.",
                     HttpResponseStatus.BAD_REQUEST);
         } else if (key.length() > MAX_KEY_LEN || value != null && value.length() > MAX_KEY_LEN) {

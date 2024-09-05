@@ -84,6 +84,7 @@ import org.apache.flink.runtime.resourcemanager.ResourceManagerGateway;
 import org.apache.flink.runtime.resourcemanager.ResourceOverview;
 import org.apache.flink.runtime.rest.handler.RestHandlerException;
 import org.apache.flink.runtime.rest.handler.async.OperationResult;
+import org.apache.flink.runtime.rest.handler.hotupdate.HotUpdateType;
 import org.apache.flink.runtime.rest.handler.hotupdate.HotUpdateUtils;
 import org.apache.flink.runtime.rest.handler.job.AsynchronousJobOperationKey;
 import org.apache.flink.runtime.rest.messages.ThreadDumpInfo;
@@ -771,8 +772,15 @@ public abstract class Dispatcher extends FencedRpcEndpoint<DispatcherId>
     public CompletableFuture<Acknowledge> hotUpdateConfig(
             String scopeId, String key, String value, Time timeout) {
         log.info("Hot update with scopeId {} key {} and value {}", scopeId, key, value);
-        // do nothing at the moment
-        CompletableFuture<Void> completableFuture = CompletableFuture.completedFuture(null);
+        CompletableFuture<Acknowledge> completableFuture;
+        if (HotUpdateUtils.isUserConfig(key)) {
+            completableFuture = processUserHotUpdateConfig(scopeId, key, value);
+        } else if (HotUpdateType.hasType(key)) {
+            // do nothing at the moment
+            completableFuture = CompletableFuture.completedFuture(Acknowledge.get());
+        } else {
+            throw new RuntimeException("Unsupported hot update config " + key);
+        }
 
         // persist the config
         return completableFuture
@@ -802,6 +810,26 @@ public abstract class Dispatcher extends FencedRpcEndpoint<DispatcherId>
                         },
                         ioExecutor)
                 .thenApply(ignore -> Acknowledge.get());
+    }
+
+    private CompletableFuture<Acknowledge> processUserHotUpdateConfig(
+            String scopeId, String key, String value) {
+        int configNum = persistedHotUpdateConfigs.getOrDefault(scopeId, new HashMap<>()).size();
+        if (configNum > HotUpdateUtils.MAX_USER_DYNAMIC_CONF_SIZE) {
+            log.warn(
+                    "User hot update config's size {} is bigger than permitted {}.",
+                    configNum,
+                    HotUpdateUtils.MAX_USER_DYNAMIC_CONF_SIZE);
+            return FutureUtils.completedExceptionally(
+                    new RuntimeException(
+                            "User hot update config's size is bigger than permitted."));
+        }
+
+        final CompletableFuture<JobMasterGateway> jobMasterGatewayFuture =
+                getJobMasterGateway(JobID.fromHexString(scopeId));
+        return jobMasterGatewayFuture.thenCompose(
+                (JobMasterGateway jobMasterGateway) ->
+                        jobMasterGateway.notifyJobHotUpdateConfig(key, value));
     }
 
     @Override

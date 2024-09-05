@@ -1403,6 +1403,25 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
     // ----------------------------------------------------------------------
 
     @Override
+    public CompletableFuture<Acknowledge> sendOperatorEventToJob(
+            JobID jobId, SerializedValue<OperatorEvent> evt) {
+        log.info("Operator event for job {}", jobId);
+
+        try {
+            final Iterator<Task> taskIterator = taskSlotTable.getTasks(jobId);
+            while (taskIterator.hasNext()) {
+                final Task task = taskIterator.next();
+                task.deliverOperatorEvent(evt);
+            }
+        } catch (Throwable t) {
+            ExceptionUtils.rethrowIfFatalError(t);
+            return FutureUtils.completedExceptionally(t);
+        }
+
+        return CompletableFuture.completedFuture(Acknowledge.get());
+    }
+
+    @Override
     public CompletableFuture<Acknowledge> sendOperatorEventToTask(
             ExecutionAttemptID executionAttemptID,
             OperatorID operatorId,

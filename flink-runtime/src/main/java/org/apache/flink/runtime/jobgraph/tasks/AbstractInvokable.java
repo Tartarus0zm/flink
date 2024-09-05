@@ -222,6 +222,12 @@ public abstract class AbstractInvokable
     }
 
     @Override
+    public void dispatchOperatorEvent(SerializedValue<OperatorEvent> event) throws FlinkException {
+        throw new UnsupportedOperationException(
+                "dispatchOperatorEvent not supported by " + getClass().getName());
+    }
+
+    @Override
     public void restore() throws Exception {}
 
     @Override

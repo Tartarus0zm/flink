@@ -26,6 +26,7 @@ import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.executiongraph.ExecutionGraph;
 import org.apache.flink.runtime.executiongraph.ExecutionJobVertex;
 import org.apache.flink.runtime.jobgraph.OperatorID;
+import org.apache.flink.runtime.operators.coordination.AcknowledgeCheckpointEvent;
 import org.apache.flink.runtime.operators.coordination.CoordinationRequest;
 import org.apache.flink.runtime.operators.coordination.CoordinationRequestHandler;
 import org.apache.flink.runtime.operators.coordination.CoordinationResponse;
@@ -116,8 +117,10 @@ public class DefaultOperatorCoordinatorHandler implements OperatorCoordinatorHan
         }
 
         final OperatorCoordinatorHolder coordinator = coordinatorMap.get(operatorId);
-        if (coordinator == null) {
+        if (coordinator == null && !(evt instanceof AcknowledgeCheckpointEvent)) {
             throw new FlinkException("No coordinator registered for operator " + operatorId);
+        } else if (coordinator == null) {
+            return;
         }
 
         try {

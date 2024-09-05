@@ -372,6 +372,15 @@ public interface JobMasterGateway
             JobResourceRequirements jobResourceRequirements);
 
     /**
+     * Hot update the given config.
+     *
+     * @param key of the config
+     * @param value of the config
+     * @return Future which is completed successfully when config are updated
+     */
+    CompletableFuture<Acknowledge> notifyJobHotUpdateConfig(String key, String value);
+
+    /**
      * Notifies that the task has reached the end of data.
      *
      * @param executionAttempt The execution attempt id.

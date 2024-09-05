@@ -18,6 +18,7 @@
 
 package org.apache.flink.runtime.rest.handler.hotupdate;
 
+import org.apache.flink.configuration.ConfigConstants;
 import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.jobgraph.JobGraphBuilder;
 
@@ -50,7 +51,7 @@ class HotUpdateUtilsTest {
     void testShouldPersist() {
         final String key1 = HotUpdateType.ENABLE_CHECKPOINT.getName();
         final String key2 = HotUpdateType.PARALLELISM.getName();
-        final String key3 = HotUpdateUtils.DEFAULT_DYNAMIC_CONF_PREFIX + "abc";
+        final String key3 = ConfigConstants.DEFAULT_DYNAMIC_CONF_PREFIX + "abc";
         final String key4 = "abc";
 
         assertThat(HotUpdateUtils.shouldPersist(key1)).isTrue();
@@ -62,7 +63,7 @@ class HotUpdateUtilsTest {
     @Test
     void testIsUserConfig() {
         final String key1 = HotUpdateType.ENABLE_CHECKPOINT.getName();
-        final String key2 = HotUpdateUtils.DEFAULT_DYNAMIC_CONF_PREFIX + "abc";
+        final String key2 = ConfigConstants.DEFAULT_DYNAMIC_CONF_PREFIX + "abc";
         final String key3 = "abc";
         assertThat(HotUpdateUtils.isUserConfig(key1)).isFalse();
         assertThat(HotUpdateUtils.isUserConfig(key2)).isTrue();

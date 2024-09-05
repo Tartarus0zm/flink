@@ -87,6 +87,8 @@ import org.apache.flink.runtime.registration.RegistrationResponse;
 import org.apache.flink.runtime.registration.RetryingRegistration;
 import org.apache.flink.runtime.resourcemanager.ResourceManagerGateway;
 import org.apache.flink.runtime.resourcemanager.ResourceManagerId;
+import org.apache.flink.runtime.rest.handler.hotupdate.ConfigUpdateEvent;
+import org.apache.flink.runtime.rest.handler.hotupdate.HotUpdateUtils;
 import org.apache.flink.runtime.rpc.FatalErrorHandler;
 import org.apache.flink.runtime.rpc.FencedRpcEndpoint;
 import org.apache.flink.runtime.rpc.RpcService;
@@ -509,6 +511,35 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
     @Override
     public CompletableFuture<Acknowledge> cancel(Time timeout) {
         schedulerNG.cancel();
+
+        return CompletableFuture.completedFuture(Acknowledge.get());
+    }
+
+    /**
+     * Hot update the given config.
+     *
+     * @param key of the config
+     * @param value of the config
+     * @return Future which is completed successfully when config are updated
+     */
+    @Override
+    public CompletableFuture<Acknowledge> notifyJobHotUpdateConfig(String key, String value) {
+        log.info("Hot Update config is {} : {}", key, value);
+
+        if (HotUpdateUtils.isUserConfig(key)) {
+            for (TaskManagerRegistration taskManagerRegistration :
+                    registeredTaskManagers.values()) {
+                try {
+                    taskManagerRegistration
+                            .getTaskExecutorGateway()
+                            .sendOperatorEventToJob(
+                                    jobGraph.getJobID(),
+                                    new SerializedValue<>(new ConfigUpdateEvent(key, value)));
+                } catch (IOException e) {
+                    return FutureUtils.completedExceptionally(e);
+                }
+            }
+        }
 
         return CompletableFuture.completedFuture(Acknowledge.get());
     }

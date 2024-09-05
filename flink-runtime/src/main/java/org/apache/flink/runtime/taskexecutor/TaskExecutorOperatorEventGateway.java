@@ -18,6 +18,7 @@
 
 package org.apache.flink.runtime.taskexecutor;
 
+import org.apache.flink.api.common.JobID;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.jobgraph.OperatorID;
 import org.apache.flink.runtime.messages.Acknowledge;
@@ -47,4 +48,20 @@ public interface TaskExecutorOperatorEventGateway {
      */
     CompletableFuture<Acknowledge> sendOperatorEventToTask(
             ExecutionAttemptID task, OperatorID operator, SerializedValue<OperatorEvent> evt);
+
+    /**
+     * Sends an operator event to all operator in a job executed by the Task Manager (Task
+     * Executor).
+     *
+     * <p>The reception is acknowledged (future is completed) when the event has been dispatched to
+     * the {@link org.apache.flink.runtime.jobgraph.tasks.AbstractInvokable#dispatchOperatorEvent(
+     * SerializedValue)} method. It is not guaranteed that the event is processed successfully
+     * within the implementation. These cases are up to the task and event sender to handle (for
+     * example with an explicit response message upon success, or by triggering failure/recovery
+     * upon exception).
+     */
+    default CompletableFuture<Acknowledge> sendOperatorEventToJob(
+            JobID jobId, SerializedValue<OperatorEvent> evt) {
+        throw new UnsupportedOperationException();
+    }
 }

@@ -125,4 +125,10 @@ public class RpcTaskManagerGateway implements TaskManagerGateway {
             ExecutionAttemptID task, OperatorID operator, SerializedValue<OperatorEvent> evt) {
         return taskExecutorGateway.sendOperatorEventToTask(task, operator, evt);
     }
+
+    @Override
+    public CompletableFuture<Acknowledge> sendOperatorEventToJob(
+            JobID jobId, SerializedValue<OperatorEvent> evt) {
+        return taskExecutorGateway.sendOperatorEventToJob(jobId, evt);
+    }
 }

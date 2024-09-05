@@ -22,8 +22,12 @@ import org.apache.flink.api.common.ExecutionConfig;
 import org.apache.flink.api.common.functions.Function;
 import org.apache.flink.api.common.typeinfo.TypeInformation;
 import org.apache.flink.api.java.typeutils.InputTypeConfigurable;
+import org.apache.flink.runtime.jobgraph.OperatorID;
 import org.apache.flink.streaming.api.functions.sink.OutputFormatSinkFunction;
 import org.apache.flink.streaming.api.functions.source.InputFormatSourceFunction;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
@@ -34,6 +38,7 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
  */
 @Internal
 public class SimpleOperatorFactory<OUT> extends AbstractStreamOperatorFactory<OUT> {
+    private static final Logger LOG = LoggerFactory.getLogger(SimpleOperatorFactory.class);
 
     private final StreamOperator<OUT> operator;
 
@@ -85,6 +90,18 @@ public class SimpleOperatorFactory<OUT> extends AbstractStreamOperatorFactory<OU
                             parameters.getContainingTask(),
                             parameters.getStreamConfig(),
                             parameters.getOutput());
+        }
+        if (operator instanceof AbstractUdfStreamOperator) {
+            final OperatorID operatorId = parameters.getStreamConfig().getOperatorID();
+            try {
+                parameters
+                        .getOperatorEventDispatcher()
+                        .registerEventHandler(operatorId, (AbstractUdfStreamOperator) operator);
+            } catch (IllegalStateException e) {
+                LOG.warn(
+                        "Ignoring operator {} because it's event handler has already been registered.",
+                        operatorId);
+            }
         }
         return (T) operator;
     }

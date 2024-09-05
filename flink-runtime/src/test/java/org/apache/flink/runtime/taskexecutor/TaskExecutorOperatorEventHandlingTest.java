@@ -234,6 +234,12 @@ public class TaskExecutorOperatorEventHandlingTest extends TestLogger {
                 throws FlinkException {
             throw new FlinkException("test exception");
         }
+
+        @Override
+        public void dispatchOperatorEvent(SerializedValue<OperatorEvent> event)
+                throws FlinkException {
+            throw new FlinkException("test exception");
+        }
     }
 
     /** Test invokable that fails when receiving an operator event. */

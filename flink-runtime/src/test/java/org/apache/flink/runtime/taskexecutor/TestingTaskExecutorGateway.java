@@ -106,6 +106,9 @@ public class TestingTaskExecutorGateway implements TaskExecutorGateway {
                     CompletableFuture<Acknowledge>>
             operatorEventHandler;
 
+    private final BiFunction<JobID, SerializedValue<OperatorEvent>, CompletableFuture<Acknowledge>>
+            jobOperatorEventHandler;
+
     private final Supplier<CompletableFuture<ThreadDumpInfo>> requestThreadDumpSupplier;
 
     private final Supplier<CompletableFuture<TaskThreadInfoResponse>>
@@ -157,6 +160,8 @@ public class TestingTaskExecutorGateway implements TaskExecutorGateway {
                             SerializedValue<OperatorEvent>,
                             CompletableFuture<Acknowledge>>
                     operatorEventHandler,
+            BiFunction<JobID, SerializedValue<OperatorEvent>, CompletableFuture<Acknowledge>>
+                    jobOperatorEventHandler,
             Supplier<CompletableFuture<ThreadDumpInfo>> requestThreadDumpSupplier,
             Supplier<CompletableFuture<TaskThreadInfoResponse>> requestThreadInfoSamplesSupplier,
             QuadFunction<
@@ -192,6 +197,7 @@ public class TestingTaskExecutorGateway implements TaskExecutorGateway {
         this.requestThreadInfoSamplesSupplier = requestThreadInfoSamplesSupplier;
         this.triggerCheckpointFunction = triggerCheckpointFunction;
         this.confirmCheckpointFunction = confirmCheckpointFunction;
+        this.jobOperatorEventHandler = jobOperatorEventHandler;
     }
 
     @Override
@@ -346,6 +352,12 @@ public class TestingTaskExecutorGateway implements TaskExecutorGateway {
     public CompletableFuture<Acknowledge> sendOperatorEventToTask(
             ExecutionAttemptID task, OperatorID operator, SerializedValue<OperatorEvent> evt) {
         return operatorEventHandler.apply(task, operator, evt);
+    }
+
+    @Override
+    public CompletableFuture<Acknowledge> sendOperatorEventToJob(
+            JobID jobId, SerializedValue<OperatorEvent> evt) {
+        return jobOperatorEventHandler.apply(jobId, evt);
     }
 
     @Override

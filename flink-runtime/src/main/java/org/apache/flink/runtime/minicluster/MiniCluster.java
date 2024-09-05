@@ -1066,7 +1066,7 @@ public class MiniCluster implements AutoCloseableAsync {
     }
 
     @VisibleForTesting
-    protected CompletableFuture<DispatcherGateway> getDispatcherGatewayFuture() {
+    public CompletableFuture<DispatcherGateway> getDispatcherGatewayFuture() {
         synchronized (lock) {
             checkState(running, "MiniCluster is not yet running or has already been shut down.");
             return dispatcherGatewayRetriever.getFuture();

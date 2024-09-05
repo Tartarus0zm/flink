@@ -214,6 +214,10 @@ public class TestingJobMasterGatewayBuilder {
             greyscaleUpgradeJobFunction =
                     ignored -> CompletableFuture.completedFuture(new JobGreyscaleUpgradeInfos());
 
+    private BiFunction<String, String, CompletableFuture<Acknowledge>>
+            notifyJobHotUpdateConfigFunction =
+                    (ignore1, ignore2) -> CompletableFuture.completedFuture(Acknowledge.get());
+
     public TestingJobMasterGatewayBuilder setAddress(String address) {
         this.address = address;
         return this;
@@ -247,6 +251,13 @@ public class TestingJobMasterGatewayBuilder {
                             CompletableFuture<JobGreyscaleUpgradeInfos>>
                     greyscaleUpgradeJobFunction) {
         this.greyscaleUpgradeJobFunction = greyscaleUpgradeJobFunction;
+        return this;
+    }
+
+    public TestingJobMasterGatewayBuilder setNotifyJobHotUpdateConfigFunction(
+            BiFunction<String, String, CompletableFuture<Acknowledge>>
+                    notifyJobHotUpdateConfigFunction) {
+        this.notifyJobHotUpdateConfigFunction = notifyJobHotUpdateConfigFunction;
         return this;
     }
 
@@ -519,6 +530,7 @@ public class TestingJobMasterGatewayBuilder {
                 updateJobResourceRequirementsFunction,
                 getPartitionWithMetricsFunction,
                 greyscaleUpgradeJobFunction,
+                notifyJobHotUpdateConfigFunction,
                 notifyNewBlockedTaskManagersFunction);
     }
 }

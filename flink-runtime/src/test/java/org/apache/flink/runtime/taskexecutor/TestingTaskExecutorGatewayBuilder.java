@@ -154,6 +154,9 @@ public class TestingTaskExecutorGatewayBuilder {
                     SerializedValue<OperatorEvent>,
                     CompletableFuture<Acknowledge>>
             operatorEventHandler = DEFAULT_OPERATOR_EVENT_HANDLER;
+    private BiFunction<JobID, SerializedValue<OperatorEvent>, CompletableFuture<Acknowledge>>
+            jobOperatorEventHandler =
+                    (ignored1, ignored2) -> CompletableFuture.completedFuture(Acknowledge.get());
     private Supplier<CompletableFuture<ThreadDumpInfo>> requestThreadDumpSupplier =
             DEFAULT_THREAD_DUMP_SUPPLIER;
 
@@ -226,6 +229,13 @@ public class TestingTaskExecutorGatewayBuilder {
     public TestingTaskExecutorGatewayBuilder setFreeSlotFunction(
             BiFunction<AllocationID, Throwable, CompletableFuture<Acknowledge>> freeSlotFunction) {
         this.freeSlotFunction = freeSlotFunction;
+        return this;
+    }
+
+    public TestingTaskExecutorGatewayBuilder setJobOperatorEventHandler(
+            BiFunction<JobID, SerializedValue<OperatorEvent>, CompletableFuture<Acknowledge>>
+                    jobOperatorEventHandler) {
+        this.jobOperatorEventHandler = jobOperatorEventHandler;
         return this;
     }
 
@@ -337,6 +347,7 @@ public class TestingTaskExecutorGatewayBuilder {
                 promotePartitionsConsumer,
                 releaseClusterPartitionsConsumer,
                 operatorEventHandler,
+                jobOperatorEventHandler,
                 requestThreadDumpSupplier,
                 requestThreadInfoSamplesSupplier,
                 triggerCheckpointFunction,

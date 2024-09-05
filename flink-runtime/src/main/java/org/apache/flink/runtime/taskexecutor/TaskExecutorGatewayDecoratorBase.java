@@ -228,6 +228,12 @@ public class TaskExecutorGatewayDecoratorBase implements TaskExecutorGateway {
     }
 
     @Override
+    public CompletableFuture<Acknowledge> sendOperatorEventToJob(
+            JobID jobId, SerializedValue<OperatorEvent> evt) {
+        return originalGateway.sendOperatorEventToJob(jobId, evt);
+    }
+
+    @Override
     public CompletableFuture<ThreadDumpInfo> requestThreadDump(Time timeout) {
         return originalGateway.requestThreadDump(timeout);
     }

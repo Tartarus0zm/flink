@@ -75,6 +75,18 @@ public final class OperatorEventDispatcherImpl implements OperatorEventDispatche
         }
     }
 
+    void dispatchEventToHandlers(SerializedValue<OperatorEvent> serializedEvent)
+            throws FlinkException {
+        final OperatorEvent evt;
+        try {
+            evt = serializedEvent.deserializeValue(classLoader);
+        } catch (IOException | ClassNotFoundException e) {
+            throw new FlinkException("Could not deserialize operator event", e);
+        }
+
+        handlers.values().forEach(handler -> handler.handleOperatorEvent(evt));
+    }
+
     @Override
     public void registerEventHandler(OperatorID operator, OperatorEventHandler handler) {
         final OperatorEventHandler prior = handlers.putIfAbsent(operator, handler);

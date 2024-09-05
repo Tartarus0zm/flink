@@ -295,6 +295,9 @@ public abstract class OperatorChain<OUT, OP extends StreamOperator<OUT>>
     public abstract void dispatchOperatorEvent(
             OperatorID operator, SerializedValue<OperatorEvent> event) throws FlinkException;
 
+    public abstract void dispatchOperatorEvent(SerializedValue<OperatorEvent> event)
+            throws FlinkException;
+
     public abstract void prepareSnapshotPreBarrier(long checkpointId) throws Exception;
 
     /**

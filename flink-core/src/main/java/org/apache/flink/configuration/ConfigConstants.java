@@ -1762,6 +1762,9 @@ public final class ConfigConstants {
      */
     public static final String FLINK_REST_CLIENT_HEADERS = "FLINK_REST_CLIENT_HEADERS";
 
+    // The prefix indicates that the conf is used by user.
+    public static final String DEFAULT_DYNAMIC_CONF_PREFIX = "dynamic.conf";
+
     // ---------------------------- Encoding ------------------------------
 
     public static final Charset DEFAULT_CHARSET = StandardCharsets.UTF_8;

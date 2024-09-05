@@ -28,6 +28,10 @@ import org.apache.flink.util.SerializedValue;
  */
 @Internal
 public interface CoordinatedTask {
+    /** Dispatch the given event to the specific operator. */
     void dispatchOperatorEvent(OperatorID operator, SerializedValue<OperatorEvent> event)
             throws FlinkException;
+
+    /** Dispatch the given event to the all operators. */
+    void dispatchOperatorEvent(SerializedValue<OperatorEvent> event) throws FlinkException;
 }

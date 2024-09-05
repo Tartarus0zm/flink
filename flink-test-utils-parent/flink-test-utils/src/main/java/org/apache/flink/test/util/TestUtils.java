@@ -92,6 +92,19 @@ public class TestUtils {
         }
     }
 
+    /**
+     * Execute the job asynchronously.
+     *
+     * @throws Exception If executing the environment throws an exception which does not have {@link
+     *     SuccessException} as a cause.
+     */
+    public static JobClient tryExecuteAsync(StreamExecutionEnvironment see, String name)
+            throws Exception {
+        StreamGraph graph = see.getStreamGraph();
+        graph.setJobName(name);
+        return see.executeAsync(graph);
+    }
+
     public static void submitJobAndWaitForResult(
             ClusterClient<?> client, JobGraph jobGraph, ClassLoader classLoader) throws Exception {
         client.submitJob(jobGraph)

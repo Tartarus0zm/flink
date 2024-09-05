@@ -21,6 +21,7 @@ package org.apache.flink.runtime.rest.handler.hotupdate;
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.api.java.tuple.Tuple3;
+import org.apache.flink.configuration.ConfigConstants;
 import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.rest.handler.HandlerRequest;
 import org.apache.flink.runtime.rest.handler.RestHandlerException;
@@ -106,7 +107,7 @@ public class HotUpdateHandlerTest {
         messageParameters.scopeIdQueryParameter.resolve(
                 Collections.singletonList(new JobID().toHexString()));
         messageParameters.keyQueryParameter.resolve(
-                Collections.singletonList(HotUpdateUtils.DEFAULT_DYNAMIC_CONF_PREFIX + "key"));
+                Collections.singletonList(ConfigConstants.DEFAULT_DYNAMIC_CONF_PREFIX + "key"));
         messageParameters.valueQueryParameter.resolve(Collections.singletonList("value"));
 
         final CompletableFuture<HotUpdateResponseBody> hotUpdateResponseFuture =

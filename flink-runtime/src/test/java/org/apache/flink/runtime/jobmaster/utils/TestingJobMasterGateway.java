@@ -222,6 +222,10 @@ public class TestingJobMasterGateway implements JobMasterGateway {
                     CompletableFuture<JobGreyscaleUpgradeInfos>>
             greyscaleUpgradeJobFunction;
 
+    @Nonnull
+    private final BiFunction<String, String, CompletableFuture<Acknowledge>>
+            notifyJobHotUpdateConfigFunction;
+
     public TestingJobMasterGateway(
             @Nonnull String address,
             @Nonnull String hostname,
@@ -351,6 +355,9 @@ public class TestingJobMasterGateway implements JobMasterGateway {
                                     CompletableFuture<JobGreyscaleUpgradeInfos>>
                             greyscaleUpgradeJobFunction,
             @Nonnull
+                    BiFunction<String, String, CompletableFuture<Acknowledge>>
+                            notifyJobHotUpdateConfigFunction,
+            @Nonnull
                     Function<Collection<ResourceID>, CompletableFuture<Acknowledge>>
                             notifyNewBlockedTaskManagersFunction) {
         this.address = address;
@@ -387,6 +394,7 @@ public class TestingJobMasterGateway implements JobMasterGateway {
         this.updateJobResourceRequirementsFunction = updateJobResourceRequirementsFunction;
         this.getPartitionWithMetricsFunction = getPartitionWithMetricsFunction;
         this.greyscaleUpgradeJobFunction = greyscaleUpgradeJobFunction;
+        this.notifyJobHotUpdateConfigFunction = notifyJobHotUpdateConfigFunction;
         this.notifyNewBlockedTaskManagersFunction = notifyNewBlockedTaskManagersFunction;
     }
 
@@ -434,6 +442,11 @@ public class TestingJobMasterGateway implements JobMasterGateway {
     public CompletableFuture<Collection<SlotOffer>> offerSlots(
             ResourceID taskManagerId, Collection<SlotOffer> slots, Time timeout) {
         return offerSlotsFunction.apply(taskManagerId, slots);
+    }
+
+    @Override
+    public CompletableFuture<Acknowledge> notifyJobHotUpdateConfig(String key, String value) {
+        return notifyJobHotUpdateConfigFunction.apply(key, value);
     }
 
     @Override

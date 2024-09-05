@@ -32,6 +32,7 @@ import org.apache.flink.streaming.api.operators.OperatorSnapshotFutures;
 import org.apache.flink.streaming.api.operators.StreamOperator;
 import org.apache.flink.streaming.api.operators.StreamTaskStateInitializer;
 import org.apache.flink.streaming.runtime.streamrecord.StreamRecord;
+import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.SerializedValue;
 
 import java.util.Map;
@@ -63,6 +64,11 @@ public class FinishedOperatorChain<OUT, OP extends StreamOperator<OUT>>
 
     @Override
     public void dispatchOperatorEvent(OperatorID operator, SerializedValue<OperatorEvent> event) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void dispatchOperatorEvent(SerializedValue<OperatorEvent> event) throws FlinkException {
         throw new UnsupportedOperationException();
     }
 

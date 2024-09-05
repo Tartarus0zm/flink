@@ -635,6 +635,7 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
             Map<String, String> configs,
             String userJar,
             boolean diffWithOrigin) {
+        mainThreadExecutor.assertRunningInMainThread();
         Set<ExecutionVertexID> executionsToRestart = new HashSet<>();
         Set<ResourceID> taskManagerToRestart = new HashSet<>();
         // Filter the taskmanagers that should be restarted through the given restart task list

@@ -18,6 +18,7 @@
 
 package org.apache.flink.runtime.rest.handler.hotupdate;
 
+import org.apache.flink.configuration.ConfigConstants;
 import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.util.InstantiationUtil;
 
@@ -34,11 +35,10 @@ public class HotUpdateUtils {
      */
     public static final String JOB_HOT_UPDATE_CONFIGS_KEY = "$internal.job-hot-update-configs";
 
-    // The prefix indicates that the conf is used by user.
-    public static final String DEFAULT_DYNAMIC_CONF_PREFIX = "dynamic.conf";
+    public static final int MAX_USER_DYNAMIC_CONF_SIZE = 100;
 
     public static boolean isUserConfig(String key) {
-        return key != null && key.startsWith(DEFAULT_DYNAMIC_CONF_PREFIX);
+        return key != null && key.startsWith(ConfigConstants.DEFAULT_DYNAMIC_CONF_PREFIX);
     }
 
     public static boolean shouldPersist(String key) {

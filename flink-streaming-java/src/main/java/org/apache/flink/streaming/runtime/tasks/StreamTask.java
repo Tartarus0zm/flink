@@ -1496,6 +1496,16 @@ public abstract class StreamTask<OUT, OP extends StreamOperator<OUT>>
         }
     }
 
+    @Override
+    public void dispatchOperatorEvent(SerializedValue<OperatorEvent> event) throws FlinkException {
+        try {
+            mainMailboxExecutor.execute(
+                    () -> operatorChain.dispatchOperatorEvent(event), "dispatch operator event");
+        } catch (RejectedExecutionException e) {
+            // this happens during shutdown, we can swallow this
+        }
+    }
+
     // ------------------------------------------------------------------------
     //  State backend
     // ------------------------------------------------------------------------

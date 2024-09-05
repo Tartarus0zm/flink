@@ -22,6 +22,7 @@ import org.apache.flink.annotation.Internal;
 import org.apache.flink.annotation.Public;
 import org.apache.flink.annotation.PublicEvolving;
 import org.apache.flink.api.common.restartstrategy.RestartStrategies;
+import org.apache.flink.configuration.ConfigConstants;
 import org.apache.flink.configuration.ConfigOption;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.ConfigurationUtils;
@@ -49,6 +50,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 import static org.apache.flink.configuration.ConfigOptions.key;
@@ -175,6 +177,8 @@ public class ExecutionConfig implements Serializable, Archiveable<ArchivedExecut
     private LinkedHashSet<Class<?>> registeredKryoTypes = new LinkedHashSet<>();
 
     private LinkedHashSet<Class<?>> registeredPojoTypes = new LinkedHashSet<>();
+
+    private Map<String, String> hotUpdateConf = new ConcurrentHashMap<>();
 
     // --------------------------------------------------------------------------------------------
 
@@ -756,6 +760,29 @@ public class ExecutionConfig implements Serializable, Archiveable<ArchivedExecut
         return this;
     }
 
+    /** It is used only by flink developers. Any changed by users will not be persisted. */
+    @Internal
+    public void hotUpdateConfig(String key, String value) {
+        hotUpdateConf.put(key, value);
+    }
+
+    private void initHotUpdateConf(ReadableConfig configuration) {
+        if (configuration instanceof Configuration) {
+            hotUpdateConf.putAll(
+                    ConfigurationUtils.getPrefixedKeyValuePairs(
+                            ConfigConstants.DEFAULT_DYNAMIC_CONF_PREFIX,
+                            (Configuration) configuration));
+        }
+    }
+
+    public String getDynamicConf(String key) {
+        return hotUpdateConf.get(key);
+    }
+
+    public String getDynamicConfOrDefault(String key, String defaultValue) {
+        return hotUpdateConf.getOrDefault(key, defaultValue);
+    }
+
     /** Returns whether object reuse has been enabled or disabled. @see #enableObjectReuse() */
     public boolean isObjectReuseEnabled() {
         return configuration.get(PipelineOptions.OBJECT_REUSE);
@@ -1197,6 +1224,8 @@ public class ExecutionConfig implements Serializable, Archiveable<ArchivedExecut
         configuration
                 .getOptional(JobManagerOptions.SCHEDULER)
                 .ifPresent(t -> this.configuration.set(JobManagerOptions.SCHEDULER, t));
+
+        initHotUpdateConf(configuration);
     }
 
     /**
