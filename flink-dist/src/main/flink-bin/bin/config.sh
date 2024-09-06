@@ -201,6 +201,8 @@ KEY_ENV_YARN_CONF_DIR="env.yarn.conf.dir"
 KEY_ENV_HADOOP_CONF_DIR="env.hadoop.conf.dir"
 KEY_ENV_HBASE_CONF_DIR="env.hbase.conf.dir"
 KEY_ENV_JAVA_HOME="env.java.home"
+KEY_ENV_JOBMANAGER_JAVA_HOME="containerized.master.env.JAVA_HOME"
+KEY_ENV_TASKMANAGER_JAVA_HOME="containerized.taskmanager.env.JAVA_HOME"
 KEY_ENV_JAVA_OPTS="env.java.opts.all"
 KEY_ENV_JAVA_OPTS_JM="env.java.opts.jobmanager"
 KEY_ENV_JAVA_OPTS_TM="env.java.opts.taskmanager"
@@ -285,8 +287,14 @@ export FLINK_OPT_DIR
 MY_JAVA_HOME=$(readFromConfig ${KEY_ENV_JAVA_HOME} "" "${YAML_CONF}")
 # check if config specified JAVA_HOME
 if [ -z "${MY_JAVA_HOME}" ]; then
-    # config did not specify JAVA_HOME. Use system JAVA_HOME
-    MY_JAVA_HOME="${JAVA_HOME}"
+    if [ "$CLUSTER_COMPONENT" = jobmanager ]; then
+        MY_JAVA_HOME=$(readFromConfig ${KEY_ENV_JOBMANAGER_JAVA_HOME} "" "$YAML_CONF")
+    elif [ "$CLUSTER_COMPONENT" = taskmanager ]; then
+        MY_JAVA_HOME=$(readFromConfig ${KEY_ENV_TASKMANAGER_JAVA_HOME} "" "$YAML_CONF")
+    else
+        # config did not specify JAVA_HOME. Use system JAVA_HOME
+        MY_JAVA_HOME="${JAVA_HOME}"
+    fi
 fi
 # check if we have a valid JAVA_HOME and if java is not available
 if [ -z "${MY_JAVA_HOME}" ] && ! type java > /dev/null 2> /dev/null; then
