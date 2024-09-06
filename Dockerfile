@@ -29,7 +29,7 @@ ENV MALLOC_ARENA_MAX=4
 ENV MALLOC_CONF=tcache:true,dirty_decay_ms:10000,muzzy_decay_ms:10000,narenas:3
 
 # Install Flink
-ADD flink-dist/target/flink-1.18-k8s $FLINK_HOME
+ADD flink-dist/target/flink-*-SNAPSHOT-bin/flink-* $FLINK_HOME
 
 # Install Hadoop
 RUN set -ex; \

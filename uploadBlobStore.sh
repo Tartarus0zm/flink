@@ -18,7 +18,7 @@
 flink_version=`grep "1.18U" pom.xml |sed 's/<version>//g' |sed 's/<\/version>//g' | sed 's/\t//g' | sed 's/-SNAPSHOT//g'`
 echo "Flink version = ${flink_version}"
 
-cd flink-dist/target/flink-*-BETA-SNAPSHOT-bin
+cd flink-dist/target/flink-*-SNAPSHOT-bin
 
 dir_name=`ls`
 
@@ -36,6 +36,6 @@ curl -T flink-${flink_version}.tar.gz http://bs3-hb1.internal/image-flink-ci-upl
 
 echo "upload blobstore success"
 
-mv flink-${flink_version} ../flink-1.18-k8s
+rm -f flink-${flink_version}.tar.gz
 
-echo "mv dir to flink-1.18-k8s for k8s image"
+echo "rm tar.gz file for k8s image"
