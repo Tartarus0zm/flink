@@ -23,36 +23,56 @@ import java.util.Arrays;
 /** Supported hot update operation type. */
 public enum HotUpdateType {
     // Supported
+    JOB_SOURCE_LIMIT_RATE("jobSourceLimitRate", false, true),
+    JOB_SOURCE_LIMIT_QPS("jobSourceLimitQPS", false, true),
+    JOB_SOURCE_SAMPLING_LOSS_RATE("jobSourceSamplingLossRate", false, true),
+    SEEK_TO_END("seekToEnd", false, true),
+
+    MAX_SOURCE_WATERMARK_DIFF("maxSourceWatermarkDiff", true, true),
+    MAX_KAFKA_TIMESTAMP_DIFF("maxKafkaTimestampDiff", true, true),
+    SOURCE_PROGRESS_RATE("sourceProgressRate", true, true),
 
     // Not Supported
-    HEALTH_CHECK("healthCheck"),
-    JOB_SOURCE_LIMIT_RATE("jobSourceLimitRate"),
-    JOB_SOURCE_LIMIT_QPS("jobSourceLimitQPS"),
-    JOB_SOURCE_SAMPLING_LOSS_RATE("jobSourceSamplingLossRate"),
-    SEEK_TO_END("seekToEnd"),
-    CHANGE_LOG_LEVEL("changeLogLevel"),
+    CHANGE_LOG_LEVEL("changeLogLevel", false, false),
 
-    MAX_SOURCE_WATERMARK_DIFF("maxSourceWatermarkDiff"),
-    MAX_KAFKA_TIMESTAMP_DIFF("maxKafkaTimestampDiff"),
-    SOURCE_PROGRESS_RATE("sourceProgressRate"),
+    CHECKPOINT_TIMEOUT("checkpointTimeout", false, false),
+    ENABLE_CHECKPOINT("enableCheckpoint", false, false),
+    TOTAL_BAD_HOST("totalBadHost", false, false),
 
-    CHECKPOINT_TIMEOUT("checkpointTimeout"),
-    ENABLE_CHECKPOINT("enableCheckpoint"),
-    TOTAL_BAD_HOST("totalBadHost"),
+    ARCHIVE_JOB("archiveJob", false, false),
 
-    ARCHIVE_JOB("archiveJob"),
-
-    PARALLELISM("parallelism");
+    PARALLELISM("parallelism", false, false);
 
     private final String name;
 
-    HotUpdateType(String name) {
+    private final boolean shouldSourceCoordinatorAware;
+    private final boolean shouldSourceOperatorAware;
+
+    HotUpdateType(
+            String name, boolean shouldSourceCoordinatorAware, boolean shouldSourceOperatorAware) {
         this.name = name;
+        this.shouldSourceCoordinatorAware = shouldSourceCoordinatorAware;
+        this.shouldSourceOperatorAware = shouldSourceOperatorAware;
     }
 
     public static boolean hasType(String name) {
         return Arrays.stream(HotUpdateType.values())
                 .anyMatch(hotUpdateType -> hotUpdateType.name.equals(name));
+    }
+
+    public static HotUpdateType getType(String name) {
+        return Arrays.stream(HotUpdateType.values())
+                .filter(hotUpdateType -> hotUpdateType.name.equals(name))
+                .findFirst()
+                .orElse(null);
+    }
+
+    public static boolean sourceCoordinatorAware(String key) {
+        return hasType(key) && HotUpdateType.getType(key).shouldSourceCoordinatorAware;
+    }
+
+    public static boolean sourceOperatorAware(String key) {
+        return hasType(key) && HotUpdateType.getType(key).shouldSourceOperatorAware;
     }
 
     public String getName() {

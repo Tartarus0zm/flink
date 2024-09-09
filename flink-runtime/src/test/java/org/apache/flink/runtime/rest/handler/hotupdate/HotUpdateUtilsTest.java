@@ -69,4 +69,24 @@ class HotUpdateUtilsTest {
         assertThat(HotUpdateUtils.isUserConfig(key2)).isTrue();
         assertThat(HotUpdateUtils.isUserConfig(key3)).isFalse();
     }
+
+    @Test
+    void testSourceCoordinatorAware() {
+        final String key1 = HotUpdateType.MAX_SOURCE_WATERMARK_DIFF.getName();
+        final String key2 = ConfigConstants.DEFAULT_DYNAMIC_CONF_PREFIX + "abc";
+        final String key3 = HotUpdateType.JOB_SOURCE_LIMIT_QPS.getName();
+        assertThat(HotUpdateType.sourceCoordinatorAware(key1)).isTrue();
+        assertThat(HotUpdateType.sourceCoordinatorAware(key2)).isFalse();
+        assertThat(HotUpdateType.sourceCoordinatorAware(key3)).isFalse();
+    }
+
+    @Test
+    void testSourceOperatorAware() {
+        final String key1 = HotUpdateType.MAX_SOURCE_WATERMARK_DIFF.getName();
+        final String key2 = ConfigConstants.DEFAULT_DYNAMIC_CONF_PREFIX + "abc";
+        final String key3 = HotUpdateType.JOB_SOURCE_LIMIT_QPS.getName();
+        assertThat(HotUpdateType.sourceOperatorAware(key1)).isTrue();
+        assertThat(HotUpdateType.sourceOperatorAware(key2)).isFalse();
+        assertThat(HotUpdateType.sourceOperatorAware(key3)).isTrue();
+    }
 }

@@ -24,6 +24,7 @@ import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.ConfigConstants;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.core.execution.JobClient;
+import org.apache.flink.runtime.rest.handler.hotupdate.HotUpdateType;
 import org.apache.flink.runtime.testutils.MiniClusterResourceConfiguration;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
 import org.apache.flink.streaming.api.functions.sink.RichSinkFunction;
@@ -34,12 +35,16 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.Timeout;
 
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import static org.apache.flink.test.util.TestUtils.tryExecuteAsync;
 import static org.apache.flink.test.util.TestUtils.waitUntilAllTasksAreRunning;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 /** Integration tests related to config hot updating. */
 public class HotUpdateConfigITCase {
@@ -83,23 +88,58 @@ public class HotUpdateConfigITCase {
                         CONFIG_VALUE,
                         Time.seconds(5));
 
-        latch.await(300, TimeUnit.SECONDS);
+        assertTrue(latch.await(300, TimeUnit.SECONDS));
+        jobClient.cancel().get();
+    }
+
+    /** Test source control command. */
+    @Test
+    public void testSourceControl() throws Exception {
+        final StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
+        latch = new CountDownLatch(1);
+        env.setParallelism(1)
+                .setBufferTimeout(0)
+                .setMaxParallelism(128)
+                .disableOperatorChaining()
+                .setRestartStrategy(RestartStrategies.noRestart());
+        env.addSource(new SimpleSource()).map(new BlockingMapper<>()).addSink(new NoOpSink());
+
+        final JobClient jobClient = tryExecuteAsync(env, "testThreeTasks");
+
+        waitUntilAllTasksAreRunning(cluster.getRestClusterClient(), jobClient.getJobID());
+
+        cluster.getMiniCluster()
+                .getDispatcherGatewayFuture()
+                .get()
+                .hotUpdateConfig(
+                        jobClient.getJobID().toHexString(),
+                        HotUpdateType.SEEK_TO_END.getName(),
+                        "true",
+                        Time.seconds(5));
+
+        assertTrue(latch.await(300, TimeUnit.SECONDS));
+        assertEquals(SimpleSource.commands.get(HotUpdateType.SEEK_TO_END.getName()), "true");
         jobClient.cancel().get();
     }
 
     /** Fails once the first map instance reaches failCount. */
     private static class BlockingMapper<T> extends RichMapFunction<T, T> {
         private static final long serialVersionUID = 1L;
+        private boolean hasCount = false;
 
         @Override
         public T map(T value) throws Exception {
-            Optional.ofNullable(getRuntimeContext().getExecutionConfig().getDynamicConf(CONFIG_KEY))
-                    .ifPresent(
-                            v -> {
-                                if (v.equals(CONFIG_VALUE)) {
-                                    latch.countDown();
-                                }
-                            });
+            if (!hasCount) {
+                Optional.ofNullable(
+                                getRuntimeContext().getExecutionConfig().getDynamicConf(CONFIG_KEY))
+                        .ifPresent(
+                                v -> {
+                                    if (v.equals(CONFIG_VALUE)) {
+                                        latch.countDown();
+                                        hasCount = true;
+                                    }
+                                });
+            }
 
             return value;
         }
@@ -107,11 +147,21 @@ public class HotUpdateConfigITCase {
 
     /** Simple source. */
     private static class SimpleSource extends RichParallelSourceFunction<Integer> {
+        private static final long serialVersionUID = 1L;
+        private static final Map<String, String> commands = new ConcurrentHashMap<>();
         private volatile boolean running = true;
+        private boolean hasCount = false;
 
         @Override
         public void run(SourceContext<Integer> ctx) throws Exception {
             while (running) {
+                if (!hasCount) {
+                    if ("true".equals(commands.get(HotUpdateType.SEEK_TO_END.getName()))) {
+                        latch.countDown();
+                        hasCount = true;
+                    }
+                }
+                Thread.sleep(10);
                 ctx.collect(1);
             }
         }
@@ -120,21 +170,31 @@ public class HotUpdateConfigITCase {
         public void cancel() {
             running = false;
         }
+
+        @Override
+        public void triggerSourceControl(String key, String value) {
+            commands.put(key, value);
+        }
     }
 
     /** No op sink. */
     private static class NoOpSink extends RichSinkFunction<Integer> {
         private static final long serialVersionUID = 1L;
+        private boolean hasCount = false;
 
         @Override
         public void invoke(Integer tuple, Context ctx) throws Exception {
-            Optional.ofNullable(getRuntimeContext().getExecutionConfig().getDynamicConf(CONFIG_KEY))
-                    .ifPresent(
-                            v -> {
-                                if (v.equals(CONFIG_VALUE)) {
-                                    latch.countDown();
-                                }
-                            });
+            if (!hasCount) {
+                Optional.ofNullable(
+                                getRuntimeContext().getExecutionConfig().getDynamicConf(CONFIG_KEY))
+                        .ifPresent(
+                                v -> {
+                                    if (v.equals(CONFIG_VALUE)) {
+                                        latch.countDown();
+                                        hasCount = true;
+                                    }
+                                });
+            }
         }
     }
 }

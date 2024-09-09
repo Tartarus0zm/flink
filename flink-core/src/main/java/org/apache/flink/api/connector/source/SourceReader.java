@@ -132,6 +132,15 @@ public interface SourceReader<T, SplitT extends SourceSplit>
     default void handleSourceEvents(SourceEvent sourceEvent) {}
 
     /**
+     * Trigger the source control in hot update progress.
+     *
+     * @param key of the command
+     * @param value of the command
+     */
+    @PublicEvolving
+    default void triggerSourceControl(String key, String value) {}
+
+    /**
      * We have an empty default implementation here because most source readers do not have to
      * implement the method.
      *

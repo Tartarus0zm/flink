@@ -28,6 +28,7 @@ import org.apache.flink.configuration.Configuration;
 import org.apache.flink.runtime.operators.coordination.OperatorEvent;
 import org.apache.flink.runtime.operators.coordination.OperatorEventHandler;
 import org.apache.flink.runtime.rest.handler.hotupdate.ConfigUpdateEvent;
+import org.apache.flink.runtime.rest.handler.hotupdate.HotUpdateUtils;
 import org.apache.flink.runtime.state.StateInitializationContext;
 import org.apache.flink.runtime.state.StateSnapshotContext;
 import org.apache.flink.streaming.api.checkpoint.CheckpointedFunction;
@@ -122,11 +123,13 @@ public abstract class AbstractUdfStreamOperator<OUT, F extends Function>
     public void handleOperatorEvent(OperatorEvent event) {
         LOG.info("Received operator event: {}", event);
         if (event instanceof ConfigUpdateEvent) {
-            getRuntimeContext()
-                    .getExecutionConfig()
-                    .hotUpdateConfig(
-                            ((ConfigUpdateEvent) event).getKey(),
-                            ((ConfigUpdateEvent) event).getValue());
+            if (HotUpdateUtils.isUserConfig(((ConfigUpdateEvent) event).getKey())) {
+                getRuntimeContext()
+                        .getExecutionConfig()
+                        .hotUpdateConfig(
+                                ((ConfigUpdateEvent) event).getKey(),
+                                ((ConfigUpdateEvent) event).getValue());
+            }
         } else {
             throw new IllegalStateException("Received unexpected operator event " + event);
         }

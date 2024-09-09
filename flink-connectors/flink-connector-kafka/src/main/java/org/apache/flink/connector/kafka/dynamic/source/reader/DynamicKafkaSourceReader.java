@@ -220,6 +220,11 @@ public class DynamicKafkaSourceReader<T> implements SourceReader<T, DynamicKafka
         }
     }
 
+    @Override
+    public void triggerSourceControl(String key, String value) {
+        // TODO should trigger source control
+    }
+
     /**
      * Duplicate source events are handled with idempotency. No metadata change means we simply skip
      * the restart logic.

@@ -22,6 +22,9 @@ import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.MetricOptions;
 import org.apache.flink.runtime.metrics.ProcessTimeHistogram;
+import org.apache.flink.runtime.operators.coordination.OperatorEvent;
+import org.apache.flink.runtime.rest.handler.hotupdate.ConfigUpdateEvent;
+import org.apache.flink.runtime.rest.handler.hotupdate.HotUpdateType;
 import org.apache.flink.streaming.api.TimeCharacteristic;
 import org.apache.flink.streaming.api.functions.source.SourceFunction;
 import org.apache.flink.streaming.runtime.streamrecord.StreamRecord;
@@ -124,6 +127,22 @@ public class StreamSource<OUT, SRC extends SourceFunction<OUT>>
         } finally {
             if (latencyEmitter != null) {
                 latencyEmitter.close();
+            }
+        }
+    }
+
+    @Override
+    public void handleOperatorEvent(OperatorEvent event) {
+        super.handleOperatorEvent(event);
+        if (event instanceof ConfigUpdateEvent) {
+            if (HotUpdateType.sourceOperatorAware(((ConfigUpdateEvent) event).getKey())) {
+                LOG.info(
+                        "Received source control {} to {}.",
+                        ((ConfigUpdateEvent) event).getKey(),
+                        ((ConfigUpdateEvent) event).getValue());
+                userFunction.triggerSourceControl(
+                        ((ConfigUpdateEvent) event).getKey(),
+                        ((ConfigUpdateEvent) event).getValue());
             }
         }
     }

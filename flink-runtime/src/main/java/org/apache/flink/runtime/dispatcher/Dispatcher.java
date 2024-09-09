@@ -777,7 +777,7 @@ public abstract class Dispatcher extends FencedRpcEndpoint<DispatcherId>
             completableFuture = processUserHotUpdateConfig(scopeId, key, value);
         } else if (HotUpdateType.hasType(key)) {
             // do nothing at the moment
-            completableFuture = CompletableFuture.completedFuture(Acknowledge.get());
+            completableFuture = processReservedHotUpdateConfig(scopeId, key, value);
         } else {
             throw new RuntimeException("Unsupported hot update config " + key);
         }
@@ -810,6 +810,15 @@ public abstract class Dispatcher extends FencedRpcEndpoint<DispatcherId>
                         },
                         ioExecutor)
                 .thenApply(ignore -> Acknowledge.get());
+    }
+
+    private CompletableFuture<Acknowledge> processReservedHotUpdateConfig(
+            String scopeId, String key, String value) {
+        final CompletableFuture<JobMasterGateway> jobMasterGatewayFuture =
+                getJobMasterGateway(JobID.fromHexString(scopeId));
+        return jobMasterGatewayFuture.thenCompose(
+                (JobMasterGateway jobMasterGateway) ->
+                        jobMasterGateway.notifyJobHotUpdateConfig(key, value));
     }
 
     private CompletableFuture<Acknowledge> processUserHotUpdateConfig(

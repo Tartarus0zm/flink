@@ -88,6 +88,7 @@ import org.apache.flink.runtime.registration.RetryingRegistration;
 import org.apache.flink.runtime.resourcemanager.ResourceManagerGateway;
 import org.apache.flink.runtime.resourcemanager.ResourceManagerId;
 import org.apache.flink.runtime.rest.handler.hotupdate.ConfigUpdateEvent;
+import org.apache.flink.runtime.rest.handler.hotupdate.HotUpdateType;
 import org.apache.flink.runtime.rest.handler.hotupdate.HotUpdateUtils;
 import org.apache.flink.runtime.rpc.FatalErrorHandler;
 import org.apache.flink.runtime.rpc.FencedRpcEndpoint;
@@ -526,7 +527,11 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
     public CompletableFuture<Acknowledge> notifyJobHotUpdateConfig(String key, String value) {
         log.info("Hot Update config is {} : {}", key, value);
 
-        if (HotUpdateUtils.isUserConfig(key)) {
+        if (HotUpdateType.sourceCoordinatorAware(key)) {
+            // TODO should notify the kafka source coordinator
+        }
+
+        if (HotUpdateUtils.isUserConfig(key) || HotUpdateType.sourceOperatorAware(key)) {
             for (TaskManagerRegistration taskManagerRegistration :
                     registeredTaskManagers.values()) {
                 try {

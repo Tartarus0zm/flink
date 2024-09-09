@@ -557,6 +557,11 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
     // ------------------------------------------------------------------------
 
     @Override
+    public void triggerSourceControl(String key, String value) {
+        // TODO should trigger source control
+    }
+
+    @Override
     public void open(Configuration configuration) throws Exception {
         // determine the offset commit mode
         this.offsetCommitMode =

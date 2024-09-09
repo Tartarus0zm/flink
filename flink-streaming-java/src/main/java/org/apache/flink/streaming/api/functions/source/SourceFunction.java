@@ -151,6 +151,15 @@ public interface SourceFunction<T> extends Function, Serializable {
      */
     void cancel();
 
+    /**
+     * Trigger the source control in hot update progress.
+     *
+     * @param key of the command
+     * @param value of the command
+     */
+    @PublicEvolving
+    default void triggerSourceControl(String key, String value) {}
+
     // ------------------------------------------------------------------------
     //  source context
     // ------------------------------------------------------------------------

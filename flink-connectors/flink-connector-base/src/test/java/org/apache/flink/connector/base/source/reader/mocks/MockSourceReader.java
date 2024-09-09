@@ -91,5 +91,10 @@ public class MockSourceReader
     }
 
     @Override
+    public void triggerSourceControl(String key, String value) {
+        super.triggerSourceControl(key, value);
+    }
+
+    @Override
     public void notifyCheckpointComplete(long checkpointId) throws Exception {}
 }
