@@ -245,4 +245,18 @@ echo "FLINK_ENV_JAVA_OPTS: $FLINK_ENV_JAVA_OPTS"
 echo "classpath: `manglePathList "$FLINK_TM_CLASSPATH:$SQL_GATEWAY_CLASSPATH:$INTERNAL_HADOOP_CLASSPATHS"`"
 echo "start command: " "$JAVA_RUN" $JVM_ARGS ${FLINK_ENV_JAVA_OPTS} "${log_setting[@]}" -classpath "`manglePathList "$FLINK_TM_CLASSPATH:$SQL_GATEWAY_CLASSPATH:$INTERNAL_HADOOP_CLASSPATHS"`" ${CLASS_TO_RUN} "${ARGS[@]}"
 
-exec "$JAVA_RUN" $JVM_ARGS ${FLINK_ENV_JAVA_OPTS} "${log_setting[@]}" -classpath "`manglePathList "$FLINK_TM_CLASSPATH:$SQL_GATEWAY_CLASSPATH:$INTERNAL_HADOOP_CLASSPATHS"`" ${CLASS_TO_RUN} "${ARGS[@]}"
+if [[ $PROCESS_MODE = "DEBUG" ]]; then
+    echo "DEBUG mode"
+    index_to_filter=0
+    if [[ $1 = "bash" && $2 = "-c" ]]; then
+        index_to_filter=3
+    fi
+
+    eval "$JAVA_RUN" $JVM_ARGS ${FLINK_ENV_JAVA_OPTS} "${log_setting[@]}" -classpath "$(manglePathList "$FLINK_TM_CLASSPATH:$SQL_GATEWAY_CLASSPATH:$INTERNAL_HADOOP_CLASSPATHS")" ${CLASS_TO_RUN} "${ARGS[@]:$index_to_filter}" &
+
+    while true; do
+        sleep 36000
+    done
+else
+    exec "$JAVA_RUN" $JVM_ARGS ${FLINK_ENV_JAVA_OPTS} "${log_setting[@]}" -classpath "$(manglePathList "$FLINK_TM_CLASSPATH:$SQL_GATEWAY_CLASSPATH:$INTERNAL_HADOOP_CLASSPATHS")" ${CLASS_TO_RUN} "${ARGS[@]}"
+fi

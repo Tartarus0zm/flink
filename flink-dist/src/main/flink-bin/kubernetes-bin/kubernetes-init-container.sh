@@ -67,3 +67,10 @@ export CLUSTER_COMPONENT=jobmanager
 . "$bin"/config.sh
 
 getFileFromCacheAgent
+
+if [[ $INIT_CONTAINER_PROCESS_MODE = "DEBUG" ]]; then
+    echo "DEBUG mode"
+    while true; do
+        sleep 36000
+    done
+fi
