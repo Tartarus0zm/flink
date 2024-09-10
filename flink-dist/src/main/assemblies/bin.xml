@@ -128,6 +128,13 @@ under the License.
 			<fileMode>0644</fileMode>
 		</file>
 
+		<file>
+			<source>../flink-metrics/flink-metrics-kafka-gateway/target/flink-metrics-kafka-gateway-${project.version}.jar</source>
+			<outputDirectory>lib/</outputDirectory>
+			<destName>flink-metrics-kafka-gateway-${project.version}.jar</destName>
+			<fileMode>0644</fileMode>
+		</file>
+
 		<!-- copy the config file -->
 		<file>
 			<source>src/main/resources/flink-conf.yaml</source>
