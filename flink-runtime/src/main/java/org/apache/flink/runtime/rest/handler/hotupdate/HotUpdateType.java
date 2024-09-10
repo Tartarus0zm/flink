@@ -23,36 +23,41 @@ import java.util.Arrays;
 /** Supported hot update operation type. */
 public enum HotUpdateType {
     // Supported
-    JOB_SOURCE_LIMIT_RATE("jobSourceLimitRate", false, true),
-    JOB_SOURCE_LIMIT_QPS("jobSourceLimitQPS", false, true),
-    JOB_SOURCE_SAMPLING_LOSS_RATE("jobSourceSamplingLossRate", false, true),
-    SEEK_TO_END("seekToEnd", false, true),
+    JOB_SOURCE_LIMIT_RATE("jobSourceLimitRate", false, true, false),
+    JOB_SOURCE_LIMIT_QPS("jobSourceLimitQPS", false, true, false),
+    JOB_SOURCE_SAMPLING_LOSS_RATE("jobSourceSamplingLossRate", false, true, false),
+    SEEK_TO_END("seekToEnd", false, true, false),
 
-    MAX_SOURCE_WATERMARK_DIFF("maxSourceWatermarkDiff", true, true),
-    MAX_KAFKA_TIMESTAMP_DIFF("maxKafkaTimestampDiff", true, true),
-    SOURCE_PROGRESS_RATE("sourceProgressRate", true, true),
+    MAX_SOURCE_WATERMARK_DIFF("maxSourceWatermarkDiff", true, true, false),
+    MAX_KAFKA_TIMESTAMP_DIFF("maxKafkaTimestampDiff", true, true, false),
+    SOURCE_PROGRESS_RATE("sourceProgressRate", true, true, false),
+
+    CHECKPOINT_TIMEOUT("checkpointTimeout", false, false, true),
+    ENABLE_CHECKPOINT("enableCheckpoint", false, true, true),
 
     // Not Supported
-    CHANGE_LOG_LEVEL("changeLogLevel", false, false),
+    CHANGE_LOG_LEVEL("changeLogLevel", false, false, false),
 
-    CHECKPOINT_TIMEOUT("checkpointTimeout", false, false),
-    ENABLE_CHECKPOINT("enableCheckpoint", false, false),
-    TOTAL_BAD_HOST("totalBadHost", false, false),
+    TOTAL_BAD_HOST("totalBadHost", false, false, false),
+    ARCHIVE_JOB("archiveJob", false, false, false),
 
-    ARCHIVE_JOB("archiveJob", false, false),
-
-    PARALLELISM("parallelism", false, false);
+    PARALLELISM("parallelism", false, false, false);
 
     private final String name;
 
     private final boolean shouldSourceCoordinatorAware;
     private final boolean shouldSourceOperatorAware;
+    private final boolean shouldCheckpointCoordinatorAware;
 
     HotUpdateType(
-            String name, boolean shouldSourceCoordinatorAware, boolean shouldSourceOperatorAware) {
+            String name,
+            boolean shouldSourceCoordinatorAware,
+            boolean shouldSourceOperatorAware,
+            boolean shouldCheckpointCoordinatorAware) {
         this.name = name;
         this.shouldSourceCoordinatorAware = shouldSourceCoordinatorAware;
         this.shouldSourceOperatorAware = shouldSourceOperatorAware;
+        this.shouldCheckpointCoordinatorAware = shouldCheckpointCoordinatorAware;
     }
 
     public static boolean hasType(String name) {
@@ -69,6 +74,10 @@ public enum HotUpdateType {
 
     public static boolean sourceCoordinatorAware(String key) {
         return hasType(key) && HotUpdateType.getType(key).shouldSourceCoordinatorAware;
+    }
+
+    public static boolean checkpointCoordinatorAware(String key) {
+        return hasType(key) && HotUpdateType.getType(key).shouldCheckpointCoordinatorAware;
     }
 
     public static boolean sourceOperatorAware(String key) {

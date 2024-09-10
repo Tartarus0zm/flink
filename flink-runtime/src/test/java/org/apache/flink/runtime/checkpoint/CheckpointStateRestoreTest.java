@@ -163,7 +163,7 @@ class CheckpointStateRestoreTest {
             assertThat(
                             coord.restoreLatestCheckpointedStateToAll(
                                     new HashSet<>(Arrays.asList(stateful, stateless)), false))
-                    .isTrue();
+                    .isEqualTo(CheckpointRestoreResult.RESTORE_SUCCESS);
 
             // verify that each stateful vertex got the state
             assertThat(statefulExec1.getTaskRestore().getTaskStateSnapshot())
@@ -186,9 +186,9 @@ class CheckpointStateRestoreTest {
             CheckpointCoordinator coord =
                     new CheckpointCoordinatorBuilder().build(EXECUTOR_RESOURCE.getExecutor());
 
-            final boolean restored =
+            final CheckpointRestoreResult restored =
                     coord.restoreLatestCheckpointedStateToAll(Collections.emptySet(), false);
-            assertThat(restored).isFalse();
+            assertThat(restored).isEqualTo(CheckpointRestoreResult.NO_CHECKPOINT_TO_RESTORE);
         } catch (Exception e) {
             e.printStackTrace();
             fail(e.getMessage());
@@ -255,8 +255,10 @@ class CheckpointStateRestoreTest {
         coord.getCheckpointStore()
                 .addCheckpointAndSubsumeOldestOne(checkpoint, new CheckpointsCleaner(), () -> {});
 
-        assertThat(coord.restoreLatestCheckpointedStateToAll(tasks, false)).isTrue();
-        assertThat(coord.restoreLatestCheckpointedStateToAll(tasks, true)).isTrue();
+        assertThat(coord.restoreLatestCheckpointedStateToAll(tasks, false))
+                .isEqualTo(CheckpointRestoreResult.RESTORE_SUCCESS);
+        assertThat(coord.restoreLatestCheckpointedStateToAll(tasks, true))
+                .isEqualTo(CheckpointRestoreResult.RESTORE_SUCCESS);
 
         // --- (3) JobVertex missing for task state that is part of the checkpoint ---
         JobVertexID newJobVertexID = new JobVertexID();
@@ -287,8 +289,8 @@ class CheckpointStateRestoreTest {
                 .addCheckpointAndSubsumeOldestOne(checkpoint, new CheckpointsCleaner(), () -> {});
 
         // (i) Allow non restored state (should succeed)
-        final boolean restored = coord.restoreLatestCheckpointedStateToAll(tasks, true);
-        assertThat(restored).isTrue();
+        assertThat(coord.restoreLatestCheckpointedStateToAll(tasks, true))
+                .isEqualTo(CheckpointRestoreResult.RESTORE_SUCCESS);
 
         // (ii) Don't allow non restored state (should fail)
         try {

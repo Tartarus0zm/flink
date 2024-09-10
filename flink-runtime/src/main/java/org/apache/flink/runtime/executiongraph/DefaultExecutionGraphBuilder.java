@@ -44,6 +44,8 @@ import org.apache.flink.runtime.jobgraph.jsonplan.JsonPlanGenerator;
 import org.apache.flink.runtime.jobgraph.tasks.CheckpointCoordinatorConfiguration;
 import org.apache.flink.runtime.jobgraph.tasks.JobCheckpointingSettings;
 import org.apache.flink.runtime.metrics.groups.JobManagerJobMetricGroup;
+import org.apache.flink.runtime.rest.handler.hotupdate.HotUpdateType;
+import org.apache.flink.runtime.rest.handler.hotupdate.HotUpdateUtils;
 import org.apache.flink.runtime.scheduler.VertexParallelismStore;
 import org.apache.flink.runtime.shuffle.ShuffleMaster;
 import org.apache.flink.runtime.state.CheckpointStorage;
@@ -342,6 +344,20 @@ public class DefaultExecutionGraphBuilder {
 
             final CheckpointCoordinatorConfiguration chkConfig =
                     snapshotSettings.getCheckpointCoordinatorConfiguration();
+            final boolean enableCheckpointInHotUpdate =
+                    HotUpdateUtils.readFromJobGraph(jobGraph)
+                            .map(
+                                    configs -> {
+                                        if (configs.containsKey(
+                                                HotUpdateType.ENABLE_CHECKPOINT.getName())) {
+                                            return Boolean.parseBoolean(
+                                                    configs.get(
+                                                            HotUpdateType.ENABLE_CHECKPOINT
+                                                                    .getName()));
+                                        }
+                                        return true;
+                                    })
+                            .orElse(true);
             String changelogStorage = jobManagerConfig.getString(STATE_CHANGE_LOG_STORAGE);
 
             executionGraph.enableCheckpointing(
@@ -353,7 +369,8 @@ public class DefaultExecutionGraphBuilder {
                     rootStorage,
                     checkpointStatsTrackerFactory.get(),
                     checkpointsCleaner,
-                    jobManagerConfig.getString(STATE_CHANGE_LOG_STORAGE));
+                    jobManagerConfig.getString(STATE_CHANGE_LOG_STORAGE),
+                    enableCheckpointInHotUpdate);
         }
 
         return executionGraph;

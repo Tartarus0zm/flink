@@ -458,7 +458,8 @@ public class DefaultExecutionGraph implements ExecutionGraph, InternalExecutionG
             CheckpointStorage checkpointStorage,
             CheckpointStatsTracker statsTracker,
             CheckpointsCleaner checkpointsCleaner,
-            String changelogStorageName) {
+            String changelogStorageName,
+            boolean enableCheckpointInHotUpdate) {
 
         checkState(state == JobStatus.CREATED, "Job must be in CREATED state");
         checkState(checkpointCoordinator == null, "checkpointing already enabled");
@@ -523,10 +524,14 @@ public class DefaultExecutionGraph implements ExecutionGraph, InternalExecutionG
             }
         }
 
-        if (checkpointCoordinator.isPeriodicCheckpointingConfigured()) {
+        if (checkpointCoordinator.isPeriodicCheckpointingConfigured()
+                && enableCheckpointInHotUpdate) {
             // the periodic checkpoint scheduler is activated and deactivated as a result of
             // job status changes (running -> on, all other states -> off)
             registerJobStatusListener(checkpointCoordinator.createActivatorDeactivator());
+            checkpointCoordinator.configureCheckpointScheduler(true);
+        } else {
+            checkpointCoordinator.configureCheckpointScheduler(false);
         }
 
         this.stateBackendName = checkpointStateBackend.getName();

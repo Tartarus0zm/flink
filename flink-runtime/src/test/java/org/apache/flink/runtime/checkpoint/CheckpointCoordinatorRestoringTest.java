@@ -254,7 +254,7 @@ class CheckpointCoordinatorRestoringTest extends TestLogger {
                         .map(executionGraph::getJobVertex)
                         .collect(Collectors.toSet());
         assertThat(coordinator.restoreLatestCheckpointedStateToAll(executionVertices, false))
-                .isTrue();
+                .isEqualTo(CheckpointRestoreResult.RESTORE_SUCCESS);
 
         // validate that all shared states are registered again after the recovery.
         for (CompletedCheckpoint completedCheckpoint : completedCheckpoints) {
@@ -272,6 +272,101 @@ class CheckpointCoordinatorRestoringTest extends TestLogger {
         for (ExecutionJobVertex executionVertex : executionVertices) {
             verifyStateRestore(executionVertex);
         }
+    }
+
+    @Test
+    void testDoNotRestoreLatestCheckpointedStateWhenCheckpointDisable() throws Exception {
+        final JobVertexID jobVertexID1 = new JobVertexID();
+        final JobVertexID jobVertexID2 = new JobVertexID();
+        int parallelism1 = 3;
+        int parallelism2 = 2;
+        int maxParallelism1 = 42;
+        int maxParallelism2 = 13;
+
+        final ExecutionGraph graph =
+                new CheckpointCoordinatorTestingUtils.CheckpointExecutionGraphBuilder()
+                        .addJobVertex(jobVertexID1, parallelism1, maxParallelism1)
+                        .addJobVertex(jobVertexID2, parallelism2, maxParallelism2)
+                        .build(EXECUTOR_RESOURCE.getExecutor());
+
+        final ExecutionJobVertex jobVertex1 = graph.getJobVertex(jobVertexID1);
+        final ExecutionJobVertex jobVertex2 = graph.getJobVertex(jobVertexID2);
+
+        CompletedCheckpointStore store = new EmbeddedCompletedCheckpointStore();
+
+        // set up the coordinator and validate the initial state
+        CheckpointCoordinator coord =
+                new CheckpointCoordinatorBuilder()
+                        .setCompletedCheckpointStore(store)
+                        .setTimer(manuallyTriggeredScheduledExecutor)
+                        .build(graph);
+
+        // did not enable checkpoint
+        coord.configureCheckpointScheduler(false);
+
+        // trigger the checkpoint
+        coord.triggerCheckpoint(false);
+        manuallyTriggeredScheduledExecutor.triggerAll();
+
+        assertThat(coord.getPendingCheckpoints().size()).isEqualTo(1);
+        long checkpointId = Iterables.getOnlyElement(coord.getPendingCheckpoints().keySet());
+
+        List<KeyGroupRange> keyGroupPartitions1 =
+                StateAssignmentOperation.createKeyGroupPartitions(maxParallelism1, parallelism1);
+        List<KeyGroupRange> keyGroupPartitions2 =
+                StateAssignmentOperation.createKeyGroupPartitions(maxParallelism2, parallelism2);
+
+        for (int index = 0; index < jobVertex1.getParallelism(); index++) {
+            TaskStateSnapshot subtaskState =
+                    mockSubtaskState(jobVertexID1, index, keyGroupPartitions1.get(index));
+
+            AcknowledgeCheckpoint acknowledgeCheckpoint =
+                    new AcknowledgeCheckpoint(
+                            graph.getJobID(),
+                            jobVertex1
+                                    .getTaskVertices()[index]
+                                    .getCurrentExecutionAttempt()
+                                    .getAttemptId(),
+                            checkpointId,
+                            new CheckpointMetrics(),
+                            subtaskState);
+
+            coord.receiveAcknowledgeMessage(acknowledgeCheckpoint, TASK_MANAGER_LOCATION_INFO);
+        }
+
+        for (int index = 0; index < jobVertex2.getParallelism(); index++) {
+            TaskStateSnapshot subtaskState =
+                    mockSubtaskState(jobVertexID2, index, keyGroupPartitions2.get(index));
+
+            AcknowledgeCheckpoint acknowledgeCheckpoint =
+                    new AcknowledgeCheckpoint(
+                            graph.getJobID(),
+                            jobVertex2
+                                    .getTaskVertices()[index]
+                                    .getCurrentExecutionAttempt()
+                                    .getAttemptId(),
+                            checkpointId,
+                            new CheckpointMetrics(),
+                            subtaskState);
+
+            coord.receiveAcknowledgeMessage(acknowledgeCheckpoint, TASK_MANAGER_LOCATION_INFO);
+        }
+
+        List<CompletedCheckpoint> completedCheckpoints = coord.getSuccessfulCheckpoints();
+
+        assertThat(completedCheckpoints.size()).isEqualTo(1);
+
+        // shutdown the store
+        store.shutdown(JobStatus.SUSPENDED, new CheckpointsCleaner());
+
+        // restore the store
+        Set<ExecutionJobVertex> tasks = new HashSet<>();
+
+        tasks.add(jobVertex1);
+        tasks.add(jobVertex2);
+
+        assertThat(coord.restoreLatestCheckpointedStateToAll(tasks, false))
+                .isEqualTo(CheckpointRestoreResult.NO_NEED_TO_RESTORE);
     }
 
     @Test
@@ -434,7 +529,8 @@ class CheckpointCoordinatorRestoringTest extends TestLogger {
         Set<ExecutionJobVertex> tasks = new HashSet<>();
         tasks.add(newJobVertex1);
         tasks.add(newJobVertex2);
-        assertThat(newCoord.restoreLatestCheckpointedStateToAll(tasks, false)).isTrue();
+        assertThat(newCoord.restoreLatestCheckpointedStateToAll(tasks, false))
+                .isEqualTo(CheckpointRestoreResult.RESTORE_SUCCESS);
 
         // verify the restored state
         verifyStateRestore(jobVertexID1, newJobVertex1, keyGroupPartitions1);
@@ -1045,7 +1141,8 @@ class CheckpointCoordinatorRestoringTest extends TestLogger {
         // when: Restore latest checkpoint without in-flight data.
         Set<ExecutionJobVertex> tasks = new HashSet<>();
         tasks.add(jobVertex);
-        assertThat(coord.restoreLatestCheckpointedStateToAll(tasks, false)).isTrue();
+        assertThat(coord.restoreLatestCheckpointedStateToAll(tasks, false))
+                .isEqualTo(CheckpointRestoreResult.RESTORE_SUCCESS);
 
         // then: All states should be restored successfully except InputChannel and
         // ResultSubpartition which should be ignored.

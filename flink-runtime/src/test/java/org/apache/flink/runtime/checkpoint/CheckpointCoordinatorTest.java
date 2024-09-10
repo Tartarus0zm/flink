@@ -2890,7 +2890,7 @@ class CheckpointCoordinatorTest extends TestLogger {
         assertThat(
                         checkpointCoordinator.restoreLatestCheckpointedStateToAll(
                                 Collections.emptySet(), true))
-                .isTrue();
+                .isEqualTo(CheckpointRestoreResult.RESTORE_SUCCESS);
 
         verify(tracker, times(1)).reportRestoredCheckpoint(any(RestoredCheckpointStats.class));
     }
@@ -3028,7 +3028,7 @@ class CheckpointCoordinatorTest extends TestLogger {
             final CheckpointCoordinator secondCoordinator =
                     coordinatorBuilder.setCompletedCheckpointStore(secondStore).build(graph);
             assertThat(secondCoordinator.restoreLatestCheckpointedStateToAll(tasks, false))
-                    .isTrue();
+                    .isEqualTo(CheckpointRestoreResult.RESTORE_SUCCESS);
 
             // validate that all shared states are registered again after the recovery.
             cp = 0;

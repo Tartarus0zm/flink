@@ -238,4 +238,14 @@ public interface SchedulerNG extends GlobalFailureHandler, AutoCloseableAsync {
                         "The %s does not support changing the parallelism without a job restart. This feature is currently only expected to work with the %s.",
                         getClass().getSimpleName(), AdaptiveScheduler.class.getSimpleName()));
     }
+
+    /**
+     * Hot update the checkpoint related config.
+     *
+     * @param key of the config
+     * @param value of the config
+     */
+    default void notifyCheckpointCoordinator(String key, String value) {
+        throw new UnsupportedOperationException();
+    }
 }

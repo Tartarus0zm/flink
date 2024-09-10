@@ -40,6 +40,7 @@ import org.apache.flink.runtime.messages.checkpoint.DeclineCheckpoint;
 import org.apache.flink.runtime.operators.coordination.OperatorCoordinator;
 import org.apache.flink.runtime.operators.coordination.OperatorInfo;
 import org.apache.flink.runtime.persistence.PossibleInconsistentStateException;
+import org.apache.flink.runtime.rest.handler.hotupdate.HotUpdateType;
 import org.apache.flink.runtime.state.CheckpointStorage;
 import org.apache.flink.runtime.state.CheckpointStorageCoordinatorView;
 import org.apache.flink.runtime.state.CheckpointStorageLocation;
@@ -163,7 +164,9 @@ public class CheckpointCoordinator {
     private final long baseIntervalDuringBacklog;
 
     /** The max time (in ms) that a checkpoint may take. */
-    private final long checkpointTimeout;
+    private long checkpointTimeout;
+
+    private volatile boolean isCheckpointSchedulerEnabled = true;
 
     /**
      * The min time(in ms) to delay after a checkpoint could be triggered. Allows to enforce minimum
@@ -234,6 +237,8 @@ public class CheckpointCoordinator {
     private final long checkpointIdOfIgnoredInFlightData;
 
     private final CheckpointFailureManager failureManager;
+
+    private final CheckpointCoordinatorConfiguration chkConfig;
 
     private final Clock clock;
 
@@ -383,6 +388,7 @@ public class CheckpointCoordinator {
                         this.checkpointsCleaner::getNumberOfCheckpointsToClean);
         this.statsTracker = checkNotNull(statsTracker, "Statistic tracker can not be null");
         this.vertexFinishedStateCheckerFactory = checkNotNull(vertexFinishedStateCheckerFactory);
+        this.chkConfig = checkNotNull(chkConfig);
     }
 
     // --------------------------------------------------------------------------------------------
@@ -623,6 +629,58 @@ public class CheckpointCoordinator {
                 new CheckpointTriggerRequest(props, externalSavepointLocation, isPeriodic);
         chooseRequestToExecute(request).ifPresent(this::startTriggeringCheckpoint);
         return request.onCompletionPromise;
+    }
+
+    public void notifyCheckpointConfig(String key, String value) {
+        if (HotUpdateType.ENABLE_CHECKPOINT.getName().equals(key)) {
+            if (Boolean.parseBoolean(value)) {
+                LOG.info("Enabling checkpoint.");
+                enableCheckpointScheduler();
+            } else {
+                LOG.info("Disable checkpoint.");
+                disableCheckpointScheduler();
+            }
+        } else if (HotUpdateType.CHECKPOINT_TIMEOUT.getName().equals(key)) {
+            LOG.info("Hot update checkpoint timeout to {}.", value);
+            chkConfig.setCheckpointTimeout(Integer.parseInt(value));
+            this.checkpointTimeout = chkConfig.getCheckpointTimeout();
+        } else {
+            LOG.warn("Unknown checkpoint config key: {}", key);
+        }
+    }
+
+    public void enableCheckpointScheduler() {
+        synchronized (lock) {
+            if (isPeriodicCheckpointingConfigured() && !isCheckpointSchedulerEnabled) {
+                configureCheckpointScheduler(true);
+                startCheckpointScheduler();
+            } else {
+                throw new RuntimeException(
+                        "Can't start the checkpoint scheduler. "
+                                + "It indicates you should enable checkpoint in your code first or the checkpoint scheduler has been started.");
+            }
+        }
+    }
+
+    public void disableCheckpointScheduler() {
+        synchronized (lock) {
+            if (isPeriodicCheckpointingConfigured() && isCheckpointSchedulerEnabled) {
+                configureCheckpointScheduler(false);
+                stopCheckpointScheduler();
+            } else {
+                throw new RuntimeException(
+                        "Can't stop the checkpoint scheduler. "
+                                + "It indicates you should enable checkpoint in your code first or the checkpoint scheduler has been stopped.");
+            }
+        }
+    }
+
+    public void configureCheckpointScheduler(boolean enable) {
+        this.isCheckpointSchedulerEnabled = enable;
+        if (jobStatusListener != null) {
+            ((CheckpointCoordinatorDeActivator) jobStatusListener)
+                    .setCheckpointSchedulerEnabled(enable);
+        }
     }
 
     private void startTriggeringCheckpoint(CheckpointTriggerRequest request) {
@@ -1703,7 +1761,7 @@ public class CheckpointCoordinator {
      * @throws IllegalStateException If the parallelism changed for an operator that restores
      *     <i>non-partitioned</i> state from this checkpoint.
      */
-    public boolean restoreLatestCheckpointedStateToAll(
+    public CheckpointRestoreResult restoreLatestCheckpointedStateToAll(
             final Set<ExecutionJobVertex> tasks, final boolean allowNonRestoredState)
             throws Exception {
 
@@ -1717,7 +1775,7 @@ public class CheckpointCoordinator {
                         allowNonRestoredState,
                         false);
 
-        return restoredCheckpointId.isPresent();
+        return parseCheckpointRestoreResult(restoredCheckpointId);
     }
 
     /**
@@ -1772,19 +1830,19 @@ public class CheckpointCoordinator {
                     throw new IllegalStateException("No completed checkpoint available");
                 }
 
-                LOG.debug("Resetting the master hooks.");
-                MasterHooks.reset(masterHooks.values(), LOG);
-
-                if (operatorCoordinatorRestoreBehavior
-                        == OperatorCoordinatorRestoreBehavior.RESTORE_OR_RESET) {
-                    // we let the JobManager-side components know that there was a recovery,
-                    // even if there was no checkpoint to recover from, yet
-                    LOG.info("Resetting the Operator Coordinators to an empty state.");
-                    restoreStateToCoordinators(
-                            OperatorCoordinator.NO_CHECKPOINT, Collections.emptyMap());
-                }
+                handleNoCheckpointToRestore(operatorCoordinatorRestoreBehavior);
 
                 return OptionalLong.empty();
+            } else if (!isCheckpointSchedulerEnabled && !errorIfNoCheckpoint) {
+                LOG.warn(
+                        "Don't restore job {} from latest valid checkpoint: {} "
+                                + "because the job doesn't enable checkpoint.",
+                        job,
+                        latest);
+
+                handleNoCheckpointToRestore(operatorCoordinatorRestoreBehavior);
+
+                return OptionalLong.of(OperatorCoordinator.NO_CHECKPOINT);
             }
 
             LOG.info("Restoring job {} from {}.", job, latest);
@@ -1836,6 +1894,35 @@ public class CheckpointCoordinator {
 
             return OptionalLong.of(latest.getCheckpointID());
         }
+    }
+
+    private void handleNoCheckpointToRestore(
+            final OperatorCoordinatorRestoreBehavior operatorCoordinatorRestoreBehavior)
+            throws Exception {
+        LOG.debug("Resetting the master hooks.");
+        MasterHooks.reset(masterHooks.values(), LOG);
+
+        if (operatorCoordinatorRestoreBehavior
+                == OperatorCoordinatorRestoreBehavior.RESTORE_OR_RESET) {
+            // we let the JobManager-side components know that there was a recovery,
+            // even if there was no checkpoint to recover from, yet
+            LOG.info("Resetting the Operator Coordinators to an empty state.");
+            restoreStateToCoordinators(OperatorCoordinator.NO_CHECKPOINT, Collections.emptyMap());
+        }
+    }
+
+    private CheckpointRestoreResult parseCheckpointRestoreResult(
+            OptionalLong restoredCheckpointId) {
+        final CheckpointRestoreResult result;
+        if (restoredCheckpointId.isPresent()) {
+            result =
+                    restoredCheckpointId.getAsLong() == OperatorCoordinator.NO_CHECKPOINT
+                            ? CheckpointRestoreResult.NO_NEED_TO_RESTORE
+                            : CheckpointRestoreResult.RESTORE_SUCCESS;
+        } else {
+            result = CheckpointRestoreResult.NO_CHECKPOINT_TO_RESTORE;
+        }
+        return result;
     }
 
     private Map<OperatorID, OperatorState> extractOperatorStates(CompletedCheckpoint checkpoint) {

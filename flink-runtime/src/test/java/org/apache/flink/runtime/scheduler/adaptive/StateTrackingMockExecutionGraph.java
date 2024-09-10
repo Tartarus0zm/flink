@@ -290,7 +290,8 @@ class StateTrackingMockExecutionGraph implements ExecutionGraph {
             CheckpointStorage checkpointStorage,
             CheckpointStatsTracker statsTracker,
             CheckpointsCleaner checkpointsCleaner,
-            String changelogStorage) {
+            String changelogStorage,
+            boolean enableCheckpointInHotUpdate) {
         throw new UnsupportedOperationException();
     }
 

@@ -531,6 +531,10 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
             // TODO should notify the kafka source coordinator
         }
 
+        if (HotUpdateType.checkpointCoordinatorAware(key)) {
+            schedulerNG.notifyCheckpointCoordinator(key, value);
+        }
+
         if (HotUpdateUtils.isUserConfig(key) || HotUpdateType.sourceOperatorAware(key)) {
             for (TaskManagerRegistration taskManagerRegistration :
                     registeredTaskManagers.values()) {

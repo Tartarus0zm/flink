@@ -244,6 +244,7 @@ public class SchedulerTestingUtils {
     public static CompletableFuture<CompletedCheckpoint> triggerCheckpoint(
             DefaultScheduler scheduler) throws Exception {
         final CheckpointCoordinator checkpointCoordinator = getCheckpointCoordinator(scheduler);
+        checkpointCoordinator.configureCheckpointScheduler(true);
         return checkpointCoordinator.triggerCheckpoint(false);
     }
 

@@ -717,6 +717,17 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
     }
 
     @Override
+    public void notifyCheckpointCoordinator(String key, String value) {
+        mainThreadExecutor.assertRunningInMainThread();
+        CheckpointCoordinator checkpointCoordinator = executionGraph.getCheckpointCoordinator();
+        if (checkpointCoordinator != null) {
+            checkpointCoordinator.notifyCheckpointConfig(key, value);
+        } else {
+            log.warn("Can not enable or disable checkpoint because CheckpointCoordinator is null.");
+        }
+    }
+
+    @Override
     public final void startScheduling() {
         mainThreadExecutor.assertRunningInMainThread();
         registerJobMetrics(
