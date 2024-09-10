@@ -35,8 +35,9 @@ public enum HotUpdateType {
     CHECKPOINT_TIMEOUT("checkpointTimeout", false, false, true),
     ENABLE_CHECKPOINT("enableCheckpoint", false, true, true),
 
-    // Not Supported
     CHANGE_LOG_LEVEL("changeLogLevel", false, false, false),
+
+    // Not Supported
 
     TOTAL_BAD_HOST("totalBadHost", false, false, false),
     ARCHIVE_JOB("archiveJob", false, false, false),

@@ -95,6 +95,7 @@ import org.apache.flink.runtime.rpc.RpcService;
 import org.apache.flink.runtime.rpc.RpcServiceUtils;
 import org.apache.flink.runtime.rpc.RpcTimeout;
 import org.apache.flink.runtime.scheduler.ExecutionGraphInfo;
+import org.apache.flink.runtime.util.LogLevelUtils;
 import org.apache.flink.runtime.webmonitor.retriever.GatewayRetriever;
 import org.apache.flink.util.CollectionUtil;
 import org.apache.flink.util.ExceptionUtils;
@@ -814,11 +815,19 @@ public abstract class Dispatcher extends FencedRpcEndpoint<DispatcherId>
 
     private CompletableFuture<Acknowledge> processReservedHotUpdateConfig(
             String scopeId, String key, String value) {
-        final CompletableFuture<JobMasterGateway> jobMasterGatewayFuture =
-                getJobMasterGateway(JobID.fromHexString(scopeId));
-        return jobMasterGatewayFuture.thenCompose(
-                (JobMasterGateway jobMasterGateway) ->
-                        jobMasterGateway.notifyJobHotUpdateConfig(key, value));
+        if (HotUpdateType.CHANGE_LOG_LEVEL.getName().equals(key)) {
+            log.info("Change the cluster log level to {}.", value);
+            LogLevelUtils.setLogLevel(value);
+            return runResourceManagerCommand(
+                    resourceManagerGateway ->
+                            resourceManagerGateway.changeClusterLogLevel(value, webTimeout));
+        } else {
+            final CompletableFuture<JobMasterGateway> jobMasterGatewayFuture =
+                    getJobMasterGateway(JobID.fromHexString(scopeId));
+            return jobMasterGatewayFuture.thenCompose(
+                    (JobMasterGateway jobMasterGateway) ->
+                            jobMasterGateway.notifyJobHotUpdateConfig(key, value));
+        }
     }
 
     private CompletableFuture<Acknowledge> processUserHotUpdateConfig(

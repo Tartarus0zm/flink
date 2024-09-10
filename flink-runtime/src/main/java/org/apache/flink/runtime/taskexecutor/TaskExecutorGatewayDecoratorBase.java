@@ -133,6 +133,11 @@ public class TaskExecutorGatewayDecoratorBase implements TaskExecutorGateway {
     }
 
     @Override
+    public CompletableFuture<Acknowledge> changeLogLevel(String level) {
+        return originalGateway.changeLogLevel(level);
+    }
+
+    @Override
     public CompletableFuture<Acknowledge> confirmCheckpoint(
             ExecutionAttemptID executionAttemptID,
             long completedCheckpointId,

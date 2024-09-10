@@ -567,6 +567,19 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
     }
 
     @Override
+    public CompletableFuture<Acknowledge> changeClusterLogLevel(String level, Time timeout) {
+        return FutureUtils.combineAll(
+                        taskExecutors.values().stream()
+                                .map(
+                                        taskExecutorRegistration ->
+                                                taskExecutorRegistration
+                                                        .getTaskExecutorGateway()
+                                                        .changeLogLevel(level))
+                                .collect(Collectors.toList()))
+                .thenApply(acks -> Acknowledge.get());
+    }
+
+    @Override
     public CompletableFuture<Acknowledge> declareRequiredResources(
             JobMasterId jobMasterId, ResourceRequirements resourceRequirements, Time timeout) {
         final JobID jobId = resourceRequirements.getJobId();

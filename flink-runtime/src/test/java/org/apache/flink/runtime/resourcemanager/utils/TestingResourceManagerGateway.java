@@ -327,6 +327,11 @@ public class TestingResourceManagerGateway implements ResourceManagerGateway {
     }
 
     @Override
+    public CompletableFuture<Acknowledge> changeClusterLogLevel(String level, Time timeout) {
+        return CompletableFuture.completedFuture(Acknowledge.get());
+    }
+
+    @Override
     public void notifySlotAvailable(
             InstanceID instanceId, SlotID slotID, AllocationID oldAllocationId) {
         final Consumer<Tuple3<InstanceID, SlotID, AllocationID>>

@@ -314,4 +314,12 @@ public interface TaskExecutorGateway
             JobID jobId) {
         throw new UnsupportedOperationException();
     }
+
+    /**
+     * Change the root log level.
+     *
+     * @param level new log level
+     * @return Future acknowledge of the successful operation
+     */
+    CompletableFuture<Acknowledge> changeLogLevel(String level);
 }

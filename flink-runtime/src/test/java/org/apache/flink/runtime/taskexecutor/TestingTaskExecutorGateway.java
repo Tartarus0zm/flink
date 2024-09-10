@@ -220,6 +220,11 @@ public class TestingTaskExecutorGateway implements TaskExecutorGateway {
     }
 
     @Override
+    public CompletableFuture<Acknowledge> changeLogLevel(String level) {
+        throw new UnsupportedOperationException("Not supported yet.");
+    }
+
+    @Override
     public CompletableFuture<Collection<PartitionWithMetrics>> getAndRetainPartitionWithMetrics(
             JobID jobId) {
         return requestPartitionWithMetricsFunction.apply(jobId);

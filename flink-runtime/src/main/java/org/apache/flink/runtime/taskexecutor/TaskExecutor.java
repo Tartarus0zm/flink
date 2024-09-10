@@ -138,6 +138,7 @@ import org.apache.flink.runtime.taskmanager.Task;
 import org.apache.flink.runtime.taskmanager.TaskExecutionState;
 import org.apache.flink.runtime.taskmanager.TaskManagerActions;
 import org.apache.flink.runtime.taskmanager.UnresolvedTaskManagerLocation;
+import org.apache.flink.runtime.util.LogLevelUtils;
 import org.apache.flink.runtime.webmonitor.threadinfo.ThreadInfoSamplesRequest;
 import org.apache.flink.types.SerializableOptional;
 import org.apache.flink.util.CollectionUtil;
@@ -1311,6 +1312,17 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
             throw new SlotOccupiedException(
                     message, allocationID, taskSlotTable.getOwningJob(allocationID));
         }
+    }
+
+    @Override
+    public CompletableFuture<Acknowledge> changeLogLevel(String level) {
+        log.info("Change the log level to {}.", level);
+        try {
+            LogLevelUtils.setLogLevel(level);
+        } catch (Exception e) {
+            log.error("Could not change the log level.", e);
+        }
+        return CompletableFuture.completedFuture(Acknowledge.get());
     }
 
     @Override

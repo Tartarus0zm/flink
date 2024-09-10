@@ -265,4 +265,14 @@ public interface ResourceManagerGateway
      */
     CompletableFuture<TaskExecutorThreadInfoGateway> requestTaskExecutorThreadInfoGateway(
             ResourceID taskManagerId, @RpcTimeout Time timeout);
+
+    /**
+     * Request to change the log level of all the {@link TaskExecutor} in the cluster.
+     *
+     * @param level new log level
+     * @param timeout timeout of the asynchronous operation
+     * @return Future which is completed with {@link Acknowledge} once the log level change request
+     *     has been received.
+     */
+    CompletableFuture<Acknowledge> changeClusterLogLevel(String level, @RpcTimeout Time timeout);
 }
