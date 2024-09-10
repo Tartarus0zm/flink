@@ -19,12 +19,14 @@
 package org.apache.flink.kubernetes;
 
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.DeploymentOptions;
 import org.apache.flink.configuration.DeploymentOptionsInternal;
 import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.configuration.MemorySize;
 import org.apache.flink.configuration.PipelineOptions;
 import org.apache.flink.core.testutils.CommonTestUtils;
 import org.apache.flink.kubernetes.configuration.KubernetesConfigOptions;
+import org.apache.flink.kubernetes.configuration.KubernetesDeploymentTarget;
 import org.apache.flink.kubernetes.kubeclient.Fabric8FlinkKubeClient;
 import org.apache.flink.kubernetes.kubeclient.FlinkKubeClient;
 import org.apache.flink.kubernetes.utils.Constants;
@@ -55,7 +57,7 @@ public class KubernetesTestBase {
     protected static final String KEYTAB_FILE = "keytab";
     protected static final String KRB5_CONF_FILE = "krb5.conf";
 
-    protected static final String HDFS_JAR = "hdfs://path/of/StateMachineExample.jar";
+    private static final String TEST_BLOB_JARS = "http://test/a.jar@etag";
 
     protected static final KubernetesConfigOptions.ImagePullPolicy CONTAINER_IMAGE_PULL_POLICY =
             KubernetesConfigOptions.ImagePullPolicy.IfNotPresent;
@@ -82,7 +84,12 @@ public class KubernetesTestBase {
         flinkConfig.set(
                 JobManagerOptions.TOTAL_PROCESS_MEMORY, MemorySize.ofMebiBytes(JOB_MANAGER_MEMORY));
         flinkConfig.set(DeploymentOptionsInternal.CONF_DIR, flinkConfDir.toString());
-        flinkConfig.set(PipelineOptions.JOB_HDFS_JARS, Collections.singletonList(HDFS_JAR));
+        flinkConfig.setString(
+                DeploymentOptions.INTERNAL_TARGET,
+                KubernetesDeploymentTarget.APPLICATION.getName());
+        flinkConfig.setString(
+                KubernetesConfigOptions.INIT_CONTAINER_ARTIFACT_IMAGE, CONTAINER_IMAGE);
+        flinkConfig.set(PipelineOptions.JOB_BLOB_JARS, Collections.singletonList(TEST_BLOB_JARS));
     }
 
     protected void onSetup() throws Exception {}

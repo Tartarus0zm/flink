@@ -18,6 +18,8 @@
 
 package org.apache.flink.kubernetes.utils;
 
+import org.apache.flink.configuration.ConfigConstants;
+
 /** Constants for kubernetes. */
 public class Constants {
 
@@ -38,6 +40,7 @@ public class Constants {
 
     public static final String MAIN_CONTAINER_NAME = "flink-main-container";
 
+    public static final String FLINK_APP_DIR_VOLUME = "flink-app-dir";
     public static final String FLINK_CONF_VOLUME = "flink-config-volume";
     public static final String CONFIG_MAP_PREFIX = "flink-config-";
 
@@ -59,6 +62,10 @@ public class Constants {
     public static final String FLINK_INGRESS_SERVICE_SUFFIX = "-ingress";
 
     public static final String NAME_SEPARATOR = "-";
+
+    // DEFAULT flink directory in pod
+    public static final String DEFAULT_FLINK_HOME = "/opt/flink";
+    public static final String DEFAULT_FLINK_BIN_DIR = DEFAULT_FLINK_HOME + "/bin";
 
     // Constants for label builder
     public static final String LABEL_TYPE_KEY = "type";
@@ -111,15 +118,18 @@ public class Constants {
     // specified.
     public static final String TASK_MANAGER_POD_TEMPLATE_FILE_NAME =
             "taskmanager-pod-template.yaml";
-    public static final String POD_TEMPLATE_DIR_IN_POD = "/opt/flink/pod-template";
+    public static final String POD_TEMPLATE_DIR_IN_POD = DEFAULT_FLINK_HOME + "/pod-template";
     public static final String POD_TEMPLATE_CONFIG_MAP_PREFIX = "pod-template-";
     public static final String POD_TEMPLATE_VOLUME = "pod-template-volume";
 
     // Kubernetes start scripts
     public static final String KUBERNETES_JOB_MANAGER_SCRIPT_PATH =
-            "/opt/flink/bin/kubernetes-jobmanager.sh";
+            DEFAULT_FLINK_BIN_DIR + "/kubernetes-jobmanager.sh";
     public static final String KUBERNETES_TASK_MANAGER_SCRIPT_PATH =
-            "/opt/flink/bin/kubernetes-taskmanager.sh";
+            DEFAULT_FLINK_BIN_DIR + "/kubernetes-taskmanager.sh";
+
+    public static final String KUBERNETES_INIT_CONTAINER_SCRIPT_PATH =
+            DEFAULT_FLINK_BIN_DIR + "/kubernetes-init-container.sh";
 
     public static final String ENV_TM_JVM_MEM_OPTS = "FLINK_TM_JVM_MEM_OPTS";
 
@@ -130,6 +140,6 @@ public class Constants {
 
     public static final String KUBERNETES_INIT_CONTAINER_ARTIFACT = "artifacts-fetcher";
 
-    public static final String ENV_FLINK_POD_NAME = "_FLINK_POD_NAME";
+    public static final String ENV_FLINK_POD_NAME = ConfigConstants.ENV_K8S_POD_NAME;
     public static final String KIND_INGRESS = "Ingress";
 }

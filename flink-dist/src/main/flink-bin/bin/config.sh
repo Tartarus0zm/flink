@@ -148,9 +148,9 @@ readMapFromString() {
     local input_string=$1
     local result_map=""
 
-    IFS=',' read -ra pairs <<< "$input_string"  # 以逗号为分隔符分割字符串
+    IFS=',' read -ra pairs <<< "$input_string"  # Split input by ','
     for pair in "${pairs[@]}"; do
-        IFS=':' read -r key value <<< "$pair"  # 以冒号为分隔符分割键值对
+        IFS=':' read -r key value <<< "$pair"   # Split key value by ':'
         result_map="$result_map [$key]=$value"
     done
     echo "($result_map)"
@@ -176,6 +176,14 @@ DEFAULT_ENV_SSH_OPTS=""                             # Optional SSH parameters ru
 DEFAULT_YARN_CONF_DIR=""                            # YARN Configuration Directory, if necessary
 DEFAULT_HADOOP_CONF_DIR=""                          # Hadoop Configuration Directory, if necessary
 DEFAULT_HBASE_CONF_DIR=""                           # HBase Configuration Directory, if necessary
+DEFAULT_KWS_AUTH_ADDRESS="http://kauth-server.internal"         # Address of kauth for KWS
+DEFAULT_CACHE_AGENT_ADDRESS="http://localhost:8686/download"    # Address of cache-agent on k8s
+DEFAULT_CACHE_AGENT_VISIBILITY="PUBLIC"                         # File visibility downloaded by cache-agent
+DEFAULT_CACHE_AGENT_RESOURCE_TYPE="FILE"                        # File type that decide cache-agent how to process, eg: whether decompressing file
+DEFAULT_CACHE_AGENT_REQUEST_PROPERTY="application/json"         # Http property request cache-agent
+DEFAULT_CACHE_AGENT_HTTP_RETRY_TIMES=3                          # Http retry times request cache-agent
+CACHE_AGENT_STORE_TYPE_BLOBSTORE="BLOBSTORE"                    # File stored as a blobstore file
+CACHE_AGENT_STORE_TYPE_HDFS="HDFS"                              # File stored as a hdfs file
 # Kwai kws kauth path to request
 declare -A DEFAULT_KWS_AUTH_PATH=(["HB1"]="/rest/platformSecurity/buildCredential" ["HB2"]="/rest/hb2/platformSecurity/buildCredential" ["HN1"]="/rest/hn/platformSecurity/buildCredential" ["SGP"]="/rest/sgp/platformSecurity/buildCredential")
 
@@ -201,12 +209,20 @@ KEY_ENV_JAVA_OPTS_CLI="env.java.opts.client"
 KEY_ENV_SSH_OPTS="env.ssh.opts"
 KEY_HIGH_AVAILABILITY="high-availability.type"
 KEY_ZK_HEAP_MB="zookeeper.heap.mb"
-KEY_LOCAL_DIRS="process.working-dir"
-KEY_JOBMANAGER_LOCAL_DIRS="process.jobmanager.working-dir"
-KEY_TASKMANAGER_LOCAL_DIRS="process.taskmanager.working-dir"
+KEY_WORKING_DIR="process.working-dir"
+KEY_JOBMANAGER_WORKING_DIR="process.jobmanager.working-dir"
+KEY_TASKMANAGER_WORKING_DIR="process.taskmanager.working-dir"
 KEY_KWS_AUTH_ADDRESS="kwai.kws.kauth.address"
 KEY_KWS_FAST_FAIL="kwai.kws.kauth.fast-fail"
 KEY_KWS_AUTH_PATH="kwai.kws.kuath.path"
+KEY_CACHE_AGENT_ADDRESS="cache-agent.storage.server.address"
+KEY_CACHE_AGENT_BLOB_ENABLE="cache-agent.storage.blob.enabled"
+KEY_CACHE_AGENT_VISIBILITY="cache-agent.storage.file.visibility"
+KEY_CACHE_AGENT_RESOURCE_TYPE="cache-agent.storage.file.resource-type"
+KEY_CACHE_AGENT_REQUEST_PROPERTY="cache-agent.http.request.property"
+KEY_CACHE_AGENT_HTTP_RETRY_TIMES="cache-agent.http.retry.times"
+KEY_JOB_BLOB_JARS="pipeline.blob-jars"
+KEY_JOB_HDFS_JARS="pipeline.hdfs-jars"
 
 ########################################################################################################################
 # PATHS AND CONFIG
@@ -453,22 +469,28 @@ if [ -n "${HBASE_CONF_DIR}" ]; then
     INTERNAL_HADOOP_CLASSPATHS="${INTERNAL_HADOOP_CLASSPATHS}:${HBASE_CONF_DIR}"
 fi
 
-if [ -z "${LOCAL_DIRS}" ]; then
+# App directory related
+if [ -z "${APP_DIR}" ]; then
     if [ "$CLUSTER_COMPONENT" = jobmanager ]; then
-        LOCAL_DIRS=$(readFromConfig ${KEY_JOBMANAGER_LOCAL_DIRS} "" "${YAML_CONF}")
+        APP_DIR=$(readFromConfig ${KEY_JOBMANAGER_WORKING_DIR} "" "${YAML_CONF}")
     elif [ "$CLUSTER_COMPONENT" = taskmanager ]; then
-        LOCAL_DIRS=$(readFromConfig ${KEY_TASKMANAGER_LOCAL_DIRS} "" "${YAML_CONF}")
+        APP_DIR=$(readFromConfig ${KEY_TASKMANAGER_WORKING_DIR} "" "${YAML_CONF}")
     else
         kubernetes_mode=false
     fi
 
-    if [[ -z "${LOCAL_DIRS}" && ${kubernetes_mode} != false ]]; then
-        LOCAL_DIRS=$(readFromConfig ${KEY_LOCAL_DIRS} "" "${YAML_CONF}")
+    if [[ -z "${APP_DIR}" && ${kubernetes_mode} != false ]]; then
+        APP_DIR=$(readFromConfig ${KEY_WORKING_DIR} "" "${YAML_CONF}")
+    fi
+
+    if [[ -z "$LOCAL_DIRS" && -n "${APP_DIR}" ]]; then
+        LOCAL_DIRS="$APP_DIR/appcache"
     fi
 fi
 
+# Arguments for the KWS
 if [ -z "${KWS_AUTH_ADDRESS}" ]; then
-    KWS_AUTH_ADDRESS=$(readFromConfig ${KEY_KWS_AUTH_ADDRESS} "http://kauth-server.internal" "${YAML_CONF}")
+    KWS_AUTH_ADDRESS=$(readFromConfig ${KEY_KWS_AUTH_ADDRESS} "$DEFAULT_KWS_AUTH_ADDRESS" "${YAML_CONF}")
 fi
 
 if [ -z "${KWS_FAST_FAIL}" ]; then
@@ -478,6 +500,48 @@ fi
 if [ -z "${KWS_CONFIG_AUTH_PATH}" ]; then
     config_map_string=$(readFromConfig ${KEY_KWS_AUTH_PATH} "" "${YAML_CONF}")
     declare -A KWS_CONFIG_AUTH_PATH=$(readMapFromString "$config_map_string")
+fi
+
+# Arguments for the cache-agent on k8s
+if [ -z "$CACHE_AGENT_ADDRESS" ]; then
+    CACHE_AGENT_ADDRESS=$(readFromConfig ${KEY_CACHE_AGENT_ADDRESS} "$DEFAULT_CACHE_AGENT_ADDRESS" "${YAML_CONF}")
+fi
+
+if [ -z "$CACHE_AGENT_BLOB_ENABLE" ]; then
+    CACHE_AGENT_BLOB_ENABLE=$(readFromConfig ${KEY_CACHE_AGENT_BLOB_ENABLE} "true" "$YAML_CONF")
+fi
+
+if [ -z "$CACHE_AGENT_STORE_TYPE" ]; then
+    CACHE_AGENT_STORE_TYPE="$CACHE_AGENT_STORE_TYPE_BLOBSTORE"
+    if [ "$CACHE_AGENT_BLOB_ENABLE" != "true" ]; then
+        CACHE_AGENT_STORE_TYPE="$CACHE_AGENT_STORE_TYPE_HDFS"
+    fi
+fi
+
+if [ -z "$CACHE_AGENT_VISIBILITY" ]; then
+    CACHE_AGENT_VISIBILITY=$(readFromConfig ${KEY_CACHE_AGENT_VISIBILITY} "$DEFAULT_CACHE_AGENT_VISIBILITY" "$YAML_CONF")
+fi
+
+if [ -z "$CACHE_AGENT_RESOURCE_TYPE" ]; then
+    CACHE_AGENT_RESOURCE_TYPE=$(readFromConfig ${KEY_CACHE_AGENT_RESOURCE_TYPE} "$DEFAULT_CACHE_AGENT_RESOURCE_TYPE" "$YAML_CONF")
+fi
+
+# Http params for cache-agent
+if [ -z "$CACHE_AGENT_HTTP_REQUEST_PROPERTY" ]; then
+    CACHE_AGENT_HTTP_REQUEST_PROPERTY=$(readFromConfig ${KEY_CACHE_AGENT_REQUEST_PROPERTY} "$DEFAULT_CACHE_AGENT_REQUEST_PROPERTY" "$YAML_CONF")
+fi
+
+if [ -z "$CACHE_AGENT_HTTP_RETRY_TIMES" ]; then
+    CACHE_AGENT_HTTP_RETRY_TIMES=$(readFromConfig ${KEY_CACHE_AGENT_HTTP_RETRY_TIMES} "$DEFAULT_CACHE_AGENT_HTTP_RETRY_TIMES" "$YAML_CONF")
+fi
+
+# Job jars
+if [ -z "$JOB_JARS" ]; then
+    KEY_JOB_JARS="$KEY_JOB_BLOB_JARS"
+    if [ "$CACHE_AGENT_BLOB_ENABLE" != "true" ]; then
+        KEY_JOB_JARS="$KEY_JOB_HDFS_JARS"
+    fi
+    JOB_JARS=$(readFromConfig ${KEY_JOB_JARS} "" "$YAML_CONF")
 fi
 
 # Auxiliary function which extracts the name of host from a line which

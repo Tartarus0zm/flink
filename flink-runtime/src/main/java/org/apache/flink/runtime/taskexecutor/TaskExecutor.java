@@ -27,7 +27,6 @@ import org.apache.flink.configuration.Configuration;
 import org.apache.flink.management.jmx.JMXService;
 import org.apache.flink.runtime.accumulators.AccumulatorSnapshot;
 import org.apache.flink.runtime.blob.BlobKey;
-import org.apache.flink.runtime.blob.BlobUtils;
 import org.apache.flink.runtime.blob.JobPermanentBlobService;
 import org.apache.flink.runtime.blob.PermanentBlobKey;
 import org.apache.flink.runtime.blob.TaskExecutorBlobService;
@@ -37,6 +36,7 @@ import org.apache.flink.runtime.checkpoint.CheckpointException;
 import org.apache.flink.runtime.checkpoint.CheckpointFailureReason;
 import org.apache.flink.runtime.checkpoint.CheckpointOptions;
 import org.apache.flink.runtime.checkpoint.JobManagerTaskRestore;
+import org.apache.flink.runtime.client.CacheAgentUtils;
 import org.apache.flink.runtime.client.ClientUtils;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
@@ -885,13 +885,13 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
                     .forEach(
                             pathAndChecksum -> {
                                 BlobKey blobKey =
-                                        BlobUtils.extractCacheAgentBlobKey(
+                                        CacheAgentUtils.extractCacheAgentBlobKey(
                                                 pathAndChecksum, configuration);
                                 previousBlobKeyOfUserJar.add((PermanentBlobKey) blobKey);
                             });
             PermanentBlobKey updateBlobKeyOfUserJar =
                     (PermanentBlobKey)
-                            BlobUtils.extractCacheAgentBlobKey(
+                            CacheAgentUtils.extractCacheAgentBlobKey(
                                     upgradeInfo.getUserJar(), configuration);
 
             List<PermanentBlobKey> blobKeys =

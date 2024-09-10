@@ -18,8 +18,12 @@
 
 package org.apache.flink.kubernetes;
 
+import org.apache.flink.kubernetes.configuration.KubernetesConfigOptions;
+import org.apache.flink.kubernetes.utils.Constants;
+
 import io.fabric8.kubernetes.api.model.Container;
 import io.fabric8.kubernetes.api.model.ContainerBuilder;
+import io.fabric8.kubernetes.api.model.EnvVarSourceBuilder;
 import io.fabric8.kubernetes.api.model.PodSpec;
 import io.fabric8.kubernetes.api.model.Volume;
 import io.fabric8.kubernetes.api.model.VolumeBuilder;
@@ -31,6 +35,9 @@ import java.net.URL;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import static org.apache.flink.kubernetes.KubernetesTestBase.CONTAINER_IMAGE;
+import static org.apache.flink.kubernetes.utils.Constants.API_VERSION;
+import static org.apache.flink.kubernetes.utils.Constants.FLINK_CONF_VOLUME;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -68,18 +75,23 @@ public class KubernetesPodTemplateTestUtils {
 
     public static Container createInitContainer() {
         return new ContainerBuilder()
-                .withName("artifacts-fetcher")
-                .withImage("testing-init-image")
-                .withCommand(
-                        "wget",
-                        "https://path/of/StateMachineExample.jar",
-                        "-O",
-                        "/flink-artifact/myjob.jar")
-                .withVolumeMounts(
-                        new VolumeMountBuilder()
-                                .withName("flink-artifact")
-                                .withMountPath("/flink-artifact")
+                .withName(Constants.KUBERNETES_INIT_CONTAINER_ARTIFACT)
+                .withImage(CONTAINER_IMAGE)
+                .withImagePullPolicy(
+                        KubernetesConfigOptions.ImagePullPolicy.IfNotPresent.toString())
+                .withCommand(KubernetesConfigOptions.KUBERNETES_ENTRY_PATH.defaultValue())
+                .withArgs("bash", "-c", Constants.KUBERNETES_INIT_CONTAINER_SCRIPT_PATH)
+                .addNewEnv()
+                .withName(Constants.ENV_FLINK_POD_NAME)
+                .withValueFrom(
+                        new EnvVarSourceBuilder()
+                                .withNewFieldRef(API_VERSION, "metadata.name")
                                 .build())
+                .endEnv()
+                .addNewVolumeMount()
+                .withName(FLINK_CONF_VOLUME)
+                .withMountPath(KubernetesConfigOptions.FLINK_CONF_DIR.defaultValue())
+                .endVolumeMount()
                 .build();
     }
 

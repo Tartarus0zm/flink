@@ -27,6 +27,7 @@ import org.apache.flink.kubernetes.kubeclient.decorators.ExternalServiceDecorato
 import org.apache.flink.kubernetes.kubeclient.decorators.FlinkConfMountDecorator;
 import org.apache.flink.kubernetes.kubeclient.decorators.HadoopConfMountDecorator;
 import org.apache.flink.kubernetes.kubeclient.decorators.IngressDecorator;
+import org.apache.flink.kubernetes.kubeclient.decorators.InitContainerJobManagerDecorator;
 import org.apache.flink.kubernetes.kubeclient.decorators.InitJobManagerDecorator;
 import org.apache.flink.kubernetes.kubeclient.decorators.InternalServiceDecorator;
 import org.apache.flink.kubernetes.kubeclient.decorators.KerberosMountDecorator;
@@ -89,7 +90,8 @@ public class KubernetesJobManagerFactory {
         stepDecorators.addAll(
                 Arrays.asList(
                         new FlinkConfMountDecorator(kubernetesJobManagerParameters),
-                        new PodTemplateMountDecorator(kubernetesJobManagerParameters)));
+                        new PodTemplateMountDecorator(kubernetesJobManagerParameters),
+                        new InitContainerJobManagerDecorator(kubernetesJobManagerParameters)));
 
         for (KubernetesStepDecorator stepDecorator : stepDecorators) {
             flinkPod = stepDecorator.decorateFlinkPod(flinkPod);

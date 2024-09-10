@@ -20,7 +20,6 @@ package org.apache.flink.runtime.client;
 
 import org.apache.flink.configuration.CacheAgentOptions;
 import org.apache.flink.configuration.Configuration;
-import org.apache.flink.runtime.blob.BlobUtils;
 import org.apache.flink.runtime.blob.CacheAgentBlobKey;
 import org.apache.flink.util.HttpRequestParams;
 import org.apache.flink.util.HttpUtils;
@@ -30,6 +29,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.File;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
@@ -40,12 +40,23 @@ public class CacheAgentClient {
     private final HttpRequestParams cacheAgentHttpParams;
     private final int blobGetRetryTimes;
     private final CacheAgentOptions.StoreTYpe storeType;
-    private static final CacheAgentOptions.LocalResourceVisibility visibility =
+    private static final CacheAgentOptions.LocalResourceVisibility VISIBILITY =
             CacheAgentOptions.LocalResourceVisibility.PUBLIC;
-    private static final CacheAgentOptions.LocalResourceType resourceType =
+    private static final CacheAgentOptions.LocalResourceType RESOURCE_TYPE =
             CacheAgentOptions.LocalResourceType.FILE;
 
-    public CacheAgentClient(Configuration configuration) {
+    private static final AtomicReference<CacheAgentClient> CACHE_AGENT_CLIENT_REFERENCE =
+            new AtomicReference<>();
+
+    public static CacheAgentClient getCacheAgentClient(Configuration configuration) {
+        if (CACHE_AGENT_CLIENT_REFERENCE.get() == null) {
+            CACHE_AGENT_CLIENT_REFERENCE.compareAndSet(null, new CacheAgentClient(configuration));
+        }
+
+        return checkNotNull(CACHE_AGENT_CLIENT_REFERENCE.get());
+    }
+
+    private CacheAgentClient(Configuration configuration) {
         this.cacheAgentAddress = configuration.getString(CacheAgentOptions.CACHE_AGENT_ADDRESS);
         this.cacheAgentHttpParams =
                 new HttpRequestParams(
@@ -57,7 +68,7 @@ public class CacheAgentClient {
         this.blobGetRetryTimes =
                 configuration.getInteger(CacheAgentOptions.CACHE_AGENT_GET_RETRY_TIMES);
         this.storeType =
-                BlobUtils.isEnableKwaiBlobStore(configuration)
+                CacheAgentUtils.isEnableKwaiBlobStore(configuration)
                         ? CacheAgentOptions.StoreTYpe.BLOBSTORE
                         : CacheAgentOptions.StoreTYpe.HDFS;
     }
@@ -77,8 +88,8 @@ public class CacheAgentClient {
                         toFile.getParent(),
                         cacheAgentBlobKey.getHashString(),
                         toFile.getName(),
-                        visibility,
-                        resourceType,
+                        VISIBILITY,
+                        RESOURCE_TYPE,
                         storeType);
         for (int i = 0; i < blobGetRetryTimes; i++) {
             try {

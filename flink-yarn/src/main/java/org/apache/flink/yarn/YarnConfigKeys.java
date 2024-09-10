@@ -18,6 +18,8 @@
 
 package org.apache.flink.yarn;
 
+import org.apache.flink.configuration.ConfigConstants;
+
 /** The Yarn environment variables used for settings of the containers. */
 public class YarnConfigKeys {
 
@@ -39,7 +41,7 @@ public class YarnConfigKeys {
     public static final String REMOTE_KEYTAB_PATH = "_REMOTE_KEYTAB_PATH";
     public static final String LOCAL_KEYTAB_PATH = "_LOCAL_KEYTAB_PATH";
     public static final String KEYTAB_PRINCIPAL = "_KEYTAB_PRINCIPAL";
-    public static final String ENV_HADOOP_USER_NAME = "HADOOP_USER_NAME";
+    public static final String ENV_HADOOP_USER_NAME = ConfigConstants.ENV_HADOOP_USER_NAME;
 
     public static final String ENV_KRB5_PATH = "_KRB5_PATH";
     public static final String ENV_YARN_SITE_XML_PATH = "_YARN_SITE_XML_PATH";

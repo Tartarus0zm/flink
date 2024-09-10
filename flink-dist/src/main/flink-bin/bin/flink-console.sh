@@ -53,7 +53,7 @@ initKwsEnv() {
             region="$KWS_SERVICE_REGION"
         fi
         # Add config kauth region path
-        for key in ${!DEFAULT_KWS_AUTH_PATH[@]} ; do
+        for key in "${!DEFAULT_KWS_AUTH_PATH[@]}" ; do
             KWS_CONFIG_AUTH_PATH["$key"]="${DEFAULT_KWS_AUTH_PATH[$key]}"
         done
 
@@ -206,19 +206,22 @@ log_setting=(-Dlog.file="$log" -Dlog4j.configuration=file:"$FLINK_CONF_DIR"/log4
 echo $$ >> "$pid" 2>/dev/null
 
 # Add env LOCAL_DIRS and PWD
-if [ -n "$LOCAL_DIRS" ]; then
+if [ -n "$APP_DIR" ]; then
     if [ ! -d "$LOCAL_DIRS" ]; then
         mkdir -p "$LOCAL_DIRS"
     fi
-    export LOCAL_DIRS
-    POD_DIR="$LOCAL_DIRS/$_FLINK_POD_NAME"
+    POD_DIR="$APP_DIR/$_FLINK_POD_NAME"
+    echo "POD_DIR: $POD_DIR"
     mkdir "$POD_DIR"
     cd "$POD_DIR"
 
     if [[ "$PWD" != "$POD_DIR" ]]; then
-        echo "Enter pod directory $LOCAL_DIRS/$_FLINK_POD_NAME failed"
+        echo "Enter pod directory $POD_DIR failed"
         exit
     fi
+
+    export LOCAL_DIRS
+    echo "LOCAL_DIRS: $LOCAL_DIRS"
 fi
 
 # Release the lock because the java process runs in the foreground and would block other processes from modifying the pid file
@@ -235,7 +238,7 @@ if [ "${STD_REDIRECT_TO_FILE}" == "true" ]; then
 fi
 
 # init kws env
-initKwsEnv ${flock_exist}
+initKwsEnv
 
 echo "Starting $SERVICE as a console application on host $HOSTNAME."
 echo "FLINK_ENV_JAVA_OPTS: $FLINK_ENV_JAVA_OPTS"

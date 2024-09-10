@@ -31,7 +31,6 @@ import org.apache.flink.core.fs.Path;
 import org.apache.flink.core.security.FlinkSecurityManager;
 import org.apache.flink.runtime.accumulators.AccumulatorRegistry;
 import org.apache.flink.runtime.blob.BlobKey;
-import org.apache.flink.runtime.blob.BlobUtils;
 import org.apache.flink.runtime.blob.CacheAgentBlobKey;
 import org.apache.flink.runtime.blob.PermanentBlobKey;
 import org.apache.flink.runtime.broadcast.BroadcastVariableManager;
@@ -42,6 +41,7 @@ import org.apache.flink.runtime.checkpoint.CheckpointOptions;
 import org.apache.flink.runtime.checkpoint.CheckpointStoreUtil;
 import org.apache.flink.runtime.checkpoint.channel.ChannelStateWriteRequestExecutorFactory;
 import org.apache.flink.runtime.client.CacheAgentClient;
+import org.apache.flink.runtime.client.CacheAgentUtils;
 import org.apache.flink.runtime.client.ClientUtils;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.deployment.InputGateDeploymentDescriptor;
@@ -458,7 +458,8 @@ public class Task
         // finally, create the executing thread, but do not start it
         executingThread = new Thread(TASK_THREADS_GROUP, this, threadName);
         metrics.gauge(TASK_CPU_USAGE, new TaskCpuUsageGauge(executingThread.getId()));
-        this.cacheAgentClient = new CacheAgentClient(this.taskManagerConfig.getConfiguration());
+        this.cacheAgentClient =
+                CacheAgentClient.getCacheAgentClient(this.taskManagerConfig.getConfiguration());
     }
 
     // ------------------------------------------------------------------------
@@ -1040,7 +1041,7 @@ public class Task
                             .map(
                                     userArtifact -> {
                                         BlobKey blobKey =
-                                                BlobUtils.extractCacheAgentBlobKey(
+                                                CacheAgentUtils.extractCacheAgentBlobKey(
                                                         userArtifact,
                                                         taskManagerConfig.getConfiguration());
                                         File localfile =

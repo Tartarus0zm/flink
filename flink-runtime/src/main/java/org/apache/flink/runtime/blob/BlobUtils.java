@@ -21,16 +21,13 @@ package org.apache.flink.runtime.blob;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.configuration.BlobServerOptions;
-import org.apache.flink.configuration.CacheAgentOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.core.fs.FileSystem;
 import org.apache.flink.core.fs.Path;
 import org.apache.flink.runtime.highavailability.HighAvailabilityServicesUtils;
 import org.apache.flink.runtime.jobmanager.HighAvailabilityMode;
-import org.apache.flink.runtime.util.HDFSUtils;
 import org.apache.flink.util.FileUtils;
 import org.apache.flink.util.InstantiationUtil;
-import org.apache.flink.util.KubernetesCommonUtils;
 import org.apache.flink.util.Reference;
 import org.apache.flink.util.StringUtils;
 
@@ -484,16 +481,6 @@ public class BlobUtils {
         }
     }
 
-    public static BlobKey extractCacheAgentBlobKey(
-            String pathAndChecksum, Configuration configuration) {
-        String[] splits = pathAndChecksum.split(BlobKey.BLOB_FILE_NAME_SPLITTER);
-        return BlobUtils.isEnableKwaiBlobStore(configuration)
-                ? BlobKey.createKey(splits[1], splits[0])
-                : BlobKey.createKey(
-                        HDFSUtils.getHDFSFileCheckSum(pathAndChecksum, configuration),
-                        pathAndChecksum);
-    }
-
     interface MoveFileOperation {
         void moveFile(File source, File target) throws IOException;
     }
@@ -653,11 +640,6 @@ public class BlobUtils {
             readContent = new String(bytes, StandardCharsets.UTF_8);
         }
         return readContent;
-    }
-
-    public static boolean isEnableKwaiBlobStore(Configuration flinkConfig) {
-        return KubernetesCommonUtils.isKubernetesExecutionMode(flinkConfig)
-                && flinkConfig.getBoolean(CacheAgentOptions.BLOB_ENABLE);
     }
 
     abstract static class Blob<T extends BlobKey> {

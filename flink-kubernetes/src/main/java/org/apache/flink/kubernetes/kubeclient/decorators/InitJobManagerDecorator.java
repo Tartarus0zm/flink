@@ -31,7 +31,6 @@ import io.fabric8.kubernetes.api.model.ContainerBuilder;
 import io.fabric8.kubernetes.api.model.ContainerPort;
 import io.fabric8.kubernetes.api.model.ContainerPortBuilder;
 import io.fabric8.kubernetes.api.model.EnvVar;
-import io.fabric8.kubernetes.api.model.EnvVarBuilder;
 import io.fabric8.kubernetes.api.model.EnvVarSourceBuilder;
 import io.fabric8.kubernetes.api.model.PodBuilder;
 import io.fabric8.kubernetes.api.model.ResourceRequirements;
@@ -104,9 +103,6 @@ public class InitJobManagerDecorator extends AbstractKubernetesStepDecorator {
                         kubernetesJobManagerParameters.getTolerations().stream()
                                 .map(e -> KubernetesToleration.fromMap(e).getInternalResource())
                                 .collect(Collectors.toList()))
-                .withInitContainers(
-                        KubernetesUtils.getInitContainerArtifact(
-                                flinkPod, kubernetesJobManagerParameters))
                 .endSpec();
 
         final Container basicMainContainer = decorateMainContainer(flinkPod.getMainContainer());
@@ -156,7 +152,7 @@ public class InitJobManagerDecorator extends AbstractKubernetesStepDecorator {
         // Merge fields
         mainContainerBuilder
                 .addAllToPorts(getContainerPorts())
-                .addAllToEnv(getCustomizedEnvs())
+                .addAllToEnv(kubernetesJobManagerParameters.getCustomizedEnvVars())
                 .addNewEnv()
                 .withName(ENV_FLINK_POD_IP_ADDRESS)
                 .withValueFrom(
@@ -192,17 +188,6 @@ public class InitJobManagerDecorator extends AbstractKubernetesStepDecorator {
                         .withName(Constants.BLOB_SERVER_PORT_NAME)
                         .withContainerPort(kubernetesJobManagerParameters.getBlobServerPort())
                         .build());
-    }
-
-    private List<EnvVar> getCustomizedEnvs() {
-        return kubernetesJobManagerParameters.getEnvironments().entrySet().stream()
-                .map(
-                        kv ->
-                                new EnvVarBuilder()
-                                        .withName(kv.getKey())
-                                        .withValue(kv.getValue())
-                                        .build())
-                .collect(Collectors.toList());
     }
 
     private Optional<EnvVar> getFlinkLogDirEnv() {

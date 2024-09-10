@@ -36,7 +36,7 @@ public class VoidBlobStore implements BlobStoreService {
     }
 
     public VoidBlobStore(Configuration configuration) {
-        this.cacheAgentClient = new CacheAgentClient(configuration);
+        this.cacheAgentClient = CacheAgentClient.getCacheAgentClient(configuration);
     }
 
     @Override

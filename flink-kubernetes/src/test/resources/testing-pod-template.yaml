@@ -29,18 +29,20 @@ metadata:
 spec:
   initContainers:
     - name: artifacts-fetcher
-      image: testing-main-container-image
+      image: flink-k8s-test:latest
       imagePullPolicy: IfNotPresent
       # Use wget or other tools to get user jars from remote storage
-      command: [ 'bash', '-c', 'hdfs dfs -get hdfs://path/of/StateMachineExample.jar /flink-artifact' ]
+      command: [ "/bin/tini", "--" ]
+      args: [ 'bash', '-c', "/opt/flink/bin/kubernetes-init-container.sh"]
       env:
-        - name: HADOOP_CONF_DIR
-          value: /opt/hadoop/conf
+        - name: _FLINK_POD_NAME
+          valueFrom:
+            fieldRef:
+              apiVersion: v1
+              fieldPath: metadata.name
       volumeMounts:
-        - mountPath: /flink-artifact
-          name: flink-artifact
-        - mountPath: /opt/hadoop/conf
-          name: hadoop-config-volume
+        - mountPath: /opt/flink/conf
+          name: flink-config-volume
   containers:
     # Do not change the main container name
     - name: testing-main-container

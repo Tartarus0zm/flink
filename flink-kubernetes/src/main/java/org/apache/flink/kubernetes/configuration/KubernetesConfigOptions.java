@@ -542,24 +542,16 @@ public class KubernetesConfigOptions {
     public static final ConfigOption<String> INIT_CONTAINER_ARTIFACT_IMAGE =
             key("kubernetes.init-container.image")
                     .stringType()
-                    .defaultValue(
-                            "registry.corp.kuaishou.com/data_arch/flink/flink-k8s-artifacts-1.18.0:U1")
+                    .noDefaultValue()
                     .withDescription(
                             "FLink on k8s application mode uses the init-container image to download files to the {$FLINK_HOME}/artifacts directory");
 
-    public static final ConfigOption<String> INIT_CONTAINER_ARTIFACT_VOLUME =
-            key("kubernetes.init-container.artifact.volume")
+    public static final ConfigOption<List<String>> INIT_CONTAINER_ARTIFACT_ADD_VOLUMES =
+            key("kubernetes.init-container.add-volumes")
                     .stringType()
-                    .defaultValue("flink-artifact")
-                    .withDescription(
-                            "FLink on k8s application mode uses the init-container volume to download files.");
-
-    public static final ConfigOption<String> INIT_CONTAINER_ARTIFACT_VOLUME_PATH =
-            key("kubernetes.init-container.artifact.path")
-                    .stringType()
-                    .defaultValue("/flink-artifact")
-                    .withDescription(
-                            "FLink on k8s application mode uses the init-container volume to download files to the {$FLINK_HOME}/artifact directory in pod");
+                    .asList()
+                    .noDefaultValue()
+                    .withDescription("");
 
     public static final ConfigOption<String> ROUTER_ADDRESS =
             key("kubernetes.routerAddress").stringType().noDefaultValue().withDescription("");

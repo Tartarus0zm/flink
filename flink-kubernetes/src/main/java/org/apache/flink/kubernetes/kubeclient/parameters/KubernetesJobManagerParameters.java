@@ -31,12 +31,16 @@ import org.apache.flink.kubernetes.configuration.KubernetesConfigOptionsInternal
 import org.apache.flink.kubernetes.utils.KubernetesUtils;
 import org.apache.flink.runtime.jobmanager.HighAvailabilityMode;
 
+import io.fabric8.kubernetes.api.model.EnvVar;
+import io.fabric8.kubernetes.api.model.EnvVarBuilder;
+
 import java.io.File;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
@@ -207,5 +211,16 @@ public class KubernetesJobManagerParameters extends AbstractKubernetesParameters
 
     public Map<String, String> getIngressAnnotations() {
         return flinkConfig.get(KubernetesConfigOptions.INGRESS_ANNOTATIONS);
+    }
+
+    public List<EnvVar> getCustomizedEnvVars() {
+        return getEnvironments().entrySet().stream()
+                .map(
+                        kv ->
+                                new EnvVarBuilder()
+                                        .withName(kv.getKey())
+                                        .withValue(kv.getValue())
+                                        .build())
+                .collect(Collectors.toList());
     }
 }

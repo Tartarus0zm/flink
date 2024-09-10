@@ -622,6 +622,8 @@ public final class ConfigConstants {
     public static final String FILESYSTEM_OUTPUT_ALWAYS_CREATE_DIRECTORY_KEY =
             "fs.output.always-create-directory";
 
+    public static final String ENV_HADOOP_USER_NAME = "HADOOP_USER_NAME";
+
     // ---------------------------- Compiler -------------------------------
 
     /**
@@ -1183,6 +1185,12 @@ public final class ConfigConstants {
      */
     @Deprecated
     public static final String SAVEPOINT_FS_DIRECTORY_KEY = "savepoints.state.backend.fs.dir";
+
+    // ---------------------------- Kubernetes -------------------------------
+
+    public static final String ENV_K8S_APP_ID = "kwai-appId";
+
+    public static final String ENV_K8S_POD_NAME = "_FLINK_POD_NAME";
 
     // ------------------------------------------------------------------------
     //                            Default Values

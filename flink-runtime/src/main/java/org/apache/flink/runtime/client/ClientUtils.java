@@ -27,7 +27,6 @@ import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.core.fs.Path;
 import org.apache.flink.runtime.blob.BlobClient;
 import org.apache.flink.runtime.blob.BlobKey;
-import org.apache.flink.runtime.blob.BlobUtils;
 import org.apache.flink.runtime.blob.PermanentBlobKey;
 import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.util.CollectionUtil;
@@ -197,7 +196,8 @@ public enum ClientUtils {
         preUploadFiles.forEach(
                 pathAndChecksum -> {
                     BlobKey blobKey =
-                            BlobUtils.extractCacheAgentBlobKey(pathAndChecksum, configuration);
+                            CacheAgentUtils.extractCacheAgentBlobKey(
+                                    pathAndChecksum, configuration);
                     blobKeys.add((PermanentBlobKey) blobKey);
                     if (log != null) {
                         log.info(
@@ -215,7 +215,7 @@ public enum ClientUtils {
     }
 
     public static List<String> getPreUploadUserJars(Configuration configuration) {
-        List<String> userBlobJars = Collections.emptyList();
+        List<String> userBlobJars = null;
         if (KubernetesCommonUtils.isKubernetesExecutionMode(configuration)) {
             if (configuration.getBoolean(CacheAgentOptions.BLOB_ENABLE)) {
                 userBlobJars = configuration.get(PipelineOptions.JOB_BLOB_JARS);
@@ -223,7 +223,7 @@ public enum ClientUtils {
                 userBlobJars = configuration.get(PipelineOptions.JOB_HDFS_JARS);
             }
         }
-        return userBlobJars;
+        return (userBlobJars == null) ? Collections.emptyList() : userBlobJars;
     }
 
     public static List<String> extractUserJarsFromConfig(Configuration configuration) {
@@ -235,7 +235,7 @@ public enum ClientUtils {
     public static List<String> getUserArtifactsFromConfig(Configuration configuration) {
         List<String> userArtifacts =
                 configuration.get(
-                        BlobUtils.isEnableKwaiBlobStore(configuration)
+                        CacheAgentUtils.isEnableKwaiBlobStore(configuration)
                                 ? TaskManagerOptions.BLOB_JARS
                                 : TaskManagerOptions.HDFS_JARS);
 

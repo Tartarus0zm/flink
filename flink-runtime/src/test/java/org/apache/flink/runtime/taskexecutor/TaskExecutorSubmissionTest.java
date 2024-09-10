@@ -27,10 +27,10 @@ import org.apache.flink.configuration.DeploymentOptions;
 import org.apache.flink.configuration.NettyShuffleEnvironmentOptions;
 import org.apache.flink.configuration.PipelineOptions;
 import org.apache.flink.configuration.TaskManagerOptions;
-import org.apache.flink.runtime.blob.BlobUtils;
 import org.apache.flink.runtime.blob.PermanentBlobKey;
 import org.apache.flink.runtime.blob.TestingJobPermanentBlobService;
 import org.apache.flink.runtime.blob.TestingTaskExecutorBlobService;
+import org.apache.flink.runtime.client.CacheAgentUtils;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.deployment.InputGateDeploymentDescriptor;
@@ -138,7 +138,7 @@ class TaskExecutorSubmissionTest {
                         FutureCompletingInvokable.class,
                         Collections.singletonList(
                                 (PermanentBlobKey)
-                                        BlobUtils.extractCacheAgentBlobKey(userJar, config)),
+                                        CacheAgentUtils.extractCacheAgentBlobKey(userJar, config)),
                         Collections.emptyList(),
                         new JobGreyscaleUpgradeInfos.UpgradeInfo(
                                 "0", Collections.emptyMap(), update));
@@ -171,7 +171,8 @@ class TaskExecutorSubmissionTest {
             final Task task = (Task) taskSlotTable.getTask(eid);
             assertThat(task.getRequiredJarFiles())
                     .containsExactly(
-                            (PermanentBlobKey) BlobUtils.extractCacheAgentBlobKey(update, config));
+                            (PermanentBlobKey)
+                                    CacheAgentUtils.extractCacheAgentBlobKey(update, config));
             assertThat(task.getRequiredClasspaths()).containsExactly(originFile.toURI().toURL());
         } finally {
             if (originFile.exists()) {
@@ -210,7 +211,7 @@ class TaskExecutorSubmissionTest {
                         FutureCompletingInvokable.class,
                         Collections.singletonList(
                                 (PermanentBlobKey)
-                                        BlobUtils.extractCacheAgentBlobKey(userJar, config)),
+                                        CacheAgentUtils.extractCacheAgentBlobKey(userJar, config)),
                         Collections.emptyList(),
                         new JobGreyscaleUpgradeInfos.UpgradeInfo(
                                 "0",
@@ -247,7 +248,8 @@ class TaskExecutorSubmissionTest {
             final Task task = (Task) taskSlotTable.getTask(eid);
             assertThat(task.getRequiredJarFiles())
                     .containsExactly(
-                            (PermanentBlobKey) BlobUtils.extractCacheAgentBlobKey(userJar, config));
+                            (PermanentBlobKey)
+                                    CacheAgentUtils.extractCacheAgentBlobKey(userJar, config));
             assertThat(task.getRequiredClasspaths()).containsExactly(updateFile.toURI().toURL());
         } finally {
             if (originFile.exists()) {

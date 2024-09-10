@@ -19,6 +19,7 @@
 package org.apache.flink.runtime.client;
 
 import org.apache.flink.configuration.CacheAgentOptions;
+import org.apache.flink.configuration.ConfigConstants;
 
 import com.google.gson.Gson;
 
@@ -41,6 +42,10 @@ public class CacheAgentParams {
 
     private final CacheAgentOptions.StoreTYpe storeType;
 
+    private static final String USER = System.getenv(ConfigConstants.ENV_HADOOP_USER_NAME);
+    private static final String APP_ID = System.getenv(ConfigConstants.ENV_K8S_APP_ID);
+    private static final String POD_NAME = System.getenv(ConfigConstants.ENV_K8S_POD_NAME);
+
     public static final String REQUEST_URL = "requestUrl";
     public static final String CHECKSUM = "checkSum";
     public static final String TARGET_DIR = "targetDir";
@@ -48,8 +53,11 @@ public class CacheAgentParams {
     public static final String VISIBILITY = "visibility";
     public static final String RESOURCE_TYPE = "resourceType";
     public static final String STORE_TYPE = "storeType";
+    public static final String KEY_USER = "user";
+    public static final String KEY_APP_ID = "applicationId";
+    public static final String KEY_POD_NAME = "podName";
 
-    private final Gson gson;
+    private static final Gson gson = new Gson();
 
     public CacheAgentParams(
             String requestUrl,
@@ -66,7 +74,6 @@ public class CacheAgentParams {
         this.visibility = visibility;
         this.resourceType = resourceType;
         this.storeType = storeType;
-        this.gson = new Gson();
     }
 
     public String toParamsJson() {
@@ -78,7 +85,10 @@ public class CacheAgentParams {
         paramsMap.put(VISIBILITY, this.visibility);
         paramsMap.put(RESOURCE_TYPE, this.resourceType);
         paramsMap.put(STORE_TYPE, this.storeType);
-        return this.gson.toJson(paramsMap);
+        paramsMap.put(KEY_USER, USER);
+        paramsMap.put(KEY_APP_ID, APP_ID);
+        paramsMap.put(KEY_POD_NAME, POD_NAME);
+        return gson.toJson(paramsMap);
     }
 
     public String getTargetDir() {

@@ -72,7 +72,7 @@ public class FileSystemBlobStore implements BlobStoreService {
         this.basePathCreated = false;
         this.fileSystem = checkNotNull(fileSystem);
         this.basePath = checkNotNull(storagePath) + "/" + BLOB_PATH_NAME;
-        this.cacheAgentClient = new CacheAgentClient(flinkConfig);
+        this.cacheAgentClient = CacheAgentClient.getCacheAgentClient(flinkConfig);
     }
 
     private void createBasePathIfNeeded() throws IOException {
