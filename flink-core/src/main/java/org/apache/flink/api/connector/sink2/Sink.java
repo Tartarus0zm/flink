@@ -26,6 +26,7 @@ import org.apache.flink.api.common.operators.ProcessingTimeService;
 import org.apache.flink.api.common.serialization.SerializationSchema;
 import org.apache.flink.api.common.typeutils.TypeSerializer;
 import org.apache.flink.metrics.groups.SinkWriterMetricGroup;
+import org.apache.flink.util.KwaiConstants;
 import org.apache.flink.util.UserCodeClassLoader;
 
 import java.io.IOException;
@@ -56,6 +57,10 @@ public interface Sink<InputT> extends Serializable {
      * @throws IOException for any failure during creation.
      */
     SinkWriter<InputT> createWriter(InitContext context) throws IOException;
+
+    default String getName() {
+        return KwaiConstants.KWAI_SINK_OPERATOR_NAME_DEFAULT;
+    }
 
     /** The interface exposes some runtime info for creating a {@link SinkWriter}. */
     @PublicEvolving

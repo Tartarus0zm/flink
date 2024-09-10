@@ -1,0 +1,120 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one
+ * or more contributor license agreements.  See the NOTICE file
+ * distributed with this work for additional information
+ * regarding copyright ownership.  The ASF licenses this file
+ * to you under the Apache License, Version 2.0 (the
+ * "License"); you may not use this file except in compliance
+ * with the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.apache.flink.configuration;
+
+import org.apache.flink.util.KwaiConstants;
+
+import java.util.HashMap;
+import java.util.Map;
+
+import static org.apache.flink.configuration.ConfigOptions.key;
+
+/** This class is for kwai define options. */
+public class KwaiOptions {
+
+    public static final ConfigOption<String> JOB_RUNNTIME_DOMAIN =
+            key("job.runntime.domain").stringType().defaultValue("production");
+
+    public static final ConfigOption<Boolean> KWAI_KAFKA_SOURCE_PARALLELISM_NORMALIZATION_ENABLED =
+            key("kwai.kafka.source.parallelism.normalization.enabled")
+                    .booleanType()
+                    .defaultValue(true)
+                    .withDescription("Whether to enable Kafka Source parallelism optimization.");
+
+    public static final ConfigOption<Map<String, String>> KWAI_QINGTENG_DOMAIN_URL_MAP =
+            ConfigOptions.key("kwai.qingteng.domain.url.map")
+                    .mapType()
+                    .defaultValue(
+                            new HashMap<String, String>() {
+                                {
+                                    put(
+                                            KwaiConstants.STAGING_JOB_RUNNTIME_DOMAIN,
+                                            KwaiConstants.STAGING_QINGTENG_DOMAIN_URL);
+                                    put(
+                                            KwaiConstants.PRODUCTION_JOB_RUNNTIME_DOMAIN,
+                                            KwaiConstants.PRODUCTION_QINGTENG_DOMAIN_URL);
+                                    put(
+                                            KwaiConstants.TEST_JOB_RUNNTIME_DOMAIN,
+                                            KwaiConstants.TEST_QINGTENG_DOMAIN_URL);
+                                    put(KwaiConstants.SINGAPORE_JOB_RUNNTIME_DOMAIN, "");
+                                }
+                            })
+                    .withDescription("the map contains all environment domains url.");
+
+    public static final ConfigOption<String> KWAI_QINGTENG_DOMAIN_URL =
+            ConfigOptions.key("qingteng.domain.url")
+                    .stringType()
+                    .noDefaultValue()
+                    .withDescription(
+                            "if this option is not exist, will find from ${kwai.qingteng.domain.url.map}");
+
+    public static final ConfigOption<Map<String, String>> KWAI_QINGTENG_DOMAIN_APP_KEY_MAP =
+            ConfigOptions.key("kwai.qingteng.domain.app-key.map")
+                    .mapType()
+                    .defaultValue(
+                            new HashMap<String, String>() {
+                                {
+                                    put(
+                                            KwaiConstants.STAGING_JOB_RUNNTIME_DOMAIN,
+                                            KwaiConstants.STAGING_QINGTENG_DOMAIN_APPKEY);
+                                    put(
+                                            KwaiConstants.PRODUCTION_JOB_RUNNTIME_DOMAIN,
+                                            KwaiConstants.PRODUCTION_QINGTENG_DOMAIN_APPKEY);
+                                    put(
+                                            KwaiConstants.TEST_JOB_RUNNTIME_DOMAIN,
+                                            KwaiConstants.TEST_QINGTENG_DOMAIN_APPKEY);
+                                    put(KwaiConstants.SINGAPORE_JOB_RUNNTIME_DOMAIN, "");
+                                }
+                            })
+                    .withDescription("the map contains all environment domains app key.");
+
+    public static final ConfigOption<String> KWAI_QINGTENG_DOMAIN_APP_KEY =
+            ConfigOptions.key("qingteng.domain.appkey")
+                    .stringType()
+                    .noDefaultValue()
+                    .withDescription(
+                            "if this option is not exist, will find from ${kwai.qingteng.domain.app-key.map}");
+
+    public static final ConfigOption<Map<String, String>> KWAI_QINGTENG_DOMAIN_APP_SECRET_MAP =
+            ConfigOptions.key("kwai.qingteng.domain.app-secret.map")
+                    .mapType()
+                    .defaultValue(
+                            new HashMap<String, String>() {
+                                {
+                                    put(
+                                            KwaiConstants.STAGING_JOB_RUNNTIME_DOMAIN,
+                                            KwaiConstants.STAGING_QINGTENG_DOMAIN_APPSECRET);
+                                    put(
+                                            KwaiConstants.PRODUCTION_JOB_RUNNTIME_DOMAIN,
+                                            KwaiConstants.PRODUCTION_QINGTENG_DOMAIN_APPSECRET);
+                                    put(
+                                            KwaiConstants.TEST_JOB_RUNNTIME_DOMAIN,
+                                            KwaiConstants.TEST_QINGTENG_DOMAIN_APPSECRET);
+                                    put(KwaiConstants.SINGAPORE_JOB_RUNNTIME_DOMAIN, "");
+                                }
+                            })
+                    .withDescription("the map contains all environment domains url.");
+
+    public static final ConfigOption<String> KWAI_QINGTENG_DOMAIN_APP_SECRET =
+            ConfigOptions.key("qingteng.domain.appsecret")
+                    .stringType()
+                    .noDefaultValue()
+                    .withDescription(
+                            "if this option is not exist, will find from ${kwai.qingteng.domain.app-secret.map}");
+}

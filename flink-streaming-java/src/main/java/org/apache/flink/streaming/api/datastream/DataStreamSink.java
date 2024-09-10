@@ -78,7 +78,7 @@ public class DataStreamSink<T> {
                         inputStream,
                         sink,
                         inputStream.getType(),
-                        "Sink",
+                        sink.getName(),
                         executionEnvironment.getParallelism(),
                         false,
                         customSinkOperatorUidHashes);

@@ -105,6 +105,7 @@ import org.apache.flink.util.DynamicCodeLoadingException;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.InstantiationUtil;
+import org.apache.flink.util.KwaiConstants;
 import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.SplittableIterator;
 import org.apache.flink.util.StringUtils;
@@ -2051,6 +2052,13 @@ public class StreamExecutionEnvironment implements AutoCloseable {
             WatermarkStrategy<OUT> timestampsAndWatermarks,
             String sourceName,
             TypeInformation<OUT> typeInfo) {
+
+        // We override Kafka's Source name, and if the Source name is not the default, then we
+        // assume it's kafkaSource, Force override the name.
+        String tmpSourceName = source.getName();
+        if (!KwaiConstants.KWAI_SOURCE_OPERATOR_NAME_DEFAULT.equals(tmpSourceName)) {
+            sourceName = tmpSourceName;
+        }
 
         final TypeInformation<OUT> resolvedTypeInfo =
                 getTypeInfo(source, sourceName, Source.class, typeInfo);

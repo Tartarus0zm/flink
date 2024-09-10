@@ -18,6 +18,9 @@
 
 package org.apache.flink.util;
 
+import org.apache.flink.configuration.KwaiOptions;
+import org.apache.flink.configuration.ReadableConfig;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -27,6 +30,7 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.MalformedURLException;
+import java.net.URISyntaxException;
 import java.net.URL;
 
 import static org.apache.flink.util.Preconditions.checkNotNull;
@@ -98,5 +102,101 @@ public class HttpUtils {
         }
 
         return response.toString();
+    }
+
+    public static String sendQingtengHttpGet(
+            String domain, ReadableConfig flinkConfig, String param) throws InterruptedException {
+        return sendQingtengHttpGet(
+                HttpQingtengRequestParams.of(
+                        getQingtengDomainUrl(domain, flinkConfig),
+                        getQingtengDomainAppKey(domain, flinkConfig),
+                        getQingtengDomainAppSecret(domain, flinkConfig),
+                        param));
+    }
+
+    public static String sendQingtengHttpGet(HttpQingtengRequestParams qingtengRequestParams)
+            throws InterruptedException {
+        return sendQingtengHttpGet(qingtengRequestParams, DEFAULT_HTTP_REQUEST_PARAMS);
+    }
+
+    public static String sendQingtengHttpGet(
+            HttpQingtengRequestParams qingtengRequestParams, HttpRequestParams httpRequestParams)
+            throws InterruptedException {
+        checkNotNull(qingtengRequestParams);
+        LOG.info("kwai Kafka HttpQingtengRequestParams : {}", qingtengRequestParams);
+
+        StringBuilder response = new StringBuilder();
+        HttpURLConnection conn = null;
+        BufferedReader bReader = null;
+        for (int retry = 0; retry < httpRequestParams.getRetryTimes(); retry++) {
+            try {
+                conn = createQingtengConnection(qingtengRequestParams, httpRequestParams);
+                conn.setRequestMethod("GET");
+                conn.connect();
+
+                bReader =
+                        new BufferedReader(new InputStreamReader(conn.getInputStream(), "gb2312"));
+                String line;
+                while ((line = bReader.readLine()) != null) {
+                    response.append(line);
+                }
+                LOG.debug("response code of qingteng GET request {}", conn.getResponseCode());
+                if (conn.getResponseCode() == 200) {
+                    break;
+                }
+                Thread.sleep(httpRequestParams.getRetryWait());
+            } catch (MalformedURLException | URISyntaxException e) {
+                LOG.warn("HttpUtil sendGet got MalformedURLException|URISyntaxException", e);
+            } catch (IOException ioe) {
+                LOG.warn("HttpUtil sendGet got IOException", ioe);
+            } finally {
+                try {
+                    if (bReader != null) {
+                        bReader.close();
+                    }
+                    if (conn != null) {
+                        conn.disconnect();
+                    }
+                } catch (IOException e) {
+                    LOG.warn("HttpUtil sendGet got Exception", e);
+                }
+            }
+        }
+        return response.toString();
+    }
+
+    public static HttpURLConnection createQingtengConnection(
+            HttpQingtengRequestParams qingtengRequestParams, HttpRequestParams httpRequestParams)
+            throws URISyntaxException, IOException {
+        URL postUrl = new URL(qingtengRequestParams.getUrl());
+        HttpURLConnection conn = (HttpURLConnection) postUrl.openConnection();
+        conn.setConnectTimeout(httpRequestParams.getHttpConnTimeout());
+        conn.setReadTimeout(httpRequestParams.getHttpReadTimeout());
+        conn.setRequestProperty("timestamp", String.valueOf(qingtengRequestParams.getTimestamp()));
+        conn.setRequestProperty("version", "1.0.0");
+        conn.setRequestProperty("appKey", qingtengRequestParams.getAppKey());
+        conn.setRequestProperty("sign", qingtengRequestParams.getSign());
+        return conn;
+    }
+
+    public static String getQingtengDomainUrl(String domain, ReadableConfig flinkConfig) {
+        if (flinkConfig.get(KwaiOptions.KWAI_QINGTENG_DOMAIN_URL) != null) {
+            return flinkConfig.get(KwaiOptions.KWAI_QINGTENG_DOMAIN_URL);
+        }
+        return flinkConfig.get(KwaiOptions.KWAI_QINGTENG_DOMAIN_URL_MAP).get(domain);
+    }
+
+    public static String getQingtengDomainAppKey(String domain, ReadableConfig flinkConfig) {
+        if (flinkConfig.get(KwaiOptions.KWAI_QINGTENG_DOMAIN_APP_KEY) != null) {
+            return flinkConfig.get(KwaiOptions.KWAI_QINGTENG_DOMAIN_APP_KEY);
+        }
+        return flinkConfig.get(KwaiOptions.KWAI_QINGTENG_DOMAIN_APP_KEY_MAP).get(domain);
+    }
+
+    public static String getQingtengDomainAppSecret(String domain, ReadableConfig flinkConfig) {
+        if (flinkConfig.get(KwaiOptions.KWAI_QINGTENG_DOMAIN_APP_SECRET) != null) {
+            return flinkConfig.get(KwaiOptions.KWAI_QINGTENG_DOMAIN_APP_SECRET);
+        }
+        return flinkConfig.get(KwaiOptions.KWAI_QINGTENG_DOMAIN_APP_SECRET_MAP).get(domain);
     }
 }

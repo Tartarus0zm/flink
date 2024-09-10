@@ -31,6 +31,7 @@ import org.apache.flink.api.connector.source.SplitEnumerator;
 import org.apache.flink.api.connector.source.SplitEnumeratorContext;
 import org.apache.flink.api.java.typeutils.ResultTypeQueryable;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.GlobalConfiguration;
 import org.apache.flink.connector.base.source.reader.RecordsWithSplitIds;
 import org.apache.flink.connector.base.source.reader.synchronization.FutureCompletingBlockingQueue;
 import org.apache.flink.connector.kafka.source.enumerator.KafkaSourceEnumState;
@@ -46,17 +47,21 @@ import org.apache.flink.connector.kafka.source.reader.deserializer.KafkaRecordDe
 import org.apache.flink.connector.kafka.source.reader.fetcher.KafkaSourceFetcherManager;
 import org.apache.flink.connector.kafka.source.split.KafkaPartitionSplit;
 import org.apache.flink.connector.kafka.source.split.KafkaPartitionSplitSerializer;
+import org.apache.flink.connector.kafka.util.KwaiKafkaUtils;
 import org.apache.flink.core.io.SimpleVersionedSerializer;
 import org.apache.flink.metrics.MetricGroup;
+import org.apache.flink.util.KwaiConstants;
 import org.apache.flink.util.UserCodeClassLoader;
 import org.apache.flink.util.function.SerializableSupplier;
 
+import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 
 import javax.annotation.Nullable;
 
 import java.io.IOException;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.function.Consumer;
@@ -103,6 +108,8 @@ public class KafkaSource<OUT>
     // Client rackId callback
     private final SerializableSupplier<String> rackIdSupplier;
 
+    private final Configuration flinkConfig;
+
     KafkaSource(
             KafkaSubscriber subscriber,
             OffsetsInitializer startingOffsetsInitializer,
@@ -118,6 +125,9 @@ public class KafkaSource<OUT>
         this.deserializationSchema = deserializationSchema;
         this.props = props;
         this.rackIdSupplier = rackIdSupplier;
+        this.flinkConfig = GlobalConfiguration.loadConfiguration();
+        // set kafka cluster to props
+        KwaiKafkaUtils.updateConfig(flinkConfig, this.props, this.subscriber.getFixedTopics());
     }
 
     /**
@@ -250,5 +260,22 @@ public class KafkaSource<OUT>
     @VisibleForTesting
     OffsetsInitializer getStoppingOffsetsInitializer() {
         return stoppingOffsetsInitializer;
+    }
+
+    @Override
+    public String getName() {
+        return KwaiConstants.KWAI_KAFKA_SOURCE_NAME_PREFIX
+                + "("
+                + props.getProperty(KwaiConstants.KWAI_KAFKA_TOPIC_CLUSTER)
+                + KwaiConstants.SEMICOLON
+                + getTopics()
+                + KwaiConstants.SEMICOLON
+                + props.getProperty(ConsumerConfig.GROUP_ID_CONFIG)
+                + ")";
+    }
+
+    private String getTopics() {
+        List<String> topics = subscriber.getFixedTopics();
+        return String.join(KwaiConstants.COMMA, topics);
     }
 }

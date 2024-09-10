@@ -20,6 +20,7 @@ package org.apache.flink.api.connector.source;
 
 import org.apache.flink.annotation.Public;
 import org.apache.flink.core.io.SimpleVersionedSerializer;
+import org.apache.flink.util.KwaiConstants;
 
 /**
  * The interface for Source. It acts like a factory class that helps construct the {@link
@@ -83,4 +84,9 @@ public interface Source<T, SplitT extends SourceSplit, EnumChkT>
      * @return The serializer for the SplitEnumerator checkpoint.
      */
     SimpleVersionedSerializer<EnumChkT> getEnumeratorCheckpointSerializer();
+
+    /** Use this name for operator default name. */
+    default String getName() {
+        return KwaiConstants.KWAI_SOURCE_OPERATOR_NAME_DEFAULT;
+    }
 }

@@ -72,4 +72,12 @@ class PartitionSetSubscriber implements KafkaSubscriber {
             TopicPartition partition, List<PartitionInfo> topicPartitions) {
         return topicPartitions.size() > partition.partition();
     }
+
+    @Override
+    public List<String> getFixedTopics() {
+        return subscribedPartitions.stream()
+                .map(TopicPartition::topic)
+                .distinct()
+                .collect(Collectors.toList());
+    }
 }

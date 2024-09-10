@@ -19,11 +19,13 @@
 package org.apache.flink.connector.kafka.source.enumerator.subscriber;
 
 import org.apache.flink.annotation.PublicEvolving;
+import org.apache.flink.util.KwaiConstants;
 
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.TopicPartition;
 
 import java.io.Serializable;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -49,6 +51,11 @@ public interface KafkaSubscriber extends Serializable {
      * @return A set of subscribed {@link TopicPartition}s
      */
     Set<TopicPartition> getSubscribedTopicPartitions(KafkaConsumer<byte[], byte[]> dynamicConsumer);
+
+    /** Subscriber can return the fixed topics. */
+    default List<String> getFixedTopics() {
+        return Collections.singletonList(KwaiConstants.UNKNOWN);
+    }
 
     // ----------------- factory methods --------------
 

@@ -20,6 +20,7 @@ package org.apache.flink.connector.kafka.sink;
 import org.apache.flink.annotation.PublicEvolving;
 import org.apache.flink.api.common.serialization.SerializationSchema;
 import org.apache.flink.streaming.connectors.kafka.partitioner.FlinkKafkaPartitioner;
+import org.apache.flink.util.KwaiConstants;
 
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.serialization.Serializer;
@@ -85,6 +86,7 @@ public class KafkaRecordSerializationSchemaBuilder<IN> {
     @Nullable private FlinkKafkaPartitioner<? super IN> partitioner;
     @Nullable private SerializationSchema<? super IN> keySerializationSchema;
     @Nullable private HeaderProvider<? super IN> headerProvider;
+    @Nullable private String fixedTopic;
 
     /**
      * Sets a custom partitioner determining the target partition of the target topic.
@@ -107,7 +109,7 @@ public class KafkaRecordSerializationSchemaBuilder<IN> {
      */
     public KafkaRecordSerializationSchemaBuilder<IN> setTopic(String topic) {
         checkState(this.topicSelector == null, "Topic selector already set.");
-        checkNotNull(topic);
+        this.fixedTopic = checkNotNull(topic);
         this.topicSelector = new CachingTopicSelector<>((e) -> topic);
         return this;
     }
@@ -258,7 +260,8 @@ public class KafkaRecordSerializationSchemaBuilder<IN> {
                 valueSerializationSchema,
                 keySerializationSchema,
                 partitioner,
-                headerProvider);
+                headerProvider,
+                fixedTopic);
     }
 
     private void checkValueSerializerNotSet() {
@@ -298,18 +301,21 @@ public class KafkaRecordSerializationSchemaBuilder<IN> {
         private final FlinkKafkaPartitioner<? super IN> partitioner;
         private final SerializationSchema<? super IN> keySerializationSchema;
         private final HeaderProvider<? super IN> headerProvider;
+        private final String fixedTopic;
 
         KafkaRecordSerializationSchemaWrapper(
                 Function<? super IN, String> topicSelector,
                 SerializationSchema<? super IN> valueSerializationSchema,
                 @Nullable SerializationSchema<? super IN> keySerializationSchema,
                 @Nullable FlinkKafkaPartitioner<? super IN> partitioner,
-                @Nullable HeaderProvider<? super IN> headerProvider) {
+                @Nullable HeaderProvider<? super IN> headerProvider,
+                @Nullable String fixedTopic) {
             this.topicSelector = checkNotNull(topicSelector);
             this.valueSerializationSchema = checkNotNull(valueSerializationSchema);
             this.partitioner = partitioner;
             this.keySerializationSchema = keySerializationSchema;
             this.headerProvider = headerProvider;
+            this.fixedTopic = fixedTopic;
         }
 
         @Override
@@ -354,6 +360,14 @@ public class KafkaRecordSerializationSchemaBuilder<IN> {
                     key,
                     value,
                     headerProvider != null ? headerProvider.getHeaders(element) : null);
+        }
+
+        @Override
+        public String getFixedTopic() {
+            if (fixedTopic != null) {
+                return fixedTopic;
+            }
+            return KwaiConstants.UNKNOWN;
         }
     }
 }

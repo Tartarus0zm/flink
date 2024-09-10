@@ -1,0 +1,77 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one
+ * or more contributor license agreements.  See the NOTICE file
+ * distributed with this work for additional information
+ * regarding copyright ownership.  The ASF licenses this file
+ * to you under the Apache License, Version 2.0 (the
+ * "License"); you may not use this file except in compliance
+ * with the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.apache.flink.util;
+
+import org.apache.flink.configuration.ConfigConstants;
+
+/** This class is for kwai constants. */
+public class KwaiConstants {
+
+    public static final String KWAI_SOURCE_OPERATOR_NAME_DEFAULT = "Custom Source";
+    public static final String KWAI_SINK_OPERATOR_NAME_DEFAULT = "Custom Sink";
+    public static final String FORCE_OVERRIDE_PREFIX = "final.";
+    public static final String COMMA = ",";
+    public static final String SEMICOLON = ";";
+    public static final String UNKNOWN = "unknown";
+
+    /** kafka constants start. */
+    public static final String KWAI_KAFKA_TOPIC_CLUSTER = "kwai.kafka.topic.cluster";
+
+    public static final String KWAI_KAFKA_SOURCE_NAME_PREFIX = "KafkaConsumer";
+    public static final String KWAI_KAFKA_SINK_NAME_PREFIX = "KafkaProducer";
+
+    public static final String GET_KAFKA_TOPIC_CLUSTER_BY_BROKERS_API =
+            "/kafka-restful-service-http/api/kafka/topicconsumer/broker/queryClusterByBrokers?";
+    public static final String QINGTENG_GET_BOOTSTRAPS =
+            "/kafka-restful-service-http/api/kafka/topicconsumer/cluster/queryByCluster";
+    public static final String KAFKA_FINAL_PREFIX = FORCE_OVERRIDE_PREFIX + "kafka.";
+    public static final String BOOTSTRAPS_PATH =
+            System.getenv(ConfigConstants.ENV_FLINK_CONF_DIR) + "/kafka_bootstraps.txt";
+    public static final String UNAVAILABLE_BOOTSTRAPS = "UnavailableBootstraps";
+    public static final String STAGING_JOB_RUNNTIME_DOMAIN = "staging";
+    public static final String PRODUCTION_JOB_RUNNTIME_DOMAIN = "production";
+    public static final String TEST_JOB_RUNNTIME_DOMAIN = "test";
+    public static final String SINGAPORE_JOB_RUNNTIME_DOMAIN = "singapore";
+    public static final String STAGING_QINGTENG_DOMAIN_URL =
+            "http://themis-gateway.staging.internal";
+    public static final String PRODUCTION_QINGTENG_DOMAIN_URL = "http://themis-gateway.internal";
+    public static final String TEST_QINGTENG_DOMAIN_URL = "http://themis-gateway.test.internal";
+    public static final String STAGING_QINGTENG_DOMAIN_APPKEY = "92B537EE44A74841895A0DF33CA6144C";
+    public static final String PRODUCTION_QINGTENG_DOMAIN_APPKEY =
+            "B366E5D216494AF18C1D653AED121F40";
+    public static final String TEST_QINGTENG_DOMAIN_APPKEY = "D9D9BA1CC9F44F729A62950DF31DE291";
+    public static final String STAGING_QINGTENG_DOMAIN_APPSECRET =
+            "A503919AB0C44B8F89410F1E32CF8106";
+    public static final String PRODUCTION_QINGTENG_DOMAIN_APPSECRET =
+            "7A8E6A5432BB4C0DB29D47574B9B8898";
+    public static final String TEST_QINGTENG_DOMAIN_APPSECRET = "9867162EF1A240A697F424D204748FEB";
+
+    public static final String FLINK_KAFKA_SOURCE_FULL_NAME =
+            "org.apache.flink.connector.kafka.source.KafkaSource";
+    public static final String SOURCE_NAME_REGEX =
+            ".*" + KWAI_KAFKA_SOURCE_NAME_PREFIX + "\\(.*;.*;.*\\)";
+
+    public static final String TOPIC_NAME_REPLACE_REGEX =
+            ".*" + KWAI_KAFKA_SOURCE_NAME_PREFIX + "\\(";
+
+    public static final String CHECK_KAFKA_TOPIC_PARTITIONS_API =
+            "/kafka-restful-service-http/api/kafka/topicconsumer/topic/topicconsumer/queryOneTopic?";
+
+    /** kafka constants end. */
+}

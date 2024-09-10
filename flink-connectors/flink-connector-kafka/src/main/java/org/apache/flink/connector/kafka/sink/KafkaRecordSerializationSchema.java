@@ -20,6 +20,7 @@ package org.apache.flink.connector.kafka.sink;
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.annotation.PublicEvolving;
 import org.apache.flink.api.common.serialization.SerializationSchema;
+import org.apache.flink.util.KwaiConstants;
 
 import org.apache.kafka.clients.producer.ProducerRecord;
 
@@ -60,6 +61,10 @@ public interface KafkaRecordSerializationSchema<T> extends Serializable {
      */
     @Nullable
     ProducerRecord<byte[], byte[]> serialize(T element, KafkaSinkContext context, Long timestamp);
+
+    default String getFixedTopic() {
+        return KwaiConstants.UNKNOWN;
+    }
 
     /** Context providing information of the kafka record target location. */
     @Internal

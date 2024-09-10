@@ -21,8 +21,12 @@ import org.apache.flink.annotation.Internal;
 import org.apache.flink.annotation.PublicEvolving;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.connector.sink2.Committer;
+import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.GlobalConfiguration;
 import org.apache.flink.connector.base.DeliveryGuarantee;
+import org.apache.flink.connector.kafka.util.KwaiKafkaUtils;
 import org.apache.flink.core.io.SimpleVersionedSerializer;
+import org.apache.flink.util.KwaiConstants;
 
 import java.io.IOException;
 import java.util.Collection;
@@ -62,6 +66,8 @@ public class KafkaSink<IN>
     private final Properties kafkaProducerConfig;
     private final String transactionalIdPrefix;
 
+    private final Configuration flinkConfig;
+
     KafkaSink(
             DeliveryGuarantee deliveryGuarantee,
             Properties kafkaProducerConfig,
@@ -71,6 +77,11 @@ public class KafkaSink<IN>
         this.kafkaProducerConfig = kafkaProducerConfig;
         this.transactionalIdPrefix = transactionalIdPrefix;
         this.recordSerializer = recordSerializer;
+        this.flinkConfig = GlobalConfiguration.loadConfiguration();
+        KwaiKafkaUtils.updateConfig(
+                flinkConfig,
+                this.kafkaProducerConfig,
+                Collections.singletonList(this.recordSerializer.getFixedTopic()));
     }
 
     /**
@@ -131,5 +142,15 @@ public class KafkaSink<IN>
     @VisibleForTesting
     protected Properties getKafkaProducerConfig() {
         return kafkaProducerConfig;
+    }
+
+    @Override
+    public String getName() {
+        return KwaiConstants.KWAI_KAFKA_SINK_NAME_PREFIX
+                + "("
+                + kafkaProducerConfig.getProperty(KwaiConstants.KWAI_KAFKA_TOPIC_CLUSTER)
+                + KwaiConstants.SEMICOLON
+                + this.recordSerializer.getFixedTopic()
+                + ")";
     }
 }
