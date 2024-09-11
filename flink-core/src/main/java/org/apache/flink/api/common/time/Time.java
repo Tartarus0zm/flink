@@ -38,6 +38,8 @@ public final class Time implements Serializable {
 
     private static final long serialVersionUID = -350254188460915999L;
 
+    public static final long NANOS_PER_MILLISECOND = 1_000_000L;
+
     /** The time unit for this policy's time interval. */
     private final TimeUnit unit;
 

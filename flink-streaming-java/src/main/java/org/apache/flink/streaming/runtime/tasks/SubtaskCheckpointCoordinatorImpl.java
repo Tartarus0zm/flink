@@ -18,6 +18,7 @@
 package org.apache.flink.streaming.runtime.tasks;
 
 import org.apache.flink.annotation.VisibleForTesting;
+import org.apache.flink.api.common.time.Time;
 import org.apache.flink.metrics.Gauge;
 import org.apache.flink.runtime.checkpoint.CheckpointException;
 import org.apache.flink.runtime.checkpoint.CheckpointMetaData;
@@ -96,6 +97,7 @@ class SubtaskCheckpointCoordinatorImpl implements SubtaskCheckpointCoordinator {
     private final BiFunctionWithException<
                     ChannelStateWriter, Long, CompletableFuture<Void>, CheckpointException>
             prepareInputSnapshot;
+
     /** The IDs of the checkpoint for which we are notified aborted. */
     private final Set<Long> abortedCheckpointIds;
 
@@ -105,7 +107,8 @@ class SubtaskCheckpointCoordinatorImpl implements SubtaskCheckpointCoordinator {
 
     private long lastCheckpointId;
 
-    private long lastCheckpointSyncDuration;
+    private long checkpointSyncStartNanoTime;
+    private long checkpointSyncEndNanoTime;
     private long lastCheckpointAsyncDuration;
 
     /** Lock that guards state of AsyncCheckpointRunnable registry. * */
@@ -203,7 +206,14 @@ class SubtaskCheckpointCoordinatorImpl implements SubtaskCheckpointCoordinator {
                 .getIOMetricGroup()
                 .gauge(
                         MetricNames.CHECKPOINT_SYNC_DURATION,
-                        (Gauge<Long>) () -> lastCheckpointSyncDuration);
+                        (Gauge<Long>)
+                                () ->
+                                        (checkpointSyncEndNanoTime >= checkpointSyncStartNanoTime
+                                                        ? checkpointSyncEndNanoTime
+                                                                - checkpointSyncStartNanoTime
+                                                        : System.nanoTime()
+                                                                - checkpointSyncStartNanoTime)
+                                                / Time.NANOS_PER_MILLISECOND);
         env.getMetricGroup()
                 .getIOMetricGroup()
                 .gauge(
@@ -648,7 +658,7 @@ class SubtaskCheckpointCoordinatorImpl implements SubtaskCheckpointCoordinator {
                 "{} - did NOT finish synchronous part of checkpoint {}. Alignment duration: {} ms, snapshot duration {} ms",
                 taskName,
                 metadata.getCheckpointId(),
-                metrics.getAlignmentDurationNanosOrDefault() / 1_000_000,
+                metrics.getAlignmentDurationNanosOrDefault() / Time.NANOS_PER_MILLISECOND,
                 metrics.getSyncDurationMillis());
     }
 
@@ -721,7 +731,7 @@ class SubtaskCheckpointCoordinatorImpl implements SubtaskCheckpointCoordinator {
                 "OperatorChain and Task should never be closed at this point");
 
         long checkpointId = checkpointMetaData.getCheckpointId();
-        long started = System.nanoTime();
+        checkpointSyncStartNanoTime = System.nanoTime();
 
         ChannelStateWriteResult channelStateWriteResult =
                 checkpointOptions.needsChannelState()
@@ -745,19 +755,18 @@ class SubtaskCheckpointCoordinatorImpl implements SubtaskCheckpointCoordinator {
             checkpointStorage.clearCacheFor(checkpointId);
         }
 
-        long syncDurationNanos = System.nanoTime() - started;
-        checkpointMetrics.setSyncDurationMillis(syncDurationNanos / 1_000_000);
+        checkpointSyncEndNanoTime = System.nanoTime();
+        checkpointMetrics.setSyncDurationMillis(
+                (checkpointSyncEndNanoTime - checkpointSyncStartNanoTime)
+                        / Time.NANOS_PER_MILLISECOND);
 
         LOG.info(
                 "{} - finished synchronous part of checkpoint {}. Alignment duration: {} ms, snapshot duration {} ms, is unaligned checkpoint : {}",
                 taskName,
                 checkpointId,
-                checkpointMetrics.getAlignmentDurationNanosOrDefault() / 1_000_000,
+                checkpointMetrics.getAlignmentDurationNanosOrDefault() / Time.NANOS_PER_MILLISECOND,
                 checkpointMetrics.getSyncDurationMillis(),
                 checkpointOptions.isUnalignedCheckpoint());
-
-        lastCheckpointSyncDuration = checkpointMetrics.getSyncDurationMillis();
-
         return true;
     }
 
