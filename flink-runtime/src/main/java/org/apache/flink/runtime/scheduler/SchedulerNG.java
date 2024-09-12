@@ -127,6 +127,10 @@ public interface SchedulerNG extends GlobalFailureHandler, AutoCloseableAsync {
      */
     void evictTasksOnBlockedTaskManager(Collection<ResourceID> blockedTaskManagerIds);
 
+    default boolean operateIfAllTasksRunningOrFinished() {
+        return false;
+    }
+
     // ------------------------------------------------------------------------------------
     // Methods below do not belong to Scheduler but are included due to historical reasons
     // ------------------------------------------------------------------------------------
@@ -259,6 +263,6 @@ public interface SchedulerNG extends GlobalFailureHandler, AutoCloseableAsync {
         throw new UnsupportedOperationException();
     }
 
-    /** Scheduler behaviour when job ran into a globally terminated status. */
-    void onJobGlaballyTerminated();
+    /** Scheduler behaviour when job ran into an un-recoverable status. */
+    void onJobRunIntoUnRecoverable();
 }

@@ -35,7 +35,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
-import static org.apache.flink.runtime.scheduler.DefaultJobRecoveryHandler.JOB_SCHEDULED_TO_RUNNING;
+import static org.apache.flink.runtime.scheduler.DefaultJobRecoveryHandler.ALL_TASKS_RUNNING;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Test for {@link FileSystemJobEventStore}. */
@@ -291,12 +291,12 @@ class FileSystemJobEventStoreTest {
         store.start();
 
         // write one event.
-        store.writeEmptyEvent(JOB_SCHEDULED_TO_RUNNING);
-        assertThat(store.readEmptyEvent(JOB_SCHEDULED_TO_RUNNING)).isTrue();
+        store.writeEmptyEvent(ALL_TASKS_RUNNING);
+        assertThat(store.readEmptyEvent(ALL_TASKS_RUNNING)).isTrue();
 
         // write one event and cut.
-        store.clearEmptyEvent(JOB_SCHEDULED_TO_RUNNING);
-        assertThat(store.readEmptyEvent(JOB_SCHEDULED_TO_RUNNING)).isFalse();
+        store.clearEmptyEvent(ALL_TASKS_RUNNING);
+        assertThat(store.readEmptyEvent(ALL_TASKS_RUNNING)).isFalse();
 
         store.stop(true);
     }

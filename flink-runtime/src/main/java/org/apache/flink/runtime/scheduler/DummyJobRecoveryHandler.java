@@ -55,7 +55,7 @@ public class DummyJobRecoveryHandler implements JobRecoveryHandler {
     }
 
     @Override
-    public void onJobGloballyTerminated() {
+    public void onJobRunIntoUnRecoverable() {
         // do nothing
     }
 }

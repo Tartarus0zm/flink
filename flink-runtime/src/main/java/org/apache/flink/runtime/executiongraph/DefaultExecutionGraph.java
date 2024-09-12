@@ -1150,17 +1150,14 @@ public class DefaultExecutionGraph implements ExecutionGraph, InternalExecutionG
 
     @Override
     public boolean transitionState(JobStatus current, JobStatus newState) {
-        LOG.info("[gjli]: transitioning state from {} to {}", current, newState);
         return transitionState(current, newState, null);
     }
 
     private void transitionState(JobStatus newState, Throwable error) {
-        LOG.info("[gjli]: transitioning state from current {} to {}", state, newState);
         transitionState(state, newState, error);
     }
 
     private boolean transitionState(JobStatus current, JobStatus newState, Throwable error) {
-        LOG.info("[gjli]: transitioning state from current {} to {} with error {}", state, newState, error);
         assertRunningInJobMasterMainThread();
         // consistency check
         if (current.isTerminalState()) {

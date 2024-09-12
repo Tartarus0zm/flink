@@ -68,5 +68,5 @@ public interface JobRecoveryHandler {
      * Records the {@link org.apache.flink.api.common.JobStatus} is going to a globally terminated
      * status, the future job recovery can re-scheduling job directly without recovering.
      */
-    void onJobGloballyTerminated();
+    void onJobRunIntoUnRecoverable();
 }

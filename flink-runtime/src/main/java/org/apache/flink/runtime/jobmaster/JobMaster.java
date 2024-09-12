@@ -244,6 +244,8 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
 
     private HeartbeatManager<Void, Void> resourceManagerHeartbeatManager;
 
+    private boolean isAllTasksRunningOrFinished = false;
+
     private final BlocklistHandler blocklistHandler;
 
     private final Map<ResultPartitionID, PartitionWithMetrics> fetchedPartitionsWithMetrics =
@@ -627,6 +629,9 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
             checkNotNull(taskExecutionState, "taskExecutionState");
 
             if (schedulerNG.updateTaskExecutionState(taskExecutionState)) {
+                if (schedulerNG.operateIfAllTasksRunningOrFinished()) {
+                    isAllTasksRunningOrFinished = true;
+                }
                 return CompletableFuture.completedFuture(Acknowledge.get());
             } else {
                 taskExecutionException =
@@ -1372,8 +1377,8 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
 
     private void jobStatusChanged(final JobStatus newJobStatus) {
         validateRunsInMainThread();
+        operateIfJobStatusRecoverable(newJobStatus);
         if (newJobStatus.isGloballyTerminalState()) {
-            schedulerNG.onJobGlaballyTerminated();
             CompletableFuture<Void> partitionPromoteFuture;
             if (newJobStatus == JobStatus.FINISHED) {
                 Collection<ResultPartitionID> jobPartitions =
@@ -1410,6 +1415,16 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
                         }
                         jobCompletionActions.jobReachedGloballyTerminalState(executionGraphInfo);
                     });
+        }
+    }
+
+    private void operateIfJobStatusRecoverable(JobStatus jobStatus) {
+        if (jobStatus.isGloballyTerminalState()
+                || jobStatus == JobStatus.SUSPENDED
+                || jobStatus == JobStatus.FAILING
+                || jobStatus == JobStatus.CANCELLING) {
+            schedulerNG.onJobRunIntoUnRecoverable();
+            isAllTasksRunningOrFinished = false;
         }
     }
 

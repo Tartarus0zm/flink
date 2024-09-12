@@ -72,7 +72,7 @@ public class DefaultJobRecoveryHandler implements JobRecoveryHandler, JobEventRe
 
     private final Duration previousWorkerRecoveryTimeout;
 
-    @VisibleForTesting public static final String JOB_SCHEDULED_TO_RUNNING = "job_is_running";
+    @VisibleForTesting public static final String ALL_TASKS_RUNNING = "ALL_TASKS_RUNNING";
 
     /**
      * A set of JobVertex Ids associated with JobVertices whose operatorCoordinators did not
@@ -129,7 +129,7 @@ public class DefaultJobRecoveryHandler implements JobRecoveryHandler, JobEventRe
 
     @Override
     public boolean needRecover() {
-        return jobEventManager.hasEmptyEvent(JOB_SCHEDULED_TO_RUNNING);
+        return jobEventManager.hasEmptyEvent(ALL_TASKS_RUNNING);
     }
 
     @Override
@@ -224,12 +224,12 @@ public class DefaultJobRecoveryHandler implements JobRecoveryHandler, JobEventRe
     public void onAllTasksRunningOrFinished() {
         checkState(!context.getExecutionGraph().getState().isTerminalState());
 
-        jobEventManager.writeEmptyEvent(JOB_SCHEDULED_TO_RUNNING);
+        jobEventManager.writeEmptyEvent(ALL_TASKS_RUNNING);
     }
 
     @Override
-    public void onJobGloballyTerminated() {
-        jobEventManager.clearEmptyEvent(JOB_SCHEDULED_TO_RUNNING);
+    public void onJobRunIntoUnRecoverable() {
+        jobEventManager.clearEmptyEvent(ALL_TASKS_RUNNING);
     }
 
     protected void recoverFailed() {

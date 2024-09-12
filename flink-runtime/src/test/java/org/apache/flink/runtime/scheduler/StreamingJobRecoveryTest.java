@@ -25,6 +25,8 @@ import org.apache.flink.api.connector.source.mocks.MockSourceSplit;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.ExecutionOptions;
 import org.apache.flink.core.fs.Path;
+import org.apache.flink.runtime.executiongraph.ExecutionGraph;
+import org.apache.flink.runtime.executiongraph.ExecutionGraphTestUtils;
 import org.apache.flink.runtime.executiongraph.TestingComponentMainThreadExecutor;
 import org.apache.flink.runtime.executiongraph.failover.FixedDelayRestartBackoffTimeStrategy;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionType;
@@ -124,20 +126,25 @@ public class StreamingJobRecoveryTest {
     }
 
     @Test
-    void testSchedulingStatusFlagChange() throws Exception {
+    void testEmptyEvent() throws Exception {
         DefaultScheduler scheduler =
                 createScheduler(deserializeJobGraph(serializedJobGraph), jobEventStore);
 
-        // startScheduling and the empty event file is created
-        runInMainThread(scheduler::startScheduling);
+        ExecutionGraph eg = scheduler.getExecutionGraph();
 
-        assertThat(jobEventStore.readEmptyEvent(DefaultJobRecoveryHandler.JOB_SCHEDULED_TO_RUNNING))
+        runInMainThread(scheduler::startScheduling);
+        runInMainThread(() -> ExecutionGraphTestUtils.switchAllVerticesToRunning(eg));
+
+        scheduler.operateIfAllTasksRunningOrFinished();
+
+        // startScheduling and the empty event file is created
+        assertThat(jobEventStore.readEmptyEvent(DefaultJobRecoveryHandler.ALL_TASKS_RUNNING))
                 .isTrue();
 
-        // Job going to global terminated, the scheduling status file will be removed
-        scheduler.onJobGlaballyTerminated();
+        // Job going to unrecoverable status, the scheduling status file will be removed
+        scheduler.onJobRunIntoUnRecoverable();
 
-        assertThat(jobEventStore.readEmptyEvent(DefaultJobRecoveryHandler.JOB_SCHEDULED_TO_RUNNING))
+        assertThat(jobEventStore.readEmptyEvent(DefaultJobRecoveryHandler.ALL_TASKS_RUNNING))
                 .isFalse();
     }
 
@@ -224,9 +231,9 @@ public class StreamingJobRecoveryTest {
         jobVertices.add(sink);
 
         middle.connectNewDataSetAsInput(
-                source, DistributionPattern.POINTWISE, ResultPartitionType.BLOCKING);
+                source, DistributionPattern.POINTWISE, ResultPartitionType.PIPELINED);
         sink.connectNewDataSetAsInput(
-                middle, DistributionPattern.ALL_TO_ALL, ResultPartitionType.BLOCKING);
+                middle, DistributionPattern.ALL_TO_ALL, ResultPartitionType.PIPELINED);
 
         return new JobGraph(JOB_ID, "TestJob", jobVertices.toArray(new JobVertex[0]));
     }

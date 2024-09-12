@@ -66,7 +66,7 @@ public class DummyBatchJobRecoveryHandler implements BatchJobRecoveryHandler {
     }
 
     @Override
-    public void onJobGloballyTerminated() {
+    public void onJobRunIntoUnRecoverable() {
         // do nothing
     }
 }

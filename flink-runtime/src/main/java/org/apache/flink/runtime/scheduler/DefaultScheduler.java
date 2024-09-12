@@ -41,7 +41,6 @@ import org.apache.flink.runtime.executiongraph.ExecutionJobVertex;
 import org.apache.flink.runtime.executiongraph.ExecutionVertex;
 import org.apache.flink.runtime.executiongraph.IOMetrics;
 import org.apache.flink.runtime.executiongraph.JobStatusListener;
-import org.apache.flink.runtime.executiongraph.TaskExecutionStateTransition;
 import org.apache.flink.runtime.executiongraph.failover.ExecutionFailureHandler;
 import org.apache.flink.runtime.executiongraph.failover.FailoverStrategy;
 import org.apache.flink.runtime.executiongraph.failover.FailureHandlingResult;
@@ -330,8 +329,8 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
     }
 
     @Override
-    public void onJobGlaballyTerminated() {
-        jobRecoveryHandler.onJobGloballyTerminated();
+    public void onJobRunIntoUnRecoverable() {
+        jobRecoveryHandler.onJobRunIntoUnRecoverable();
     }
 
     @Override
@@ -342,21 +341,14 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
     }
 
     @Override
-    public boolean updateTaskExecutionState(final TaskExecutionStateTransition taskExecutionState) {
-        boolean updated = super.updateTaskExecutionState(taskExecutionState);
-        if (allTasksRunningOrFinished()) {
-            jobRecoveryHandler.onAllTasksRunningOrFinished();
-        }
-        return updated;
-    }
-
-    private boolean allTasksRunningOrFinished() {
+    public boolean operateIfAllTasksRunningOrFinished() {
         for (ExecutionVertex executionVertex : getExecutionGraph().getAllExecutionVertices()) {
             if (executionVertex.getExecutionState() != ExecutionState.RUNNING
                     && executionVertex.getExecutionState() != ExecutionState.FINISHED) {
                 return false;
             }
         }
+        jobRecoveryHandler.onAllTasksRunningOrFinished();
         return true;
     }
 
@@ -772,11 +764,14 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 
         private final FailoverStrategy restartStrategyOnResultConsumable =
                 new RestartPipelinedRegionFailoverStrategy.Factory()
-                        .create(getSchedulingTopology(), getResultPartitionAvailabilityChecker());
+                        .create(
+                                getSchedulingTopology(),
+                                getResultPartitionAvailabilityChecker(),
+                                new Configuration());
 
         private final FailoverStrategy restartStrategyNotOnResultConsumable =
                 new RestartPipelinedRegionFailoverStrategy.Factory()
-                        .create(getSchedulingTopology(), ignored -> true);
+                        .create(getSchedulingTopology(), ignored -> true, new Configuration());
 
         @Override
         public ExecutionGraph getExecutionGraph() {

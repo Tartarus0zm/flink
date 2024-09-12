@@ -304,7 +304,7 @@ public class TestingSchedulerNG implements SchedulerNG {
     }
 
     @Override
-    public void onJobGlaballyTerminated() {
+    public void onJobRunIntoUnRecoverable() {
         // do nothing
     }
 

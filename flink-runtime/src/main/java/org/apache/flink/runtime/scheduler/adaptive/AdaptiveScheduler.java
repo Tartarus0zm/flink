@@ -841,11 +841,10 @@ public class AdaptiveScheduler
             boolean diffWithOrigin) {
         throw new UnsupportedOperationException(
                 "Adaptive scheduler do not support greyscale upgrade.");
-
     }
 
     @Override
-    public void onJobGlaballyTerminated() {
+    public void onJobRunIntoUnRecoverable() {
         // do nothing
     }
 
