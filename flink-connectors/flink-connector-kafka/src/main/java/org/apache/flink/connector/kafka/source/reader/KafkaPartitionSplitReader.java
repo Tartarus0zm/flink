@@ -29,6 +29,7 @@ import org.apache.flink.connector.kafka.source.KafkaSourceOptions;
 import org.apache.flink.connector.kafka.source.metrics.KafkaSourceReaderMetrics;
 import org.apache.flink.connector.kafka.source.split.KafkaPartitionSplit;
 import org.apache.flink.connector.kafka.util.KafkaConstants;
+import org.apache.flink.runtime.metrics.gauge.IntervalRecordLatency;
 import org.apache.flink.util.FlinkRuntimeException;
 import org.apache.flink.util.Preconditions;
 
@@ -76,6 +77,8 @@ public class KafkaPartitionSplitReader
     // Tracking empty splits that has not been added to finished splits in fetch()
     private final Set<String> emptySplits = new HashSet<>();
 
+    private final IntervalRecordLatency recordLatency;
+
     public KafkaPartitionSplitReader(
             Properties props,
             SourceReaderContext context,
@@ -101,6 +104,7 @@ public class KafkaPartitionSplitReader
         // Metric registration
         maybeRegisterKafkaConsumerMetrics(props, kafkaSourceReaderMetrics, consumer);
         this.kafkaSourceReaderMetrics.registerNumBytesIn(consumer);
+        recordLatency = kafkaSourceReaderMetrics.registerIntervalRecordLatency();
     }
 
     @Override
@@ -142,6 +146,10 @@ public class KafkaPartitionSplitReader
                             lastRecord.offset(),
                             finishedPartitions,
                             recordsBySplits);
+                }
+                // update kafka record latency
+                if (lastRecord.timestamp() != 0) {
+                    recordLatency.update(System.currentTimeMillis() - lastRecord.timestamp());
                 }
             }
             // Track this partition's record lag if it never appears before

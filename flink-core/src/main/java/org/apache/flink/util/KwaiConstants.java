@@ -73,5 +73,8 @@ public class KwaiConstants {
     public static final String CHECK_KAFKA_TOPIC_PARTITIONS_API =
             "/kafka-restful-service-http/api/kafka/topicconsumer/topic/topicconsumer/queryOneTopic?";
 
+    // Kafka metrics
+    public static final String KAFKA_TO_FLINK_RECORD_LATENCY = "kafkaToFlinkRecordLatency";
+
     /** kafka constants end. */
 }

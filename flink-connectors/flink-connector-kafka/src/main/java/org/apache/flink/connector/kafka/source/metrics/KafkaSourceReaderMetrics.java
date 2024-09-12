@@ -27,7 +27,9 @@ import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.metrics.groups.OperatorIOMetricGroup;
 import org.apache.flink.metrics.groups.SourceReaderMetricGroup;
 import org.apache.flink.runtime.metrics.MetricNames;
+import org.apache.flink.runtime.metrics.gauge.IntervalRecordLatency;
 import org.apache.flink.runtime.metrics.groups.TaskIOMetricGroup;
+import org.apache.flink.util.KwaiConstants;
 
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.Metric;
@@ -344,6 +346,11 @@ public class KafkaSourceReaderMetrics {
                     e);
             return null;
         }
+    }
+
+    public IntervalRecordLatency registerIntervalRecordLatency() {
+        return sourceReaderMetricGroup.gauge(
+                KwaiConstants.KAFKA_TO_FLINK_RECORD_LATENCY, new IntervalRecordLatency());
     }
 
     private static class Offset {
