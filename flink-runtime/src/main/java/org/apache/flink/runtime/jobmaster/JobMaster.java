@@ -1377,7 +1377,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
 
     private void jobStatusChanged(final JobStatus newJobStatus) {
         validateRunsInMainThread();
-        operateIfJobStatusRecoverable(newJobStatus);
+        operateIfJobStatusUnRecoverable(newJobStatus);
         if (newJobStatus.isGloballyTerminalState()) {
             CompletableFuture<Void> partitionPromoteFuture;
             if (newJobStatus == JobStatus.FINISHED) {
@@ -1418,7 +1418,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
         }
     }
 
-    private void operateIfJobStatusRecoverable(JobStatus jobStatus) {
+    private void operateIfJobStatusUnRecoverable(JobStatus jobStatus) {
         if (jobStatus.isGloballyTerminalState()
                 || jobStatus == JobStatus.SUSPENDED
                 || jobStatus == JobStatus.FAILING
