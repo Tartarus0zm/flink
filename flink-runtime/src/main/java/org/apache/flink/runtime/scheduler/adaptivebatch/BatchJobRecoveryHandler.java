@@ -22,20 +22,11 @@ import org.apache.flink.runtime.executiongraph.JobVertexInputInfo;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.scheduler.JobRecoveryHandler;
-import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 
-import java.util.Collection;
 import java.util.Map;
 
 /** Interface for handling batch job recovery. */
 public interface BatchJobRecoveryHandler extends JobRecoveryHandler {
-    /**
-     * Handles the reset event for a collection of execution vertices and records the event for use
-     * during future batch job recovery.
-     *
-     * @param vertices a collection of execution vertex IDs that have been reset.
-     */
-    void onExecutionVertexReset(Collection<ExecutionVertexID> vertices);
 
     /**
      * Records the job vertex initialization event for use during future batch job recovery.
@@ -48,11 +39,4 @@ public interface BatchJobRecoveryHandler extends JobRecoveryHandler {
             JobVertexID jobVertexId,
             int parallelism,
             Map<IntermediateDataSetID, JobVertexInputInfo> jobVertexInputInfos);
-
-    /**
-     * Records the execution vertex finished event for use during future batch job recovery.
-     *
-     * @param executionVertexId the id of the execution vertex is finished.
-     */
-    void onExecutionFinished(ExecutionVertexID executionVertexId);
 }

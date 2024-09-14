@@ -128,7 +128,7 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 
     private final boolean retrieveTaskManagerHostName;
 
-    private final JobRecoveryHandler jobRecoveryHandler;
+    protected final JobRecoveryHandler jobRecoveryHandler;
 
     protected DefaultScheduler(
             final Logger log,
@@ -350,10 +350,6 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
         }
         jobRecoveryHandler.onAllTasksRunningOrFinished();
         return true;
-    }
-
-    protected JobRecoveryHandler getJobRecoveryHandler() {
-        return jobRecoveryHandler;
     }
 
     private boolean isRecovering() {

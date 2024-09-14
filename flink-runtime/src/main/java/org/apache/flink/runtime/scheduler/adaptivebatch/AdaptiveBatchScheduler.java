@@ -72,7 +72,6 @@ import org.apache.flink.runtime.scheduler.ExecutionOperations;
 import org.apache.flink.runtime.scheduler.ExecutionSlotAllocatorFactory;
 import org.apache.flink.runtime.scheduler.ExecutionVertexVersion;
 import org.apache.flink.runtime.scheduler.ExecutionVertexVersioner;
-import org.apache.flink.runtime.scheduler.JobRecoveryHandler;
 import org.apache.flink.runtime.scheduler.VertexParallelismStore;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 import org.apache.flink.runtime.scheduler.strategy.SchedulingStrategyFactory;
@@ -215,8 +214,6 @@ public class AdaptiveBatchScheduler extends DefaultScheduler {
         speculativeExecutionHandler =
                 createSpeculativeExecutionHandler(
                         log, jobMasterConfiguration, executionVertexVersioner, blocklistOperations);
-
-        //        this.jobRecoveryHandler = jobRecoveryHandler;
     }
 
     private SpeculativeExecutionHandler createSpeculativeExecutionHandler(
@@ -246,7 +243,6 @@ public class AdaptiveBatchScheduler extends DefaultScheduler {
     protected void startSchedulingInternal() {
         speculativeExecutionHandler.init(
                 getExecutionGraph(), getMainThreadExecutor(), jobManagerJobMetricGroup);
-        JobRecoveryHandler jobRecoveryHandler = getJobRecoveryHandler();
         jobRecoveryHandler.initialize(new DefaultBatchJobRecoveryContext());
 
         if (jobRecoveryHandler.needRecover()) {
@@ -310,12 +306,7 @@ public class AdaptiveBatchScheduler extends DefaultScheduler {
 
     @VisibleForTesting
     boolean isRecovering() {
-        return getJobRecoveryHandler().isRecovering();
-    }
-
-    @Override
-    protected void resetForNewExecutions(Collection<ExecutionVertexID> vertices) {
-        super.resetForNewExecutions(vertices);
+        return jobRecoveryHandler.isRecovering();
     }
 
     private void initializeJobVertex(
@@ -332,7 +323,7 @@ public class AdaptiveBatchScheduler extends DefaultScheduler {
         checkState(canInitialize(jobVertex));
         getExecutionGraph().initializeJobVertex(jobVertex, createTimestamp, jobVertexInputInfos);
         if (!isRecovering()) {
-            ((BatchJobRecoveryHandler) getJobRecoveryHandler())
+            ((BatchJobRecoveryHandler) jobRecoveryHandler)
                     .onExecutionJobVertexInitialization(
                             jobVertex.getJobVertex().getID(), parallelism, jobVertexInputInfos);
         }
@@ -349,7 +340,7 @@ public class AdaptiveBatchScheduler extends DefaultScheduler {
     protected void onTaskFinished(final Execution execution, final IOMetrics ioMetrics) {
         speculativeExecutionHandler.notifyTaskFinished(execution, this::cancelPendingExecutions);
         if (!isRecovering()) {
-            getJobRecoveryHandler().onExecutionFinished(execution.getVertex().getID());
+            jobRecoveryHandler.onExecutionFinished(execution.getVertex().getID());
         }
 
         checkNotNull(ioMetrics);

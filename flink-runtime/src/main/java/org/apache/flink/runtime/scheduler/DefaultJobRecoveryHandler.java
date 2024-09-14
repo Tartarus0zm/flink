@@ -43,7 +43,6 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
@@ -200,24 +199,7 @@ public class DefaultJobRecoveryHandler implements JobRecoveryHandler, JobEventRe
 
     @Override
     public void onExecutionFinished(ExecutionVertexID executionVertexId) {
-        checkState(!isRecovering());
-
-        Execution execution = getExecutionVertex(executionVertexId).getCurrentExecutionAttempt();
-
-        // check whether the job vertex is finished.
-        ExecutionJobVertex jobVertex = execution.getVertex().getJobVertex();
-        boolean jobVertexFinished = jobVertex.getAggregateState() == ExecutionState.FINISHED;
-
-        // write job event.
-        jobEventManager.writeEvent(
-                new ExecutionVertexFinishedEvent(
-                        execution.getAttemptId(),
-                        execution.getAssignedResourceLocation(),
-                        Collections.emptyMap(),
-                        null,
-                        execution.getIOMetrics(),
-                        execution.getUserAccumulators()),
-                jobVertexFinished);
+        throw new UnsupportedOperationException("Not implemented yet.");
     }
 
     @Override
