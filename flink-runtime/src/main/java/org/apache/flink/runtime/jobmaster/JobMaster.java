@@ -26,6 +26,7 @@ import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.BlocklistOptions;
 import org.apache.flink.configuration.CheckpointingOptions;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.ExecutionOptions;
 import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.core.execution.CheckpointType;
 import org.apache.flink.core.execution.SavepointFormatType;
@@ -683,7 +684,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
 
     @Override
     public CompletableFuture<Acknowledge> disconnectTaskManager(
-            final ResourceID resourceID, final Exception cause) {
+            final ResourceID resourceID, final Exception cause, boolean releaseTasks) {
         log.info(
                 "Disconnect TaskExecutor {} because: {}",
                 resourceID.getStringWithMetadata(),
@@ -692,7 +693,9 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
         ExceptionUtils.logExceptionIfExcepted(cause.getCause(), log);
 
         taskManagerHeartbeatManager.unmonitorTarget(resourceID);
-        slotPoolService.releaseTaskManager(resourceID, cause);
+        if (releaseTasks) {
+            slotPoolService.releaseTaskManager(resourceID, cause);
+        }
         partitionTracker.stopTrackingPartitionsFor(resourceID);
 
         TaskManagerRegistration taskManagerRegistration = registeredTaskManagers.remove(resourceID);
@@ -700,7 +703,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
         if (taskManagerRegistration != null) {
             taskManagerRegistration
                     .getTaskExecutorGateway()
-                    .disconnectJobManager(jobGraph.getJobID(), cause);
+                    .disconnectJobManager(jobGraph.getJobID(), cause, releaseTasks);
         }
 
         return CompletableFuture.completedFuture(Acknowledge.get());
@@ -875,7 +878,8 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
                 new FlinkException(
                         String.format(
                                 "No more slots registered at JobMaster %s.",
-                                resourceId.getStringWithMetadata())));
+                                resourceId.getStringWithMetadata())),
+                true);
     }
 
     @Override
@@ -924,7 +928,8 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
                         new FlinkException(
                                 String.format(
                                         "A registered TaskManager %s re-registered with a new session id. This indicates a restart of the TaskManager. Closing the old connection.",
-                                        taskManagerId)));
+                                        taskManagerId)),
+                        true);
             }
         }
 
@@ -1339,7 +1344,14 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
                 new HashSet<>(registeredTaskManagers.keySet());
 
         for (ResourceID taskManagerResourceId : taskManagerResourceIds) {
-            disconnectTaskManager(taskManagerResourceId, cause);
+            disconnectTaskManager(
+                    taskManagerResourceId,
+                    cause,
+                    isAllTasksRunningOrFinished
+                            ? !jobMasterConfiguration
+                                    .getConfiguration()
+                                    .get(ExecutionOptions.JOB_RECOVERY_ENABLED)
+                            : true);
         }
 
         // disconnect from resource manager:
@@ -1766,7 +1778,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
                                     System.currentTimeMillis()
                                             + blocklistTimeoutDuration.toMillis(),
                                     BlocklistContext.BlockedType.PENDING)));
-            disconnectTaskManager(resourceID, cause);
+            disconnectTaskManager(resourceID, cause, true);
         }
 
         @Override

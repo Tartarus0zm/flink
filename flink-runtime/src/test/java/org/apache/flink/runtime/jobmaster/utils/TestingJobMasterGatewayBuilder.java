@@ -101,8 +101,9 @@ public class TestingJobMasterGatewayBuilder {
             requestPartitionStateFunction =
                     (ignoredA, ignoredB) ->
                             CompletableFuture.completedFuture(ExecutionState.RUNNING);
-    private Function<ResourceID, CompletableFuture<Acknowledge>> disconnectTaskManagerFunction =
-            ignored -> CompletableFuture.completedFuture(Acknowledge.get());
+    private BiFunction<ResourceID, Boolean, CompletableFuture<Acknowledge>>
+            disconnectTaskManagerFunction =
+                    (ignoredA, ignoredB) -> CompletableFuture.completedFuture(Acknowledge.get());
     private Consumer<ResourceManagerId> disconnectResourceManagerConsumer = ignored -> {};
     private BiFunction<ResourceID, Collection<SlotOffer>, CompletableFuture<Collection<SlotOffer>>>
             offerSlotsFunction =
@@ -277,7 +278,8 @@ public class TestingJobMasterGatewayBuilder {
     }
 
     public TestingJobMasterGatewayBuilder setDisconnectTaskManagerFunction(
-            Function<ResourceID, CompletableFuture<Acknowledge>> disconnectTaskManagerFunction) {
+            BiFunction<ResourceID, Boolean, CompletableFuture<Acknowledge>>
+                    disconnectTaskManagerFunction) {
         this.disconnectTaskManagerFunction = disconnectTaskManagerFunction;
         return this;
     }

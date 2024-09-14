@@ -128,7 +128,7 @@ public class JobMasterPartitionReleaseTest extends TestLogger {
                     testSetup.jobMaster.getSelfGateway(JobMasterGateway.class);
 
             jobMasterGateway.disconnectTaskManager(
-                    testSetup.getTaskExecutorResourceID(), new Exception("test"));
+                    testSetup.getTaskExecutorResourceID(), new Exception("test"), true);
             disconnectTaskExecutorFuture.get();
 
             assertThat(

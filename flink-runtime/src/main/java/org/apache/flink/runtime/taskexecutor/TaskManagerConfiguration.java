@@ -73,6 +73,7 @@ public class TaskManagerConfiguration implements TaskManagerRuntimeInfo {
     private final File tmpWorkingDirectory;
 
     private final RetryingRegistrationConfiguration retryingRegistrationConfiguration;
+    private final Duration maxWaitingJobManagerRecoveryDuration;
 
     public TaskManagerConfiguration(
             int numberSlots,
@@ -89,7 +90,8 @@ public class TaskManagerConfiguration implements TaskManagerRuntimeInfo {
             @Nullable String taskManagerLogDir,
             String taskManagerExternalAddress,
             File tmpWorkingDirectory,
-            RetryingRegistrationConfiguration retryingRegistrationConfiguration) {
+            RetryingRegistrationConfiguration retryingRegistrationConfiguration,
+            Duration maxWaitingJobManagerRecoveryDuration) {
 
         this.numberSlots = numberSlots;
         this.defaultSlotResourceProfile = defaultSlotResourceProfile;
@@ -107,6 +109,7 @@ public class TaskManagerConfiguration implements TaskManagerRuntimeInfo {
         this.taskManagerExternalAddress = taskManagerExternalAddress;
         this.tmpWorkingDirectory = tmpWorkingDirectory;
         this.retryingRegistrationConfiguration = retryingRegistrationConfiguration;
+        this.maxWaitingJobManagerRecoveryDuration = maxWaitingJobManagerRecoveryDuration;
     }
 
     public int getNumberSlots() {
@@ -178,6 +181,10 @@ public class TaskManagerConfiguration implements TaskManagerRuntimeInfo {
         return retryingRegistrationConfiguration;
     }
 
+    public Duration getMaxWaitingJobManagerRecoveryDuration() {
+        return maxWaitingJobManagerRecoveryDuration;
+    }
+
     // --------------------------------------------------------------------------------------------
     //  Static factory methods
     // --------------------------------------------------------------------------------------------
@@ -199,7 +206,8 @@ public class TaskManagerConfiguration implements TaskManagerRuntimeInfo {
                 origin.getTaskManagerLogDir(),
                 origin.getTaskManagerExternalAddress(),
                 origin.getTmpWorkingDirectory(),
-                origin.getRetryingRegistrationConfiguration());
+                origin.getRetryingRegistrationConfiguration(),
+                origin.getMaxWaitingJobManagerRecoveryDuration());
     }
 
     public static TaskManagerConfiguration fromConfiguration(
@@ -223,14 +231,16 @@ public class TaskManagerConfiguration implements TaskManagerRuntimeInfo {
         final Time slotTimeout =
                 Time.milliseconds(configuration.get(TaskManagerOptions.SLOT_TIMEOUT).toMillis());
 
-        Duration finiteRegistrationDuration;
+        Duration maxWaitingJobManagerRecoveryDuration;
         try {
-            finiteRegistrationDuration = configuration.get(TaskManagerOptions.REGISTRATION_TIMEOUT);
+            maxWaitingJobManagerRecoveryDuration =
+                    configuration.get(TaskManagerOptions.WAITING_JOBMANAGER_RECOVERY_REGISTRATION);
         } catch (IllegalArgumentException e) {
             LOG.warn(
-                    "Invalid format for parameter {}. Set the timeout to be infinite.",
+                    "Invalid format for parameter {}. Set the timeout to be default configuration.",
                     TaskManagerOptions.REGISTRATION_TIMEOUT.key());
-            finiteRegistrationDuration = null;
+            maxWaitingJobManagerRecoveryDuration =
+                    TaskManagerOptions.WAITING_JOBMANAGER_RECOVERY_REGISTRATION.defaultValue();
         }
 
         final boolean exitOnOom =
@@ -259,6 +269,16 @@ public class TaskManagerConfiguration implements TaskManagerRuntimeInfo {
         final RetryingRegistrationConfiguration retryingRegistrationConfiguration =
                 RetryingRegistrationConfiguration.fromConfiguration(configuration);
 
+        Duration finiteRegistrationDuration;
+        try {
+            finiteRegistrationDuration = configuration.get(TaskManagerOptions.REGISTRATION_TIMEOUT);
+        } catch (IllegalArgumentException e) {
+            LOG.warn(
+                    "Invalid format for parameter {}. Set the timeout to be infinite.",
+                    TaskManagerOptions.REGISTRATION_TIMEOUT.key());
+            finiteRegistrationDuration = null;
+        }
+
         return new TaskManagerConfiguration(
                 numberSlots,
                 TaskExecutorResourceUtils.generateDefaultSlotResourceProfile(
@@ -276,6 +296,7 @@ public class TaskManagerConfiguration implements TaskManagerRuntimeInfo {
                 taskManagerLogDir,
                 externalAddress,
                 tmpWorkingDirectory,
-                retryingRegistrationConfiguration);
+                retryingRegistrationConfiguration,
+                maxWaitingJobManagerRecoveryDuration);
     }
 }

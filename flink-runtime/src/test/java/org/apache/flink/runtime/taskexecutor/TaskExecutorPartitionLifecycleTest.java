@@ -189,7 +189,7 @@ class TaskExecutorPartitionLifecycleTest {
         final JobMasterGateway jobMasterGateway =
                 new TestingJobMasterGatewayBuilder()
                         .setDisconnectTaskManagerFunction(
-                                resourceID -> {
+                                (resourceID, releaseTasks) -> {
                                     disconnectFuture.complete(null);
                                     return CompletableFuture.completedFuture(Acknowledge.get());
                                 })
@@ -273,7 +273,7 @@ class TaskExecutorPartitionLifecycleTest {
                         partitionTracker.setStopTrackingAndReleaseAllPartitionsConsumer(
                                 releasePartitionsForJobFuture::complete),
                 (jobId, resultPartitionDeploymentDescriptor, taskExecutor, taskExecutorGateway) -> {
-                    taskExecutorGateway.disconnectJobManager(jobId, new Exception("test"));
+                    taskExecutorGateway.disconnectJobManager(jobId, new Exception("test"), true);
 
                     assertThatFuture(releasePartitionsForJobFuture)
                             .eventuallySucceeds()
@@ -402,10 +402,9 @@ class TaskExecutorPartitionLifecycleTest {
                     // partitions
                     disconnectTaskManagerFuture.get();
 
-                    jobManagerLeaderRetriever.notifyListener(jobMasterAddress, UUID.randomUUID());
-
                     if (enableRetainPartitions) {
-                        taskExecutor.getAndRetainPartitionWithMetrics(jobId);
+                        jobManagerLeaderRetriever.notifyListener(
+                                jobMasterAddress, UUID.randomUUID());
                     }
 
                     verifyAction.accept(releasePartitionsForJobFuture);
@@ -552,7 +551,7 @@ class TaskExecutorPartitionLifecycleTest {
                                     return CompletableFuture.completedFuture(Acknowledge.get());
                                 })
                         .setDisconnectTaskManagerFunction(
-                                ignored -> {
+                                (ignoredA, ignoredB) -> {
                                     disconnectTaskManagerFuture.complete(null);
                                     return CompletableFuture.completedFuture(Acknowledge.get());
                                 })

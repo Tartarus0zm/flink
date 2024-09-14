@@ -109,7 +109,7 @@ public class TestingJobMasterGateway implements JobMasterGateway {
             requestPartitionStateFunction;
 
     @Nonnull
-    private final Function<ResourceID, CompletableFuture<Acknowledge>>
+    private final BiFunction<ResourceID, Boolean, CompletableFuture<Acknowledge>>
             disconnectTaskManagerFunction;
 
     @Nonnull private final Consumer<ResourceManagerId> disconnectResourceManagerConsumer;
@@ -247,7 +247,7 @@ public class TestingJobMasterGateway implements JobMasterGateway {
                                     CompletableFuture<ExecutionState>>
                             requestPartitionStateFunction,
             @Nonnull
-                    Function<ResourceID, CompletableFuture<Acknowledge>>
+                    BiFunction<ResourceID, Boolean, CompletableFuture<Acknowledge>>
                             disconnectTaskManagerFunction,
             @Nonnull Consumer<ResourceManagerId> disconnectResourceManagerConsumer,
             @Nonnull
@@ -430,8 +430,8 @@ public class TestingJobMasterGateway implements JobMasterGateway {
 
     @Override
     public CompletableFuture<Acknowledge> disconnectTaskManager(
-            ResourceID resourceID, Exception cause) {
-        return disconnectTaskManagerFunction.apply(resourceID);
+            ResourceID resourceID, Exception cause, boolean releaseTasks) {
+        return disconnectTaskManagerFunction.apply(resourceID, releaseTasks);
     }
 
     @Override

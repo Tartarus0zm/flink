@@ -310,7 +310,7 @@ public class TestingTaskExecutorGateway implements TaskExecutorGateway {
     }
 
     @Override
-    public void disconnectJobManager(JobID jobId, Exception cause) {
+    public void disconnectJobManager(JobID jobId, Exception cause, boolean releaseTasks) {
         disconnectJobManagerConsumer.accept(jobId, cause);
     }
 

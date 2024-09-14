@@ -24,6 +24,7 @@ import org.apache.flink.api.common.time.Time;
 import org.apache.flink.api.java.tuple.Tuple3;
 import org.apache.flink.configuration.ConfigConstants;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.ExecutionOptions;
 import org.apache.flink.configuration.MemorySize;
 import org.apache.flink.configuration.NettyShuffleEnvironmentOptions;
 import org.apache.flink.configuration.TaskManagerOptions;
@@ -39,6 +40,7 @@ import org.apache.flink.runtime.deployment.TaskDeploymentDescriptor;
 import org.apache.flink.runtime.deployment.TaskDeploymentDescriptorBuilder;
 import org.apache.flink.runtime.entrypoint.ClusterInformation;
 import org.apache.flink.runtime.execution.Environment;
+import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.execution.librarycache.TestingClassLoaderLease;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.externalresource.ExternalResourceInfoProvider;
@@ -143,6 +145,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Queue;
@@ -158,11 +161,14 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static java.util.stream.IntStream.range;
+import static org.apache.flink.configuration.TaskManagerOptions.SLOT_TIMEOUT;
+import static org.apache.flink.core.testutils.FlinkAssertions.assertThatFuture;
 import static org.apache.flink.runtime.metrics.groups.UnregisteredMetricGroups.createUnregisteredTaskManagerMetricGroup;
 import static org.apache.flink.runtime.taskexecutor.slot.TaskSlotUtils.DEFAULT_RESOURCE_PROFILE;
 import static org.apache.flink.runtime.taskexecutor.slot.TaskSlotUtils.createDefaultTimerService;
@@ -233,6 +239,12 @@ public class TaskExecutorTest extends TestLogger {
 
     private NettyShuffleEnvironment nettyShuffleEnvironment;
 
+    private Duration duration = Duration.ofSeconds(15);
+
+    private Duration longDuration = Duration.ofSeconds(20);
+
+    private CompletableFuture<Void> disconnectTaskManagerFuture;
+
     @Before
     public void setup() throws IOException {
         rpc = new TestingRpcService();
@@ -255,6 +267,8 @@ public class TaskExecutorTest extends TestLogger {
         haServices.setJobMasterLeaderRetriever(jobId2, jobManagerLeaderRetriever2);
 
         nettyShuffleEnvironment = new NettyShuffleEnvironmentBuilder().build();
+
+        disconnectTaskManagerFuture = new CompletableFuture<>();
     }
 
     @After
@@ -381,7 +395,7 @@ public class TaskExecutorTest extends TestLogger {
                                             new JMTMRegistrationSuccess(jmResourceId));
                                 })
                         .setDisconnectTaskManagerFunction(
-                                resourceID -> {
+                                (resourceID, ignored) -> {
                                     disconnectTaskManagerFuture.complete(resourceID);
                                     return CompletableFuture.completedFuture(Acknowledge.get());
                                 })
@@ -2190,7 +2204,7 @@ public class TaskExecutorTest extends TestLogger {
                                     return CompletableFuture.completedFuture(slotOffers);
                                 })
                         .setDisconnectTaskManagerFunction(
-                                resourceID -> {
+                                (resourceID, ignored) -> {
                                     disconnectFuture.complete(resourceID);
                                     return CompletableFuture.completedFuture(Acknowledge.get());
                                 })
@@ -2240,6 +2254,7 @@ public class TaskExecutorTest extends TestLogger {
             jobManagerLeaderRetriever.notifyListener(null, null);
 
             assertThat(disconnectFuture.get(), is(resourceID));
+            jobManagerLeaderRetriever.notifyListener(null, null);
         } finally {
             RpcUtils.terminateRpcEndpoint(taskExecutor);
         }
@@ -2764,6 +2779,137 @@ public class TaskExecutorTest extends TestLogger {
         }
     }
 
+    // not connect right to new jm within 15s
+    @Test
+    public void testEnableJobRecoveryAndNotRetainTasks() throws Exception {
+        testJMCrashedAndPossibleRetainTMTasks(
+                false,
+                true,
+                (releaseTasksForJobFuture, ctx) -> {
+                    // the release action will delay
+                    assertThatFuture(releaseTasksForJobFuture)
+                            .willNotCompleteWithin(duration)
+                            .eventuallySucceeds()
+                            .isEqualTo(jobId);
+
+                    // slots all inactive
+                    assertThat(ctx.taskSlotTable.getActiveTaskSlotAllocationIds().size(), is(0));
+
+                    // tasks all failed
+                    Iterator<Task> tasks = ctx.taskSlotTable.getTasks(jobId);
+                    assertThat(tasks.hasNext(), is(false));
+                });
+    }
+
+    // tasks running all the time, never cleaned
+    @Test
+    public void testEnableJobRecoveryAndRetainTasks() throws Exception {
+        testJMCrashedAndPossibleRetainTMTasks(
+                true,
+                true,
+                (releaseTasksForJobFuture, ctx) -> {
+                    // will not trigger partition release
+                    assertThatFuture(releaseTasksForJobFuture).willNotCompleteWithin(longDuration);
+
+                    // slots all active
+                    assertThat(ctx.taskSlotTable.getActiveTaskSlotAllocationIds().size(), is(5));
+                    // tasks all running
+                    Iterator<Task> tasks = ctx.taskSlotTable.getTasks(jobId);
+                    while (tasks.hasNext()) {
+                        assertThat(
+                                tasks.next().getExecutionState(), equalTo(ExecutionState.RUNNING));
+                    }
+                });
+    }
+
+    // release tasks directly without waiting if jm recovery is disabled
+    @Test
+    public void testDisableJobRecoveryAndReleaseTasks() throws Exception {
+        testJMCrashedAndPossibleRetainTMTasks(
+                false,
+                false,
+                (releaseTasksForJobFuture, ctx) -> {
+                    // the release action will complete intermediately although enable retain tasks
+                    assertThatFuture(releaseTasksForJobFuture)
+                            .succeedsWithin(duration)
+                            .isEqualTo(jobId);
+
+                    // slots all inactive
+                    assertThat((ctx.taskSlotTable.getActiveTaskSlotAllocationIds().size()), is(0));
+
+                    // tasks all failed
+                    Iterator<Task> tasks = ctx.taskSlotTable.getTasks(jobId);
+                    assertThat(tasks.hasNext(), is(false));
+                });
+    }
+
+    private void testJMCrashedAndPossibleRetainTMTasks(
+            boolean enableRetainTasks,
+            boolean enableJobRecovery,
+            BiConsumer<CompletableFuture<JobID>, TaskExecutorTestingContext> verifyAction)
+            throws Exception {
+        configuration.set(ExecutionOptions.JOB_RECOVERY_ENABLED, enableJobRecovery);
+        configuration.set(TaskManagerOptions.REGISTRATION_TIMEOUT, duration);
+        // the slot time out will try to release partition again, and we should avoid it
+        configuration.set(SLOT_TIMEOUT, Duration.ofMinutes(5));
+
+        final CompletableFuture<JobID> releasePartitionsForJobFuture = new CompletableFuture<>();
+
+        // request slots and submit tasks
+        AllocationID[] slots =
+                range(0, 5).mapToObj(i -> new AllocationID()).toArray(AllocationID[]::new);
+
+        final TestingTaskExecutorPartitionTracker taskExecutorPartitionTracker =
+                new TestingTaskExecutorPartitionTracker();
+        taskExecutorPartitionTracker.setStopTrackingAndReleaseAllPartitionsConsumer(
+                releasePartitionsForJobFuture::complete);
+        try (TaskExecutorTestingContext ctx =
+                createTaskExecutorTestingContext(
+                        TaskSlotUtils.createTaskSlotTable(
+                                slots.length, EXECUTOR_RESOURCE.getExecutor()),
+                        HEARTBEAT_SERVICES,
+                        taskExecutorPartitionTracker)) {
+            ctx.start();
+            ResourceManagerId rmId = getResourceManagerId();
+
+            TaskExecutorGateway tm = ctx.taskExecutor.getSelfGateway(TaskExecutorGateway.class);
+            for (int i = 0; i < slots.length; i++) {
+                requestSlot(
+                        tm,
+                        jobId,
+                        slots[i],
+                        buildSlotID(i),
+                        ResourceProfile.UNKNOWN,
+                        ctx.jobMasterGateway.getAddress(),
+                        rmId);
+            }
+            ctx.offerSlotsLatch.await();
+
+            List<ExecutionAttemptID> executionAttemptIDS = new ArrayList<>();
+            for (int i = 0; i < slots.length; i++) {
+                ExecutionAttemptID exec =
+                        submit(slots[i], ctx.jobMasterGateway, tm, BlockingNoOpInvokable.class);
+                executionAttemptIDS.add(exec);
+            }
+
+            // wait for task thread to notify TM about its final state
+            // (taskSlotTable isn't thread safe - using MainThread)
+            waitForTasks(ctx, numTasks -> numTasks < slots.length);
+            assertThat(ctx.taskSlotTable.getActiveTaskSlotAllocationIds().size(), is(5));
+
+            jobManagerLeaderRetriever.notifyListener(null, UUID.randomUUID());
+
+            // wait trigger JM disconnect TM which means TM is waiting for JM to retain tasks
+            disconnectTaskManagerFuture.get();
+
+            if (enableRetainTasks) {
+                jobManagerLeaderRetriever.notifyListener(
+                        ctx.jobMasterGateway.getAddress(), UUID.randomUUID());
+            }
+            verifyAction.accept(releasePartitionsForJobFuture, ctx);
+        }
+    }
+
     private TaskExecutorLocalStateStoresManager createTaskExecutorLocalStateStoresManager()
             throws IOException {
         return new TaskExecutorLocalStateStoresManager(
@@ -2832,13 +2978,17 @@ public class TaskExecutorTest extends TestLogger {
             TaskManagerServices taskManagerServices, HeartbeatServices heartbeatServices)
             throws IOException {
         return createTestingTaskExecutor(
-                taskManagerServices, heartbeatServices, createUnregisteredTaskManagerMetricGroup());
+                taskManagerServices,
+                heartbeatServices,
+                createUnregisteredTaskManagerMetricGroup(),
+                new TaskExecutorPartitionTrackerImpl(taskManagerServices.getShuffleEnvironment()));
     }
 
     private TestingTaskExecutor createTestingTaskExecutor(
             TaskManagerServices taskManagerServices,
             HeartbeatServices heartbeatServices,
-            TaskManagerMetricGroup metricGroup)
+            TaskManagerMetricGroup metricGroup,
+            TaskExecutorPartitionTracker taskExecutorPartitionTracker)
             throws IOException {
         return new TestingTaskExecutor(
                 rpc,
@@ -2855,7 +3005,7 @@ public class TaskExecutorTest extends TestLogger {
                 null,
                 NoOpTaskExecutorBlobService.INSTANCE,
                 testingFatalErrorHandler,
-                new TaskExecutorPartitionTrackerImpl(taskManagerServices.getShuffleEnvironment()),
+                taskExecutorPartitionTracker,
                 new DelegationTokenReceiverRepository(configuration, null));
     }
 
@@ -2869,6 +3019,15 @@ public class TaskExecutorTest extends TestLogger {
     private TaskExecutorTestingContext createTaskExecutorTestingContext(
             final TaskSlotTable<Task> taskSlotTable, HeartbeatServices heartbeatServices)
             throws IOException {
+        return createTaskExecutorTestingContext(
+                taskSlotTable, heartbeatServices, new TestingTaskExecutorPartitionTracker());
+    }
+
+    private TaskExecutorTestingContext createTaskExecutorTestingContext(
+            final TaskSlotTable<Task> taskSlotTable,
+            HeartbeatServices heartbeatServices,
+            TaskExecutorPartitionTracker taskExecutorPartitionTracker)
+            throws IOException {
         final OneShotLatch offerSlotsLatch = new OneShotLatch();
         final TestingJobMasterGateway jobMasterGateway =
                 new TestingJobMasterGatewayBuilder()
@@ -2877,6 +3036,15 @@ public class TaskExecutorTest extends TestLogger {
                                     offerSlotsLatch.trigger();
                                     return CompletableFuture.completedFuture(slotOffers);
                                 })
+                        .setDisconnectTaskManagerFunction(
+                                (ignoredA, ignoredB) -> {
+                                    disconnectTaskManagerFuture.complete(null);
+                                    return CompletableFuture.completedFuture(Acknowledge.get());
+                                })
+                        .setRegisterTaskManagerFunction(
+                                (ignoredJobId, ignoredTaskManagerRegistrationInformation) ->
+                                        CompletableFuture.completedFuture(
+                                                new JMTMRegistrationSuccess(ResourceID.generate())))
                         .build();
         rpc.registerGateway(jobMasterGateway.getAddress(), jobMasterGateway);
 
@@ -2902,7 +3070,8 @@ public class TaskExecutorTest extends TestLogger {
                                 .setTaskChangelogStoragesManager(changelogStoragesManager)
                                 .build(),
                         heartbeatServices,
-                        metricGroup);
+                        metricGroup,
+                        taskExecutorPartitionTracker);
 
         jobManagerLeaderRetriever.notifyListener(
                 jobMasterGateway.getAddress(), jobMasterGateway.getFencingToken().toUUID());

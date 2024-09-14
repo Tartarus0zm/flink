@@ -1774,7 +1774,8 @@ class JobMasterTest {
                 (localTaskManagerLocation, jobMasterGateway) ->
                         jobMasterGateway.disconnectTaskManager(
                                 localTaskManagerLocation.getResourceID(),
-                                new FlinkException("Test disconnectTaskManager exception.")));
+                                new FlinkException("Test disconnectTaskManager exception."),
+                                true));
     }
 
     @Test
@@ -1969,7 +1970,8 @@ class JobMasterTest {
 
             jobMasterGateway.disconnectTaskManager(
                     unresolvedTaskManagerLocation.getResourceID(),
-                    new FlinkException("Test exception."));
+                    new FlinkException("Test exception."),
+                    true);
 
             CommonTestUtils.waitUntilCondition(
                     () ->

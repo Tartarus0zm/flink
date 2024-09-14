@@ -178,8 +178,8 @@ public class TaskExecutorGatewayDecoratorBase implements TaskExecutorGateway {
     }
 
     @Override
-    public void disconnectJobManager(JobID jobId, Exception cause) {
-        originalGateway.disconnectJobManager(jobId, cause);
+    public void disconnectJobManager(JobID jobId, Exception cause, boolean releaseTasks) {
+        originalGateway.disconnectJobManager(jobId, cause, releaseTasks);
     }
 
     @Override

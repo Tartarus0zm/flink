@@ -290,6 +290,20 @@ public class TaskManagerOptions {
                     .withDescription(
                             "The interval (in ms) for the log thread to log the current memory usage.");
 
+    /**
+     * Defines the timeout it can take for the TaskManager waiting for JobManager recovery and
+     * TaskManager re-registration. If the duration is exceeded without a successful registration,
+     * then the TaskManager will fail tasks, release resources and partitions.
+     */
+    @Documentation.Section(Documentation.Sections.ALL_TASK_MANAGER)
+    public static final ConfigOption<Duration> WAITING_JOBMANAGER_RECOVERY_REGISTRATION =
+            key("taskmanager.waiting.jobmanager.recovery.registration.timeout")
+                    .durationType()
+                    .defaultValue(TimeUtils.parseDuration("2 min"))
+                    .withDescription(
+                            "Defines the timeout for the TaskManager waiting for jobmanager recovery and registration. If the duration is"
+                                    + " exceeded without a successful registration, then the TaskManager will fail tasks, release resources and partitions.");
+
     // ------------------------------------------------------------------------
     //  Managed Memory Options
     // ------------------------------------------------------------------------

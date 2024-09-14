@@ -209,8 +209,9 @@ public interface TaskExecutorGateway
      *
      * @param jobId JobID for which the JobManager was the leader
      * @param cause for the disconnection from the JobManager
+     * @param releaseTasks whether tasks on TaskManager can be released
      */
-    void disconnectJobManager(JobID jobId, Exception cause);
+    void disconnectJobManager(JobID jobId, Exception cause, boolean releaseTasks);
 
     /**
      * Disconnects the ResourceManager from the TaskManager.
