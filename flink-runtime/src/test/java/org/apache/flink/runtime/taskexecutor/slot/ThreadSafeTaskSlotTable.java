@@ -167,6 +167,11 @@ public class ThreadSafeTaskSlotTable<T extends TaskSlotPayload> implements TaskS
         return callAsync(() -> taskSlotTable.getAllocatedSlots(jobId));
     }
 
+    @Override
+    public Iterator<TaskSlot<T>> getActiveSlots(JobID jobId) {
+        return callAsync(() -> taskSlotTable.getActiveSlots(jobId));
+    }
+
     @Nullable
     @Override
     public JobID getOwningJob(AllocationID allocationId) {

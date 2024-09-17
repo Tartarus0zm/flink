@@ -67,6 +67,7 @@ import org.apache.flink.runtime.executiongraph.AccessExecution;
 import org.apache.flink.runtime.executiongraph.AccessExecutionVertex;
 import org.apache.flink.runtime.executiongraph.ArchivedExecutionGraph;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
+import org.apache.flink.runtime.executiongraph.ExecutionGraphTestUtils;
 import org.apache.flink.runtime.executiongraph.ResultPartitionBytes;
 import org.apache.flink.runtime.executiongraph.failover.FailoverStrategyFactoryLoader;
 import org.apache.flink.runtime.heartbeat.HeartbeatServices;
@@ -103,12 +104,14 @@ import org.apache.flink.runtime.scheduler.ExecutionGraphInfo;
 import org.apache.flink.runtime.scheduler.SchedulerTestingUtils;
 import org.apache.flink.runtime.scheduler.TestingSchedulerNG;
 import org.apache.flink.runtime.scheduler.TestingSchedulerNGFactory;
+import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 import org.apache.flink.runtime.shuffle.DefaultPartitionWithMetrics;
 import org.apache.flink.runtime.shuffle.DefaultShuffleMetrics;
 import org.apache.flink.runtime.shuffle.NettyShuffleDescriptor;
 import org.apache.flink.runtime.shuffle.PartitionWithMetrics;
 import org.apache.flink.runtime.state.CompletedCheckpointStorageLocation;
 import org.apache.flink.runtime.state.StreamStateHandle;
+import org.apache.flink.runtime.taskexecutor.TaskExecutionInfo;
 import org.apache.flink.runtime.taskexecutor.TaskExecutorGateway;
 import org.apache.flink.runtime.taskexecutor.TestingTaskExecutorGateway;
 import org.apache.flink.runtime.taskexecutor.TestingTaskExecutorGatewayBuilder;
@@ -1989,6 +1992,137 @@ class JobMasterTest {
                                     new LocalUnresolvedTaskManagerLocation()))
                     .hasSize(numberSlots);
         }
+    }
+
+    @Test
+    void testGetTaskExecutionInfo() throws Exception {
+        JobVertex sender =
+                ExecutionGraphTestUtils.createJobVertex("Sender", 2, NoOpInvokable.class);
+        IntermediateDataSetID dataSetID = new IntermediateDataSetID();
+        sender.getOrCreateResultDataSet(dataSetID, ResultPartitionType.PIPELINED);
+
+        JobVertex receiver =
+                ExecutionGraphTestUtils.createJobVertex("Receiver", 2, NoOpInvokable.class);
+        receiver.connectNewDataSetAsInput(
+                sender,
+                DistributionPattern.ALL_TO_ALL,
+                ResultPartitionType.PIPELINED,
+                dataSetID,
+                false);
+
+        final JobGraph jobGraph = JobGraphTestUtils.streamingJobGraph(sender, receiver);
+
+        try (final JobMaster jobMaster =
+                new JobMasterBuilder(jobGraph, rpcService)
+                        .withConfiguration(configuration)
+                        .withHighAvailabilityServices(haServices)
+                        .withHeartbeatServices(heartbeatServices)
+                        .withBlocklistHandlerFactory(
+                                new DefaultBlocklistHandler.Factory(Duration.ofMillis((100L))))
+                        .createJobMaster()) {
+
+            jobMaster.start();
+
+            final JobMasterGateway jobMasterGateway =
+                    jobMaster.getSelfGateway(JobMasterGateway.class);
+
+            final SlotOffer slotOffer1 = new SlotOffer(new AllocationID(), 0, ResourceProfile.ANY);
+            final ExecutionVertexID executionVertexId1 =
+                    new ExecutionVertexID(new JobVertexID(), 0);
+            Collection<TaskExecutionInfo> taskExecutionInfo1 =
+                    Collections.singletonList(
+                            new TaskExecutionInfo(
+                                    new ResourceID("tm1"),
+                                    ExecutionState.RUNNING,
+                                    System.currentTimeMillis(),
+                                    createExecutionAttemptId(executionVertexId1, 0),
+                                    slotOffer1));
+
+            final SlotOffer slotOffer2 = new SlotOffer(new AllocationID(), 1, ResourceProfile.ANY);
+            final ExecutionVertexID executionVertexId2 =
+                    new ExecutionVertexID(new JobVertexID(), 1);
+            Collection<TaskExecutionInfo> taskExecutionInfo2 =
+                    Collections.singletonList(
+                            new TaskExecutionInfo(
+                                    new ResourceID("tm2"),
+                                    ExecutionState.RUNNING,
+                                    System.currentTimeMillis(),
+                                    createExecutionAttemptId(executionVertexId2, 0),
+                                    slotOffer2));
+
+            // start fetch tasks and then register tm1
+            final TestingTaskExecutorGateway taskExecutorGateway1 =
+                    new TestingTaskExecutorGatewayBuilder()
+                            .setRequestTaskExecutionInfoFunction(
+                                    ignored ->
+                                            CompletableFuture.completedFuture(taskExecutionInfo1))
+                            .setAddress("tm1")
+                            .createTestingTaskExecutorGateway();
+
+            registerSlotsAtJobMaster(
+                    1,
+                    jobMasterGateway,
+                    jobGraph.getJobID(),
+                    taskExecutorGateway1,
+                    new LocalUnresolvedTaskManagerLocation());
+
+            jobMaster.startFetchTaskExecutionInfoOnTaskManager();
+
+            verifyTaskExecutionInfo(
+                    jobMaster.getTaskExecutionInfoOnTaskManagers(), taskExecutionInfo1);
+
+            // register tm2
+            TestingTaskExecutorGateway taskExecutorGateway2 =
+                    new TestingTaskExecutorGatewayBuilder()
+                            .setRequestTaskExecutionInfoFunction(
+                                    ignored ->
+                                            CompletableFuture.completedFuture(taskExecutionInfo2))
+                            .setAddress("tm2")
+                            .createTestingTaskExecutorGateway();
+            registerSlotsAtJobMaster(
+                    1,
+                    jobMasterGateway,
+                    jobGraph.getJobID(),
+                    taskExecutorGateway2,
+                    new LocalUnresolvedTaskManagerLocation());
+
+            Collection<TaskExecutionInfo> expectedTaskExecutionInfos =
+                    new ArrayList<>(taskExecutionInfo1);
+            expectedTaskExecutionInfos.addAll(taskExecutionInfo2);
+            verifyTaskExecutionInfo(
+                    jobMaster.getTaskExecutionInfoOnTaskManagers(), expectedTaskExecutionInfos);
+
+            // register tm3 which is not included in expected tasks
+            // todo: next pr
+
+            // after tasks fetching finished and then register tm4
+            // todo: next pr
+        }
+    }
+
+    private static void verifyTaskExecutionInfo(
+            Map<ExecutionVertexID, TaskExecutionInfo> actualMap,
+            Collection<TaskExecutionInfo> expectedTaskExecutionInfos) {
+
+        Map<ExecutionVertexID, TaskExecutionInfo> expectedMap =
+                expectedTaskExecutionInfos.stream()
+                        .collect(
+                                Collectors.toMap(
+                                        taskExecutionInfo ->
+                                                taskExecutionInfo
+                                                        .getExecutionAttemptID()
+                                                        .getExecutionVertexId(),
+                                        taskExecutionInfo -> taskExecutionInfo));
+
+        assertThat(actualMap).hasSameSizeAs(expectedMap);
+
+        actualMap.forEach(
+                (k, v) -> {
+                    TaskExecutionInfo taskExecutionInfo = expectedMap.get(k);
+
+                    assertThat(taskExecutionInfo).isNotNull();
+                    assertThat(taskExecutionInfo.equals(v));
+                });
     }
 
     @Test

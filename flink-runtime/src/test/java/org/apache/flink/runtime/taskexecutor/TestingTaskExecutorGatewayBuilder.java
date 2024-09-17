@@ -174,6 +174,10 @@ public class TestingTaskExecutorGatewayBuilder {
     private TriFunction<ExecutionAttemptID, Long, Long, CompletableFuture<Acknowledge>>
             confirmCheckpointFunction = NOOP_CONFIRM_CHECKPOINT_FUNCTION;
 
+    private Function<JobID, CompletableFuture<Collection<TaskExecutionInfo>>>
+            requestTaskExecutionInfoFunction =
+                    ignored -> CompletableFuture.completedFuture(Collections.emptyList());
+
     public TestingTaskExecutorGatewayBuilder setAddress(String address) {
         this.address = address;
         return this;
@@ -223,6 +227,13 @@ public class TestingTaskExecutorGatewayBuilder {
             Function<JobID, CompletableFuture<Collection<PartitionWithMetrics>>>
                     requestPartitionWithMetricsFunction) {
         this.requestPartitionWithMetricsFunction = requestPartitionWithMetricsFunction;
+        return this;
+    }
+
+    public TestingTaskExecutorGatewayBuilder setRequestTaskExecutionInfoFunction(
+            Function<JobID, CompletableFuture<Collection<TaskExecutionInfo>>>
+                    requestTaskExecutionInfoFunction) {
+        this.requestTaskExecutionInfoFunction = requestTaskExecutionInfoFunction;
         return this;
     }
 
@@ -351,6 +362,7 @@ public class TestingTaskExecutorGatewayBuilder {
                 requestThreadDumpSupplier,
                 requestThreadInfoSamplesSupplier,
                 triggerCheckpointFunction,
-                confirmCheckpointFunction);
+                confirmCheckpointFunction,
+                requestTaskExecutionInfoFunction);
     }
 }

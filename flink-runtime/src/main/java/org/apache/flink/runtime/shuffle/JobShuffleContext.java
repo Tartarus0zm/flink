@@ -57,4 +57,7 @@ public interface JobShuffleContext {
 
     /** Notifies that the recovery process of result partitions has started. */
     void notifyPartitionRecoveryStarted();
+
+    /** Notifies that the recovery process of tasks has started. */
+    void notifyTaskRecoveryStarted();
 }

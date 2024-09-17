@@ -158,6 +158,11 @@ public class TestingTaskSlotTable<T extends TaskSlotPayload> implements TaskSlot
         throw new UnsupportedOperationException();
     }
 
+    @Override
+    public Iterator<TaskSlot<T>> getActiveSlots(JobID jobId) {
+        throw new UnsupportedOperationException();
+    }
+
     @Nullable
     @Override
     public JobID getOwningJob(AllocationID allocationId) {

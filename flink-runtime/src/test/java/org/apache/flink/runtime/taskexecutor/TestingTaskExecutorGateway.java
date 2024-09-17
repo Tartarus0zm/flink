@@ -125,6 +125,9 @@ public class TestingTaskExecutorGateway implements TaskExecutorGateway {
     private final TriFunction<ExecutionAttemptID, Long, Long, CompletableFuture<Acknowledge>>
             confirmCheckpointFunction;
 
+    private final Function<JobID, CompletableFuture<Collection<TaskExecutionInfo>>>
+            requestTaskExecutionInfoFunction;
+
     TestingTaskExecutorGateway(
             String address,
             String hostname,
@@ -172,7 +175,9 @@ public class TestingTaskExecutorGateway implements TaskExecutorGateway {
                             CompletableFuture<Acknowledge>>
                     triggerCheckpointFunction,
             TriFunction<ExecutionAttemptID, Long, Long, CompletableFuture<Acknowledge>>
-                    confirmCheckpointFunction) {
+                    confirmCheckpointFunction,
+            Function<JobID, CompletableFuture<Collection<TaskExecutionInfo>>>
+                    requestTaskExecutionInfoFunction) {
 
         this.address = Preconditions.checkNotNull(address);
         this.hostname = Preconditions.checkNotNull(hostname);
@@ -198,6 +203,8 @@ public class TestingTaskExecutorGateway implements TaskExecutorGateway {
         this.triggerCheckpointFunction = triggerCheckpointFunction;
         this.confirmCheckpointFunction = confirmCheckpointFunction;
         this.jobOperatorEventHandler = jobOperatorEventHandler;
+        this.requestTaskExecutionInfoFunction =
+                Preconditions.checkNotNull(requestTaskExecutionInfoFunction);
     }
 
     @Override
@@ -228,6 +235,11 @@ public class TestingTaskExecutorGateway implements TaskExecutorGateway {
     public CompletableFuture<Collection<PartitionWithMetrics>> getAndRetainPartitionWithMetrics(
             JobID jobId) {
         return requestPartitionWithMetricsFunction.apply(jobId);
+    }
+
+    @Override
+    public CompletableFuture<Collection<TaskExecutionInfo>> getTasksExecutionInfo(JobID jobId) {
+        return requestTaskExecutionInfoFunction.apply(jobId);
     }
 
     @Override

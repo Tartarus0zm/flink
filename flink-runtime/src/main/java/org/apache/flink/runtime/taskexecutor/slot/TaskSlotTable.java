@@ -218,6 +218,14 @@ public interface TaskSlotTable<T extends TaskSlotPayload>
     Iterator<TaskSlot<T>> getAllocatedSlots(JobID jobId);
 
     /**
+     * Return an iterator of active slots for the given job id.
+     *
+     * @param jobId for which to return the allocated slots
+     * @return Iterator of active slots.
+     */
+    Iterator<TaskSlot<T>> getActiveSlots(JobID jobId);
+
+    /**
      * Returns the owning job of the {@link TaskSlot} identified by the given {@link AllocationID}.
      *
      * @param allocationId identifying the slot for which to retrieve the owning job

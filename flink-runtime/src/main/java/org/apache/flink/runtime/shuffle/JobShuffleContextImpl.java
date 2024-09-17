@@ -62,4 +62,9 @@ public class JobShuffleContextImpl implements JobShuffleContext {
     public void notifyPartitionRecoveryStarted() {
         jobMasterGateway.startFetchAndRetainPartitionWithMetricsOnTaskManager();
     }
+
+    @Override
+    public void notifyTaskRecoveryStarted() {
+        jobMasterGateway.startFetchTaskExecutionInfoOnTaskManager();
+    }
 }

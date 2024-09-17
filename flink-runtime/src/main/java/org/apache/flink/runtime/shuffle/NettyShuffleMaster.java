@@ -207,4 +207,9 @@ public class NettyShuffleMaster implements ShuffleMaster<NettyShuffleDescriptor>
     public void notifyPartitionRecoveryStarted(JobID jobId) {
         checkNotNull(jobShuffleContexts.get(jobId)).notifyPartitionRecoveryStarted();
     }
+
+    @Override
+    public void notifyTaskRecoveryStarted(JobID jobId) {
+        checkNotNull(jobShuffleContexts.get(jobId)).notifyTaskRecoveryStarted();
+    }
 }

@@ -316,6 +316,9 @@ public class Task
     /** This cache agent client used for downloading cache agent blobs. */
     private final CacheAgentClient cacheAgentClient;
 
+    /** Represent the creation timestamp for current task. */
+    private long createTimeStamp = System.currentTimeMillis();
+
     /**
      * <b>IMPORTANT:</b> This constructor may not start any work that would need to be undone in the
      * case of a failing task deployment.
@@ -465,6 +468,11 @@ public class Task
     // ------------------------------------------------------------------------
     //  Accessors
     // ------------------------------------------------------------------------
+
+    /** Get create timestamp for current task. */
+    public long getCreateTimeStamp() {
+        return createTimeStamp;
+    }
 
     @Override
     public JobID getJobID() {

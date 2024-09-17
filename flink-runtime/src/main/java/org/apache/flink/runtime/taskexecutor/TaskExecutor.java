@@ -174,6 +174,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -1898,6 +1899,52 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
         jobPartitionToCleanupSet.remove(jobId);
     }
 
+    @Override
+    public CompletableFuture<Collection<TaskExecutionInfo>> getTasksExecutionInfo(JobID jobId) {
+        log.info("Fetching tasks execution info on TaskManager for job {}.", jobId);
+        final List<TaskExecutionInfo> allTaskExecutionInfos = new LinkedList<>();
+        final Collection<AllocationID> underFreeSlots = new HashSet<>();
+
+        Iterator<TaskSlot<Task>> taskSlots = taskSlotTable.getActiveSlots(jobId);
+
+        while (taskSlots.hasNext()) {
+            TaskSlot<Task> currentTaskSlot = taskSlots.next();
+            if (currentTaskSlot.isEmpty()) {
+                underFreeSlots.add(currentTaskSlot.getAllocationId());
+            } else {
+                Iterator<Task> tasks = currentTaskSlot.getTasks();
+                final SlotOffer slotOffer = currentTaskSlot.generateSlotOffer();
+                while (tasks.hasNext()) {
+                    Task currentTask = tasks.next();
+                    allTaskExecutionInfos.add(generateTaskExecutionStatus(currentTask, slotOffer));
+                }
+            }
+        }
+
+        log.info(
+                "There are {} tasks on active slots, and {} slots to free.",
+                allTaskExecutionInfos.size(),
+                underFreeSlots.size());
+
+        for (AllocationID allocationID : underFreeSlots) {
+            freeSlotInternal(
+                    allocationID,
+                    new Exception(
+                            "task slot " + allocationID + " is empty during reporting status"));
+        }
+
+        return CompletableFuture.completedFuture(allTaskExecutionInfos);
+    }
+
+    private TaskExecutionInfo generateTaskExecutionStatus(Task currentTask, SlotOffer slotOffer) {
+        return new TaskExecutionInfo(
+                getResourceID(),
+                currentTask.getExecutionState(),
+                currentTask.getCreateTimeStamp(),
+                currentTask.getExecutionId(),
+                slotOffer);
+    }
+
     private void closeJob(JobTable.Job job, Exception cause) {
         job.asConnection()
                 .ifPresent(
@@ -2674,6 +2721,7 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
         }
     }
 
+    /** Implementation for {@link TaskManagerActions} */
     private final class TaskManagerActionsImpl implements TaskManagerActions {
         private final JobMasterGateway jobMasterGateway;
 

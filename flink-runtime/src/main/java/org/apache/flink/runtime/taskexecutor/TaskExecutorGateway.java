@@ -323,4 +323,14 @@ public interface TaskExecutorGateway
      * @return Future acknowledge of the successful operation
      */
     CompletableFuture<Acknowledge> changeLogLevel(String level);
+
+    /**
+     * Get all task execution info and free the empty slots located on this task executor.
+     *
+     * @param jobId ID of the target job
+     * @return All task execution info belong to the target job
+     */
+    default CompletableFuture<Collection<TaskExecutionInfo>> getTasksExecutionInfo(JobID jobId) {
+        throw new UnsupportedOperationException();
+    }
 }

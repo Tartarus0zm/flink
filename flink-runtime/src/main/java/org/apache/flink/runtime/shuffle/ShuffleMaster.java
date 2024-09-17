@@ -154,4 +154,11 @@ public interface ShuffleMaster<T extends ShuffleDescriptor> extends AutoCloseabl
      * @param jobId ID of the target job
      */
     default void notifyPartitionRecoveryStarted(JobID jobId) {}
+
+    /**
+     * Notifies that the recovery process of task has started.
+     *
+     * @param jobId ID of the target job
+     */
+    default void notifyTaskRecoveryStarted(JobID jobId) {}
 }

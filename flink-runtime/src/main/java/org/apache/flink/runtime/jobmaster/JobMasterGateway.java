@@ -388,4 +388,10 @@ public interface JobMasterGateway
      * @param executionAttempt The execution attempt id.
      */
     void notifyEndOfData(final ExecutionAttemptID executionAttempt);
+
+    /**
+     * Notify jobMaster to fetch task execution info on task managers. It will process for future
+     * TaskManager registrations and already registered TaskManagers.
+     */
+    default void startFetchTaskExecutionInfoOnTaskManager() {}
 }

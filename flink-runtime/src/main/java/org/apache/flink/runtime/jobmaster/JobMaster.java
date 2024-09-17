@@ -100,6 +100,7 @@ import org.apache.flink.runtime.rpc.RpcServiceUtils;
 import org.apache.flink.runtime.rpc.RpcTimeout;
 import org.apache.flink.runtime.scheduler.ExecutionGraphInfo;
 import org.apache.flink.runtime.scheduler.SchedulerNG;
+import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 import org.apache.flink.runtime.shuffle.JobShuffleContext;
 import org.apache.flink.runtime.shuffle.JobShuffleContextImpl;
 import org.apache.flink.runtime.shuffle.PartitionWithMetrics;
@@ -107,6 +108,7 @@ import org.apache.flink.runtime.shuffle.ShuffleDescriptor;
 import org.apache.flink.runtime.shuffle.ShuffleMaster;
 import org.apache.flink.runtime.slots.ResourceRequirement;
 import org.apache.flink.runtime.state.KeyGroupRange;
+import org.apache.flink.runtime.taskexecutor.TaskExecutionInfo;
 import org.apache.flink.runtime.taskexecutor.TaskExecutorGateway;
 import org.apache.flink.runtime.taskexecutor.TaskExecutorToJobManagerHeartbeatPayload;
 import org.apache.flink.runtime.taskexecutor.slot.SlotOffer;
@@ -266,6 +268,22 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
     private CompletableFuture<Collection<PartitionWithMetrics>> fetchPartitionsFuture;
 
     private final Duration blocklistTimeoutDuration;
+
+    // for streaming job recovery
+    private final Map<ExecutionVertexID, TaskExecutionInfo> fetchedTaskExecutionInfo =
+            new HashMap<>();
+
+    /**
+     * A flag that indicates whether to fetch task execution info on task managers. This will apply
+     * to future TaskManager registrations as well as already registered TaskManagers. The flag will
+     * be set to true when starting streaming job recovery and set to false after all required task
+     * execution info, or when a fetching timeout occurs.
+     */
+    private boolean fetchTaskExecutionInfo = false;
+
+    private Set<ExecutionVertexID> tasksToFetch;
+
+    private CompletableFuture<Collection<TaskExecutionInfo>> fetchTasksFuture;
 
     // ------------------------------------------------------------------------
 
@@ -973,9 +991,16 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
                                 getMainThreadExecutor());
 
         if (fetchAndRetainPartitions) {
+            // for finished tasks recovery
             registrationResponseFuture.whenComplete(
                     (ignored, throwable) ->
                             fetchAndRetainPartitionWithMetricsOnTaskManager(taskManagerId));
+        }
+
+        if (fetchTaskExecutionInfo) {
+            // streaming recovery
+            registrationResponseFuture.whenComplete(
+                    (ignored, throwable) -> fetchTaskExecutionInfoOnTaskManager(taskManagerId));
         }
 
         return registrationResponseFuture;
@@ -1251,6 +1276,19 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
             JobResourceRequirements jobResourceRequirements) {
         schedulerNG.updateJobResourceRequirements(jobResourceRequirements);
         return CompletableFuture.completedFuture(Acknowledge.get());
+    }
+
+    @Override
+    public void startFetchTaskExecutionInfoOnTaskManager() {
+        fetchTaskExecutionInfo = true;
+
+        // process all already registered task managers
+        registeredTaskManagers.keySet().forEach(this::fetchTaskExecutionInfoOnTaskManager);
+    }
+
+    @VisibleForTesting
+    Map<ExecutionVertexID, TaskExecutionInfo> getTaskExecutionInfoOnTaskManagers() {
+        return fetchedTaskExecutionInfo;
     }
 
     // ----------------------------------------------------------------------------------------------
@@ -1576,6 +1614,54 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
     private String getNodeIdOfTaskManager(ResourceID taskManagerId) {
         checkState(registeredTaskManagers.containsKey(taskManagerId));
         return registeredTaskManagers.get(taskManagerId).getTaskManagerLocation().getNodeId();
+    }
+
+    private void fetchTaskExecutionInfoOnTaskManager(ResourceID resourceId) {
+        TaskManagerRegistration taskManager = registeredTaskManagers.get(resourceId);
+        checkNotNull(taskManager);
+
+        taskManager
+                .getTaskExecutorGateway()
+                .getTasksExecutionInfo(jobGraph.getJobID())
+                .thenAccept(
+                        taskExecutionInfos -> {
+                            // If timeout occurs, do not put late tasks info into the map
+                            // todo: set flag fetchTaskExecutionInfo to false in future timeout
+                            // action, next pr
+                            if (fetchTaskExecutionInfo) {
+                                for (TaskExecutionInfo taskExecutionInfo : taskExecutionInfos) {
+                                    log.debug(
+                                            "Received task execution info for {} from Task Manager {}.",
+                                            taskExecutionInfo,
+                                            resourceId);
+                                    ExecutionVertexID executionVertexID =
+                                            taskExecutionInfo
+                                                    .getExecutionAttemptID()
+                                                    .getExecutionVertexId();
+                                    if (fetchedTaskExecutionInfo.containsKey(executionVertexID)) {
+                                        fatalErrorHandler.onFatalError(
+                                                new FlinkRuntimeException(
+                                                        "Fetched duplicate execution vertex."));
+                                    }
+                                    fetchedTaskExecutionInfo.put(
+                                            executionVertexID, taskExecutionInfo);
+                                }
+                                // The future is completed by each task executor reporting and
+                                // checking
+                                // To complete in advance if finish fetching, or can't complete
+                                // until timeout, then the future will be canceled
+                                checkTaskExecutionInfoOnTaskManagerReportFinished();
+                            }
+                        });
+    }
+
+    private void checkTaskExecutionInfoOnTaskManagerReportFinished() {
+        if (fetchTasksFuture != null) {
+            if (fetchedTaskExecutionInfo.keySet().containsAll(tasksToFetch)
+                    && !fetchTasksFuture.isDone()) {
+                fetchTasksFuture.complete(fetchedTaskExecutionInfo.values());
+            }
+        }
     }
 
     // ----------------------------------------------------------------------------------------------

@@ -114,6 +114,11 @@ public class DefaultJobRecoveryHandler implements JobRecoveryHandler, JobEventRe
 
         startRecoveringInternal();
 
+        // notify the shuffle master the recovery process has started and try to fetch task
+        // execution info
+        context.getShuffleMaster()
+                .notifyTaskRecoveryStarted(context.getExecutionGraph().getJobID());
+
         if (!jobEventManager.replay(this)) {
             log.warn(
                     "Fail to replay log for {}, will start the job as a new one.",

@@ -514,6 +514,11 @@ public class TaskSlotTableImpl<T extends TaskSlotPayload> implements TaskSlotTab
     }
 
     @Override
+    public Iterator<TaskSlot<T>> getActiveSlots(JobID jobId) {
+        return new TaskSlotIterator(jobId, TaskSlotState.ACTIVE);
+    }
+
+    @Override
     @Nullable
     public JobID getOwningJob(AllocationID allocationId) {
         final TaskSlot<T> taskSlot = getTaskSlot(allocationId);

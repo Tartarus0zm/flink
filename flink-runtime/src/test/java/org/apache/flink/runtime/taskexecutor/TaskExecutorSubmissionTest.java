@@ -82,6 +82,7 @@ import java.io.IOException;
 import java.net.URL;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -554,6 +555,71 @@ class TaskExecutorSubmissionTest {
                                     .getSubpartitionBytes())
                     // the sender task will send two int value, the expected bytes is 16.
                     .isEqualTo(new long[] {16});
+        }
+    }
+
+    @Test
+    void testGetTaskExecutionInfo() throws Exception {
+        final ExecutionAttemptID eid1 = createExecutionAttemptId();
+        final ExecutionAttemptID eid2 = createExecutionAttemptId();
+        final ExecutionAttemptID eid3 = createExecutionAttemptId();
+
+        final TaskDeploymentDescriptor tdd1 =
+                createTestTaskDeploymentDescriptor("test task", eid1, BlockingNoOpInvokable.class);
+        final TaskDeploymentDescriptor tdd2 =
+                createTestTaskDeploymentDescriptor("test task", eid2, BlockingNoOpInvokable.class);
+        final TaskDeploymentDescriptor tdd3 =
+                createTestTaskDeploymentDescriptor("test task", eid3, BlockingNoOpInvokable.class);
+
+        final CompletableFuture<Void> task1RunningFuture = new CompletableFuture<>();
+        final CompletableFuture<Void> task2RunningFuture = new CompletableFuture<>();
+
+        try (TaskSubmissionTestEnvironment env =
+                new TaskSubmissionTestEnvironment.Builder(jobId)
+                        .setSlotSize(3)
+                        .addTaskManagerActionListener(
+                                eid1, ExecutionState.RUNNING, task1RunningFuture)
+                        .addTaskManagerActionListener(
+                                eid2, ExecutionState.RUNNING, task2RunningFuture)
+                        .build(EXECUTOR_EXTENSION.getExecutor())) {
+            TaskExecutorGateway tmGateway = env.getTaskExecutorGateway();
+            TaskSlotTable<Task> taskSlotTable = env.getTaskSlotTable();
+
+            // will submit task on 0 and 1, slot with index = 2 and index = 3 will leave empty
+            taskSlotTable.allocateSlot(0, jobId, tdd1.getAllocationId(), Time.seconds(60));
+            taskSlotTable.allocateSlot(1, jobId, tdd2.getAllocationId(), Time.seconds(60));
+            taskSlotTable.allocateSlot(2, jobId, tdd3.getAllocationId(), Time.seconds(60));
+
+            assertThat(taskSlotTable.getAllocationIdsPerJob(jobId).size()).isEqualTo(3);
+
+            tmGateway.submitTask(tdd1, env.getJobMasterId(), timeout).get();
+            task1RunningFuture.get();
+            tmGateway.submitTask(tdd2, env.getJobMasterId(), timeout).get();
+            task2RunningFuture.get();
+
+            // Slot with under index = 2 is empty slot
+            taskSlotTable.markSlotActive(tdd3.getAllocationId());
+
+            assertThat(taskSlotTable.getTask(eid1).getExecutionState())
+                    .isEqualTo(ExecutionState.RUNNING);
+            assertThat(taskSlotTable.getTask(eid2).getExecutionState())
+                    .isEqualTo(ExecutionState.RUNNING);
+
+            Collection<TaskExecutionInfo> taskExecutionInfoCollection =
+                    tmGateway.getTasksExecutionInfo(jobId).get();
+            assertThat(taskExecutionInfoCollection.size()).isEqualTo(2);
+            Iterator<TaskExecutionInfo> iterator = taskExecutionInfoCollection.iterator();
+            TaskExecutionInfo taskExecutionInfo1 = iterator.next();
+            TaskExecutionInfo taskExecutionInfo2 = iterator.next();
+            assertThat(taskExecutionInfo1.getExecutionState())
+                    .isEqualTo(taskExecutionInfo2.getExecutionState());
+            assertThat(taskExecutionInfo1.getTaskManagerResourceID())
+                    .isEqualTo(taskExecutionInfo2.getTaskManagerResourceID());
+            assertThat(taskExecutionInfo1.getExecutionAttemptID())
+                    .isNotEqualTo(taskExecutionInfo2.getExecutionAttemptID());
+            assertThat(taskSlotTable.isSlotFree(2)).isTrue();
+            assertThat(taskSlotTable.isSlotFree(1)).isFalse();
+            assertThat(taskSlotTable.isSlotFree(0)).isFalse();
         }
     }
 
