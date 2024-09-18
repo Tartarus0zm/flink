@@ -29,11 +29,11 @@ package org.apache.flink.runtime.metrics;
 import org.apache.flink.metrics.View;
 import org.apache.flink.util.clock.ManualClock;
 
+import org.assertj.core.api.Assertions;
 import org.junit.Test;
 
 import java.util.concurrent.TimeUnit;
 
-import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
@@ -41,6 +41,8 @@ import static org.junit.Assert.assertThat;
 /** Tests for {@link TimerGauge}. */
 public class TimerGaugeTest {
     private static final long SLEEP = 10;
+    private static final long UPDATE_INTERVAL_MILLIS =
+            TimeUnit.SECONDS.toMillis(View.UPDATE_INTERVAL_SECONDS);
 
     @Test
     public void testBasicUsage() {
@@ -55,16 +57,18 @@ public class TimerGaugeTest {
         gauge.markStart();
         clock.advanceTime(SLEEP, TimeUnit.MILLISECONDS);
         gauge.markEnd();
+        clock.advanceTime(UPDATE_INTERVAL_MILLIS - SLEEP, TimeUnit.MILLISECONDS);
         gauge.update();
 
-        assertThat(gauge.getValue(), greaterThanOrEqualTo(SLEEP / View.UPDATE_INTERVAL_SECONDS));
-        assertThat(gauge.getMaxSingleMeasurement(), is(SLEEP));
-        assertEquals(gauge.getAccumulatedCount(), SLEEP);
+        Assertions.assertThat(gauge.getValue()).isEqualTo(SLEEP / View.UPDATE_INTERVAL_SECONDS);
+        Assertions.assertThat(gauge.getMaxSingleMeasurement()).isEqualTo(SLEEP);
+        Assertions.assertThat(gauge.getAccumulatedCount()).isEqualTo(SLEEP);
 
         // Check that the getMaxSingleMeasurement can go down after an update
         gauge.markStart();
         clock.advanceTime(SLEEP / 2, TimeUnit.MILLISECONDS);
         gauge.markEnd();
+        clock.advanceTime(UPDATE_INTERVAL_MILLIS - SLEEP / 2, TimeUnit.MILLISECONDS);
         gauge.update();
 
         assertThat(gauge.getMaxSingleMeasurement(), is(SLEEP / 2));
@@ -74,22 +78,24 @@ public class TimerGaugeTest {
     @Test
     public void testUpdateWithoutMarkingEnd() {
         ManualClock clock = new ManualClock(42_000_000);
-        TimerGauge gauge = new TimerGauge(clock, View.UPDATE_INTERVAL_SECONDS);
+        TimerGauge gauge = new TimerGauge(clock, 2 * View.UPDATE_INTERVAL_SECONDS);
 
+        clock.advanceTime(UPDATE_INTERVAL_MILLIS - SLEEP, TimeUnit.MILLISECONDS);
         gauge.markStart();
         clock.advanceTime(SLEEP, TimeUnit.MILLISECONDS);
         gauge.update();
 
-        assertThat(gauge.getValue(), greaterThanOrEqualTo(SLEEP / View.UPDATE_INTERVAL_SECONDS));
-        assertThat(gauge.getMaxSingleMeasurement(), is(SLEEP));
+        Assertions.assertThat(gauge.getValue()).isEqualTo(SLEEP / View.UPDATE_INTERVAL_SECONDS);
+        Assertions.assertThat(gauge.getMaxSingleMeasurement()).isEqualTo(SLEEP);
 
         // keep the measurement going for another update
-        clock.advanceTime(SLEEP, TimeUnit.MILLISECONDS);
+        clock.advanceTime(UPDATE_INTERVAL_MILLIS, TimeUnit.MILLISECONDS);
         gauge.update();
 
-        assertThat(gauge.getValue(), greaterThanOrEqualTo(SLEEP / View.UPDATE_INTERVAL_SECONDS));
+        Assertions.assertThat(gauge.getValue())
+                .isEqualTo((SLEEP + UPDATE_INTERVAL_MILLIS) / (2 * View.UPDATE_INTERVAL_SECONDS));
         // max single measurement is now spanning two updates
-        assertThat(gauge.getMaxSingleMeasurement(), is(SLEEP * 2));
+        assertThat(gauge.getMaxSingleMeasurement(), is(SLEEP + UPDATE_INTERVAL_MILLIS));
     }
 
     @Test
@@ -109,6 +115,27 @@ public class TimerGaugeTest {
     }
 
     @Test
+    public void testUpdateBeforeMarkingEnd() {
+        ManualClock clock = new ManualClock(42_000_000);
+        // this timer gauge measures 2 update intervals
+        TimerGauge gauge = new TimerGauge(clock, 2 * View.UPDATE_INTERVAL_SECONDS);
+
+        // interval 1
+        clock.advanceTime(UPDATE_INTERVAL_MILLIS - SLEEP, TimeUnit.MILLISECONDS);
+        gauge.markStart();
+        clock.advanceTime(SLEEP, TimeUnit.MILLISECONDS);
+        gauge.update();
+        // interval 2
+        clock.advanceTime(SLEEP, TimeUnit.MILLISECONDS);
+        gauge.markEnd();
+        clock.advanceTime(UPDATE_INTERVAL_MILLIS - SLEEP, TimeUnit.MILLISECONDS);
+        gauge.update();
+
+        Assertions.assertThat(gauge.getValue()).isEqualTo(SLEEP / View.UPDATE_INTERVAL_SECONDS);
+        Assertions.assertThat(gauge.getMaxSingleMeasurement()).isEqualTo(2 * SLEEP);
+    }
+
+    @Test
     public void testLargerTimespan() {
         ManualClock clock = new ManualClock(42_000_000);
         TimerGauge gauge = new TimerGauge(clock, 2 * View.UPDATE_INTERVAL_SECONDS);
@@ -116,12 +143,14 @@ public class TimerGaugeTest {
         gauge.markStart();
         clock.advanceTime(SLEEP, TimeUnit.MILLISECONDS);
         gauge.markEnd();
+        clock.advanceTime(UPDATE_INTERVAL_MILLIS - SLEEP, TimeUnit.MILLISECONDS);
         gauge.update();
 
         assertThat(gauge.getValue(), is(SLEEP / View.UPDATE_INTERVAL_SECONDS));
         assertThat(gauge.getMaxSingleMeasurement(), is(SLEEP));
         assertEquals(gauge.getAccumulatedCount(), SLEEP);
 
+        clock.advanceTime(UPDATE_INTERVAL_MILLIS - SLEEP, TimeUnit.MILLISECONDS);
         gauge.update();
         // One sleep in 2 intervals
         assertThat(gauge.getValue(), is(SLEEP / (View.UPDATE_INTERVAL_SECONDS * 2)));
@@ -133,11 +162,13 @@ public class TimerGaugeTest {
         gauge.markStart();
         clock.advanceTime(SLEEP, TimeUnit.MILLISECONDS);
         gauge.markEnd();
+        clock.advanceTime(UPDATE_INTERVAL_MILLIS - SLEEP, TimeUnit.MILLISECONDS);
         gauge.update();
 
         gauge.markStart();
         clock.advanceTime(SLEEP, TimeUnit.MILLISECONDS);
         gauge.markEnd();
+        clock.advanceTime(UPDATE_INTERVAL_MILLIS - SLEEP, TimeUnit.MILLISECONDS);
         gauge.update();
 
         assertThat(gauge.getValue(), is(SLEEP / (View.UPDATE_INTERVAL_SECONDS)));
@@ -146,6 +177,7 @@ public class TimerGaugeTest {
         gauge.markStart();
         clock.advanceTime(SLEEP / 2, TimeUnit.MILLISECONDS);
         gauge.markEnd();
+        clock.advanceTime(UPDATE_INTERVAL_MILLIS - SLEEP / 2, TimeUnit.MILLISECONDS);
         gauge.update();
 
         assertThat(gauge.getMaxSingleMeasurement(), is(SLEEP / 2));
