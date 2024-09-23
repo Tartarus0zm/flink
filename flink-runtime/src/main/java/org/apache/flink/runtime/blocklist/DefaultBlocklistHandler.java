@@ -75,6 +75,7 @@ public class DefaultBlocklistHandler implements BlocklistHandler, AutoCloseable 
         this.timeoutCheckFuture =
                 mainThreadExecutor.schedule(
                         () -> {
+                            removeTimeoutTaskManagers();
                             removeTimeoutNodes();
                             scheduleTimeoutCheck();
                         },
@@ -102,6 +103,29 @@ public class DefaultBlocklistHandler implements BlocklistHandler, AutoCloseable 
                         blocklistTracker.getAllBlockedNodes().size());
             }
             blocklistContext.unblockResources(removedNodes);
+        }
+    }
+
+    private void removeTimeoutTaskManagers() {
+        assertRunningInMainThread();
+        Collection<BlockedTaskManager> removedTimeoutTaskManagers =
+                blocklistTracker.removeTimeoutTaskManagers(System.currentTimeMillis());
+        if (!removedTimeoutTaskManagers.isEmpty()) {
+            if (log.isDebugEnabled()) {
+                log.debug(
+                        "Remove {} timeout blocked taskmanagers, details {}. "
+                                + "Total {} blocked taskmanagers currently, details: {}.",
+                        removedTimeoutTaskManagers.size(),
+                        removedTimeoutTaskManagers,
+                        blocklistTracker.getAllBlockedNodes().size(),
+                        blocklistTracker.getAllBlockedNodes());
+            } else {
+                log.info(
+                        "Remove {} timeout blocked taskmanagers. Total {} blocked taskmanagers currently.",
+                        removedTimeoutTaskManagers.size(),
+                        blocklistTracker.getAllBlockedNodes().size());
+            }
+            blocklistContext.unblockTaskManagers(removedTimeoutTaskManagers);
         }
     }
 
@@ -147,7 +171,7 @@ public class DefaultBlocklistHandler implements BlocklistHandler, AutoCloseable 
     }
 
     @Override
-    public void addNewBlockedTaskManagers(Collection<ResourceID> newTaskManagers) {
+    public void addNewBlockedTaskManagers(Collection<BlockedTaskManager> newTaskManagers) {
         assertRunningInMainThread();
 
         if (newTaskManagers.isEmpty()) {
@@ -156,8 +180,12 @@ public class DefaultBlocklistHandler implements BlocklistHandler, AutoCloseable 
 
         BlockedTaskManagerAdditionResult result =
                 blocklistTracker.addNewBlockedTaskManagers(newTaskManagers);
-        Collection<ResourceID> newlyAddedTaskManagers = result.getNewlyAddedTaskManagers();
-
+        Collection<BlockedTaskManager> newlyAddedTaskManagers = result.getNewlyAddedTaskManagers();
+        Collection<BlockedTaskManager> allTaskManagers =
+                Stream.concat(
+                                newlyAddedTaskManagers.stream(),
+                                result.getMergedTaskManagers().stream())
+                        .collect(Collectors.toList());
         if (!newlyAddedTaskManagers.isEmpty()) {
             if (log.isDebugEnabled()) {
                 log.debug(
@@ -175,8 +203,11 @@ public class DefaultBlocklistHandler implements BlocklistHandler, AutoCloseable 
             }
 
             blocklistListeners.forEach(
-                    listener -> listener.notifyNewBlockedTaskManagers(newlyAddedTaskManagers));
+                    listener -> listener.notifyNewBlockedTaskManagers(allTaskManagers));
             blocklistContext.blockTaskManagers(newlyAddedTaskManagers);
+        } else if (!allTaskManagers.isEmpty()) {
+            blocklistListeners.forEach(
+                    listener -> listener.notifyNewBlockedTaskManagers(allTaskManagers));
         }
     }
 
@@ -196,6 +227,13 @@ public class DefaultBlocklistHandler implements BlocklistHandler, AutoCloseable 
     }
 
     @Override
+    public Set<ResourceID> getAllBlockedTaskManagerResourceIds() {
+        assertRunningInMainThread();
+
+        return blocklistTracker.getAllBlockedTaskManagerResourceIds();
+    }
+
+    @Override
     public void registerBlocklistListener(BlocklistListener blocklistListener) {
         assertRunningInMainThread();
 
@@ -206,7 +244,7 @@ public class DefaultBlocklistHandler implements BlocklistHandler, AutoCloseable 
             if (!allBlockedNodes.isEmpty()) {
                 blocklistListener.notifyNewBlockedNodes(allBlockedNodes);
             }
-            Collection<ResourceID> allBlockedTaskManagers =
+            Collection<BlockedTaskManager> allBlockedTaskManagers =
                     blocklistTracker.getAllBlockedTaskManagers();
             if (!allBlockedTaskManagers.isEmpty()) {
                 blocklistListener.notifyNewBlockedTaskManagers(allBlockedTaskManagers);

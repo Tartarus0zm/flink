@@ -34,7 +34,7 @@ public class NoOpBlocklistHandler implements BlocklistHandler {
     public void addNewBlockedNodes(Collection<BlockedNode> newNodes) {}
 
     @Override
-    public void addNewBlockedTaskManagers(Collection<ResourceID> newTaskManagers) {}
+    public void addNewBlockedTaskManagers(Collection<BlockedTaskManager> newTaskManagers) {}
 
     @Override
     public boolean isBlockedTaskManager(ResourceID taskManagerId) {
@@ -43,6 +43,11 @@ public class NoOpBlocklistHandler implements BlocklistHandler {
 
     @Override
     public Set<String> getAllBlockedNodeIds() {
+        return Collections.emptySet();
+    }
+
+    @Override
+    public Set<ResourceID> getAllBlockedTaskManagerResourceIds() {
         return Collections.emptySet();
     }
 

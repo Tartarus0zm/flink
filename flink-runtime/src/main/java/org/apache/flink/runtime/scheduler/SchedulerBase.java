@@ -23,6 +23,7 @@ import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.ExecutionConfig;
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
+import org.apache.flink.configuration.BlocklistOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.MetricOptions;
 import org.apache.flink.configuration.WebOptions;
@@ -33,6 +34,7 @@ import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.queryablestate.KvStateID;
 import org.apache.flink.runtime.OperatorIDPair;
 import org.apache.flink.runtime.accumulators.AccumulatorSnapshot;
+import org.apache.flink.runtime.blocklist.BlockedTaskManager;
 import org.apache.flink.runtime.blocklist.BlocklistOperations;
 import org.apache.flink.runtime.checkpoint.CheckpointCoordinator;
 import org.apache.flink.runtime.checkpoint.CheckpointException;
@@ -100,7 +102,6 @@ import org.apache.flink.runtime.scheduler.strategy.SchedulingExecutionVertex;
 import org.apache.flink.runtime.scheduler.strategy.SchedulingTopology;
 import org.apache.flink.runtime.state.KeyGroupRange;
 import org.apache.flink.runtime.state.KeyGroupRangeAssignment;
-import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
 import org.apache.flink.runtime.util.BoundedFIFOQueue;
 import org.apache.flink.runtime.util.IntArrayList;
 import org.apache.flink.util.ExceptionUtils;
@@ -115,6 +116,7 @@ import javax.annotation.Nullable;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
@@ -180,6 +182,8 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
 
     protected final BlocklistOperations blocklistOperations;
 
+    protected final Duration blocklistTimeoutDuration;
+
     public SchedulerBase(
             final Logger log,
             final JobGraph jobGraph,
@@ -206,6 +210,8 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
         this.mainThreadExecutor = mainThreadExecutor;
 
         this.blocklistOperations = checkNotNull(blocklistOperations);
+        this.blocklistTimeoutDuration =
+                jobMasterConfiguration.get(BlocklistOptions.BLOCKLIST_RESOURCE_TIMEOUT_DURATION);
 
         this.checkpointsCleaner = checkpointsCleaner;
         this.completedCheckpointStore =
@@ -587,7 +593,7 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
 
     protected abstract void restartTasksWithDelay(
             final FailureHandlingResult failureHandlingResult,
-            Collection<ResourceID> blockedTaskManagers);
+            Collection<BlockedTaskManager> blockedTaskManagers);
 
     protected MarkPartitionFinishedStrategy getMarkPartitionFinishedStrategy() {
         // blocking partition always need mark finished.
@@ -637,7 +643,7 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
             boolean diffWithOrigin) {
         mainThreadExecutor.assertRunningInMainThread();
         Set<ExecutionVertexID> executionsToRestart = new HashSet<>();
-        Set<ResourceID> taskManagerToRestart = new HashSet<>();
+        Set<BlockedTaskManager> taskManagersToBlocked = new HashSet<>();
         // Filter the taskmanagers that should be restarted through the given restart task list
         tasks.forEach(
                 ((jobVertexID, indices) -> {
@@ -652,17 +658,28 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
                                                     .getTaskVertices()[index]
                                                     .getCurrentExecutionAttempt()
                                                     .getAssignedResourceLocation())
-                                    .map(TaskManagerLocation::getResourceID)
-                                    .map(taskManagerToRestart::add);
+                                    .map(
+                                            taskManagerLocation ->
+                                                    new BlockedTaskManager(
+                                                            taskManagerLocation.getNodeId(),
+                                                            taskManagerLocation.getResourceID(),
+                                                            "TaskManager was blocked for upgrade",
+                                                            Long.MAX_VALUE))
+                                    .map(taskManagersToBlocked::add);
                         }
                     }
                 }));
         // All the executions deployed on those taskmanagers should also be restarted.
+
+        List<ResourceID> taskManagerIdsToBlocked =
+                taskManagersToBlocked.stream()
+                        .map(BlockedTaskManager::getResourceId)
+                        .collect(Collectors.toList());
         executionGraph
                 .getAllExecutionVertices()
                 .forEach(
                         executionVertex -> {
-                            if (taskManagerToRestart.contains(
+                            if (taskManagerIdsToBlocked.contains(
                                     executionVertex
                                             .getCurrentExecutionAttempt()
                                             .getAssignedResourceLocation()
@@ -676,7 +693,7 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
         log.info(
                 "Restart tasks {} and task managers {}.",
                 executionsToRestart,
-                taskManagerToRestart);
+                taskManagersToBlocked);
         restartTasksWithDelay(
                 FailureHandlingResult.restartable(
                         null,
@@ -686,7 +703,7 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
                         executionsToRestart,
                         0,
                         false),
-                taskManagerToRestart);
+                taskManagersToBlocked);
         return newInfos;
     }
 

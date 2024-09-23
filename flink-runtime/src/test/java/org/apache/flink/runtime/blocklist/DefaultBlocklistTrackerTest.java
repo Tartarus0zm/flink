@@ -18,6 +18,8 @@
 
 package org.apache.flink.runtime.blocklist;
 
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
+
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
@@ -71,6 +73,77 @@ class DefaultBlocklistTrackerTest {
     }
 
     @Test
+    void testAddNewBlockedTaskManagers() {
+        BlockedTaskManager blockedTaskManager1 =
+                new BlockedTaskManager("node1", ResourceID.generate(), "cause1", 1L);
+        BlockedTaskManager blockedTaskManager2 =
+                new BlockedTaskManager("node1", ResourceID.generate(), "cause1", 1L);
+        BlockedTaskManager blockedTaskManager3 =
+                new BlockedTaskManager("node1", ResourceID.generate(), "cause1", 1L);
+
+        BlocklistTracker blocklistTracker = new DefaultBlocklistTracker();
+
+        blocklistTracker.addNewBlockedTaskManagers(
+                Arrays.asList(blockedTaskManager1, blockedTaskManager2, blockedTaskManager3));
+        assertThat(blocklistTracker.getAllBlockedTaskManagerResourceIds())
+                .containsExactlyInAnyOrder(
+                        blockedTaskManager1.getResourceId(),
+                        blockedTaskManager2.getResourceId(),
+                        blockedTaskManager3.getResourceId());
+
+        // should be added
+        BlockedTaskManager blockedTaskManager4 =
+                new BlockedTaskManager("node1", ResourceID.generate(), "cause1", 1L);
+        // replace blockedTaskManager2, because blockedTaskManager5.endTimestamp >
+        // blockedTaskManager2.endTimestamp
+        BlockedTaskManager blockedTaskManager5 =
+                new BlockedTaskManager("node1", blockedTaskManager2.getResourceId(), "cause1", 2L);
+        // do nothing because blockedTaskManager6 equals to blockedTaskManager3
+        BlockedTaskManager blockedTaskManager6 =
+                new BlockedTaskManager("node1", blockedTaskManager3.getResourceId(), "cause1", 1L);
+
+        BlockedTaskManagerAdditionResult result =
+                blocklistTracker.addNewBlockedTaskManagers(
+                        Arrays.asList(
+                                blockedTaskManager4, blockedTaskManager5, blockedTaskManager6));
+
+        assertThat(result.getNewlyAddedTaskManagers()).containsExactly(blockedTaskManager4);
+        assertThat(result.getMergedTaskManagers()).containsExactly(blockedTaskManager5);
+        assertThat(blocklistTracker.getAllBlockedTaskManagers())
+                .containsExactlyInAnyOrder(
+                        blockedTaskManager1,
+                        blockedTaskManager3,
+                        blockedTaskManager4,
+                        blockedTaskManager5);
+
+        // replace blockedTaskManager3, because blockedTaskManager7.endTimestamp ==
+        // blockedTaskManager3.endTimestamp and
+        // blockedTaskManager7.cause != blockedTaskManager3.cause
+        BlockedTaskManager blockedTaskManager7 =
+                new BlockedTaskManager("node1", blockedTaskManager3.getResourceId(), "cause2", 1L);
+
+        // replace blockedTaskManager5, because blockedTaskManager8.endTimestamp ==
+        // blockedTaskManager4.endTimestamp and
+        // blockedTaskManager8.nodeId != blockedTaskManager4.nodeId
+        BlockedTaskManager blockedTaskManager8 =
+                new BlockedTaskManager("node2", blockedTaskManager4.getResourceId(), "cause1", 1L);
+
+        result =
+                blocklistTracker.addNewBlockedTaskManagers(
+                        Arrays.asList(blockedTaskManager7, blockedTaskManager8));
+
+        assertThat(result.getNewlyAddedTaskManagers()).isEmpty();
+        assertThat(result.getMergedTaskManagers())
+                .containsExactlyInAnyOrder(blockedTaskManager7, blockedTaskManager8);
+        assertThat(blocklistTracker.getAllBlockedTaskManagers())
+                .containsExactlyInAnyOrder(
+                        blockedTaskManager1,
+                        blockedTaskManager5,
+                        blockedTaskManager7,
+                        blockedTaskManager8);
+    }
+
+    @Test
     void testRemoveTimeoutNodes() {
         BlockedNode blockedNode1 = new BlockedNode("node1", "cause1", 1L);
         BlockedNode blockedNode2 = new BlockedNode("node2", "cause1", 2L);
@@ -86,5 +159,32 @@ class DefaultBlocklistTrackerTest {
         Collection<BlockedNode> removedNodes = blocklistTracker.removeTimeoutNodes(2L);
         assertThat(removedNodes).containsExactlyInAnyOrder(blockedNode1, blockedNode2);
         assertThat(blocklistTracker.getAllBlockedNodeIds()).containsExactlyInAnyOrder("node3");
+    }
+
+    @Test
+    void testRemoveTimeoutTaskManagers() {
+        BlockedTaskManager blockedTaskManager1 =
+                new BlockedTaskManager("node1", ResourceID.generate(), "cause1", 1L);
+        BlockedTaskManager blockedTaskManager2 =
+                new BlockedTaskManager("node1", ResourceID.generate(), "cause1", 2L);
+        BlockedTaskManager blockedTaskManager3 =
+                new BlockedTaskManager("node1", ResourceID.generate(), "cause1", 3L);
+
+        BlocklistTracker blocklistTracker = new DefaultBlocklistTracker();
+
+        blocklistTracker.addNewBlockedTaskManagers(
+                Arrays.asList(blockedTaskManager1, blockedTaskManager2, blockedTaskManager3));
+        assertThat(blocklistTracker.getAllBlockedTaskManagerResourceIds())
+                .containsExactlyInAnyOrder(
+                        blockedTaskManager1.getResourceId(),
+                        blockedTaskManager2.getResourceId(),
+                        blockedTaskManager3.getResourceId());
+
+        Collection<BlockedTaskManager> removedTimeoutTaskManagers =
+                blocklistTracker.removeTimeoutTaskManagers(2L);
+        assertThat(removedTimeoutTaskManagers)
+                .containsExactlyInAnyOrder(blockedTaskManager1, blockedTaskManager2);
+        assertThat(blocklistTracker.getAllBlockedTaskManagerResourceIds())
+                .containsExactlyInAnyOrder(blockedTaskManager3.getResourceId());
     }
 }

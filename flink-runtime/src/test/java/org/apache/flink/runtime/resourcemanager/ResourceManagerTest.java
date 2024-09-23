@@ -23,6 +23,7 @@ import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.core.testutils.OneShotLatch;
 import org.apache.flink.runtime.blocklist.BlockedNode;
+import org.apache.flink.runtime.blocklist.BlockedTaskManager;
 import org.apache.flink.runtime.blocklist.BlocklistHandler;
 import org.apache.flink.runtime.blocklist.DefaultBlocklistHandler;
 import org.apache.flink.runtime.blocklist.NoOpBlocklistHandler;
@@ -727,8 +728,8 @@ class ResourceManagerTest {
         final JobID jobId1 = JobID.generate();
         final JobID jobId2 = JobID.generate();
 
-        final Collection<ResourceID> receivedBlockedTaskManager1 = new ArrayList<>();
-        final Collection<ResourceID> receivedBlockedTaskManager2 = new ArrayList<>();
+        final Collection<BlockedTaskManager> receivedBlockedTaskManager1 = new ArrayList<>();
+        final Collection<BlockedTaskManager> receivedBlockedTaskManager2 = new ArrayList<>();
 
         final JobMasterGateway jobMasterGateway1 =
                 createJobMasterGatewayForBlockTaskManager(receivedBlockedTaskManager1);
@@ -768,26 +769,29 @@ class ResourceManagerTest {
         registerJobMasterToResourceManager(resourceManagerGateway, jobMasterGateway2, jobId2);
 
         // add blocked node 1
-        ResourceID resourceID1 = ResourceID.generate();
+        BlockedTaskManager blockedTaskManager1 =
+                new BlockedTaskManager("node1", ResourceID.generate(), "cause", 1L);
         resourceManagerGateway
-                .notifyNewBlockedTaskManagers(Collections.singleton(resourceID1))
+                .notifyNewBlockedTaskManagers(Collections.singleton(blockedTaskManager1))
                 .get();
 
-        assertThat(receivedBlockedTaskManager1).containsExactly(resourceID1);
-        assertThat(receivedBlockedTaskManager2).containsExactly(resourceID1);
+        assertThat(receivedBlockedTaskManager1).containsExactly(blockedTaskManager1);
+        assertThat(receivedBlockedTaskManager2).containsExactly(blockedTaskManager1);
 
         // disconnect job master 1
         resourceManagerGateway.disconnectJobManager(
                 jobId1, JobStatus.FINISHED, new FlinkException("Test exception"));
 
         // add blocked node 2
-        ResourceID resourceID2 = ResourceID.generate();
+        BlockedTaskManager blockedTaskManager2 =
+                new BlockedTaskManager("node1", ResourceID.generate(), "cause", 1L);
         resourceManagerGateway
-                .notifyNewBlockedTaskManagers(Collections.singleton(resourceID2))
+                .notifyNewBlockedTaskManagers(Collections.singleton(blockedTaskManager2))
                 .get();
 
-        assertThat(receivedBlockedTaskManager1).containsExactly(resourceID1);
-        assertThat(receivedBlockedTaskManager2).containsExactlyInAnyOrder(resourceID1, resourceID2);
+        assertThat(receivedBlockedTaskManager1).containsExactly(blockedTaskManager1);
+        assertThat(receivedBlockedTaskManager2)
+                .containsExactlyInAnyOrder(blockedTaskManager1, blockedTaskManager2);
     }
 
     @ParameterizedTest
@@ -895,7 +899,7 @@ class ResourceManagerTest {
     }
 
     private JobMasterGateway createJobMasterGatewayForBlockTaskManager(
-            Collection<ResourceID> receivedBlockedTaskManagers) {
+            Collection<BlockedTaskManager> receivedBlockedTaskManagers) {
         final TestingJobMasterGateway jobMasterGateway =
                 new TestingJobMasterGatewayBuilder()
                         .setNotifyNewBlockedTaskManagersFunction(

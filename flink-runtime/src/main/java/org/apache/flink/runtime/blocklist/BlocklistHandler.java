@@ -46,7 +46,7 @@ public interface BlocklistHandler {
      *
      * @param newTaskManagers the new blocked taskmanager records
      */
-    void addNewBlockedTaskManagers(Collection<ResourceID> newTaskManagers);
+    void addNewBlockedTaskManagers(Collection<BlockedTaskManager> newTaskManagers);
 
     /**
      * Returns whether the given task manager is blocked (located on blocked nodes).
@@ -62,6 +62,13 @@ public interface BlocklistHandler {
      * @return a set containing all blocked node ids
      */
     Set<String> getAllBlockedNodeIds();
+
+    /**
+     * Get all blocked taskmanager resource ids.
+     *
+     * @return a set containing all blocked taskmanager resource ids
+     */
+    Set<ResourceID> getAllBlockedTaskManagerResourceIds();
 
     /**
      * Register a new blocklist listener.

@@ -33,6 +33,7 @@ import org.apache.flink.queryablestate.KvStateID;
 import org.apache.flink.runtime.accumulators.AccumulatorSnapshot;
 import org.apache.flink.runtime.blob.BlobWriter;
 import org.apache.flink.runtime.blocklist.BlockedNode;
+import org.apache.flink.runtime.blocklist.BlockedTaskManager;
 import org.apache.flink.runtime.blocklist.BlocklistContext;
 import org.apache.flink.runtime.blocklist.BlocklistHandler;
 import org.apache.flink.runtime.blocklist.BlocklistOperations;
@@ -438,7 +439,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
 
                             @Override
                             public void addNewBlockedTaskManagers(
-                                    Collection<ResourceID> newTaskManagers) {
+                                    Collection<BlockedTaskManager> newTaskManagers) {
                                 blocklistHandler.addNewBlockedTaskManagers(newTaskManagers);
                             }
                         });
@@ -1205,7 +1206,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
 
     @Override
     public CompletableFuture<Acknowledge> notifyNewBlockedTaskManagers(
-            Collection<ResourceID> newTaskManagers) {
+            Collection<BlockedTaskManager> newTaskManagers) {
         blocklistHandler.addNewBlockedTaskManagers(newTaskManagers);
         return CompletableFuture.completedFuture(Acknowledge.get());
     }
@@ -1830,10 +1831,14 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
         public void unblockResources(Collection<BlockedNode> unblockedNodes) {}
 
         @Override
-        public void blockTaskManagers(Collection<ResourceID> blockedTaskManagers) {
+        public void blockTaskManagers(Collection<BlockedTaskManager> blockedTaskManagers) {
+            List<ResourceID> blockedResourceIds =
+                    blockedTaskManagers.stream()
+                            .map(BlockedTaskManager::getResourceId)
+                            .collect(Collectors.toList());
             Collection<ResourceID> blockedTaskMangers =
                     registeredTaskManagers.keySet().stream()
-                            .filter(blockedTaskManagers::contains)
+                            .filter(blockedResourceIds::contains)
                             .collect(Collectors.toList());
 
             blockedTaskMangers.forEach(
@@ -1848,6 +1853,6 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
         }
 
         @Override
-        public void unblockTaskManagers(Collection<ResourceID> unblockedTaskManagers) {}
+        public void unblockTaskManagers(Collection<BlockedTaskManager> unblockedTaskManagers) {}
     }
 }

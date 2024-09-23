@@ -18,8 +18,6 @@
 
 package org.apache.flink.runtime.blocklist;
 
-import org.apache.flink.runtime.clusterframework.types.ResourceID;
-
 import java.util.Collection;
 
 /** This class is responsible for blocking and unblocking resources. */
@@ -44,12 +42,12 @@ public interface BlocklistContext {
      *
      * @param blockedTaskManagers the nodes to block resources
      */
-    void blockTaskManagers(Collection<ResourceID> blockedTaskManagers);
+    void blockTaskManagers(Collection<BlockedTaskManager> blockedTaskManagers);
 
     /**
      * Unblock task managers.
      *
      * @param unblockedTaskManagers the nodes to unblock resources
      */
-    void unblockTaskManagers(Collection<ResourceID> unblockedTaskManagers);
+    void unblockTaskManagers(Collection<BlockedTaskManager> unblockedTaskManagers);
 }

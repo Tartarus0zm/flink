@@ -27,11 +27,11 @@ import org.apache.flink.core.failure.FailureEnricher;
 import org.apache.flink.runtime.blob.BlobWriter;
 import org.apache.flink.runtime.blob.VoidBlobWriter;
 import org.apache.flink.runtime.blocklist.BlockedNode;
+import org.apache.flink.runtime.blocklist.BlockedTaskManager;
 import org.apache.flink.runtime.blocklist.BlocklistOperations;
 import org.apache.flink.runtime.checkpoint.CheckpointRecoveryFactory;
 import org.apache.flink.runtime.checkpoint.CheckpointsCleaner;
 import org.apache.flink.runtime.checkpoint.StandaloneCheckpointRecoveryFactory;
-import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.executiongraph.ExecutionJobVertex;
 import org.apache.flink.runtime.executiongraph.JobStatusListener;
@@ -123,7 +123,8 @@ public class DefaultSchedulerBuilder {
                 public void addNewBlockedNodes(Collection<BlockedNode> newNodes) {}
 
                 @Override
-                public void addNewBlockedTaskManagers(Collection<ResourceID> newTaskManagers) {}
+                public void addNewBlockedTaskManagers(
+                        Collection<BlockedTaskManager> newTaskManagers) {}
             };
     private HybridPartitionDataConsumeConstraint hybridPartitionDataConsumeConstraint =
             HybridPartitionDataConsumeConstraint.UNFINISHED_PRODUCERS;

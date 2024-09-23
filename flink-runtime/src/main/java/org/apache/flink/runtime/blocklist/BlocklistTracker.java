@@ -43,7 +43,7 @@ public interface BlocklistTracker {
      * @return the addition result
      */
     BlockedTaskManagerAdditionResult addNewBlockedTaskManagers(
-            Collection<ResourceID> newTaskManagers);
+            Collection<BlockedTaskManager> newTaskManagers);
 
     /**
      * Returns whether the given node is blocked.
@@ -76,11 +76,18 @@ public interface BlocklistTracker {
     Collection<BlockedNode> getAllBlockedNodes();
 
     /**
+     * Get all blocked taskmanager resource ids.
+     *
+     * @return a set containing all blocked taskmanager resource ids
+     */
+    Set<ResourceID> getAllBlockedTaskManagerResourceIds();
+
+    /**
      * Get all blocked taskmanagers.
      *
      * @return a collection containing all blocked taskmanagers
      */
-    Collection<ResourceID> getAllBlockedTaskManagers();
+    Collection<BlockedTaskManager> getAllBlockedTaskManagers();
 
     /**
      * Remove timeout nodes.
@@ -89,4 +96,12 @@ public interface BlocklistTracker {
      * @return the removed nodes
      */
     Collection<BlockedNode> removeTimeoutNodes(long currentTimeMillis);
+
+    /**
+     * Remove timeout taskmanagers.
+     *
+     * @param currentTimeMillis current time
+     * @return the removed taskmanagers
+     */
+    Collection<BlockedTaskManager> removeTimeoutTaskManagers(long currentTimeMillis);
 }

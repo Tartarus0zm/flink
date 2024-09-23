@@ -18,7 +18,6 @@
 
 package org.apache.flink.runtime.blocklist;
 
-import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.messages.Acknowledge;
 
 import java.util.Collection;
@@ -42,5 +41,5 @@ public interface BlocklistListener {
      * @return Future acknowledge once the new nodes have successfully notified.
      */
     CompletableFuture<Acknowledge> notifyNewBlockedTaskManagers(
-            Collection<ResourceID> newTaskManagers);
+            Collection<BlockedTaskManager> newTaskManagers);
 }

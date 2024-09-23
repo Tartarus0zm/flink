@@ -34,7 +34,8 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
 /** Default implementation of {@link BlocklistTracker}. */
 public class DefaultBlocklistTracker implements BlocklistTracker {
     private final Map<String, BlockedNode> blockedNodes = new HashMap<>();
-    private final Set<ResourceID> blockedTaskManagers = new HashSet<>();
+
+    private final Map<ResourceID, BlockedTaskManager> blockedTaskManagers = new HashMap<>();
 
     /**
      * Try to add a new blocked node record. If the node (identified by node id) already exists, the
@@ -71,15 +72,25 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
      * @param newTaskManager the new blocked node record
      * @return the add status
      */
-    private AddStatus tryAdd(ResourceID newTaskManager) {
+    private AddStatus tryAddOrMergeTaskManager(BlockedTaskManager newTaskManager) {
         checkNotNull(newTaskManager);
+        ResourceID resourceId = newTaskManager.getResourceId();
+        BlockedTaskManager blockedTaskManager = blockedTaskManagers.get(resourceId);
 
-        if (!blockedTaskManagers.contains(newTaskManager)) {
-            blockedTaskManagers.add(newTaskManager);
+        if (blockedTaskManager == null) {
+            blockedTaskManagers.put(resourceId, newTaskManager);
             return AddStatus.ADDED;
-        } else {
-            return AddStatus.NONE;
         }
+
+        BlockedTaskManager mergedTaskManager =
+                newTaskManager.getEndTimestamp() >= blockedTaskManager.getEndTimestamp()
+                        ? newTaskManager
+                        : blockedTaskManager;
+        if (!mergedTaskManager.equals(blockedTaskManager)) {
+            blockedTaskManagers.put(resourceId, mergedTaskManager);
+            return AddStatus.MERGED;
+        }
+        return AddStatus.NONE;
     }
 
     @Override
@@ -110,15 +121,19 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
 
     @Override
     public BlockedTaskManagerAdditionResult addNewBlockedTaskManagers(
-            Collection<ResourceID> newTaskManagers) {
+            Collection<BlockedTaskManager> newTaskManagers) {
         checkNotNull(newTaskManagers);
 
-        final Set<ResourceID> newlyTaskManagers = new HashSet<>();
-        for (ResourceID taskManager : newTaskManagers) {
-            AddStatus status = tryAdd(taskManager);
+        final Set<BlockedTaskManager> newlyTaskManagers = new HashSet<>();
+        final Set<BlockedTaskManager> mergedTaskManagers = new HashSet<>();
+        for (BlockedTaskManager taskManager : newTaskManagers) {
+            AddStatus status = tryAddOrMergeTaskManager(taskManager);
             switch (status) {
                 case ADDED:
                     newlyTaskManagers.add(taskManager);
+                    break;
+                case MERGED:
+                    mergedTaskManagers.add(taskManager);
                     break;
                 case NONE:
                     break;
@@ -127,7 +142,7 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
                             "Add or merge status " + status + " is not supported.");
             }
         }
-        return new BlockedTaskManagerAdditionResult(newlyTaskManagers);
+        return new BlockedTaskManagerAdditionResult(newlyTaskManagers, mergedTaskManagers);
     }
 
     @Override
@@ -139,7 +154,7 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
     @Override
     public boolean isBlockedTaskManager(ResourceID taskManagerId) {
         checkNotNull(taskManagerId);
-        return blockedTaskManagers.contains(taskManagerId);
+        return blockedTaskManagers.containsKey(taskManagerId);
     }
 
     @Override
@@ -148,8 +163,13 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
     }
 
     @Override
-    public Collection<ResourceID> getAllBlockedTaskManagers() {
-        return Collections.unmodifiableCollection(blockedTaskManagers);
+    public Set<ResourceID> getAllBlockedTaskManagerResourceIds() {
+        return Collections.unmodifiableSet(blockedTaskManagers.keySet());
+    }
+
+    @Override
+    public Collection<BlockedTaskManager> getAllBlockedTaskManagers() {
+        return Collections.unmodifiableCollection(blockedTaskManagers.values());
     }
 
     @Override
@@ -169,6 +189,21 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
             }
         }
         return removedNodes;
+    }
+
+    @Override
+    public Collection<BlockedTaskManager> removeTimeoutTaskManagers(long currentTimeMillis) {
+        Collection<BlockedTaskManager> removedTaskManagers = new ArrayList<>();
+        final Iterator<BlockedTaskManager> blockedTaskManagerIterator =
+                blockedTaskManagers.values().iterator();
+        while (blockedTaskManagerIterator.hasNext()) {
+            BlockedTaskManager blockedTaskManager = blockedTaskManagerIterator.next();
+            if (currentTimeMillis >= blockedTaskManager.getEndTimestamp()) {
+                removedTaskManagers.add(blockedTaskManager);
+                blockedTaskManagerIterator.remove();
+            }
+        }
+        return removedTaskManagers;
     }
 
     private enum AddStatus {

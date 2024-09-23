@@ -25,6 +25,7 @@ import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.api.java.tuple.Tuple3;
 import org.apache.flink.runtime.blob.TransientBlobKey;
 import org.apache.flink.runtime.blocklist.BlockedNode;
+import org.apache.flink.runtime.blocklist.BlockedTaskManager;
 import org.apache.flink.runtime.clusterframework.ApplicationStatus;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
@@ -128,7 +129,7 @@ public class TestingResourceManagerGateway implements ResourceManagerGateway {
             notifyNewBlockedNodesFunction =
                     ignored -> CompletableFuture.completedFuture(Acknowledge.get());
 
-    private volatile Function<Collection<ResourceID>, CompletableFuture<Acknowledge>>
+    private volatile Function<Collection<BlockedTaskManager>, CompletableFuture<Acknowledge>>
             notifyNewBlockedTaskManagersFunction =
                     ignored -> CompletableFuture.completedFuture(Acknowledge.get());
 
@@ -254,7 +255,7 @@ public class TestingResourceManagerGateway implements ResourceManagerGateway {
     }
 
     public void setNotifyNewBlockedTaskManagersFunction(
-            Function<Collection<ResourceID>, CompletableFuture<Acknowledge>>
+            Function<Collection<BlockedTaskManager>, CompletableFuture<Acknowledge>>
                     notifyNewBlockedTaskManagersFunction) {
         this.notifyNewBlockedTaskManagersFunction = notifyNewBlockedTaskManagersFunction;
     }
@@ -542,7 +543,7 @@ public class TestingResourceManagerGateway implements ResourceManagerGateway {
 
     @Override
     public CompletableFuture<Acknowledge> notifyNewBlockedTaskManagers(
-            Collection<ResourceID> newTaskManagers) {
+            Collection<BlockedTaskManager> newTaskManagers) {
         return notifyNewBlockedTaskManagersFunction.apply(newTaskManagers);
     }
 }

@@ -26,6 +26,7 @@ import org.apache.flink.core.execution.CheckpointType;
 import org.apache.flink.core.execution.SavepointFormatType;
 import org.apache.flink.queryablestate.KvStateID;
 import org.apache.flink.runtime.blocklist.BlockedNode;
+import org.apache.flink.runtime.blocklist.BlockedTaskManager;
 import org.apache.flink.runtime.checkpoint.CheckpointMetrics;
 import org.apache.flink.runtime.checkpoint.CheckpointStatsSnapshot;
 import org.apache.flink.runtime.checkpoint.CompletedCheckpoint;
@@ -186,7 +187,7 @@ public class TestingJobMasterGatewayBuilder {
             notifyNewBlockedNodesFunction =
                     ignored -> CompletableFuture.completedFuture(Acknowledge.get());
 
-    private Function<Collection<ResourceID>, CompletableFuture<Acknowledge>>
+    private Function<Collection<BlockedTaskManager>, CompletableFuture<Acknowledge>>
             notifyNewBlockedTaskManagersFunction =
                     ignored -> CompletableFuture.completedFuture(Acknowledge.get());
 
@@ -457,7 +458,7 @@ public class TestingJobMasterGatewayBuilder {
     }
 
     public TestingJobMasterGatewayBuilder setNotifyNewBlockedTaskManagersFunction(
-            Function<Collection<ResourceID>, CompletableFuture<Acknowledge>>
+            Function<Collection<BlockedTaskManager>, CompletableFuture<Acknowledge>>
                     notifyNewBlockedTaskManagersFunction) {
         this.notifyNewBlockedTaskManagersFunction = notifyNewBlockedTaskManagersFunction;
         return this;

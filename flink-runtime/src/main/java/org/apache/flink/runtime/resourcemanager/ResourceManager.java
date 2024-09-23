@@ -25,6 +25,7 @@ import org.apache.flink.api.common.time.Time;
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.runtime.blob.TransientBlobKey;
 import org.apache.flink.runtime.blocklist.BlockedNode;
+import org.apache.flink.runtime.blocklist.BlockedTaskManager;
 import org.apache.flink.runtime.blocklist.BlocklistContext;
 import org.apache.flink.runtime.blocklist.BlocklistHandler;
 import org.apache.flink.runtime.clusterframework.ApplicationStatus;
@@ -158,6 +159,7 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
     protected final Executor ioExecutor;
 
     private final CompletableFuture<Void> startedFuture;
+
     /** The heartbeat manager with task managers. */
     private HeartbeatManager<TaskExecutorHeartbeatPayload, Void> taskManagerHeartbeatManager;
 
@@ -923,7 +925,7 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 
     @Override
     public CompletableFuture<Acknowledge> notifyNewBlockedTaskManagers(
-            Collection<ResourceID> newTaskManagers) {
+            Collection<BlockedTaskManager> newTaskManagers) {
         blocklistHandler.addNewBlockedTaskManagers(newTaskManagers);
         return CompletableFuture.completedFuture(Acknowledge.get());
     }
@@ -1536,10 +1538,10 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
         }
 
         @Override
-        public void blockTaskManagers(Collection<ResourceID> blockedTaskManagers) {}
+        public void blockTaskManagers(Collection<BlockedTaskManager> blockedTaskManagers) {}
 
         @Override
-        public void unblockTaskManagers(Collection<ResourceID> unblockedTaskManagers) {
+        public void unblockTaskManagers(Collection<BlockedTaskManager> unblockedTaskManagers) {
             // when a node is unblocked, we should trigger the resource requirements because the
             // slots on this node become available again.
             slotManager.triggerResourceRequirementsCheck();

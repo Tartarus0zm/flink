@@ -18,8 +18,6 @@
 
 package org.apache.flink.runtime.blocklist;
 
-import org.apache.flink.runtime.clusterframework.types.ResourceID;
-
 import java.util.Collection;
 import java.util.Collections;
 
@@ -28,13 +26,21 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
 /** The result of adding new blocked taskmanagers. */
 class BlockedTaskManagerAdditionResult {
 
-    private final Collection<ResourceID> newlyAddedTaskManagers;
+    private final Collection<BlockedTaskManager> newlyAddedTaskManagers;
+    private final Collection<BlockedTaskManager> mergedTaskManagers;
 
-    BlockedTaskManagerAdditionResult(Collection<ResourceID> newlyAddedTaskManagers) {
+    BlockedTaskManagerAdditionResult(
+            Collection<BlockedTaskManager> newlyAddedTaskManagers,
+            Collection<BlockedTaskManager> mergedTaskManagers) {
         this.newlyAddedTaskManagers = checkNotNull(newlyAddedTaskManagers);
+        this.mergedTaskManagers = checkNotNull(mergedTaskManagers);
     }
 
-    public Collection<ResourceID> getNewlyAddedTaskManagers() {
+    public Collection<BlockedTaskManager> getNewlyAddedTaskManagers() {
         return Collections.unmodifiableCollection(newlyAddedTaskManagers);
+    }
+
+    public Collection<BlockedTaskManager> getMergedTaskManagers() {
+        return mergedTaskManagers;
     }
 }

@@ -30,6 +30,7 @@ import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.api.java.tuple.Tuple3;
 import org.apache.flink.api.java.tuple.Tuple5;
 import org.apache.flink.configuration.BlobServerOptions;
+import org.apache.flink.configuration.BlocklistOptions;
 import org.apache.flink.configuration.CacheAgentOptions;
 import org.apache.flink.configuration.CheckpointingOptions;
 import org.apache.flink.configuration.Configuration;
@@ -45,6 +46,7 @@ import org.apache.flink.core.io.InputSplitAssigner;
 import org.apache.flink.core.io.InputSplitSource;
 import org.apache.flink.core.testutils.OneShotLatch;
 import org.apache.flink.runtime.blocklist.BlockedNode;
+import org.apache.flink.runtime.blocklist.BlockedTaskManager;
 import org.apache.flink.runtime.blocklist.DefaultBlocklistHandler;
 import org.apache.flink.runtime.checkpoint.CheckpointProperties;
 import org.apache.flink.runtime.checkpoint.CheckpointRecoveryFactory;
@@ -2414,7 +2416,16 @@ class JobMasterTest {
 
             jobMasterGateway
                     .notifyNewBlockedTaskManagers(
-                            Collections.singleton(taskManagerLocation.getResourceID()))
+                            Collections.singleton(
+                                    new BlockedTaskManager(
+                                            taskManagerLocation.getNodeId(),
+                                            taskManagerLocation.getResourceID(),
+                                            "testBlockTaskManagersWillTriggerReleaseFreeSlots",
+                                            System.currentTimeMillis()
+                                                    + BlocklistOptions
+                                                            .BLOCKLIST_RESOURCE_TIMEOUT_DURATION
+                                                            .defaultValue()
+                                                            .toMillis())))
                     .get();
 
             assertThat(freedSlotFuture1).isDone();
@@ -2439,13 +2450,13 @@ class JobMasterTest {
             CompletableFuture<Void> jobManagerRegistrationFutureA = new CompletableFuture<>();
             CompletableFuture<Void> jobManagerRegistrationFutureB = new CompletableFuture<>();
 
-            CompletableFuture<Collection<ResourceID>> firstReceivedBlockedTaskManagersFutureOfA =
-                    new CompletableFuture<>();
-            CompletableFuture<Collection<ResourceID>> secondReceivedBlockedTaskManagersFutureOfA =
-                    new CompletableFuture<>();
+            CompletableFuture<Collection<BlockedTaskManager>>
+                    firstReceivedBlockedTaskManagersFutureOfA = new CompletableFuture<>();
+            CompletableFuture<Collection<BlockedTaskManager>>
+                    secondReceivedBlockedTaskManagersFutureOfA = new CompletableFuture<>();
 
-            CompletableFuture<Collection<ResourceID>> firstReceivedBlockedTaskManagersFutureOfB =
-                    new CompletableFuture<>();
+            CompletableFuture<Collection<BlockedTaskManager>>
+                    firstReceivedBlockedTaskManagersFutureOfB = new CompletableFuture<>();
 
             final TestingResourceManagerGateway resourceManagerGatewayA =
                     createResourceManagerGatewayForBlockTaskManager(
@@ -2464,12 +2475,15 @@ class JobMasterTest {
             // wait job manager register
             jobManagerRegistrationFutureA.get();
 
-            // add blocked node 1
-            ResourceID resourceID1 = ResourceID.generate();
-            jobMasterGateway.notifyNewBlockedTaskManagers(Collections.singleton(resourceID1)).get();
+            // add blocked taskmanager 1
+            BlockedTaskManager blockedTaskManager1 =
+                    new BlockedTaskManager("node1", ResourceID.generate(), "cause", 1L);
+            jobMasterGateway
+                    .notifyNewBlockedTaskManagers(Collections.singleton(blockedTaskManager1))
+                    .get();
 
             assertThat(firstReceivedBlockedTaskManagersFutureOfA.get())
-                    .containsExactly(resourceID1);
+                    .containsExactly(blockedTaskManager1);
 
             // notify resource manager B as leader
             notifyResourceManagerLeaderListeners(resourceManagerGatewayB);
@@ -2477,12 +2491,15 @@ class JobMasterTest {
             // wait job manager register
             jobManagerRegistrationFutureB.get();
 
-            // add blocked node 2
-            ResourceID resourceID2 = ResourceID.generate();
-            jobMasterGateway.notifyNewBlockedTaskManagers(Collections.singleton(resourceID2)).get();
+            // add blocked taskmanager 2
+            BlockedTaskManager blockedTaskManager2 =
+                    new BlockedTaskManager("node1", ResourceID.generate(), "cause", 1L);
+            jobMasterGateway
+                    .notifyNewBlockedTaskManagers(Collections.singleton(blockedTaskManager2))
+                    .get();
 
             assertThat(firstReceivedBlockedTaskManagersFutureOfB.get())
-                    .containsExactlyInAnyOrder(resourceID1, resourceID2);
+                    .containsExactlyInAnyOrder(blockedTaskManager1, blockedTaskManager2);
             assertThat(secondReceivedBlockedTaskManagersFutureOfA).isNotDone();
         }
     }
@@ -2631,8 +2648,8 @@ class JobMasterTest {
     }
 
     private TestingResourceManagerGateway createResourceManagerGatewayForBlockTaskManager(
-            CompletableFuture<Collection<ResourceID>> firstReceivedBlockedNodeFuture,
-            CompletableFuture<Collection<ResourceID>> secondReceivedBlockedNodeFuture,
+            CompletableFuture<Collection<BlockedTaskManager>> firstReceivedBlockedNodeFuture,
+            CompletableFuture<Collection<BlockedTaskManager>> secondReceivedBlockedNodeFuture,
             CompletableFuture<Void> jobManagerRegistrationFuture) {
         final TestingResourceManagerGateway resourceManagerGateway =
                 new TestingResourceManagerGateway();

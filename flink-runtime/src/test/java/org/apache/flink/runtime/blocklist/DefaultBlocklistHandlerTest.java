@@ -56,10 +56,14 @@ class DefaultBlocklistHandlerTest {
 
     @Test
     void testAddNewBlockedTaskManagers() throws Exception {
-        ResourceID resourceId1 = new ResourceID("tm1");
-        ResourceID resourceId2 = new ResourceID("tm2");
+        BlockedTaskManager taskManager1 =
+                new BlockedTaskManager("node1", new ResourceID("tm1"), "cause", 1L);
+        BlockedTaskManager taskManager2 =
+                new BlockedTaskManager("node2", new ResourceID("tm2"), "cause", 1L);
+        BlockedTaskManager taskManager2Update =
+                new BlockedTaskManager("node2", new ResourceID("tm2"), "cause", 2L);
 
-        List<List<ResourceID>> contextReceivedTaskManagers = new ArrayList<>();
+        List<List<BlockedTaskManager>> contextReceivedTaskManagers = new ArrayList<>();
 
         TestBlocklistContext context =
                 TestBlocklistContext.newBuilder()
@@ -75,26 +79,28 @@ class DefaultBlocklistHandlerTest {
             assertThat(contextReceivedTaskManagers).isEmpty();
 
             // add node1, node2
-            handler.addNewBlockedTaskManagers(Arrays.asList(resourceId1, resourceId2));
+            handler.addNewBlockedTaskManagers(Arrays.asList(taskManager1, taskManager2));
             // check listener and context
             assertThat(listener.listenerReceivedTaskManagers).hasSize(1);
             assertThat(listener.listenerReceivedTaskManagers.get(0))
-                    .containsExactlyInAnyOrder(resourceId1, resourceId2);
+                    .containsExactlyInAnyOrder(taskManager1, taskManager2);
             assertThat(contextReceivedTaskManagers).hasSize(1);
             assertThat(contextReceivedTaskManagers.get(0))
-                    .containsExactlyInAnyOrder(resourceId1, resourceId2);
+                    .containsExactlyInAnyOrder(taskManager1, taskManager2);
 
             // add node1, node2 again, should not notify context and listener
-            handler.addNewBlockedTaskManagers(Arrays.asList(resourceId1, resourceId2));
+            handler.addNewBlockedTaskManagers(Arrays.asList(taskManager1, taskManager2Update));
             assertThat(contextReceivedTaskManagers).hasSize(1);
-            assertThat(listener.listenerReceivedTaskManagers).hasSize(1);
+            assertThat(listener.listenerReceivedTaskManagers).hasSize(2);
+            assertThat(listener.listenerReceivedTaskManagers.get(1))
+                    .containsExactlyInAnyOrder(taskManager2Update);
 
             // register a new listener, will notify all items
             TestBlocklistListener listener2 = new TestBlocklistListener();
             handler.registerBlocklistListener(listener2);
             assertThat(listener2.listenerReceivedTaskManagers).hasSize(1);
             assertThat(listener2.listenerReceivedTaskManagers.get(0))
-                    .containsExactlyInAnyOrder(resourceId1, resourceId2);
+                    .containsExactlyInAnyOrder(taskManager1, taskManager2Update);
         }
     }
 
@@ -187,6 +193,48 @@ class DefaultBlocklistHandlerTest {
     }
 
     @Test
+    void testRemoveTimeoutTaskManagers() throws Exception {
+        final ComponentMainThreadExecutor mainThreadExecutor =
+                ComponentMainThreadExecutorServiceAdapter.forSingleThreadExecutor(
+                        EXECUTOR_EXTENSION.getExecutor());
+
+        final CompletableFuture<Collection<BlockedTaskManager>> unblockTaskManagersFuture =
+                new CompletableFuture<>();
+
+        final TestBlocklistContext context =
+                TestBlocklistContext.newBuilder()
+                        .setUnblockTaskManagersConsumer(unblockTaskManagersFuture::complete)
+                        .build();
+
+        try (DefaultBlocklistHandler handler =
+                createDefaultBlocklistHandler(context, mainThreadExecutor)) {
+            CompletableFuture.supplyAsync(
+                            () -> {
+                                BlockedTaskManager blockedTaskManager =
+                                        new BlockedTaskManager(
+                                                "node",
+                                                ResourceID.generate(),
+                                                "cause",
+                                                System.currentTimeMillis() + 1000L);
+                                handler.addNewBlockedTaskManagers(
+                                        Collections.singleton(blockedTaskManager));
+                                assertThat(handler.getAllBlockedTaskManagerResourceIds())
+                                        .hasSize(1);
+                                return blockedTaskManager;
+                            },
+                            mainThreadExecutor)
+                    // wait for the timeout to occur
+                    .thenAcceptBoth(
+                            unblockTaskManagersFuture,
+                            (blockedTaskManager, unblockTaskManagers) -> {
+                                assertThat(handler.getAllBlockedTaskManagerResourceIds()).isEmpty();
+                                assertThat(unblockTaskManagers).containsExactly(blockedTaskManager);
+                            })
+                    .get();
+        }
+    }
+
+    @Test
     void testIsBlockedTaskManager() throws Exception {
         ResourceID resourceID1 = ResourceID.generate();
         ResourceID resourceID2 = ResourceID.generate();
@@ -199,11 +247,13 @@ class DefaultBlocklistHandlerTest {
         taskManagerToNode.put(resourceID3, "node2");
         taskManagerToNode.put(resourceID4, "node2");
 
+        BlockedTaskManager taskManager = new BlockedTaskManager("node2", resourceID4, "cause", 1L);
+
         try (DefaultBlocklistHandler handler = createDefaultBlocklistHandler(taskManagerToNode)) {
 
             handler.addNewBlockedNodes(
                     Collections.singleton(new BlockedNode("node1", "cause", Long.MAX_VALUE)));
-            handler.addNewBlockedTaskManagers(Collections.singletonList(resourceID4));
+            handler.addNewBlockedTaskManagers(Collections.singletonList(taskManager));
 
             assertThat(handler.isBlockedTaskManager(resourceID1)).isTrue();
             assertThat(handler.isBlockedTaskManager(resourceID2)).isTrue();
@@ -248,7 +298,8 @@ class DefaultBlocklistHandlerTest {
     private static class TestBlocklistListener implements BlocklistListener {
 
         private final List<List<BlockedNode>> listenerReceivedNodes = new ArrayList<>();
-        private final List<List<ResourceID>> listenerReceivedTaskManagers = new ArrayList<>();
+        private final List<List<BlockedTaskManager>> listenerReceivedTaskManagers =
+                new ArrayList<>();
 
         @Override
         public CompletableFuture<Acknowledge> notifyNewBlockedNodes(
@@ -259,7 +310,7 @@ class DefaultBlocklistHandlerTest {
 
         @Override
         public CompletableFuture<Acknowledge> notifyNewBlockedTaskManagers(
-                Collection<ResourceID> newTaskManagers) {
+                Collection<BlockedTaskManager> newTaskManagers) {
             listenerReceivedTaskManagers.add(new ArrayList<>(newTaskManagers));
             return CompletableFuture.completedFuture(Acknowledge.get());
         }
@@ -270,15 +321,15 @@ class DefaultBlocklistHandlerTest {
 
         private final Consumer<Collection<BlockedNode>> unblockResourcesConsumer;
 
-        private final Consumer<Collection<ResourceID>> blockTaskManagersConsumer;
+        private final Consumer<Collection<BlockedTaskManager>> blockTaskManagersConsumer;
 
-        private final Consumer<Collection<ResourceID>> unblockTaskManagersConsumer;
+        private final Consumer<Collection<BlockedTaskManager>> unblockTaskManagersConsumer;
 
         private TestBlocklistContext(
                 Consumer<Collection<BlockedNode>> blockResourcesConsumer,
                 Consumer<Collection<BlockedNode>> unblockResourcesConsumer,
-                Consumer<Collection<ResourceID>> blockTaskManagersConsumer,
-                Consumer<Collection<ResourceID>> unblockTaskManagersConsumer) {
+                Consumer<Collection<BlockedTaskManager>> blockTaskManagersConsumer,
+                Consumer<Collection<BlockedTaskManager>> unblockTaskManagersConsumer) {
             this.blockResourcesConsumer = checkNotNull(blockResourcesConsumer);
             this.unblockResourcesConsumer = checkNotNull(unblockResourcesConsumer);
             this.blockTaskManagersConsumer = checkNotNull(blockTaskManagersConsumer);
@@ -296,12 +347,12 @@ class DefaultBlocklistHandlerTest {
         }
 
         @Override
-        public void blockTaskManagers(Collection<ResourceID> blockedTaskManagers) {
+        public void blockTaskManagers(Collection<BlockedTaskManager> blockedTaskManagers) {
             blockTaskManagersConsumer.accept(blockedTaskManagers);
         }
 
         @Override
-        public void unblockTaskManagers(Collection<ResourceID> unblockedTaskManagers) {
+        public void unblockTaskManagers(Collection<BlockedTaskManager> unblockedTaskManagers) {
             unblockTaskManagersConsumer.accept(unblockedTaskManagers);
         }
 
@@ -310,18 +361,20 @@ class DefaultBlocklistHandlerTest {
 
             private Consumer<Collection<BlockedNode>> unblockResourcesConsumer = ignored -> {};
 
-            private Consumer<Collection<ResourceID>> blockTaskManagersConsumer = ignored -> {};
+            private Consumer<Collection<BlockedTaskManager>> blockTaskManagersConsumer =
+                    ignored -> {};
 
-            private Consumer<Collection<ResourceID>> unblockTaskManagersConsumer = ignored -> {};
+            private Consumer<Collection<BlockedTaskManager>> unblockTaskManagersConsumer =
+                    ignored -> {};
 
             public Builder setBlockTaskManagersConsumer(
-                    Consumer<Collection<ResourceID>> blockTaskManagersConsumer) {
+                    Consumer<Collection<BlockedTaskManager>> blockTaskManagersConsumer) {
                 this.blockTaskManagersConsumer = blockTaskManagersConsumer;
                 return this;
             }
 
             public Builder setUnblockTaskManagersConsumer(
-                    Consumer<Collection<ResourceID>> unblockTaskManagersConsumer) {
+                    Consumer<Collection<BlockedTaskManager>> unblockTaskManagersConsumer) {
                 this.unblockTaskManagersConsumer = unblockTaskManagersConsumer;
                 return this;
             }

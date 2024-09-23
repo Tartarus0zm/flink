@@ -21,11 +21,22 @@ package org.apache.flink.configuration;
 import org.apache.flink.annotation.PublicEvolving;
 import org.apache.flink.annotation.docs.Documentation;
 
+import java.time.Duration;
+
 import static org.apache.flink.configuration.ConfigOptions.key;
 
 /** Configuration options for the blocklist. */
 @PublicEvolving
 public class BlocklistOptions {
+
+    /** The timeout duration of resource to remove it from blocklist. */
+    public static final ConfigOption<Duration> BLOCKLIST_RESOURCE_TIMEOUT_DURATION =
+            key("blocklist.resource.timeout-duration")
+                    .durationType()
+                    .defaultValue(Duration.ofMinutes(3))
+                    .withDescription(
+                            "The timeout duration of resource to remove it from blocklist");
+
     @Documentation.Section({Documentation.Sections.EXPERT_SCHEDULING})
     public static final ConfigOption<Boolean> BLOCKLIST_ENABLED =
             key("blocklist.enabled")
