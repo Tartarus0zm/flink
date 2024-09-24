@@ -36,7 +36,6 @@ object CalcCodeGenerator {
 
   private[flink] def generateCalcOperator(
       ctx: CodeGeneratorContext,
-      cluster: RelOptCluster,
       inputTransform: Transformation[BaseRow],
       outputType: RowType,
       config: TableConfig,
@@ -52,7 +51,6 @@ object CalcCodeGenerator {
       inputType,
       outputType,
       classOf[BoxedWrapperRow],
-      outputType.getFieldNames,
       config,
       calcProgram,
       condition,
@@ -88,7 +86,6 @@ object CalcCodeGenerator {
       inputType,
       returnType,
       outRowClass,
-      returnType.getFieldNames,
       config,
       calcProjection,
       calcCondition,
@@ -113,7 +110,6 @@ object CalcCodeGenerator {
       inputType: RowType,
       outRowType: RowType,
       outRowClass: Class[_ <: BaseRow],
-      resultFieldNames: Seq[String],
       config: TableConfig,
       calcProgram: RexProgram,
       condition: Option[RexNode],
@@ -153,23 +149,12 @@ object CalcCodeGenerator {
     }
 
     def produceProjectionCode = {
-      // we cannot use for-loop optimization if projection contains other calculations
-      // (for example "select id + 1 from T")
-      val simpleProjection = projection.forall { rexNode => rexNode.isInstanceOf[RexInputRef] }
-
-      val projectionExpression = if (simpleProjection) {
-        val inputMapping = projection.map(_.asInstanceOf[RexInputRef].getIndex).toArray
-        ProjectionCodeGenerator.generateProjectionExpression(
-          ctx, inputType, outRowType, inputMapping,
-          outRowClass, inputTerm, nullCheck = config.getNullCheck)
-      } else {
-        val projectionExprs = projection.map(exprGenerator.generateExpression)
-        exprGenerator.generateResultExpression(
-          projectionExprs,
-          outRowType,
-          outRowClass,
-          allowSplit = allowSplit)
-      }
+      val projectionExprs = projection.map(exprGenerator.generateExpression)
+      val projectionExpression = exprGenerator.generateResultExpression(
+        projectionExprs,
+        outRowType,
+        outRowClass,
+        allowSplit = allowSplit)
 
       val projectionExpressionCode = projectionExpression.code
 
