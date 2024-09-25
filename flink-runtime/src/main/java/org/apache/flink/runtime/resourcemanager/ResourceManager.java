@@ -737,7 +737,7 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 
         int blockedTaskManagers = 0;
         int totalBlockedFreeSlots = 0;
-        if (!blocklistHandler.getAllBlockedNodeIds().isEmpty()) {
+        if (!blocklistHandler.getAllBlockedRequestNodeIds().isEmpty()) {
             for (WorkerRegistration<WorkerType> registration : taskExecutors.values()) {
                 if (blocklistHandler.isBlockedTaskManager(registration.getResourceID())) {
                     blockedTaskManagers++;

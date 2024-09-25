@@ -42,7 +42,7 @@ public class NoOpBlocklistHandler implements BlocklistHandler {
     }
 
     @Override
-    public Set<String> getAllBlockedNodeIds() {
+    public Set<String> getAllBlockedRequestNodeIds() {
         return Collections.emptySet();
     }
 

@@ -2291,12 +2291,20 @@ class JobMasterTest {
 
     @Test
     void testNewlyAddedBlockedNodesWillBeSynchronizedToResourceManager() throws Exception {
+        final TestingSchedulerNG testingSchedulerNG =
+                TestingSchedulerNG.newBuilder()
+                        .setEvictTasksOnBlockedTaskManagerFunction(ignore -> null)
+                        .build();
         try (final JobMaster jobMaster =
                 new JobMasterBuilder(jobGraph, rpcService)
                         .withConfiguration(configuration)
                         .withHighAvailabilityServices(haServices)
                         .withBlocklistHandlerFactory(
                                 new DefaultBlocklistHandler.Factory(Duration.ofMillis(100L)))
+                        .withSlotPoolServiceSchedulerFactory(
+                                DefaultSlotPoolServiceSchedulerFactory.create(
+                                        TestingSlotPoolServiceBuilder.newBuilder(),
+                                        new TestingSchedulerNGFactory(testingSchedulerNG)))
                         .createJobMaster()) {
 
             jobMaster.start();
@@ -2435,12 +2443,20 @@ class JobMasterTest {
 
     @Test
     void testNewlyAddedBlockedTaskManagersWillBeSynchronizedToResourceManager() throws Exception {
+        TestingSchedulerNG testingSchedulerNG =
+                TestingSchedulerNG.newBuilder()
+                        .setEvictTasksOnBlockedTaskManagerFunction(ignore -> null)
+                        .build();
         try (final JobMaster jobMaster =
                 new JobMasterBuilder(jobGraph, rpcService)
                         .withConfiguration(configuration)
                         .withHighAvailabilityServices(haServices)
                         .withBlocklistHandlerFactory(
                                 new DefaultBlocklistHandler.Factory(Duration.ofMillis(100L)))
+                        .withSlotPoolServiceSchedulerFactory(
+                                DefaultSlotPoolServiceSchedulerFactory.create(
+                                        TestingSlotPoolServiceBuilder.newBuilder(),
+                                        new TestingSchedulerNGFactory(testingSchedulerNG)))
                         .createJobMaster()) {
 
             jobMaster.start();
@@ -2477,7 +2493,7 @@ class JobMasterTest {
 
             // add blocked taskmanager 1
             BlockedTaskManager blockedTaskManager1 =
-                    new BlockedTaskManager("node1", ResourceID.generate(), "cause", 1L);
+                    new BlockedTaskManager("node1", ResourceID.generate(), "cause", Long.MAX_VALUE);
             jobMasterGateway
                     .notifyNewBlockedTaskManagers(Collections.singleton(blockedTaskManager1))
                     .get();
@@ -2493,7 +2509,7 @@ class JobMasterTest {
 
             // add blocked taskmanager 2
             BlockedTaskManager blockedTaskManager2 =
-                    new BlockedTaskManager("node1", ResourceID.generate(), "cause", 1L);
+                    new BlockedTaskManager("node1", ResourceID.generate(), "cause", Long.MAX_VALUE);
             jobMasterGateway
                     .notifyNewBlockedTaskManagers(Collections.singleton(blockedTaskManager2))
                     .get();

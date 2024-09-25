@@ -288,6 +288,10 @@ public class DefaultSchedulerBuilder {
     }
 
     public DefaultSchedulerBuilder setBlocklistOperations(BlocklistOperations blocklistOperations) {
+        if (blocklistOperations == null) {
+            return this;
+        }
+
         this.blocklistOperations = blocklistOperations;
         return this;
     }

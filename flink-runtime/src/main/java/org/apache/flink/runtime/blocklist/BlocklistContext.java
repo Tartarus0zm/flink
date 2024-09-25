@@ -20,6 +20,8 @@ package org.apache.flink.runtime.blocklist;
 
 import java.util.Collection;
 
+import static org.apache.flink.util.Preconditions.checkNotNull;
+
 /** This class is responsible for blocking and unblocking resources. */
 public interface BlocklistContext {
 
@@ -50,4 +52,40 @@ public interface BlocklistContext {
      * @param unblockedTaskManagers the nodes to unblock resources
      */
     void unblockTaskManagers(Collection<BlockedTaskManager> unblockedTaskManagers);
+
+    /**
+     * Indicate blocked node/taskmanager type which decide how to process it.
+     *
+     * <p>eg: PENDING(Not to process it) FORBID_REQUEST(Just forbid resourcemanager to request
+     * resource on it) FORBID_ALLOCATE(Based on FORBID_REQUEST and forbid slot pool/manager to
+     * allocate slot to job) EVICTION(Evict taskmanager or node)
+     */
+    enum BlockedType {
+        PENDING(3),
+        FORBID_REQUEST(2),
+        FORBID_ALLOCATE(1),
+        EVICT(0);
+
+        private final int priority;
+
+        BlockedType(int priority) {
+            this.priority = priority;
+        }
+
+        public int getPriority() {
+            return priority;
+        }
+
+        public static boolean isForbidAllocateResource(BlockedType blockedType) {
+            return checkNotNull(blockedType).getPriority() <= FORBID_ALLOCATE.getPriority();
+        }
+
+        public static boolean isForbidRequestResource(BlockedType blockedType) {
+            return checkNotNull(blockedType).getPriority() < PENDING.getPriority();
+        }
+
+        public static boolean isEvictResource(BlockedType blockedType) {
+            return checkNotNull(blockedType).getPriority() == EVICT.getPriority();
+        }
+    }
 }

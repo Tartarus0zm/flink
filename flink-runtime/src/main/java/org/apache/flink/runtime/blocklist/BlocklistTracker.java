@@ -46,18 +46,26 @@ public interface BlocklistTracker {
             Collection<BlockedTaskManager> newTaskManagers);
 
     /**
-     * Returns whether the given node is blocked.
+     * Returns whether the given node is blocked to request resource on it.
      *
      * @param nodeId ID of the node to query
-     * @return true if the given node is blocked, otherwise false
+     * @return true if the given node is blocked to request resource on it, otherwise false
      */
-    boolean isBlockedNode(String nodeId);
+    boolean isBlockedRequestNode(String nodeId);
 
     /**
-     * Returns whether the given taskmanager is blocked.
+     * Returns whether the given node is blocked to allocate resource on it.
+     *
+     * @param nodeId ID of the node to query
+     * @return true if the given node is blocked to allocate resource on it, otherwise false
+     */
+    boolean isBlockedAllocateNode(String nodeId);
+
+    /**
+     * Returns whether the given taskmanager is blocked to allocate resource on it.
      *
      * @param taskManagerId ID of the task manager to query
-     * @return true if the given task manager is blocked, otherwise false
+     * @return true if the given task manager is blocked to allocate resource on it, otherwise false
      */
     boolean isBlockedTaskManager(ResourceID taskManagerId);
 

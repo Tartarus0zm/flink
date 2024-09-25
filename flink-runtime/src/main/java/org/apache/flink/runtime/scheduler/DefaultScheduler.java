@@ -24,16 +24,17 @@ import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.core.failure.FailureEnricher;
 import org.apache.flink.core.failure.FailureEnricher.Context;
-import org.apache.flink.runtime.blocklist.BlockedTaskManager;
 import org.apache.flink.runtime.blocklist.BlocklistOperations;
 import org.apache.flink.runtime.checkpoint.CheckpointRecoveryFactory;
 import org.apache.flink.runtime.checkpoint.CheckpointsCleaner;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.executiongraph.Execution;
 import org.apache.flink.runtime.executiongraph.ExecutionJobVertex;
+import org.apache.flink.runtime.executiongraph.ExecutionVertex;
 import org.apache.flink.runtime.executiongraph.IOMetrics;
 import org.apache.flink.runtime.executiongraph.JobStatusListener;
 import org.apache.flink.runtime.executiongraph.failover.ExecutionFailureHandler;
@@ -56,6 +57,8 @@ import org.apache.flink.runtime.scheduler.strategy.SchedulingStrategyFactory;
 import org.apache.flink.runtime.scheduler.strategy.SchedulingTopology;
 import org.apache.flink.runtime.shuffle.ShuffleMaster;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
+import org.apache.flink.util.CollectionUtil;
+import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.concurrent.FutureUtils;
 import org.apache.flink.util.concurrent.ScheduledExecutor;
 
@@ -338,7 +341,7 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 
     protected void maybeRestartTasks(final FailureHandlingResult failureHandlingResult) {
         if (failureHandlingResult.canRestart()) {
-            restartTasksWithDelay(failureHandlingResult, Collections.emptyList());
+            restartTasksWithDelay(failureHandlingResult);
         } else {
             failJob(
                     failureHandlingResult.getError(),
@@ -347,9 +350,7 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
         }
     }
 
-    protected void restartTasksWithDelay(
-            final FailureHandlingResult failureHandlingResult,
-            Collection<BlockedTaskManager> blockedTaskManagers) {
+    protected void restartTasksWithDelay(final FailureHandlingResult failureHandlingResult) {
         final Set<ExecutionVertexID> verticesToRestart =
                 failureHandlingResult.getVerticesToRestart();
 
@@ -370,7 +371,10 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
                     verticesToRestart.size(),
                     failureHandlingResult.getFailedExecution().get().getAttemptId());
         } else {
-            log.info("{} tasks will be restarted to greyscale upgrade.", verticesToRestart.size());
+            log.info(
+                    "{} tasks will be restarted caused by ",
+                    verticesToRestart.size(),
+                    failureHandlingResult.getError());
         }
 
         addVerticesToRestartPending(verticesToRestart);
@@ -384,8 +388,6 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
                         FutureUtils.assertNoException(
                                 cancelFuture.thenRunAsync(
                                         () -> {
-                                            blocklistOperations.addNewBlockedTaskManagers(
-                                                    blockedTaskManagers);
                                             archiveFromFailureHandlingResult(
                                                     failureHandlingResultSnapshot);
                                             restartTasks(executionVertexVersions, globalRecovery);
@@ -476,6 +478,43 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 
     private Execution getCurrentExecutionOfVertex(ExecutionVertexID executionVertexId) {
         return getExecutionVertex(executionVertexId).getCurrentExecutionAttempt();
+    }
+
+    public void evictTasksOnBlockedTaskManager(Collection<ResourceID> resourceIds) {
+        if (CollectionUtil.isNullOrEmpty(resourceIds)) {
+            return;
+        }
+
+        Set<ExecutionVertexID> executionsToRestart = new HashSet<>();
+        for (ExecutionVertex executionVertex : getExecutionGraph().getAllExecutionVertices()) {
+            if (executionsToRestart.contains(executionVertex.getID())) {
+                continue;
+            }
+
+            if (resourceIds.contains(
+                    executionVertex.getCurrentAssignedResourceLocation().getResourceID())) {
+                executionsToRestart.addAll(
+                        failoverStrategy.getTasksNeedingRestart(
+                                executionVertex.getID(),
+                                new FlinkException(
+                                        "Get all tasks that need to be restarted due to the restart of a task on blocked resource.")));
+            }
+        }
+
+        if (CollectionUtil.isNullOrEmpty(executionsToRestart)) {
+            log.info("Not found executions to evict on blocked resourceIds {}", resourceIds);
+            return;
+        }
+
+        restartTasksWithDelay(
+                FailureHandlingResult.restartable(
+                        null,
+                        new FlinkException("Evict the task for it deployed on blocked resource"),
+                        System.currentTimeMillis(),
+                        CompletableFuture.completedFuture(Collections.emptyMap()),
+                        executionsToRestart,
+                        0,
+                        false));
     }
 
     // ------------------------------------------------------------------------

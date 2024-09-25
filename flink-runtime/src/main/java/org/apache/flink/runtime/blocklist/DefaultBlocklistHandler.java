@@ -143,28 +143,36 @@ public class DefaultBlocklistHandler implements BlocklistHandler, AutoCloseable 
 
         BlockedNodeAdditionResult result = blocklistTracker.addNewBlockedNodes(newNodes);
         Collection<BlockedNode> newlyAddedNodes = result.getNewlyAddedNodes();
+        Collection<BlockedNode> evictedNodes = result.getEvictedNodes();
+        Collection<BlockedNode> newlyBlockedNodes =
+                Stream.concat(newlyAddedNodes.stream(), evictedNodes.stream())
+                        .collect(Collectors.toSet());
         Collection<BlockedNode> allNodes =
                 Stream.concat(newlyAddedNodes.stream(), result.getMergedNodes().stream())
                         .collect(Collectors.toList());
 
-        if (!newlyAddedNodes.isEmpty()) {
+        if (!newlyBlockedNodes.isEmpty()) {
             if (log.isDebugEnabled()) {
                 log.debug(
                         "Newly added {} blocked nodes, details: {}."
+                                + " Evict {} blocked nodes currently, details: {}."
                                 + " Total {} blocked nodes currently, details: {}.",
                         newlyAddedNodes.size(),
                         newlyAddedNodes,
+                        evictedNodes.size(),
+                        evictedNodes,
                         blocklistTracker.getAllBlockedNodes().size(),
                         blocklistTracker.getAllBlockedNodes());
             } else {
                 log.info(
-                        "Newly added {} blocked nodes. Total {} blocked nodes currently.",
+                        "Newly added {} blocked nodes. Evicted {} blocked nodes. Total {} blocked nodes currently.",
                         newlyAddedNodes.size(),
+                        evictedNodes.size(),
                         blocklistTracker.getAllBlockedNodes().size());
             }
 
             blocklistListeners.forEach(listener -> listener.notifyNewBlockedNodes(allNodes));
-            blocklistContext.blockResources(newlyAddedNodes);
+            blocklistContext.blockResources(newlyBlockedNodes);
         } else if (!allNodes.isEmpty()) {
             blocklistListeners.forEach(listener -> listener.notifyNewBlockedNodes(allNodes));
         }
@@ -181,30 +189,38 @@ public class DefaultBlocklistHandler implements BlocklistHandler, AutoCloseable 
         BlockedTaskManagerAdditionResult result =
                 blocklistTracker.addNewBlockedTaskManagers(newTaskManagers);
         Collection<BlockedTaskManager> newlyAddedTaskManagers = result.getNewlyAddedTaskManagers();
+        Collection<BlockedTaskManager> evictedTaskManagers = result.getEvictedTaskManagers();
+        Collection<BlockedTaskManager> newlyBlockedTaskManagers =
+                Stream.concat(newlyAddedTaskManagers.stream(), evictedTaskManagers.stream())
+                        .collect(Collectors.toSet());
         Collection<BlockedTaskManager> allTaskManagers =
                 Stream.concat(
                                 newlyAddedTaskManagers.stream(),
                                 result.getMergedTaskManagers().stream())
                         .collect(Collectors.toList());
-        if (!newlyAddedTaskManagers.isEmpty()) {
+        if (!newlyBlockedTaskManagers.isEmpty()) {
             if (log.isDebugEnabled()) {
                 log.debug(
                         "Newly added {} blocked task managers, details: {}."
+                                + " Evicted {} blocked task managers, details: {}."
                                 + " Total {} blocked task managers currently, details: {}.",
                         newlyAddedTaskManagers.size(),
                         newlyAddedTaskManagers,
+                        evictedTaskManagers.size(),
+                        evictedTaskManagers,
                         blocklistTracker.getAllBlockedNodes().size(),
                         blocklistTracker.getAllBlockedNodes());
             } else {
                 log.info(
-                        "Newly added {} blocked task managers. Total {} blocked nodes currently.",
+                        "Newly added {} blocked task managers. Evicted {} blocked task managers. Total {} blocked nodes currently.",
                         newlyAddedTaskManagers.size(),
+                        evictedTaskManagers.size(),
                         blocklistTracker.getAllBlockedNodes().size());
             }
 
             blocklistListeners.forEach(
                     listener -> listener.notifyNewBlockedTaskManagers(allTaskManagers));
-            blocklistContext.blockTaskManagers(newlyAddedTaskManagers);
+            blocklistContext.blockTaskManagers(newlyBlockedTaskManagers);
         } else if (!allTaskManagers.isEmpty()) {
             blocklistListeners.forEach(
                     listener -> listener.notifyNewBlockedTaskManagers(allTaskManagers));
@@ -215,22 +231,26 @@ public class DefaultBlocklistHandler implements BlocklistHandler, AutoCloseable 
     public boolean isBlockedTaskManager(ResourceID taskManagerId) {
         assertRunningInMainThread();
         String nodeId = taskManagerNodeIdRetriever.apply(taskManagerId);
-        return blocklistTracker.isBlockedNode(nodeId)
+        return blocklistTracker.isBlockedAllocateNode(nodeId)
                 || blocklistTracker.isBlockedTaskManager(taskManagerId);
     }
 
     @Override
-    public Set<String> getAllBlockedNodeIds() {
+    public Set<String> getAllBlockedRequestNodeIds() {
         assertRunningInMainThread();
 
-        return blocklistTracker.getAllBlockedNodeIds();
+        return blocklistTracker.getAllBlockedNodeIds().stream()
+                .filter(blocklistTracker::isBlockedRequestNode)
+                .collect(Collectors.toSet());
     }
 
     @Override
     public Set<ResourceID> getAllBlockedTaskManagerResourceIds() {
         assertRunningInMainThread();
 
-        return blocklistTracker.getAllBlockedTaskManagerResourceIds();
+        return blocklistTracker.getAllBlockedTaskManagerResourceIds().stream()
+                .filter(this::isBlockedTaskManager)
+                .collect(Collectors.toSet());
     }
 
     @Override

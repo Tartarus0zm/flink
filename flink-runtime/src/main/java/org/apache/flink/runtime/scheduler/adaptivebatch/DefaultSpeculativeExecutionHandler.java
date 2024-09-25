@@ -26,6 +26,7 @@ import org.apache.flink.metrics.Counter;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.metrics.SimpleCounter;
 import org.apache.flink.runtime.blocklist.BlockedNode;
+import org.apache.flink.runtime.blocklist.BlocklistContext;
 import org.apache.flink.runtime.blocklist.BlocklistOperations;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.execution.ExecutionState;
@@ -259,7 +260,8 @@ public class DefaultSpeculativeExecutionHandler
                                             new BlockedNode(
                                                     nodeId,
                                                     "Node is detected to be slow.",
-                                                    blockedEndTimestamp))
+                                                    blockedEndTimestamp,
+                                                    BlocklistContext.BlockedType.FORBID_ALLOCATE))
                             .collect(Collectors.toList());
             blocklistOperations.addNewBlockedNodes(nodesToBlock);
         }

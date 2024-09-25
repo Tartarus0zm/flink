@@ -33,8 +33,16 @@ public class BlockedTaskManagerTest {
                 new BlockedTaskManager("node", new ResourceID("tm"), "cause", 1L);
         BlockedTaskManager taskManager2 =
                 new BlockedTaskManager("node", new ResourceID("tm"), "cause", 1L);
+        BlockedTaskManager taskManager3 =
+                new BlockedTaskManager(
+                        "node",
+                        new ResourceID("tm"),
+                        "cause",
+                        1L,
+                        BlocklistContext.BlockedType.FORBID_ALLOCATE);
 
         assertThat(taskManager1).isEqualTo(taskManager2);
+        assertThat(taskManager1).isEqualTo(taskManager3);
     }
 
     @Test
@@ -49,10 +57,18 @@ public class BlockedTaskManagerTest {
                 new BlockedTaskManager("node1", new ResourceID("tm1"), "cause2", 1L);
         BlockedTaskManager blockedTaskManager5 =
                 new BlockedTaskManager("node1", new ResourceID("tm1"), "cause1", 2L);
+        BlockedTaskManager blockedTaskManager6 =
+                new BlockedTaskManager(
+                        "node1",
+                        new ResourceID("tm1"),
+                        "cause1",
+                        1L,
+                        BlocklistContext.BlockedType.PENDING);
 
         assertThat(blockedTaskManager1).isNotEqualTo(blockedTaskManager2);
         assertThat(blockedTaskManager1).isNotEqualTo(blockedTaskManager3);
         assertThat(blockedTaskManager1).isNotEqualTo(blockedTaskManager4);
         assertThat(blockedTaskManager1).isNotEqualTo(blockedTaskManager5);
+        assertThat(blockedTaskManager1).isNotEqualTo(blockedTaskManager6);
     }
 }

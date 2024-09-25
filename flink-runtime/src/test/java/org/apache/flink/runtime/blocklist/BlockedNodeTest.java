@@ -29,7 +29,10 @@ class BlockedNodeTest {
     void testEquals() {
         BlockedNode blockedNode1 = new BlockedNode("node", "cause", 1L);
         BlockedNode blockedNode2 = new BlockedNode("node", "cause", 1L);
+        BlockedNode blockedNode3 =
+                new BlockedNode("node", "cause", 1L, BlocklistContext.BlockedType.FORBID_ALLOCATE);
         assertThat(blockedNode1).isEqualTo(blockedNode2);
+        assertThat(blockedNode1).isEqualTo(blockedNode3);
     }
 
     @Test
@@ -38,9 +41,12 @@ class BlockedNodeTest {
         BlockedNode blockedNode2 = new BlockedNode("node2", "cause1", 1L);
         BlockedNode blockedNode3 = new BlockedNode("node1", "cause2", 1L);
         BlockedNode blockedNode4 = new BlockedNode("node1", "cause1", 2L);
+        BlockedNode blockedNode5 =
+                new BlockedNode("node1", "cause1", 1L, BlocklistContext.BlockedType.PENDING);
 
         assertThat(blockedNode1).isNotEqualTo(blockedNode2);
         assertThat(blockedNode1).isNotEqualTo(blockedNode3);
         assertThat(blockedNode1).isNotEqualTo(blockedNode4);
+        assertThat(blockedNode1).isNotEqualTo(blockedNode5);
     }
 }

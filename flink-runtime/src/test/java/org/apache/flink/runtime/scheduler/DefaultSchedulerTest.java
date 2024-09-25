@@ -31,6 +31,9 @@ import org.apache.flink.core.failure.TestingFailureEnricher;
 import org.apache.flink.core.testutils.OneShotLatch;
 import org.apache.flink.core.testutils.ScheduledTask;
 import org.apache.flink.metrics.Gauge;
+import org.apache.flink.runtime.blocklist.BlockedNode;
+import org.apache.flink.runtime.blocklist.BlockedTaskManager;
+import org.apache.flink.runtime.blocklist.BlocklistOperations;
 import org.apache.flink.runtime.checkpoint.CheckpointCoordinator;
 import org.apache.flink.runtime.checkpoint.CheckpointIDCounter;
 import org.apache.flink.runtime.checkpoint.CheckpointRecoveryFactory;
@@ -42,6 +45,7 @@ import org.apache.flink.runtime.checkpoint.StandaloneCompletedCheckpointStore;
 import org.apache.flink.runtime.checkpoint.TestingCheckpointRecoveryFactory;
 import org.apache.flink.runtime.checkpoint.TestingCompletedCheckpointStore;
 import org.apache.flink.runtime.checkpoint.hooks.TestMasterHook;
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutorServiceAdapter;
@@ -117,6 +121,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
@@ -315,7 +320,9 @@ public class DefaultSchedulerTest extends TestLogger {
         final JobGraph jobGraph = singleJobVertexJobGraph(2);
         final JobVertex onlyJobVertex = getOnlyJobVertex(jobGraph);
 
-        final DefaultScheduler scheduler = createSchedulerAndStartScheduling(jobGraph);
+        TestBlocklistOperations testBlocklistOperations = new TestBlocklistOperations();
+        final DefaultScheduler scheduler =
+                createSchedulerAndStartScheduling(jobGraph, testBlocklistOperations);
         final ExecutionVertexID executionVertexId0 =
                 new ExecutionVertexID(onlyJobVertex.getID(), 0);
         final ExecutionVertexID executionVertexId1 =
@@ -326,6 +333,8 @@ public class DefaultSchedulerTest extends TestLogger {
                 Collections.emptyMap(),
                 "abc.jar",
                 false);
+
+        assertThat(testBlocklistOperations.getAllBlockedTaskManagerIds()).hasSize(0);
         final ExecutionAttemptID attemptId =
                 scheduler
                         .requestJob()
@@ -356,7 +365,9 @@ public class DefaultSchedulerTest extends TestLogger {
 
         executionSlotAllocatorFactory = new TestExecutionSlotAllocatorFactory(logicalSlotBuilder);
 
-        final DefaultScheduler scheduler = createSchedulerAndStartScheduling(jobGraph);
+        TestBlocklistOperations testBlocklistOperations = new TestBlocklistOperations();
+        final DefaultScheduler scheduler =
+                createSchedulerAndStartScheduling(jobGraph, testBlocklistOperations);
         final ExecutionVertexID executionVertexId0 =
                 new ExecutionVertexID(onlyJobVertex.getID(), 0);
         final ExecutionVertexID executionVertexId1 =
@@ -367,6 +378,10 @@ public class DefaultSchedulerTest extends TestLogger {
                 Collections.emptyMap(),
                 "abc.jar",
                 true);
+
+        assertThat(testBlocklistOperations.getAllBlockedTaskManagerIds())
+                .containsExactly(taskManagerLocation.getResourceID());
+
         final ExecutionAttemptID attemptId0 =
                 scheduler
                         .requestJob()
@@ -410,7 +425,10 @@ public class DefaultSchedulerTest extends TestLogger {
 
         executionSlotAllocatorFactory = new TestExecutionSlotAllocatorFactory(logicalSlotBuilder);
 
-        final DefaultScheduler scheduler = createSchedulerAndStartScheduling(jobGraph);
+        TestBlocklistOperations testBlocklistOperations = new TestBlocklistOperations();
+        final DefaultScheduler scheduler =
+                createSchedulerAndStartScheduling(jobGraph, testBlocklistOperations);
+
         final ExecutionVertexID executionVertexId0 =
                 new ExecutionVertexID(onlyJobVertex.getID(), 0);
         final ExecutionVertexID executionVertexId1 =
@@ -428,6 +446,10 @@ public class DefaultSchedulerTest extends TestLogger {
                 Collections.singletonMap("a", "d,b"),
                 "",
                 false);
+
+        assertThat(testBlocklistOperations.getAllBlockedTaskManagerIds())
+                .containsExactly(taskManagerLocation.getResourceID());
+
         final ExecutionAttemptID attemptId0 =
                 scheduler
                         .requestJob()
@@ -471,7 +493,9 @@ public class DefaultSchedulerTest extends TestLogger {
 
         executionSlotAllocatorFactory = new TestExecutionSlotAllocatorFactory(logicalSlotBuilder);
 
-        final DefaultScheduler scheduler = createSchedulerAndStartScheduling(jobGraph);
+        TestBlocklistOperations testBlocklistOperations = new TestBlocklistOperations();
+        final DefaultScheduler scheduler =
+                createSchedulerAndStartScheduling(jobGraph, testBlocklistOperations);
         final ExecutionVertexID executionVertexId0 =
                 new ExecutionVertexID(onlyJobVertex.getID(), 0);
         final ExecutionVertexID executionVertexId1 =
@@ -489,6 +513,9 @@ public class DefaultSchedulerTest extends TestLogger {
                 Collections.singletonMap("a", "b,c"),
                 "",
                 true);
+
+        assertThat(testBlocklistOperations.getAllBlockedTaskManagerIds()).hasSize(0);
+
         final ExecutionAttemptID attemptId0 =
                 scheduler
                         .requestJob()
@@ -520,7 +547,9 @@ public class DefaultSchedulerTest extends TestLogger {
 
         executionSlotAllocatorFactory = new TestExecutionSlotAllocatorFactory(logicalSlotBuilder);
 
-        final DefaultScheduler scheduler = createSchedulerAndStartScheduling(jobGraph);
+        TestBlocklistOperations testBlocklistOperations = new TestBlocklistOperations();
+        final DefaultScheduler scheduler =
+                createSchedulerAndStartScheduling(jobGraph, testBlocklistOperations);
         final ExecutionVertexID executionVertexId0 =
                 new ExecutionVertexID(onlyJobVertex.getID(), 0);
         final ExecutionVertexID executionVertexId1 =
@@ -538,6 +567,10 @@ public class DefaultSchedulerTest extends TestLogger {
                 Collections.emptyMap(),
                 "b.jar",
                 false);
+
+        assertThat(testBlocklistOperations.getAllBlockedTaskManagerIds())
+                .containsExactly(taskManagerLocation.getResourceID());
+
         final ExecutionAttemptID attemptId0 =
                 scheduler
                         .requestJob()
@@ -581,7 +614,9 @@ public class DefaultSchedulerTest extends TestLogger {
 
         executionSlotAllocatorFactory = new TestExecutionSlotAllocatorFactory(logicalSlotBuilder);
 
-        final DefaultScheduler scheduler = createSchedulerAndStartScheduling(jobGraph);
+        TestBlocklistOperations testBlocklistOperations = new TestBlocklistOperations();
+        final DefaultScheduler scheduler =
+                createSchedulerAndStartScheduling(jobGraph, testBlocklistOperations);
         final ExecutionVertexID executionVertexId0 =
                 new ExecutionVertexID(onlyJobVertex.getID(), 0);
         final ExecutionVertexID executionVertexId1 =
@@ -599,6 +634,9 @@ public class DefaultSchedulerTest extends TestLogger {
                 Collections.emptyMap(),
                 "a.jar",
                 true);
+
+        assertThat(testBlocklistOperations.getAllBlockedTaskManagerIds()).hasSize(0);
+
         final ExecutionAttemptID attemptId0 =
                 scheduler
                         .requestJob()
@@ -662,6 +700,35 @@ public class DefaultSchedulerTest extends TestLogger {
                 testExecutionOperations.getDeployedVertices();
         final ExecutionVertexID executionVertexId = new ExecutionVertexID(onlyJobVertex.getID(), 0);
         assertThat(deployedExecutionVertices).contains(executionVertexId, executionVertexId);
+    }
+
+    @Test
+    void restartAfterEvictBlockedResource() {
+        final JobGraph jobGraph = singleJobVertexJobGraph(2);
+        final DefaultScheduler scheduler = createSchedulerAndStartScheduling(jobGraph);
+
+        Set<ResourceID> blockedTaskManagerIds = new HashSet<>();
+        List<ExecutionAttemptID> executionAttemptIds = new ArrayList<>();
+        for (ExecutionVertex executionVertex :
+                scheduler.getExecutionGraph().getAllExecutionVertices()) {
+            blockedTaskManagerIds.add(
+                    executionVertex.getCurrentAssignedResourceLocation().getResourceID());
+            executionAttemptIds.add(executionVertex.getCurrentExecutionAttempt().getAttemptId());
+        }
+
+        scheduler.evictTasksOnBlockedTaskManager(blockedTaskManagerIds);
+
+        assertThat(executionAttemptIds.size())
+                .isEqualTo(testExecutionOperations.getCanceledExecutions().size());
+        assertThat(executionAttemptIds)
+                .containsAll(testExecutionOperations.getCanceledExecutions());
+
+        taskRestartExecutor.triggerScheduledTasks();
+
+        assertThat(executionAttemptIds.size())
+                .isEqualTo(testExecutionOperations.getDeployedExecutions().size());
+        assertThat(executionAttemptIds)
+                .containsAll(testExecutionOperations.getDeployedExecutions());
     }
 
     @Test
@@ -2388,6 +2455,23 @@ public class DefaultSchedulerTest extends TestLogger {
         }
     }
 
+    private DefaultScheduler createSchedulerAndStartScheduling(
+            final JobGraph jobGraph, final BlocklistOperations blocklistOperations) {
+
+        try {
+            ComponentMainThreadExecutor mainThreadExecutor =
+                    ComponentMainThreadExecutorServiceAdapter.forMainThread();
+            final DefaultScheduler scheduler =
+                    createSchedulerBuilder(jobGraph, mainThreadExecutor, Collections.emptySet())
+                            .setBlocklistOperations(blocklistOperations)
+                            .build();
+            mainThreadExecutor.execute(scheduler::startScheduling);
+            return scheduler;
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
     private DefaultScheduler createScheduler(
             final JobGraph jobGraph,
             final ComponentMainThreadExecutor mainThreadExecutor,
@@ -2551,5 +2635,31 @@ public class DefaultSchedulerTest extends TestLogger {
         Preconditions.checkState(
                 scheduler.updateTaskExecutionState(
                         new TaskExecutionState(attemptId, ExecutionState.RUNNING)));
+    }
+
+    /** Test class for {@link BlocklistOperations}. */
+    public static class TestBlocklistOperations implements BlocklistOperations {
+        private final List<BlockedNode> blockedNodes = new ArrayList<>();
+        private final List<BlockedTaskManager> blockedTaskManagers = new ArrayList<>();
+
+        @Override
+        public void addNewBlockedNodes(Collection<BlockedNode> newNodes) {
+            blockedNodes.addAll(newNodes);
+        }
+
+        @Override
+        public void addNewBlockedTaskManagers(Collection<BlockedTaskManager> newTaskManagers) {
+            blockedTaskManagers.addAll(newTaskManagers);
+        }
+
+        public Set<String> getAllBlockedNodeIds() {
+            return blockedNodes.stream().map(BlockedNode::getNodeId).collect(Collectors.toSet());
+        }
+
+        public Set<ResourceID> getAllBlockedTaskManagerIds() {
+            return blockedTaskManagers.stream()
+                    .map(BlockedTaskManager::getResourceId)
+                    .collect(Collectors.toSet());
+        }
     }
 }

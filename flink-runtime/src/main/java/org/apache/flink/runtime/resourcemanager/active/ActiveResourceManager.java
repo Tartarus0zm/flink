@@ -197,7 +197,7 @@ public class ActiveResourceManager<WorkerType extends ResourceIDRetrievable>
                     this,
                     new GatewayMainThreadExecutor(),
                     ioExecutor,
-                    blocklistHandler::getAllBlockedNodeIds);
+                    blocklistHandler::getAllBlockedRequestNodeIds);
         } catch (Exception e) {
             throw new ResourceManagerException("Cannot initialize resource provider.", e);
         }

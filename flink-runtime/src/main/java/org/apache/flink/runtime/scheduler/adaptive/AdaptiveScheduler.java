@@ -45,6 +45,7 @@ import org.apache.flink.runtime.checkpoint.CompletedCheckpoint;
 import org.apache.flink.runtime.checkpoint.CompletedCheckpointStore;
 import org.apache.flink.runtime.checkpoint.TaskStateSnapshot;
 import org.apache.flink.runtime.client.JobExecutionException;
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.deployment.TaskDeploymentDescriptorFactory;
@@ -840,6 +841,12 @@ public class AdaptiveScheduler
             boolean diffWithOrigin) {
         throw new UnsupportedOperationException(
                 "Adaptive scheduler do not support greyscale upgrade.");
+    }
+
+    @Override
+    public void evictTasksOnBlockedTaskManager(Collection<ResourceID> blockedTaskManagerIds) {
+        throw new UnsupportedOperationException(
+                "Adaptive scheduler do not support evict tasks on blocked taskmanager");
     }
 
     // ----------------------------------------------------------------

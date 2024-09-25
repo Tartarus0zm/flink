@@ -18,9 +18,10 @@
 
 package org.apache.flink.runtime.blocklist;
 
-import java.io.Serializable;
+import org.apache.flink.annotation.VisibleForTesting;
 
-import static org.apache.flink.util.Preconditions.checkNotNull;
+import java.io.Serializable;
+import java.util.Objects;
 
 /** This class represents a blocked node record. */
 public class BlockedNode implements Serializable {
@@ -33,10 +34,22 @@ public class BlockedNode implements Serializable {
 
     private final long endTimestamp;
 
+    private BlocklistContext.BlockedType blockedType;
+
+    @VisibleForTesting
     public BlockedNode(String nodeId, String cause, long endTimestamp) {
-        this.nodeId = checkNotNull(nodeId);
-        this.cause = checkNotNull(cause);
+        this(nodeId, cause, endTimestamp, BlocklistContext.BlockedType.FORBID_ALLOCATE);
+    }
+
+    public BlockedNode(
+            String nodeId,
+            String cause,
+            long endTimestamp,
+            BlocklistContext.BlockedType blockedType) {
+        this.nodeId = nodeId;
+        this.cause = cause;
         this.endTimestamp = endTimestamp;
+        this.blockedType = blockedType;
     }
 
     public String getNodeId() {
@@ -51,6 +64,14 @@ public class BlockedNode implements Serializable {
         return endTimestamp;
     }
 
+    public BlocklistContext.BlockedType getBlockedType() {
+        return blockedType;
+    }
+
+    public void setBlockedType(BlocklistContext.BlockedType blockedType) {
+        this.blockedType = blockedType;
+    }
+
     @Override
     public boolean equals(Object obj) {
         if (obj == this) {
@@ -59,10 +80,16 @@ public class BlockedNode implements Serializable {
             BlockedNode other = (BlockedNode) obj;
             return nodeId.equals(other.nodeId)
                     && cause.equals(other.cause)
-                    && endTimestamp == other.endTimestamp;
+                    && endTimestamp == other.endTimestamp
+                    && blockedType == other.blockedType;
         } else {
             return false;
         }
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(nodeId, cause, endTimestamp, blockedType);
     }
 
     @Override
@@ -70,10 +97,12 @@ public class BlockedNode implements Serializable {
         return "BlockedNode{"
                 + "id:"
                 + nodeId
-                + ",cause:"
+                + ", cause:"
                 + cause
-                + ",endTimestamp:"
+                + ", endTimestamp:"
                 + endTimestamp
+                + ", blockedType:"
+                + blockedType
                 + "}";
     }
 }

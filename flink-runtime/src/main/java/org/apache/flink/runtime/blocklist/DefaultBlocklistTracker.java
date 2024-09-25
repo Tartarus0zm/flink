@@ -24,7 +24,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
@@ -99,6 +98,7 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
 
         final Map<String, BlockedNode> newlyAddedNodes = new HashMap<>();
         final Map<String, BlockedNode> mergedNodes = new HashMap<>();
+        final Map<String, BlockedNode> evictedNodes = new HashMap<>();
         for (BlockedNode node : newNodes) {
             String nodeId = node.getNodeId();
             AddStatus status = tryAddOrMerge(node);
@@ -115,8 +115,14 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
                     throw new IllegalStateException(
                             "Add or merge status " + status + " is not supported.");
             }
+
+            if (status != AddStatus.NONE
+                    && node.getBlockedType() == BlocklistContext.BlockedType.EVICT) {
+                evictedNodes.put(nodeId, node);
+            }
         }
-        return new BlockedNodeAdditionResult(newlyAddedNodes.values(), mergedNodes.values());
+        return new BlockedNodeAdditionResult(
+                newlyAddedNodes.values(), mergedNodes.values(), evictedNodes.values());
     }
 
     @Override
@@ -124,16 +130,18 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
             Collection<BlockedTaskManager> newTaskManagers) {
         checkNotNull(newTaskManagers);
 
-        final Set<BlockedTaskManager> newlyTaskManagers = new HashSet<>();
-        final Set<BlockedTaskManager> mergedTaskManagers = new HashSet<>();
+        final Map<ResourceID, BlockedTaskManager> newlyTaskManagers = new HashMap<>();
+        final Map<ResourceID, BlockedTaskManager> mergedTaskManagers = new HashMap<>();
+        final Map<ResourceID, BlockedTaskManager> evictedTaskManagers = new HashMap<>();
         for (BlockedTaskManager taskManager : newTaskManagers) {
+            ResourceID resourceId = taskManager.getResourceId();
             AddStatus status = tryAddOrMergeTaskManager(taskManager);
             switch (status) {
                 case ADDED:
-                    newlyTaskManagers.add(taskManager);
+                    newlyTaskManagers.put(resourceId, taskManager);
                     break;
                 case MERGED:
-                    mergedTaskManagers.add(taskManager);
+                    mergedTaskManagers.put(resourceId, taskManager);
                     break;
                 case NONE:
                     break;
@@ -141,20 +149,39 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
                     throw new IllegalStateException(
                             "Add or merge status " + status + " is not supported.");
             }
+
+            if (status != AddStatus.NONE
+                    && taskManager.getBlockedType() == BlocklistContext.BlockedType.EVICT) {
+                evictedTaskManagers.put(resourceId, taskManager);
+            }
         }
-        return new BlockedTaskManagerAdditionResult(newlyTaskManagers, mergedTaskManagers);
+        return new BlockedTaskManagerAdditionResult(
+                newlyTaskManagers.values(),
+                mergedTaskManagers.values(),
+                evictedTaskManagers.values());
     }
 
     @Override
-    public boolean isBlockedNode(String nodeId) {
+    public boolean isBlockedRequestNode(String nodeId) {
         checkNotNull(nodeId);
-        return blockedNodes.containsKey(nodeId);
+        return blockedNodes.containsKey(nodeId)
+                && BlocklistContext.BlockedType.isForbidRequestResource(
+                        blockedNodes.get(nodeId).getBlockedType());
+    }
+
+    @Override
+    public boolean isBlockedAllocateNode(String nodeId) {
+        return blockedNodes.containsKey(checkNotNull(nodeId))
+                && BlocklistContext.BlockedType.isForbidAllocateResource(
+                        blockedNodes.get(nodeId).getBlockedType());
     }
 
     @Override
     public boolean isBlockedTaskManager(ResourceID taskManagerId) {
         checkNotNull(taskManagerId);
-        return blockedTaskManagers.containsKey(taskManagerId);
+        return blockedTaskManagers.containsKey(taskManagerId)
+                && BlocklistContext.BlockedType.isForbidAllocateResource(
+                        blockedTaskManagers.get(taskManagerId).getBlockedType());
     }
 
     @Override

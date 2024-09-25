@@ -49,19 +49,23 @@ public interface BlocklistHandler {
     void addNewBlockedTaskManagers(Collection<BlockedTaskManager> newTaskManagers);
 
     /**
-     * Returns whether the given task manager is blocked (located on blocked nodes).
+     * Returns whether the given task manager is blocked to allocate resource on it (located on
+     * blocked nodes).
      *
      * @param taskManagerId ID of the task manager to query
-     * @return true if the given task manager is blocked, otherwise false
+     * @return true if the given task manager is blocked to allocate resource on it, otherwise false
      */
     boolean isBlockedTaskManager(ResourceID taskManagerId);
 
     /**
-     * Get all blocked node ids.
+     * Get all blocked node ids which forbid to request resource on it.
      *
-     * @return a set containing all blocked node ids
+     * <p>Note: Not include node blocked type {@link
+     * org.apache.flink.runtime.blocklist.BlocklistContext.BlockedType#PENDING}
+     *
+     * @return a set containing all blocked node ids which forbid to request resource on it
      */
-    Set<String> getAllBlockedNodeIds();
+    Set<String> getAllBlockedRequestNodeIds();
 
     /**
      * Get all blocked taskmanager resource ids.

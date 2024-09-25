@@ -22,9 +22,6 @@ package org.apache.flink.runtime.scheduler.adaptivebatch;
 import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.SlowTaskDetectorOptions;
-import org.apache.flink.runtime.blocklist.BlockedNode;
-import org.apache.flink.runtime.blocklist.BlockedTaskManager;
-import org.apache.flink.runtime.blocklist.BlocklistOperations;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutorServiceAdapter;
 import org.apache.flink.runtime.execution.ExecutionState;
@@ -44,6 +41,7 @@ import org.apache.flink.runtime.jobgraph.JobGraphTestUtils;
 import org.apache.flink.runtime.jobgraph.JobVertex;
 import org.apache.flink.runtime.scheduler.DefaultExecutionOperations;
 import org.apache.flink.runtime.scheduler.DefaultSchedulerBuilder;
+import org.apache.flink.runtime.scheduler.DefaultSchedulerTest;
 import org.apache.flink.runtime.scheduler.TestExecutionOperationsDecorator;
 import org.apache.flink.runtime.scheduler.TestExecutionSlotAllocator;
 import org.apache.flink.runtime.scheduler.TestExecutionSlotAllocatorFactory;
@@ -67,15 +65,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.apache.flink.runtime.executiongraph.ExecutionGraphTestUtils.completeCancellingForAllVertices;
@@ -99,7 +94,7 @@ class SpeculativeExecutionTest {
 
     private ManuallyTriggeredScheduledExecutor taskRestartExecutor;
     private TestExecutionOperationsDecorator testExecutionOperations;
-    private TestBlocklistOperations testBlocklistOperations;
+    private DefaultSchedulerTest.TestBlocklistOperations testBlocklistOperations;
     private TestRestartBackoffTimeStrategy restartStrategy;
     private TestExecutionSlotAllocatorFactory testExecutionSlotAllocatorFactory;
     private TestExecutionSlotAllocator testExecutionSlotAllocator;
@@ -111,7 +106,7 @@ class SpeculativeExecutionTest {
         taskRestartExecutor = new ManuallyTriggeredScheduledExecutor();
         testExecutionOperations =
                 new TestExecutionOperationsDecorator(new DefaultExecutionOperations());
-        testBlocklistOperations = new TestBlocklistOperations();
+        testBlocklistOperations = new DefaultSchedulerTest.TestBlocklistOperations();
         restartStrategy = new TestRestartBackoffTimeStrategy(true, 0);
         testExecutionSlotAllocatorFactory = new TestExecutionSlotAllocatorFactory();
         testExecutionSlotAllocator =
@@ -532,24 +527,5 @@ class SpeculativeExecutionTest {
     private long getNumEffectiveSpeculativeExecutions(AdaptiveBatchScheduler scheduler) {
         return ((DefaultSpeculativeExecutionHandler) scheduler.getSpeculativeExecutionHandler())
                 .getNumEffectiveSpeculativeExecutions();
-    }
-
-    private static class TestBlocklistOperations implements BlocklistOperations {
-        private final List<BlockedNode> blockedNodes = new ArrayList<>();
-        private final List<BlockedTaskManager> blockedTaskManagers = new ArrayList<>();
-
-        @Override
-        public void addNewBlockedNodes(Collection<BlockedNode> newNodes) {
-            blockedNodes.addAll(newNodes);
-        }
-
-        @Override
-        public void addNewBlockedTaskManagers(Collection<BlockedTaskManager> newTaskManagers) {
-            blockedTaskManagers.addAll(newTaskManagers);
-        }
-
-        public Set<String> getAllBlockedNodeIds() {
-            return blockedNodes.stream().map(BlockedNode::getNodeId).collect(Collectors.toSet());
-        }
     }
 }

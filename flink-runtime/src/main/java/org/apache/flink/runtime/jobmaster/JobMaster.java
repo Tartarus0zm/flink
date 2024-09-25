@@ -145,6 +145,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static org.apache.flink.runtime.checkpoint.TaskStateSnapshot.deserializeTaskStateSnapshot;
@@ -1805,18 +1806,15 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
 
         @Override
         public void blockResources(Collection<BlockedNode> blockedNodes) {
-            Set<String> blockedNodeIds =
-                    blockedNodes.stream().map(BlockedNode::getNodeId).collect(Collectors.toSet());
+            Collection<ResourceID> blockedAllocateTaskMangerIds =
+                    getBlockedTaskManagerIdsFromBlockedNodes(
+                            blockedNodes,
+                            blockedNode ->
+                                    BlockedType.isForbidAllocateResource(
+                                            blockedNode.getBlockedType()));
 
-            Collection<ResourceID> blockedTaskMangers =
-                    registeredTaskManagers.keySet().stream()
-                            .filter(
-                                    taskManagerId ->
-                                            blockedNodeIds.contains(
-                                                    getNodeIdOfTaskManager(taskManagerId)))
-                            .collect(Collectors.toList());
-
-            blockedTaskMangers.forEach(
+            // Release free resource on registered taskmanagers
+            blockedAllocateTaskMangerIds.forEach(
                     taskManagerId -> {
                         Exception cause =
                                 new FlinkRuntimeException(
@@ -1825,6 +1823,28 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
                                                 taskManagerId.getStringWithMetadata()));
                         slotPoolService.releaseFreeSlotsOnTaskManager(taskManagerId, cause);
                     });
+
+            // Evict tasks on blocked resources whose blocked type is EVICT
+            schedulerNG.evictTasksOnBlockedTaskManager(
+                    getBlockedTaskManagerIdsFromBlockedNodes(
+                            blockedNodes,
+                            blockedNode ->
+                                    BlockedType.isEvictResource(blockedNode.getBlockedType())));
+        }
+
+        private Collection<ResourceID> getBlockedTaskManagerIdsFromBlockedNodes(
+                Collection<BlockedNode> blockedNodes, Function<BlockedNode, Boolean> filterCheck) {
+            Set<String> blockedNodeIds =
+                    blockedNodes.stream()
+                            .filter(filterCheck::apply)
+                            .map(BlockedNode::getNodeId)
+                            .collect(Collectors.toSet());
+
+            return registeredTaskManagers.keySet().stream()
+                    .filter(
+                            taskManagerId ->
+                                    blockedNodeIds.contains(getNodeIdOfTaskManager(taskManagerId)))
+                    .collect(Collectors.toList());
         }
 
         @Override
@@ -1832,14 +1852,12 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
 
         @Override
         public void blockTaskManagers(Collection<BlockedTaskManager> blockedTaskManagers) {
-            List<ResourceID> blockedResourceIds =
-                    blockedTaskManagers.stream()
-                            .map(BlockedTaskManager::getResourceId)
-                            .collect(Collectors.toList());
             Collection<ResourceID> blockedTaskMangers =
-                    registeredTaskManagers.keySet().stream()
-                            .filter(blockedResourceIds::contains)
-                            .collect(Collectors.toList());
+                    getBlockedTaskManagerIdsFromBlockedTaskManagers(
+                            blockedTaskManagers,
+                            blockedTaskManager ->
+                                    BlockedType.isForbidAllocateResource(
+                                            blockedTaskManager.getBlockedType()));
 
             blockedTaskMangers.forEach(
                     taskManagerId -> {
@@ -1850,6 +1868,23 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
                                                 taskManagerId.getStringWithMetadata()));
                         slotPoolService.releaseFreeSlotsOnTaskManager(taskManagerId, cause);
                     });
+
+            schedulerNG.evictTasksOnBlockedTaskManager(
+                    getBlockedTaskManagerIdsFromBlockedTaskManagers(
+                            blockedTaskManagers,
+                            blockedTaskManager ->
+                                    BlockedType.isEvictResource(
+                                            blockedTaskManager.getBlockedType())));
+        }
+
+        private Collection<ResourceID> getBlockedTaskManagerIdsFromBlockedTaskManagers(
+                Collection<BlockedTaskManager> blockedTaskManagers,
+                Function<BlockedTaskManager, Boolean> filterCheck) {
+            return blockedTaskManagers.stream()
+                    .filter(filterCheck::apply)
+                    .map(BlockedTaskManager::getResourceId)
+                    .filter(registeredTaskManagers::containsKey)
+                    .collect(Collectors.toList());
         }
 
         @Override

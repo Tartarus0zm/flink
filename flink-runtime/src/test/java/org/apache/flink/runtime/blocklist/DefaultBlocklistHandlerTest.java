@@ -38,6 +38,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Consumer;
@@ -62,6 +63,13 @@ class DefaultBlocklistHandlerTest {
                 new BlockedTaskManager("node2", new ResourceID("tm2"), "cause", 1L);
         BlockedTaskManager taskManager2Update =
                 new BlockedTaskManager("node2", new ResourceID("tm2"), "cause", 2L);
+        BlockedTaskManager taskManager1Evicted =
+                new BlockedTaskManager(
+                        "node1",
+                        new ResourceID("tm1"),
+                        "cause",
+                        1L,
+                        BlocklistContext.BlockedType.EVICT);
 
         List<List<BlockedTaskManager>> contextReceivedTaskManagers = new ArrayList<>();
 
@@ -78,7 +86,7 @@ class DefaultBlocklistHandlerTest {
             assertThat(listener.listenerReceivedTaskManagers).isEmpty();
             assertThat(contextReceivedTaskManagers).isEmpty();
 
-            // add node1, node2
+            // add tm1, tm2
             handler.addNewBlockedTaskManagers(Arrays.asList(taskManager1, taskManager2));
             // check listener and context
             assertThat(listener.listenerReceivedTaskManagers).hasSize(1);
@@ -88,19 +96,27 @@ class DefaultBlocklistHandlerTest {
             assertThat(contextReceivedTaskManagers.get(0))
                     .containsExactlyInAnyOrder(taskManager1, taskManager2);
 
-            // add node1, node2 again, should not notify context and listener
+            // add tm1 again, update tm2, should not notify tm1 to context and notify tm2 to
+            // listener
             handler.addNewBlockedTaskManagers(Arrays.asList(taskManager1, taskManager2Update));
             assertThat(contextReceivedTaskManagers).hasSize(1);
             assertThat(listener.listenerReceivedTaskManagers).hasSize(2);
             assertThat(listener.listenerReceivedTaskManagers.get(1))
                     .containsExactlyInAnyOrder(taskManager2Update);
 
+            handler.addNewBlockedTaskManagers(Collections.singleton(taskManager1Evicted));
+            assertThat(contextReceivedTaskManagers).hasSize(2);
+            assertThat(contextReceivedTaskManagers.get(1)).containsExactly(taskManager1Evicted);
+            assertThat(listener.listenerReceivedTaskManagers).hasSize(3);
+            assertThat(listener.listenerReceivedTaskManagers.get(2))
+                    .containsExactlyInAnyOrder(taskManager1Evicted);
+
             // register a new listener, will notify all items
             TestBlocklistListener listener2 = new TestBlocklistListener();
             handler.registerBlocklistListener(listener2);
             assertThat(listener2.listenerReceivedTaskManagers).hasSize(1);
             assertThat(listener2.listenerReceivedTaskManagers.get(0))
-                    .containsExactlyInAnyOrder(taskManager1, taskManager2Update);
+                    .containsExactlyInAnyOrder(taskManager1Evicted, taskManager2Update);
         }
     }
 
@@ -108,6 +124,8 @@ class DefaultBlocklistHandlerTest {
     void testAddNewBlockedNodes() throws Exception {
         BlockedNode node1 = new BlockedNode("node1", "cause", 1L);
         BlockedNode node2 = new BlockedNode("node2", "cause", 1L);
+        BlockedNode node1Evicted =
+                new BlockedNode("node1", "cause", 1L, BlocklistContext.BlockedType.EVICT);
         BlockedNode node2Update = new BlockedNode("node2", "cause", 2L);
 
         List<List<BlockedNode>> contextReceivedNodes = new ArrayList<>();
@@ -144,12 +162,19 @@ class DefaultBlocklistHandlerTest {
             assertThat(listener.listenerReceivedNodes.get(1)).containsExactly(node2Update);
             assertThat(contextReceivedNodes).hasSize(1);
 
+            // update node1 evicted, should notify listener and context
+            handler.addNewBlockedNodes(Collections.singleton(node1Evicted));
+            assertThat(listener.listenerReceivedNodes).hasSize(3);
+            assertThat(listener.listenerReceivedNodes.get(2)).containsExactly(node1Evicted);
+            assertThat(contextReceivedNodes).hasSize(2);
+            assertThat(contextReceivedNodes.get(1)).containsExactly(node1Evicted);
+
             // register a new listener, will notify all items
             TestBlocklistListener listener2 = new TestBlocklistListener();
             handler.registerBlocklistListener(listener2);
             assertThat(listener2.listenerReceivedNodes).hasSize(1);
             assertThat(listener2.listenerReceivedNodes.get(0))
-                    .containsExactlyInAnyOrder(node1, node2Update);
+                    .containsExactlyInAnyOrder(node1Evicted, node2Update);
         }
     }
 
@@ -177,7 +202,7 @@ class DefaultBlocklistHandlerTest {
                                                 "cause",
                                                 System.currentTimeMillis() + 1000L);
                                 handler.addNewBlockedNodes(Collections.singleton(blockedNode));
-                                assertThat(handler.getAllBlockedNodeIds()).hasSize(1);
+                                assertThat(handler.getAllBlockedRequestNodeIds()).hasSize(1);
                                 return blockedNode;
                             },
                             mainThreadExecutor)
@@ -185,7 +210,7 @@ class DefaultBlocklistHandlerTest {
                     .thenAcceptBoth(
                             unblockResourcesFuture,
                             (blockedNode, unblockResources) -> {
-                                assertThat(handler.getAllBlockedNodeIds()).isEmpty();
+                                assertThat(handler.getAllBlockedRequestNodeIds()).isEmpty();
                                 assertThat(unblockResources).containsExactly(blockedNode);
                             })
                     .get();
@@ -240,25 +265,132 @@ class DefaultBlocklistHandlerTest {
         ResourceID resourceID2 = ResourceID.generate();
         ResourceID resourceID3 = ResourceID.generate();
         ResourceID resourceID4 = ResourceID.generate();
+        ResourceID resourceID5 = ResourceID.generate();
+        ResourceID resourceID6 = ResourceID.generate();
+        ResourceID resourceID7 = ResourceID.generate();
 
         Map<ResourceID, String> taskManagerToNode = new HashMap<>();
         taskManagerToNode.put(resourceID1, "node1");
         taskManagerToNode.put(resourceID2, "node1");
         taskManagerToNode.put(resourceID3, "node2");
         taskManagerToNode.put(resourceID4, "node2");
-
-        BlockedTaskManager taskManager = new BlockedTaskManager("node2", resourceID4, "cause", 1L);
+        taskManagerToNode.put(resourceID5, "node2");
+        taskManagerToNode.put(resourceID6, "node2");
+        taskManagerToNode.put(resourceID7, "node3");
 
         try (DefaultBlocklistHandler handler = createDefaultBlocklistHandler(taskManagerToNode)) {
+            BlockedNode blockedNode1 = new BlockedNode("node1", "cause", Long.MAX_VALUE);
+            BlockedNode blockedNode2 =
+                    new BlockedNode(
+                            "node2",
+                            "cause",
+                            Long.MAX_VALUE,
+                            BlocklistContext.BlockedType.FORBID_REQUEST);
+            BlockedNode blockedNode3 =
+                    new BlockedNode(
+                            "node3", "cause", Long.MAX_VALUE, BlocklistContext.BlockedType.EVICT);
 
-            handler.addNewBlockedNodes(
-                    Collections.singleton(new BlockedNode("node1", "cause", Long.MAX_VALUE)));
-            handler.addNewBlockedTaskManagers(Collections.singletonList(taskManager));
+            handler.addNewBlockedNodes(Arrays.asList(blockedNode1, blockedNode2, blockedNode3));
+
+            BlockedTaskManager blockedTaskManager =
+                    new BlockedTaskManager("node2", resourceID4, "cause", 1L);
+            BlockedTaskManager blockedTaskManager1 =
+                    new BlockedTaskManager(
+                            "node2",
+                            resourceID5,
+                            "cause",
+                            1L,
+                            BlocklistContext.BlockedType.PENDING);
+            BlockedTaskManager blockedTaskManager2 =
+                    new BlockedTaskManager(
+                            "node2", resourceID6, "cause", 1L, BlocklistContext.BlockedType.EVICT);
+            handler.addNewBlockedTaskManagers(
+                    Arrays.asList(blockedTaskManager, blockedTaskManager1, blockedTaskManager2));
 
             assertThat(handler.isBlockedTaskManager(resourceID1)).isTrue();
             assertThat(handler.isBlockedTaskManager(resourceID2)).isTrue();
             assertThat(handler.isBlockedTaskManager(resourceID3)).isFalse();
             assertThat(handler.isBlockedTaskManager(resourceID4)).isTrue();
+            assertThat(handler.isBlockedTaskManager(resourceID5)).isFalse();
+            assertThat(handler.isBlockedTaskManager(resourceID6)).isTrue();
+            assertThat(handler.isBlockedTaskManager(resourceID7)).isTrue();
+        }
+    }
+
+    @Test
+    void testGetAllBlockedRequestNodeIds() throws Exception {
+        try (DefaultBlocklistHandler handler =
+                createDefaultBlocklistHandler(Collections.emptyMap())) {
+            BlockedNode blockedNode1 =
+                    new BlockedNode("node1", "cause", 1L, BlocklistContext.BlockedType.PENDING);
+            BlockedNode blockedNode2 =
+                    new BlockedNode(
+                            "node2", "cause", 1L, BlocklistContext.BlockedType.FORBID_REQUEST);
+            BlockedNode blockedNode3 =
+                    new BlockedNode(
+                            "node3", "cause", 1L, BlocklistContext.BlockedType.FORBID_ALLOCATE);
+            BlockedNode blockedNode4 =
+                    new BlockedNode("node4", "cause", 1L, BlocklistContext.BlockedType.EVICT);
+            handler.addNewBlockedNodes(
+                    Arrays.asList(blockedNode1, blockedNode2, blockedNode3, blockedNode4));
+
+            Set<String> allBlockedRequestNodeIds = handler.getAllBlockedRequestNodeIds();
+            assertThat(allBlockedRequestNodeIds)
+                    .containsExactlyInAnyOrder(
+                            blockedNode2.getNodeId(),
+                            blockedNode3.getNodeId(),
+                            blockedNode4.getNodeId());
+        }
+    }
+
+    @Test
+    void testGetAllBlockedTaskManagerResourceIds() throws Exception {
+        ResourceID resourceID1 = ResourceID.generate();
+        ResourceID resourceID2 = ResourceID.generate();
+        ResourceID resourceID3 = ResourceID.generate();
+        ResourceID resourceID4 = ResourceID.generate();
+
+        Map<ResourceID, String> taskManagerToNode = new HashMap<>();
+        taskManagerToNode.put(resourceID1, "node1");
+        taskManagerToNode.put(resourceID2, "node2");
+        taskManagerToNode.put(resourceID3, "node3");
+        taskManagerToNode.put(resourceID4, "node4");
+
+        try (DefaultBlocklistHandler handler = createDefaultBlocklistHandler(taskManagerToNode)) {
+            BlockedTaskManager blockedTaskManager1 =
+                    new BlockedTaskManager(
+                            "node1",
+                            resourceID1,
+                            "cause",
+                            1L,
+                            BlocklistContext.BlockedType.PENDING);
+            BlockedTaskManager blockedTaskManager2 =
+                    new BlockedTaskManager(
+                            "node2",
+                            resourceID2,
+                            "cause",
+                            1L,
+                            BlocklistContext.BlockedType.FORBID_REQUEST);
+            BlockedTaskManager blockedTaskManager3 =
+                    new BlockedTaskManager(
+                            "node3",
+                            resourceID3,
+                            "cause",
+                            1L,
+                            BlocklistContext.BlockedType.FORBID_ALLOCATE);
+            BlockedTaskManager blockedTaskManager4 =
+                    new BlockedTaskManager(
+                            "node4", resourceID4, "cause", 1L, BlocklistContext.BlockedType.EVICT);
+
+            handler.addNewBlockedTaskManagers(
+                    Arrays.asList(
+                            blockedTaskManager1,
+                            blockedTaskManager2,
+                            blockedTaskManager3,
+                            blockedTaskManager4));
+
+            assertThat(handler.getAllBlockedTaskManagerResourceIds())
+                    .containsExactlyInAnyOrder(resourceID3, resourceID4);
         }
     }
 

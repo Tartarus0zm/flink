@@ -18,9 +18,11 @@
 
 package org.apache.flink.runtime.blocklist;
 
+import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 
 import java.io.Serializable;
+import java.util.Objects;
 
 /** This class represents a blocked taskmanager record. */
 public class BlockedTaskManager implements Serializable {
@@ -35,12 +37,25 @@ public class BlockedTaskManager implements Serializable {
 
     private final long endTimestamp;
 
+    private BlocklistContext.BlockedType blockedType;
+
+    @VisibleForTesting
     public BlockedTaskManager(
             String nodeId, ResourceID resourceId, String cause, long endTimestamp) {
+        this(nodeId, resourceId, cause, endTimestamp, BlocklistContext.BlockedType.FORBID_ALLOCATE);
+    }
+
+    public BlockedTaskManager(
+            String nodeId,
+            ResourceID resourceId,
+            String cause,
+            long endTimestamp,
+            BlocklistContext.BlockedType blockedType) {
         this.nodeId = nodeId;
         this.resourceId = resourceId;
         this.cause = cause;
         this.endTimestamp = endTimestamp;
+        this.blockedType = blockedType;
     }
 
     public String getNodeId() {
@@ -59,6 +74,14 @@ public class BlockedTaskManager implements Serializable {
         return endTimestamp;
     }
 
+    public BlocklistContext.BlockedType getBlockedType() {
+        return blockedType;
+    }
+
+    public void setBlockedType(BlocklistContext.BlockedType blockedType) {
+        this.blockedType = blockedType;
+    }
+
     @Override
     public boolean equals(Object obj) {
         if (obj == this) {
@@ -68,26 +91,31 @@ public class BlockedTaskManager implements Serializable {
             return nodeId.equals(other.nodeId)
                     && resourceId.equals(other.resourceId)
                     && cause.equals(other.cause)
-                    && endTimestamp == other.endTimestamp;
+                    && endTimestamp == other.endTimestamp
+                    && blockedType == other.blockedType;
         } else {
             return false;
         }
     }
 
     @Override
+    public int hashCode() {
+        return Objects.hash(nodeId, resourceId, cause, endTimestamp, blockedType);
+    }
+
+    @Override
     public String toString() {
         return "BlockedTaskManager{"
-                + "nodeId='"
+                + "nodeId="
                 + nodeId
-                + '\''
-                + ", resourceId='"
+                + ", resourceId="
                 + resourceId
-                + '\''
-                + ", cause='"
+                + ", cause="
                 + cause
-                + '\''
                 + ", endTimestamp="
                 + endTimestamp
-                + '}';
+                + ", blockedType="
+                + blockedType
+                + "}";
     }
 }

@@ -35,6 +35,7 @@ import org.apache.flink.queryablestate.KvStateID;
 import org.apache.flink.runtime.OperatorIDPair;
 import org.apache.flink.runtime.accumulators.AccumulatorSnapshot;
 import org.apache.flink.runtime.blocklist.BlockedTaskManager;
+import org.apache.flink.runtime.blocklist.BlocklistContext;
 import org.apache.flink.runtime.blocklist.BlocklistOperations;
 import org.apache.flink.runtime.checkpoint.CheckpointCoordinator;
 import org.apache.flink.runtime.checkpoint.CheckpointException;
@@ -592,8 +593,7 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
     protected abstract long getNumberOfRestarts();
 
     protected abstract void restartTasksWithDelay(
-            final FailureHandlingResult failureHandlingResult,
-            Collection<BlockedTaskManager> blockedTaskManagers);
+            final FailureHandlingResult failureHandlingResult);
 
     protected MarkPartitionFinishedStrategy getMarkPartitionFinishedStrategy() {
         // blocking partition always need mark finished.
@@ -664,7 +664,9 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
                                                             taskManagerLocation.getNodeId(),
                                                             taskManagerLocation.getResourceID(),
                                                             "TaskManager was blocked for upgrade",
-                                                            Long.MAX_VALUE))
+                                                            Long.MAX_VALUE,
+                                                            BlocklistContext.BlockedType
+                                                                    .FORBID_ALLOCATE))
                                     .map(taskManagersToBlocked::add);
                         }
                     }
@@ -694,16 +696,16 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
                 "Restart tasks {} and task managers {}.",
                 executionsToRestart,
                 taskManagersToBlocked);
+        blocklistOperations.addNewBlockedTaskManagers(taskManagersToBlocked);
         restartTasksWithDelay(
                 FailureHandlingResult.restartable(
                         null,
-                        null,
+                        new FlinkException("Restart the task to greyscale upgrade the job"),
                         System.currentTimeMillis(),
                         CompletableFuture.completedFuture(Collections.emptyMap()),
                         executionsToRestart,
                         0,
-                        false),
-                taskManagersToBlocked);
+                        false));
         return newInfos;
     }
 

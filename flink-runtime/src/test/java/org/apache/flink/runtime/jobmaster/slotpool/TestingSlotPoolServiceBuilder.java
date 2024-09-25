@@ -67,6 +67,11 @@ public class TestingSlotPoolServiceBuilder implements SlotPoolServiceFactory {
     private BiFunction<? super JobID, ? super ResourceID, ? extends AllocatedSlotReport>
             createAllocatedSlotReportFunction =
                     (jobId, ignored) -> new AllocatedSlotReport(jobId, Collections.emptyList());
+    private BiFunction<ResourceID, Exception, Void> releaseFreeSlotsOnTaskManagerFunction =
+            (a, b) -> {
+                throw new UnsupportedOperationException(
+                        "TestingSlotPoolService does not support this operation.");
+            };
 
     @Nonnull
     @Override
@@ -82,12 +87,19 @@ public class TestingSlotPoolServiceBuilder implements SlotPoolServiceFactory {
                 releaseTaskManagerFunction,
                 connectToResourceManagerConsumer,
                 disconnectResourceManagerRunnable,
-                createAllocatedSlotReportFunction);
+                createAllocatedSlotReportFunction,
+                releaseFreeSlotsOnTaskManagerFunction);
     }
 
     public TestingSlotPoolServiceBuilder setConnectToResourceManagerConsumer(
             Consumer<? super ResourceManagerGateway> connectToResourceManagerConsumer) {
         this.connectToResourceManagerConsumer = connectToResourceManagerConsumer;
+        return this;
+    }
+
+    public TestingSlotPoolServiceBuilder setReleaseFreeSlotsOnTaskManagerFunction(
+            BiFunction<ResourceID, Exception, Void> releaseFreeSlotsOnTaskManagerFunction) {
+        this.releaseFreeSlotsOnTaskManagerFunction = releaseFreeSlotsOnTaskManagerFunction;
         return this;
     }
 

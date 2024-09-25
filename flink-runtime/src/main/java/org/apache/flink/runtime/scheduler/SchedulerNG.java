@@ -29,6 +29,7 @@ import org.apache.flink.runtime.checkpoint.CheckpointMetrics;
 import org.apache.flink.runtime.checkpoint.CheckpointStatsSnapshot;
 import org.apache.flink.runtime.checkpoint.CompletedCheckpoint;
 import org.apache.flink.runtime.checkpoint.TaskStateSnapshot;
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
@@ -61,6 +62,7 @@ import javax.annotation.Nullable;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -116,6 +118,14 @@ public interface SchedulerNG extends GlobalFailureHandler, AutoCloseableAsync {
             Map<String, String> configs,
             String userJar,
             boolean diffWithOrigin);
+
+    /**
+     * Evict the tasks deployed on blocked taskmanagers which blocked type is {@link
+     * org.apache.flink.runtime.blocklist.BlocklistContext.BlockedType#EVICT}.
+     *
+     * @param blockedTaskManagerIds blocked taskmanager ids that need to evict
+     */
+    void evictTasksOnBlockedTaskManager(Collection<ResourceID> blockedTaskManagerIds);
 
     // ------------------------------------------------------------------------------------
     // Methods below do not belong to Scheduler but are included due to historical reasons

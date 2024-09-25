@@ -76,6 +76,8 @@ public class TestingSlotPoolService implements SlotPoolService {
     private final BiFunction<? super JobID, ? super ResourceID, ? extends AllocatedSlotReport>
             createAllocatedSlotReportFunction;
 
+    private final BiFunction<ResourceID, Exception, Void> releaseFreeSlotsOnTaskManagerFunction;
+
     public TestingSlotPoolService(
             JobID jobId,
             TriConsumer<? super JobMasterId, ? super String, ? super ComponentMainThreadExecutor>
@@ -98,7 +100,8 @@ public class TestingSlotPoolService implements SlotPoolService {
             Consumer<? super ResourceManagerGateway> connectToResourceManagerConsumer,
             Runnable disconnectResourceManagerRunnable,
             BiFunction<? super JobID, ? super ResourceID, ? extends AllocatedSlotReport>
-                    createAllocatedSlotReportFunction) {
+                    createAllocatedSlotReportFunction,
+            BiFunction<ResourceID, Exception, Void> releaseFreeSlotOnTaskManagerFunction) {
         this.jobId = jobId;
         this.startConsumer = startConsumer;
         this.closeRunnable = closeRunnable;
@@ -109,6 +112,7 @@ public class TestingSlotPoolService implements SlotPoolService {
         this.connectToResourceManagerConsumer = connectToResourceManagerConsumer;
         this.disconnectResourceManagerRunnable = disconnectResourceManagerRunnable;
         this.createAllocatedSlotReportFunction = createAllocatedSlotReportFunction;
+        this.releaseFreeSlotsOnTaskManagerFunction = releaseFreeSlotOnTaskManagerFunction;
     }
 
     @Override
@@ -149,8 +153,7 @@ public class TestingSlotPoolService implements SlotPoolService {
 
     @Override
     public void releaseFreeSlotsOnTaskManager(ResourceID taskManagerId, Exception cause) {
-        throw new UnsupportedOperationException(
-                "TestingSlotPoolService does not support this operation.");
+        releaseFreeSlotsOnTaskManagerFunction.apply(taskManagerId, cause);
     }
 
     @Override

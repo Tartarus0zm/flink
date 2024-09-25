@@ -30,6 +30,7 @@ import static org.apache.flink.configuration.ConfigOptions.key;
 public class BlocklistOptions {
 
     /** The timeout duration of resource to remove it from blocklist. */
+    @Documentation.Section(Documentation.Sections.EXPERT_SCHEDULING)
     public static final ConfigOption<Duration> BLOCKLIST_RESOURCE_TIMEOUT_DURATION =
             key("blocklist.resource.timeout-duration")
                     .durationType()
@@ -44,4 +45,12 @@ public class BlocklistOptions {
                     .defaultValue(true)
                     .withDescription(
                             "If true, Flink will automatically detect the blocked task managers or nodes.");
+
+    /** The interval to check blocked resource whether timeout. */
+    @Documentation.Section(Documentation.Sections.EXPERT_SCHEDULING)
+    public static final ConfigOption<Duration> RESOURCE_TIMEOUT_CHECK_INTERVAL =
+            key("blocklist.resource.timeout-check-interval")
+                    .durationType()
+                    .defaultValue(Duration.ofSeconds(1))
+                    .withDescription("The interval to check blocked resource whether timeout.");
 }

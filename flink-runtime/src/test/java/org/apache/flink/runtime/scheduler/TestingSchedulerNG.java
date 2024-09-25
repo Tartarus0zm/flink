@@ -29,6 +29,7 @@ import org.apache.flink.runtime.checkpoint.CheckpointMetrics;
 import org.apache.flink.runtime.checkpoint.CheckpointStatsSnapshot;
 import org.apache.flink.runtime.checkpoint.CompletedCheckpoint;
 import org.apache.flink.runtime.checkpoint.TaskStateSnapshot;
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.executiongraph.TaskExecutionStateTransition;
@@ -54,6 +55,7 @@ import javax.annotation.Nullable;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -82,6 +84,7 @@ public class TestingSchedulerNG implements SchedulerNG {
                             Boolean>,
                     JobGreyscaleUpgradeInfos>
             updateJobUpgradeInfoFunction;
+    private final Function<Collection<ResourceID>, Void> evictTasksOnBlockedTaskManagerFunction;
 
     private TestingSchedulerNG(
             CompletableFuture<JobStatus> jobTerminationFuture,
@@ -102,7 +105,8 @@ public class TestingSchedulerNG implements SchedulerNG {
                                     String,
                                     Boolean>,
                             JobGreyscaleUpgradeInfos>
-                    updateJobUpgradeInfoFunction) {
+                    updateJobUpgradeInfoFunction,
+            Function<Collection<ResourceID>, Void> evictTasksOnBlockedTaskManagerFunction) {
         this.jobTerminationFuture = jobTerminationFuture;
         this.startSchedulingRunnable = startSchedulingRunnable;
         this.closeAsyncSupplier = closeAsyncSupplier;
@@ -112,6 +116,7 @@ public class TestingSchedulerNG implements SchedulerNG {
         this.requestJobResourceRequirementsSupplier = requestJobResourceRequirementsSupplier;
         this.updateJobResourceRequirementsConsumer = updateJobResourceRequirementsConsumer;
         this.updateJobUpgradeInfoFunction = updateJobUpgradeInfoFunction;
+        this.evictTasksOnBlockedTaskManagerFunction = evictTasksOnBlockedTaskManagerFunction;
     }
 
     @Override
@@ -239,6 +244,11 @@ public class TestingSchedulerNG implements SchedulerNG {
     }
 
     @Override
+    public void evictTasksOnBlockedTaskManager(Collection<ResourceID> blockedTaskManagerIds) {
+        evictTasksOnBlockedTaskManagerFunction.apply(blockedTaskManagerIds);
+    }
+
+    @Override
     public void acknowledgeCheckpoint(
             JobID jobID,
             ExecutionAttemptID executionAttemptID,
@@ -329,6 +339,10 @@ public class TestingSchedulerNG implements SchedulerNG {
                         ignored -> {
                             throw new UnsupportedOperationException("Not supported.");
                         };
+        private Function<Collection<ResourceID>, Void> evictTasksOnBlockedTaskManagerFunction =
+                ignored -> {
+                    throw new UnsupportedOperationException("Not supported.");
+                };
 
         public Builder setJobTerminationFuture(CompletableFuture<JobStatus> jobTerminationFuture) {
             this.jobTerminationFuture = jobTerminationFuture;
@@ -391,6 +405,12 @@ public class TestingSchedulerNG implements SchedulerNG {
             return this;
         }
 
+        public Builder setEvictTasksOnBlockedTaskManagerFunction(
+                Function<Collection<ResourceID>, Void> evictTasksOnBlockedTaskManagerFunction) {
+            this.evictTasksOnBlockedTaskManagerFunction = evictTasksOnBlockedTaskManagerFunction;
+            return this;
+        }
+
         public TestingSchedulerNG build() {
             return new TestingSchedulerNG(
                     jobTerminationFuture,
@@ -401,7 +421,8 @@ public class TestingSchedulerNG implements SchedulerNG {
                     handleGlobalFailureConsumer,
                     requestJobResourceRequirementsSupplier,
                     updateJobResourceRequirementsConsumer,
-                    updateJobUpgradeInfoFunction);
+                    updateJobUpgradeInfoFunction,
+                    evictTasksOnBlockedTaskManagerFunction);
         }
     }
 }

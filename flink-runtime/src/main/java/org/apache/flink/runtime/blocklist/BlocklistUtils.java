@@ -20,7 +20,6 @@ package org.apache.flink.runtime.blocklist;
 
 import org.apache.flink.configuration.BlocklistOptions;
 import org.apache.flink.configuration.Configuration;
-import org.apache.flink.configuration.SlowTaskDetectorOptions;
 
 /** Utility class for blocklist. */
 public class BlocklistUtils {
@@ -29,7 +28,7 @@ public class BlocklistUtils {
             Configuration configuration) {
         if (isBlocklistEnabled(configuration)) {
             return new DefaultBlocklistHandler.Factory(
-                    configuration.get(SlowTaskDetectorOptions.CHECK_INTERVAL));
+                    configuration.get(BlocklistOptions.RESOURCE_TIMEOUT_CHECK_INTERVAL));
         } else {
             return new NoOpBlocklistHandler.Factory();
         }

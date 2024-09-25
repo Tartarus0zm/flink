@@ -30,10 +30,15 @@ class BlockedNodeAdditionResult {
 
     private final Collection<BlockedNode> mergedNodes;
 
+    private final Collection<BlockedNode> evictedNodes;
+
     BlockedNodeAdditionResult(
-            Collection<BlockedNode> newlyAddedNodes, Collection<BlockedNode> mergedNodes) {
+            Collection<BlockedNode> newlyAddedNodes,
+            Collection<BlockedNode> mergedNodes,
+            Collection<BlockedNode> evictedNodes) {
         this.newlyAddedNodes = checkNotNull(newlyAddedNodes);
         this.mergedNodes = checkNotNull(mergedNodes);
+        this.evictedNodes = evictedNodes;
     }
 
     public Collection<BlockedNode> getNewlyAddedNodes() {
@@ -42,5 +47,9 @@ class BlockedNodeAdditionResult {
 
     public Collection<BlockedNode> getMergedNodes() {
         return Collections.unmodifiableCollection(mergedNodes);
+    }
+
+    public Collection<BlockedNode> getEvictedNodes() {
+        return evictedNodes;
     }
 }
