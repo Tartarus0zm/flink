@@ -31,12 +31,12 @@ class KubernetesWorkerNodeTest {
     public void testGetAttemptFromWorkerNode() throws Exception {
         final String correctPodName = "flink-on-kubernetes-taskmanager-11-5";
         final KubernetesWorkerNode workerNode =
-                new KubernetesWorkerNode(new ResourceID(correctPodName));
+                new KubernetesWorkerNode(new ResourceID(correctPodName), "node");
         assertThat(workerNode.getAttempt()).isEqualTo(11L);
 
         final String wrongPodName = "flink-on-kubernetes-xxxtaskmanager-11-5";
         final KubernetesWorkerNode workerNode1 =
-                new KubernetesWorkerNode(new ResourceID(wrongPodName));
+                new KubernetesWorkerNode(new ResourceID(wrongPodName), "node");
         assertThatThrownBy(() -> workerNode1.getAttempt())
                 .isInstanceOf(Exception.class)
                 .hasMessageContaining(

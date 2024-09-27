@@ -37,6 +37,10 @@ public class KubernetesPod extends KubernetesResource<Pod> {
         return this.getInternalResource().getMetadata().getName();
     }
 
+    public String getNodeId() {
+        return this.getInternalResource().getSpec().getNodeName();
+    }
+
     public boolean isTerminated() {
         if (getInternalResource().getStatus() != null) {
             final boolean podFailed =

@@ -729,7 +729,9 @@ class CreditBasedPartitionRequestClientHandlerTest {
         try {
             handler.checkAndNotifyAllChannelsOfErrorAndClose(
                     new RemoteTransportException(
-                            "Expected Exception", inputChannel.getConnectionId().getAddress()));
+                            "Expected Exception",
+                            inputChannel.getConnectionId().getAddress(),
+                            inputChannel.getConnectionId()));
 
             // should not close any input channel
             assertThat(handler.getInputChannel(inputChannel.getInputChannelId())).isNotNull();

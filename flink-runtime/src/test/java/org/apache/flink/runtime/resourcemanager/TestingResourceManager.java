@@ -19,6 +19,7 @@
 package org.apache.flink.runtime.resourcemanager;
 
 import org.apache.flink.api.common.time.Time;
+import org.apache.flink.configuration.BlocklistOptions;
 import org.apache.flink.runtime.blocklist.BlocklistHandler;
 import org.apache.flink.runtime.clusterframework.ApplicationStatus;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
@@ -79,7 +80,8 @@ public class TestingResourceManager extends ResourceManager<ResourceID> {
                 fatalErrorHandler,
                 resourceManagerMetricGroup,
                 RpcUtils.INF_TIMEOUT,
-                ForkJoinPool.commonPool());
+                ForkJoinPool.commonPool(),
+                BlocklistOptions.BLOCKLIST_RESOURCE_TIMEOUT_DURATION.defaultValue());
 
         this.stopWorkerConsumer = stopWorkerConsumer;
         this.readyToServeFuture = readyToServeFuture;

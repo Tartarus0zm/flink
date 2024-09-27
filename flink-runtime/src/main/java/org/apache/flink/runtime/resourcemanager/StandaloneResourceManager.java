@@ -19,6 +19,7 @@
 package org.apache.flink.runtime.resourcemanager;
 
 import org.apache.flink.api.common.time.Time;
+import org.apache.flink.configuration.BlocklistOptions;
 import org.apache.flink.runtime.blocklist.BlocklistHandler;
 import org.apache.flink.runtime.clusterframework.ApplicationStatus;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
@@ -84,7 +85,8 @@ public class StandaloneResourceManager extends ResourceManager<ResourceID> {
                 fatalErrorHandler,
                 resourceManagerMetricGroup,
                 rpcTimeout,
-                ioExecutor);
+                ioExecutor,
+                BlocklistOptions.BLOCKLIST_RESOURCE_TIMEOUT_DURATION.defaultValue());
         this.startupPeriodTime = Preconditions.checkNotNull(startupPeriodTime);
     }
 

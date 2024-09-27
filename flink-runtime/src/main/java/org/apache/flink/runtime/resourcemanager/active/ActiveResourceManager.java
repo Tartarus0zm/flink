@@ -21,7 +21,10 @@ package org.apache.flink.runtime.resourcemanager.active;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.AkkaOptions;
+import org.apache.flink.configuration.BlocklistOptions;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.runtime.blocklist.BlockedTaskManager;
+import org.apache.flink.runtime.blocklist.BlocklistContext;
 import org.apache.flink.runtime.blocklist.BlocklistHandler;
 import org.apache.flink.runtime.clusterframework.ApplicationStatus;
 import org.apache.flink.runtime.clusterframework.TaskExecutorProcessSpec;
@@ -166,7 +169,8 @@ public class ActiveResourceManager<WorkerType extends ResourceIDRetrievable>
                 Time.fromDuration(
                         Preconditions.checkNotNull(flinkConfig)
                                 .get(AkkaOptions.ASK_TIMEOUT_DURATION)),
-                ioExecutor);
+                ioExecutor,
+                flinkConfig.get(BlocklistOptions.BLOCKLIST_RESOURCE_TIMEOUT_DURATION));
 
         this.flinkConfig = flinkConfig;
         this.resourceManagerDriver = resourceManagerDriver;
@@ -305,8 +309,14 @@ public class ActiveResourceManager<WorkerType extends ResourceIDRetrievable>
 
     @Override
     public void onWorkerTerminated(ResourceID resourceId, String diagnostics) {
+        boolean block = taskExecutors.containsKey(resourceId);
         if (currentAttemptUnregisteredWorkers.contains(resourceId)) {
+            block = true;
             recordWorkerFailureAndPauseWorkerCreationIfNeeded();
+        }
+
+        if (block) {
+            addTaskManagerToBlocklist(resourceId, diagnostics);
         }
 
         if (clearStateForWorker(resourceId)) {
@@ -551,15 +561,34 @@ public class ActiveResourceManager<WorkerType extends ResourceIDRetrievable>
                 () -> {
                     if (currentAttemptUnregisteredWorkers.contains(resourceId)
                             || previousAttemptUnregisteredWorkers.contains(resourceId)) {
-                        log.warn(
-                                "Worker {} did not register in {}, will stop it and request a new one if needed.",
-                                resourceId,
-                                workerRegistrationTimeout);
+                        String cause =
+                                String.format(
+                                        "Worker %s did not register in %s, will stop it and request a new one if needed.",
+                                        resourceId, workerRegistrationTimeout);
+                        log.warn(cause);
+                        addTaskManagerToBlocklist(resourceId, cause);
                         internalStopWorker(resourceId);
                         checkResourceDeclarations();
                     }
                 },
                 workerRegistrationTimeout);
+    }
+
+    private void addTaskManagerToBlocklist(ResourceID resourceId, String cause) {
+        WorkerType worker = workerNodeMap.get(resourceId);
+        if (worker == null) {
+            log.info("Ignore blocking unrecognized worker {} caused by {}", resourceId, cause);
+        } else {
+            blocklistHandler.addNewBlockedTaskManagers(
+                    Collections.singleton(
+                            new BlockedTaskManager(
+                                    worker.getNodeId(),
+                                    resourceId,
+                                    cause,
+                                    System.currentTimeMillis()
+                                            + blocklistTimeoutDuration.toMillis(),
+                                    BlocklistContext.BlockedType.PENDING)));
+        }
     }
 
     private void internalStopWorker(final ResourceID resourceId) {

@@ -22,8 +22,11 @@ package org.apache.flink.runtime.scheduler;
 import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.core.failure.FailureEnricher;
 import org.apache.flink.core.failure.FailureEnricher.Context;
+import org.apache.flink.runtime.blocklist.BlockedTaskManager;
+import org.apache.flink.runtime.blocklist.BlocklistContext;
 import org.apache.flink.runtime.blocklist.BlocklistOperations;
 import org.apache.flink.runtime.checkpoint.CheckpointRecoveryFactory;
 import org.apache.flink.runtime.checkpoint.CheckpointsCleaner;
@@ -42,6 +45,8 @@ import org.apache.flink.runtime.executiongraph.failover.FailoverStrategy;
 import org.apache.flink.runtime.executiongraph.failover.FailureHandlingResult;
 import org.apache.flink.runtime.executiongraph.failover.RestartBackoffTimeStrategy;
 import org.apache.flink.runtime.failure.DefaultFailureEnricherContext;
+import org.apache.flink.runtime.io.network.ConnectionID;
+import org.apache.flink.runtime.io.network.netty.exception.TransportException;
 import org.apache.flink.runtime.io.network.partition.PartitionException;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
 import org.apache.flink.runtime.jobgraph.IntermediateResultPartitionID;
@@ -58,6 +63,7 @@ import org.apache.flink.runtime.scheduler.strategy.SchedulingTopology;
 import org.apache.flink.runtime.shuffle.ShuffleMaster;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
 import org.apache.flink.util.CollectionUtil;
+import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.concurrent.FutureUtils;
 import org.apache.flink.util.concurrent.ScheduledExecutor;
@@ -66,6 +72,7 @@ import org.slf4j.Logger;
 
 import javax.annotation.Nullable;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -114,6 +121,8 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
     protected final ExecutionDeployer executionDeployer;
 
     protected final FailoverStrategy failoverStrategy;
+
+    private final boolean retrieveTaskManagerHostName;
 
     protected DefaultScheduler(
             final Logger log,
@@ -226,6 +235,9 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
                         rpcTimeout,
                         this::startReserveAllocation,
                         mainThreadExecutor);
+
+        this.retrieveTaskManagerHostName =
+                jobMasterConfiguration.getBoolean(JobManagerOptions.RETRIEVE_TASK_MANAGER_HOSTNAME);
     }
 
     // ------------------------------------------------------------------------
@@ -291,8 +303,63 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
         final long timestamp = System.currentTimeMillis();
         setGlobalFailureCause(error, timestamp);
         notifyCoordinatorsAboutTaskFailure(failedExecution, error);
+        addBlockedTaskManagersToBlocklist(failedExecution, error);
 
         return executionFailureHandler.getFailureHandlingResult(failedExecution, error, timestamp);
+    }
+
+    private void addBlockedTaskManagersToBlocklist(
+            final Execution failedExecution, @Nullable final Throwable error) {
+        CompletableFuture<TaskManagerLocation> taskManagerLocationFuture =
+                failedExecution.getTaskManagerLocationFuture();
+        if (!taskManagerLocationFuture.isDone()) {
+            log.error(
+                    "The failed execution {} was not deployed on a taskmanager",
+                    failedExecution,
+                    error);
+            return;
+        }
+
+        taskManagerLocationFuture.thenAccept(
+                taskManagerLocation -> {
+                    final List<BlockedTaskManager> blockedTaskManagers = new ArrayList<>();
+                    String cause =
+                            error != null
+                                    ? error.toString()
+                                    : failedExecution.getVertex().getTaskNameWithSubtaskIndex()
+                                            + " failed";
+                    long endTimeStamp =
+                            System.currentTimeMillis() + blocklistTimeoutDuration.toMillis();
+                    blockedTaskManagers.add(
+                            new BlockedTaskManager(
+                                    taskManagerLocation.getNodeId(),
+                                    taskManagerLocation.getResourceID(),
+                                    cause,
+                                    endTimeStamp,
+                                    BlocklistContext.BlockedType.PENDING));
+
+                    Optional<TransportException> transportException =
+                            ExceptionUtils.findThrowable(error, TransportException.class);
+                    // Special handling TransportException for blocking peer to peer node
+                    if (transportException.isPresent()) {
+                        ConnectionID connectionID = transportException.get().getConnectionID();
+                        TaskManagerLocation.HostNameSupplier hostNameSupplier =
+                                retrieveTaskManagerHostName
+                                        ? new TaskManagerLocation.DefaultHostNameSupplier(
+                                                connectionID.getAddress().getAddress())
+                                        : new TaskManagerLocation.IpOnlyHostNameSupplier(
+                                                connectionID.getAddress().getAddress());
+                        blockedTaskManagers.add(
+                                new BlockedTaskManager(
+                                        hostNameSupplier.getHostName(),
+                                        connectionID.getResourceID(),
+                                        cause,
+                                        endTimeStamp,
+                                        BlocklistContext.BlockedType.PENDING));
+                    }
+
+                    blocklistOperations.addNewBlockedTaskManagers(blockedTaskManagers);
+                });
     }
 
     private Throwable maybeTranslateToClusterDatasetException(

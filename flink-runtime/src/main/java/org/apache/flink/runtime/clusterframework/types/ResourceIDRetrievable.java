@@ -22,4 +22,14 @@ public interface ResourceIDRetrievable {
 
     /** Gets the ResourceID of the object. */
     ResourceID getResourceID();
+
+    /**
+     * Gets the nodeId of the yarn/k8s worker.
+     *
+     * @return nodeId
+     */
+    default String getNodeId() {
+        throw new UnsupportedOperationException(
+                "The method getNodeId just support yarn/k8s worker");
+    }
 }

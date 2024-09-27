@@ -144,6 +144,7 @@ public class NettyPartitionRequestClient implements PartitionRequestClient {
                                                         .getStringWithMetadata(),
                                                 connectionId.getConnectionIndex()),
                                         future.channel().localAddress(),
+                                        connectionId,
                                         future.cause()));
                         sendToChannel(
                                 new ConnectionErrorMessage(
@@ -201,6 +202,7 @@ public class NettyPartitionRequestClient implements PartitionRequestClient {
                                                                         .getStringWithMetadata(),
                                                                 connectionId.getConnectionIndex()),
                                                         future.channel().localAddress(),
+                                                        connectionId,
                                                         future.cause()));
                                         sendToChannel(
                                                 new ConnectionErrorMessage(
@@ -282,7 +284,8 @@ public class NettyPartitionRequestClient implements PartitionRequestClient {
                     String.format(
                             "Channel to '%s [%s]' closed.",
                             remoteAddr, connectionId.getResourceID().getStringWithMetadata()),
-                    localAddr);
+                    localAddr,
+                    connectionId);
         }
     }
 

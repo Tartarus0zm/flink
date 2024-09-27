@@ -18,17 +18,21 @@
 
 package org.apache.flink.runtime.io.network.netty.exception;
 
+import org.apache.flink.runtime.io.network.ConnectionID;
+
 import java.net.SocketAddress;
 
 public class LocalTransportException extends TransportException {
 
     private static final long serialVersionUID = 2366708881288640674L;
 
-    public LocalTransportException(String message, SocketAddress address) {
-        super(message, address);
+    public LocalTransportException(
+            String message, SocketAddress address, ConnectionID connectionID) {
+        super(message, address, connectionID);
     }
 
-    public LocalTransportException(String message, SocketAddress address, Throwable cause) {
-        super(message, address, cause);
+    public LocalTransportException(
+            String message, SocketAddress address, ConnectionID connectionID, Throwable cause) {
+        super(message, address, connectionID, cause);
     }
 }

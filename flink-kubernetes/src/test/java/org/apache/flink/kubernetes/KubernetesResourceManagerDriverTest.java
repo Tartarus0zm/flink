@@ -96,13 +96,10 @@ class KubernetesResourceManagerDriverTest
                                         requestFuture.cancel(true);
                                     });
 
+                            KubernetesPod kubernetesPod =
+                                    createPodFuture.get(TIMEOUT_SEC, TimeUnit.SECONDS);
                             final KubernetesPod pod =
-                                    new TestingKubernetesPod(
-                                            createPodFuture
-                                                    .get(TIMEOUT_SEC, TimeUnit.SECONDS)
-                                                    .getName(),
-                                            false,
-                                            true);
+                                    new TestingKubernetesPod(kubernetesPod.getName(), false, true);
 
                             assertThat(stopPodFuture.isDone()).isFalse();
                             runInMainThread(() -> createTaskManagerPodFuture.complete(null));
@@ -157,6 +154,8 @@ class KubernetesResourceManagerDriverTest
                                                 assertThat(workerNode.getResourceID())
                                                         .asString()
                                                         .isEqualTo(pod.getName());
+                                                assertThat(workerNode.getNodeId())
+                                                        .isEqualTo("node");
                                             });
 
                             // send onAdded event

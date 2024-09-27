@@ -41,6 +41,11 @@ public class TestingKubernetesPod extends KubernetesPod {
     }
 
     @Override
+    public String getNodeId() {
+        return "node";
+    }
+
+    @Override
     public boolean isTerminated() {
         return isTerminated;
     }

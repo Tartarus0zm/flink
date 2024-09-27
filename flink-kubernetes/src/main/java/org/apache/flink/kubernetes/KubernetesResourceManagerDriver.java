@@ -271,7 +271,7 @@ public class KubernetesResourceManagerDriver
 
         for (KubernetesPod pod : podList) {
             final KubernetesWorkerNode worker =
-                    new KubernetesWorkerNode(new ResourceID(pod.getName()));
+                    new KubernetesWorkerNode(new ResourceID(pod.getName()), pod.getNodeId());
             final long attempt = worker.getAttempt();
             if (attempt > currentMaxAttemptId) {
                 currentMaxAttemptId = attempt;
@@ -388,7 +388,8 @@ public class KubernetesResourceManagerDriver
         }
 
         log.info("Received new TaskManager pod: {}", podName);
-        requestResourceFuture.complete(new KubernetesWorkerNode(new ResourceID(podName)));
+        requestResourceFuture.complete(
+                new KubernetesWorkerNode(new ResourceID(podName), pod.getNodeId()));
     }
 
     private void onPodTerminated(KubernetesPod pod) {

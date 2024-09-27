@@ -30,6 +30,7 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
 /** A stored Kubernetes worker, which contains the kubernetes pod. */
 public class KubernetesWorkerNode implements ResourceIDRetrievable {
     private final ResourceID resourceID;
+    private final String nodeId;
 
     /**
      * This pattern should be updated when {@link
@@ -38,13 +39,19 @@ public class KubernetesWorkerNode implements ResourceIDRetrievable {
     private static final Pattern TASK_MANAGER_POD_PATTERN =
             Pattern.compile("\\S+-taskmanager-([\\d]+)-([\\d]+)");
 
-    KubernetesWorkerNode(ResourceID resourceID) {
+    KubernetesWorkerNode(ResourceID resourceID, String nodeId) {
         this.resourceID = checkNotNull(resourceID);
+        this.nodeId = checkNotNull(nodeId);
     }
 
     @Override
     public ResourceID getResourceID() {
         return resourceID;
+    }
+
+    @Override
+    public String getNodeId() {
+        return nodeId;
     }
 
     public long getAttempt() throws ResourceManagerException {

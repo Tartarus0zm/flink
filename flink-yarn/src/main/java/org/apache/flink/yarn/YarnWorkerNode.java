@@ -38,6 +38,11 @@ public class YarnWorkerNode implements ResourceIDRetrievable {
     }
 
     @Override
+    public String getNodeId() {
+        return container.getNodeId().getHost();
+    }
+
+    @Override
     public ResourceID getResourceID() {
         return resourceID;
     }

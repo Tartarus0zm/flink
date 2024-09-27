@@ -171,6 +171,7 @@ class PartitionRequestClientFactory {
                             + "' has failed. This might indicate that the remote task "
                             + "manager has been lost.",
                     connectionId.getAddress(),
+                    connectionId,
                     e);
         }
     }

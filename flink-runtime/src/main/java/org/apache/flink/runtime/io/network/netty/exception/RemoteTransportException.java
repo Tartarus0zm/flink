@@ -18,17 +18,21 @@
 
 package org.apache.flink.runtime.io.network.netty.exception;
 
+import org.apache.flink.runtime.io.network.ConnectionID;
+
 import java.net.SocketAddress;
 
 public class RemoteTransportException extends TransportException {
 
     private static final long serialVersionUID = 4373615529545893089L;
 
-    public RemoteTransportException(String message, SocketAddress address) {
-        super(message, address);
+    public RemoteTransportException(
+            String message, SocketAddress address, ConnectionID connectionID) {
+        super(message, address, connectionID);
     }
 
-    public RemoteTransportException(String message, SocketAddress address, Throwable cause) {
-        super(message, address, cause);
+    public RemoteTransportException(
+            String message, SocketAddress address, ConnectionID connectionID, Throwable cause) {
+        super(message, address, connectionID, cause);
     }
 }

@@ -149,7 +149,8 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
                                 + " ] "
                                 + "'. "
                                 + "This might indicate that the remote task manager was lost.",
-                        remoteAddr));
+                        remoteAddr,
+                        connectionID));
 
         super.channelInactive(ctx);
     }
@@ -181,6 +182,7 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
                                         + "'. "
                                         + "This indicates that the remote task manager was lost.",
                                 remoteAddr,
+                                connectionID,
                                 cause);
             } else {
                 final SocketAddress localAddr = ctx.channel().localAddress();
@@ -192,6 +194,7 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
                                         remoteAddr,
                                         connectionID.getResourceID().getStringWithMetadata()),
                                 localAddr,
+                                connectionID,
                                 cause);
             }
 
@@ -349,6 +352,7 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
                                         + " ] "
                                         + "'.",
                                 remoteAddr,
+                                connectionID,
                                 error.cause));
             } else {
                 RemoteInputChannel inputChannel = inputChannels.get(error.receiverId);
@@ -368,6 +372,7 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
                                                 + " ] "
                                                 + "'.",
                                         remoteAddr,
+                                        connectionID,
                                         error.cause));
                     }
                 }

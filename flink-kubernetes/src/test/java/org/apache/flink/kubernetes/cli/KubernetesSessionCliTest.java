@@ -79,7 +79,7 @@ class KubernetesSessionCliTest {
         assertThat(clientFactory).isNotNull();
 
         final Map<String, String> executorConfigMap = executorConfig.toMap();
-        assertThat(executorConfigMap).hasSize(4);
+        assertThat(executorConfigMap).hasSize(5);
         assertThat(executorConfigMap)
                 .contains(
                         entry("pekko.ask.timeout", "5 min"),

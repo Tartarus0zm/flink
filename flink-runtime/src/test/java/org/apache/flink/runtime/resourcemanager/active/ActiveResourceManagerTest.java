@@ -27,6 +27,7 @@ import org.apache.flink.runtime.clusterframework.TaskExecutorProcessUtils;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.clusterframework.types.SlotID;
+import org.apache.flink.runtime.clusterframework.types.TestingWorkerNode;
 import org.apache.flink.runtime.entrypoint.ClusterInformation;
 import org.apache.flink.runtime.instance.HardwareDescription;
 import org.apache.flink.runtime.instance.InstanceID;
@@ -110,7 +111,8 @@ public class ActiveResourceManagerTest extends TestLogger {
                 driverBuilder.setRequestResourceFunction(
                         taskExecutorProcessSpec -> {
                             requestWorkerFromDriverFuture.complete(taskExecutorProcessSpec);
-                            return CompletableFuture.completedFuture(tmResourceId);
+                            return CompletableFuture.completedFuture(
+                                    new TestingWorkerNode(tmResourceId));
                         });
 
                 runTest(
@@ -151,8 +153,11 @@ public class ActiveResourceManagerTest extends TestLogger {
         new Context() {
             {
                 final AtomicInteger requestCount = new AtomicInteger(0);
-                final List<CompletableFuture<ResourceID>> resourceIdFutures = new ArrayList<>();
-                resourceIdFutures.add(CompletableFuture.completedFuture(ResourceID.generate()));
+                final List<CompletableFuture<TestingWorkerNode>> resourceIdFutures =
+                        new ArrayList<>();
+                resourceIdFutures.add(
+                        CompletableFuture.completedFuture(
+                                new TestingWorkerNode(ResourceID.generate())));
                 resourceIdFutures.add(new CompletableFuture<>());
                 resourceIdFutures.add(new CompletableFuture<>());
 
@@ -205,15 +210,18 @@ public class ActiveResourceManagerTest extends TestLogger {
         new Context() {
             {
                 final AtomicInteger requestCount = new AtomicInteger(0);
-                final List<CompletableFuture<ResourceID>> resourceIdFutures =
+                final List<CompletableFuture<TestingWorkerNode>> resourceIdFutures =
                         Arrays.asList(
-                                CompletableFuture.completedFuture(ResourceID.generate()),
-                                CompletableFuture.completedFuture(ResourceID.generate()),
-                                CompletableFuture.completedFuture(ResourceID.generate()),
+                                CompletableFuture.completedFuture(
+                                        new TestingWorkerNode(ResourceID.generate())),
+                                CompletableFuture.completedFuture(
+                                        new TestingWorkerNode(ResourceID.generate())),
+                                CompletableFuture.completedFuture(
+                                        new TestingWorkerNode(ResourceID.generate())),
                                 new CompletableFuture<>());
 
                 final AtomicInteger releaseCount = new AtomicInteger(0);
-                final List<CompletableFuture<ResourceID>> releaseResourceFutures =
+                final List<CompletableFuture<TestingWorkerNode>> releaseResourceFutures =
                         Arrays.asList(
                                 new CompletableFuture<>(),
                                 new CompletableFuture<>(),
@@ -239,15 +247,16 @@ public class ActiveResourceManagerTest extends TestLogger {
                                         }
                                     });
 
-                            ResourceID unWantedResource = resourceIdFutures.get(0).get();
-                            ResourceID normalResource = resourceIdFutures.get(1).get();
-                            ResourceID startingResource = resourceIdFutures.get(2).get();
-                            CompletableFuture<ResourceID> pendingRequestFuture =
+                            TestingWorkerNode unWantedResource = resourceIdFutures.get(0).get();
+                            TestingWorkerNode normalResource = resourceIdFutures.get(1).get();
+                            TestingWorkerNode startingResource = resourceIdFutures.get(2).get();
+                            CompletableFuture<TestingWorkerNode> pendingRequestFuture =
                                     resourceIdFutures.get(3);
 
-                            registerTaskExecutorAndSendSlotReport(unWantedResource, 1)
+                            registerTaskExecutorAndSendSlotReport(
+                                            unWantedResource.getResourceID(), 1)
                                     .get(TIMEOUT_SEC, TimeUnit.SECONDS);
-                            registerTaskExecutorAndSendSlotReport(normalResource, 1)
+                            registerTaskExecutorAndSendSlotReport(normalResource.getResourceID(), 1)
                                     .get(TIMEOUT_SEC, TimeUnit.SECONDS);
 
                             assertThat(requestCount.get(), is(4));
@@ -256,7 +265,8 @@ public class ActiveResourceManagerTest extends TestLogger {
                             Set<InstanceID> unWantedWorkers =
                                     Collections.singleton(
                                             getResourceManager()
-                                                    .getInstanceIdByResourceId(unWantedResource)
+                                                    .getInstanceIdByResourceId(
+                                                            unWantedResource.getResourceID())
                                                     .get());
 
                             // release unwanted workers.
@@ -331,7 +341,8 @@ public class ActiveResourceManagerTest extends TestLogger {
                 final ResourceID tmResourceId = ResourceID.generate();
                 final AtomicInteger requestCount = new AtomicInteger(0);
 
-                final List<CompletableFuture<ResourceID>> resourceIdFutures = new ArrayList<>();
+                final List<CompletableFuture<TestingWorkerNode>> resourceIdFutures =
+                        new ArrayList<>();
                 resourceIdFutures.add(new CompletableFuture<>());
                 resourceIdFutures.add(new CompletableFuture<>());
 
@@ -393,7 +404,11 @@ public class ActiveResourceManagerTest extends TestLogger {
                             assertThat(taskExecutorProcessSpec2, is(taskExecutorProcessSpec1));
 
                             // second request allocated, verify registration succeed
-                            runInMainThread(() -> resourceIdFutures.get(1).complete(tmResourceId));
+                            runInMainThread(
+                                    () ->
+                                            resourceIdFutures
+                                                    .get(1)
+                                                    .complete(new TestingWorkerNode(tmResourceId)));
                             CompletableFuture<RegistrationResponse> registerTaskExecutorFuture =
                                     registerTaskExecutor(tmResourceId);
                             assertThat(
@@ -411,9 +426,9 @@ public class ActiveResourceManagerTest extends TestLogger {
             {
                 final AtomicInteger requestCount = new AtomicInteger(0);
 
-                final List<ResourceID> tmResourceIds = new ArrayList<>();
-                tmResourceIds.add(ResourceID.generate());
-                tmResourceIds.add(ResourceID.generate());
+                final List<TestingWorkerNode> tmResourceIds = new ArrayList<>();
+                tmResourceIds.add(new TestingWorkerNode(ResourceID.generate()));
+                tmResourceIds.add(new TestingWorkerNode(ResourceID.generate()));
 
                 final List<CompletableFuture<TaskExecutorProcessSpec>>
                         requestWorkerFromDriverFutures = new ArrayList<>();
@@ -464,7 +479,7 @@ public class ActiveResourceManagerTest extends TestLogger {
                                     () ->
                                             getResourceManager()
                                                     .onWorkerTerminated(
-                                                            tmResourceIds.get(0),
+                                                            tmResourceIds.get(0).getResourceID(),
                                                             "terminate for testing"));
                             TaskExecutorProcessSpec taskExecutorProcessSpec2 =
                                     requestWorkerFromDriverFutures
@@ -475,7 +490,7 @@ public class ActiveResourceManagerTest extends TestLogger {
 
                             // second worker registered, verify registration succeed
                             CompletableFuture<RegistrationResponse> registerTaskExecutorFuture =
-                                    registerTaskExecutor(tmResourceIds.get(1));
+                                    registerTaskExecutor(tmResourceIds.get(1).getResourceID());
                             assertThat(
                                     registerTaskExecutorFuture.get(TIMEOUT_SEC, TimeUnit.SECONDS),
                                     instanceOf(RegistrationResponse.Success.class));
@@ -491,9 +506,9 @@ public class ActiveResourceManagerTest extends TestLogger {
             {
                 final AtomicInteger requestCount = new AtomicInteger(0);
 
-                final List<ResourceID> tmResourceIds = new ArrayList<>();
-                tmResourceIds.add(ResourceID.generate());
-                tmResourceIds.add(ResourceID.generate());
+                final List<TestingWorkerNode> tmResourceIds = new ArrayList<>();
+                tmResourceIds.add(new TestingWorkerNode(ResourceID.generate()));
+                tmResourceIds.add(new TestingWorkerNode(ResourceID.generate()));
 
                 final List<CompletableFuture<TaskExecutorProcessSpec>>
                         requestWorkerFromDriverFutures = new ArrayList<>();
@@ -540,7 +555,7 @@ public class ActiveResourceManagerTest extends TestLogger {
 
                             // first worker registered, verify registration succeed
                             CompletableFuture<RegistrationResponse> registerTaskExecutorFuture1 =
-                                    registerTaskExecutor(tmResourceIds.get(0));
+                                    registerTaskExecutor(tmResourceIds.get(0).getResourceID());
                             assertThat(
                                     registerTaskExecutorFuture1.get(TIMEOUT_SEC, TimeUnit.SECONDS),
                                     instanceOf(RegistrationResponse.Success.class));
@@ -550,7 +565,7 @@ public class ActiveResourceManagerTest extends TestLogger {
                                     () ->
                                             getResourceManager()
                                                     .onWorkerTerminated(
-                                                            tmResourceIds.get(0),
+                                                            tmResourceIds.get(0).getResourceID(),
                                                             "terminate for testing"));
                             TaskExecutorProcessSpec taskExecutorProcessSpec2 =
                                     requestWorkerFromDriverFutures
@@ -561,7 +576,7 @@ public class ActiveResourceManagerTest extends TestLogger {
 
                             // second worker registered, verify registration succeed
                             CompletableFuture<RegistrationResponse> registerTaskExecutorFuture2 =
-                                    registerTaskExecutor(tmResourceIds.get(1));
+                                    registerTaskExecutor(tmResourceIds.get(1).getResourceID());
                             assertThat(
                                     registerTaskExecutorFuture2.get(TIMEOUT_SEC, TimeUnit.SECONDS),
                                     instanceOf(RegistrationResponse.Success.class));
@@ -591,7 +606,8 @@ public class ActiveResourceManagerTest extends TestLogger {
                             requestWorkerFromDriverFutures
                                     .get(idx)
                                     .complete(taskExecutorProcessSpec);
-                            return CompletableFuture.completedFuture(tmResourceId);
+                            return CompletableFuture.completedFuture(
+                                    new TestingWorkerNode(tmResourceId));
                         });
 
                 runTest(
@@ -661,7 +677,8 @@ public class ActiveResourceManagerTest extends TestLogger {
                 driverBuilder.setRequestResourceFunction(
                         taskExecutorProcessSpec -> {
                             requestWorkerFromDriverFuture.complete(taskExecutorProcessSpec);
-                            return CompletableFuture.completedFuture(tmResourceId);
+                            return CompletableFuture.completedFuture(
+                                    new TestingWorkerNode(tmResourceId));
                         });
 
                 runTest(
@@ -701,9 +718,9 @@ public class ActiveResourceManagerTest extends TestLogger {
 
                 final AtomicInteger requestCount = new AtomicInteger(0);
 
-                final List<ResourceID> tmResourceIds = new ArrayList<>();
-                tmResourceIds.add(ResourceID.generate());
-                tmResourceIds.add(ResourceID.generate());
+                final List<TestingWorkerNode> tmResourceIds = new ArrayList<>();
+                tmResourceIds.add(new TestingWorkerNode(ResourceID.generate()));
+                tmResourceIds.add(new TestingWorkerNode(ResourceID.generate()));
 
                 final List<CompletableFuture<Long>> requestWorkerFromDriverFutures =
                         new ArrayList<>();
@@ -748,7 +765,7 @@ public class ActiveResourceManagerTest extends TestLogger {
                                     () ->
                                             getResourceManager()
                                                     .onWorkerTerminated(
-                                                            tmResourceIds.get(0),
+                                                            tmResourceIds.get(0).getResourceID(),
                                                             "terminate for testing"));
                             long t2 =
                                     requestWorkerFromDriverFutures
@@ -762,7 +779,7 @@ public class ActiveResourceManagerTest extends TestLogger {
                                             TESTING_START_WORKER_INTERVAL.toMilliseconds()));
                             // second worker registered, verify registration succeed
                             CompletableFuture<RegistrationResponse> registerTaskExecutorFuture =
-                                    registerTaskExecutor(tmResourceIds.get(1));
+                                    registerTaskExecutor(tmResourceIds.get(1).getResourceID());
                             assertThat(
                                     registerTaskExecutorFuture.get(TIMEOUT_SEC, TimeUnit.SECONDS),
                                     instanceOf(RegistrationResponse.Success.class));
@@ -783,7 +800,8 @@ public class ActiveResourceManagerTest extends TestLogger {
                 final AtomicInteger requestCount = new AtomicInteger(0);
                 final ResourceID tmResourceId = ResourceID.generate();
 
-                final List<CompletableFuture<ResourceID>> resourceIdFutures = new ArrayList<>();
+                final List<CompletableFuture<TestingWorkerNode>> resourceIdFutures =
+                        new ArrayList<>();
                 resourceIdFutures.add(new CompletableFuture<>());
                 resourceIdFutures.add(new CompletableFuture<>());
 
@@ -843,7 +861,7 @@ public class ActiveResourceManagerTest extends TestLogger {
                                             TESTING_START_WORKER_INTERVAL.toMilliseconds()));
 
                             // second worker registered, verify registration succeed
-                            resourceIdFutures.get(1).complete(tmResourceId);
+                            resourceIdFutures.get(1).complete(new TestingWorkerNode(tmResourceId));
                             CompletableFuture<RegistrationResponse> registerTaskExecutorFuture =
                                     registerTaskExecutor(tmResourceId);
                             assertThat(
@@ -867,7 +885,9 @@ public class ActiveResourceManagerTest extends TestLogger {
                                     () ->
                                             getResourceManager()
                                                     .onPreviousAttemptWorkersRecovered(
-                                                            Collections.singleton(tmResourceId)));
+                                                            Collections.singleton(
+                                                                    new TestingWorkerNode(
+                                                                            tmResourceId))));
                             CompletableFuture<RegistrationResponse> registerTaskExecutorFuture =
                                     registerTaskExecutor(tmResourceId);
                             assertThat(
@@ -917,8 +937,8 @@ public class ActiveResourceManagerTest extends TestLogger {
     public void testWorkerRegistrationTimeout() throws Exception {
         new Context() {
             {
-                final ResourceID tmResourceId = ResourceID.generate();
-                final CompletableFuture<ResourceID> releaseResourceFuture =
+                final TestingWorkerNode tmResourceId = new TestingWorkerNode(ResourceID.generate());
+                final CompletableFuture<TestingWorkerNode> releaseResourceFuture =
                         new CompletableFuture<>();
 
                 flinkConfig.set(
@@ -953,9 +973,9 @@ public class ActiveResourceManagerTest extends TestLogger {
         new Context() {
             {
                 final ResourceID tmResourceId = ResourceID.generate();
-                final CompletableFuture<ResourceID> requestResourceFuture =
+                final CompletableFuture<TestingWorkerNode> requestResourceFuture =
                         new CompletableFuture<>();
-                final CompletableFuture<ResourceID> releaseResourceFuture =
+                final CompletableFuture<TestingWorkerNode> releaseResourceFuture =
                         new CompletableFuture<>();
 
                 flinkConfig.set(
@@ -984,7 +1004,10 @@ public class ActiveResourceManagerTest extends TestLogger {
 
                             final long start = System.nanoTime();
 
-                            runInMainThread(() -> requestResourceFuture.complete(tmResourceId));
+                            runInMainThread(
+                                    () ->
+                                            requestResourceFuture.complete(
+                                                    new TestingWorkerNode(tmResourceId)));
 
                             // worker registered, verify not released due to timeout
                             RegistrationResponse registrationResponse =
@@ -1008,8 +1031,8 @@ public class ActiveResourceManagerTest extends TestLogger {
     public void testWorkerRegistrationTimeoutRecoveredFromPreviousAttempt() throws Exception {
         new Context() {
             {
-                final ResourceID tmResourceId = ResourceID.generate();
-                final CompletableFuture<ResourceID> releaseResourceFuture =
+                final TestingWorkerNode tmResourceId = new TestingWorkerNode(ResourceID.generate());
+                final CompletableFuture<TestingWorkerNode> releaseResourceFuture =
                         new CompletableFuture<>();
 
                 flinkConfig.set(
@@ -1051,19 +1074,22 @@ public class ActiveResourceManagerTest extends TestLogger {
                                             getResourceManager()
                                                     .onPreviousAttemptWorkersRecovered(
                                                             ImmutableSet.of(
-                                                                    tmResourceId1, tmResourceId2)));
+                                                                    new TestingWorkerNode(
+                                                                            tmResourceId1),
+                                                                    new TestingWorkerNode(
+                                                                            tmResourceId2))));
 
                             runInMainThread(
                                     () ->
                                             getResourceManager()
                                                     .onWorkerRegistered(
-                                                            tmResourceId1,
+                                                            new TestingWorkerNode(tmResourceId1),
                                                             WorkerResourceSpec.ZERO));
                             runInMainThread(
                                     () ->
                                             getResourceManager()
                                                     .onWorkerRegistered(
-                                                            tmResourceId2,
+                                                            new TestingWorkerNode(tmResourceId2),
                                                             WorkerResourceSpec.ZERO));
                             runInMainThread(
                                             () ->
@@ -1096,14 +1122,17 @@ public class ActiveResourceManagerTest extends TestLogger {
                                         getResourceManager()
                                                 .onPreviousAttemptWorkersRecovered(
                                                         ImmutableSet.of(
-                                                                tmResourceId1, tmResourceId2));
+                                                                new TestingWorkerNode(
+                                                                        tmResourceId1),
+                                                                new TestingWorkerNode(
+                                                                        tmResourceId2)));
                                     });
 
                             runInMainThread(
                                     () ->
                                             getResourceManager()
                                                     .onWorkerRegistered(
-                                                            tmResourceId1,
+                                                            new TestingWorkerNode(tmResourceId1),
                                                             WorkerResourceSpec.ZERO));
                             getResourceManager()
                                     .getReadyToServeFuture()
@@ -1120,10 +1149,10 @@ public class ActiveResourceManagerTest extends TestLogger {
                 new TestingResourceManagerDriver.Builder();
         final TestingSlotManagerBuilder slotManagerBuilder = new TestingSlotManagerBuilder();
 
-        private ActiveResourceManager<ResourceID> resourceManager;
+        private ActiveResourceManager<TestingWorkerNode> resourceManager;
         private TestingFatalErrorHandler fatalErrorHandler;
 
-        ActiveResourceManager<ResourceID> getResourceManager() {
+        ActiveResourceManager<TestingWorkerNode> getResourceManager() {
             return resourceManager;
         }
 
@@ -1146,9 +1175,9 @@ public class ActiveResourceManagerTest extends TestLogger {
             }
         }
 
-        private ActiveResourceManager<ResourceID> createAndStartResourceManager(
+        private ActiveResourceManager<TestingWorkerNode> createAndStartResourceManager(
                 Configuration configuration,
-                ResourceManagerDriver<ResourceID> driver,
+                ResourceManagerDriver<TestingWorkerNode> driver,
                 SlotManager slotManager)
                 throws Exception {
             final TestingRpcService rpcService = RPC_SERVICE_RESOURCE.getTestingRpcService();
@@ -1163,7 +1192,7 @@ public class ActiveResourceManagerTest extends TestLogger {
                             ResourceManagerOptions
                                     .RESOURCE_MANAGER_PREVIOUS_WORKER_RECOVERY_TIMEOUT);
 
-            final ActiveResourceManager<ResourceID> activeResourceManager =
+            final ActiveResourceManager<TestingWorkerNode> activeResourceManager =
                     new ActiveResourceManager<>(
                             driver,
                             configuration,

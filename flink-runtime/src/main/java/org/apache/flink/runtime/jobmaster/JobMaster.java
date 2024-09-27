@@ -23,6 +23,7 @@ import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.common.functions.AggregateFunction;
 import org.apache.flink.api.common.time.Time;
+import org.apache.flink.configuration.BlocklistOptions;
 import org.apache.flink.configuration.CheckpointingOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.JobManagerOptions;
@@ -131,6 +132,7 @@ import java.net.InetSocketAddress;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -260,6 +262,8 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
 
     private CompletableFuture<Collection<PartitionWithMetrics>> fetchPartitionsFuture;
 
+    private final Duration blocklistTimeoutDuration;
+
     // ------------------------------------------------------------------------
 
     public JobMaster(
@@ -363,6 +367,10 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
                         this::getNodeIdOfTaskManager,
                         getMainThreadExecutor(),
                         log);
+        this.blocklistTimeoutDuration =
+                jobMasterConfiguration
+                        .getConfiguration()
+                        .get(BlocklistOptions.BLOCKLIST_RESOURCE_TIMEOUT_DURATION);
 
         this.slotPoolService =
                 checkNotNull(slotPoolServiceSchedulerFactory)
@@ -923,6 +931,17 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
                         .handleAsync(
                                 (TaskExecutorGateway taskExecutorGateway, Throwable throwable) -> {
                                     if (throwable != null) {
+                                        blocklistHandler.addNewBlockedTaskManagers(
+                                                Collections.singleton(
+                                                        new BlockedTaskManager(
+                                                                taskManagerLocation.getNodeId(),
+                                                                taskManagerId,
+                                                                throwable.toString(),
+                                                                System.currentTimeMillis()
+                                                                        + blocklistTimeoutDuration
+                                                                                .toMillis(),
+                                                                BlocklistContext.BlockedType
+                                                                        .PENDING)));
                                         return new RegistrationResponse.Failure(throwable);
                                     }
 
@@ -1722,6 +1741,15 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
 
         private void handleTaskManagerConnectionLoss(ResourceID resourceID, Exception cause) {
             validateRunsInMainThread();
+            blocklistHandler.addNewBlockedTaskManagers(
+                    Collections.singleton(
+                            new BlockedTaskManager(
+                                    getNodeIdOfTaskManager(resourceID),
+                                    resourceID,
+                                    cause.toString(),
+                                    System.currentTimeMillis()
+                                            + blocklistTimeoutDuration.toMillis(),
+                                    BlocklistContext.BlockedType.PENDING)));
             disconnectTaskManager(resourceID, cause);
         }
 

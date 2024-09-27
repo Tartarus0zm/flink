@@ -89,8 +89,10 @@ import org.apache.flink.util.concurrent.FutureUtils;
 
 import javax.annotation.Nullable;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -136,7 +138,7 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
     private final JobLeaderIdService jobLeaderIdService;
 
     /** All currently registered TaskExecutors with there framework specific worker information. */
-    private final Map<ResourceID, WorkerRegistration<WorkerType>> taskExecutors;
+    protected final Map<ResourceID, WorkerRegistration<WorkerType>> taskExecutors;
 
     /** Ongoing registration of TaskExecutors per resource ID. */
     private final Map<ResourceID, CompletableFuture<TaskExecutorGateway>>
@@ -169,6 +171,7 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
     private final DelegationTokenManager delegationTokenManager;
 
     protected final BlocklistHandler blocklistHandler;
+    protected final Duration blocklistTimeoutDuration;
 
     private final AtomicReference<byte[]> latestTokens = new AtomicReference<>();
 
@@ -188,7 +191,8 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
             FatalErrorHandler fatalErrorHandler,
             ResourceManagerMetricGroup resourceManagerMetricGroup,
             Time rpcTimeout,
-            Executor ioExecutor) {
+            Executor ioExecutor,
+            Duration blocklistTimeoutDuration) {
 
         super(
                 rpcService,
@@ -213,6 +217,7 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
                         this::getNodeIdOfTaskManager,
                         getMainThreadExecutor(),
                         log);
+        this.blocklistTimeoutDuration = blocklistTimeoutDuration;
 
         this.jobManagerHeartbeatManager = NoOpHeartbeatManager.getInstance();
         this.taskManagerHeartbeatManager = NoOpHeartbeatManager.getInstance();
@@ -480,6 +485,15 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
                     if (taskExecutorGatewayFuture == taskExecutorGatewayFutures.get(resourceId)) {
                         taskExecutorGatewayFutures.remove(resourceId);
                         if (throwable != null) {
+                            blocklistHandler.addNewBlockedTaskManagers(
+                                    Collections.singleton(
+                                            new BlockedTaskManager(
+                                                    taskExecutorRegistration.getNodeId(),
+                                                    resourceId,
+                                                    throwable.toString(),
+                                                    System.currentTimeMillis()
+                                                            + blocklistTimeoutDuration.toMillis(),
+                                                    BlocklistContext.BlockedType.PENDING)));
                             return new RegistrationResponse.Failure(throwable);
                         } else {
                             return registerTaskExecutorInternal(
@@ -1436,6 +1450,15 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 
         private void handleTaskManagerConnectionLoss(ResourceID resourceID, Exception cause) {
             validateRunsInMainThread();
+            blocklistHandler.addNewBlockedTaskManagers(
+                    Collections.singleton(
+                            new BlockedTaskManager(
+                                    getNodeIdOfTaskManager(resourceID),
+                                    resourceID,
+                                    cause.toString(),
+                                    System.currentTimeMillis()
+                                            + blocklistTimeoutDuration.toMillis(),
+                                    BlocklistContext.BlockedType.PENDING)));
             closeTaskManagerConnection(resourceID, cause)
                     .ifPresent(ResourceManager.this::stopWorkerIfSupported);
         }

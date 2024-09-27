@@ -64,6 +64,8 @@ import org.apache.flink.runtime.executiongraph.failover.TestRestartBackoffTimeSt
 import org.apache.flink.runtime.executiongraph.utils.SimpleAckingTaskManagerGateway;
 import org.apache.flink.runtime.executiongraph.utils.TestFailoverStrategyFactory;
 import org.apache.flink.runtime.failure.FailureEnricherUtils;
+import org.apache.flink.runtime.io.network.ConnectionID;
+import org.apache.flink.runtime.io.network.netty.exception.LocalTransportException;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionType;
 import org.apache.flink.runtime.io.network.partition.TestingJobMasterPartitionTracker;
@@ -117,6 +119,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 
+import java.net.InetSocketAddress;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -681,7 +684,9 @@ public class DefaultSchedulerTest extends TestLogger {
         final JobGraph jobGraph = singleNonParallelJobVertexJobGraph();
         final JobVertex onlyJobVertex = getOnlyJobVertex(jobGraph);
 
-        final DefaultScheduler scheduler = createSchedulerAndStartScheduling(jobGraph);
+        TestBlocklistOperations testBlocklistOperations = new TestBlocklistOperations();
+        final DefaultScheduler scheduler =
+                createSchedulerAndStartScheduling(jobGraph, testBlocklistOperations);
 
         final ArchivedExecutionVertex archivedExecutionVertex =
                 Iterables.getOnlyElement(
@@ -693,6 +698,11 @@ public class DefaultSchedulerTest extends TestLogger {
                 archivedExecutionVertex.getCurrentExecutionAttempt().getAttemptId();
 
         scheduler.updateTaskExecutionState(createFailedTaskExecutionState(attemptId));
+        assertThat(testBlocklistOperations.getAllBlockedTaskManagerIds())
+                .containsExactly(
+                        archivedExecutionVertex
+                                .getCurrentAssignedResourceLocation()
+                                .getResourceID());
 
         taskRestartExecutor.triggerScheduledTasks();
 
@@ -729,6 +739,41 @@ public class DefaultSchedulerTest extends TestLogger {
                 .isEqualTo(testExecutionOperations.getDeployedExecutions().size());
         assertThat(executionAttemptIds)
                 .containsAll(testExecutionOperations.getDeployedExecutions());
+    }
+
+    @Test
+    void addFailedTaskToBlocklist() {
+        final JobGraph jobGraph = singleJobVertexJobGraph(2);
+
+        TestBlocklistOperations testBlocklistOperations = new TestBlocklistOperations();
+        final DefaultScheduler scheduler =
+                createSchedulerAndStartScheduling(jobGraph, testBlocklistOperations);
+
+        ArchivedExecutionVertex archivedExecutionVertex =
+                scheduler
+                        .requestJob()
+                        .getArchivedExecutionGraph()
+                        .getAllExecutionVertices()
+                        .iterator()
+                        .next();
+        ExecutionAttemptID attemptId =
+                archivedExecutionVertex.getCurrentExecutionAttempt().getAttemptId();
+
+        ConnectionID connectionID =
+                new ConnectionID(ResourceID.generate(), new InetSocketAddress("localhost", 0), 0);
+        scheduler.updateTaskExecutionState(
+                createFailedTaskExecutionState(
+                        attemptId,
+                        new LocalTransportException(
+                                "Test for blocklist", connectionID.getAddress(), connectionID)));
+
+        assertThat(testBlocklistOperations.getAllBlockedTaskManagerIds()).hasSize(2);
+        assertThat(testBlocklistOperations.getAllBlockedTaskManagerIds())
+                .containsExactlyInAnyOrder(
+                        archivedExecutionVertex
+                                .getCurrentAssignedResourceLocation()
+                                .getResourceID(),
+                        connectionID.getResourceID());
     }
 
     @Test

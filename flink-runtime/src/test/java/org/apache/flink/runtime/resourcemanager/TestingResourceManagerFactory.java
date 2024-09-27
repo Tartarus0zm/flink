@@ -20,6 +20,7 @@ package org.apache.flink.runtime.resourcemanager;
 
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.AkkaOptions;
+import org.apache.flink.configuration.BlocklistOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.runtime.blocklist.BlocklistHandler;
 import org.apache.flink.runtime.blocklist.BlocklistUtils;
@@ -200,7 +201,8 @@ public class TestingResourceManagerFactory extends ResourceManagerFactory<Resour
                     fatalErrorHandler,
                     resourceManagerMetricGroup,
                     rpcTimeout,
-                    ioExecutor);
+                    ioExecutor,
+                    BlocklistOptions.BLOCKLIST_RESOURCE_TIMEOUT_DURATION.defaultValue());
             this.leaderSessionId = leaderSessionId;
         }
 
