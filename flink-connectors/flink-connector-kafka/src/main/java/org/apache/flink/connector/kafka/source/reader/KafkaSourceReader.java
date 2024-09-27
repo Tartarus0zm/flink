@@ -31,6 +31,9 @@ import org.apache.flink.connector.kafka.source.metrics.KafkaSourceReaderMetrics;
 import org.apache.flink.connector.kafka.source.reader.fetcher.KafkaSourceFetcherManager;
 import org.apache.flink.connector.kafka.source.split.KafkaPartitionSplit;
 import org.apache.flink.connector.kafka.source.split.KafkaPartitionSplitState;
+import org.apache.flink.runtime.rest.handler.hotupdate.HotUpdateType;
+
+import org.apache.flink.shaded.guava31.com.google.common.util.concurrent.ThreadFactoryBuilder;
 
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
@@ -46,6 +49,11 @@ import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
 
 /** The source reader for Kafka partitions. */
 @Internal
@@ -60,6 +68,11 @@ public class KafkaSourceReader<T>
     private final KafkaSourceReaderMetrics kafkaSourceReaderMetrics;
     private final boolean commitOffsetsOnCheckpoint;
 
+    // dynamic disable/enable checkpoint
+    private transient ScheduledExecutorService executor;
+    private transient ScheduledFuture<?> currentPeriodicCommitOffsetsHandler;
+    private final long commitOffsetsPeriod;
+
     public KafkaSourceReader(
             FutureCompletingBlockingQueue<RecordsWithSplitIds<ConsumerRecord<byte[], byte[]>>>
                     elementsQueue,
@@ -68,11 +81,13 @@ public class KafkaSourceReader<T>
                     recordEmitter,
             Configuration config,
             SourceReaderContext context,
-            KafkaSourceReaderMetrics kafkaSourceReaderMetrics) {
+            KafkaSourceReaderMetrics kafkaSourceReaderMetrics,
+            long commitOffsetsPeriod) {
         super(elementsQueue, kafkaSourceFetcherManager, recordEmitter, config, context);
         this.offsetsToCommit = Collections.synchronizedSortedMap(new TreeMap<>());
         this.offsetsOfFinishedSplits = new ConcurrentHashMap<>();
         this.kafkaSourceReaderMetrics = kafkaSourceReaderMetrics;
+        this.commitOffsetsPeriod = commitOffsetsPeriod;
         this.commitOffsetsOnCheckpoint =
                 config.get(KafkaSourceOptions.COMMIT_OFFSETS_ON_CHECKPOINT);
         if (!commitOffsetsOnCheckpoint) {
@@ -80,6 +95,12 @@ public class KafkaSourceReader<T>
                     "Offset commit on checkpoint is disabled. "
                             + "Consuming offset will not be reported back to Kafka cluster.");
         }
+        ThreadFactory threadFactory =
+                new ThreadFactoryBuilder()
+                        .setDaemon(true)
+                        .setNameFormat("Flink Kafka Auto Commit Offset Thread %d")
+                        .build();
+        executor = Executors.newSingleThreadScheduledExecutor(threadFactory);
     }
 
     @Override
@@ -190,6 +211,104 @@ public class KafkaSourceReader<T>
     @Override
     protected KafkaPartitionSplit toSplitType(String splitId, KafkaPartitionSplitState splitState) {
         return splitState.toKafkaPartitionSplit();
+    }
+
+    @Override
+    public void triggerSourceControl(String key, String value) {
+        LOG.info("Kafka Reader triggerSourceControl key = {}. value = {}", key, value);
+        switch (HotUpdateType.getType(key)) {
+            case ENABLE_CHECKPOINT:
+                // enable cp then stop handler; disable cp then start handler.
+                configureCommitOffsetsHandler(!Boolean.valueOf(value));
+                break;
+            default:
+                LOG.warn("Hot update type {} and value {} is not support!", key, value);
+                break;
+        }
+    }
+
+    private void configureCommitOffsetsHandler(boolean enable) {
+        if (!commitOffsetsOnCheckpoint) {
+            return;
+        }
+
+        if (splitFetcherManager.isClosed()) {
+            LOG.debug("configureCommitOffsetsHandler called on closed source");
+            return;
+        }
+
+        if (enable) {
+            stopCommitOffsetsHandler();
+            currentPeriodicCommitOffsetsHandler =
+                    executor.scheduleAtFixedRate(
+                            () -> commitOffsets(), 0L, commitOffsetsPeriod, TimeUnit.MILLISECONDS);
+            LOG.info("start commit offsets handler");
+        } else {
+            stopCommitOffsetsHandler();
+            LOG.info("stop commit offsets handler");
+        }
+    }
+
+    private void commitOffsets() {
+        // mock a checkpoint id
+        List<KafkaPartitionSplit> splits = super.snapshotState(-1);
+        if (!splits.isEmpty()) {
+            Map<TopicPartition, OffsetAndMetadata> offsetsMap = new HashMap<>();
+            for (KafkaPartitionSplit split : splits) {
+                // If the checkpoint is triggered before the partition starting offsets
+                // is retrieved, do not commit the offsets for those partitions.
+                if (split.getStartingOffset() >= 0) {
+                    offsetsMap.put(
+                            split.getTopicPartition(),
+                            new OffsetAndMetadata(split.getStartingOffset()));
+                }
+            }
+            // Put offsets of all the finished splits.
+            offsetsMap.putAll(offsetsOfFinishedSplits);
+
+            if (!offsetsMap.isEmpty()) {
+                ((KafkaSourceFetcherManager) splitFetcherManager)
+                        .commitOffsets(
+                                offsetsMap,
+                                (ignored, e) -> {
+                                    // The offset commit here is needed by the external monitoring.
+                                    // It won't
+                                    // break Flink job's correctness if we fail to commit the offset
+                                    // here.
+                                    if (e != null) {
+                                        kafkaSourceReaderMetrics.recordFailedCommit();
+                                        LOG.warn(
+                                                "Failed to commit consumer offsets for period thread",
+                                                e);
+                                    } else {
+                                        LOG.info(
+                                                "Successfully committed offsets for period thread, {}",
+                                                offsetsMap);
+                                        kafkaSourceReaderMetrics.recordSucceededCommit();
+                                        // If the finished topic partition has been committed, we
+                                        // remove it from the offsets of the finished splits map.
+                                        offsetsMap.forEach(
+                                                (tp, offset) ->
+                                                        kafkaSourceReaderMetrics
+                                                                .recordCommittedOffset(
+                                                                        tp, offset.offset()));
+                                        offsetsOfFinishedSplits
+                                                .entrySet()
+                                                .removeIf(
+                                                        entry ->
+                                                                offsetsMap.containsKey(
+                                                                        entry.getKey()));
+                                    }
+                                });
+            }
+        }
+    }
+
+    private void stopCommitOffsetsHandler() {
+        if (currentPeriodicCommitOffsetsHandler != null) {
+            currentPeriodicCommitOffsetsHandler.cancel(true);
+            currentPeriodicCommitOffsetsHandler = null;
+        }
     }
 
     // ------------------------

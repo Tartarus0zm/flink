@@ -270,4 +270,8 @@ public abstract class SplitFetcherManager<E, SplitT extends SourceSplit> {
     public int getNumAliveFetchers() {
         return fetchers.size();
     }
+
+    public boolean isClosed() {
+        return closed;
+    }
 }

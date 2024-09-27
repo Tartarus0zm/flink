@@ -50,6 +50,7 @@ import org.apache.flink.connector.kafka.source.split.KafkaPartitionSplitSerializ
 import org.apache.flink.connector.kafka.util.KwaiKafkaUtils;
 import org.apache.flink.core.io.SimpleVersionedSerializer;
 import org.apache.flink.metrics.MetricGroup;
+import org.apache.flink.streaming.connectors.kafka.config.KwaiKafkaOptions;
 import org.apache.flink.util.KwaiConstants;
 import org.apache.flink.util.UserCodeClassLoader;
 import org.apache.flink.util.function.SerializableSupplier;
@@ -190,7 +191,8 @@ public class KafkaSource<OUT>
                 recordEmitter,
                 toConfiguration(props),
                 readerContext,
-                kafkaSourceReaderMetrics);
+                kafkaSourceReaderMetrics,
+                flinkConfig.get(KwaiKafkaOptions.KWAI_KAFKA_AUTO_COMMIT_OFFSET_PERIOD).toMillis());
     }
 
     @Internal

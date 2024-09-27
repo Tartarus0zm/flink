@@ -22,6 +22,8 @@ import org.apache.flink.configuration.ConfigOption;
 import org.apache.flink.configuration.ConfigOptions;
 import org.apache.flink.util.KwaiConstants;
 
+import java.time.Duration;
+
 /** This class is for kwai define kafka options. */
 public class KwaiKafkaOptions {
 
@@ -69,4 +71,11 @@ public class KwaiKafkaOptions {
             ConfigOptions.key(KwaiConstants.KAFKA_FINAL_PREFIX + "properties")
                     .stringType()
                     .noDefaultValue();
+
+    public static final ConfigOption<Duration> KWAI_KAFKA_AUTO_COMMIT_OFFSET_PERIOD =
+            ConfigOptions.key("kwai.kafka.auto.commit.offset.period")
+                    .durationType()
+                    .defaultValue(Duration.ofSeconds(30))
+                    .withDescription(
+                            "when disable checkpoint via rest, kafka reader will auto commit offset.");
 }
