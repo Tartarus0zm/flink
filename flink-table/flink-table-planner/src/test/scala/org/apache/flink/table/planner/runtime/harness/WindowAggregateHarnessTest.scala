@@ -579,6 +579,15 @@ class WindowAggregateHarnessTest(backend: StateBackendMode, shiftTimeZone: ZoneI
     testHarness.close()
   }
 
+  private def insertRecord(args: Any*): StreamRecord[RowData] = {
+    val objs = args.map {
+      case l: Long => Long.box(l)
+      case d: Double => Double.box(d)
+      case arg @ _ => arg.asInstanceOf[Object]
+    }.toArray
+    binaryRecord(INSERT, objs: _*)
+  }
+
   private def createProcessingTimeWindowOperator(testWindow: String, isCDCSource: Boolean)
       : (KeyedOneInputStreamOperatorTestHarness[RowData, RowData, RowData], Array[LogicalType]) = {
     val windowDDL = testWindow match {
