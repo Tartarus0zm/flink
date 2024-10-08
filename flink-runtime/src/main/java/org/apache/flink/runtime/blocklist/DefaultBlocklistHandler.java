@@ -18,6 +18,7 @@
 
 package org.apache.flink.runtime.blocklist;
 
+import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 
@@ -291,9 +292,16 @@ public class DefaultBlocklistHandler implements BlocklistHandler, AutoCloseable 
     public static class Factory implements BlocklistHandler.Factory {
 
         private final Duration timeoutCheckInterval;
+        private final Duration minMergeInterval;
 
+        @VisibleForTesting
         public Factory(Duration timeoutCheckInterval) {
-            this.timeoutCheckInterval = checkNotNull(timeoutCheckInterval);
+            this(timeoutCheckInterval, Duration.ZERO);
+        }
+
+        public Factory(Duration timeoutCheckInterval, Duration minMergeInterval) {
+            this.timeoutCheckInterval = timeoutCheckInterval;
+            this.minMergeInterval = minMergeInterval;
         }
 
         @Override
@@ -303,7 +311,7 @@ public class DefaultBlocklistHandler implements BlocklistHandler, AutoCloseable 
                 ComponentMainThreadExecutor mainThreadExecutor,
                 Logger log) {
             return new DefaultBlocklistHandler(
-                    new DefaultBlocklistTracker(),
+                    new DefaultBlocklistTracker(minMergeInterval.toMillis()),
                     blocklistContext,
                     taskManagerNodeIdRetriever,
                     timeoutCheckInterval,

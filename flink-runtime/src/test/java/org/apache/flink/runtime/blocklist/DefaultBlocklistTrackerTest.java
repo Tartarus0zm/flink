@@ -73,6 +73,30 @@ class DefaultBlocklistTrackerTest {
     }
 
     @Test
+    void testAddNewBlockedNodes_identifyRepeatedAction() {
+        BlockedNode blockedNode1 = new BlockedNode("node1", "cause1", 1L);
+        BlockedNode blockedNode2 = new BlockedNode("node1", "cause1", 10L);
+        BlockedNode blockedNode3 = new BlockedNode("node1", "cause1", 11L);
+
+        BlocklistTracker blocklistTracker = new DefaultBlocklistTracker(10L);
+        blocklistTracker.addNewBlockedNodes(Collections.singletonList(blockedNode1));
+        assertThat(blocklistTracker.getAllBlockedNodes()).containsExactly(blockedNode1);
+
+        // Add repeated action
+        BlockedNodeAdditionResult result =
+                blocklistTracker.addNewBlockedNodes(Collections.singletonList(blockedNode2));
+        assertThat(result.getNewlyAddedNodes()).hasSize(0);
+        assertThat(result.getMergedNodes()).hasSize(0);
+        assertThat(blocklistTracker.getAllBlockedNodes()).containsExactly(blockedNode1);
+
+        // Add not repeated action
+        result = blocklistTracker.addNewBlockedNodes(Collections.singletonList(blockedNode3));
+        assertThat(result.getMergedNodes()).hasSize(1);
+        assertThat(result.getMergedNodes()).containsExactly(blockedNode3);
+        assertThat(blocklistTracker.getAllBlockedNodes()).containsExactly(blockedNode3);
+    }
+
+    @Test
     void testAddNewBlockedTaskManagers() {
         BlockedTaskManager blockedTaskManager1 =
                 new BlockedTaskManager("node1", ResourceID.generate(), "cause1", 1L);
@@ -141,6 +165,40 @@ class DefaultBlocklistTrackerTest {
                         blockedTaskManager5,
                         blockedTaskManager7,
                         blockedTaskManager8);
+    }
+
+    @Test
+    void testAddNewBlockedTaskManagers_identifyRepeatedAction() {
+        ResourceID resourceID1 = new ResourceID("tm1");
+        BlockedTaskManager blockedTaskManager1 =
+                new BlockedTaskManager("node1", resourceID1, "cause1", 1L);
+        BlockedTaskManager blockedTaskManager2 =
+                new BlockedTaskManager("node1", resourceID1, "cause1", 10L);
+        BlockedTaskManager blockedTaskManager3 =
+                new BlockedTaskManager("node1", resourceID1, "cause1", 11L);
+
+        BlocklistTracker blocklistTracker = new DefaultBlocklistTracker(10L);
+        blocklistTracker.addNewBlockedTaskManagers(Collections.singleton(blockedTaskManager1));
+        assertThat(blocklistTracker.getAllBlockedTaskManagers())
+                .containsExactly(blockedTaskManager1);
+
+        // Add repeated action
+        BlockedTaskManagerAdditionResult result =
+                blocklistTracker.addNewBlockedTaskManagers(
+                        Collections.singleton(blockedTaskManager2));
+        assertThat(result.getNewlyAddedTaskManagers()).hasSize(0);
+        assertThat(result.getMergedTaskManagers()).hasSize(0);
+        assertThat(blocklistTracker.getAllBlockedTaskManagers())
+                .containsExactlyInAnyOrder(blockedTaskManager1);
+
+        // Add not repeated action
+        result =
+                blocklistTracker.addNewBlockedTaskManagers(
+                        Collections.singleton(blockedTaskManager3));
+        assertThat(result.getMergedTaskManagers()).hasSize(1);
+        assertThat(result.getMergedTaskManagers()).containsExactly(blockedTaskManager3);
+        assertThat(blocklistTracker.getAllBlockedTaskManagers())
+                .containsExactly(blockedTaskManager3);
     }
 
     @Test

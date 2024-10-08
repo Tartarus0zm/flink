@@ -18,6 +18,7 @@
 
 package org.apache.flink.runtime.blocklist;
 
+import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 
 import java.util.ArrayList;
@@ -36,6 +37,17 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
 
     private final Map<ResourceID, BlockedTaskManager> blockedTaskManagers = new HashMap<>();
 
+    private final long minMergeInterval;
+
+    @VisibleForTesting
+    public DefaultBlocklistTracker() {
+        this(0L);
+    }
+
+    public DefaultBlocklistTracker(long minMergeInterval) {
+        this.minMergeInterval = minMergeInterval;
+    }
+
     /**
      * Try to add a new blocked node record. If the node (identified by node id) already exists, the
      * newly added one will be merged with the existing one.
@@ -53,7 +65,7 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
             return AddStatus.ADDED;
         } else {
             BlockedNode merged =
-                    newNode.getEndTimestamp() >= existingNode.getEndTimestamp()
+                    newNode.getEndTimestamp() >= existingNode.getEndTimestamp() + minMergeInterval
                             ? newNode
                             : existingNode;
             if (!merged.equals(existingNode)) {
@@ -82,7 +94,8 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
         }
 
         BlockedTaskManager mergedTaskManager =
-                newTaskManager.getEndTimestamp() >= blockedTaskManager.getEndTimestamp()
+                newTaskManager.getEndTimestamp()
+                                >= blockedTaskManager.getEndTimestamp() + minMergeInterval
                         ? newTaskManager
                         : blockedTaskManager;
         if (!mergedTaskManager.equals(blockedTaskManager)) {

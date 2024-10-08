@@ -28,7 +28,8 @@ public class BlocklistUtils {
             Configuration configuration) {
         if (isBlocklistEnabled(configuration)) {
             return new DefaultBlocklistHandler.Factory(
-                    configuration.get(BlocklistOptions.RESOURCE_TIMEOUT_CHECK_INTERVAL));
+                    configuration.get(BlocklistOptions.RESOURCE_TIMEOUT_CHECK_INTERVAL),
+                    configuration.get(BlocklistOptions.RESOURCE_MIN_MERGE_INTERVAL));
         } else {
             return new NoOpBlocklistHandler.Factory();
         }

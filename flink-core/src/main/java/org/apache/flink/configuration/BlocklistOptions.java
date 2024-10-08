@@ -53,4 +53,12 @@ public class BlocklistOptions {
                     .durationType()
                     .defaultValue(Duration.ofSeconds(1))
                     .withDescription("The interval to check blocked resource whether timeout.");
+
+    /** The min interval to skip merge blocked resource. */
+    @Documentation.Section(Documentation.Sections.EXPERT_SCHEDULING)
+    public static final ConfigOption<Duration> RESOURCE_MIN_MERGE_INTERVAL =
+            key("blocklist.resource.min-merge-interval")
+                    .durationType()
+                    .defaultValue(Duration.ofSeconds(3))
+                    .withDescription("The min interval to skip merge blocked resource.");
 }
