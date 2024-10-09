@@ -19,6 +19,7 @@
 package org.apache.flink.table.planner.utils;
 
 import org.apache.flink.api.dag.Transformation;
+import org.apache.flink.streaming.api.TimeCharacteristic;
 import org.apache.flink.streaming.api.transformations.UnionTransformation;
 import org.apache.flink.table.api.CompiledPlan;
 import org.apache.flink.table.api.EnvironmentSettings;
@@ -26,6 +27,8 @@ import org.apache.flink.table.api.PlanReference;
 import org.apache.flink.table.api.TableEnvironment;
 import org.apache.flink.table.api.TableResult;
 import org.apache.flink.table.api.internal.CompiledPlanUtils;
+import org.apache.flink.table.api.internal.TableEnvironmentImpl;
+import org.apache.flink.table.planner.delegation.PlannerBase;
 import org.apache.flink.table.planner.factories.TestValuesTableFactory;
 import org.apache.flink.test.util.AbstractTestBase;
 import org.apache.flink.types.Row;
@@ -60,6 +63,9 @@ public abstract class JsonPlanTestBase extends AbstractTestBase {
     @Before
     public void setup() throws Exception {
         tableEnv = TableEnvironment.create(EnvironmentSettings.inStreamingMode());
+        ((PlannerBase) ((TableEnvironmentImpl) tableEnv).getPlanner())
+                .getExecEnv()
+                .setStreamTimeCharacteristic(TimeCharacteristic.EventTime);
     }
 
     @After

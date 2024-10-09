@@ -17,6 +17,7 @@
  */
 package org.apache.flink.table.planner.runtime.utils
 
+import org.apache.flink.streaming.api.TimeCharacteristic
 import org.apache.flink.streaming.api.scala.StreamExecutionEnvironment
 import org.apache.flink.table.api.{EnvironmentSettings, ImplicitExpressionConversions}
 import org.apache.flink.table.api.bridge.scala.StreamTableEnvironment
@@ -48,6 +49,8 @@ class StreamingTestBase extends AbstractTestBase {
   @BeforeEach
   def before(): Unit = {
     this.env = StreamExecutionEnvironment.getExecutionEnvironment
+    // set time characteristic to event time
+    env.setStreamTimeCharacteristic(TimeCharacteristic.EventTime)
     env.setParallelism(4)
     if (enableObjectReuse) {
       this.env.getConfig.enableObjectReuse()

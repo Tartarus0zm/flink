@@ -119,7 +119,7 @@ public class TimestampITCase extends TestLogger {
         long initialTime = 0L;
 
         StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
-
+        env.setStreamTimeCharacteristic(TimeCharacteristic.EventTime);
         env.setParallelism(PARALLELISM);
 
         DataStream<Integer> source1 =
@@ -193,7 +193,7 @@ public class TimestampITCase extends TestLogger {
         long initialTime = 0L;
 
         StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
-
+        env.setStreamTimeCharacteristic(TimeCharacteristic.EventTime);
         env.setParallelism(PARALLELISM);
 
         DataStream<Integer> source1 =
@@ -296,7 +296,7 @@ public class TimestampITCase extends TestLogger {
         final int numElements = 10;
 
         StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
-
+        env.setStreamTimeCharacteristic(TimeCharacteristic.EventTime);
         env.setParallelism(PARALLELISM);
 
         DataStream<Integer> source1 = env.addSource(new MyTimestampSource(0L, numElements));

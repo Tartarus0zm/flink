@@ -19,6 +19,7 @@ package org.apache.flink.test.streaming.runtime;
 
 import org.apache.flink.api.java.functions.KeySelector;
 import org.apache.flink.api.java.tuple.Tuple2;
+import org.apache.flink.streaming.api.TimeCharacteristic;
 import org.apache.flink.streaming.api.datastream.DataStream;
 import org.apache.flink.streaming.api.datastream.KeyedStream;
 import org.apache.flink.streaming.api.datastream.UnsupportedTimeCharacteristicException;
@@ -184,7 +185,7 @@ public class IntervalJoinITCase {
 
         final StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
         env.setParallelism(1);
-
+        env.setStreamTimeCharacteristic(TimeCharacteristic.EventTime);
         DataStream<Tuple2<String, Integer>> streamOne =
                 env.addSource(
                         new SourceFunction<Tuple2<String, Integer>>() {

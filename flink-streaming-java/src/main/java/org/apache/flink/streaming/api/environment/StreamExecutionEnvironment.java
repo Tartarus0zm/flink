@@ -167,7 +167,7 @@ public class StreamExecutionEnvironment implements AutoCloseable {
 
     /** The time characteristic that is used if none other is set. */
     private static final TimeCharacteristic DEFAULT_TIME_CHARACTERISTIC =
-            TimeCharacteristic.EventTime;
+            TimeCharacteristic.ProcessingTime;
 
     /**
      * The environment of the context (local by default, cluster if invoked through command line).

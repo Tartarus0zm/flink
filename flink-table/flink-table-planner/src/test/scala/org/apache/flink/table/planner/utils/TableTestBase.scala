@@ -1156,6 +1156,8 @@ abstract class TableTestUtil(
     Boolean.box(false))
 
   private val env: StreamExecutionEnvironment = getPlanner.getExecEnv
+  // set time characteristic to event time
+  env.setStreamTimeCharacteristic(TimeCharacteristic.EventTime)
 
   override def getTableEnv: TableEnvironment = tableEnv
 

@@ -41,6 +41,7 @@ import org.apache.flink.runtime.state.filesystem.FsStateBackend;
 import org.apache.flink.runtime.state.memory.MemoryStateBackend;
 import org.apache.flink.runtime.testutils.MiniClusterResourceConfiguration;
 import org.apache.flink.runtime.testutils.ZooKeeperTestUtils;
+import org.apache.flink.streaming.api.TimeCharacteristic;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
 import org.apache.flink.streaming.api.functions.source.SourceFunction;
 import org.apache.flink.streaming.api.functions.windowing.RichWindowFunction;
@@ -282,6 +283,7 @@ public class EventTimeWindowCheckpointingITCase extends TestLogger {
 
         try {
             StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
+            env.setStreamTimeCharacteristic(TimeCharacteristic.EventTime);
             env.setParallelism(PARALLELISM);
             env.enableCheckpointing(100);
             env.setRestartStrategy(RestartStrategies.fixedDelayRestart(1, 0));
@@ -370,6 +372,7 @@ public class EventTimeWindowCheckpointingITCase extends TestLogger {
 
         try {
             StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
+            env.setStreamTimeCharacteristic(TimeCharacteristic.EventTime);
             env.setParallelism(PARALLELISM);
             env.setMaxParallelism(maxParallelism);
             env.enableCheckpointing(100);
@@ -457,6 +460,7 @@ public class EventTimeWindowCheckpointingITCase extends TestLogger {
 
         try {
             StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
+            env.setStreamTimeCharacteristic(TimeCharacteristic.EventTime);
             env.setMaxParallelism(2 * PARALLELISM);
             env.setParallelism(PARALLELISM);
             env.enableCheckpointing(100);
@@ -538,6 +542,7 @@ public class EventTimeWindowCheckpointingITCase extends TestLogger {
 
         try {
             StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
+            env.setStreamTimeCharacteristic(TimeCharacteristic.EventTime);
             env.setParallelism(PARALLELISM);
             env.enableCheckpointing(100);
             env.setRestartStrategy(RestartStrategies.fixedDelayRestart(1, 0));
@@ -620,6 +625,7 @@ public class EventTimeWindowCheckpointingITCase extends TestLogger {
 
         try {
             StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
+            env.setStreamTimeCharacteristic(TimeCharacteristic.EventTime);
             env.setParallelism(PARALLELISM);
             env.enableCheckpointing(100);
             env.setRestartStrategy(RestartStrategies.fixedDelayRestart(1, 0));
