@@ -128,7 +128,7 @@ public class WebOptions {
     public static final ConfigOption<Boolean> SUBMIT_ENABLE =
             key("web.submit.enable")
                     .booleanType()
-                    .defaultValue(true)
+                    .defaultValue(false)
                     .withDeprecatedKeys("jobmanager.web.submit.enable")
                     .withDescription(
                             "Flag indicating whether jobs can be uploaded and run from the web-frontend.");
@@ -137,7 +137,7 @@ public class WebOptions {
     public static final ConfigOption<Boolean> CANCEL_ENABLE =
             key("web.cancel.enable")
                     .booleanType()
-                    .defaultValue(true)
+                    .defaultValue(false)
                     .withDescription(
                             "Flag indicating whether jobs can be canceled from the web-frontend.");
 
@@ -145,7 +145,7 @@ public class WebOptions {
     public static final ConfigOption<Boolean> RESCALE_ENABLE =
             key("web.rescale.enable")
                     .booleanType()
-                    .defaultValue(true)
+                    .defaultValue(false)
                     .withDescription(
                             "Flag indicating whether jobs can be rescaled from the web-frontend.");
 
