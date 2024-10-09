@@ -649,6 +649,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
 
             if (schedulerNG.updateTaskExecutionState(taskExecutionState)) {
                 if (schedulerNG.operateIfAllTasksRunningOrFinished()) {
+                    log.info("All tasks running or finished.");
                     isAllTasksRunningOrFinished = true;
                 }
                 return CompletableFuture.completedFuture(Acknowledge.get());
@@ -704,8 +705,9 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
     public CompletableFuture<Acknowledge> disconnectTaskManager(
             final ResourceID resourceID, final Exception cause, boolean releaseTasks) {
         log.info(
-                "Disconnect TaskExecutor {} because: {}",
+                "Disconnect TaskExecutor {} with releasing tasks {}, because: {}",
                 resourceID.getStringWithMetadata(),
+                releaseTasks,
                 cause.getMessage(),
                 ExceptionUtils.returnExceptionIfUnexpected(cause.getCause()));
         ExceptionUtils.logExceptionIfExcepted(cause.getCause(), log);
@@ -861,6 +863,27 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
     }
 
     @Override
+    public void offerSlotsWithoutMatching(
+            final ResourceID taskManagerId,
+            final Map<SlotRequestId, SlotOffer> slots,
+            final Time timeout) {
+
+        TaskManagerRegistration taskManagerRegistration = registeredTaskManagers.get(taskManagerId);
+
+        if (taskManagerRegistration == null) {
+            log.warn("TaskManager " + taskManagerId + " not found.");
+            return;
+        }
+
+        final RpcTaskManagerGateway rpcTaskManagerGateway =
+                new RpcTaskManagerGateway(
+                        taskManagerRegistration.getTaskExecutorGateway(), getFencingToken());
+
+        slotPoolService.offerSlotsWithoutMatching(
+                taskManagerRegistration.getTaskManagerLocation(), rpcTaskManagerGateway, slots);
+    }
+
+    @Override
     public void failSlot(
             final ResourceID taskManagerId,
             final AllocationID allocationId,
@@ -1000,7 +1023,12 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
         if (fetchTaskExecutionInfo) {
             // streaming recovery
             registrationResponseFuture.whenComplete(
-                    (ignored, throwable) -> fetchTaskExecutionInfoOnTaskManager(taskManagerId));
+                    (ignored, throwable) -> {
+                        log.debug(
+                                "Start fetching task execution info in newly registeredTaskManager: {}",
+                                taskManagerId);
+                        fetchTaskExecutionInfoOnTaskManager(taskManagerId);
+                    });
         }
 
         return registrationResponseFuture;
@@ -1283,12 +1311,114 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
         fetchTaskExecutionInfo = true;
 
         // process all already registered task managers
+        log.debug("Start fetching in already registeredTaskManagers: {}", registeredTaskManagers);
         registeredTaskManagers.keySet().forEach(this::fetchTaskExecutionInfoOnTaskManager);
     }
 
     @VisibleForTesting
-    Map<ExecutionVertexID, TaskExecutionInfo> getTaskExecutionInfoOnTaskManagers() {
+    public Map<ExecutionVertexID, TaskExecutionInfo> getTaskExecutionInfoOnTaskManagers() {
         return fetchedTaskExecutionInfo;
+    }
+
+    @Override
+    public CompletableFuture<Collection<TaskExecutionInfo>> getTasksInfo(
+            Duration timeout, Set<ExecutionVertexID> expectedTasks) {
+        this.tasksToFetch = new HashSet<>(expectedTasks);
+        this.fetchTasksFuture = new CompletableFuture<>();
+
+        // check already fetched tasks
+        checkTaskExecutionInfoOnTaskManagerReportFinished();
+
+        return FutureUtils.orTimeout(
+                        fetchTasksFuture, timeout.toMillis(), TimeUnit.MILLISECONDS, null)
+                .handleAsync(
+                        (metrics, throwable) -> {
+                            stopFetchTaskExecutionInfoOnTaskManager();
+
+                            if (throwable != null) {
+                                if (throwable instanceof TimeoutException) {
+                                    log.warn(
+                                            "Timeout occurred after {} ms "
+                                                    + "while fetching task(s) ({}) from task managers.",
+                                            timeout.toMillis(),
+                                            tasksToFetch);
+
+                                    return new ArrayList<>(fetchedTaskExecutionInfo.values());
+                                }
+                                throw new CompletionException(throwable);
+                            }
+                            return new ArrayList<>(fetchedTaskExecutionInfo.values());
+                        },
+                        getMainThreadExecutor());
+    }
+
+    @Override
+    public Map<ExecutionVertexID, LogicalSlot> recoverSlots(
+            Collection<TaskExecutionInfo> taskExecutionInfos) {
+        Map<ExecutionVertexID, LogicalSlot> recoveredLogicalSlots = new HashMap<>();
+
+        Map<ResourceID, Map<ExecutionVertexID, TaskExecutionInfo>> taskExecutionInfoGroupedByTm =
+                new HashMap<>();
+        taskExecutionInfos.forEach(
+                task -> {
+                    ExecutionVertexID executionVertexID =
+                            task.getExecutionAttemptID().getExecutionVertexId();
+                    ResourceID taskManagerID = task.getTaskManagerResourceID();
+                    TaskManagerRegistration taskManagerRegistration =
+                            registeredTaskManagers.get(taskManagerID);
+                    if (taskManagerRegistration == null) {
+                        log.warn(
+                                "Unknown TaskManager {}, add executionVertexID {} to unrecoverable list",
+                                taskManagerID,
+                                executionVertexID);
+                    } else {
+                        taskExecutionInfoGroupedByTm
+                                .computeIfAbsent(taskManagerID, tm -> new HashMap<>())
+                                .put(executionVertexID, task);
+                    }
+                });
+
+        taskExecutionInfoGroupedByTm.forEach(
+                (tmId, evIdWithSlotOfferMap) -> {
+                    TaskManagerRegistration taskManagerRegistration =
+                            registeredTaskManagers.get(tmId);
+                    final RpcTaskManagerGateway rpcTaskManagerGateway =
+                            new RpcTaskManagerGateway(
+                                    taskManagerRegistration.getTaskExecutorGateway(),
+                                    getFencingToken());
+                    Map<ExecutionVertexID, LogicalSlot> recoveredSlots =
+                            schedulerNG.recoverSlots(
+                                    evIdWithSlotOfferMap,
+                                    taskManagerRegistration.getTaskManagerLocation(),
+                                    rpcTaskManagerGateway);
+                    log.debug(
+                            "Recovered slots {} from taskmanager {} succeeded. ",
+                            recoveredSlots,
+                            tmId);
+                    recoveredLogicalSlots.putAll(recoveredSlots);
+                });
+
+        return recoveredLogicalSlots;
+    }
+
+    @Override
+    public void onTasksUnknown(Map<ResourceID, Set<ExecutionAttemptID>> unknownTasks) {
+        unknownTasks.forEach(
+                (taskManagerId, tasks) -> {
+                    log.debug(
+                            "Canceling unknown tasks {} on task executor {} due to unable to recover them correctly.",
+                            tasks,
+                            taskManagerId);
+                    for (ExecutionAttemptID executionAttemptId : tasks) {
+                        TaskManagerRegistration taskManagerRegistration =
+                                registeredTaskManagers.get(taskManagerId);
+                        if (taskManagerRegistration != null) {
+                            taskManagerRegistration
+                                    .getTaskExecutorGateway()
+                                    .cancelTask(executionAttemptId, rpcTimeout);
+                        }
+                    }
+                });
     }
 
     // ----------------------------------------------------------------------------------------------
@@ -1473,6 +1603,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
                 || jobStatus == JobStatus.SUSPENDED
                 || jobStatus == JobStatus.FAILING
                 || jobStatus == JobStatus.CANCELLING) {
+            log.info("Job run into an unrecoverable status {}.", jobStatus);
             schedulerNG.onJobRunIntoUnRecoverable();
             isAllTasksRunningOrFinished = false;
         }
@@ -1619,16 +1750,16 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
     private void fetchTaskExecutionInfoOnTaskManager(ResourceID resourceId) {
         TaskManagerRegistration taskManager = registeredTaskManagers.get(resourceId);
         checkNotNull(taskManager);
-
         taskManager
                 .getTaskExecutorGateway()
                 .getTasksExecutionInfo(jobGraph.getJobID())
-                .thenAccept(
+                .thenAcceptAsync(
                         taskExecutionInfos -> {
                             // If timeout occurs, do not put late tasks info into the map
-                            // todo: set flag fetchTaskExecutionInfo to false in future timeout
-                            // action, next pr
+                            log.info("Fetched task execution info: {}", taskExecutionInfos);
                             if (fetchTaskExecutionInfo) {
+                                Map<SlotRequestId, SlotOffer> slotOffersSetPerTm = new HashMap<>();
+                                Set<ExecutionAttemptID> executions = new HashSet<>();
                                 for (TaskExecutionInfo taskExecutionInfo : taskExecutionInfos) {
                                     log.debug(
                                             "Received task execution info for {} from Task Manager {}.",
@@ -1645,14 +1776,42 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
                                     }
                                     fetchedTaskExecutionInfo.put(
                                             executionVertexID, taskExecutionInfo);
+                                    slotOffersSetPerTm.put(
+                                            taskExecutionInfo.getSlotRequestId(),
+                                            taskExecutionInfo.getBoundSlot());
+                                    executions.add(taskExecutionInfo.getExecutionAttemptID());
                                 }
+
+                                // register slot immediately to avoid heartbeat checking failed
+                                try {
+                                    offerSlotsWithoutMatching(
+                                            resourceId, slotOffersSetPerTm, rpcTimeout);
+                                } catch (Throwable t) {
+                                    log.warn(
+                                            "Register slots {} from taskmanager {} failed, restart tasks on it later.",
+                                            slotOffersSetPerTm,
+                                            resourceId,
+                                            t);
+                                }
+
+                                // recover deployments immediately to avoid heartbeat checking
+                                // failed
+                                schedulerNG.recoverDeployments(executions, resourceId);
+
                                 // The future is completed by each task executor reporting and
                                 // checking
                                 // To complete in advance if finish fetching, or can't complete
                                 // until timeout, then the future will be canceled
                                 checkTaskExecutionInfoOnTaskManagerReportFinished();
+                            } else {
+                                log.info(
+                                        "Received late report of task execution info from {}, do nothing now and then fail them later in a batch.",
+                                        resourceId);
                             }
-                        });
+                            // Ensure running consumer on the main thread executor, updating slot
+                            // accounting is not thread-safe
+                        },
+                        getMainThreadExecutor());
     }
 
     private void checkTaskExecutionInfoOnTaskManagerReportFinished() {
@@ -1660,8 +1819,13 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
             if (fetchedTaskExecutionInfo.keySet().containsAll(tasksToFetch)
                     && !fetchTasksFuture.isDone()) {
                 fetchTasksFuture.complete(fetchedTaskExecutionInfo.values());
+                log.info("Done fetching all tasks from taskManagers.");
             }
         }
+    }
+
+    private void stopFetchTaskExecutionInfoOnTaskManager() {
+        fetchTaskExecutionInfo = false;
     }
 
     // ----------------------------------------------------------------------------------------------

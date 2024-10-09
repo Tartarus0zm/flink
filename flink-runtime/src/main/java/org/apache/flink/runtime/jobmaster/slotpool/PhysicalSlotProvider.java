@@ -18,6 +18,7 @@
 
 package org.apache.flink.runtime.jobmaster.slotpool;
 
+import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.jobmaster.SlotRequestId;
 
 import java.util.Collection;
@@ -54,4 +55,14 @@ public interface PhysicalSlotProvider {
      * timeout check responsibility.
      */
     void disableBatchSlotRequestTimeoutCheck();
+
+    /**
+     * Recover physicalSlot from registered slot.
+     *
+     * @param allocationId identifying the slot to recover
+     * @return the recovered {@link PhysicalSlot}.
+     */
+    default PhysicalSlot recoverPhysicalSlot(AllocationID allocationId) {
+        throw new UnsupportedOperationException("Not properly implemented.");
+    }
 }

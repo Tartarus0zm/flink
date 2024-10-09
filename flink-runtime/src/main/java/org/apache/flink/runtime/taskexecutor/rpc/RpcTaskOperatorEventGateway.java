@@ -37,7 +37,7 @@ import java.util.function.Consumer;
  */
 public class RpcTaskOperatorEventGateway implements TaskOperatorEventGateway {
 
-    private final JobMasterOperatorEventGateway rpcGateway;
+    private JobMasterOperatorEventGateway rpcGateway;
 
     private final ExecutionAttemptID taskExecutionId;
 
@@ -71,5 +71,11 @@ public class RpcTaskOperatorEventGateway implements TaskOperatorEventGateway {
     public CompletableFuture<CoordinationResponse> sendRequestToCoordinator(
             OperatorID operator, SerializedValue<CoordinationRequest> request) {
         return rpcGateway.sendRequestToCoordinator(operator, request);
+    }
+
+    @Override
+    public void notifyJobMasterOperatorEventGatewayChanged(
+            JobMasterOperatorEventGateway rpcGateway) {
+        this.rpcGateway = rpcGateway;
     }
 }

@@ -19,11 +19,17 @@
 package org.apache.flink.runtime.shuffle;
 
 import org.apache.flink.api.common.JobID;
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
+import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.jobmaster.JobMasterGateway;
+import org.apache.flink.runtime.jobmaster.LogicalSlot;
+import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
+import org.apache.flink.runtime.taskexecutor.TaskExecutionInfo;
 
 import java.time.Duration;
 import java.util.Collection;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
@@ -66,5 +72,22 @@ public class JobShuffleContextImpl implements JobShuffleContext {
     @Override
     public void notifyTaskRecoveryStarted() {
         jobMasterGateway.startFetchTaskExecutionInfoOnTaskManager();
+    }
+
+    @Override
+    public CompletableFuture<Collection<TaskExecutionInfo>> getTasksInfo(
+            Duration timeout, Set<ExecutionVertexID> expectedTasks) {
+        return jobMasterGateway.getTasksInfo(timeout, expectedTasks);
+    }
+
+    @Override
+    public Map<ExecutionVertexID, LogicalSlot> recoverSlots(
+            Collection<TaskExecutionInfo> taskExecutionInfos) {
+        return jobMasterGateway.recoverSlots(taskExecutionInfos);
+    }
+
+    @Override
+    public void onTasksUnknown(Map<ResourceID, Set<ExecutionAttemptID>> unknownTasks) {
+        jobMasterGateway.onTasksUnknown(unknownTasks);
     }
 }

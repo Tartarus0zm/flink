@@ -48,8 +48,10 @@ import org.apache.flink.runtime.resourcemanager.ResourceManagerId;
 import org.apache.flink.runtime.rpc.FencedRpcGateway;
 import org.apache.flink.runtime.rpc.RpcTimeout;
 import org.apache.flink.runtime.scheduler.ExecutionGraphInfo;
+import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 import org.apache.flink.runtime.shuffle.PartitionWithMetrics;
 import org.apache.flink.runtime.slots.ResourceRequirement;
+import org.apache.flink.runtime.taskexecutor.TaskExecutionInfo;
 import org.apache.flink.runtime.taskexecutor.TaskExecutorToJobManagerHeartbeatPayload;
 import org.apache.flink.runtime.taskexecutor.slot.SlotOffer;
 import org.apache.flink.runtime.taskmanager.TaskExecutionState;
@@ -148,6 +150,20 @@ public interface JobMasterGateway
             final ResourceID taskManagerId,
             final Collection<SlotOffer> slots,
             @RpcTimeout final Time timeout);
+
+    /**
+     * Offers the given slots to job manager without matching.
+     *
+     * @param taskManagerId identifying the task manager that slot offer belongs to
+     * @param slots to offer to the job manager
+     * @param timeout for the rpc call
+     */
+    default void offerSlotsWithoutMatching(
+            final ResourceID taskManagerId,
+            final Map<SlotRequestId, SlotOffer> slots,
+            @RpcTimeout final Time timeout) {
+        throw new UnsupportedOperationException();
+    }
 
     /**
      * Fails the slot with the given allocation id and cause.
@@ -394,4 +410,38 @@ public interface JobMasterGateway
      * TaskManager registrations and already registered TaskManagers.
      */
     default void startFetchTaskExecutionInfoOnTaskManager() {}
+
+    /**
+     * Get specified tasks info to recover from them.
+     *
+     * @param timeout The timeout used for retrieve the tasks info.
+     * @param expectedTasks The set of {@link ExecutionAttemptID} for tasks whose tasks info are to
+     *     be fetched.
+     * @return A future will contain a collection of {@link TaskExecutionInfo} that could be
+     *     retrieved from the expected tasks within the specified timeout period.
+     */
+    default CompletableFuture<Collection<TaskExecutionInfo>> getTasksInfo(
+            Duration timeout, Set<ExecutionVertexID> expectedTasks) {
+        return CompletableFuture.completedFuture(Collections.emptyList());
+    }
+
+    /**
+     * Recover slots from taskExecutionInfos fetched on taskManagers.
+     *
+     * @param taskExecutionInfos taskExecutionInfos fetched on taskManagers
+     * @return Map for executionVertexID and recovered logical slot.
+     */
+    default Map<ExecutionVertexID, LogicalSlot> recoverSlots(
+            Collection<TaskExecutionInfo> taskExecutionInfos) {
+        throw new UnsupportedOperationException("Not implemented yet.");
+    }
+
+    /**
+     * Handle unknown tasks on TaskManagers in master failure recovering.
+     *
+     * @param unknownTasks unknown tasks on TaskManagers.
+     */
+    default void onTasksUnknown(Map<ResourceID, Set<ExecutionAttemptID>> unknownTasks) {
+        throw new UnsupportedOperationException("Not implemented yet.");
+    }
 }

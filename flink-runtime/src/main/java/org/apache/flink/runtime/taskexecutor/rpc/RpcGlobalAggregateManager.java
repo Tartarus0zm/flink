@@ -29,7 +29,7 @@ import java.io.IOException;
 
 public class RpcGlobalAggregateManager implements GlobalAggregateManager {
 
-    private final JobMasterGateway jobMasterGateway;
+    private JobMasterGateway jobMasterGateway;
 
     public RpcGlobalAggregateManager(JobMasterGateway jobMasterGateway) {
         this.jobMasterGateway = jobMasterGateway;
@@ -55,5 +55,15 @@ public class RpcGlobalAggregateManager implements GlobalAggregateManager {
             throw new IOException("Error updating global aggregate.", e);
         }
         return (OUT) result;
+    }
+
+    /**
+     * Notify the {@link JobMasterGateway} changed if new master recovered from failure, then tasks
+     * will communicate through the new master gateway.
+     *
+     * @param jobMasterGateway the new master gateway
+     */
+    public void notifyJobMasterGatewayChanged(JobMasterGateway jobMasterGateway) {
+        this.jobMasterGateway = jobMasterGateway;
     }
 }

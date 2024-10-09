@@ -44,6 +44,7 @@ import org.apache.flink.runtime.io.network.TaskEventDispatcher;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobgraph.tasks.AbstractInvokable;
 import org.apache.flink.runtime.jobgraph.tasks.InputSplitProvider;
+import org.apache.flink.runtime.jobmaster.JobMasterGateway;
 import org.apache.flink.runtime.memory.MemoryManager;
 import org.apache.flink.runtime.memory.MemoryManagerBuilder;
 import org.apache.flink.runtime.memory.SharedResources;
@@ -286,6 +287,11 @@ public class JvmExitOnFatalErrorTest extends TestLogger {
             @Override
             public InputSplit getNextInputSplit(ClassLoader userCodeClassLoader) {
                 return null;
+            }
+
+            @Override
+            public void notifyJobMasterGatewayChanged(JobMasterGateway jobMasterGateway) {
+                throw new UnsupportedOperationException("Should not be called");
             }
         }
     }

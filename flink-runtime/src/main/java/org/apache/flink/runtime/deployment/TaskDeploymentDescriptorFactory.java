@@ -211,7 +211,10 @@ public class TaskDeploymentDescriptorFactory {
             throws IOException {
         CachedShuffleDescriptors cachedShuffleDescriptors =
                 intermediateResult.getCachedShuffleDescriptors(consumedPartitionGroup);
-        if (cachedShuffleDescriptors == null) {
+        if (cachedShuffleDescriptors == null
+                || intermediateResult
+                        .getResultType()
+                        .equals(ResultPartitionType.PIPELINED_APPROXIMATE)) {
             cachedShuffleDescriptors =
                     intermediateResult.cacheShuffleDescriptors(
                             consumedPartitionGroup,

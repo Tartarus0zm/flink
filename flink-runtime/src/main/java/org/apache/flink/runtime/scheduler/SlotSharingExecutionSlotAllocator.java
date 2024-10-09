@@ -23,6 +23,7 @@ import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.clusterframework.types.SlotProfile;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.executiongraph.ExecutionVertex;
+import org.apache.flink.runtime.jobmanager.slots.TaskManagerGateway;
 import org.apache.flink.runtime.jobmaster.LogicalSlot;
 import org.apache.flink.runtime.jobmaster.SlotRequestId;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlot;
@@ -31,6 +32,8 @@ import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotRequest;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotRequestBulkChecker;
 import org.apache.flink.runtime.scheduler.SharedSlotProfileRetriever.SharedSlotProfileRetrieverFactory;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
+import org.apache.flink.runtime.taskexecutor.TaskExecutionInfo;
+import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.Preconditions;
 
@@ -45,6 +48,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -194,6 +198,95 @@ class SlotSharingExecutionSlotAllocator implements ExecutionSlotAllocator {
         bulkChecker.schedulePendingRequestBulkTimeoutCheck(bulk, allocationTimeout);
         LOG.info("Finished allocateSlotsForExecutionVertexes by CompletableFuture.");
         return executionVertexIds.stream().map(assignments::get).collect(Collectors.toList());
+    }
+
+    @Override
+    public Map<ExecutionVertexID, LogicalSlot> recoverSharedSlot(
+            Map<ExecutionVertexID, TaskExecutionInfo> tasks,
+            TaskManagerLocation location,
+            TaskManagerGateway taskManagerGateway)
+            throws ExecutionException, InterruptedException {
+        Set<ExecutionVertexID> executionVertexIds = tasks.keySet();
+        Map<ExecutionSlotSharingGroup, List<ExecutionVertexID>> executionsByGroup =
+                executionVertexIds.stream()
+                        .collect(
+                                Collectors.groupingBy(
+                                        slotSharingStrategy::getExecutionSlotSharingGroup));
+        LOG.info(
+                "Recovering SharedSlots for taskmanager {}, executionsByGroup: {}",
+                location,
+                executionsByGroup);
+
+        Map<ExecutionSlotSharingGroup, PhysicalSlotRequest.Result> groupToSlot = new HashMap<>();
+
+        // check all ExecutionVertexIDs belongs to the same group share the same physical slot
+        for (ExecutionSlotSharingGroup group : executionsByGroup.keySet()) {
+            List<ExecutionVertexID> executionVertexIdsForGroup = executionsByGroup.get(group);
+            if (!executionVertexIdsForGroup.isEmpty()) {
+                TaskExecutionInfo taskExecutionInfo = tasks.get(executionVertexIdsForGroup.get(0));
+                PhysicalSlot physicalSlot =
+                        slotProvider.recoverPhysicalSlot(
+                                taskExecutionInfo.getBoundSlot().getAllocationId());
+                if (physicalSlot != null) {
+                    PhysicalSlotRequest.Result physicalSlotResult =
+                            new PhysicalSlotRequest.Result(
+                                    taskExecutionInfo.getSlotRequestId(), physicalSlot);
+                    groupToSlot.put(group, physicalSlotResult);
+                    LOG.debug("The first slot is {} for group {}", physicalSlotResult, group);
+                    Preconditions.checkState(
+                            executionVertexIdsForGroup.stream()
+                                    .allMatch(
+                                            executionVertexID ->
+                                                    physicalSlotResult
+                                                            .getSlotRequestId()
+                                                            .equals(
+                                                                    tasks.get(executionVertexID)
+                                                                            .getSlotRequestId())),
+                            "Not all ExecutionVertexIDs belongs to the same group share the same physical slot");
+                } else {
+                    LOG.info(
+                            "Recovered NULL physical slot with task execution info {}",
+                            taskExecutionInfo);
+                }
+            }
+        }
+
+        Map<ExecutionSlotSharingGroup, SharedSlot> allocatedSlots = new HashMap<>();
+
+        groupToSlot.forEach(
+                (group, physicalSlotResult) -> {
+                    CompletableFuture<PhysicalSlot> physicalSlotFuture = new CompletableFuture<>();
+                    PhysicalSlot physicalSlot = physicalSlotResult.getPhysicalSlot();
+                    SharedSlot sharedSlot =
+                            new SharedSlot(
+                                    physicalSlotResult.getSlotRequestId(),
+                                    physicalSlot.getResourceProfile(),
+                                    group,
+                                    physicalSlotFuture,
+                                    slotWillBeOccupiedIndefinitely,
+                                    this::releaseSharedSlot);
+                    physicalSlotFuture.complete(physicalSlot);
+                    LOG.debug("Recovered shared slot = {}", sharedSlot);
+                    allocatedSlots.put(group, sharedSlot);
+                    group.setResourceProfile(physicalSlot.getResourceProfile());
+                    Preconditions.checkState(
+                            !sharedSlots.containsKey(group),
+                            "sharedSlots already contains group " + group);
+                    sharedSlots.put(group, sharedSlot);
+                });
+
+        Map<ExecutionVertexID, SlotExecutionVertexAssignment> assignments =
+                allocateLogicalSlotsFromSharedSlots(allocatedSlots, executionsByGroup);
+
+        Map<ExecutionVertexID, LogicalSlot> logicalSlots = new HashMap<>();
+
+        for (ExecutionVertexID executionVertexId : executionVertexIds) {
+            SlotExecutionVertexAssignment assignment = assignments.get(executionVertexId);
+            LogicalSlot logicalSlot = assignment.getLogicalSlotFuture().get();
+            logicalSlots.put(executionVertexId, logicalSlot);
+        }
+        LOG.info("Finished recovering logicalSlots.");
+        return logicalSlots;
     }
 
     @Override

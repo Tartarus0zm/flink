@@ -24,6 +24,7 @@ import org.apache.flink.runtime.executiongraph.utils.SimpleAckingTaskManagerGate
 import org.apache.flink.runtime.jobmanager.scheduler.NoResourceAvailableException;
 import org.apache.flink.runtime.jobmanager.slots.TaskManagerGateway;
 import org.apache.flink.runtime.jobmaster.SlotRequestId;
+import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlot;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotProvider;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotRequest;
 import org.apache.flink.util.Preconditions;
@@ -49,6 +50,8 @@ public class TestingPhysicalSlotProvider implements PhysicalSlotProvider {
             physicalSlotCreator;
 
     private boolean batchSlotRequestTimeoutCheckEnabled = true;
+
+    private static final ResourceProfile RESOURCE_PROFILE = ResourceProfile.fromResources(3, 5);
 
     public static TestingPhysicalSlotProvider create(
             Function<ResourceProfile, CompletableFuture<TestingPhysicalSlot>> physicalSlotCreator) {
@@ -139,6 +142,11 @@ public class TestingPhysicalSlotProvider implements PhysicalSlotProvider {
     @Override
     public void disableBatchSlotRequestTimeoutCheck() {
         batchSlotRequestTimeoutCheckEnabled = false;
+    }
+
+    @Override
+    public PhysicalSlot recoverPhysicalSlot(AllocationID allocationID) {
+        return new TestingPhysicalSlot(RESOURCE_PROFILE, allocationID);
     }
 
     public CompletableFuture<TestingPhysicalSlot> getResultForRequestId(

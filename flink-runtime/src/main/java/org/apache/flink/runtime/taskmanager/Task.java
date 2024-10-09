@@ -517,6 +517,14 @@ public class Task
         return executingThread;
     }
 
+    public TaskOperatorEventGateway getOperatorCoordinatorEventGateway() {
+        return operatorCoordinatorEventGateway;
+    }
+
+    public InputSplitProvider getInputSplitProvider() {
+        return inputSplitProvider;
+    }
+
     @Override
     public CompletableFuture<ExecutionState> getTerminationFuture() {
         return terminationFuture;

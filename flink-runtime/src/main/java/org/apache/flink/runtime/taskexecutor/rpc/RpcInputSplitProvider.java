@@ -32,7 +32,7 @@ import org.apache.flink.util.Preconditions;
 import java.util.concurrent.CompletableFuture;
 
 public class RpcInputSplitProvider implements InputSplitProvider {
-    private final JobMasterGateway jobMasterGateway;
+    private JobMasterGateway jobMasterGateway;
     private final JobVertexID jobVertexID;
     private final ExecutionAttemptID executionAttemptID;
     private final Time timeout;
@@ -69,5 +69,10 @@ public class RpcInputSplitProvider implements InputSplitProvider {
         } catch (Exception e) {
             throw new InputSplitProviderException("Requesting the next input split failed.", e);
         }
+    }
+
+    @Override
+    public void notifyJobMasterGatewayChanged(JobMasterGateway jobMasterGateway) {
+        this.jobMasterGateway = jobMasterGateway;
     }
 }

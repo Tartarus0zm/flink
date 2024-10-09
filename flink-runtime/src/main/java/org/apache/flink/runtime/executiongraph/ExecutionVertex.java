@@ -25,7 +25,9 @@ import org.apache.flink.api.common.time.Time;
 import org.apache.flink.core.io.InputSplit;
 import org.apache.flink.core.io.InputSplitAssigner;
 import org.apache.flink.runtime.JobException;
+import org.apache.flink.runtime.accumulators.AccumulatorSnapshot;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
@@ -540,6 +542,24 @@ public class ExecutionVertex
         }
     }
 
+    /** Reconcile current execution for this vertex. */
+    public boolean reconcileExecution(
+            ExecutionState state,
+            long startTimestamp,
+            LogicalSlot slot,
+            AccumulatorSnapshot accumulatorSnapshot,
+            IOMetrics ioMetricsSnapshot) {
+        getExecutionGraphAccessor().deregisterExecution(currentExecution);
+        if (currentExecution.reconcileStatus(
+                state, startTimestamp, slot, accumulatorSnapshot, ioMetricsSnapshot)) {
+            getExecutionGraphAccessor().registerExecution(currentExecution);
+            return true;
+        } else {
+            getExecutionGraphAccessor().registerExecution(currentExecution);
+            return false;
+        }
+    }
+
     // --------------------------------------------------------------------------------------------
     //   Notifications from the Execution Attempt
     // --------------------------------------------------------------------------------------------
@@ -553,18 +573,22 @@ public class ExecutionVertex
     // --------------------------------------------------------------------------------------------
 
     void notifyPendingDeployment(Execution execution) {
+        notifyPendingDeployment(execution, execution.getAssignedResourceLocation().getResourceID());
+    }
+
+    /** Notify the {@link ExecutionDeploymentListener} that deployment starts. */
+    public void notifyPendingDeployment(Execution execution, ResourceID resourceID) {
         // only forward this notification if the execution is still the current execution
         // otherwise we have an outdated execution
         if (isCurrentExecution(execution)) {
             getExecutionGraphAccessor()
                     .getExecutionDeploymentListener()
-                    .onStartedDeployment(
-                            execution.getAttemptId(),
-                            execution.getAssignedResourceLocation().getResourceID());
+                    .onStartedDeployment(execution.getAttemptId(), resourceID);
         }
     }
 
-    void notifyCompletedDeployment(Execution execution) {
+    /** Notify the {@link ExecutionDeploymentListener} that deployment completed. */
+    public void notifyCompletedDeployment(Execution execution) {
         // only forward this notification if the execution is still the current execution
         // otherwise we have an outdated execution
         if (isCurrentExecution(execution)) {

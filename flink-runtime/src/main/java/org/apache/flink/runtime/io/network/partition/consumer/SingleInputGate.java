@@ -947,12 +947,15 @@ public class SingleInputGate extends IndexedInputGate {
         int channelIndex = previousInputChannel.getChannelIndex();
         Tuple2<SubpartitionInfo, InputChannel> tuple2 = cachedInputChannels.remove(channelIndex);
         if (tuple2 != null) {
-            LOG.info(
-                    "Encounter channel unavailable, channelIndex {}, new input channel is {}.",
-                    channelIndex,
-                    tuple2.f1);
-            inputChannels.put(tuple2.f0, tuple2.f1);
-            tuple2.f1.requestSubpartition();
+            synchronized (requestLock) {
+                LOG.info(
+                        "Encounter channel unavailable, channelIndex {}, new input channel is {}.",
+                        channelIndex,
+                        tuple2.f1);
+                inputChannels.put(tuple2.f0, tuple2.f1);
+                channels[channelIndex] = tuple2.f1;
+                tuple2.f1.requestSubpartition();
+            }
         } else {
             throw new IOException("No new input channel to replace " + previousInputChannel);
         }

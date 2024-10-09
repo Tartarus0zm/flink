@@ -19,6 +19,7 @@
 
 package org.apache.flink.runtime.scheduler;
 
+import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.Configuration;
@@ -36,6 +37,7 @@ import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.executiongraph.Execution;
+import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.executiongraph.ExecutionGraph;
 import org.apache.flink.runtime.executiongraph.ExecutionJobVertex;
 import org.apache.flink.runtime.executiongraph.ExecutionVertex;
@@ -56,6 +58,8 @@ import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobmanager.scheduler.CoLocationGroup;
 import org.apache.flink.runtime.jobmanager.scheduler.SlotSharingGroup;
+import org.apache.flink.runtime.jobmanager.slots.TaskManagerGateway;
+import org.apache.flink.runtime.jobmaster.LogicalSlot;
 import org.apache.flink.runtime.metrics.groups.JobManagerJobMetricGroup;
 import org.apache.flink.runtime.scheduler.exceptionhistory.FailureHandlingResultSnapshot;
 import org.apache.flink.runtime.scheduler.strategy.ConsumedPartitionGroup;
@@ -64,11 +68,14 @@ import org.apache.flink.runtime.scheduler.strategy.SchedulingStrategy;
 import org.apache.flink.runtime.scheduler.strategy.SchedulingStrategyFactory;
 import org.apache.flink.runtime.scheduler.strategy.SchedulingTopology;
 import org.apache.flink.runtime.shuffle.ShuffleMaster;
+import org.apache.flink.runtime.taskexecutor.TaskExecutionInfo;
+import org.apache.flink.runtime.taskmanager.TaskExecutionState;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
 import org.apache.flink.util.CollectionUtil;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.FlinkRuntimeException;
+import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.concurrent.FutureUtils;
 import org.apache.flink.util.concurrent.ScheduledExecutor;
 
@@ -129,6 +136,10 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
     private final boolean retrieveTaskManagerHostName;
 
     protected final JobRecoveryHandler jobRecoveryHandler;
+
+    protected final FailoverStrategy restartStrategyOnResultConsumable;
+
+    protected final FailoverStrategy restartStrategyNotOnResultConsumable;
 
     protected DefaultScheduler(
             final Logger log,
@@ -247,6 +258,15 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
                 jobMasterConfiguration.getBoolean(JobManagerOptions.RETRIEVE_TASK_MANAGER_HOSTNAME);
 
         this.jobRecoveryHandler = jobRecoveryHandler;
+        this.restartStrategyOnResultConsumable =
+                new RestartPipelinedRegionFailoverStrategy.Factory()
+                        .create(
+                                getSchedulingTopology(),
+                                getResultPartitionAvailabilityChecker(),
+                                jobMasterConfiguration);
+        this.restartStrategyNotOnResultConsumable =
+                new RestartPipelinedRegionFailoverStrategy.Factory()
+                        .create(getSchedulingTopology(), ignored -> true, jobMasterConfiguration);
     }
 
     // ------------------------------------------------------------------------
@@ -354,6 +374,41 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 
     private boolean isRecovering() {
         return jobRecoveryHandler.isRecovering();
+    }
+
+    @Override
+    public Map<ExecutionVertexID, LogicalSlot> recoverSlots(
+            Map<ExecutionVertexID, TaskExecutionInfo> tasks,
+            TaskManagerLocation location,
+            TaskManagerGateway taskManagerGateway) {
+        Preconditions.checkState(isRecovering());
+        try {
+            return executionSlotAllocator.recoverSharedSlot(tasks, location, taskManagerGateway);
+        } catch (Throwable t) {
+            log.warn("Recover slots from taskmanager: {} failed, restart them later.", location, t);
+        }
+        return Collections.emptyMap();
+    }
+
+    @Override
+    public void recoverDeployments(Set<ExecutionAttemptID> vertices, ResourceID taskManagerId) {
+        for (ExecutionAttemptID attemptID : vertices) {
+            ExecutionJobVertex ejv = getExecutionGraph().getJobVertex(attemptID.getJobVertexId());
+            ExecutionVertex ev = ejv.getTaskVertices()[attemptID.getSubtaskIndex()];
+            ev.getCurrentExecutions()
+                    .forEach(
+                            execution -> {
+                                log.info(
+                                        "trying to recover deployment {}, execution is {}",
+                                        attemptID,
+                                        execution);
+                                execution.recoverAttempt(attemptID);
+                                execution
+                                        .getVertex()
+                                        .notifyPendingDeployment(execution, taskManagerId);
+                                execution.getVertex().notifyCompletedDeployment(execution);
+                            });
+        }
     }
 
     protected void handleTaskFailure(
@@ -758,17 +813,6 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 
     private class DefaultJobRecoveryContext implements JobRecoveryContext {
 
-        private final FailoverStrategy restartStrategyOnResultConsumable =
-                new RestartPipelinedRegionFailoverStrategy.Factory()
-                        .create(
-                                getSchedulingTopology(),
-                                getResultPartitionAvailabilityChecker(),
-                                new Configuration());
-
-        private final FailoverStrategy restartStrategyNotOnResultConsumable =
-                new RestartPipelinedRegionFailoverStrategy.Factory()
-                        .create(getSchedulingTopology(), ignored -> true, new Configuration());
-
         @Override
         public ExecutionGraph getExecutionGraph() {
             return DefaultScheduler.this.getExecutionGraph();
@@ -806,9 +850,8 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
         }
 
         @Override
-        public void onRecoveringFinished(
-                @Nullable Set<JobVertexID> jobVerticesWithUnRecoveredCoordinators) {
-            // todo: how to finish recover
+        public void onRecoveringFinished(Set<JobVertexID> jobVerticesWithUnRecoveredCoordinators) {
+            // do nothing
         }
 
         @Override
@@ -823,6 +866,61 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
                 long timestamp,
                 CompletableFuture<Map<String, String>> failureLabels) {
             DefaultScheduler.this.failJob(cause, timestamp, failureLabels);
+        }
+
+        @Override
+        public void onTasksMissing(Set<ExecutionVertexID> tasksMissing) {
+            log.debug(
+                    "Fail missing tasks {} due to timeout occurred during fetching them.",
+                    tasksMissing);
+            getExecutionGraph()
+                    .getVerticesTopologically()
+                    .forEach(
+                            executionJobVertex -> {
+                                tasksMissing.stream()
+                                        .filter(
+                                                task ->
+                                                        task.getJobVertexId()
+                                                                .equals(
+                                                                        executionJobVertex
+                                                                                .getJobVertexId()))
+                                        .forEach(
+                                                task -> {
+                                                    List<Execution> executions =
+                                                            getExecutionGraph()
+                                                                    .getRegisteredExecutions()
+                                                                    .values().stream()
+                                                                    .filter(
+                                                                            e ->
+                                                                                    e.getVertex()
+                                                                                            .getID()
+                                                                                            .equals(
+                                                                                                    task))
+                                                                    .collect(Collectors.toList());
+                                                    for (Execution execution : executions) {
+                                                        updateTaskExecutionState(
+                                                                new TaskExecutionState(
+                                                                        execution.getAttemptId(),
+                                                                        ExecutionState.FAILED,
+                                                                        new FlinkException(
+                                                                                String.format(
+                                                                                        "Execution %s can't be recovered in master recovery, fail it to reschedule.",
+                                                                                        execution
+                                                                                                .getAttemptId()))));
+                                                    }
+                                                });
+                            });
+        }
+
+        @Override
+        public void onTasksUnknown(
+                JobID jobID, Map<ResourceID, Set<ExecutionAttemptID>> unknownTasks) {
+            getShuffleMaster().onTasksUnknown(jobID, unknownTasks);
+        }
+
+        @Override
+        public void recoverScheduledRegions(Set<ExecutionVertexID> verticesRecovered) {
+            schedulingStrategy.recoverScheduledRegions(verticesRecovered);
         }
     }
 }

@@ -31,6 +31,7 @@ import org.apache.flink.metrics.groups.UnregisteredMetricsGroup;
 import org.apache.flink.runtime.execution.Environment;
 import org.apache.flink.runtime.jobgraph.OperatorID;
 import org.apache.flink.runtime.jobgraph.tasks.InputSplitProvider;
+import org.apache.flink.runtime.jobmaster.JobMasterGateway;
 import org.apache.flink.runtime.memory.MemoryManager;
 import org.apache.flink.runtime.operators.testutils.MockEnvironment;
 import org.apache.flink.runtime.operators.testutils.MockEnvironmentBuilder;
@@ -302,6 +303,11 @@ public class InputFormatSourceFunctionTest {
                         return inputSplits[nextSplit++];
                     }
                     return null;
+                }
+
+                @Override
+                public void notifyJobMasterGatewayChanged(JobMasterGateway jobMasterGateway) {
+                    throw new UnsupportedOperationException("Not supported yet.");
                 }
             };
         }

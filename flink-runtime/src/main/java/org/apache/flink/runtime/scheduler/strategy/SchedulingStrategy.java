@@ -61,6 +61,15 @@ public interface SchedulingStrategy {
      * are not yet ready.
      */
     default void scheduleAllVerticesIfPossible() {
-        throw new UnsupportedOperationException();
+        throw new UnsupportedOperationException("Not implemented yet.");
+    }
+
+    /**
+     * Recover regions scheduled in master failure recovering.
+     *
+     * @param verticesRecovered vertices recovered in master failure recovering.
+     */
+    default void recoverScheduledRegions(Set<ExecutionVertexID> verticesRecovered) {
+        throw new UnsupportedOperationException("Not implemented yet.");
     }
 }

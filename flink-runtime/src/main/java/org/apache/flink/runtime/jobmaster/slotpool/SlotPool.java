@@ -223,4 +223,14 @@ public interface SlotPool extends AllocatedSlotActions, AutoCloseable {
      * @param isJobRestarting whether the job is restarting or not
      */
     void setIsJobRestarting(boolean isJobRestarting);
+
+    /**
+     * Get {@link AllocatedSlot} identified by {@link AllocationID}.
+     *
+     * @param allocationId identify slot to return
+     * @return the allocated slot identified by the {@link AllocationID}
+     */
+    default AllocatedSlot getAllocatedSlot(AllocationID allocationId) {
+        throw new UnsupportedOperationException();
+    }
 }

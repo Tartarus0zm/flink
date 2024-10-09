@@ -18,7 +18,10 @@
 
 package org.apache.flink.runtime.scheduler;
 
+import org.apache.flink.api.common.JobID;
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
+import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.executiongraph.ExecutionGraph;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
@@ -89,7 +92,35 @@ public interface JobRecoveryContext {
     /** Notifies the recovery failed. */
     void onRecoveringFailed();
 
-    /** Trigger job failure. */
+    /**
+     * Trigger job failure.
+     *
+     * @param cause the exception that caused failing job
+     * @param timestamp timestamp the failing job started
+     * @param failureLabels completableFuture to enrich failure with labels
+     */
     void failJob(
             Throwable cause, long timestamp, CompletableFuture<Map<String, String>> failureLabels);
+
+    /**
+     * Handle missing tasks when in master failure recovery.
+     *
+     * @param tasksMissing list of missing tasks
+     */
+    void onTasksMissing(Set<ExecutionVertexID> tasksMissing);
+
+    /**
+     * Handle unknown tasks when in master failure recovery.
+     *
+     * @param jobID the job identifier of a job.
+     * @param unknownTasks list of unknown tasks grouped by TaskManager
+     */
+    void onTasksUnknown(JobID jobID, Map<ResourceID, Set<ExecutionAttemptID>> unknownTasks);
+
+    /**
+     * Recover regions scheduled in master failure recovering.
+     *
+     * @param verticesRecovered vertices recovered in master failure recovering.
+     */
+    void recoverScheduledRegions(Set<ExecutionVertexID> verticesRecovered);
 }

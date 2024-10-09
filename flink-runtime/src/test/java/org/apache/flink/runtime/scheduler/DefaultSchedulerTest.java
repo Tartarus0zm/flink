@@ -53,8 +53,10 @@ import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.executiongraph.ArchivedExecution;
 import org.apache.flink.runtime.executiongraph.ArchivedExecutionGraph;
 import org.apache.flink.runtime.executiongraph.ArchivedExecutionVertex;
+import org.apache.flink.runtime.executiongraph.DefaultExecutionGraph;
 import org.apache.flink.runtime.executiongraph.ErrorInfo;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
+import org.apache.flink.runtime.executiongraph.ExecutionGraphID;
 import org.apache.flink.runtime.executiongraph.ExecutionVertex;
 import org.apache.flink.runtime.executiongraph.TestingJobStatusHook;
 import org.apache.flink.runtime.executiongraph.failover.FailoverStrategy;
@@ -77,6 +79,8 @@ import org.apache.flink.runtime.jobgraph.JobVertex;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobgraph.tasks.AbstractInvokable;
 import org.apache.flink.runtime.jobmanager.scheduler.NoResourceAvailableException;
+import org.apache.flink.runtime.jobmaster.ExecutionDeploymentState;
+import org.apache.flink.runtime.jobmaster.ExecutionDeploymentTrackerDeploymentListenerAdapter;
 import org.apache.flink.runtime.jobmaster.LogicalSlot;
 import org.apache.flink.runtime.jobmaster.TestingLogicalSlotBuilder;
 import org.apache.flink.runtime.jobmaster.slotpool.DeclarativeSlotPoolBridgeBuilder;
@@ -124,10 +128,12 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
@@ -2229,6 +2235,61 @@ public class DefaultSchedulerTest extends TestLogger {
     @Test
     void testJobStatusHookWithJobFinished() throws Exception {
         commonJobStatusHookTest(ExecutionState.FINISHED, JobStatus.FINISHED);
+    }
+
+    @Test
+    void testRecoverDeployments() throws Exception {
+        final int parallelism = 2;
+        final JobVertex v1 = createVertex("vertex1", parallelism);
+        final JobVertex v2 = createVertex("vertex2", parallelism);
+        v2.connectNewDataSetAsInput(
+                v1, DistributionPattern.ALL_TO_ALL, ResultPartitionType.PIPELINED);
+
+        final JobGraph jobGraph = JobGraphTestUtils.streamingJobGraph(v1, v2);
+
+        final TestSchedulingStrategy.Factory schedulingStrategyFactory =
+                new TestSchedulingStrategy.Factory();
+        final DefaultScheduler scheduler =
+                createScheduler(
+                        jobGraph,
+                        ComponentMainThreadExecutorServiceAdapter.forMainThread(),
+                        schedulingStrategyFactory,
+                        new RestartPipelinedRegionFailoverStrategy.Factory());
+
+        DefaultExecutionGraph executionGraph =
+                (DefaultExecutionGraph) scheduler.getExecutionGraph();
+        ExecutionGraphID executionGraphID = executionGraph.getExecutionGraphID();
+        final ExecutionAttemptID eid11 =
+                new ExecutionAttemptID(executionGraphID, new ExecutionVertexID(v1.getID(), 0), 0);
+        final ExecutionAttemptID eid12 =
+                new ExecutionAttemptID(executionGraphID, new ExecutionVertexID(v1.getID(), 1), 0);
+        final ExecutionAttemptID eid21 =
+                new ExecutionAttemptID(executionGraphID, new ExecutionVertexID(v2.getID(), 0), 0);
+        final ExecutionAttemptID eid22 =
+                new ExecutionAttemptID(executionGraphID, new ExecutionVertexID(v2.getID(), 1), 0);
+
+        Set<ExecutionAttemptID> executions = new HashSet<>();
+
+        executions.add(eid11);
+        executions.add(eid12);
+        executions.add(eid21);
+        executions.add(eid22);
+
+        ResourceID taskManager = new ResourceID("taskmanager");
+        scheduler.recoverDeployments(executions, taskManager);
+
+        Map<ExecutionAttemptID, ExecutionDeploymentState> expectedDeployments = new HashMap<>();
+        expectedDeployments.put(eid11, ExecutionDeploymentState.DEPLOYED);
+        expectedDeployments.put(eid12, ExecutionDeploymentState.DEPLOYED);
+        expectedDeployments.put(eid21, ExecutionDeploymentState.DEPLOYED);
+        expectedDeployments.put(eid22, ExecutionDeploymentState.DEPLOYED);
+
+        assertThat(
+                        ((ExecutionDeploymentTrackerDeploymentListenerAdapter)
+                                        executionGraph.getExecutionDeploymentListener())
+                                .getExecutionDeploymentTracker()
+                                .getExecutionsOn(taskManager))
+                .containsExactlyInAnyOrderEntriesOf(expectedDeployments);
     }
 
     private void commonJobStatusHookTest(

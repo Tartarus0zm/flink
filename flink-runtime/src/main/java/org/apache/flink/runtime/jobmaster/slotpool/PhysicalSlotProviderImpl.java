@@ -150,4 +150,17 @@ public class PhysicalSlotProviderImpl implements PhysicalSlotProvider {
     public void cancelSlotRequest(SlotRequestId slotRequestId, Throwable cause) {
         slotPool.releaseSlot(slotRequestId, cause);
     }
+
+    @Override
+    public PhysicalSlot recoverPhysicalSlot(AllocationID allocationID) {
+        if (allocationID != null) {
+            AllocatedSlot allocatedSlot = slotPool.getAllocatedSlot(allocationID);
+            LOG.debug(
+                    "Recovered physical slot {} from registered allocation id: {}",
+                    allocatedSlot,
+                    allocationID);
+            return allocatedSlot;
+        }
+        return null;
+    }
 }

@@ -22,11 +22,16 @@ import org.apache.flink.api.common.JobID;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.MemorySize;
 import org.apache.flink.configuration.NettyShuffleEnvironmentOptions;
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
+import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.io.network.partition.hybrid.tiered.shuffle.TieredInternalShuffleMaster;
+import org.apache.flink.runtime.jobmaster.LogicalSlot;
+import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 import org.apache.flink.runtime.shuffle.NettyShuffleDescriptor.LocalExecutionPartitionConnectionInfo;
 import org.apache.flink.runtime.shuffle.NettyShuffleDescriptor.NetworkPartitionConnectionInfo;
 import org.apache.flink.runtime.shuffle.NettyShuffleDescriptor.PartitionConnectionInfo;
+import org.apache.flink.runtime.taskexecutor.TaskExecutionInfo;
 import org.apache.flink.runtime.util.ConfigurationParserUtils;
 
 import javax.annotation.Nullable;
@@ -211,5 +216,22 @@ public class NettyShuffleMaster implements ShuffleMaster<NettyShuffleDescriptor>
     @Override
     public void notifyTaskRecoveryStarted(JobID jobId) {
         checkNotNull(jobShuffleContexts.get(jobId)).notifyTaskRecoveryStarted();
+    }
+
+    @Override
+    public CompletableFuture<Collection<TaskExecutionInfo>> getTasksInfo(
+            JobID jobId, Duration timeout, Set<ExecutionVertexID> expectedTasks) {
+        return checkNotNull(jobShuffleContexts.get(jobId)).getTasksInfo(timeout, expectedTasks);
+    }
+
+    @Override
+    public Map<ExecutionVertexID, LogicalSlot> recoverSlots(
+            JobID jobId, Collection<TaskExecutionInfo> taskExecutionInfos) {
+        return checkNotNull(jobShuffleContexts.get(jobId)).recoverSlots(taskExecutionInfos);
+    }
+
+    @Override
+    public void onTasksUnknown(JobID jobId, Map<ResourceID, Set<ExecutionAttemptID>> unknownTasks) {
+        checkNotNull(jobShuffleContexts.get(jobId)).onTasksUnknown(unknownTasks);
     }
 }

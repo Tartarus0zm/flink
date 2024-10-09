@@ -21,6 +21,7 @@ package org.apache.flink.runtime.scheduler.adaptivebatch;
 
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.ExecutionConfig;
+import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.BatchExecutionOptions;
@@ -31,10 +32,12 @@ import org.apache.flink.runtime.JobException;
 import org.apache.flink.runtime.blocklist.BlocklistOperations;
 import org.apache.flink.runtime.checkpoint.CheckpointRecoveryFactory;
 import org.apache.flink.runtime.checkpoint.CheckpointsCleaner;
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.execution.SuppressRestartsException;
 import org.apache.flink.runtime.executiongraph.Execution;
+import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.executiongraph.ExecutionGraph;
 import org.apache.flink.runtime.executiongraph.ExecutionJobVertex;
 import org.apache.flink.runtime.executiongraph.ExecutionVertex;
@@ -51,7 +54,6 @@ import org.apache.flink.runtime.executiongraph.VertexInputInfoComputationUtils;
 import org.apache.flink.runtime.executiongraph.failover.FailoverStrategy;
 import org.apache.flink.runtime.executiongraph.failover.FailureHandlingResult;
 import org.apache.flink.runtime.executiongraph.failover.RestartBackoffTimeStrategy;
-import org.apache.flink.runtime.executiongraph.failover.RestartPipelinedRegionFailoverStrategy;
 import org.apache.flink.runtime.jobgraph.DistributionPattern;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
 import org.apache.flink.runtime.jobgraph.IntermediateResultPartitionID;
@@ -870,18 +872,6 @@ public class AdaptiveBatchScheduler extends DefaultScheduler {
     }
 
     private class DefaultBatchJobRecoveryContext implements BatchJobRecoveryContext {
-
-        private final FailoverStrategy restartStrategyOnResultConsumable =
-                new RestartPipelinedRegionFailoverStrategy.Factory()
-                        .create(
-                                getSchedulingTopology(),
-                                getResultPartitionAvailabilityChecker(),
-                                new Configuration());
-
-        private final FailoverStrategy restartStrategyNotOnResultConsumable =
-                new RestartPipelinedRegionFailoverStrategy.Factory()
-                        .create(getSchedulingTopology(), ignored -> true, new Configuration());
-
         @Override
         public ExecutionGraph getExecutionGraph() {
             return AdaptiveBatchScheduler.this.getExecutionGraph();
@@ -963,6 +953,22 @@ public class AdaptiveBatchScheduler extends DefaultScheduler {
                 long timestamp,
                 CompletableFuture<Map<String, String>> failureLabels) {
             AdaptiveBatchScheduler.this.failJob(cause, timestamp, failureLabels);
+        }
+
+        @Override
+        public void onTasksMissing(Set<ExecutionVertexID> tasksMissing) {
+            throw new UnsupportedOperationException("Not implemented yet.");
+        }
+
+        @Override
+        public void onTasksUnknown(
+                JobID jobID, Map<ResourceID, Set<ExecutionAttemptID>> unknownTasks) {
+            throw new UnsupportedOperationException("Not implemented yet.");
+        }
+
+        @Override
+        public void recoverScheduledRegions(Set<ExecutionVertexID> verticesRecovered) {
+            throw new UnsupportedOperationException("Not implemented yet.");
         }
     }
 }

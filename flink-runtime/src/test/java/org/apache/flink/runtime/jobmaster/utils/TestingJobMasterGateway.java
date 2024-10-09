@@ -58,9 +58,11 @@ import org.apache.flink.runtime.registration.RegistrationResponse;
 import org.apache.flink.runtime.resourcemanager.ResourceManagerId;
 import org.apache.flink.runtime.rpc.RpcTimeout;
 import org.apache.flink.runtime.scheduler.ExecutionGraphInfo;
+import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 import org.apache.flink.runtime.shuffle.PartitionWithMetrics;
 import org.apache.flink.runtime.slots.ResourceRequirement;
 import org.apache.flink.runtime.state.KeyGroupRange;
+import org.apache.flink.runtime.taskexecutor.TaskExecutionInfo;
 import org.apache.flink.runtime.taskexecutor.TaskExecutorToJobManagerHeartbeatPayload;
 import org.apache.flink.runtime.taskexecutor.slot.SlotOffer;
 import org.apache.flink.runtime.taskmanager.TaskExecutionState;
@@ -227,6 +229,13 @@ public class TestingJobMasterGateway implements JobMasterGateway {
     private final BiFunction<String, String, CompletableFuture<Acknowledge>>
             notifyJobHotUpdateConfigFunction;
 
+    @Nonnull
+    private final BiFunction<
+                    Duration,
+                    Set<ExecutionVertexID>,
+                    CompletableFuture<Collection<TaskExecutionInfo>>>
+            getTasksInfoFunction;
+
     public TestingJobMasterGateway(
             @Nonnull String address,
             @Nonnull String hostname,
@@ -360,7 +369,13 @@ public class TestingJobMasterGateway implements JobMasterGateway {
                             notifyJobHotUpdateConfigFunction,
             @Nonnull
                     Function<Collection<BlockedTaskManager>, CompletableFuture<Acknowledge>>
-                            notifyNewBlockedTaskManagersFunction) {
+                            notifyNewBlockedTaskManagersFunction,
+            @Nonnull
+                    BiFunction<
+                                    Duration,
+                                    Set<ExecutionVertexID>,
+                                    CompletableFuture<Collection<TaskExecutionInfo>>>
+                            getTasksInfoFunction) {
         this.address = address;
         this.hostname = hostname;
         this.cancelFunction = cancelFunction;
@@ -397,6 +412,7 @@ public class TestingJobMasterGateway implements JobMasterGateway {
         this.greyscaleUpgradeJobFunction = greyscaleUpgradeJobFunction;
         this.notifyJobHotUpdateConfigFunction = notifyJobHotUpdateConfigFunction;
         this.notifyNewBlockedTaskManagersFunction = notifyNewBlockedTaskManagersFunction;
+        this.getTasksInfoFunction = getTasksInfoFunction;
     }
 
     @Override
@@ -667,4 +683,10 @@ public class TestingJobMasterGateway implements JobMasterGateway {
 
     @Override
     public void notifyEndOfData(ExecutionAttemptID executionAttempt) {}
+
+    @Override
+    public CompletableFuture<Collection<TaskExecutionInfo>> getTasksInfo(
+            Duration timeout, Set<ExecutionVertexID> expectedTasks) {
+        return getTasksInfoFunction.apply(timeout, expectedTasks);
+    }
 }

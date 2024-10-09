@@ -23,6 +23,7 @@ import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.clusterframework.types.SlotProfileTestingUtils;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
+import org.apache.flink.runtime.jobmanager.slots.TaskManagerGateway;
 import org.apache.flink.runtime.jobmaster.LogicalSlot;
 import org.apache.flink.runtime.jobmaster.SlotRequestId;
 import org.apache.flink.runtime.jobmaster.slotpool.DummyPayload;
@@ -30,6 +31,8 @@ import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotRequest;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotRequestBulkChecker;
 import org.apache.flink.runtime.scheduler.SharedSlotProfileRetriever.SharedSlotProfileRetrieverFactory;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
+import org.apache.flink.runtime.taskexecutor.TaskExecutionInfo;
+import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
 import org.apache.flink.util.TestLogger;
 import org.apache.flink.util.function.BiConsumerWithException;
 
@@ -204,6 +207,14 @@ public class ExecutionSlotAllocatorTestingUtils extends TestLogger {
                                     executionVertexId ->
                                             createExecutionAttemptId(executionVertexId, 0))
                             .collect(Collectors.toList()));
+        }
+
+        protected Map<ExecutionVertexID, LogicalSlot> recoverSharedSlot(
+                Map<ExecutionVertexID, TaskExecutionInfo> offers,
+                TaskManagerLocation location,
+                TaskManagerGateway taskManagerGateway)
+                throws Exception {
+            return allocator.recoverSharedSlot(offers, location, taskManagerGateway);
         }
 
         protected TestingSlotSharingStrategy getSlotSharingStrategy() {

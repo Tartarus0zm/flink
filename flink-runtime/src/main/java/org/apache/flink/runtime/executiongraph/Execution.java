@@ -24,8 +24,10 @@ import org.apache.flink.api.common.accumulators.Accumulator;
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.core.io.InputSplit;
 import org.apache.flink.runtime.JobException;
+import org.apache.flink.runtime.accumulators.AccumulatorSnapshot;
 import org.apache.flink.runtime.accumulators.StringifiedAccumulatorResult;
 import org.apache.flink.runtime.checkpoint.CheckpointOptions;
+import org.apache.flink.runtime.checkpoint.CheckpointStoreUtil;
 import org.apache.flink.runtime.checkpoint.JobManagerTaskRestore;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
@@ -161,7 +163,7 @@ public class Execution
 
     private volatile ExecutionState state = CREATED;
 
-    private LogicalSlot assignedResource;
+    private volatile LogicalSlot assignedResource;
 
     private Optional<ErrorInfo> failureCause =
             Optional.empty(); // once an ErrorInfo is set, never changes
@@ -439,7 +441,7 @@ public class Execution
                 producedPartitionsCache -> {
                     producedPartitions = producedPartitionsCache;
 
-                    if (getState() == SCHEDULED) {
+                    if (getState() == SCHEDULED || getState() == CREATED) {
                         startTrackingPartitions(
                                 location.getResourceID(), producedPartitionsCache.values());
                     } else {
@@ -459,7 +461,11 @@ public class Execution
                 });
     }
 
-    private void recoverAttempt(ExecutionAttemptID newId) {
+    /**
+     * Recover new {@link ExecutionAttemptID} fetched from tasks running on TaskManagers in master
+     * failure recovery.
+     */
+    public void recoverAttempt(ExecutionAttemptID newId) {
         if (!this.attemptId.equals(newId)) {
             getVertex().getExecutionGraphAccessor().deregisterExecution(this);
             this.attemptId = newId;
@@ -691,7 +697,6 @@ public class Execution
         while (true) {
 
             ExecutionState current = this.state;
-
             if (current == CANCELING || current == CANCELED) {
                 // already taken care of, no need to cancel again
                 return;
@@ -854,8 +859,7 @@ public class Execution
      * @param completedCheckpointId of the completed checkpoint
      * @param completedTimestamp of the completed checkpoint
      * @param lastSubsumedCheckpointId of the last subsumed checkpoint, a value of {@link
-     *     org.apache.flink.runtime.checkpoint.CheckpointStoreUtil#INVALID_CHECKPOINT_ID} means no
-     *     checkpoint has been subsumed.
+     *     CheckpointStoreUtil#INVALID_CHECKPOINT_ID} means no checkpoint has been subsumed.
      */
     public void notifyCheckpointOnComplete(
             long completedCheckpointId, long completedTimestamp, long lastSubsumedCheckpointId) {
@@ -1141,6 +1145,86 @@ public class Execution
     @VisibleForTesting
     protected Collection<PartitionInfo> getPartitionInfos() {
         return partitionInfos;
+    }
+
+    /**
+     * Reconcile execution info here, including payload assign for logical slot, registering
+     * produced partitions, accumulator and metrics updating etc.
+     */
+    public boolean reconcileStatus(
+            ExecutionState reportedState,
+            long startTimestamp,
+            LogicalSlot logicalSlot,
+            AccumulatorSnapshot accumulatorSnapshot,
+            IOMetrics ioMetricsSnapshot) {
+        if (!reportedState.equals(state) && !CREATED.equals(state)) {
+            LOG.warn(
+                    "Reconcile {} failed as state is unexpected, state from jobmanager is {}, state from taskmanager is {}",
+                    vertex.getTaskNameWithSubtaskIndex(),
+                    state,
+                    reportedState);
+            return false;
+        }
+
+        this.assignedResource = logicalSlot;
+        if (logicalSlot.tryAssignPayload(this)) {
+            if (taskManagerLocationFuture.isDone()
+                            && !logicalSlot
+                                    .getTaskManagerLocation()
+                                    .equals(taskManagerLocationFuture.getNow(null))
+                    || !taskManagerLocationFuture.isDone()
+                            && !taskManagerLocationFuture.complete(
+                                    logicalSlot.getTaskManagerLocation())) {
+                this.assignedResource = null;
+
+                LOG.info(
+                        "Fail to reconcile {} because it has another location, expected is {}, actual is {}",
+                        vertex.getTaskNameWithSubtaskIndex(),
+                        taskManagerLocationFuture.getNow(null),
+                        logicalSlot.getTaskManagerLocation());
+                return false;
+            } else {
+                assignedAllocationID = logicalSlot.getAllocationId();
+                registerProducedPartitions(logicalSlot.getTaskManagerLocation());
+
+                Map<String, Accumulator<?, ?>> accumulatorMap = null;
+                if (accumulatorSnapshot != null) {
+                    try {
+                        accumulatorMap =
+                                accumulatorSnapshot.deserializeUserAccumulators(
+                                        vertex.getExecutionGraphAccessor().getUserClassLoader());
+                    } catch (Throwable t) {
+                        LOG.error("Failed to deserialize current accumulator results.", t);
+                        return false;
+                    }
+                }
+                updateAccumulatorsAndMetrics(accumulatorMap, ioMetricsSnapshot);
+
+                for (int i = 0; i <= reportedState.ordinal(); i++) {
+                    markTimestamp(i, startTimestamp);
+                }
+                if (!reportedState.equals(state)) {
+                    LOG.info(
+                            "Reconcile {} succeeded, transition the state from {} to {}.",
+                            vertex.getTaskNameWithSubtaskIndex(),
+                            state,
+                            reportedState);
+                    transitionState(reportedState);
+                } else {
+                    LOG.info(
+                            "Reconcile {} succeeded, the state is already {}.",
+                            vertex.getTaskNameWithSubtaskIndex(),
+                            reportedState);
+                }
+                return true;
+            }
+        } else {
+            LOG.info(
+                    "Reconcile {} fail as has already assigned a slot {}.",
+                    vertex.getTaskNameWithSubtaskIndex(),
+                    assignedResource);
+            return false;
+        }
     }
 
     // --------------------------------------------------------------------------------------------
@@ -1574,6 +1658,10 @@ public class Execution
 
     private void markTimestamp(ExecutionState state, long timestamp) {
         this.stateTimestamps[state.ordinal()] = timestamp;
+    }
+
+    private void markTimestamp(int index, long timestamp) {
+        this.stateTimestamps[index] = timestamp;
     }
 
     private void markEndTimestamp(ExecutionState state, long timestamp) {

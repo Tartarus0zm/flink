@@ -18,9 +18,12 @@
 
 package org.apache.flink.runtime.taskexecutor;
 
+import org.apache.flink.runtime.accumulators.AccumulatorSnapshot;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
+import org.apache.flink.runtime.executiongraph.IOMetrics;
+import org.apache.flink.runtime.jobmaster.SlotRequestId;
 import org.apache.flink.runtime.taskexecutor.slot.SlotOffer;
 
 import java.io.Serializable;
@@ -38,18 +41,27 @@ public class TaskExecutionInfo implements Serializable {
     private final long createTimestamp;
     private final ExecutionAttemptID executionAttemptID;
     private final SlotOffer boundSlot;
+    private final AccumulatorSnapshot accumulatorSnapshot;
+    private final IOMetrics ioMetricsSnapshot;
+    private final SlotRequestId slotRequestId;
 
     public TaskExecutionInfo(
             ResourceID taskManagerResourceID,
             ExecutionState executionState,
             long createTimestamp,
             ExecutionAttemptID executionAttemptID,
-            SlotOffer boundSlot) {
+            SlotOffer boundSlot,
+            AccumulatorSnapshot accumulatorSnapshot,
+            IOMetrics ioMetricsSnapshot,
+            SlotRequestId slotRequestId) {
         this.taskManagerResourceID = taskManagerResourceID;
         this.executionState = executionState;
         this.createTimestamp = createTimestamp;
         this.executionAttemptID = executionAttemptID;
         this.boundSlot = boundSlot;
+        this.accumulatorSnapshot = accumulatorSnapshot;
+        this.ioMetricsSnapshot = ioMetricsSnapshot;
+        this.slotRequestId = slotRequestId;
     }
 
     public ResourceID getTaskManagerResourceID() {
@@ -72,6 +84,18 @@ public class TaskExecutionInfo implements Serializable {
         return boundSlot;
     }
 
+    public AccumulatorSnapshot getAccumulatorSnapshot() {
+        return accumulatorSnapshot;
+    }
+
+    public IOMetrics getIoMetricsSnapshot() {
+        return ioMetricsSnapshot;
+    }
+
+    public SlotRequestId getSlotRequestId() {
+        return slotRequestId;
+    }
+
     @Override
     public String toString() {
         return "TaskExecutionInfo{"
@@ -85,6 +109,12 @@ public class TaskExecutionInfo implements Serializable {
                 + executionAttemptID
                 + ", boundSlot="
                 + boundSlot
+                + ", accumulatorSnapshot="
+                + accumulatorSnapshot
+                + ", ioMetricsSnapshot="
+                + ioMetricsSnapshot
+                + ", slotRequestId="
+                + slotRequestId
                 + '}';
     }
 
@@ -101,7 +131,10 @@ public class TaskExecutionInfo implements Serializable {
                 && Objects.equals(taskManagerResourceID, that.taskManagerResourceID)
                 && executionState == that.executionState
                 && Objects.equals(executionAttemptID, that.executionAttemptID)
-                && Objects.equals(boundSlot, that.boundSlot);
+                && Objects.equals(boundSlot, that.boundSlot)
+                && Objects.equals(accumulatorSnapshot, that.accumulatorSnapshot)
+                && Objects.equals(ioMetricsSnapshot, that.ioMetricsSnapshot)
+                && Objects.equals(slotRequestId, that.slotRequestId);
     }
 
     @Override
@@ -111,6 +144,9 @@ public class TaskExecutionInfo implements Serializable {
                 executionState,
                 createTimestamp,
                 executionAttemptID,
-                boundSlot);
+                boundSlot,
+                accumulatorSnapshot,
+                ioMetricsSnapshot,
+                slotRequestId);
     }
 }

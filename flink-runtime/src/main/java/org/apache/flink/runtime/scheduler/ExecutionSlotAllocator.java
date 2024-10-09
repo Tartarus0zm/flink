@@ -20,6 +20,11 @@ package org.apache.flink.runtime.scheduler;
 
 import org.apache.flink.runtime.executiongraph.Execution;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
+import org.apache.flink.runtime.jobmanager.slots.TaskManagerGateway;
+import org.apache.flink.runtime.jobmaster.LogicalSlot;
+import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
+import org.apache.flink.runtime.taskexecutor.TaskExecutionInfo;
+import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
 
 import java.util.List;
 import java.util.Map;
@@ -43,4 +48,20 @@ public interface ExecutionSlotAllocator {
      *     be canceled.
      */
     void cancel(ExecutionAttemptID executionAttemptId);
+
+    /**
+     * Recover {@link SharedSlot}s from {@SlotOffer}s reported by taskManagers.
+     *
+     * @param offers map of executionVertexID and slotOffer reported by tasksmanager.
+     * @param location Taskmanager that the slot located
+     * @param taskManagerGateway The gateway to talk to the offering TaskExecutor
+     * @return Map for executionVertexID and recovered logical slot.
+     */
+    default Map<ExecutionVertexID, LogicalSlot> recoverSharedSlot(
+            Map<ExecutionVertexID, TaskExecutionInfo> offers,
+            TaskManagerLocation location,
+            TaskManagerGateway taskManagerGateway)
+            throws Exception {
+        throw new UnsupportedOperationException("Not properly implemented.");
+    }
 }

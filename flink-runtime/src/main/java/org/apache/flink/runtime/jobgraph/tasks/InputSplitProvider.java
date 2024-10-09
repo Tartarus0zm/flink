@@ -19,7 +19,9 @@
 package org.apache.flink.runtime.jobgraph.tasks;
 
 import org.apache.flink.annotation.Public;
+import org.apache.flink.annotation.PublicEvolving;
 import org.apache.flink.core.io.InputSplit;
+import org.apache.flink.runtime.jobmaster.JobMasterGateway;
 
 /**
  * An input split provider can be successively queried to provide a series of {@link InputSplit}
@@ -38,4 +40,13 @@ public interface InputSplitProvider {
      */
     InputSplit getNextInputSplit(ClassLoader userCodeClassLoader)
             throws InputSplitProviderException;
+
+    /**
+     * Notify the {@link JobMasterGateway} changed if new master recovered from failure, then tasks
+     * will communicate through the new master gateway.
+     *
+     * @param jobMasterGateway the new master gateway
+     */
+    @PublicEvolving
+    void notifyJobMasterGatewayChanged(JobMasterGateway jobMasterGateway);
 }

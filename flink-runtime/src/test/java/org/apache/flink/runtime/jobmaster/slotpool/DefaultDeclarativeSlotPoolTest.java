@@ -55,6 +55,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static org.apache.flink.runtime.jobmaster.slotpool.SlotPoolTestUtils.createSlotOffersForResourceRequirements;
+import static org.apache.flink.runtime.jobmaster.slotpool.SlotPoolTestUtils.createTaskManagerGateway;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Tests for the {@link DefaultDeclarativeSlotPool}. */
@@ -520,7 +521,7 @@ class DefaultDeclarativeSlotPoolTest {
                 slotPool.offerSlots(
                         newSlotOffers,
                         new LocalTaskManagerLocation(),
-                        SlotPoolTestUtils.createTaskManagerGateway(null),
+                        createTaskManagerGateway(null),
                         0);
 
         assertThat(acceptedSlots).isEmpty();
@@ -536,10 +537,7 @@ class DefaultDeclarativeSlotPoolTest {
                         ResourceCounter.withResource(RESOURCE_PROFILE_1, numberSlots));
 
         declarativeSlotPool.registerSlots(
-                slots,
-                new LocalTaskManagerLocation(),
-                SlotPoolTestUtils.createTaskManagerGateway(null),
-                0);
+                slots, new LocalTaskManagerLocation(), createTaskManagerGateway(null), 0);
 
         final Collection<? extends SlotInfo> allSlotsInformation =
                 declarativeSlotPool.getAllSlotsInformation();
@@ -674,7 +672,7 @@ class DefaultDeclarativeSlotPoolTest {
                 createSlotOffersForResourceRequirements(
                         ResourceCounter.withResource(slotProfile, 1)),
                 new LocalTaskManagerLocation(),
-                SlotPoolTestUtils.createTaskManagerGateway(null),
+                createTaskManagerGateway(null),
                 0L);
 
         final AllocationID allocationId =
@@ -688,6 +686,40 @@ class DefaultDeclarativeSlotPoolTest {
         slotPool.decreaseResourceRequirementsBy(ResourceCounter.withResource(requestedProfile, 1));
 
         assertThat(slotPool.getResourceRequirements()).isEmpty();
+    }
+
+    @Test
+    void testRegisterSlotsWithoutMatching() {
+        final NewSlotsService notifyNewSlots = new NewSlotsService();
+        final DefaultDeclarativeSlotPool slotPool =
+                createDefaultDeclarativeSlotPoolWithNewSlotsListener(notifyNewSlots);
+        final TaskManagerLocation taskManager = new LocalTaskManagerLocation();
+
+        Collection<SlotOffer> slotOffers = new ArrayList<>();
+
+        for (int i = 0; i < 5; i++) {
+            slotOffers.add(new SlotOffer(new AllocationID(), i, ResourceProfile.ANY));
+        }
+
+        slotPool.registerSlotsWithoutMatching(
+                slotOffers, taskManager, createTaskManagerGateway(null), 0);
+
+        assertThat(slotPool.getResourceRequirements().size()).isEqualTo(1);
+        assertThat(
+                        slotPool.getResourceRequirements().stream()
+                                .findFirst()
+                                .get()
+                                .getNumberOfRequiredSlots())
+                .isEqualTo(5);
+        assertThat(slotPool.getSlotToRequirementProfileMappings().size()).isEqualTo(5);
+        assertThat(slotPool.getFulfilledResourceRequirements().getTotalResourceCount())
+                .isEqualTo(5);
+        assertThat(slotPool.getAllSlotsInformation().size()).isEqualTo(5);
+        assertThat(slotPool.containsSlots(taskManager.getResourceID())).isTrue();
+
+        for (SlotOffer slotOffer : slotOffers) {
+            assertThat(slotPool.containsFreeSlot(slotOffer.getAllocationId())).isTrue();
+        }
     }
 
     @Nonnull
@@ -755,7 +787,7 @@ class DefaultDeclarativeSlotPoolTest {
         return slotPool.offerSlots(
                 slotOffers,
                 taskManagerLocation == null ? new LocalTaskManagerLocation() : taskManagerLocation,
-                SlotPoolTestUtils.createTaskManagerGateway(taskExecutorGateway),
+                createTaskManagerGateway(taskExecutorGateway),
                 0);
     }
 

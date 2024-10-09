@@ -42,6 +42,8 @@ import org.apache.flink.runtime.jobgraph.JobResourceRequirements;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobgraph.OperatorID;
 import org.apache.flink.runtime.jobmanager.PartitionProducerDisposedException;
+import org.apache.flink.runtime.jobmanager.slots.TaskManagerGateway;
+import org.apache.flink.runtime.jobmaster.LogicalSlot;
 import org.apache.flink.runtime.jobmaster.SerializedInputSplit;
 import org.apache.flink.runtime.messages.FlinkJobNotFoundException;
 import org.apache.flink.runtime.messages.checkpoint.DeclineCheckpoint;
@@ -53,8 +55,11 @@ import org.apache.flink.runtime.operators.coordination.OperatorEvent;
 import org.apache.flink.runtime.query.KvStateLocation;
 import org.apache.flink.runtime.query.UnknownKvStateLocation;
 import org.apache.flink.runtime.scheduler.adaptive.AdaptiveScheduler;
+import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 import org.apache.flink.runtime.state.KeyGroupRange;
+import org.apache.flink.runtime.taskexecutor.TaskExecutionInfo;
 import org.apache.flink.runtime.taskmanager.TaskExecutionState;
+import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
 import org.apache.flink.util.AutoCloseableAsync;
 import org.apache.flink.util.FlinkException;
 
@@ -65,6 +70,7 @@ import java.net.InetSocketAddress;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -265,4 +271,31 @@ public interface SchedulerNG extends GlobalFailureHandler, AutoCloseableAsync {
 
     /** Scheduler behaviour when job ran into an un-recoverable status. */
     void onJobRunIntoUnRecoverable();
+
+    /**
+     * Recover {@link SharedSlot}s from {@SlotOffer}s reported by taskManagers.
+     *
+     * @param offers map of executionVertexID and slotOffer reported by tasksmanager.
+     * @param location Taskmanager that the slot located
+     * @param taskManagerGateway The gateway to talk to the offering TaskExecutor
+     * @return Map for executionVertexID and recovered logical slot.
+     */
+    default Map<ExecutionVertexID, LogicalSlot> recoverSlots(
+            Map<ExecutionVertexID, TaskExecutionInfo> offers,
+            TaskManagerLocation location,
+            TaskManagerGateway taskManagerGateway) {
+        throw new UnsupportedOperationException();
+    }
+
+    /**
+     * Recover deployments on TaskManager in master failure recovering.
+     *
+     * @param executionVertices tasks identified by {@link ExecutionAttemptID} on TaskManager to
+     *     starting track of
+     * @param taskManagerId TaskManager identifed by {@link ResourceID} the tasks are running on
+     */
+    default void recoverDeployments(
+            Set<ExecutionAttemptID> executionVertices, ResourceID taskManagerId) {
+        throw new UnsupportedOperationException("Not implemented yet.");
+    }
 }

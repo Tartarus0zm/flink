@@ -24,6 +24,9 @@ import org.apache.flink.runtime.jobgraph.IntermediateResultPartitionID;
 import org.apache.flink.runtime.scheduler.SchedulerOperations;
 import org.apache.flink.util.IterableUtils;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -42,6 +45,8 @@ import static org.apache.flink.util.Preconditions.checkState;
  */
 public class PipelinedRegionSchedulingStrategy implements SchedulingStrategy {
 
+    private static final Logger log =
+            LoggerFactory.getLogger(PipelinedRegionSchedulingStrategy.class);
     private final SchedulerOperations schedulerOperations;
 
     private final SchedulingTopology schedulingTopology;
@@ -204,6 +209,13 @@ public class PipelinedRegionSchedulingStrategy implements SchedulingStrategy {
                 verticesToRestart.stream()
                         .map(schedulingTopology::getPipelinedRegionOfVertex)
                         .collect(Collectors.toSet());
+
+        for (SchedulingPipelinedRegion region : regionsToRestart) {
+            for (SchedulingExecutionVertex vertex : region.getVertices()) {
+                log.debug("vertice in regionToRestart is {}", vertex.getId());
+            }
+        }
+
         scheduledRegions.removeAll(regionsToRestart);
         maybeScheduleRegions(regionsToRestart);
     }
@@ -220,6 +232,21 @@ public class PipelinedRegionSchedulingStrategy implements SchedulingStrategy {
 
     @Override
     public void onPartitionConsumable(final IntermediateResultPartitionID resultPartitionId) {}
+
+    @Override
+    public void recoverScheduledRegions(Set<ExecutionVertexID> verticesRecovered) {
+        schedulingTopology
+                .getAllPipelinedRegions()
+                .forEach(
+                        region -> {
+                            List<ExecutionVertexID> verticesInRegion = new ArrayList<>();
+                            region.getVertices()
+                                    .forEach(vertex -> verticesInRegion.add(vertex.getId()));
+                            if (verticesRecovered.containsAll(verticesInRegion)) {
+                                scheduledRegions.add(region);
+                            }
+                        });
+    }
 
     private void maybeScheduleRegions(final Set<SchedulingPipelinedRegion> regions) {
         final Set<SchedulingPipelinedRegion> regionsToSchedule = new HashSet<>();

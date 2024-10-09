@@ -30,7 +30,7 @@ import java.util.concurrent.CompletableFuture;
 
 public class RpcPartitionStateChecker implements PartitionProducerStateChecker {
 
-    private final JobMasterGateway jobMasterGateway;
+    private JobMasterGateway jobMasterGateway;
 
     public RpcPartitionStateChecker(JobMasterGateway jobMasterGateway) {
         this.jobMasterGateway = Preconditions.checkNotNull(jobMasterGateway);
@@ -41,5 +41,15 @@ public class RpcPartitionStateChecker implements PartitionProducerStateChecker {
             JobID jobId, IntermediateDataSetID resultId, ResultPartitionID partitionId) {
 
         return jobMasterGateway.requestPartitionState(resultId, partitionId);
+    }
+
+    /**
+     * Notify the {@link JobMasterGateway} changed if new master recovered from failure, then tasks
+     * will communicate through the new master gateway.
+     *
+     * @param jobMasterGateway the new master gateway
+     */
+    public void notifyJobMasterGatewayChanged(JobMasterGateway jobMasterGateway) {
+        this.jobMasterGateway = jobMasterGateway;
     }
 }

@@ -56,9 +56,11 @@ import org.apache.flink.runtime.query.UnknownKvStateLocation;
 import org.apache.flink.runtime.registration.RegistrationResponse;
 import org.apache.flink.runtime.resourcemanager.ResourceManagerId;
 import org.apache.flink.runtime.scheduler.ExecutionGraphInfo;
+import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 import org.apache.flink.runtime.shuffle.PartitionWithMetrics;
 import org.apache.flink.runtime.slots.ResourceRequirement;
 import org.apache.flink.runtime.state.KeyGroupRange;
+import org.apache.flink.runtime.taskexecutor.TaskExecutionInfo;
 import org.apache.flink.runtime.taskexecutor.TaskExecutorToJobManagerHeartbeatPayload;
 import org.apache.flink.runtime.taskexecutor.slot.SlotOffer;
 import org.apache.flink.runtime.taskmanager.TaskExecutionState;
@@ -219,6 +221,12 @@ public class TestingJobMasterGatewayBuilder {
     private BiFunction<String, String, CompletableFuture<Acknowledge>>
             notifyJobHotUpdateConfigFunction =
                     (ignore1, ignore2) -> CompletableFuture.completedFuture(Acknowledge.get());
+    private BiFunction<
+                    Duration,
+                    Set<ExecutionVertexID>,
+                    CompletableFuture<Collection<TaskExecutionInfo>>>
+            getTasksInfoFunction =
+                    (timeout, set) -> CompletableFuture.completedFuture(Collections.emptyList());
 
     public TestingJobMasterGatewayBuilder setAddress(String address) {
         this.address = address;
@@ -534,6 +542,7 @@ public class TestingJobMasterGatewayBuilder {
                 getPartitionWithMetricsFunction,
                 greyscaleUpgradeJobFunction,
                 notifyJobHotUpdateConfigFunction,
-                notifyNewBlockedTaskManagersFunction);
+                notifyNewBlockedTaskManagersFunction,
+                getTasksInfoFunction);
     }
 }

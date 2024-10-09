@@ -19,10 +19,16 @@
 package org.apache.flink.runtime.shuffle;
 
 import org.apache.flink.api.common.JobID;
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
+import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
+import org.apache.flink.runtime.jobmaster.LogicalSlot;
+import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
+import org.apache.flink.runtime.taskexecutor.TaskExecutionInfo;
 
 import java.time.Duration;
 import java.util.Collection;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
@@ -60,4 +66,32 @@ public interface JobShuffleContext {
 
     /** Notifies that the recovery process of tasks has started. */
     void notifyTaskRecoveryStarted();
+
+    /**
+     * Retrieves specified tasks for jobMaster to recover from them.
+     *
+     * @param timeout The timeout used for retrieve the tasks info.
+     * @param expectedTasks The set of {@link ExecutionAttemptID} for tasks whose tasks info are to
+     *     be fetched.
+     * @return A future will contain a collection of {@link TaskExecutionInfo} that could be
+     *     retrieved from the expected tasks within the specified timeout period.
+     */
+    CompletableFuture<Collection<TaskExecutionInfo>> getTasksInfo(
+            Duration timeout, Set<ExecutionVertexID> expectedTasks);
+
+    /**
+     * Recover slots from taskExecutionInfos fetched on taskManagers.
+     *
+     * @param taskExecutionInfos taskExecutionInfos fetched on taskManagers
+     * @return Map for executionVertexID and recovered logical slot.
+     */
+    Map<ExecutionVertexID, LogicalSlot> recoverSlots(
+            Collection<TaskExecutionInfo> taskExecutionInfos);
+
+    /**
+     * Handle unknown tasks on TaskManagers in master failure recovering.
+     *
+     * @param unknownTasks unknown tasks on TaskManagers.
+     */
+    void onTasksUnknown(Map<ResourceID, Set<ExecutionAttemptID>> unknownTasks);
 }

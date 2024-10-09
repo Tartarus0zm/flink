@@ -20,12 +20,18 @@ package org.apache.flink.runtime.shuffle;
 
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.configuration.MemorySize;
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
+import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
+import org.apache.flink.runtime.jobmaster.LogicalSlot;
+import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
+import org.apache.flink.runtime.taskexecutor.TaskExecutionInfo;
 
 import java.time.Duration;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
@@ -161,4 +167,42 @@ public interface ShuffleMaster<T extends ShuffleDescriptor> extends AutoCloseabl
      * @param jobId ID of the target job
      */
     default void notifyTaskRecoveryStarted(JobID jobId) {}
+
+    /**
+     * Retrieves specified tasks for jobMaster to recover from them.
+     *
+     * @param jobId ID of the target job
+     * @param timeout The timeout used for retrieve the tasks info.
+     * @param expectedTasks The set of {@link ExecutionAttemptID} for tasks whose tasks info are to
+     *     be fetched.
+     * @return A future will contain a collection of {@link TaskExecutionInfo} that could be
+     *     retrieved from the expected tasks within the specified timeout period.
+     */
+    default CompletableFuture<Collection<TaskExecutionInfo>> getTasksInfo(
+            JobID jobId, Duration timeout, Set<ExecutionVertexID> expectedTasks) {
+        return CompletableFuture.completedFuture(Collections.emptyList());
+    }
+
+    /**
+     * Recover slots from taskExecutionInfos fetched on taskManagers.
+     *
+     * @param jobId ID of the target job
+     * @param taskExecutionInfos taskExecutionInfos fetched on taskManagers
+     * @return Map for executionVertexID and recovered logical slot.
+     */
+    default Map<ExecutionVertexID, LogicalSlot> recoverSlots(
+            JobID jobId, Collection<TaskExecutionInfo> taskExecutionInfos) {
+        throw new UnsupportedOperationException("Not implemented yet.");
+    }
+
+    /**
+     * Handle unknown tasks on TaskManagers in master failure recovering.
+     *
+     * @param jobId identifier of a job
+     * @param unknownTasks unknown tasks on TaskManagers.
+     */
+    default void onTasksUnknown(
+            JobID jobId, Map<ResourceID, Set<ExecutionAttemptID>> unknownTasks) {
+        throw new UnsupportedOperationException("Not implemented yet.");
+    }
 }

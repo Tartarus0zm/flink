@@ -124,6 +124,13 @@ public interface AllocatedSlotPool {
      */
     Collection<? extends SlotInfo> getAllSlotsInformation();
 
+    /**
+     * Returns the {@link AllocatedSlot} by {@link AllocationID}.
+     *
+     * @param allocationId allocationId identifying the slot to return
+     */
+    AllocatedSlot getAllocatedSlot(AllocationID allocationId);
+
     /** Information about a free slot. */
     interface FreeSlotInfo {
         SlotInfo asSlotInfo();

@@ -18,9 +18,13 @@
 
 package org.apache.flink.runtime.executiongraph;
 
+import org.apache.flink.api.common.accumulators.Accumulator;
+import org.apache.flink.api.common.accumulators.IntCounter;
+import org.apache.flink.runtime.accumulators.AccumulatorSnapshot;
 import org.apache.flink.runtime.checkpoint.JobManagerTaskRestore;
 import org.apache.flink.runtime.checkpoint.TaskStateSnapshot;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutorServiceAdapter;
+import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.executiongraph.utils.SimpleAckingTaskManagerGateway;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionType;
 import org.apache.flink.runtime.jobgraph.DistributionPattern;
@@ -29,12 +33,15 @@ import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.jobgraph.JobGraphTestUtils;
 import org.apache.flink.runtime.jobgraph.JobVertex;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
+import org.apache.flink.runtime.jobmaster.LogicalSlot;
+import org.apache.flink.runtime.jobmaster.TestingLogicalSlotBuilder;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlot;
 import org.apache.flink.runtime.scheduler.DefaultSchedulerBuilder;
 import org.apache.flink.runtime.scheduler.SchedulerBase;
 import org.apache.flink.runtime.scheduler.SchedulerTestingUtils;
 import org.apache.flink.runtime.scheduler.TestingPhysicalSlot;
 import org.apache.flink.runtime.scheduler.TestingPhysicalSlotProvider;
+import org.apache.flink.runtime.taskmanager.LocalTaskManagerLocation;
 import org.apache.flink.runtime.testtasks.NoOpInvokable;
 import org.apache.flink.testutils.TestingUtils;
 import org.apache.flink.testutils.executor.TestExecutorResource;
@@ -46,6 +53,8 @@ import org.junit.Test;
 
 import javax.annotation.Nonnull;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ScheduledExecutorService;
 
@@ -298,6 +307,93 @@ public class ExecutionTest extends TestLogger {
                     upStream.notifyDownTaskPartitionInfoChange();
                     assertThat(downStream.getPartitionInfos().size(), is(1));
                 });
+    }
+
+    /** Test for execution reconcile cases. */
+    @Test
+    public void tesReconcileStatus() throws Exception {
+        final JobVertex jobVertex = createNoOpJobVertex();
+        final JobVertexID jobVertexId = jobVertex.getID();
+
+        final SchedulerBase scheduler =
+                new DefaultSchedulerBuilder(
+                                JobGraphTestUtils.streamingJobGraph(jobVertex),
+                                ComponentMainThreadExecutorServiceAdapter.forMainThread(),
+                                EXECUTOR_RESOURCE.getExecutor())
+                        .build();
+
+        ExecutionJobVertex executionJobVertex = scheduler.getExecutionJobVertex(jobVertexId);
+
+        ExecutionVertex executionVertex = executionJobVertex.getTaskVertices()[0];
+
+        Execution execution = executionVertex.getCurrentExecutionAttempt();
+
+        LogicalSlot slot = new TestingLogicalSlotBuilder().createTestingLogicalSlot();
+        ExecutionGraph executionGraph = scheduler.getExecutionGraph();
+        IOMetrics ioMetrics = new IOMetrics(0, 0, 0, 0, 0, 0, 0);
+        Map<String, Accumulator<?, ?>> accumulators = new HashMap<>();
+        accumulators.put("acc", new IntCounter(4));
+        AccumulatorSnapshot accumulatorSnapshot =
+                new AccumulatorSnapshot(
+                        executionGraph.getJobID(), execution.getAttemptId(), accumulators);
+
+        execution.transitionState(ExecutionState.DEPLOYING);
+        boolean reconcileFromUnexpectedState =
+                execution.reconcileStatus(
+                        ExecutionState.RUNNING,
+                        System.currentTimeMillis(),
+                        slot,
+                        accumulatorSnapshot,
+                        ioMetrics);
+        assertThat(reconcileFromUnexpectedState, is(false));
+        assertThat(slot.getPayload(), nullValue());
+
+        resetCurrentExecution(executionVertex);
+        execution = executionVertex.getCurrentExecutionAttempt();
+        execution.getTaskManagerLocationFuture().complete(new LocalTaskManagerLocation());
+        boolean reconcileWithUnexpectedTaskManagerLocation =
+                execution.reconcileStatus(
+                        ExecutionState.RUNNING,
+                        System.currentTimeMillis(),
+                        slot,
+                        accumulatorSnapshot,
+                        ioMetrics);
+        assertThat(slot.getPayload(), notNullValue());
+        assertThat(reconcileWithUnexpectedTaskManagerLocation, is(false));
+
+        resetCurrentExecution(executionVertex);
+        assertThat(slot.getPayload(), notNullValue());
+        execution = executionVertex.getCurrentExecutionAttempt();
+        boolean reconcileWithSlotNotReleased =
+                execution.reconcileStatus(
+                        ExecutionState.RUNNING,
+                        System.currentTimeMillis(),
+                        slot,
+                        accumulatorSnapshot,
+                        ioMetrics);
+        assertThat(reconcileWithSlotNotReleased, is(false));
+
+        resetCurrentExecution(executionVertex);
+        execution = executionVertex.getCurrentExecutionAttempt();
+        slot = new TestingLogicalSlotBuilder().createTestingLogicalSlot();
+        assertThat(execution.getTaskManagerLocationFuture().isDone(), is(false));
+        boolean reconcileSuccessfully =
+                execution.reconcileStatus(
+                        ExecutionState.RUNNING,
+                        System.currentTimeMillis(),
+                        slot,
+                        accumulatorSnapshot,
+                        ioMetrics);
+        assertThat(reconcileSuccessfully, is(true));
+        assertThat(execution.getAssignedAllocationID(), is(slot.getAllocationId()));
+        assertThat(execution.getState(), is(ExecutionState.RUNNING));
+    }
+
+    private void resetCurrentExecution(ExecutionVertex executionVertex) {
+        Execution execution = executionVertex.getCurrentExecutionAttempt();
+        execution.cancel();
+        execution.completeCancelling();
+        executionVertex.resetForNewExecution();
     }
 
     @Nonnull

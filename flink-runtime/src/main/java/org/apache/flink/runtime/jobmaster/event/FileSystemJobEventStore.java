@@ -251,7 +251,9 @@ public class FileSystemJobEventStore implements JobEventStore {
 
         try {
             Path writeFile = new Path(workingDir, fileName);
-            writeFile.getFileSystem().create(writeFile, FileSystem.WriteMode.NO_OVERWRITE);
+            if (!writeFile.getFileSystem().exists(writeFile)) {
+                writeFile.getFileSystem().create(writeFile, FileSystem.WriteMode.NO_OVERWRITE);
+            }
         } catch (Throwable throwable) {
             LOG.warn("Error happens when creating empty event file into {}.", writeFile, throwable);
         }

@@ -32,7 +32,7 @@ import static org.apache.flink.runtime.checkpoint.TaskStateSnapshot.serializeTas
 
 public class RpcCheckpointResponder implements CheckpointResponder {
 
-    private final CheckpointCoordinatorGateway checkpointCoordinatorGateway;
+    private CheckpointCoordinatorGateway checkpointCoordinatorGateway;
 
     public RpcCheckpointResponder(CheckpointCoordinatorGateway checkpointCoordinatorGateway) {
         this.checkpointCoordinatorGateway =
@@ -74,5 +74,16 @@ public class RpcCheckpointResponder implements CheckpointResponder {
         checkpointCoordinatorGateway.declineCheckpoint(
                 new DeclineCheckpoint(
                         jobID, executionAttemptID, checkpointId, checkpointException));
+    }
+
+    /**
+     * Notify the {@link CheckpointCoordinatorGateway} changed if new master recovered from failure,
+     * then tasks will communicate through the new master gateway.
+     *
+     * @param checkpointCoordinatorGateway the new master gateway
+     */
+    public void notifyCheckpointCoordinatorGatewayChanged(
+            CheckpointCoordinatorGateway checkpointCoordinatorGateway) {
+        this.checkpointCoordinatorGateway = checkpointCoordinatorGateway;
     }
 }

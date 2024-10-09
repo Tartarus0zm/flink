@@ -59,4 +59,15 @@ public interface TaskOperatorEventGateway {
      */
     CompletableFuture<CoordinationResponse> sendRequestToCoordinator(
             OperatorID operator, SerializedValue<CoordinationRequest> request);
+
+    /**
+     * Notify the {@link JobMasterOperatorEventGateway} changed if new master recovered from
+     * failure, then tasks will communicate through the new master gateway.
+     *
+     * @param rpcGateway the new master gateway
+     */
+    default void notifyJobMasterOperatorEventGatewayChanged(
+            JobMasterOperatorEventGateway rpcGateway) {
+        throw new UnsupportedOperationException("Not implemented yet.");
+    }
 }

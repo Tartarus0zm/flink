@@ -47,6 +47,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -93,7 +94,7 @@ public class DefaultDeclarativeSlotPool implements DeclarativeSlotPool {
     private final JobID jobId;
     protected final AllocatedSlotPool slotPool;
 
-    private final Map<AllocationID, ResourceProfile> slotToRequirementProfileMappings;
+    final Map<AllocationID, ResourceProfile> slotToRequirementProfileMappings;
 
     private ResourceCounter totalResourceRequirements;
 
@@ -163,14 +164,12 @@ public class DefaultDeclarativeSlotPool implements DeclarativeSlotPool {
     @Override
     public Collection<ResourceRequirement> getResourceRequirements() {
         final Collection<ResourceRequirement> currentResourceRequirements = new ArrayList<>();
-
         for (Map.Entry<ResourceProfile, Integer> resourceRequirement :
                 totalResourceRequirements.getResourcesWithCount()) {
             currentResourceRequirements.add(
                     ResourceRequirement.create(
                             resourceRequirement.getKey(), resourceRequirement.getValue()));
         }
-
         return currentResourceRequirements;
     }
 
@@ -530,7 +529,6 @@ public class DefaultDeclarativeSlotPool implements DeclarativeSlotPool {
     private void releaseSlots(Iterable<AllocatedSlot> slotsToReturnToOwner, Throwable cause) {
         for (AllocatedSlot slotToReturn : slotsToReturnToOwner) {
             Preconditions.checkState(!slotToReturn.isUsed(), "Free slot must not be used.");
-
             if (log.isDebugEnabled()) {
                 log.info("Releasing slot [{}].", slotToReturn.getAllocationId(), cause);
             } else {
@@ -582,6 +580,48 @@ public class DefaultDeclarativeSlotPool implements DeclarativeSlotPool {
         return slotPool.containsSlots(owner);
     }
 
+    @Override
+    public AllocatedSlot getAllocatedSlot(AllocationID allocationID) {
+        return slotPool.getAllocatedSlot(allocationID);
+    }
+
+    @Override
+    public void registerSlotsWithoutMatching(
+            Collection<? extends SlotOffer> slots,
+            TaskManagerLocation taskManagerLocation,
+            TaskManagerGateway taskManagerGateway,
+            long currentTime) {
+        log.info(
+                "Register slots without matching {} from TaskManager {}.",
+                slots,
+                taskManagerLocation);
+
+        for (SlotOffer slotOffer : slots) {
+            increaseResourceRequirementsBy(
+                    ResourceCounter.withResource(slotOffer.getResourceProfile(), 1));
+        }
+
+        List<AllocatedSlot> allocatedSlots = new ArrayList<>();
+        for (SlotOffer slotOffer : slots) {
+            final AllocatedSlot allocatedSlot =
+                    new AllocatedSlot(
+                            slotOffer.getAllocationId(),
+                            taskManagerLocation,
+                            slotOffer.getSlotIndex(),
+                            slotOffer.getResourceProfile(),
+                            taskManagerGateway);
+            allocatedSlots.add(allocatedSlot);
+        }
+        log.debug("Allocated slots {} from slot offers.", allocatedSlots);
+        for (AllocatedSlot allocatedSlot : allocatedSlots) {
+            slotToRequirementProfileMappings.put(
+                    allocatedSlot.getAllocationId(), allocatedSlot.getResourceProfile());
+            increaseAvailableResources(
+                    ResourceCounter.withResource(allocatedSlot.getResourceProfile(), 1));
+        }
+        slotPool.addSlots(allocatedSlots, System.currentTimeMillis());
+    }
+
     private ResourceCounter getFulfilledRequirements(
             Iterable<? extends AllocatedSlot> allocatedSlots) {
         ResourceCounter resourceDecrement = ResourceCounter.empty();
@@ -598,5 +638,10 @@ public class DefaultDeclarativeSlotPool implements DeclarativeSlotPool {
     @VisibleForTesting
     ResourceCounter getFulfilledResourceRequirements() {
         return fulfilledResourceRequirements;
+    }
+
+    @VisibleForTesting
+    Map<AllocationID, ResourceProfile> getSlotToRequirementProfileMappings() {
+        return slotToRequirementProfileMappings;
     }
 }

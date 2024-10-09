@@ -19,21 +19,29 @@
 package org.apache.flink.runtime.scheduler;
 
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.clusterframework.types.SlotProfile;
+import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
+import org.apache.flink.runtime.executiongraph.ExecutionGraphID;
 import org.apache.flink.runtime.jobmaster.LogicalSlot;
 import org.apache.flink.runtime.jobmaster.SlotRequestId;
 import org.apache.flink.runtime.jobmaster.TestingPayload;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotRequest;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotRequestBulk;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
+import org.apache.flink.runtime.taskexecutor.TaskExecutionInfo;
+import org.apache.flink.runtime.taskexecutor.slot.SlotOffer;
+import org.apache.flink.runtime.taskmanager.LocalTaskManagerLocation;
+import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.function.BiConsumerWithException;
 
 import org.junit.jupiter.api.Test;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -43,6 +51,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.stream.Collectors;
 
+import static org.apache.flink.runtime.jobmaster.slotpool.SlotPoolTestUtils.createTaskManagerGateway;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -470,5 +479,54 @@ class SlotSharingExecutionSlotAllocatorTest extends ExecutionSlotAllocatorTestin
         final AllocationContext context =
                 AllocationContext.newBuilder().build(SlotSharingExecutionSlotAllocator.class);
         assertThat(context.getSlotProvider().isBatchSlotRequestTimeoutCheckEnabled()).isFalse();
+    }
+
+    @Test
+    void testRecoverSharedSlots() throws Exception {
+        AllocationContext context =
+                AllocationContext.newBuilder()
+                        .addGroup(EV1, EV2)
+                        .build(SlotSharingExecutionSlotAllocator.class);
+
+        Map<ExecutionVertexID, TaskExecutionInfo> slotOffers = new HashMap<>();
+        ResourceID resourceId = ResourceID.generate();
+        ExecutionGraphID executionGraphID = new ExecutionGraphID();
+        AllocationID allocationID = new AllocationID();
+
+        // EV1 and EV2 belongs to the same group, so share the same slot
+        SlotOffer slotOffer = new SlotOffer(allocationID, 1, ResourceProfile.ANY);
+        SlotRequestId slotRequestId = new SlotRequestId();
+        TaskExecutionInfo taskExecutionInfo1 =
+                new TaskExecutionInfo(
+                        resourceId,
+                        ExecutionState.RUNNING,
+                        System.currentTimeMillis(),
+                        new ExecutionAttemptID(executionGraphID, EV1, 0),
+                        slotOffer,
+                        null,
+                        null,
+                        slotRequestId);
+
+        TaskExecutionInfo taskExecutionInfo2 =
+                new TaskExecutionInfo(
+                        resourceId,
+                        ExecutionState.RUNNING,
+                        System.currentTimeMillis(),
+                        new ExecutionAttemptID(executionGraphID, EV2, 0),
+                        slotOffer,
+                        null,
+                        null,
+                        slotRequestId);
+
+        slotOffers.put(EV1, taskExecutionInfo1);
+        slotOffers.put(EV2, taskExecutionInfo2);
+        final TaskManagerLocation taskManager = new LocalTaskManagerLocation();
+
+        Map<ExecutionVertexID, LogicalSlot> recoveredSlots =
+                context.recoverSharedSlot(slotOffers, taskManager, createTaskManagerGateway(null));
+        recoveredSlots.forEach(
+                (executionVertexID, logicalSlot) -> {
+                    assertThat(logicalSlot.getAllocationId()).isEqualTo(allocationID);
+                });
     }
 }

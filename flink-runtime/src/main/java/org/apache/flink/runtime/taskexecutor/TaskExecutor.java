@@ -76,6 +76,7 @@ import org.apache.flink.runtime.jobmaster.JMTMRegistrationSuccess;
 import org.apache.flink.runtime.jobmaster.JobMasterGateway;
 import org.apache.flink.runtime.jobmaster.JobMasterId;
 import org.apache.flink.runtime.jobmaster.ResourceManagerAddress;
+import org.apache.flink.runtime.jobmaster.SlotRequestId;
 import org.apache.flink.runtime.leaderretrieval.LeaderRetrievalListener;
 import org.apache.flink.runtime.leaderretrieval.LeaderRetrievalService;
 import org.apache.flink.runtime.memory.MemoryManager;
@@ -311,6 +312,8 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 
     private final Set<JobID> reconnectingJobManagerTable = new HashSet<>();
 
+    private final Map<JobID, ReusableTaskComponents> reusableTaskComponentsMap = new HashMap<>();
+
     public TaskExecutor(
             RpcService rpcService,
             TaskManagerConfiguration taskManagerConfiguration,
@@ -406,9 +409,7 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
         return (taskManagerConfiguration
                                 .getConfiguration()
                                 .get(BatchExecutionOptions.JOB_RECOVERY_ENABLED)
-                        || taskManagerConfiguration
-                                .getConfiguration()
-                                .get(ExecutionOptions.JOB_RECOVERY_ENABLED))
+                        || shouldKeepTasksOnJobManagerConnectionLost())
                 && taskManagerConfiguration
                         .getConfiguration()
                         .get(SHUFFLE_SERVICE_FACTORY_CLASS)
@@ -1858,7 +1859,6 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
             JobTable.Job job,
             final JobMasterGateway jobMasterGateway,
             JMTMRegistrationSuccess registrationSuccess) {
-
         final JobID jobId = job.getJobId();
         final Optional<JobTable.Connection> connection = job.asConnection();
 
@@ -1904,9 +1904,7 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
         log.info("Fetching tasks execution info on TaskManager for job {}.", jobId);
         final List<TaskExecutionInfo> allTaskExecutionInfos = new LinkedList<>();
         final Collection<AllocationID> underFreeSlots = new HashSet<>();
-
         Iterator<TaskSlot<Task>> taskSlots = taskSlotTable.getActiveSlots(jobId);
-
         while (taskSlots.hasNext()) {
             TaskSlot<Task> currentTaskSlot = taskSlots.next();
             if (currentTaskSlot.isEmpty()) {
@@ -1914,35 +1912,38 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
             } else {
                 Iterator<Task> tasks = currentTaskSlot.getTasks();
                 final SlotOffer slotOffer = currentTaskSlot.generateSlotOffer();
+                final SlotRequestId slotRequestId = new SlotRequestId();
                 while (tasks.hasNext()) {
                     Task currentTask = tasks.next();
-                    allTaskExecutionInfos.add(generateTaskExecutionStatus(currentTask, slotOffer));
+                    allTaskExecutionInfos.add(
+                            generateTaskExecutionStatus(currentTask, slotOffer, slotRequestId));
                 }
             }
         }
-
         log.info(
                 "There are {} tasks on active slots, and {} slots to free.",
                 allTaskExecutionInfos.size(),
                 underFreeSlots.size());
-
         for (AllocationID allocationID : underFreeSlots) {
             freeSlotInternal(
                     allocationID,
                     new Exception(
                             "task slot " + allocationID + " is empty during reporting status"));
         }
-
         return CompletableFuture.completedFuture(allTaskExecutionInfos);
     }
 
-    private TaskExecutionInfo generateTaskExecutionStatus(Task currentTask, SlotOffer slotOffer) {
+    private TaskExecutionInfo generateTaskExecutionStatus(
+            Task currentTask, SlotOffer slotOffer, SlotRequestId slotRequestId) {
         return new TaskExecutionInfo(
                 getResourceID(),
                 currentTask.getExecutionState(),
                 currentTask.getCreateTimeStamp(),
                 currentTask.getExecutionId(),
-                slotOffer);
+                slotOffer,
+                currentTask.getAccumulatorRegistry().getSnapshot(),
+                currentTask.getMetricGroup().getIOMetricGroup().createSnapshot(),
+                slotRequestId);
     }
 
     private void closeJob(JobTable.Job job, Exception cause) {
@@ -2000,7 +2001,6 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
         log.info(
                 "Close JobManager connection for job {} with releasing task = {} and releasing partitions = {}.",
                 jobId,
-                ExceptionUtils.returnExceptionIfUnexpected(cause.getCause()),
                 releaseTasks,
                 releasePartitions);
         ExceptionUtils.logExceptionIfExcepted(cause.getCause(), log);
@@ -2072,16 +2072,48 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
         checkNotNull(resourceID);
         checkNotNull(jobMasterGateway);
 
-        TaskManagerActions taskManagerActions = new TaskManagerActionsImpl(jobMasterGateway);
+        final TaskManagerActionsImpl taskManagerActions;
+        final RpcCheckpointResponder checkpointResponder;
+        final RpcPartitionStateChecker partitionStateChecker;
+        final RpcGlobalAggregateManager aggregateManager;
 
-        CheckpointResponder checkpointResponder = new RpcCheckpointResponder(jobMasterGateway);
-        GlobalAggregateManager aggregateManager = new RpcGlobalAggregateManager(jobMasterGateway);
-
-        PartitionProducerStateChecker partitionStateChecker =
-                new RpcPartitionStateChecker(jobMasterGateway);
-
+        if (reusableTaskComponentsMap.containsKey(job.getJobId())) {
+            ReusableTaskComponents components = reusableTaskComponentsMap.get(job.getJobId());
+            components.updateJobMasterGateway(jobMasterGateway);
+            Iterator<TaskSlot<Task>> taskSlots = taskSlotTable.getActiveSlots(job.getJobId());
+            while (taskSlots.hasNext()) {
+                TaskSlot<Task> currentTaskSlot = taskSlots.next();
+                if (!currentTaskSlot.isEmpty()) {
+                    Iterator<Task> tasks = currentTaskSlot.getTasks();
+                    while (tasks.hasNext()) {
+                        Task currentTask = tasks.next();
+                        currentTask
+                                .getOperatorCoordinatorEventGateway()
+                                .notifyJobMasterOperatorEventGatewayChanged(jobMasterGateway);
+                        currentTask
+                                .getInputSplitProvider()
+                                .notifyJobMasterGatewayChanged(jobMasterGateway);
+                    }
+                }
+            }
+            taskManagerActions = components.getTaskManagerActions();
+            checkpointResponder = components.getCheckpointResponder();
+            aggregateManager = components.getGlobalAggregateManager();
+            partitionStateChecker = components.getPartitionStateChecker();
+        } else {
+            taskManagerActions = new TaskManagerActionsImpl(jobMasterGateway);
+            checkpointResponder = new RpcCheckpointResponder(jobMasterGateway);
+            aggregateManager = new RpcGlobalAggregateManager(jobMasterGateway);
+            partitionStateChecker = new RpcPartitionStateChecker(jobMasterGateway);
+            reusableTaskComponentsMap.put(
+                    job.getJobId(),
+                    new ReusableTaskComponents(
+                            taskManagerActions,
+                            checkpointResponder,
+                            aggregateManager,
+                            partitionStateChecker));
+        }
         registerQueryableState(job.getJobId(), jobMasterGateway);
-
         return job.connect(
                 resourceID,
                 jobMasterGateway,
@@ -2722,8 +2754,8 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
     }
 
     /** Implementation for {@link TaskManagerActions} */
-    private final class TaskManagerActionsImpl implements TaskManagerActions {
-        private final JobMasterGateway jobMasterGateway;
+    final class TaskManagerActionsImpl implements TaskManagerActions {
+        private JobMasterGateway jobMasterGateway;
 
         private TaskManagerActionsImpl(JobMasterGateway jobMasterGateway) {
             this.jobMasterGateway = checkNotNull(jobMasterGateway);
@@ -2761,6 +2793,10 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
         @Override
         public void notifyEndOfData(final ExecutionAttemptID executionAttemptID) {
             runAsync(() -> jobMasterGateway.notifyEndOfData(executionAttemptID));
+        }
+
+        void notifyJobMasterGatewayChanged(JobMasterGateway jobMasterGateway) {
+            this.jobMasterGateway = jobMasterGateway;
         }
     }
 

@@ -17,6 +17,7 @@
 
 package org.apache.flink.runtime.jobmaster;
 
+import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.executiongraph.ExecutionDeploymentListener;
@@ -42,5 +43,10 @@ public class ExecutionDeploymentTrackerDeploymentListenerAdapter
     @Override
     public void onCompletedDeployment(ExecutionAttemptID execution) {
         executionDeploymentTracker.completeDeploymentOf(execution);
+    }
+
+    @VisibleForTesting
+    public ExecutionDeploymentTracker getExecutionDeploymentTracker() {
+        return executionDeploymentTracker;
     }
 }

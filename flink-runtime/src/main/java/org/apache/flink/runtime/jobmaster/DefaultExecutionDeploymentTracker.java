@@ -20,6 +20,9 @@ package org.apache.flink.runtime.jobmaster;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -29,6 +32,8 @@ import java.util.stream.Collectors;
 
 /** Default {@link ExecutionDeploymentTracker} implementation. */
 public class DefaultExecutionDeploymentTracker implements ExecutionDeploymentTracker {
+    private static final Logger log =
+            LoggerFactory.getLogger(DefaultExecutionDeploymentTracker.class);
 
     private final Set<ExecutionAttemptID> pendingDeployments = new HashSet<>();
     private final Map<ResourceID, Set<ExecutionAttemptID>> executionsByHost = new HashMap<>();
@@ -37,6 +42,10 @@ public class DefaultExecutionDeploymentTracker implements ExecutionDeploymentTra
     @Override
     public void startTrackingPendingDeploymentOf(
             ExecutionAttemptID executionAttemptId, ResourceID host) {
+        log.debug(
+                "start tracking pending deployment of execution {} on host {}",
+                executionAttemptId,
+                host);
         pendingDeployments.add(executionAttemptId);
         hostByExecution.put(executionAttemptId, host);
         executionsByHost.computeIfAbsent(host, ignored -> new HashSet<>()).add(executionAttemptId);

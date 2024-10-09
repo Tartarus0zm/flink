@@ -170,6 +170,32 @@ public class DeclarativeSlotPoolBridge extends DeclarativeSlotPoolService implem
         }
     }
 
+    @Override
+    public void offerSlotsWithoutMatching(
+            TaskManagerLocation taskManagerLocation,
+            TaskManagerGateway taskManagerGateway,
+            Map<SlotRequestId, SlotOffer> offers) {
+        assertHasBeenStarted();
+        assertRunningInMainThread();
+        if (!isTaskManagerRegistered(taskManagerLocation.getResourceID())) {
+            log.warn(
+                    "Ignoring offered slots from unknown task manager {}.",
+                    taskManagerLocation.getResourceID());
+            return;
+        }
+
+        getDeclarativeSlotPool()
+                .registerSlotsWithoutMatching(
+                        offers.values(),
+                        taskManagerLocation,
+                        taskManagerGateway,
+                        getRelativeTimeMillis());
+        offers.forEach(
+                (slotRequestId, slot) ->
+                        reserveFreeSlot(
+                                slotRequestId, slot.getAllocationId(), slot.getResourceProfile()));
+    }
+
     private void cancelPendingRequests(
             Predicate<PendingRequest> requestPredicate, FlinkException cancelCause) {
 
@@ -439,6 +465,11 @@ public class DeclarativeSlotPoolBridge extends DeclarativeSlotPoolService implem
     @Override
     public void disableBatchSlotRequestTimeoutCheck() {
         isBatchSlotRequestTimeoutCheckDisabled = true;
+    }
+
+    public AllocatedSlot getAllocatedSlot(AllocationID allocationId) {
+        assertRunningInMainThread();
+        return getDeclarativeSlotPool().getAllocatedSlot(allocationId);
     }
 
     private void assertRunningInMainThread() {

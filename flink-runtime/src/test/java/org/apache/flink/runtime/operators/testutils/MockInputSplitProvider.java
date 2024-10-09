@@ -22,6 +22,7 @@ import org.apache.flink.core.fs.FileInputSplit;
 import org.apache.flink.core.fs.Path;
 import org.apache.flink.core.io.InputSplit;
 import org.apache.flink.runtime.jobgraph.tasks.InputSplitProvider;
+import org.apache.flink.runtime.jobmaster.JobMasterGateway;
 
 import java.io.File;
 import java.net.URI;
@@ -83,5 +84,10 @@ public class MockInputSplitProvider implements InputSplitProvider {
         }
 
         return null;
+    }
+
+    @Override
+    public void notifyJobMasterGatewayChanged(JobMasterGateway jobMasterGateway) {
+        throw new UnsupportedOperationException("Not supported yet.");
     }
 }

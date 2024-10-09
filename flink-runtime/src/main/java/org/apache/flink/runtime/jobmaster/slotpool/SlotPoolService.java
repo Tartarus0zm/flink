@@ -25,6 +25,7 @@ import org.apache.flink.runtime.jobmanager.slots.TaskManagerGateway;
 import org.apache.flink.runtime.jobmaster.AllocatedSlotReport;
 import org.apache.flink.runtime.jobmaster.JobMaster;
 import org.apache.flink.runtime.jobmaster.JobMasterId;
+import org.apache.flink.runtime.jobmaster.SlotRequestId;
 import org.apache.flink.runtime.resourcemanager.ResourceManagerGateway;
 import org.apache.flink.runtime.slots.ResourceRequirement;
 import org.apache.flink.runtime.taskexecutor.slot.SlotOffer;
@@ -33,6 +34,7 @@ import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
 import javax.annotation.Nullable;
 
 import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
 
 /** Service used by the {@link JobMaster} to manage a slot pool. */
@@ -83,6 +85,20 @@ public interface SlotPoolService extends AutoCloseable {
             TaskManagerLocation taskManagerLocation,
             TaskManagerGateway taskManagerGateway,
             Collection<SlotOffer> offers);
+
+    /**
+     * Offers multiple slots to the {@link SlotPoolService} without matching.
+     *
+     * @param taskManagerLocation from which the slot offers originate
+     * @param taskManagerGateway to talk to the slot offerer
+     * @param offers slot offers which are offered to the {@link SlotPoolService}
+     */
+    default void offerSlotsWithoutMatching(
+            TaskManagerLocation taskManagerLocation,
+            TaskManagerGateway taskManagerGateway,
+            Map<SlotRequestId, SlotOffer> offers) {
+        throw new UnsupportedOperationException();
+    }
 
     /**
      * Fails the allocation with the given allocationId.

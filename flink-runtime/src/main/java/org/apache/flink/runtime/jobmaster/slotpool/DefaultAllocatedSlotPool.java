@@ -81,6 +81,11 @@ public class DefaultAllocatedSlotPool implements AllocatedSlotPool {
     }
 
     @Override
+    public AllocatedSlot getAllocatedSlot(AllocationID allocationId) {
+        return registeredSlots.get(allocationId);
+    }
+
+    @Override
     public Optional<AllocatedSlot> removeSlot(AllocationID allocationId) {
         final AllocatedSlot removedSlot = removeSlotInternal(allocationId);
 

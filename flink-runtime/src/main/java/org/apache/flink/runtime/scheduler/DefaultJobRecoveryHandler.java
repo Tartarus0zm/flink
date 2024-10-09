@@ -20,14 +20,18 @@ package org.apache.flink.runtime.scheduler;
 
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.JobStatus;
+import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.ExecutionOptions;
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.executiongraph.Execution;
+import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.executiongraph.ExecutionJobVertex;
 import org.apache.flink.runtime.executiongraph.ExecutionVertex;
 import org.apache.flink.runtime.failure.FailureEnricherUtils;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
+import org.apache.flink.runtime.jobmaster.LogicalSlot;
 import org.apache.flink.runtime.jobmaster.event.ExecutionJobVertexInitializedEvent;
 import org.apache.flink.runtime.jobmaster.event.ExecutionVertexFinishedEvent;
 import org.apache.flink.runtime.jobmaster.event.ExecutionVertexResetEvent;
@@ -35,6 +39,9 @@ import org.apache.flink.runtime.jobmaster.event.JobEvent;
 import org.apache.flink.runtime.jobmaster.event.JobEventManager;
 import org.apache.flink.runtime.jobmaster.event.JobEventReplayHandler;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
+import org.apache.flink.runtime.taskexecutor.TaskExecutionInfo;
+
+import org.apache.flink.shaded.guava31.com.google.common.collect.Sets;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -43,12 +50,15 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
 import static org.apache.flink.util.Preconditions.checkNotNull;
@@ -126,9 +136,22 @@ public class DefaultJobRecoveryHandler implements JobRecoveryHandler, JobEventRe
             recoverFailed();
             return;
         }
-        // todo: communicate with TM, will be done in following pr
         log.info("Replay all job events successfully.");
-        recoverFinished();
+
+        recoverTasks()
+                .whenComplete(
+                        (ignored, throwable) -> {
+                            if (throwable != null) {
+                                log.warn("Exception occurred, failed recovering.", throwable);
+                                recoverFailed();
+                            }
+                            try {
+                                recoverFinished();
+                            } catch (Exception exception) {
+                                log.warn("Failed to finish recovering.", exception);
+                                recoverFailed();
+                            }
+                        });
     }
 
     @Override
@@ -267,8 +290,7 @@ public class DefaultJobRecoveryHandler implements JobRecoveryHandler, JobEventRe
                 context.getExecutionGraph().getJobID());
 
         context.getExecutionGraph().transitionState(JobStatus.RECONCILING, JobStatus.RUNNING);
-        checkExecutionGraphState();
-        context.onRecoveringFinished(null);
+        context.onRecoveringFinished(Collections.emptySet());
     }
 
     protected void resetVerticesInRecovering(
@@ -315,5 +337,181 @@ public class DefaultJobRecoveryHandler implements JobRecoveryHandler, JobEventRe
                         .collect(Collectors.toSet());
 
         context.resetVerticesInRecovering(verticesToReset);
+    }
+
+    private CompletableFuture<Void> recoverTasks() {
+        context.getMainThreadExecutor().assertRunningInMainThread();
+
+        CompletableFuture<
+                        Tuple2<
+                                DefaultJobRecoveryHandler.ReconcileResult,
+                                Collection<TaskExecutionInfo>>>
+                reconcileTasksFuture = reconcileTasks();
+
+        // Handle tasks missing and recover the reported tasks
+        return reconcileTasksFuture.thenAcceptAsync(
+                tuple2 -> {
+                    DefaultJobRecoveryHandler.ReconcileResult reconcileResult = tuple2.f0;
+                    Collection<TaskExecutionInfo> fetchedTaskExecutionInfos = tuple2.f1;
+
+                    log.info(
+                            "Missed tasks: {}, tasks fetched: {}.",
+                            reconcileResult.tasksMissing,
+                            reconcileResult.tasksFetched);
+
+                    Map<ResourceID, Set<ExecutionAttemptID>> tasksUnknown = new HashMap<>();
+                    List<TaskExecutionInfo> tasksToRecover =
+                            new ArrayList<>(fetchedTaskExecutionInfos);
+                    // step0: check task state
+                    for (TaskExecutionInfo taskExecutionInfo : fetchedTaskExecutionInfos) {
+                        if (taskExecutionInfo.getExecutionState() == ExecutionState.DEPLOYING
+                                || taskExecutionInfo.getExecutionState()
+                                        == ExecutionState.INITIALIZING
+                                || taskExecutionInfo.getExecutionState()
+                                        == ExecutionState.CANCELING) {
+                            tasksUnknown
+                                    .computeIfAbsent(
+                                            taskExecutionInfo.getTaskManagerResourceID(),
+                                            ignored -> new HashSet<>())
+                                    .add(taskExecutionInfo.getExecutionAttemptID());
+                            tasksToRecover.remove(taskExecutionInfo);
+                        }
+                    }
+
+                    // step1: recover the slots for executions, the corresponding logical slot will
+                    // be set as null if slot recovering unexpected
+                    Map<ExecutionVertexID, LogicalSlot> evToLogicalSlot =
+                            context.getShuffleMaster()
+                                    .recoverSlots(
+                                            context.getExecutionGraph().getJobID(), tasksToRecover);
+
+                    for (TaskExecutionInfo taskExecutionInfo : tasksToRecover) {
+                        ExecutionAttemptID executionAttemptID =
+                                taskExecutionInfo.getExecutionAttemptID();
+                        ExecutionJobVertex ejv =
+                                context.getExecutionGraph()
+                                        .getJobVertex(executionAttemptID.getJobVertexId());
+                        ExecutionVertex ev =
+                                ejv.getTaskVertices()[executionAttemptID.getSubtaskIndex()];
+                        LogicalSlot logicalSlot = evToLogicalSlot.get(ev.getID());
+                        if (logicalSlot == null) {
+                            log.warn(
+                                    "Recover logical slot for execution vertex {} failed, add to resetting list",
+                                    ev.getID());
+                            tasksUnknown
+                                    .computeIfAbsent(
+                                            taskExecutionInfo.getTaskManagerResourceID(),
+                                            ignored -> new HashSet<>())
+                                    .add(executionAttemptID);
+                            continue;
+                        }
+                        try {
+                            // fill the payload
+                            if (!ev.reconcileExecution(
+                                    taskExecutionInfo.getExecutionState(),
+                                    taskExecutionInfo.getCreateTimestamp(),
+                                    logicalSlot,
+                                    taskExecutionInfo.getAccumulatorSnapshot(),
+                                    taskExecutionInfo.getIoMetricsSnapshot())) {
+                                tasksUnknown
+                                        .computeIfAbsent(
+                                                taskExecutionInfo.getTaskManagerResourceID(),
+                                                ignored -> new HashSet<>())
+                                        .add(executionAttemptID);
+                                log.info(
+                                        "Failed to reconcile status for execution {} with state {}",
+                                        taskExecutionInfo.getExecutionAttemptID(),
+                                        taskExecutionInfo.getExecutionState());
+                            }
+                        } catch (Exception e) {
+                            log.warn(
+                                    "Fail to recover vertex execution {}",
+                                    taskExecutionInfo.getExecutionAttemptID(),
+                                    e);
+                            tasksUnknown
+                                    .computeIfAbsent(
+                                            taskExecutionInfo.getTaskManagerResourceID(),
+                                            ignored -> new HashSet<>())
+                                    .add(executionAttemptID);
+                        }
+                    }
+
+                    // todo: step2: recover the latest splits assignment status
+
+                    // step3: recover scheduled regions
+                    context.recoverScheduledRegions(
+                            Sets.union(reconcileResult.tasksFetched, reconcileResult.tasksMissing));
+
+                    // step4: handle missed and unknown executions
+                    log.info(
+                            "Start to handle unknown vertices {} and missing vertices {}",
+                            tasksUnknown,
+                            reconcileResult.tasksMissing);
+                    context.onTasksMissing(reconcileResult.tasksMissing);
+                    context.onTasksUnknown(context.getExecutionGraph().getJobID(), tasksUnknown);
+                },
+                context.getMainThreadExecutor());
+    }
+
+    private CompletableFuture<
+                    Tuple2<
+                            DefaultJobRecoveryHandler.ReconcileResult,
+                            Collection<TaskExecutionInfo>>>
+            reconcileTasks() {
+        Set<ExecutionVertexID> tasksToFetch = new HashSet<>();
+        // Filter out all un-finished executions
+        context.getExecutionGraph()
+                .getAllExecutionVertices()
+                .forEach(
+                        executionVertex -> {
+                            if (executionVertex.getExecutionState() != ExecutionState.FINISHED) {
+                                ExecutionVertexID executionVertexID = executionVertex.getID();
+                                log.debug(
+                                        "Need to fetch task {} with attemptID {}",
+                                        executionVertex.getTaskNameWithSubtaskIndex(),
+                                        executionVertexID);
+                                tasksToFetch.add(executionVertexID);
+                            }
+                        });
+
+        // finish task fetching or time it out with partial taskExecutionInfo
+        CompletableFuture<Collection<TaskExecutionInfo>> fetchTasksFuture =
+                context.getShuffleMaster()
+                        .getTasksInfo(
+                                context.getExecutionGraph().getJobID(),
+                                previousWorkerRecoveryTimeout,
+                                tasksToFetch);
+
+        // To classify tasks missing and waiting to recover
+        return fetchTasksFuture.thenApplyAsync(
+                taskExecutionInfos -> {
+                    Set<ExecutionVertexID> actualFetchedTasks =
+                            taskExecutionInfos.stream()
+                                    .map(
+                                            taskExecutionInfo ->
+                                                    taskExecutionInfo
+                                                            .getExecutionAttemptID()
+                                                            .getExecutionVertexId())
+                                    .collect(Collectors.toSet());
+
+                    Set<ExecutionVertexID> actualTasksMissing =
+                            Sets.difference(tasksToFetch, actualFetchedTasks);
+
+                    return Tuple2.of(
+                            new DefaultJobRecoveryHandler.ReconcileResult(
+                                    actualTasksMissing, actualFetchedTasks),
+                            taskExecutionInfos);
+                },
+                context.getMainThreadExecutor());
+    }
+
+    private static class ReconcileResult {
+        private final Set<ExecutionVertexID> tasksMissing;
+        private final Set<ExecutionVertexID> tasksFetched;
+
+        ReconcileResult(Set<ExecutionVertexID> tasksMissing, Set<ExecutionVertexID> tasksFetched) {
+            this.tasksMissing = checkNotNull(tasksMissing);
+            this.tasksFetched = checkNotNull(tasksFetched);
+        }
     }
 }

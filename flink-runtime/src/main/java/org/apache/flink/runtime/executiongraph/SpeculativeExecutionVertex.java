@@ -263,7 +263,7 @@ public class SpeculativeExecutionVertex extends ExecutionVertex {
     }
 
     @Override
-    void notifyCompletedDeployment(Execution execution) {
+    public void notifyCompletedDeployment(Execution execution) {
         getExecutionGraphAccessor()
                 .getExecutionDeploymentListener()
                 .onCompletedDeployment(execution.getAttemptId());
