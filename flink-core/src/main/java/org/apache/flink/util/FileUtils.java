@@ -48,9 +48,12 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -682,6 +685,46 @@ public final class FileUtils {
     public static URL toURL(java.nio.file.Path path) throws MalformedURLException {
         final String scheme = path.toUri().getScheme();
         return new URL(scheme, null, -1, path.toString());
+    }
+
+    /**
+     * Get the specified locally existing file or all files in the specified directory.
+     *
+     * @param paths to find in local
+     * @return list string of files
+     */
+    public static List<String> getFilesFromLocal(List<String> paths) throws IOException {
+        if (paths == null) {
+            return Collections.emptyList();
+        }
+
+        Set<String> resultFiles = new HashSet<>();
+        for (String pathStr : paths) {
+            File file = new File(pathStr);
+            if (!file.exists()) {
+                throw new FileNotFoundException(
+                        "Not found files from local, file: " + file.getAbsolutePath());
+            }
+
+            if (file.isDirectory()) {
+                try {
+                    resultFiles.addAll(
+                            FileUtils.listFilesInDirectory(
+                                            file.toPath(), path -> path.toFile().isFile())
+                                    .stream()
+                                    .map(java.nio.file.Path::toString)
+                                    .collect(Collectors.toList()));
+                } catch (IOException e) {
+                    throw new IOException(
+                            "List files from local directory failed, dir: "
+                                    + file.getAbsolutePath(),
+                            e);
+                }
+            } else {
+                resultFiles.add(file.getAbsolutePath());
+            }
+        }
+        return new ArrayList<>(resultFiles);
     }
 
     private static final class FilterFileVisitor extends SimpleFileVisitor<java.nio.file.Path> {

@@ -443,6 +443,15 @@ under the License.
 							<artifactSet>
 								<includes>
 									<include>org.apache.kafka:*</include>
+									<include>com.github.luben:*</include>
+									<include>org.xerial.snappy:*</include>
+									<include>org.lz4:*</include>
+									<include>com.github.ben-manes.caffeine:*</include>
+									<include>commons-cli:*</include>
+									<include>commons-logging:*</include>
+									<include>net.sourceforge.argparse4j:*</include>
+									<include>org.checkerframework:*</include>
+									<include>com.google.errorprone:*</include>
 								</includes>
 							</artifactSet>
 							<filters>

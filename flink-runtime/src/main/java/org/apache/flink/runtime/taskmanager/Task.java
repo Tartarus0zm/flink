@@ -87,6 +87,7 @@ import org.apache.flink.runtime.taskexecutor.slot.TaskSlotPayload;
 import org.apache.flink.types.Either;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FatalExitExceptionHandler;
+import org.apache.flink.util.FileUtils;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.FlinkRuntimeException;
 import org.apache.flink.util.KubernetesCommonUtils;
@@ -127,6 +128,7 @@ import java.util.concurrent.atomic.AtomicReferenceFieldUpdater;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
+import static org.apache.flink.configuration.ConfigConstants.ENV_FLINK_HOME_DIR;
 import static org.apache.flink.configuration.TaskManagerOptions.DOWNLOAD_FILE_DIR;
 import static org.apache.flink.runtime.metrics.MetricNames.TASK_CPU_USAGE;
 import static org.apache.flink.util.Preconditions.checkArgument;
@@ -672,6 +674,7 @@ public class Task
             LOG.debug("Creating FileSystem stream leak safety net for task {}", this);
             FileSystemSafetyNet.initializeSafetyNetForThread();
 
+            prepareInternalTaskClasspath();
             prepareUserArtifactsIfNeeded();
 
             // first of all, get a user-code classloader
@@ -960,6 +963,28 @@ public class Task
         }
 
         return t;
+    }
+
+    private void prepareInternalTaskClasspath() throws IOException {
+        List<String> internalArtifacts =
+                taskManagerConfig
+                        .getConfiguration()
+                        .get(TaskManagerOptions.TASK_CLASSPATH_INTERNAL_ARTIFACTS);
+        LOG.info("Prepare the internal artifacts {} to classpath", internalArtifacts);
+
+        String flinkHome = System.getenv(ENV_FLINK_HOME_DIR);
+        if (StringUtils.isBlank(flinkHome)) {
+            LOG.warn(
+                    "FLINK_HOME not set, please ensure it's run on test, k8s environment must have it.");
+            return;
+        }
+
+        List<String> resultArtifacts =
+                FileUtils.getFilesFromLocal(
+                        internalArtifacts.stream()
+                                .map(artifact -> flinkHome + "/" + artifact)
+                                .collect(Collectors.toList()));
+        addUserArtifactsToClasspath(resultArtifacts);
     }
 
     private void prepareUserArtifactsIfNeeded() {

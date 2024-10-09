@@ -33,7 +33,7 @@
 		<file>
 			<source>../flink-libraries/flink-cep-scala/target/flink-cep-scala_${scala.binary.version}-${project.version}.jar</source>
 			<outputDirectory>opt/</outputDirectory>
-			<destName>flink-cep-scala_${scala.binary.version}-${project.version}.jar</destName>
+			<destName>flink-cep-scala_${scala.binary.version}.jar</destName>
 			<fileMode>0644</fileMode>
 		</file>
 
@@ -41,19 +41,19 @@
 		<file>
 			<source>../flink-table/flink-table-planner/target/flink-table-planner_${scala.binary.version}-${project.version}.jar</source>
 			<outputDirectory>opt/</outputDirectory>
-			<destName>flink-table-planner_${scala.binary.version}-${project.version}.jar</destName>
+			<destName>flink-table-planner_${scala.binary.version}.jar</destName>
 			<fileMode>0644</fileMode>
 		</file>
 		<file>
 			<source>../flink-table/flink-sql-client/target/flink-sql-client-${project.version}.jar</source>
 			<outputDirectory>opt/</outputDirectory>
-			<destName>flink-sql-client-${project.version}.jar</destName>
+			<destName>flink-sql-client.jar</destName>
 			<fileMode>0644</fileMode>
 		</file>
 		<file>
 			<source>../flink-table/flink-sql-gateway/target/flink-sql-gateway-${project.version}.jar</source>
 			<outputDirectory>opt/</outputDirectory>
-			<destName>flink-sql-gateway-${project.version}.jar</destName>
+			<destName>flink-sql-gateway.jar</destName>
 			<fileMode>0644</fileMode>
 		</file>
 
@@ -61,42 +61,42 @@
 		<file>
 			<source>../flink-libraries/flink-state-processing-api/target/flink-state-processor-api-${project.version}.jar</source>
 			<outputDirectory>opt/</outputDirectory>
-			<destName>flink-state-processor-api-${project.version}.jar</destName>
+			<destName>flink-state-processor-api.jar</destName>
 			<fileMode>0644</fileMode>
 		</file>
 
 		<file>
 			<source>../flink-filesystems/flink-s3-fs-hadoop/target/flink-s3-fs-hadoop-${project.version}.jar</source>
 			<outputDirectory>opt/</outputDirectory>
-			<destName>flink-s3-fs-hadoop-${project.version}.jar</destName>
+			<destName>flink-s3-fs-hadoop.jar</destName>
 			<fileMode>0644</fileMode>
 		</file>
 
 		<file>
 			<source>../flink-filesystems/flink-s3-fs-presto/target/flink-s3-fs-presto-${project.version}.jar</source>
 			<outputDirectory>opt/</outputDirectory>
-			<destName>flink-s3-fs-presto-${project.version}.jar</destName>
+			<destName>flink-s3-fs-presto.jar</destName>
 			<fileMode>0644</fileMode>
 		</file>
 
 		<file>
 			<source>../flink-filesystems/flink-oss-fs-hadoop/target/flink-oss-fs-hadoop-${project.version}.jar</source>
 			<outputDirectory>opt/</outputDirectory>
-			<destName>flink-oss-fs-hadoop-${project.version}.jar</destName>
+			<destName>flink-oss-fs-hadoop.jar</destName>
 			<fileMode>0644</fileMode>
 		</file>
 
 		<file>
 			<source>../flink-filesystems/flink-azure-fs-hadoop/target/flink-azure-fs-hadoop-${project.version}.jar</source>
 			<outputDirectory>opt/</outputDirectory>
-			<destName>flink-azure-fs-hadoop-${project.version}.jar</destName>
+			<destName>flink-azure-fs-hadoop.jar</destName>
 			<fileMode>0644</fileMode>
 		</file>
 
 		<file>
 			<source>../flink-filesystems/flink-gs-fs-hadoop/target/flink-gs-fs-hadoop-${project.version}.jar</source>
 			<outputDirectory>opt/</outputDirectory>
-			<destName>flink-gs-fs-hadoop-${project.version}.jar</destName>
+			<destName>flink-gs-fs-hadoop.jar</destName>
 			<fileMode>0644</fileMode>
 		</file>
 
@@ -104,7 +104,7 @@
 		<file>
 			<source>../flink-queryable-state/flink-queryable-state-runtime/target/flink-queryable-state-runtime-${project.version}.jar</source>
 			<outputDirectory>opt/</outputDirectory>
-			<destName>flink-queryable-state-runtime-${project.version}.jar</destName>
+			<destName>flink-queryable-state-runtime.jar</destName>
 			<fileMode>0644</fileMode>
 		</file>
 
@@ -112,7 +112,15 @@
 		<file>
 			<source>../flink-python/target/flink-python-${project.version}.jar</source>
 			<outputDirectory>opt</outputDirectory>
-			<destName>flink-python-${project.version}.jar</destName>
+			<destName>flink-python.jar</destName>
+			<fileMode>0644</fileMode>
+		</file>
+
+		<!-- Connectors -->
+		<file>
+			<source>../flink-connectors/flink-connector-kafka/target/flink-connector-kafka-${project.version}.jar</source>
+			<outputDirectory>opt/connectors/</outputDirectory>
+			<destName>flink-connector-kafka.jar</destName>
 			<fileMode>0644</fileMode>
 		</file>
 	</files>

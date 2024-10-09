@@ -44,7 +44,9 @@ import java.nio.file.Paths;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Random;
@@ -361,6 +363,32 @@ public class FileUtilsTest {
                         // path contains multiple symlink : xxx/symlink1/symlink3/one
                         symlink3.resolve("one"));
         assertThat(targetPath).isEqualTo(dirInLinked2);
+    }
+
+    @Test
+    void testGetFilesFromLocal() throws IOException {
+        final java.nio.file.Path testDir =
+                TempDirUtils.newFolder(temporaryFolder, "_test_1").toPath();
+        prepareTestFiles(testDir);
+
+        java.nio.file.Path subDir2 = testDir.resolve("_sub_dir2");
+        java.nio.file.Path subDir1 = testDir.resolve("_sub_dir1");
+        String file1 = testDir + "/file1.txt";
+        String file2 = testDir + "/file1.jar";
+        String file3 = testDir + "/file2.jar";
+        String file4 = subDir2 + "/file2.txt";
+        String file5 = subDir2 + "/file4.jar";
+        String file6 = subDir1 + "/file3.jar";
+
+        List<String> result1 =
+                FileUtils.getFilesFromLocal(Collections.singletonList(testDir.toString()));
+        assertThat(result1).hasSize(6);
+        assertThat(result1).containsExactlyInAnyOrder(file1, file2, file3, file4, file5, file6);
+
+        List<String> result2 =
+                FileUtils.getFilesFromLocal(Arrays.asList(subDir2.toString(), file1));
+        assertThat(result2).hasSize(3);
+        assertThat(result2).containsExactlyInAnyOrder(file1, file4, file5);
     }
 
     // ------------------------------------------------------------------------
