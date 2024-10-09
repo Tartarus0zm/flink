@@ -1187,7 +1187,8 @@ public class SingleInputGate extends IndexedInputGate {
                     // and update.
                     boolean isProducingState =
                             new RemoteChannelStateChecker(partitionId, owningTaskName)
-                                    .isProducerReadyOrAbortConsumption(responseHandle);
+                                    .isProducerReadyOrAbortConsumption(
+                                            responseHandle, approximateLocalRecovery);
                     if (isProducingState) {
                         try {
                             retriggerPartitionRequest(

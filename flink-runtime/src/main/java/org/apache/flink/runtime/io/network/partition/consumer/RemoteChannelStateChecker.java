@@ -44,7 +44,8 @@ public class RemoteChannelStateChecker {
         this.taskNameWithSubtask = taskNameWithSubtask;
     }
 
-    public boolean isProducerReadyOrAbortConsumption(ResponseHandle responseHandle) {
+    public boolean isProducerReadyOrAbortConsumption(
+            ResponseHandle responseHandle, boolean approximateLocalRecovery) {
         Either<ExecutionState, Throwable> result = responseHandle.getProducerExecutionState();
         ExecutionState consumerExecutionState = responseHandle.getConsumerExecutionState();
         if (!isConsumerStateValidForConsumption(consumerExecutionState)) {
@@ -56,7 +57,7 @@ public class RemoteChannelStateChecker {
             if (isProducerConsumerReady) {
                 return true;
             } else {
-                abortConsumptionOrIgnoreCheckResult(responseHandle);
+                abortConsumptionOrIgnoreCheckResult(responseHandle, approximateLocalRecovery);
             }
         } else {
             handleFailedCheckResult(responseHandle);
@@ -80,11 +81,23 @@ public class RemoteChannelStateChecker {
                 || producerState == ExecutionState.FINISHED;
     }
 
-    private void abortConsumptionOrIgnoreCheckResult(ResponseHandle responseHandle) {
+    private void abortConsumptionOrIgnoreCheckResult(
+            ResponseHandle responseHandle, boolean approximateLocalRecovery) {
         ExecutionState producerState = getProducerState(responseHandle);
         if (producerState == ExecutionState.CANCELING
                 || producerState == ExecutionState.CANCELED
                 || producerState == ExecutionState.FAILED) {
+
+            if (approximateLocalRecovery) {
+                LOG.warn(
+                        "Ignore a partition producer state notification for task {} after the producer of "
+                                + "partition {} with attempt ID {} has entered state {} in local recovery.",
+                        taskNameWithSubtask,
+                        resultPartitionId.getPartitionId(),
+                        resultPartitionId.getProducerId(),
+                        producerState);
+                return;
+            }
 
             // The producing execution has been canceled or failed. We
             // don't need to re-trigger the request since it cannot

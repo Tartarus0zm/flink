@@ -197,6 +197,17 @@ public class IntermediateResultPartition {
         return edgeManager;
     }
 
+    void markPartitionKnown() {
+        // Sanity check that this is only called on not must be pipelined partitions.
+        if (getResultType().mustBePipelinedConsumed()) {
+            throw new IllegalStateException(
+                    "Tried to mark a must-be-pipelined result partition as finished");
+        }
+        for (ConsumedPartitionGroup consumedPartitionGroup : getConsumedPartitionGroups()) {
+            totalResult.markPartitionKnown(consumedPartitionGroup, this);
+        }
+    }
+
     void markFinished() {
         // Sanity check that this is only called on not must be pipelined partitions.
         if (getResultType().mustBePipelinedConsumed()) {

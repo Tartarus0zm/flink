@@ -1409,6 +1409,7 @@ public class Execution
         if (getVertex().getExecutionGraphAccessor().isApproximateLocalRecoveryEnabled()) {
             for (IntermediateResultPartition intermediateResultPartition :
                     getVertex().getProducedPartitions().values()) {
+                intermediateResultPartition.markPartitionKnown();
                 updatePartitionConsumers(intermediateResultPartition);
             }
         }

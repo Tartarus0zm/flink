@@ -775,7 +775,7 @@ public class TaskTest extends TestLogger {
             TestTaskBuilder.setTaskState(task, initialTaskState);
 
             if (checker.isProducerReadyOrAbortConsumption(
-                    task.new PartitionProducerStateResponseHandle(state, null))) {
+                    task.new PartitionProducerStateResponseHandle(state, null), false)) {
                 producingStateCounter++;
             }
 
@@ -825,7 +825,7 @@ public class TaskTest extends TestLogger {
                     checkResult ->
                             assertThat(
                                     remoteChannelStateChecker.isProducerReadyOrAbortConsumption(
-                                            checkResult),
+                                            checkResult, false),
                                     is(false)));
 
             promise.completeExceptionally(new PartitionProducerDisposedException(partitionId));
@@ -855,7 +855,7 @@ public class TaskTest extends TestLogger {
                     checkResult ->
                             assertThat(
                                     remoteChannelStateChecker.isProducerReadyOrAbortConsumption(
-                                            checkResult),
+                                            checkResult, false),
                                     is(false)));
 
             promise.completeExceptionally(new RuntimeException("Any other exception"));
@@ -891,7 +891,7 @@ public class TaskTest extends TestLogger {
                         partitionId,
                         checkResult -> {
                             if (remoteChannelStateChecker.isProducerReadyOrAbortConsumption(
-                                    checkResult)) {
+                                    checkResult, false)) {
                                 callCount.incrementAndGet();
                             }
                         });
@@ -934,7 +934,7 @@ public class TaskTest extends TestLogger {
                         partitionId,
                         checkResult -> {
                             if (remoteChannelStateChecker.isProducerReadyOrAbortConsumption(
-                                    checkResult)) {
+                                    checkResult, false)) {
                                 callCount.incrementAndGet();
                             }
                         });

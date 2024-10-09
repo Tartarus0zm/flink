@@ -257,6 +257,23 @@ public class IntermediateResult {
         return cachedShuffleDescriptors;
     }
 
+    void markPartitionKnown(
+            ConsumedPartitionGroup consumedPartitionGroup,
+            IntermediateResultPartition resultPartition) {
+        // only pipeline approximate result partition need this notification.
+        if (!resultPartition.getResultType().equals(ResultPartitionType.PIPELINED_APPROXIMATE)) {
+            return;
+        }
+        // if this consumedPartitionGroup is not cached, ignore partition finished notification.
+        // In this case, shuffle descriptor will be computed directly by
+        // TaskDeploymentDescriptorFactory#getConsumedPartitionShuffleDescriptors.
+        if (shuffleDescriptorCache.containsKey(consumedPartitionGroup)) {
+            CachedShuffleDescriptors cachedShuffleDescriptors =
+                    shuffleDescriptorCache.get(consumedPartitionGroup);
+            cachedShuffleDescriptors.updatePartitionInfo(resultPartition);
+        }
+    }
+
     public void markPartitionFinished(
             ConsumedPartitionGroup consumedPartitionGroup,
             IntermediateResultPartition resultPartition) {

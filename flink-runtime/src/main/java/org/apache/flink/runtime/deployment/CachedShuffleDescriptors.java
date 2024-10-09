@@ -26,24 +26,33 @@ import org.apache.flink.runtime.jobgraph.IntermediateResultPartitionID;
 import org.apache.flink.runtime.scheduler.strategy.ConsumedPartitionGroup;
 import org.apache.flink.runtime.shuffle.ShuffleDescriptor;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
+import java.util.Set;
 
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
 /** {@link ShuffleDescriptor}s cache for a {@link ConsumedPartitionGroup}. */
 public class CachedShuffleDescriptors {
+    private static final Logger log = LoggerFactory.getLogger(CachedShuffleDescriptors.class);
+
     /**
      * Stores all serialized shuffle descriptors with indexes. For a partition, it may be added a
      * serialized unknown shuffle descriptor to this list first, and then added the real descriptor
      * later.
      */
     private final List<MaybeOffloaded<ShuffleDescriptorGroup>> serializedShuffleDescriptorGroups;
+
+    private final Set<Integer> unknownShuffleDescriptors;
 
     /**
      * Stores all to be serialized shuffle descriptors, They will be serialized and added to
@@ -68,8 +77,12 @@ public class CachedShuffleDescriptors {
         }
         this.toBeSerialized = new ArrayDeque<>(consumedPartitionGroup.size());
         this.serializedShuffleDescriptorGroups = new ArrayList<>();
+        this.unknownShuffleDescriptors = new HashSet<>();
         for (ShuffleDescriptorAndIndex shuffleDescriptor : shuffleDescriptors) {
             toBeSerialized.offer(shuffleDescriptor);
+            if (shuffleDescriptor.getShuffleDescriptor().isUnknown()) {
+                unknownShuffleDescriptors.add(shuffleDescriptor.getIndex());
+            }
         }
     }
 
@@ -93,6 +106,27 @@ public class CachedShuffleDescriptors {
             toBeSerialized.clear();
             serializedShuffleDescriptorGroups.add(serializedShuffleDescriptorGroup);
         }
+    }
+
+    public void updatePartitionInfo(IntermediateResultPartition resultPartition) {
+        if (!unknownShuffleDescriptors.remove(
+                resultPartitionIdToIndex.get(resultPartition.getPartitionId()))) {
+            return;
+        }
+        log.info(
+                "Update unknown shuffle descriptor for partition {}",
+                resultPartition.getPartitionId());
+        ShuffleDescriptor consumedPartitionShuffleDescriptor =
+                TaskDeploymentDescriptorFactory.getConsumedPartitionShuffleDescriptor(
+                        resultPartition,
+                        TaskDeploymentDescriptorFactory.PartitionLocationConstraint.MUST_BE_KNOWN,
+                        // because resultPartition is already finished, false is fair enough.
+                        false);
+        toBeSerialized.offer(
+                new ShuffleDescriptorAndIndex(
+                        consumedPartitionShuffleDescriptor,
+                        checkNotNull(
+                                resultPartitionIdToIndex.get(resultPartition.getPartitionId()))));
     }
 
     public void markPartitionFinished(IntermediateResultPartition resultPartition) {
