@@ -20,6 +20,7 @@ package org.apache.flink.kubernetes.kubeclient;
 
 import org.apache.flink.kubernetes.configuration.KubernetesLeaderElectionConfiguration;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesConfigMap;
+import org.apache.flink.kubernetes.kubeclient.resources.KubernetesJobSchedulePolicy;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesLeaderElector;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesPod;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesService;
@@ -210,6 +211,11 @@ public interface FlinkKubeClient extends AutoCloseable {
      * @return Return the update ingress service port future
      */
     CompletableFuture<Void> updateIngressServicePort(String ingressName, int targetPort);
+
+    KubernetesJobSchedulePolicy getJobSchedulePolicy(String clusterId);
+
+    CompletableFuture<Void> updateJobSchedulePolicy(
+            KubernetesJobSchedulePolicy kubernetesJobSchedulePolicy);
 
     /** Callback handler for kubernetes resources. */
     interface WatchCallbackHandler<T> {

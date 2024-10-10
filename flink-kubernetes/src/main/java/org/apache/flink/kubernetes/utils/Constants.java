@@ -142,4 +142,6 @@ public class Constants {
 
     public static final String ENV_FLINK_POD_NAME = ConfigConstants.ENV_K8S_POD_NAME;
     public static final String KIND_INGRESS = "Ingress";
+
+    public static final String JOB_SCHEDULE_POLICY_NAME = "kwai.io/job-schedule-policy-name";
 }

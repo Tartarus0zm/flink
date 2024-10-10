@@ -99,8 +99,7 @@ class KubernetesTaskManagerParametersTest extends KubernetesTestBase {
                         DYNAMIC_PROPERTIES,
                         JVM_MEM_OPTS_ENV,
                         containeredTaskManagerParameters,
-                        Collections.emptyMap(),
-                        Collections.emptySet());
+                        Collections.emptyMap());
     }
 
     @Test

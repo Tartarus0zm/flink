@@ -33,6 +33,7 @@ import org.apache.flink.kubernetes.kubeclient.decorators.IngressDecorator;
 import org.apache.flink.kubernetes.kubeclient.decorators.InternalServiceDecorator;
 import org.apache.flink.kubernetes.kubeclient.factory.KubernetesTaskManagerFactory;
 import org.apache.flink.kubernetes.kubeclient.parameters.KubernetesTaskManagerParameters;
+import org.apache.flink.kubernetes.kubeclient.resources.KubernetesJobSchedulePolicy;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesPod;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesTooOldResourceVersionException;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesWatch;
@@ -65,7 +66,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -170,9 +170,10 @@ public class KubernetesResourceManagerDriver
     @Override
     public CompletableFuture<KubernetesWorkerNode> requestResource(
             TaskExecutorProcessSpec taskExecutorProcessSpec) {
+        updateBlockedNodes();
+
         final KubernetesTaskManagerParameters parameters =
-                createKubernetesTaskManagerParameters(
-                        taskExecutorProcessSpec, getBlockedNodeRetriever().getAllBlockedNodeIds());
+                createKubernetesTaskManagerParameters(taskExecutorProcessSpec);
         final KubernetesPod taskManagerPod =
                 KubernetesTaskManagerFactory.buildTaskManagerKubernetesPod(
                         taskManagerPodTemplate, parameters);
@@ -248,6 +249,18 @@ public class KubernetesResourceManagerDriver
                         }));
 
         return requestResourceFuture;
+    }
+
+    private void updateBlockedNodes() {
+        KubernetesJobSchedulePolicy kubernetesJobSchedulePolicy =
+                flinkKubeClient.getJobSchedulePolicy(clusterId);
+        if (!kubernetesJobSchedulePolicy
+                .getExcludeNodes()
+                .equals(getBlockedNodeRetriever().getAllBlockedNodeIds())) {
+            kubernetesJobSchedulePolicy.setExcludeNodes(
+                    getBlockedNodeRetriever().getAllBlockedNodeIds());
+            flinkKubeClient.updateJobSchedulePolicy(kubernetesJobSchedulePolicy);
+        }
     }
 
     @Override
@@ -333,7 +346,7 @@ public class KubernetesResourceManagerDriver
     }
 
     private KubernetesTaskManagerParameters createKubernetesTaskManagerParameters(
-            TaskExecutorProcessSpec taskExecutorProcessSpec, Set<String> blockedNodes) {
+            TaskExecutorProcessSpec taskExecutorProcessSpec) {
         final String podName =
                 String.format(
                         TASK_MANAGER_POD_FORMAT, clusterId, currentMaxAttemptId, ++currentMaxPodId);
@@ -356,8 +369,7 @@ public class KubernetesResourceManagerDriver
                 taskManagerParameters,
                 ExternalResourceUtils.getExternalResourceConfigurationKeys(
                         flinkConfig,
-                        KubernetesConfigOptions.EXTERNAL_RESOURCE_KUBERNETES_CONFIG_KEY_SUFFIX),
-                blockedNodes);
+                        KubernetesConfigOptions.EXTERNAL_RESOURCE_KUBERNETES_CONFIG_KEY_SUFFIX));
     }
 
     private void handlePodEventsInMainThread(List<KubernetesPod> pods, PodEvent podEvent) {

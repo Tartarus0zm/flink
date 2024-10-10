@@ -32,7 +32,7 @@ under the License.
 
 	<properties>
 		<kubernetes.client.version>5.11.2</kubernetes.client.version>
-		<kwai-kubernetes.client.version>1.17</kwai-kubernetes.client.version>
+		<kwai-kubernetes.client.version>1.0-hyt_support_unifiedjob-BETA-SNAPSHOT</kwai-kubernetes.client.version>
 		<surefire.module.config><!--
 			CommonTestUtils#setEnv
 			-->--add-opens=java.base/java.util=ALL-UNNAMED
@@ -63,18 +63,18 @@ under the License.
 			<scope>provided</scope>
 		</dependency>
 
-		<dependency>
-			<groupId>com.kuaishou.dataarch</groupId>
-			<artifactId>kwai-kubernetes-client</artifactId>
-			<version>${kwai-kubernetes.client.version}</version>
-		</dependency>
-
 		<!-- test dependencies -->
 		<dependency>
 			<groupId>io.fabric8</groupId>
 			<artifactId>kubernetes-server-mock</artifactId>
 			<version>${kubernetes.client.version}</version>
 			<scope>test</scope>
+		</dependency>
+
+		<dependency>
+			<groupId>com.kuaishou.dataarch</groupId>
+			<artifactId>kwai-kubernetes-client</artifactId>
+			<version>${kwai-kubernetes.client.version}</version>
 		</dependency>
 
 		<dependency>

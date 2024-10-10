@@ -166,7 +166,7 @@ public abstract class ResourceManagerDriverTestBase<WorkerType extends ResourceI
 
         private ResourceManagerDriver<WorkerType> driver;
         private ScheduledExecutor mainThreadExecutor;
-        private BlockedNodeRetriever blockedNodeRetriever = () -> Collections.emptySet();
+        private BlockedNodeRetriever blockedNodeRetriever = Collections::emptySet;
 
         protected ResourceManagerDriver<WorkerType> getDriver() {
             return driver;

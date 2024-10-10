@@ -49,6 +49,7 @@ import io.fabric8.kubernetes.api.model.Secret;
 import io.fabric8.kubernetes.api.model.Service;
 import io.fabric8.kubernetes.api.model.apps.Deployment;
 import io.fabric8.kubernetes.api.model.apps.DeploymentSpec;
+import io.fabric8.kubernetes.client.CustomResource;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -212,7 +213,7 @@ class KubernetesJobManagerFactoryTest extends KubernetesJobManagerTestBase {
 
         final List<HasMetadata> resultAdditionalResources =
                 this.kubernetesJobManagerSpecification.getAccompanyingResources();
-        assertThat(resultAdditionalResources).hasSize(5);
+        assertThat(resultAdditionalResources).hasSize(6);
 
         final List<HasMetadata> resultServices =
                 resultAdditionalResources.stream()
@@ -231,6 +232,12 @@ class KubernetesJobManagerFactoryTest extends KubernetesJobManagerTestBase {
                         .filter(x -> x instanceof Secret)
                         .collect(Collectors.toList());
         assertThat(resultSecrets).hasSize(1);
+
+        final List<HasMetadata> resultCustomResources =
+                resultAdditionalResources.stream()
+                        .filter(x -> x instanceof CustomResource)
+                        .collect(Collectors.toList());
+        assertThat(resultCustomResources).hasSize(1);
     }
 
     @Test

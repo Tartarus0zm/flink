@@ -25,6 +25,7 @@ import org.apache.flink.kubernetes.kubeclient.decorators.EnvSecretsDecorator;
 import org.apache.flink.kubernetes.kubeclient.decorators.FlinkConfMountDecorator;
 import org.apache.flink.kubernetes.kubeclient.decorators.HadoopConfMountDecorator;
 import org.apache.flink.kubernetes.kubeclient.decorators.InitTaskManagerDecorator;
+import org.apache.flink.kubernetes.kubeclient.decorators.JobSchedulePolicyTaskManagerDecorator;
 import org.apache.flink.kubernetes.kubeclient.decorators.KerberosMountDecorator;
 import org.apache.flink.kubernetes.kubeclient.decorators.KubernetesStepDecorator;
 import org.apache.flink.kubernetes.kubeclient.decorators.MountSecretsDecorator;
@@ -55,7 +56,9 @@ public class KubernetesTaskManagerFactory {
                                 new InitTaskManagerDecorator(kubernetesTaskManagerParameters),
                                 new EnvSecretsDecorator(kubernetesTaskManagerParameters),
                                 new MountSecretsDecorator(kubernetesTaskManagerParameters),
-                                new CmdTaskManagerDecorator(kubernetesTaskManagerParameters)));
+                                new CmdTaskManagerDecorator(kubernetesTaskManagerParameters),
+                                new JobSchedulePolicyTaskManagerDecorator(
+                                        kubernetesTaskManagerParameters)));
 
         Configuration configuration = kubernetesTaskManagerParameters.getFlinkConfiguration();
         if (configuration.getBoolean(KUBERNETES_HADOOP_CONF_MOUNT_DECORATOR_ENABLED)) {

@@ -30,6 +30,7 @@ import org.apache.flink.kubernetes.kubeclient.decorators.IngressDecorator;
 import org.apache.flink.kubernetes.kubeclient.decorators.InitContainerJobManagerDecorator;
 import org.apache.flink.kubernetes.kubeclient.decorators.InitJobManagerDecorator;
 import org.apache.flink.kubernetes.kubeclient.decorators.InternalServiceDecorator;
+import org.apache.flink.kubernetes.kubeclient.decorators.JobSchedulePolicyJobManagerDecorator;
 import org.apache.flink.kubernetes.kubeclient.decorators.KerberosMountDecorator;
 import org.apache.flink.kubernetes.kubeclient.decorators.KubernetesStepDecorator;
 import org.apache.flink.kubernetes.kubeclient.decorators.MountSecretsDecorator;
@@ -77,7 +78,9 @@ public class KubernetesJobManagerFactory {
                                 new CmdJobManagerDecorator(kubernetesJobManagerParameters),
                                 new InternalServiceDecorator(kubernetesJobManagerParameters),
                                 new ExternalServiceDecorator(kubernetesJobManagerParameters),
-                                new IngressDecorator(kubernetesJobManagerParameters)));
+                                new IngressDecorator(kubernetesJobManagerParameters),
+                                new JobSchedulePolicyJobManagerDecorator(
+                                        kubernetesJobManagerParameters)));
 
         Configuration configuration = kubernetesJobManagerParameters.getFlinkConfiguration();
         if (configuration.getBoolean(KUBERNETES_HADOOP_CONF_MOUNT_DECORATOR_ENABLED)) {

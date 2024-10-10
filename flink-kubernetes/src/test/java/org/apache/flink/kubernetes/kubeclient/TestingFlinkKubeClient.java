@@ -21,6 +21,7 @@ package org.apache.flink.kubernetes.kubeclient;
 import org.apache.flink.kubernetes.configuration.KubernetesLeaderElectionConfiguration;
 import org.apache.flink.kubernetes.kubeclient.KubernetesSharedWatcher.Watch;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesConfigMap;
+import org.apache.flink.kubernetes.kubeclient.resources.KubernetesJobSchedulePolicy;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesLeaderElector;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesPod;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesService;
@@ -72,6 +73,10 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
     private final Function<String, KubernetesConfigMapSharedWatcher>
             createConfigMapSharedWatcherFunction;
 
+    private final Function<String, KubernetesJobSchedulePolicy> getJobSchedulePolicyFunction;
+    private final Function<KubernetesJobSchedulePolicy, CompletableFuture<Void>>
+            updateJobSchedulePolicyFunction;
+
     private TestingFlinkKubeClient(
             Function<KubernetesPod, CompletableFuture<Void>> createTaskManagerPodFunction,
             Function<String, CompletableFuture<Void>> stopPodFunction,
@@ -93,8 +98,10 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
                             KubernetesLeaderElector.LeaderCallbackHandler,
                             KubernetesLeaderElector>
                     createLeaderElectorFunction,
-            Function<String, KubernetesConfigMapSharedWatcher>
-                    createConfigMapSharedWatcherFunction) {
+            Function<String, KubernetesConfigMapSharedWatcher> createConfigMapSharedWatcherFunction,
+            Function<String, KubernetesJobSchedulePolicy> getJobSchedulePolicyFunction,
+            Function<KubernetesJobSchedulePolicy, CompletableFuture<Void>>
+                    updateJobSchedulePolicyFunction) {
 
         this.createTaskManagerPodFunction = createTaskManagerPodFunction;
         this.stopPodFunction = stopPodFunction;
@@ -111,6 +118,9 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
 
         this.createLeaderElectorFunction = createLeaderElectorFunction;
         this.createConfigMapSharedWatcherFunction = createConfigMapSharedWatcherFunction;
+
+        this.getJobSchedulePolicyFunction = getJobSchedulePolicyFunction;
+        this.updateJobSchedulePolicyFunction = updateJobSchedulePolicyFunction;
     }
 
     @Override
@@ -209,6 +219,17 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
         throw new UnsupportedOperationException();
     }
 
+    @Override
+    public KubernetesJobSchedulePolicy getJobSchedulePolicy(String clusterId) {
+        return getJobSchedulePolicyFunction.apply(clusterId);
+    }
+
+    @Override
+    public CompletableFuture<Void> updateJobSchedulePolicy(
+            KubernetesJobSchedulePolicy kubernetesJobSchedulePolicy) {
+        return updateJobSchedulePolicyFunction.apply(kubernetesJobSchedulePolicy);
+    }
+
     public static Builder builder() {
         return new Builder();
     }
@@ -249,6 +270,16 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
 
         private Function<String, KubernetesConfigMapSharedWatcher>
                 createConfigMapSharedWatcherFunction = TestingKubernetesConfigMapSharedWatcher::new;
+
+        private Function<String, KubernetesJobSchedulePolicy> getJobSchedulePolicyFunction =
+                (ignore) -> {
+                    throw new UnsupportedOperationException();
+                };
+        private Function<KubernetesJobSchedulePolicy, CompletableFuture<Void>>
+                updateJobSchedulePolicyFunction =
+                        (ignore) -> {
+                            throw new UnsupportedOperationException();
+                        };
 
         private Builder() {}
 
@@ -339,6 +370,19 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
             return this;
         }
 
+        public Builder setGetJobSchedulePolicyFunction(
+                Function<String, KubernetesJobSchedulePolicy> getJobSchedulePolicyFunction) {
+            this.getJobSchedulePolicyFunction = getJobSchedulePolicyFunction;
+            return this;
+        }
+
+        public Builder setUpdateJobSchedulePolicyFunction(
+                Function<KubernetesJobSchedulePolicy, CompletableFuture<Void>>
+                        updateJobSchedulePolicyFunction) {
+            this.updateJobSchedulePolicyFunction = updateJobSchedulePolicyFunction;
+            return this;
+        }
+
         public TestingFlinkKubeClient build() {
             return new TestingFlinkKubeClient(
                     createTaskManagerPodFunction,
@@ -352,7 +396,9 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
                     deleteConfigMapFunction,
                     closeConsumer,
                     createLeaderElectorFunction,
-                    createConfigMapSharedWatcherFunction);
+                    createConfigMapSharedWatcherFunction,
+                    getJobSchedulePolicyFunction,
+                    updateJobSchedulePolicyFunction);
         }
     }
 

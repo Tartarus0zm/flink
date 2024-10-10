@@ -25,6 +25,7 @@ import org.apache.flink.kubernetes.kubeclient.decorators.ExternalServiceDecorato
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesConfigMap;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesConfigMapSharedInformer;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesException;
+import org.apache.flink.kubernetes.kubeclient.resources.KubernetesJobSchedulePolicy;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesLeaderElector;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesPod;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesPodsWatcher;
@@ -54,6 +55,7 @@ import io.fabric8.kubernetes.client.KubernetesClientException;
 import io.fabric8.kubernetes.client.NamespacedKubernetesClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import vo.io.kwai.batch.v1alpha1.JobSchedulePolicy;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -128,7 +130,9 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
         // Note that we should use the uid of the created Deployment for the OwnerReference.
         setOwnerReference(createdDeployment, accompanyingResources);
 
-        this.internalClient.resourceList(accompanyingResources).createOrReplace();
+        accompanyingResources.forEach(
+                accompanyingResource ->
+                        this.internalClient.resource(accompanyingResource).createOrReplace());
     }
 
     @Override
@@ -480,5 +484,22 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
             return Optional.empty();
         }
         return Optional.of(ingress);
+    }
+
+    @Override
+    public KubernetesJobSchedulePolicy getJobSchedulePolicy(String clusterId) {
+        return new KubernetesJobSchedulePolicy(
+                internalClient.resources(JobSchedulePolicy.class).withName(clusterId).get());
+    }
+
+    @Override
+    public CompletableFuture<Void> updateJobSchedulePolicy(
+            KubernetesJobSchedulePolicy kubernetesJobSchedulePolicy) {
+        return CompletableFuture.runAsync(
+                () ->
+                        internalClient
+                                .resources(JobSchedulePolicy.class)
+                                .createOrReplace(kubernetesJobSchedulePolicy.getInternalResource()),
+                kubeClientExecutorService);
     }
 }

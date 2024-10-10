@@ -25,6 +25,7 @@ import org.apache.flink.kubernetes.configuration.KubernetesResourceManagerDriver
 import org.apache.flink.kubernetes.kubeclient.FlinkKubeClient;
 import org.apache.flink.kubernetes.kubeclient.FlinkKubeClient.WatchCallbackHandler;
 import org.apache.flink.kubernetes.kubeclient.TestingFlinkKubeClient;
+import org.apache.flink.kubernetes.kubeclient.resources.KubernetesJobSchedulePolicy;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesPod;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesTooOldResourceVersionException;
 import org.apache.flink.kubernetes.kubeclient.resources.TestingKubernetesPod;
@@ -37,14 +38,18 @@ import org.apache.flink.runtime.resourcemanager.active.ResourceManagerDriverTest
 import org.apache.flink.runtime.testutils.CommonTestUtils;
 import org.apache.flink.util.concurrent.FutureUtils;
 
+import com.kuaishou.dataarch.kawi.client.JobSchedulePolicyOperation;
 import io.fabric8.kubernetes.api.model.ResourceRequirements;
 import io.fabric8.kubernetes.client.KubernetesClientException;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
@@ -346,6 +351,43 @@ class KubernetesResourceManagerDriverTest
         };
     }
 
+    @Test
+    void testUpdateBlocklist() throws Exception {
+        new Context() {
+            {
+                final Set<String> blockedNodes = new HashSet<>();
+                setBlockedNodeRetriever(() -> blockedNodes);
+                runTest(
+                        () -> {
+                            blockedNodes.addAll(Arrays.asList("node1", "node2", "node3"));
+                            runInMainThread(
+                                            () ->
+                                                    getDriver()
+                                                            .requestResource(
+                                                                    TASK_EXECUTOR_PROCESS_SPEC))
+                                    .get();
+                            assertThat(
+                                            flinkKubeClient
+                                                    .getJobSchedulePolicy(CLUSTER_ID)
+                                                    .getExcludeNodes())
+                                    .containsExactlyInAnyOrder("node1", "node2", "node3");
+                            blockedNodes.remove("node1");
+                            runInMainThread(
+                                            () ->
+                                                    getDriver()
+                                                            .requestResource(
+                                                                    TASK_EXECUTOR_PROCESS_SPEC))
+                                    .get();
+                            assertThat(
+                                            flinkKubeClient
+                                                    .getJobSchedulePolicy(CLUSTER_ID)
+                                                    .getExcludeNodes())
+                                    .containsExactlyInAnyOrder("node2", "node3");
+                        });
+            }
+        };
+    }
+
     @Override
     protected ResourceManagerDriverTestBase<KubernetesWorkerNode>.Context createContext() {
         return new Context();
@@ -367,6 +409,10 @@ class KubernetesResourceManagerDriverTest
         private final CompletableFuture<KubernetesPod> createTaskManagerPodFuture =
                 new CompletableFuture<>();
         private final CompletableFuture<String> stopPodFuture = new CompletableFuture<>();
+
+        private KubernetesJobSchedulePolicy kubernetesJobSchedulePolicy =
+                new KubernetesJobSchedulePolicy(
+                        JobSchedulePolicyOperation.createJobSchedulePolicy(CLUSTER_ID));
 
         final TestingFlinkKubeClient.Builder flinkKubeClientBuilder =
                 TestingFlinkKubeClient.builder()
@@ -399,9 +445,17 @@ class KubernetesResourceManagerDriverTest
                                 (podName) -> {
                                     stopPodFuture.complete(podName);
                                     return FutureUtils.completedVoidFuture();
+                                })
+                        .setGetJobSchedulePolicyFunction((ignore) -> kubernetesJobSchedulePolicy)
+                        .setUpdateJobSchedulePolicyFunction(
+                                (updateJobSchedulePolicy) -> {
+                                    kubernetesJobSchedulePolicy = updateJobSchedulePolicy;
+                                    CompletableFuture<Void> result = new CompletableFuture<>();
+                                    result.complete(null);
+                                    return result;
                                 });
 
-        private TestingFlinkKubeClient flinkKubeClient;
+        protected TestingFlinkKubeClient flinkKubeClient;
 
         FlinkKubeClient.WatchCallbackHandler<KubernetesPod> getPodCallbackHandler() {
             try {
