@@ -112,4 +112,12 @@ public interface BlocklistTracker {
      * @return the removed taskmanagers
      */
     Collection<BlockedTaskManager> removeTimeoutTaskManagers(long currentTimeMillis);
+
+    /**
+     * Get report times of specified node.
+     *
+     * @param nodeId id of node
+     * @return report times
+     */
+    int getReportTimesOfNode(String nodeId);
 }

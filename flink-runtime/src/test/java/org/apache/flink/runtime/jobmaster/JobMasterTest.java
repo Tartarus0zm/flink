@@ -2004,7 +2004,7 @@ class JobMasterTest {
                         .withHighAvailabilityServices(haServices)
                         .withHeartbeatServices(heartbeatServices)
                         .withBlocklistHandlerFactory(
-                                new DefaultBlocklistHandler.Factory(Duration.ofMillis((100L))))
+                                new DefaultBlocklistHandler.Factory(configuration))
                         .createJobMaster()) {
 
             jobMaster.start();
@@ -2248,7 +2248,7 @@ class JobMasterTest {
                         .withHighAvailabilityServices(haServices)
                         .withHeartbeatServices(heartbeatServices)
                         .withBlocklistHandlerFactory(
-                                new DefaultBlocklistHandler.Factory(Duration.ofMillis((100L))))
+                                new DefaultBlocklistHandler.Factory(configuration))
                         .createJobMaster()) {
 
             jobMaster.start();
@@ -2302,7 +2302,7 @@ class JobMasterTest {
                         .withConfiguration(configuration)
                         .withHighAvailabilityServices(haServices)
                         .withBlocklistHandlerFactory(
-                                new DefaultBlocklistHandler.Factory(Duration.ofMillis(100L)))
+                                new DefaultBlocklistHandler.Factory(configuration))
                         .withSlotPoolServiceSchedulerFactory(
                                 DefaultSlotPoolServiceSchedulerFactory.create(
                                         TestingSlotPoolServiceBuilder.newBuilder(),
@@ -2394,7 +2394,7 @@ class JobMasterTest {
                         .withHighAvailabilityServices(haServices)
                         .withHeartbeatServices(heartbeatServices)
                         .withBlocklistHandlerFactory(
-                                new DefaultBlocklistHandler.Factory(Duration.ofMillis((100L))))
+                                new DefaultBlocklistHandler.Factory(configuration))
                         .createJobMaster()) {
 
             jobMaster.start();
@@ -2454,7 +2454,7 @@ class JobMasterTest {
                         .withConfiguration(configuration)
                         .withHighAvailabilityServices(haServices)
                         .withBlocklistHandlerFactory(
-                                new DefaultBlocklistHandler.Factory(Duration.ofMillis(100L)))
+                                new DefaultBlocklistHandler.Factory(configuration))
                         .withSlotPoolServiceSchedulerFactory(
                                 DefaultSlotPoolServiceSchedulerFactory.create(
                                         TestingSlotPoolServiceBuilder.newBuilder(),

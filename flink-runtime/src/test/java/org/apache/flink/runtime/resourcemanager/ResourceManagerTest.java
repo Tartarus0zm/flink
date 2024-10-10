@@ -80,7 +80,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -641,8 +640,7 @@ class ResourceManagerTest {
         resourceManager =
                 new ResourceManagerBuilder()
                         .withSlotManager(slotManager)
-                        .withBlocklistHandlerFactory(
-                                new DefaultBlocklistHandler.Factory(Duration.ofMillis(100L)))
+                        .withBlocklistHandlerFactory(new DefaultBlocklistHandler.Factory())
                         .buildAndStart();
 
         final ResourceManagerGateway resourceManagerGateway =
@@ -690,8 +688,7 @@ class ResourceManagerTest {
         resourceManager =
                 new ResourceManagerBuilder()
                         .withJobLeaderIdService(jobLeaderIdService)
-                        .withBlocklistHandlerFactory(
-                                new DefaultBlocklistHandler.Factory(Duration.ofMillis(100L)))
+                        .withBlocklistHandlerFactory(new DefaultBlocklistHandler.Factory())
                         .withSlotManager(createSlotManager(slotManagerType))
                         .buildAndStart();
 
@@ -756,8 +753,7 @@ class ResourceManagerTest {
         resourceManager =
                 new ResourceManagerBuilder()
                         .withJobLeaderIdService(jobLeaderIdService)
-                        .withBlocklistHandlerFactory(
-                                new DefaultBlocklistHandler.Factory(Duration.ofMillis(100L)))
+                        .withBlocklistHandlerFactory(new DefaultBlocklistHandler.Factory())
                         .withSlotManager(createSlotManager(slotManagerType))
                         .buildAndStart();
 
@@ -801,8 +797,7 @@ class ResourceManagerTest {
         resourceManager =
                 new ResourceManagerBuilder()
                         .withSlotManager(createSlotManager(slotManagerType, executor))
-                        .withBlocklistHandlerFactory(
-                                new DefaultBlocklistHandler.Factory(Duration.ofMillis(100L)))
+                        .withBlocklistHandlerFactory(new DefaultBlocklistHandler.Factory())
                         .buildAndStart();
 
         final ResourceManagerGateway resourceManagerGateway =

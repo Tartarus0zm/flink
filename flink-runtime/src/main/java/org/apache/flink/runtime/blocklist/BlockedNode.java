@@ -32,7 +32,7 @@ public class BlockedNode implements Serializable {
 
     private final String cause;
 
-    private final long endTimestamp;
+    private long endTimestamp;
 
     private BlocklistContext.BlockedType blockedType;
 
@@ -70,6 +70,10 @@ public class BlockedNode implements Serializable {
 
     public void setBlockedType(BlocklistContext.BlockedType blockedType) {
         this.blockedType = blockedType;
+    }
+
+    public void setEndTimestamp(long endTimestamp) {
+        this.endTimestamp = endTimestamp;
     }
 
     @Override

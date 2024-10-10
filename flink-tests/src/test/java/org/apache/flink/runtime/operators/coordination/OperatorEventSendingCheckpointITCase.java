@@ -20,6 +20,7 @@ package org.apache.flink.runtime.operators.coordination;
 
 import org.apache.flink.api.common.eventtime.WatermarkStrategy;
 import org.apache.flink.api.common.functions.MapFunction;
+import org.apache.flink.configuration.BlocklistOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.jobgraph.OperatorID;
@@ -422,7 +423,8 @@ public class OperatorEventSendingCheckpointITCase extends TestLogger {
                             .withRandomPorts()
                             .setRpcServiceSharing(RpcServiceSharing.SHARED)
                             .setNumTaskManagers(1)
-                            .setConfiguration(configuration)
+                            .setConfiguration(
+                                    configuration.set(BlocklistOptions.BLOCKLIST_ENABLED, false))
                             .setNumSlotsPerTaskManager(numSlots)
                             .build());
         }

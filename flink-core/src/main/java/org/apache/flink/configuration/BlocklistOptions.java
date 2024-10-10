@@ -34,7 +34,7 @@ public class BlocklistOptions {
     public static final ConfigOption<Duration> BLOCKLIST_RESOURCE_TIMEOUT_DURATION =
             key("blocklist.resource.timeout-duration")
                     .durationType()
-                    .defaultValue(Duration.ofMinutes(3))
+                    .defaultValue(Duration.ofMinutes(5))
                     .withDescription(
                             "The timeout duration of resource to remove it from blocklist");
 
@@ -61,4 +61,45 @@ public class BlocklistOptions {
                     .durationType()
                     .defaultValue(Duration.ofSeconds(3))
                     .withDescription("The min interval to skip merge blocked resource.");
+
+    /** The timeout to remove node from blocklist. */
+    @Documentation.Section(Documentation.Sections.EXPERT_SCHEDULING)
+    public static final ConfigOption<Duration> NODE_EVICT_TIMEOUT =
+            key("blocklist.node.evict.timeout")
+                    .durationType()
+                    .defaultValue(Duration.ofMinutes(30))
+                    .withDescription("The timeout to remove node from blocklist.");
+
+    /** The threshold of forbid request new resource on blocked node. */
+    @Documentation.Section(Documentation.Sections.EXPERT_SCHEDULING)
+    public static final ConfigOption<Integer> NODE_FORBID_REQUEST_THRESHOLD =
+            key("blocklist.node.forbid-request.threshold")
+                    .intType()
+                    .defaultValue(2)
+                    .withDescription(
+                            "The threshold of forbid request new resource on blocked node.");
+
+    /** The threshold of evict all resource on blocked node. */
+    @Documentation.Section(Documentation.Sections.EXPERT_SCHEDULING)
+    public static final ConfigOption<Integer> NODE_EVICT_THRESHOLD =
+            key("blocklist.node.evict.threshold")
+                    .intType()
+                    .defaultValue(3)
+                    .withDescription("The threshold of evict all resource on blocked node.");
+
+    /** The max number of forbid request node in blocklist. */
+    @Documentation.Section(Documentation.Sections.EXPERT_SCHEDULING)
+    public static final ConfigOption<Integer> NODE_FORBID_REQUEST_MAX_NUMBER =
+            key("blocklist.node.forbid-request.max-number")
+                    .intType()
+                    .defaultValue(5)
+                    .withDescription("The max number of forbid request node in blocklist.");
+
+    /** The threshold of evict task on taskmanager. */
+    @Documentation.Section(Documentation.Sections.EXPERT_SCHEDULING)
+    public static final ConfigOption<Integer> TASKMANAGER_EVICT_THRESHOLD =
+            key("blocklist.taskmanager.evict.threshold")
+                    .intType()
+                    .defaultValue(2)
+                    .withDescription("The threshold of evict task on taskmanager.");
 }

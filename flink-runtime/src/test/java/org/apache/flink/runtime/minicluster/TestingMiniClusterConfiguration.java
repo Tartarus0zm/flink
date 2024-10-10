@@ -18,6 +18,7 @@
 
 package org.apache.flink.runtime.minicluster;
 
+import org.apache.flink.configuration.BlocklistOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.RestOptions;
 import org.apache.flink.configuration.TaskManagerOptions;
@@ -130,6 +131,7 @@ public class TestingMiniClusterConfiguration extends MiniClusterConfiguration {
                     modifiedConfiguration.getString(RestOptions.ADDRESS, "localhost"));
             modifiedConfiguration.setInteger(
                     RestOptions.PORT, modifiedConfiguration.getInteger(RestOptions.PORT, 0));
+            modifiedConfiguration.setBoolean(BlocklistOptions.BLOCKLIST_ENABLED, false);
 
             return new TestingMiniClusterConfiguration(
                     modifiedConfiguration,

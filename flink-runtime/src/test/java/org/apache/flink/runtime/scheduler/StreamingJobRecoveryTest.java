@@ -256,8 +256,7 @@ public class StreamingJobRecoveryTest {
                         .withConfiguration(configuration)
                         .withHighAvailabilityServices(haServices)
                         .withHeartbeatServices(heartbeatServices)
-                        .withBlocklistHandlerFactory(
-                                new DefaultBlocklistHandler.Factory(Duration.ofMillis((100L))))
+                        .withBlocklistHandlerFactory(new DefaultBlocklistHandler.Factory())
                         .createJobMaster()) {
 
             jobMaster.start();

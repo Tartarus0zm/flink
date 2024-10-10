@@ -19,6 +19,8 @@
 package org.apache.flink.runtime.blocklist;
 
 import org.apache.flink.annotation.VisibleForTesting;
+import org.apache.flink.configuration.BlocklistOptions;
+import org.apache.flink.configuration.Configuration;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 
@@ -191,6 +193,7 @@ public class DefaultBlocklistHandler implements BlocklistHandler, AutoCloseable 
                 blocklistTracker.addNewBlockedTaskManagers(newTaskManagers);
         Collection<BlockedTaskManager> newlyAddedTaskManagers = result.getNewlyAddedTaskManagers();
         Collection<BlockedTaskManager> evictedTaskManagers = result.getEvictedTaskManagers();
+        Collection<BlockedNode> evictedNodes = result.getEvictedNodes();
         Collection<BlockedTaskManager> newlyBlockedTaskManagers =
                 Stream.concat(newlyAddedTaskManagers.stream(), evictedTaskManagers.stream())
                         .collect(Collectors.toSet());
@@ -199,32 +202,52 @@ public class DefaultBlocklistHandler implements BlocklistHandler, AutoCloseable 
                                 newlyAddedTaskManagers.stream(),
                                 result.getMergedTaskManagers().stream())
                         .collect(Collectors.toList());
-        if (!newlyBlockedTaskManagers.isEmpty()) {
+
+        if (!allTaskManagers.isEmpty()) {
             if (log.isDebugEnabled()) {
                 log.debug(
-                        "Newly added {} blocked task managers, details: {}."
-                                + " Evicted {} blocked task managers, details: {}."
+                        "Blocklist listener: \nNewly added {} blocked task managers, details: {}."
                                 + " Total {} blocked task managers currently, details: {}.",
-                        newlyAddedTaskManagers.size(),
-                        newlyAddedTaskManagers,
-                        evictedTaskManagers.size(),
-                        evictedTaskManagers,
+                        allTaskManagers.size(),
+                        allTaskManagers,
                         blocklistTracker.getAllBlockedNodes().size(),
                         blocklistTracker.getAllBlockedNodes());
             } else {
                 log.info(
-                        "Newly added {} blocked task managers. Evicted {} blocked task managers. Total {} blocked nodes currently.",
-                        newlyAddedTaskManagers.size(),
-                        evictedTaskManagers.size(),
+                        "Newly added {} blocked task managers. Total {} blocked task managers currently.",
+                        allTaskManagers.size(),
                         blocklistTracker.getAllBlockedNodes().size());
             }
 
             blocklistListeners.forEach(
                     listener -> listener.notifyNewBlockedTaskManagers(allTaskManagers));
+        }
+
+        if (!newlyBlockedTaskManagers.isEmpty()) {
+            if (log.isDebugEnabled()) {
+                log.debug(
+                        "Add {} newly blocked task managers to blocklist context currently, details: {}.",
+                        newlyBlockedTaskManagers.size(),
+                        newlyBlockedTaskManagers);
+            } else {
+                log.info(
+                        "Add {} newly blocked managers to blocklist context currently.",
+                        newlyBlockedTaskManagers.size());
+            }
             blocklistContext.blockTaskManagers(newlyBlockedTaskManagers);
-        } else if (!allTaskManagers.isEmpty()) {
-            blocklistListeners.forEach(
-                    listener -> listener.notifyNewBlockedTaskManagers(allTaskManagers));
+        }
+
+        if (!evictedNodes.isEmpty()) {
+            if (log.isDebugEnabled()) {
+                log.debug(
+                        "Add {} newly evicted nodes currently, details: {}.",
+                        evictedNodes.size(),
+                        evictedNodes);
+            } else {
+                log.info("Add {} newly evicted nodes currently.", evictedNodes.size());
+            }
+
+            blocklistContext.blockResources(evictedNodes);
         }
     }
 
@@ -291,17 +314,15 @@ public class DefaultBlocklistHandler implements BlocklistHandler, AutoCloseable 
     /** The factory to instantiate {@link DefaultBlocklistHandler}. */
     public static class Factory implements BlocklistHandler.Factory {
 
-        private final Duration timeoutCheckInterval;
-        private final Duration minMergeInterval;
+        private final Configuration configuration;
 
         @VisibleForTesting
-        public Factory(Duration timeoutCheckInterval) {
-            this(timeoutCheckInterval, Duration.ZERO);
+        public Factory() {
+            configuration = new Configuration();
         }
 
-        public Factory(Duration timeoutCheckInterval, Duration minMergeInterval) {
-            this.timeoutCheckInterval = timeoutCheckInterval;
-            this.minMergeInterval = minMergeInterval;
+        public Factory(Configuration configuration) {
+            this.configuration = configuration;
         }
 
         @Override
@@ -311,10 +332,10 @@ public class DefaultBlocklistHandler implements BlocklistHandler, AutoCloseable 
                 ComponentMainThreadExecutor mainThreadExecutor,
                 Logger log) {
             return new DefaultBlocklistHandler(
-                    new DefaultBlocklistTracker(minMergeInterval.toMillis()),
+                    new DefaultBlocklistTracker(configuration),
                     blocklistContext,
                     taskManagerNodeIdRetriever,
-                    timeoutCheckInterval,
+                    configuration.get(BlocklistOptions.RESOURCE_TIMEOUT_CHECK_INTERVAL),
                     mainThreadExecutor,
                     log);
         }

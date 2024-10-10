@@ -664,7 +664,7 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
                                                             taskManagerLocation.getNodeId(),
                                                             taskManagerLocation.getResourceID(),
                                                             "TaskManager was blocked for upgrade",
-                                                            Long.MAX_VALUE,
+                                                            blocklistTimeoutDuration.toMillis(),
                                                             BlocklistContext.BlockedType
                                                                     .FORBID_ALLOCATE))
                                     .map(taskManagersToBlocked::add);

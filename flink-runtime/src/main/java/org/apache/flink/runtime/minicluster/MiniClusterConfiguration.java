@@ -19,8 +19,10 @@
 package org.apache.flink.runtime.minicluster;
 
 import org.apache.flink.configuration.AkkaOptions;
+import org.apache.flink.configuration.BlocklistOptions;
 import org.apache.flink.configuration.ClusterOptions;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.DeploymentOptions;
 import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.configuration.NettyShuffleEnvironmentOptions;
 import org.apache.flink.configuration.RestOptions;
@@ -235,6 +237,9 @@ public class MiniClusterConfiguration {
             modifiedConfiguration.setString(
                     RestOptions.ADDRESS,
                     modifiedConfiguration.getString(RestOptions.ADDRESS, "localhost"));
+            if (modifiedConfiguration.get(DeploymentOptions.TARGET) == null) {
+                modifiedConfiguration.setBoolean(BlocklistOptions.BLOCKLIST_ENABLED, false);
+            }
 
             if (useRandomPorts) {
                 if (!configuration.contains(JobManagerOptions.PORT)) {

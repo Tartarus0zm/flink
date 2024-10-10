@@ -85,7 +85,7 @@ public interface BlocklistContext {
         }
 
         public static boolean isEvictResource(BlockedType blockedType) {
-            return checkNotNull(blockedType).getPriority() == EVICT.getPriority();
+            return checkNotNull(blockedType).getPriority() <= EVICT.getPriority();
         }
     }
 }

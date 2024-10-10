@@ -29,14 +29,17 @@ class BlockedTaskManagerAdditionResult {
     private final Collection<BlockedTaskManager> newlyAddedTaskManagers;
     private final Collection<BlockedTaskManager> mergedTaskManagers;
     private final Collection<BlockedTaskManager> evictedTaskManagers;
+    private final Collection<BlockedNode> evictedNodes;
 
     BlockedTaskManagerAdditionResult(
             Collection<BlockedTaskManager> newlyAddedTaskManagers,
             Collection<BlockedTaskManager> mergedTaskManagers,
-            Collection<BlockedTaskManager> evictedTaskManagers) {
+            Collection<BlockedTaskManager> evictedTaskManagers,
+            Collection<BlockedNode> evictNodes) {
         this.newlyAddedTaskManagers = checkNotNull(newlyAddedTaskManagers);
         this.mergedTaskManagers = checkNotNull(mergedTaskManagers);
         this.evictedTaskManagers = evictedTaskManagers;
+        this.evictedNodes = evictNodes;
     }
 
     public Collection<BlockedTaskManager> getNewlyAddedTaskManagers() {
@@ -49,5 +52,9 @@ class BlockedTaskManagerAdditionResult {
 
     public Collection<BlockedTaskManager> getEvictedTaskManagers() {
         return evictedTaskManagers;
+    }
+
+    public Collection<BlockedNode> getEvictedNodes() {
+        return evictedNodes;
     }
 }

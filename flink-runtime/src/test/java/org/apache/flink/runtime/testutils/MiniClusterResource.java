@@ -18,6 +18,7 @@
 
 package org.apache.flink.runtime.testutils;
 
+import org.apache.flink.configuration.BlocklistOptions;
 import org.apache.flink.configuration.CheckpointingOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.CoreOptions;
@@ -225,6 +226,9 @@ public class MiniClusterResource extends ExternalResource {
                 || configuration.contains(RestOptions.PORT))) {
             configuration.setString(RestOptions.BIND_PORT, "0");
         }
+
+        // Avoid blocking resources needed for testing
+        configuration.setBoolean(BlocklistOptions.BLOCKLIST_ENABLED, false);
 
         randomizeConfiguration(configuration);
 

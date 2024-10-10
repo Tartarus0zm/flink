@@ -19,14 +19,18 @@
 package org.apache.flink.runtime.blocklist;
 
 import org.apache.flink.annotation.VisibleForTesting;
+import org.apache.flink.configuration.BlocklistOptions;
+import org.apache.flink.configuration.Configuration;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.apache.flink.util.Preconditions.checkNotNull;
@@ -37,15 +41,39 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
 
     private final Map<ResourceID, BlockedTaskManager> blockedTaskManagers = new HashMap<>();
 
+    /** The report times of blocked taskmanager per node. */
+    private final Map<String, Integer> taskManagerReportTimesOnNode = new HashMap<>();
+
+    /** The report times of blocked taskmanager. */
+    private final Map<ResourceID, Integer> taskManagerReportTimes = new HashMap<>();
+
     private final long minMergeInterval;
+
+    private final long timeoutOfEvicted;
+
+    private final int nodeForbidRequestThreshold;
+    private final int nodeEvictThreshold;
+
+    private final int taskManagerEvictThreshold;
+
+    private int nodeForbidRequestRecordNumber;
 
     @VisibleForTesting
     public DefaultBlocklistTracker() {
-        this(0L);
+        this(new Configuration().set(BlocklistOptions.RESOURCE_MIN_MERGE_INTERVAL, Duration.ZERO));
     }
 
-    public DefaultBlocklistTracker(long minMergeInterval) {
-        this.minMergeInterval = minMergeInterval;
+    public DefaultBlocklistTracker(Configuration configuration) {
+        this.minMergeInterval =
+                configuration.get(BlocklistOptions.RESOURCE_MIN_MERGE_INTERVAL).toMillis();
+        this.timeoutOfEvicted = configuration.get(BlocklistOptions.NODE_EVICT_TIMEOUT).toMillis();
+        this.nodeForbidRequestThreshold =
+                configuration.get(BlocklistOptions.NODE_FORBID_REQUEST_THRESHOLD);
+        this.nodeEvictThreshold = configuration.get(BlocklistOptions.NODE_EVICT_THRESHOLD);
+        this.taskManagerEvictThreshold =
+                configuration.get(BlocklistOptions.TASKMANAGER_EVICT_THRESHOLD);
+        this.nodeForbidRequestRecordNumber =
+                configuration.get(BlocklistOptions.NODE_FORBID_REQUEST_MAX_NUMBER);
     }
 
     /**
@@ -61,15 +89,34 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
         final BlockedNode existingNode = blockedNodes.get(nodeId);
 
         if (existingNode == null) {
+            if (nodeNumberReachMax(newNode.getBlockedType(), null)) {
+                newNode.setBlockedType(BlocklistContext.BlockedType.PENDING);
+            }
             blockedNodes.put(nodeId, newNode);
+            recordNodesNumber(newNode.getBlockedType());
             return AddStatus.ADDED;
         } else {
             BlockedNode merged =
-                    newNode.getEndTimestamp() >= existingNode.getEndTimestamp() + minMergeInterval
+                    (newNode.getEndTimestamp() >= existingNode.getEndTimestamp() + minMergeInterval
+                                    || newNode.getBlockedType().getPriority()
+                                            < existingNode.getBlockedType().getPriority())
                             ? newNode
                             : existingNode;
             if (!merged.equals(existingNode)) {
+                if (merged.getBlockedType().getPriority()
+                        > existingNode.getBlockedType().getPriority()) {
+                    merged.setBlockedType(existingNode.getBlockedType());
+                }
+                if (nodeNumberReachMax(merged.getBlockedType(), existingNode.getBlockedType())) {
+                    merged.setBlockedType(existingNode.getBlockedType());
+                }
+
                 blockedNodes.put(nodeId, merged);
+                if (isNeedRecord(existingNode.getBlockedType())
+                        != isNeedRecord(merged.getBlockedType())) {
+                    releaseNodesNumber(existingNode.getBlockedType());
+                    recordNodesNumber(merged.getBlockedType());
+                }
                 return AddStatus.MERGED;
             }
             return AddStatus.NONE;
@@ -94,8 +141,10 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
         }
 
         BlockedTaskManager mergedTaskManager =
-                newTaskManager.getEndTimestamp()
-                                >= blockedTaskManager.getEndTimestamp() + minMergeInterval
+                (newTaskManager.getEndTimestamp()
+                                        >= blockedTaskManager.getEndTimestamp() + minMergeInterval
+                                || newTaskManager.getBlockedType().getPriority()
+                                        < blockedTaskManager.getBlockedType().getPriority())
                         ? newTaskManager
                         : blockedTaskManager;
         if (!mergedTaskManager.equals(blockedTaskManager)) {
@@ -103,6 +152,17 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
             return AddStatus.MERGED;
         }
         return AddStatus.NONE;
+    }
+
+    private boolean nodeNumberReachMax(
+            BlocklistContext.BlockedType newType, BlocklistContext.BlockedType oldType) {
+        return !isNeedRecord(oldType)
+                && (isNeedRecord(newType) && nodeForbidRequestRecordNumber <= 0);
+    }
+
+    private boolean isNeedRecord(BlocklistContext.BlockedType type) {
+        return type == BlocklistContext.BlockedType.FORBID_REQUEST
+                || type == BlocklistContext.BlockedType.EVICT;
     }
 
     @Override
@@ -114,6 +174,7 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
         final Map<String, BlockedNode> evictedNodes = new HashMap<>();
         for (BlockedNode node : newNodes) {
             String nodeId = node.getNodeId();
+            BlockedNode existedNode = blockedNodes.get(nodeId);
             AddStatus status = tryAddOrMerge(node);
             switch (status) {
                 case ADDED:
@@ -129,13 +190,24 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
                             "Add or merge status " + status + " is not supported.");
             }
 
-            if (status != AddStatus.NONE
-                    && node.getBlockedType() == BlocklistContext.BlockedType.EVICT) {
-                evictedNodes.put(nodeId, node);
+            if (status != AddStatus.NONE) {
+                if (needEvict(
+                        node.getBlockedType(),
+                        existedNode == null ? null : existedNode.getBlockedType())) {
+                    evictedNodes.put(nodeId, node);
+                }
+
+                calibrateReportTimesOfNode(node);
             }
         }
         return new BlockedNodeAdditionResult(
                 newlyAddedNodes.values(), mergedNodes.values(), evictedNodes.values());
+    }
+
+    private static boolean needEvict(
+            BlocklistContext.BlockedType newType, BlocklistContext.BlockedType oldType) {
+        return BlocklistContext.BlockedType.isEvictResource(newType)
+                && (oldType == null || !BlocklistContext.BlockedType.isEvictResource(oldType));
     }
 
     @Override
@@ -146,8 +218,10 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
         final Map<ResourceID, BlockedTaskManager> newlyTaskManagers = new HashMap<>();
         final Map<ResourceID, BlockedTaskManager> mergedTaskManagers = new HashMap<>();
         final Map<ResourceID, BlockedTaskManager> evictedTaskManagers = new HashMap<>();
+        final Map<String, BlockedNode> evictedNodes = new HashMap<>();
         for (BlockedTaskManager taskManager : newTaskManagers) {
             ResourceID resourceId = taskManager.getResourceId();
+            BlockedTaskManager existedTaskManager = blockedTaskManagers.get(resourceId);
             AddStatus status = tryAddOrMergeTaskManager(taskManager);
             switch (status) {
                 case ADDED:
@@ -163,15 +237,113 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
                             "Add or merge status " + status + " is not supported.");
             }
 
-            if (status != AddStatus.NONE
-                    && taskManager.getBlockedType() == BlocklistContext.BlockedType.EVICT) {
-                evictedTaskManagers.put(resourceId, taskManager);
+            if (status != AddStatus.NONE) {
+                processNewBlockedTaskManager(taskManager)
+                        .ifPresent(
+                                blockedNode ->
+                                        evictedNodes.put(blockedNode.getNodeId(), blockedNode));
+
+                if (needEvict(
+                        taskManager.getBlockedType(),
+                        existedTaskManager == null ? null : existedTaskManager.getBlockedType())) {
+                    evictedTaskManagers.put(resourceId, taskManager);
+                }
             }
         }
         return new BlockedTaskManagerAdditionResult(
                 newlyTaskManagers.values(),
                 mergedTaskManagers.values(),
-                evictedTaskManagers.values());
+                evictedTaskManagers.values(),
+                evictedNodes.values());
+    }
+
+    // Calibrate report times of node, eg: calibrate report times of node blocked by rest api for
+    // it's blocked type assigned by user
+    private void calibrateReportTimesOfNode(BlockedNode blockedNode) {
+        int reportTimes = taskManagerReportTimesOnNode.getOrDefault(blockedNode.getNodeId(), 0);
+        int threshold = getReportThresholdOfNode(blockedNode.getBlockedType());
+        if (reportTimes < threshold) {
+            taskManagerReportTimesOnNode.put(blockedNode.getNodeId(), threshold);
+        }
+    }
+
+    private Optional<BlockedNode> processNewBlockedTaskManager(
+            BlockedTaskManager blockedTaskManager) {
+        int tmReportTimes =
+                taskManagerReportTimes.getOrDefault(blockedTaskManager.getResourceId(), 0) + 1;
+        taskManagerReportTimes.put(blockedTaskManager.getResourceId(), tmReportTimes);
+        if (tmReportTimes >= taskManagerEvictThreshold) {
+            blockedTaskManager.setBlockedType(BlocklistContext.BlockedType.EVICT);
+        }
+
+        if (tmReportTimes > 1) {
+            return Optional.empty();
+        }
+
+        int nodeReportTimes =
+                taskManagerReportTimesOnNode.getOrDefault(blockedTaskManager.getNodeId(), 0) + 1;
+        taskManagerReportTimesOnNode.put(blockedTaskManager.getNodeId(), nodeReportTimes);
+        BlockedNode blockedNode =
+                new BlockedNode(
+                        blockedTaskManager.getNodeId(),
+                        blockedTaskManager.getCause(),
+                        blockedTaskManager.getEndTimestamp(),
+                        BlocklistContext.BlockedType.PENDING);
+
+        if (nodeReportTimes >= getReportThresholdOfNode(BlocklistContext.BlockedType.EVICT)) {
+            blockedNode.setBlockedType(BlocklistContext.BlockedType.EVICT);
+            blockedNode.setEndTimestamp(System.currentTimeMillis() + timeoutOfEvicted);
+        } else if (nodeReportTimes
+                >= getReportThresholdOfNode(BlocklistContext.BlockedType.FORBID_REQUEST)) {
+            blockedNode.setBlockedType(BlocklistContext.BlockedType.FORBID_REQUEST);
+        }
+        BlockedNode existedNode = blockedNodes.get(blockedNode.getNodeId());
+
+        return tryAddOrMerge(blockedNode) != AddStatus.NONE
+                        && needEvict(
+                                blockedNode.getBlockedType(),
+                                existedNode == null ? null : existedNode.getBlockedType())
+                ? Optional.of(blockedNode)
+                : Optional.empty();
+    }
+
+    private void recordNodesNumber(BlocklistContext.BlockedType type) {
+        if (isNeedRecord(type) && nodeForbidRequestRecordNumber > 0) {
+            nodeForbidRequestRecordNumber--;
+        }
+    }
+
+    private void releaseNodesNumber(BlocklistContext.BlockedType type) {
+        if (isNeedRecord(type) && nodeForbidRequestRecordNumber >= 0) {
+            nodeForbidRequestRecordNumber++;
+        }
+    }
+
+    int getNodesNumberByType(BlocklistContext.BlockedType type) {
+        if (isNeedRecord(type)) {
+            return nodeForbidRequestRecordNumber;
+        }
+        return -1;
+    }
+
+    private int getReportThresholdOfNode(BlocklistContext.BlockedType blockedType) {
+        int result;
+        switch (blockedType) {
+            case PENDING:
+                result = 1;
+                break;
+            case FORBID_REQUEST:
+            case FORBID_ALLOCATE:
+                result = nodeForbidRequestThreshold;
+                break;
+            case EVICT:
+                result = nodeEvictThreshold;
+                break;
+            default:
+                throw new IllegalStateException("Unknown blocked type of node " + blockedType);
+        }
+
+        return result;
     }
 
     @Override
@@ -226,9 +398,16 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
             if (currentTimestamp >= blockedNode.getEndTimestamp()) {
                 removedNodes.add(blockedNode);
                 blockedNodeIterator.remove();
+                taskManagerReportTimesOnNode.remove(blockedNode.getNodeId());
+                releaseNodesNumber(blockedNode.getBlockedType());
             }
         }
         return removedNodes;
+    }
+
+    @Override
+    public int getReportTimesOfNode(String nodeId) {
+        return taskManagerReportTimesOnNode.getOrDefault(nodeId, 0);
     }
 
     @Override
@@ -241,6 +420,7 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
             if (currentTimeMillis >= blockedTaskManager.getEndTimestamp()) {
                 removedTaskManagers.add(blockedTaskManager);
                 blockedTaskManagerIterator.remove();
+                taskManagerReportTimes.remove(blockedTaskManager.getResourceId());
             }
         }
         return removedTaskManagers;
