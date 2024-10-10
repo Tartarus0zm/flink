@@ -38,6 +38,7 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
+import org.apache.kafka.clients.consumer.OffsetAndTimestamp;
 import org.apache.kafka.clients.consumer.OffsetCommitCallback;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.errors.WakeupException;
@@ -79,6 +80,9 @@ public class KafkaPartitionSplitReader
 
     private final IntervalRecordLatency recordLatency;
 
+    private boolean seekToEnd = false;
+    private final long delayTimeMs;
+
     public KafkaPartitionSplitReader(
             Properties props,
             SourceReaderContext context,
@@ -97,6 +101,11 @@ public class KafkaPartitionSplitReader
         consumerProps.putAll(props);
         consumerProps.setProperty(ConsumerConfig.CLIENT_ID_CONFIG, createConsumerClientId(props));
         setConsumerClientRack(consumerProps, rackIdSupplier);
+        if (props.containsKey(KafkaConstants.KAFKA_DELAY_TIME_MS)) {
+            delayTimeMs = Long.parseLong(props.getProperty(KafkaConstants.KAFKA_DELAY_TIME_MS));
+        } else {
+            delayTimeMs = -1;
+        }
         this.consumer = new KafkaConsumer<>(consumerProps);
         this.stoppingOffsets = new HashMap<>();
         this.groupId = consumerProps.getProperty(ConsumerConfig.GROUP_ID_CONFIG);
@@ -168,6 +177,9 @@ public class KafkaPartitionSplitReader
         kafkaSourceReaderMetrics.updateNumBytesInCounter();
         if (consumerRecords != null) {
             kafkaSourceReaderMetrics.recordConsumedSucceeded(consumerRecords.count());
+        }
+        if (seekToEnd) {
+            consumerSeekToEnd();
         }
 
         return recordsBySplits;
@@ -505,6 +517,51 @@ public class KafkaPartitionSplitReader
                     "Caught WakeupException while executing Kafka consumer call for {}. Will retry the consumer call.",
                     description);
             return consumerCall.get();
+        }
+    }
+
+    public void seekToEnd() {
+        if (seekToEnd) {
+            LOG.warn(
+                    "Trigger Consumer Seek To End, but the current value is true, skip this time!");
+            return;
+        }
+        seekToEnd = true;
+    }
+
+    private void consumerSeekToEnd() {
+        try {
+            LOG.info("set the flag of seek to false");
+            seekToEnd = false;
+            if (delayTimeMs > 0) {
+                long targetTimestamp = System.currentTimeMillis() - delayTimeMs;
+                LOG.info(
+                        "consumer seek to end for delay time {} ms, seek to {}",
+                        delayTimeMs,
+                        targetTimestamp);
+                Set<TopicPartition> partitions = consumer.assignment();
+                Map<TopicPartition, Long> partitionOffsetsRequest =
+                        new HashMap<>(partitions.size());
+                for (TopicPartition partition : partitions) {
+                    partitionOffsetsRequest.put(partition, targetTimestamp);
+                }
+                Map<TopicPartition, OffsetAndTimestamp> offsetsForTimes =
+                        consumer.offsetsForTimes(partitionOffsetsRequest);
+                for (Map.Entry<TopicPartition, OffsetAndTimestamp> entry :
+                        offsetsForTimes.entrySet()) {
+                    LOG.info(
+                            "consumer seek to end for delay time: partition[{}] to {}",
+                            entry.getKey(),
+                            entry.getValue());
+                    consumer.seek(entry.getKey(), entry.getValue().offset());
+                }
+                LOG.info("consumer seek to end for delay time success.");
+            } else {
+                consumer.seekToEnd(consumer.assignment());
+                LOG.info("consumer seek to end success.");
+            }
+        } catch (Exception e) {
+            LOG.warn("ignore consumer seek exception ", e);
         }
     }
 

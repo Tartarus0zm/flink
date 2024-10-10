@@ -221,6 +221,9 @@ public class KafkaSourceReader<T>
                 // enable cp then stop handler; disable cp then start handler.
                 configureCommitOffsetsHandler(!Boolean.valueOf(value));
                 break;
+            case SEEK_TO_END:
+                ((KafkaSourceFetcherManager) splitFetcherManager).seekToEnd();
+                break;
             default:
                 LOG.warn("Hot update type {} and value {} is not support!", key, value);
                 break;

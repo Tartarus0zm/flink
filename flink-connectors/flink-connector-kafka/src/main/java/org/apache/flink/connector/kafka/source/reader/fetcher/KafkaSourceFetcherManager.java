@@ -109,4 +109,12 @@ public class KafkaSourceFetcherManager
                     public void wakeUp() {}
                 });
     }
+
+    public void seekToEnd() {
+        for (Map.Entry<Integer, SplitFetcher<ConsumerRecord<byte[], byte[]>, KafkaPartitionSplit>>
+                entry : fetchers.entrySet()) {
+            LOG.info("Kafka seekToEnd trigger fetcher id {}", entry.getKey());
+            ((KafkaPartitionSplitReader) entry.getValue().getSplitReader()).seekToEnd();
+        }
+    }
 }
