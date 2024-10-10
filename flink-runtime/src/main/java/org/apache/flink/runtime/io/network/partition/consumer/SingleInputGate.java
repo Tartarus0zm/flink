@@ -59,6 +59,7 @@ import org.apache.flink.runtime.shuffle.NettyShuffleDescriptor;
 import org.apache.flink.runtime.throughput.BufferDebloater;
 import org.apache.flink.runtime.throughput.ThroughputCalculator;
 import org.apache.flink.util.CollectionUtil;
+import org.apache.flink.util.FlinkRuntimeException;
 import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.function.SupplierWithException;
 
@@ -897,6 +898,8 @@ public class SingleInputGate extends IndexedInputGate {
     private Optional<InputWithData<InputChannel, Buffer>> waitAndGetNextData(boolean blocking)
             throws IOException, InterruptedException {
         while (true) {
+            InputWithData<InputChannel, Buffer> result;
+            CompletableFuture<InputChannel> updateChannelFuture = new CompletableFuture<>();
             synchronized (inputChannelsWithData) {
                 Optional<InputChannel> inputChannelOpt = getChannel(blocking);
                 if (!inputChannelOpt.isPresent()) {
@@ -913,7 +916,7 @@ public class SingleInputGate extends IndexedInputGate {
                 if (enabledTieredStorage()) {
                     buffer = readBufferFromTieredStore(inputChannel);
                 } else {
-                    buffer = readBufferFromInputChannel(inputChannel);
+                    buffer = readBufferFromInputChannel(inputChannel, updateChannelFuture);
                 }
 
                 if (!buffer.isPresent()) {
@@ -929,13 +932,23 @@ public class SingleInputGate extends IndexedInputGate {
                     }
                 }
                 checkUnavailability();
-                return Optional.of(
+                result =
                         new InputWithData<>(
                                 inputChannel,
                                 buffer.get(),
                                 !inputChannelsWithData.isEmpty(),
-                                morePriorityEvents));
+                                morePriorityEvents);
             }
+
+            if (updateChannelFuture.isDone()) {
+                try {
+                    updateInputChannelOnUpperChanged(updateChannelFuture.get());
+                } catch (Exception e) {
+                    throw new FlinkRuntimeException(e);
+                }
+            }
+
+            return Optional.of(result);
         }
     }
 
@@ -954,14 +967,15 @@ public class SingleInputGate extends IndexedInputGate {
                         tuple2.f1);
                 inputChannels.put(tuple2.f0, tuple2.f1);
                 channels[channelIndex] = tuple2.f1;
-                tuple2.f1.requestSubpartition();
             }
+            tuple2.f1.requestSubpartition();
         } else {
             throw new IOException("No new input channel to replace " + previousInputChannel);
         }
     }
 
-    private Optional<Buffer> readBufferFromInputChannel(InputChannel inputChannel)
+    private Optional<Buffer> readBufferFromInputChannel(
+            InputChannel inputChannel, CompletableFuture<InputChannel> updateChannelFuture)
             throws IOException, InterruptedException {
         Optional<BufferAndAvailability> bufferAndAvailabilityOpt = inputChannel.getNextBuffer();
         if (!bufferAndAvailabilityOpt.isPresent()) {
@@ -977,7 +991,7 @@ public class SingleInputGate extends IndexedInputGate {
                     bufferAndAvailability.getSequenceNumber();
         }
         if (bufferAndAvailability.channelUnavailable()) {
-            updateInputChannelOnUpperChanged(inputChannel);
+            updateChannelFuture.complete(inputChannel);
         }
         return Optional.of(bufferAndAvailability.buffer());
     }
