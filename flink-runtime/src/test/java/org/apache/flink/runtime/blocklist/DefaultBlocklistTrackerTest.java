@@ -52,35 +52,51 @@ class DefaultBlocklistTrackerTest {
 
         // should be added
         BlockedNode blockedNode4 = new BlockedNode("node4", "cause1", 1L);
-        // replace blockedNode2, because blockedNode5.endTimestamp > blockedNode2.endTimestamp, but
+        // replace blockedNode2, because blockedNode2Update.endTimestamp >
+        // blockedNode2.endTimestamp, but
         // not update blocked type
-        BlockedNode blockedNode5 =
+        BlockedNode blockedNode2Update =
                 new BlockedNode("node2", "cause2", 2L, BlocklistContext.BlockedType.PENDING);
-        // do nothing because blockedNode6 equals to blockedNode3
-        BlockedNode blockedNode6 = new BlockedNode("node3", "cause1", 1L);
+        // do nothing because blockedNode3Repeated equals to blockedNode3
+        BlockedNode blockedNode3Repeated = new BlockedNode("node3", "cause1", 1L);
 
         BlockedNodeAdditionResult result =
                 blocklistTracker.addNewBlockedNodes(
-                        Arrays.asList(blockedNode4, blockedNode5, blockedNode6));
+                        Arrays.asList(blockedNode4, blockedNode2Update, blockedNode3Repeated));
 
         assertThat(result.getNewlyAddedNodes()).containsExactly(blockedNode4);
-        assertThat(result.getMergedNodes()).containsExactly(blockedNode5);
-        assertThat(blockedNode5.getBlockedType())
+        assertThat(result.getMergedNodes()).containsExactly(blockedNode2Update);
+        assertThat(blockedNode2Update.getBlockedType())
                 .isEqualTo(BlocklistContext.BlockedType.FORBID_ALLOCATE);
         assertThat(blocklistTracker.getReportTimesOfNode("node2")).isNotEqualTo(1);
         assertThat(blocklistTracker.getAllBlockedNodes())
-                .containsExactlyInAnyOrder(blockedNode1, blockedNode3, blockedNode4, blockedNode5);
+                .containsExactlyInAnyOrder(
+                        blockedNode1, blockedNode3, blockedNode4, blockedNode2Update);
 
-        // replace blockedNode3, because blockedNode7.endTimestamp == blockedNode3.endTimestamp and
-        // blockedNode7.cause != blockedNode3.cause
-        BlockedNode blockedNode7 = new BlockedNode("node3", "cause2", 1L);
-
-        result = blocklistTracker.addNewBlockedNodes(Collections.singletonList(blockedNode7));
-
+        // replace blockedNode3, because blockedNode3Update.endTimestamp ==
+        // blockedNode3.endTimestamp and
+        // blockedNode3Update.cause != blockedNode3.cause
+        BlockedNode blockedNode3Update = new BlockedNode("node3", "cause2", 1L);
+        result = blocklistTracker.addNewBlockedNodes(Collections.singletonList(blockedNode3Update));
         assertThat(result.getNewlyAddedNodes()).isEmpty();
-        assertThat(result.getMergedNodes()).containsExactly(blockedNode7);
+        assertThat(result.getMergedNodes()).containsExactly(blockedNode3Update);
         assertThat(blocklistTracker.getAllBlockedNodes())
-                .containsExactlyInAnyOrder(blockedNode1, blockedNode4, blockedNode5, blockedNode7);
+                .containsExactlyInAnyOrder(
+                        blockedNode1, blockedNode4, blockedNode2Update, blockedNode3Update);
+
+        // update blocked type but not update end timestamp
+        BlockedNode blockedNode4Update =
+                new BlockedNode("node4", "cause1", 0L, BlocklistContext.BlockedType.EVICT);
+        result = blocklistTracker.addNewBlockedNodes(Collections.singletonList(blockedNode4Update));
+        assertThat(result.getNewlyAddedNodes()).hasSize(0);
+        assertThat(result.getMergedNodes()).hasSize(1);
+        assertThat(result.getMergedNodes()).containsExactly(blockedNode4Update);
+        assertThat(result.getEvictedNodes()).hasSize(1);
+        assertThat(result.getEvictedNodes()).containsExactly(blockedNode4Update);
+        assertThat(blockedNode4Update.getEndTimestamp()).isEqualTo(1L);
+        assertThat(blocklistTracker.getAllBlockedNodes())
+                .containsExactlyInAnyOrder(
+                        blockedNode1, blockedNode4Update, blockedNode2Update, blockedNode3Update);
     }
 
     @Test
@@ -319,6 +335,43 @@ class DefaultBlocklistTrackerTest {
         assertThat(result.getMergedTaskManagers()).containsExactly(blockedTaskManager3);
         assertThat(blocklistTracker.getAllBlockedTaskManagers())
                 .containsExactly(blockedTaskManager3);
+
+        // test identify repeated blocked node by add task manager
+        assertThat(blocklistTracker.getAllBlockedNodes()).hasSize(1);
+        assertThat(blocklistTracker.getAllBlockedNodes().iterator().next().getBlockedType())
+                .isEqualTo(BlocklistContext.BlockedType.PENDING);
+
+        // test add repeated node by add new task manager
+        BlockedTaskManager blockedTaskManager4 =
+                new BlockedTaskManager("node1", ResourceID.generate(), "cause1", 20L);
+        result =
+                blocklistTracker.addNewBlockedTaskManagers(
+                        Collections.singletonList(blockedTaskManager4));
+        assertThat(result.getNewlyAddedTaskManagers()).hasSize(1);
+        assertThat(result.getNewlyAddedTaskManagers()).containsExactly(blockedTaskManager4);
+        assertThat(blocklistTracker.getAllBlockedNodes()).hasSize(1);
+        assertThat(blocklistTracker.getAllBlockedNodes().iterator().next().getBlockedType())
+                .isEqualTo(BlocklistContext.BlockedType.PENDING);
+
+        // update node type to FORBID_ALLOCATE
+        BlockedNode node = new BlockedNode("node1", "cause1", 1L);
+        blocklistTracker.addNewBlockedNodes(Collections.singletonList(node));
+        assertThat(blocklistTracker.getAllBlockedNodes()).hasSize(1);
+        assertThat(blocklistTracker.getAllBlockedNodes()).containsExactly(node);
+        assertThat(node.getEndTimestamp()).isEqualTo(11L);
+        assertThat(node.getBlockedType()).isEqualTo(BlocklistContext.BlockedType.FORBID_ALLOCATE);
+
+        // upgrade directly node type to EVICT
+        BlockedTaskManager blockedTaskManager5 =
+                new BlockedTaskManager("node1", ResourceID.generate(), "cause1", 21L);
+        result =
+                blocklistTracker.addNewBlockedTaskManagers(
+                        Collections.singletonList(blockedTaskManager5));
+        assertThat(result.getNewlyAddedTaskManagers()).hasSize(1);
+        assertThat(result.getNewlyAddedTaskManagers()).containsExactly(blockedTaskManager5);
+        assertThat(blocklistTracker.getAllBlockedNodes()).hasSize(1);
+        assertThat(blocklistTracker.getAllBlockedNodes().iterator().next().getBlockedType())
+                .isEqualTo(BlocklistContext.BlockedType.EVICT);
     }
 
     @Test
@@ -353,7 +406,7 @@ class DefaultBlocklistTrackerTest {
                         BlocklistContext.BlockedType.PENDING);
 
         BlockedTaskManager taskManager =
-                new BlockedTaskManager("node1", new ResourceID("tm13"), "cause1", 1L);
+                new BlockedTaskManager("node1", new ResourceID("tm13"), "cause1", 2L);
         BlockedTaskManagerAdditionResult result =
                 blocklistTracker.addNewBlockedTaskManagers(Collections.singletonList(taskManager));
         assertThat(blocklistTracker.getAllBlockedTaskManagers()).contains(taskManager);

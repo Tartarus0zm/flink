@@ -103,11 +103,14 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
                             ? newNode
                             : existingNode;
             if (!merged.equals(existingNode)) {
-                if (merged.getBlockedType().getPriority()
-                        > existingNode.getBlockedType().getPriority()) {
-                    merged.setBlockedType(existingNode.getBlockedType());
+                if (merged.getEndTimestamp() < existingNode.getEndTimestamp()) {
+                    merged.setEndTimestamp(existingNode.getEndTimestamp());
                 }
-                if (nodeNumberReachMax(merged.getBlockedType(), existingNode.getBlockedType())) {
+
+                if (merged.getBlockedType().getPriority()
+                                > existingNode.getBlockedType().getPriority()
+                        || nodeNumberReachMax(
+                                merged.getBlockedType(), existingNode.getBlockedType())) {
                     merged.setBlockedType(existingNode.getBlockedType());
                 }
 
@@ -276,12 +279,15 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
             blockedTaskManager.setBlockedType(BlocklistContext.BlockedType.EVICT);
         }
 
-        if (tmReportTimes > 1) {
-            return Optional.empty();
-        }
-
         int nodeReportTimes =
-                taskManagerReportTimesOnNode.getOrDefault(blockedTaskManager.getNodeId(), 0) + 1;
+                taskManagerReportTimesOnNode.getOrDefault(blockedTaskManager.getNodeId(), 0);
+        BlockedNode existedNode = blockedNodes.get(blockedTaskManager.getNodeId());
+        if (tmReportTimes == 1
+                && (existedNode == null
+                        || blockedTaskManager.getEndTimestamp()
+                                >= existedNode.getEndTimestamp() + minMergeInterval)) {
+            nodeReportTimes++;
+        }
         taskManagerReportTimesOnNode.put(blockedTaskManager.getNodeId(), nodeReportTimes);
         BlockedNode blockedNode =
                 new BlockedNode(
@@ -297,7 +303,6 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
                 >= getReportThresholdOfNode(BlocklistContext.BlockedType.FORBID_REQUEST)) {
             blockedNode.setBlockedType(BlocklistContext.BlockedType.FORBID_REQUEST);
         }
-        BlockedNode existedNode = blockedNodes.get(blockedNode.getNodeId());
 
         return tryAddOrMerge(blockedNode) != AddStatus.NONE
                         && needEvict(

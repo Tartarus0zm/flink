@@ -81,13 +81,13 @@ class DefaultBlocklistHandlerTest {
                         "node2",
                         new ResourceID("tm3"),
                         "cause",
-                        System.currentTimeMillis() + Duration.ofMinutes(10).toMillis());
+                        System.currentTimeMillis() + Duration.ofMinutes(11).toMillis());
         BlockedTaskManager taskManager4 =
                 new BlockedTaskManager(
                         "node2",
                         new ResourceID("tm4"),
                         "cause",
-                        System.currentTimeMillis() + Duration.ofMinutes(10).toMillis());
+                        System.currentTimeMillis() + Duration.ofMinutes(11).toMillis());
 
         List<List<BlockedTaskManager>> contextReceivedTaskManagers = new ArrayList<>();
         List<List<BlockedNode>> contextReceivedNodes = new ArrayList<>();

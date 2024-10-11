@@ -73,7 +73,9 @@ public class BlockedNode implements Serializable {
     }
 
     public void setEndTimestamp(long endTimestamp) {
-        this.endTimestamp = endTimestamp;
+        if (endTimestamp > this.endTimestamp) {
+            this.endTimestamp = endTimestamp;
+        }
     }
 
     @Override
