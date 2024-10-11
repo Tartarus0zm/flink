@@ -24,6 +24,7 @@ import org.apache.flink.api.connector.sink2.Committer;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.GlobalConfiguration;
 import org.apache.flink.connector.base.DeliveryGuarantee;
+import org.apache.flink.connector.kafka.source.KafkaSourceOptions;
 import org.apache.flink.connector.kafka.util.KwaiKafkaUtils;
 import org.apache.flink.core.io.SimpleVersionedSerializer;
 import org.apache.flink.util.KwaiConstants;
@@ -116,7 +117,9 @@ public class KafkaSink<IN>
                 context,
                 recordSerializer,
                 context.asSerializationSchemaInitializationContext(),
-                Collections.emptyList());
+                Collections.emptyList(),
+                // reuse source config
+                flinkConfig.get(KafkaSourceOptions.PARTITION_DISCOVERY_INTERVAL_MS));
     }
 
     @Internal
@@ -130,7 +133,9 @@ public class KafkaSink<IN>
                 context,
                 recordSerializer,
                 context.asSerializationSchemaInitializationContext(),
-                recoveredState);
+                recoveredState,
+                // reuse source config
+                flinkConfig.get(KafkaSourceOptions.PARTITION_DISCOVERY_INTERVAL_MS));
     }
 
     @Internal

@@ -85,8 +85,8 @@ public interface KafkaRecordSerializationSchema<T> extends Serializable {
         /**
          * For a given topic id retrieve the available partitions.
          *
-         * <p>After the first retrieval the returned partitions are cached. If the partitions are
-         * updated the job has to be restarted to make the change visible.
+         * <p>After the first retrieval the returned partitions are cached. kwai kafka writer will
+         * register a timer to update it.
          *
          * @param topic kafka topic with partitions
          * @return the ids of the currently available partitions

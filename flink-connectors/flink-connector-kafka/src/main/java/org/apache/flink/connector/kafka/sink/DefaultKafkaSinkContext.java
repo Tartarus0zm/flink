@@ -39,6 +39,7 @@ public class DefaultKafkaSinkContext implements KafkaRecordSerializationSchema.K
     private final Properties kafkaProducerConfig;
 
     private final Map<String, int[]> cachedPartitions = new HashMap<>();
+    private boolean needUpdate = true;
 
     public DefaultKafkaSinkContext(
             int subtaskId, int numberOfParallelInstances, Properties kafkaProducerConfig) {
@@ -59,7 +60,15 @@ public class DefaultKafkaSinkContext implements KafkaRecordSerializationSchema.K
 
     @Override
     public int[] getPartitionsForTopic(String topic) {
+        if (needUpdate) {
+            cachedPartitions.clear();
+            needUpdate = false;
+        }
         return cachedPartitions.computeIfAbsent(topic, this::fetchPartitionsForTopic);
+    }
+
+    public void triggerUpdateTopicMetadata() {
+        needUpdate = true;
     }
 
     private int[] fetchPartitionsForTopic(String topic) {
@@ -68,7 +77,6 @@ public class DefaultKafkaSinkContext implements KafkaRecordSerializationSchema.K
             // it
             final List<PartitionInfo> partitionsList =
                     new ArrayList<>(producer.partitionsFor(topic));
-
             return partitionsList.stream()
                     .sorted(Comparator.comparing(PartitionInfo::partition))
                     .map(PartitionInfo::partition)

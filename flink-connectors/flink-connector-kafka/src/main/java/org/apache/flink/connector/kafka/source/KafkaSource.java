@@ -127,6 +127,13 @@ public class KafkaSource<OUT>
         this.props = props;
         this.rackIdSupplier = rackIdSupplier;
         this.flinkConfig = GlobalConfiguration.loadConfiguration();
+        // if partition discovery interval not set in props, we will find from flink config
+        if (!this.props.containsKey(KafkaSourceOptions.PARTITION_DISCOVERY_INTERVAL_MS.key())) {
+            this.props.setProperty(
+                    KafkaSourceOptions.PARTITION_DISCOVERY_INTERVAL_MS.key(),
+                    String.valueOf(
+                            flinkConfig.get(KafkaSourceOptions.PARTITION_DISCOVERY_INTERVAL_MS)));
+        }
         // set kafka cluster to props
         KwaiKafkaUtils.updateConfig(flinkConfig, this.props, this.subscriber.getFixedTopics());
     }

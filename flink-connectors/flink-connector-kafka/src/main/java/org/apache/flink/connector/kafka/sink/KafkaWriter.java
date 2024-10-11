@@ -108,6 +108,8 @@ class KafkaWriter<IN>
     private boolean closed = false;
     private long lastSync = System.currentTimeMillis();
 
+    private final long partitionDiscoveryInterval;
+
     /**
      * Constructor creating a kafka writer.
      *
@@ -130,7 +132,8 @@ class KafkaWriter<IN>
             Sink.InitContext sinkInitContext,
             KafkaRecordSerializationSchema<IN> recordSerializer,
             SerializationSchema.InitializationContext schemaContext,
-            Collection<KafkaWriterState> recoveredStates) {
+            Collection<KafkaWriterState> recoveredStates,
+            long partitionDiscoveryInterval) {
         this.deliveryGuarantee = checkNotNull(deliveryGuarantee, "deliveryGuarantee");
         this.kafkaProducerConfig = checkNotNull(kafkaProducerConfig, "kafkaProducerConfig");
         this.transactionalIdPrefix = checkNotNull(transactionalIdPrefix, "transactionalIdPrefix");
@@ -157,6 +160,7 @@ class KafkaWriter<IN>
                         sinkInitContext.getSubtaskId(),
                         sinkInitContext.getNumberOfParallelSubtasks(),
                         kafkaProducerConfig);
+        this.partitionDiscoveryInterval = partitionDiscoveryInterval;
         try {
             recordSerializer.open(schemaContext, kafkaSinkContext);
         } catch (Exception e) {
@@ -184,6 +188,7 @@ class KafkaWriter<IN>
         }
 
         initFlinkMetrics();
+        registerPartitionDiscovery();
     }
 
     @Override
@@ -412,6 +417,18 @@ class KafkaWriter<IN>
                     latestOutgoingByteTotal = outgoingBytesUntilNow;
                     lastSync = time;
                     registerMetricSync();
+                });
+    }
+
+    private void registerPartitionDiscovery() {
+        timeService.registerTimer(
+                System.currentTimeMillis() + partitionDiscoveryInterval,
+                (time) -> {
+                    if (closed) {
+                        return;
+                    }
+                    ((DefaultKafkaSinkContext) kafkaSinkContext).triggerUpdateTopicMetadata();
+                    registerPartitionDiscovery();
                 });
     }
 
