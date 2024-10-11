@@ -1,5 +1,48 @@
 {
   "calls" : [ {
+    "url" : "/blocklist",
+    "method" : "POST",
+    "status-code" : "200 OK",
+    "file-upload" : false,
+    "path-parameters" : {
+      "pathParameters" : [ ]
+    },
+    "query-parameters" : {
+      "queryParameters" : [ ]
+    },
+    "request" : {
+      "type" : "object",
+      "id" : "urn:jsonschema:org:apache:flink:runtime:rest:messages:blocklist:BlocklistRequestBody",
+      "properties" : {
+        "blockedNodeMap" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "type" : "string",
+            "enum" : [ "PENDING", "FORBID_REQUEST", "FORBID_ALLOCATE", "EVICT" ]
+          }
+        },
+        "blockedTaskManagerMap" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "type" : "string",
+            "enum" : [ "PENDING", "FORBID_REQUEST", "FORBID_ALLOCATE", "EVICT" ]
+          }
+        }
+      }
+    },
+    "response" : {
+      "type" : "object",
+      "id" : "urn:jsonschema:org:apache:flink:runtime:rest:messages:blocklist:BlocklistResponseBody",
+      "properties" : {
+        "success" : {
+          "type" : "boolean"
+        },
+        "message" : {
+          "type" : "string"
+        }
+      }
+    }
+  }, {
     "url" : "/cluster",
     "method" : "DELETE",
     "status-code" : "200 OK",

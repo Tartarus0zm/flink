@@ -23,9 +23,11 @@ import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.api.java.tuple.Tuple3;
+import org.apache.flink.api.java.tuple.Tuple4;
 import org.apache.flink.api.java.tuple.Tuple5;
 import org.apache.flink.core.execution.CheckpointType;
 import org.apache.flink.core.execution.SavepointFormatType;
+import org.apache.flink.runtime.blocklist.BlocklistContext;
 import org.apache.flink.runtime.checkpoint.CheckpointStatsSnapshot;
 import org.apache.flink.runtime.clusterframework.ApplicationStatus;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
@@ -90,6 +92,16 @@ public final class TestingDispatcherGateway extends TestingRestfulGateway
                     (JobID jobId, String targetDirectory, SavepointFormatType formatType) ->
                             FutureUtils.completedExceptionally(new UnsupportedOperationException());
 
+    static final Function<
+                    Tuple4<
+                            Map<String, BlocklistContext.BlockedType>,
+                            Map<ResourceID, BlocklistContext.BlockedType>,
+                            String,
+                            Long>,
+                    CompletableFuture<Acknowledge>>
+            DEFAULT_BLOCK_LIST_FUNCTION =
+                    ignore -> CompletableFuture.completedFuture(Acknowledge.get());
+
     private final Function<JobGraph, CompletableFuture<Acknowledge>> submitFunction;
     private final TriFunction<JobID, String, Throwable, CompletableFuture<Acknowledge>>
             submitFailedFunction;
@@ -105,6 +117,15 @@ public final class TestingDispatcherGateway extends TestingRestfulGateway
     private final TriFunction<JobID, String, SavepointFormatType, CompletableFuture<String>>
             stopWithSavepointAndGetLocationFunction;
 
+    private final Function<
+                    Tuple4<
+                            Map<String, BlocklistContext.BlockedType>,
+                            Map<ResourceID, BlocklistContext.BlockedType>,
+                            String,
+                            Long>,
+                    CompletableFuture<Acknowledge>>
+            blocklistConfigFunction;
+
     public TestingDispatcherGateway() {
         super();
         submitFunction = DEFAULT_SUBMIT_FUNCTION;
@@ -118,6 +139,7 @@ public final class TestingDispatcherGateway extends TestingRestfulGateway
                 DEFAULT_TRIGGER_SAVEPOINT_AND_GET_LOCATION_FUNCTION;
         stopWithSavepointAndGetLocationFunction =
                 DEFAULT_STOP_WITH_SAVEPOINT_AND_GET_LOCATION_FUNCTION;
+        blocklistConfigFunction = DEFAULT_BLOCK_LIST_FUNCTION;
     }
 
     public TestingDispatcherGateway(
@@ -187,7 +209,15 @@ public final class TestingDispatcherGateway extends TestingRestfulGateway
                     greyscaleUpgradeJobFunction,
             Function<Tuple3<String, String, String>, CompletableFuture<Acknowledge>>
                     hotUpdateConfigFunction,
-            Supplier<CompletableFuture<HotUpdateConfigs>> hotUpdateConfigsSupplier) {
+            Supplier<CompletableFuture<HotUpdateConfigs>> hotUpdateConfigsSupplier,
+            Function<
+                            Tuple4<
+                                    Map<String, BlocklistContext.BlockedType>,
+                                    Map<ResourceID, BlocklistContext.BlockedType>,
+                                    String,
+                                    Long>,
+                            CompletableFuture<Acknowledge>>
+                    blocklistConfigFunction) {
         super(
                 address,
                 hostname,
@@ -221,6 +251,7 @@ public final class TestingDispatcherGateway extends TestingRestfulGateway
         this.clusterShutdownWithStatusFunction = clusterShutdownWithStatusFunction;
         this.triggerSavepointAndGetLocationFunction = triggerSavepointAndGetLocationFunction;
         this.stopWithSavepointAndGetLocationFunction = stopWithSavepointAndGetLocationFunction;
+        this.blocklistConfigFunction = blocklistConfigFunction;
     }
 
     @Override
@@ -279,6 +310,16 @@ public final class TestingDispatcherGateway extends TestingRestfulGateway
         return stopWithSavepointAndGetLocationFunction.apply(jobId, targetDirectory, formatType);
     }
 
+    @Override
+    public CompletableFuture<Acknowledge> addBlocklistConfig(
+            Map<String, BlocklistContext.BlockedType> blockNodeMap,
+            Map<ResourceID, BlocklistContext.BlockedType> blockedTaskManagerMap,
+            String cause,
+            long endTimestamp) {
+        return blocklistConfigFunction.apply(
+                new Tuple4<>(blockNodeMap, blockedTaskManagerMap, cause, endTimestamp));
+    }
+
     public static Builder newBuilder() {
         return new Builder();
     }
@@ -301,6 +342,15 @@ public final class TestingDispatcherGateway extends TestingRestfulGateway
         private TriFunction<JobID, String, SavepointFormatType, CompletableFuture<String>>
                 stopWithSavepointAndGetLocationFunction;
 
+        private Function<
+                        Tuple4<
+                                Map<String, BlocklistContext.BlockedType>,
+                                Map<ResourceID, BlocklistContext.BlockedType>,
+                                String,
+                                Long>,
+                        CompletableFuture<Acknowledge>>
+                blocklistConfigFunction = DEFAULT_BLOCK_LIST_FUNCTION;
+
         private Builder() {
             // No-op.
         }
@@ -308,6 +358,19 @@ public final class TestingDispatcherGateway extends TestingRestfulGateway
         public Builder setSubmitFunction(
                 Function<JobGraph, CompletableFuture<Acknowledge>> submitFunction) {
             this.submitFunction = submitFunction;
+            return this;
+        }
+
+        public Builder setBlocklistConfigFunction(
+                Function<
+                                Tuple4<
+                                        Map<String, BlocklistContext.BlockedType>,
+                                        Map<ResourceID, BlocklistContext.BlockedType>,
+                                        String,
+                                        Long>,
+                                CompletableFuture<Acknowledge>>
+                        blocklistConfigFunction) {
+            this.blocklistConfigFunction = blocklistConfigFunction;
             return this;
         }
 
@@ -406,7 +469,8 @@ public final class TestingDispatcherGateway extends TestingRestfulGateway
                     deliverCoordinationRequestToCoordinatorFunction,
                     greyscaleUpgradeJobFunction,
                     hotUpdateConfigFunction,
-                    hotUpdateConfigsSupplier);
+                    hotUpdateConfigsSupplier,
+                    blocklistConfigFunction);
         }
     }
 }

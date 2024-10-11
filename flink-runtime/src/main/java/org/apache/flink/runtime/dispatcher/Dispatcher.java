@@ -38,6 +38,7 @@ import org.apache.flink.core.execution.SavepointFormatType;
 import org.apache.flink.core.failure.FailureEnricher;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.runtime.blob.BlobServer;
+import org.apache.flink.runtime.blocklist.BlocklistContext;
 import org.apache.flink.runtime.checkpoint.CheckpointStatsSnapshot;
 import org.apache.flink.runtime.checkpoint.Checkpoints;
 import org.apache.flink.runtime.checkpoint.CompletedCheckpoint;
@@ -1696,6 +1697,19 @@ public abstract class Dispatcher extends FencedRpcEndpoint<DispatcherId>
 
     public CompletableFuture<Void> onRemovedJobGraph(JobID jobId) {
         return CompletableFuture.runAsync(() -> terminateJob(jobId), getMainThreadExecutor());
+    }
+
+    @Override
+    public CompletableFuture<Acknowledge> addBlocklistConfig(
+            Map<String, BlocklistContext.BlockedType> blockNodeMap,
+            Map<ResourceID, BlocklistContext.BlockedType> blockedTaskManagerMap,
+            String cause,
+            long endTimestamp) {
+        return getResourceManagerGateway()
+                .thenCompose(
+                        resourceManagerGateway ->
+                                resourceManagerGateway.addBlocklistConfig(
+                                        blockNodeMap, blockedTaskManagerMap, cause, endTimestamp));
     }
 
     private void applyParallelismOverrides(JobGraph jobGraph) {

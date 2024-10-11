@@ -24,6 +24,7 @@ import org.apache.flink.api.common.time.Time;
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.core.execution.CheckpointType;
 import org.apache.flink.core.execution.SavepointFormatType;
+import org.apache.flink.runtime.blocklist.BlocklistContext;
 import org.apache.flink.runtime.checkpoint.CheckpointStatsSnapshot;
 import org.apache.flink.runtime.checkpoint.CompletedCheckpoint;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
@@ -362,5 +363,22 @@ public interface RestfulGateway extends RpcGateway {
     default CompletableFuture<Acknowledge> updateJobResourceRequirements(
             JobID jobId, JobResourceRequirements jobResourceRequirements) {
         throw new UnsupportedOperationException("Operation is not yet implemented.");
+    }
+
+    /**
+     * Add the node or TaskManager to the blocklist.
+     *
+     * @param blockNodeMap the map of block nodes
+     * @param blockedTaskManagerMap the map of block TaskManagers
+     * @param cause the cause of blocking
+     * @param endTimestamp the timestamp for when blocking ends
+     * @return A future acknowledge if the submission succeeded
+     */
+    default CompletableFuture<Acknowledge> addBlocklistConfig(
+            Map<String, BlocklistContext.BlockedType> blockNodeMap,
+            Map<ResourceID, BlocklistContext.BlockedType> blockedTaskManagerMap,
+            String cause,
+            long endTimestamp) {
+        throw new UnsupportedOperationException();
     }
 }

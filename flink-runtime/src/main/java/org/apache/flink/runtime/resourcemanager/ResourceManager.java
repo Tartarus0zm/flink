@@ -1597,4 +1597,50 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
             FutureUtils.combineAll(futures).get();
         }
     }
+
+    /**
+     * Add the node or TaskManager to the blocklist.
+     *
+     * @param blockNodeMap the map of block nodes
+     * @param blockedTaskManagerMap the map of block TaskManagers
+     * @param cause the cause of blocking
+     * @param endTimestamp the timestamp for when blocking ends
+     * @return A future acknowledge if the submission succeeded
+     */
+    @Override
+    public CompletableFuture<Acknowledge> addBlocklistConfig(
+            Map<String, BlocklistContext.BlockedType> blockNodeMap,
+            Map<ResourceID, BlocklistContext.BlockedType> blockedTaskManagerMap,
+            String cause,
+            long endTimestamp) {
+
+        if (blockNodeMap != null && !blockNodeMap.isEmpty()) {
+            blocklistHandler.addNewBlockedNodes(
+                    blockNodeMap.entrySet().stream()
+                            .map(
+                                    entry ->
+                                            new BlockedNode(
+                                                    entry.getKey(),
+                                                    cause,
+                                                    endTimestamp,
+                                                    entry.getValue()))
+                            .collect(Collectors.toList()));
+        }
+
+        if (blockedTaskManagerMap != null && !blockedTaskManagerMap.isEmpty()) {
+            blocklistHandler.addNewBlockedTaskManagers(
+                    blockedTaskManagerMap.entrySet().stream()
+                            .map(
+                                    entry ->
+                                            new BlockedTaskManager(
+                                                    getNodeIdOfTaskManager(entry.getKey()),
+                                                    entry.getKey(),
+                                                    cause,
+                                                    endTimestamp,
+                                                    entry.getValue()))
+                            .collect(Collectors.toList()));
+        }
+
+        return CompletableFuture.completedFuture(Acknowledge.get());
+    }
 }

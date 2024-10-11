@@ -24,6 +24,7 @@ import org.apache.flink.api.common.time.Time;
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.runtime.blob.BlobServer;
 import org.apache.flink.runtime.blob.TransientBlobKey;
+import org.apache.flink.runtime.blocklist.BlocklistContext;
 import org.apache.flink.runtime.blocklist.BlocklistListener;
 import org.apache.flink.runtime.clusterframework.ApplicationStatus;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
@@ -52,6 +53,7 @@ import org.apache.flink.runtime.taskexecutor.TaskExecutorThreadInfoGateway;
 import javax.annotation.Nullable;
 
 import java.util.Collection;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 /** The {@link ResourceManager}'s RPC gateway interface. */
@@ -275,4 +277,19 @@ public interface ResourceManagerGateway
      *     has been received.
      */
     CompletableFuture<Acknowledge> changeClusterLogLevel(String level, @RpcTimeout Time timeout);
+
+    /**
+     * Add the node or TaskManager to the blocklist.
+     *
+     * @param blockNodeMap the map of block nodes
+     * @param blockedTaskManagerMap the map of block TaskManagers
+     * @param cause the cause of blocking
+     * @param endTimestamp the timestamp for when blocking ends
+     * @return A future acknowledge if the submission succeeded
+     */
+    CompletableFuture<Acknowledge> addBlocklistConfig(
+            Map<String, BlocklistContext.BlockedType> blockNodeMap,
+            Map<ResourceID, BlocklistContext.BlockedType> blockedTaskManagerMap,
+            String cause,
+            long endTimestamp);
 }

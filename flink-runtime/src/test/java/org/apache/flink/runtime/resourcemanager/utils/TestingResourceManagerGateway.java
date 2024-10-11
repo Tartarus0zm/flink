@@ -26,6 +26,7 @@ import org.apache.flink.api.java.tuple.Tuple3;
 import org.apache.flink.runtime.blob.TransientBlobKey;
 import org.apache.flink.runtime.blocklist.BlockedNode;
 import org.apache.flink.runtime.blocklist.BlockedTaskManager;
+import org.apache.flink.runtime.blocklist.BlocklistContext;
 import org.apache.flink.runtime.clusterframework.ApplicationStatus;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
@@ -132,6 +133,16 @@ public class TestingResourceManagerGateway implements ResourceManagerGateway {
     private volatile Function<Collection<BlockedTaskManager>, CompletableFuture<Acknowledge>>
             notifyNewBlockedTaskManagersFunction =
                     ignored -> CompletableFuture.completedFuture(Acknowledge.get());
+
+    private volatile QuadFunction<
+                    Map<String, BlocklistContext.BlockedType>,
+                    Map<ResourceID, BlocklistContext.BlockedType>,
+                    String,
+                    Long,
+                    CompletableFuture<Acknowledge>>
+            addBlocklistConfigFunction =
+                    (blockNodeMap, blockedTaskManagerMap, cause, endTimestamp) ->
+                            CompletableFuture.completedFuture(Acknowledge.get());
 
     public TestingResourceManagerGateway() {
         this(
@@ -330,6 +341,16 @@ public class TestingResourceManagerGateway implements ResourceManagerGateway {
     @Override
     public CompletableFuture<Acknowledge> changeClusterLogLevel(String level, Time timeout) {
         return CompletableFuture.completedFuture(Acknowledge.get());
+    }
+
+    @Override
+    public CompletableFuture<Acknowledge> addBlocklistConfig(
+            Map<String, BlocklistContext.BlockedType> blockNodeMap,
+            Map<ResourceID, BlocklistContext.BlockedType> blockedTaskManagerMap,
+            String cause,
+            long endTimestamp) {
+        return addBlocklistConfigFunction.apply(
+                blockNodeMap, blockedTaskManagerMap, cause, endTimestamp);
     }
 
     @Override
