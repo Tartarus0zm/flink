@@ -30,6 +30,10 @@ import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.function.FunctionUtils;
 
+import org.apache.commons.lang3.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import javax.annotation.Nullable;
 
 import java.io.File;
@@ -43,12 +47,17 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.stream.Collectors;
 
+import static org.apache.flink.configuration.ConfigConstants.ENV_FLINK_HOME_DIR;
+
 /**
  * {@code PackageProgramRetrieverImpl} is the default implementation of {@link
  * PackagedProgramRetriever} that can either retrieve a {@link PackagedProgram} from a specific jar,
  * some provided user classpath or the system classpath.
  */
 public class DefaultPackagedProgramRetriever implements PackagedProgramRetriever {
+
+    private static final Logger LOG =
+            LoggerFactory.getLogger(DefaultPackagedProgramRetriever.class);
 
     private final EntryClassInformationProvider entryClassInformationProvider;
     private final String[] programArguments;
@@ -104,10 +113,15 @@ public class DefaultPackagedProgramRetriever implements PackagedProgramRetriever
             final List<URL> classpathsFromUserLibDir = getClasspathsFromUserLibDir(userLibDir);
             final List<URL> classpathsFromConfiguration =
                     getClasspathsFromConfiguration(configuration);
+            List<URL> classpathsFromInternalArtifacts =
+                    prepareInternalClasspath(
+                            configuration.get(
+                                    PipelineOptions.APPLICATION_CLASSPATH_INTERNAL_ARTIFACTS));
 
             final List<URL> classpaths = new ArrayList<>();
             classpaths.addAll(classpathsFromUserLibDir);
             classpaths.addAll(classpathsFromConfiguration);
+            classpaths.addAll(classpathsFromInternalArtifacts);
 
             userClasspaths = Collections.unmodifiableList(classpaths);
         } catch (IOException e) {
@@ -122,6 +136,28 @@ public class DefaultPackagedProgramRetriever implements PackagedProgramRetriever
                         programArgs);
         return new DefaultPackagedProgramRetriever(
                 entryClassInformationProvider, programArgs, userClasspaths, configuration);
+    }
+
+    public static List<URL> prepareInternalClasspath(List<String> internalArtifacts)
+            throws IOException {
+        LOG.info("Prepare the internal artifacts {} to classpath", internalArtifacts);
+
+        String flinkHome = System.getenv(ENV_FLINK_HOME_DIR);
+        if (StringUtils.isBlank(flinkHome)) {
+            LOG.warn(
+                    "FLINK_HOME not set, please ensure it's run on test, k8s environment must have it.");
+            return Collections.emptyList();
+        }
+
+        List<URL> resultClasspaths = new ArrayList<>();
+        for (String path :
+                FileUtils.getFilesFromLocal(
+                        internalArtifacts.stream()
+                                .map(artifact -> flinkHome + "/" + artifact)
+                                .collect(Collectors.toList()))) {
+            resultClasspaths.add(new File(path).toURI().toURL());
+        }
+        return resultClasspaths;
     }
 
     @VisibleForTesting

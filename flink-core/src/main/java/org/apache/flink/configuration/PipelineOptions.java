@@ -351,4 +351,16 @@ public class PipelineOptions {
                     .noDefaultValue()
                     .withDescription(
                             "The hdfs url and checksum that jar files were uploaded to blobstore");
+
+    /**
+     * The flink artifacts relative path that needs to be added to the classpath for application
+     * mode.
+     */
+    public static final ConfigOption<List<String>> APPLICATION_CLASSPATH_INTERNAL_ARTIFACTS =
+            ConfigOptions.key("pipeline.application-classpath.internal-artifacts")
+                    .stringType()
+                    .asList(',')
+                    .defaultValues("opt/connectors/flink-connector-kafka.jar")
+                    .withDescription(
+                            "The flink artifacts relative path that needs to be added to the classpath for application mode.");
 }

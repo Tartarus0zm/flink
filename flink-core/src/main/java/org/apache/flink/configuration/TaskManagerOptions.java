@@ -734,16 +734,6 @@ public class TaskManagerOptions {
                             "Time we wait for the timers in milliseconds to finish all pending timer threads"
                                     + " when the stream task is cancelled.");
 
-    /** The flink artifacts relative path that needs to be added to the task classpath. */
-    @Documentation.Section(Documentation.Sections.ALL_TASK_MANAGER)
-    public static final ConfigOption<List<String>> TASK_CLASSPATH_INTERNAL_ARTIFACTS =
-            ConfigOptions.key("task.classpath.internal-artifacts")
-                    .stringType()
-                    .asList(',')
-                    .defaultValues("opt/connectors/flink-connector-kafka.jar")
-                    .withDescription(
-                            "The internal flink artifacts relative path that needs to be added to the task classpath.");
-
     // ------------------------------------------------------------------------
 
     /** Not intended to be instantiated. */
