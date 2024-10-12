@@ -28,6 +28,7 @@ import org.apache.flink.connector.kafka.source.KafkaSourceOptions;
 import org.apache.flink.connector.kafka.source.enumerator.initializer.OffsetsInitializer;
 import org.apache.flink.connector.kafka.source.enumerator.subscriber.KafkaSubscriber;
 import org.apache.flink.connector.kafka.source.split.KafkaPartitionSplit;
+import org.apache.flink.connector.kafka.util.KwaiKafkaUtils;
 import org.apache.flink.util.FlinkRuntimeException;
 
 import org.apache.kafka.clients.consumer.ConsumerConfig;
@@ -91,6 +92,7 @@ public class KafkaSourceEnumerator
     private boolean noMoreNewPartitionSplits = false;
     // this flag will be marked as true if initial partitions are discovered after enumerator starts
     private boolean initialDiscoveryFinished;
+    private final int partitionSampleNum;
 
     public KafkaSourceEnumerator(
             KafkaSubscriber subscriber,
@@ -124,6 +126,7 @@ public class KafkaSourceEnumerator
         this.properties = properties;
         this.context = context;
         this.boundedness = boundedness;
+        this.partitionSampleNum = KwaiKafkaUtils.getPartitionSampleNum(properties);
 
         this.assignedPartitions = new HashSet<>(kafkaSourceEnumState.assignedPartitions());
         this.pendingPartitionSplitAssignment = new HashMap<>();
@@ -224,7 +227,18 @@ public class KafkaSourceEnumerator
      * @return Set of subscribed {@link TopicPartition}s
      */
     private Set<TopicPartition> getSubscribedTopicPartitions() {
-        return subscriber.getSubscribedTopicPartitions(consumer);
+        Set<TopicPartition> partitions = subscriber.getSubscribedTopicPartitions(consumer);
+        if (partitionSampleNum > 0) {
+            // partition sampling is enabled, we should ensure that the return set is consistent
+            Set<TopicPartition> samplePartitions = new HashSet<>();
+            for (TopicPartition partition : partitions) {
+                if (partition.partition() < partitionSampleNum) {
+                    samplePartitions.add(partition);
+                }
+            }
+            return samplePartitions;
+        }
+        return partitions;
     }
 
     /**

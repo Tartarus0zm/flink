@@ -22,4 +22,5 @@ package org.apache.flink.connector.kafka.util;
 public class KafkaConstants {
     public static final String CLIENT_RACK_CONFIG = "client.rack";
     public static final String KAFKA_DELAY_TIME_MS = "delay.time.ms";
+    public static final String KWAI_KAFKA_PARTITION_SAMPLE_NUM = "kwai.kafka.partition.sample.num";
 }

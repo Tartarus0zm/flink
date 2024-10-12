@@ -289,4 +289,12 @@ public class KwaiKafkaUtils {
                 KwaiConstants.BOOTSTRAPS_PATH);
         return KwaiConstants.UNAVAILABLE_BOOTSTRAPS;
     }
+
+    public static int getPartitionSampleNum(Properties props) {
+        if (props.containsKey(KafkaConstants.KWAI_KAFKA_PARTITION_SAMPLE_NUM)) {
+            return Integer.parseInt(
+                    props.getProperty(KafkaConstants.KWAI_KAFKA_PARTITION_SAMPLE_NUM));
+        }
+        return -1;
+    }
 }
