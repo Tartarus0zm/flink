@@ -32,6 +32,7 @@ import org.apache.flink.api.java.utils.ParameterTool;
 import org.apache.flink.configuration.MemorySize;
 import org.apache.flink.connector.file.sink.FileSink;
 import org.apache.flink.core.fs.Path;
+import org.apache.flink.streaming.api.TimeCharacteristic;
 import org.apache.flink.streaming.api.datastream.DataStream;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
 import org.apache.flink.streaming.api.functions.sink.filesystem.rollingpolicies.DefaultRollingPolicy;
@@ -70,7 +71,7 @@ public class WindowJoin {
 
         // obtain execution environment, run this example in "ingestion time"
         StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
-
+        env.setStreamTimeCharacteristic(TimeCharacteristic.EventTime);
         // make parameters available in the web interface
         env.getConfig().setGlobalJobParameters(params);
 

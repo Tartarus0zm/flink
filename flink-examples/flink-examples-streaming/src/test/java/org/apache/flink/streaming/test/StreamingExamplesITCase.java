@@ -27,6 +27,7 @@ import org.apache.flink.api.common.eventtime.WatermarkStrategy;
 import org.apache.flink.api.common.functions.MapFunction;
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.core.fs.FileSystem;
+import org.apache.flink.streaming.api.TimeCharacteristic;
 import org.apache.flink.streaming.api.datastream.DataStream;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
 import org.apache.flink.streaming.examples.iteration.util.IterateExampleData;
@@ -78,7 +79,7 @@ public class StreamingExamplesITCase extends AbstractTestBase {
         try {
             final StreamExecutionEnvironment env =
                     StreamExecutionEnvironment.getExecutionEnvironment();
-
+            env.setStreamTimeCharacteristic(TimeCharacteristic.EventTime);
             DataStream<Tuple2<String, Integer>> grades =
                     env.fromElements(WindowJoinData.GRADES_INPUT.split("\n"))
                             .assignTimestampsAndWatermarks(IngestionTimeWatermarkStrategy.create())
