@@ -206,6 +206,9 @@ public class StreamingJobGraphGenerator {
      */
     private final Map<Integer, List<StreamEdge>> opNonChainableOutputsCache;
 
+    private int jobVertexPrefixID = 1;
+    private int operatorPrefixID = 1;
+
     private StreamingJobGraphGenerator(
             ClassLoader userClassloader,
             StreamGraph streamGraph,
@@ -900,7 +903,15 @@ public class StreamingJobGraphGenerator {
                 operatorChainInfo
                         .map(chainInfo -> getChainedSourcesByVertexId(vertexID, chainInfo))
                         .orElse(Collections.emptyList());
-        final String operatorName =
+        String operatorName =
+                jobVertexPrefixID
+                        + "."
+                        + operatorPrefixID
+                        + "_"
+                        + streamGraph.getStreamNode(vertexID).getOperatorName();
+        operatorPrefixID++;
+        streamGraph.getStreamNode(vertexID).setOperatorName(operatorName);
+        operatorName =
                 nameWithChainedSourcesInfo(
                         streamGraph.getStreamNode(vertexID).getOperatorName(), chainedSourceInfos);
         if (chainedOutputs.size() > 1) {
@@ -976,14 +987,23 @@ public class StreamingJobGraphGenerator {
         if (chainedInputOutputFormats.containsKey(streamNodeId)) {
             jobVertex =
                     new InputOutputFormatVertex(
-                            chainedNames.get(streamNodeId), jobVertexId, operatorIDPairs);
+                            jobVertexPrefixID + "-" + chainedNames.get(streamNodeId),
+                            jobVertexId,
+                            operatorIDPairs);
 
             chainedInputOutputFormats
                     .get(streamNodeId)
                     .write(new TaskConfig(jobVertex.getConfiguration()));
         } else {
-            jobVertex = new JobVertex(chainedNames.get(streamNodeId), jobVertexId, operatorIDPairs);
+            jobVertex =
+                    new JobVertex(
+                            jobVertexPrefixID + "-" + chainedNames.get(streamNodeId),
+                            jobVertexId,
+                            operatorIDPairs);
         }
+
+        jobVertexPrefixID++;
+        operatorPrefixID = 1;
 
         if (streamNode.getConsumeClusterDatasetId() != null) {
             jobVertex.addIntermediateDataSetIdToConsume(streamNode.getConsumeClusterDatasetId());

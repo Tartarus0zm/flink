@@ -79,7 +79,7 @@ public class TaskInfo {
         this.taskNameWithSubtasks =
                 taskName
                         + " ("
-                        + (indexOfSubtask + 1)
+                        + indexOfSubtask
                         + '/'
                         + numberOfParallelSubtasks
                         + ')'

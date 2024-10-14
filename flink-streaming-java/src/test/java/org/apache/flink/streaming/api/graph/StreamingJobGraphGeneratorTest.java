@@ -716,15 +716,15 @@ class StreamingJobGraphGeneratorTest {
         }
 
         InputFormat<?, ?> sourceFormat =
-                inputFormats.get(nameToOperatorIds.get("Source: source")).getUserCodeObject();
+                inputFormats.get(nameToOperatorIds.get("1.3_Source: source")).getUserCodeObject();
         assertThat(sourceFormat).isInstanceOf(TypeSerializerInputFormat.class);
 
         OutputFormat<?> sinkFormat1 =
-                outputFormats.get(nameToOperatorIds.get("Sink: sink1")).getUserCodeObject();
+                outputFormats.get(nameToOperatorIds.get("1.1_Sink: sink1")).getUserCodeObject();
         assertThat(sinkFormat1).isInstanceOf(DiscardingOutputFormat.class);
 
         OutputFormat<?> sinkFormat2 =
-                outputFormats.get(nameToOperatorIds.get("Sink: sink2")).getUserCodeObject();
+                outputFormats.get(nameToOperatorIds.get("1.2_Sink: sink2")).getUserCodeObject();
         assertThat(sinkFormat2).isInstanceOf(DiscardingOutputFormat.class);
     }
 
@@ -1081,11 +1081,15 @@ class StreamingJobGraphGeneratorTest {
 
             // all iteration vertices have same co-location group,
             // others have no co-location group by default
-            if (jobVertex.getName().startsWith(StreamGraph.ITERATION_SOURCE_NAME_PREFIX)) {
+            if (jobVertex
+                    .getName()
+                    .startsWith("4-4.1_" + StreamGraph.ITERATION_SOURCE_NAME_PREFIX)) {
                 iterationSourceCoLocationGroup = jobVertex.getCoLocationGroup();
                 assertThat(iterationSourceCoLocationGroup.getVertexIds())
                         .contains(jobVertex.getID());
-            } else if (jobVertex.getName().startsWith(StreamGraph.ITERATION_SINK_NAME_PREFIX)) {
+            } else if (jobVertex
+                    .getName()
+                    .startsWith("1-1.1_" + StreamGraph.ITERATION_SINK_NAME_PREFIX)) {
                 iterationSinkCoLocationGroup = jobVertex.getCoLocationGroup();
                 assertThat(iterationSinkCoLocationGroup.getVertexIds()).contains(jobVertex.getID());
             } else {
@@ -1661,12 +1665,12 @@ class StreamingJobGraphGeneratorTest {
 
         JobVertex multipleVertex = iterator.next();
         assertThat(multipleVertex.getName())
-                .isEqualTo("mit [Source: source-1, Source: source-2, Source: source-3]");
+                .isEqualTo("2-2.1_mit [Source: source-1, Source: source-2, Source: source-3]");
         assertThat(multipleVertex.getOperatorPrettyName())
                 .isEqualTo("mit [Source: source-1, Source: source-2, Source: source-3]\n");
 
         JobVertex sinkVertex = iterator.next();
-        assertThat(sinkVertex.getName()).isEqualTo("Sink: sink");
+        assertThat(sinkVertex.getName()).isEqualTo("1-1.1_Sink: sink");
         assertThat(sinkVertex.getOperatorPrettyName()).isEqualTo("Sink: sink\n");
     }
 
@@ -1678,23 +1682,23 @@ class StreamingJobGraphGeneratorTest {
         Iterator<JobVertex> iterator = graph.getVerticesSortedTopologicallyFromSources().iterator();
 
         JobVertex source1 = iterator.next();
-        assertThat(source1.getName()).isEqualTo("Source: source-1");
+        assertThat(source1.getName()).isEqualTo("3-3.1_Source: source-1");
         assertThat(source1.getOperatorPrettyName()).isEqualTo("Source: source-1\n");
 
         JobVertex source2 = iterator.next();
-        assertThat(source2.getName()).isEqualTo("Source: source-2");
+        assertThat(source2.getName()).isEqualTo("4-4.1_Source: source-2");
         assertThat(source2.getOperatorPrettyName()).isEqualTo("Source: source-2\n");
 
         JobVertex source3 = iterator.next();
-        assertThat(source3.getName()).isEqualTo("Source: source-3");
+        assertThat(source3.getName()).isEqualTo("5-5.1_Source: source-3");
         assertThat(source3.getOperatorPrettyName()).isEqualTo("Source: source-3\n");
 
         JobVertex multipleVertex = iterator.next();
-        assertThat(multipleVertex.getName()).isEqualTo("mit");
+        assertThat(multipleVertex.getName()).isEqualTo("2-2.1_mit");
         assertThat(multipleVertex.getOperatorPrettyName()).isEqualTo("mit\n");
 
         JobVertex sinkVertex = iterator.next();
-        assertThat(sinkVertex.getName()).isEqualTo("Sink: sink");
+        assertThat(sinkVertex.getName()).isEqualTo("1-1.1_Sink: sink");
         assertThat(sinkVertex.getOperatorPrettyName()).isEqualTo("Sink: sink\n");
     }
 
@@ -1796,10 +1800,10 @@ class StreamingJobGraphGeneratorTest {
         JobGraph job = createStreamGraphForSlotSharingTest(new Configuration()).getJobGraph();
         List<JobVertex> allVertices = job.getVerticesSortedTopologicallyFromSources();
         assertThat(allVertices).hasSize(4);
-        assertThat(allVertices.get(0).getName()).isEqualTo("Source: source1");
-        assertThat(allVertices.get(1).getName()).isEqualTo("Source: source2");
-        assertThat(allVertices.get(2).getName()).isEqualTo("map1");
-        assertThat(allVertices.get(3).getName()).isEqualTo("map2");
+        assertThat(allVertices.get(0).getName()).isEqualTo("2-2.1_Source: source1");
+        assertThat(allVertices.get(1).getName()).isEqualTo("4-4.1_Source: source2");
+        assertThat(allVertices.get(2).getName()).isEqualTo("1-1.1_map1");
+        assertThat(allVertices.get(3).getName()).isEqualTo("3-3.1_map2");
     }
 
     @Test
@@ -1809,10 +1813,10 @@ class StreamingJobGraphGeneratorTest {
         JobGraph job = createStreamGraphForSlotSharingTest(config).getJobGraph();
         List<JobVertex> allVertices = job.getVerticesSortedTopologicallyFromSources();
         assertThat(allVertices).hasSize(4);
-        assertThat(allVertices.get(0).getName()).isEqualTo("[vertex-0]Source: source1");
-        assertThat(allVertices.get(1).getName()).isEqualTo("[vertex-1]Source: source2");
-        assertThat(allVertices.get(2).getName()).isEqualTo("[vertex-2]map1");
-        assertThat(allVertices.get(3).getName()).isEqualTo("[vertex-3]map2");
+        assertThat(allVertices.get(0).getName()).isEqualTo("[vertex-0]2-2.1_Source: source1");
+        assertThat(allVertices.get(1).getName()).isEqualTo("[vertex-1]4-4.1_Source: source2");
+        assertThat(allVertices.get(2).getName()).isEqualTo("[vertex-2]1-1.1_map1");
+        assertThat(allVertices.get(3).getName()).isEqualTo("[vertex-3]3-3.1_map2");
     }
 
     @Test
@@ -1836,7 +1840,7 @@ class StreamingJobGraphGeneratorTest {
 
         final JobVertex cacheWriteVertex =
                 allVertices.stream()
-                        .filter(jobVertex -> "CacheWrite".equals(jobVertex.getName()))
+                        .filter(jobVertex -> "1-1.2_CacheWrite".equals(jobVertex.getName()))
                         .findFirst()
                         .orElseThrow(
                                 (Supplier<Throwable>)
@@ -1852,7 +1856,7 @@ class StreamingJobGraphGeneratorTest {
         assertThat(new AbstractID(inputs.get(0).getSourceId()))
                 .isEqualTo(cacheTransformation.getDatasetId());
         assertThat(inputs.get(0).getSource().getProducer().getName())
-                .isEqualTo("map-1 -> map-2 -> Sink: print");
+                .isEqualTo("2-2.2_map-1 -> 2.1_map-2 -> 1.1_Sink: print");
 
         env.addCompletedClusterDataset(cacheTransformation.getDatasetId());
         cachedStream.print().name("print");
@@ -1860,7 +1864,7 @@ class StreamingJobGraphGeneratorTest {
         jobGraph = env.getStreamGraph().getJobGraph();
         allVertices = jobGraph.getVerticesSortedTopologicallyFromSources();
         assertThat(allVertices).hasSize(1);
-        assertThat(allVertices.get(0).getName()).isEqualTo("CacheRead -> Sink: print");
+        assertThat(allVertices.get(0).getName()).isEqualTo("1-1.2_CacheRead -> 1.1_Sink: print");
         assertThat(allVertices.get(0).getIntermediateDataSetIdsToConsume()).hasSize(1);
         assertThat(new AbstractID(allVertices.get(0).getIntermediateDataSetIdsToConsume().get(0)))
                 .isEqualTo(cacheTransformation.getDatasetId());

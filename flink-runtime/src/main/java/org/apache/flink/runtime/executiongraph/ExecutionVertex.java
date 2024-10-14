@@ -127,7 +127,7 @@ public class ExecutionVertex
                 String.format(
                         "%s (%d/%d)",
                         jobVertex.getJobVertex().getName(),
-                        subTaskIndex + 1,
+                        subTaskIndex,
                         jobVertex.getParallelism());
 
         this.resultPartitions = new LinkedHashMap<>(producedDataSets.length, 1);

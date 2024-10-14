@@ -221,7 +221,7 @@ public class StreamingJobGraphGeneratorNodeHashTest extends TestLogger {
         JobGraph jobGraph = env.getStreamGraph().getJobGraph();
 
         JobVertex chainedMap = jobGraph.getVerticesSortedTopologicallyFromSources().get(1);
-        assertTrue(chainedMap.getName().startsWith("map"));
+        assertTrue(chainedMap.getName().startsWith("1-1.3_map"));
         JobVertexID chainedMapId = chainedMap.getID();
 
         env = StreamExecutionEnvironment.createLocalEnvironment();
@@ -238,7 +238,7 @@ public class StreamingJobGraphGeneratorNodeHashTest extends TestLogger {
         jobGraph = env.getStreamGraph().getJobGraph();
 
         JobVertex unchainedMap = jobGraph.getVerticesSortedTopologicallyFromSources().get(1);
-        assertEquals("map", unchainedMap.getName());
+        assertEquals("2-2.1_map", unchainedMap.getName());
         JobVertexID unchainedMapId = unchainedMap.getID();
 
         assertNotEquals(chainedMapId, unchainedMapId);

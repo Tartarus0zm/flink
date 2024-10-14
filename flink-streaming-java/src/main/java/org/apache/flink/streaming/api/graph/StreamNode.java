@@ -68,7 +68,7 @@ public class StreamNode {
             new HashMap<>();
     private final Set<ManagedMemoryUseCase> managedMemorySlotScopeUseCases = new HashSet<>();
     private long bufferTimeout;
-    private final String operatorName;
+    private String operatorName;
     private String operatorDescription;
     private @Nullable String slotSharingGroup;
     private @Nullable String coLocationGroup;
@@ -268,6 +268,10 @@ public class StreamNode {
 
     public String getOperatorName() {
         return operatorName;
+    }
+
+    public void setOperatorName(String operatorName) {
+        this.operatorName = operatorName;
     }
 
     public String getOperatorDescription() {

@@ -107,7 +107,7 @@ public class CheckpointAfterAllTasksFinishedITCase extends AbstractTestBase {
             CommonTestUtils.waitForSubtasksToFinish(
                     miniCluster,
                     jobGraph.getJobID(),
-                    findVertexByName(jobGraph, "passA -> Sink: sinkA").getID(),
+                    findVertexByName(jobGraph, "1-1.2_passA -> 1.1_Sink: sinkA").getID(),
                     false);
 
             String savepointPath =
@@ -166,7 +166,7 @@ public class CheckpointAfterAllTasksFinishedITCase extends AbstractTestBase {
             CommonTestUtils.waitForSubtasksToFinish(
                     miniCluster,
                     jobGraph.getJobID(),
-                    findVertexByName(jobGraph, "passA -> Sink: sinkA").getID(),
+                    findVertexByName(jobGraph, "1-1.2_passA -> 1.1_Sink: sinkA").getID(),
                     true);
             bigResult.get().clear();
             IntegerStreamSource.latch.countDown();
