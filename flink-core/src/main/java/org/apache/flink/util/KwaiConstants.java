@@ -36,6 +36,9 @@ public class KwaiConstants {
     public static final String KWAI_KAFKA_SOURCE_NAME_PREFIX = "KafkaConsumer";
     public static final String KWAI_KAFKA_SINK_NAME_PREFIX = "KafkaProducer";
 
+    public static final String KWAI_ASYNC = "Async";
+    public static final String KWAI_ADAPTIVE = "Adaptive";
+
     public static final String GET_KAFKA_TOPIC_CLUSTER_BY_BROKERS_API =
             "/kafka-restful-service-http/api/kafka/topicconsumer/broker/queryClusterByBrokers?";
     public static final String QINGTENG_GET_BOOTSTRAPS =
