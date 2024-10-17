@@ -23,6 +23,9 @@ import org.apache.flink.runtime.operators.coordination.OperatorEvent;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.SerializedValue;
 
+import java.util.Collections;
+import java.util.Map;
+
 /**
  * An task that is coordinated, i.e. contains operators coordinated by {@link OperatorCoordinator}.
  */
@@ -34,4 +37,15 @@ public interface CoordinatedTask {
 
     /** Dispatch the given event to the all operators. */
     void dispatchOperatorEvent(SerializedValue<OperatorEvent> event) throws FlinkException;
+
+    /**
+     * Get coordinated states of all operators on this task.
+     *
+     * @return serialized operator splits and {@link
+     *     org.apache.flink.api.connector.source.SplitsAssignment.SplitAssignmentStatus} mapped by
+     *     {@link OperatorID}
+     */
+    default Map<OperatorID, byte[]> getCoordinatedOperatorsStates() {
+        return Collections.emptyMap();
+    }
 }

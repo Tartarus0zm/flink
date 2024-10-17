@@ -29,6 +29,7 @@ import org.apache.flink.api.connector.source.Source;
 import org.apache.flink.api.connector.source.SourceEvent;
 import org.apache.flink.api.connector.source.SourceSplit;
 import org.apache.flink.api.connector.source.SplitEnumerator;
+import org.apache.flink.api.connector.source.SplitsAssignment;
 import org.apache.flink.api.connector.source.SupportsBatchSnapshot;
 import org.apache.flink.api.connector.source.SupportsHandleExecutionAttemptSourceEvent;
 import org.apache.flink.core.io.SimpleVersionedSerializer;
@@ -44,8 +45,10 @@ import org.apache.flink.runtime.source.event.SourceEventWrapper;
 import org.apache.flink.runtime.source.event.WatermarkAlignmentEvent;
 import org.apache.flink.runtime.state.PriorityComparable;
 import org.apache.flink.runtime.state.PriorityComparator;
+import org.apache.flink.runtime.state.RecoverableFromMasterFailover;
 import org.apache.flink.runtime.state.heap.AbstractHeapPriorityQueueElement;
 import org.apache.flink.runtime.state.heap.HeapPriorityQueue;
+import org.apache.flink.runtime.taskexecutor.TaskExecutionInfo;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.TemporaryClassLoaderContext;
@@ -95,7 +98,7 @@ import static org.apache.flink.util.Preconditions.checkState;
  */
 @Internal
 public class SourceCoordinator<SplitT extends SourceSplit, EnumChkT>
-        implements OperatorCoordinator {
+        implements OperatorCoordinator, RecoverableFromMasterFailover {
     private static final Logger LOG = LoggerFactory.getLogger(SourceCoordinator.class);
 
     private final WatermarkAggregator<Integer> combinedWatermark = new WatermarkAggregator<>();
@@ -510,6 +513,19 @@ public class SourceCoordinator<SplitT extends SourceSplit, EnumChkT>
                 enumerator = source.restoreEnumerator(context, enumeratorCheckpoint);
             }
         }
+    }
+
+    @Override
+    public boolean recoverFromTaskExecutionInfo(
+            SimpleVersionedSerializer<Map<String, SplitsAssignment.SplitAssignmentStatus>> ignored,
+            List<TaskExecutionInfo> taskExecutionInfos) {
+        // to recover enumerator states from tasks
+        if (enumerator != null && enumerator instanceof RecoverableFromMasterFailover) {
+            return ((RecoverableFromMasterFailover) enumerator)
+                    .recoverFromTaskExecutionInfo(
+                            source.getSplitWithStatusSerializer(), taskExecutionInfos);
+        }
+        return false;
     }
 
     private void runInEventLoop(

@@ -27,8 +27,21 @@ import org.apache.flink.connector.kafka.source.enumerator.initializer.NoStopping
 import org.apache.flink.connector.kafka.source.enumerator.initializer.OffsetsInitializer;
 import org.apache.flink.connector.kafka.source.enumerator.subscriber.KafkaSubscriber;
 import org.apache.flink.connector.kafka.source.split.KafkaPartitionSplit;
+import org.apache.flink.connector.kafka.source.split.KafkaPartitionSplitWithStatusSerializer;
 import org.apache.flink.connector.kafka.testutils.KafkaSourceTestEnv;
 import org.apache.flink.mock.Whitebox;
+import org.apache.flink.runtime.clusterframework.types.AllocationID;
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
+import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
+import org.apache.flink.runtime.execution.ExecutionState;
+import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
+import org.apache.flink.runtime.executiongraph.ExecutionGraphID;
+import org.apache.flink.runtime.jobgraph.JobVertexID;
+import org.apache.flink.runtime.jobgraph.OperatorID;
+import org.apache.flink.runtime.jobmaster.SlotRequestId;
+import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
+import org.apache.flink.runtime.taskexecutor.TaskExecutionInfo;
+import org.apache.flink.runtime.taskexecutor.slot.SlotOffer;
 
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
@@ -47,6 +60,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Random;
 import java.util.Set;
 import java.util.StringJoiner;
 import java.util.regex.Pattern;
@@ -504,6 +518,104 @@ public class KafkaEnumeratorTest {
                 KafkaSourceEnumerator enumerator = createEnumerator(context, props)) {
             enumerator.start();
             assertThat(context.getPeriodicCallables()).isEmpty();
+        }
+    }
+
+    @Test
+    public void testRecoverSplitAssignmentStatus() throws Throwable {
+        try (MockSplitEnumeratorContext<KafkaPartitionSplit> context =
+                        new MockSplitEnumeratorContext<>(2);
+                KafkaSourceEnumerator enumerator = createEnumerator(context, new Properties())) {
+
+            enumerator.start();
+
+            // init enumerator state
+            String topic = "topic";
+            KafkaPartitionSplit split1 =
+                    new KafkaPartitionSplit(new TopicPartition(topic, 1), 0, 1000);
+            KafkaPartitionSplit split2 =
+                    new KafkaPartitionSplit(new TopicPartition(topic, 2), 0, 1000);
+            KafkaPartitionSplit split3 =
+                    new KafkaPartitionSplit(new TopicPartition(topic, 3), 0, 1000);
+            KafkaPartitionSplit split4 =
+                    new KafkaPartitionSplit(new TopicPartition(topic, 4), 0, 1000);
+
+            enumerator.getAssignedPartitions().add(split1.getTopicPartition());
+            Collections.addAll(
+                    enumerator.getUnassignedInitialPartitions(),
+                    split2.getTopicPartition(),
+                    split3.getTopicPartition(),
+                    split4.getTopicPartition());
+            enumerator
+                    .getPendingPartitionSplitAssignment()
+                    .put(0, new HashSet<>(Arrays.asList(split2)));
+            enumerator
+                    .getPendingPartitionSplitAssignment()
+                    .put(1, new HashSet<>(Arrays.asList(split3, split4)));
+
+            // create task execution info
+            JobVertexID jid = new JobVertexID();
+            KafkaPartitionSplitWithStatusSerializer splitWithStatusSerializer =
+                    new KafkaPartitionSplitWithStatusSerializer();
+            SlotOffer slotOffer1 = new SlotOffer(new AllocationID(), 1, ResourceProfile.ANY);
+
+            Map<String, SplitsAssignment.SplitAssignmentStatus> splitWithStatus1 = new HashMap<>();
+
+            splitWithStatus1.put(split1.splitId(), SplitsAssignment.SplitAssignmentStatus.FINISHED);
+            splitWithStatus1.put(split2.splitId(), SplitsAssignment.SplitAssignmentStatus.ASSIGNED);
+            byte[] serializedForSubtask1 = splitWithStatusSerializer.serialize(splitWithStatus1);
+            TaskExecutionInfo taskExecutionInfo1 =
+                    new TaskExecutionInfo(
+                            new ResourceID("tm1"),
+                            ExecutionState.RUNNING,
+                            System.currentTimeMillis(),
+                            new ExecutionAttemptID(
+                                    new ExecutionGraphID(),
+                                    new ExecutionVertexID(
+                                            jid, new Random().nextInt(Integer.MAX_VALUE)),
+                                    0),
+                            slotOffer1,
+                            null,
+                            null,
+                            new SlotRequestId(),
+                            Collections.singletonMap(new OperatorID(), serializedForSubtask1));
+
+            Map<String, SplitsAssignment.SplitAssignmentStatus> splitWithStatus2 = new HashMap<>();
+            splitWithStatus2.put(split3.splitId(), SplitsAssignment.SplitAssignmentStatus.ASSIGNED);
+            splitWithStatus2.put(split4.splitId(), SplitsAssignment.SplitAssignmentStatus.ASSIGNED);
+            SlotOffer slotOffer2 = new SlotOffer(new AllocationID(), 2, ResourceProfile.ANY);
+            byte[] serializedForSubtask2 = splitWithStatusSerializer.serialize(splitWithStatus2);
+            TaskExecutionInfo taskExecutionInfo2 =
+                    new TaskExecutionInfo(
+                            new ResourceID("tm2"),
+                            ExecutionState.RUNNING,
+                            System.currentTimeMillis(),
+                            new ExecutionAttemptID(
+                                    new ExecutionGraphID(),
+                                    new ExecutionVertexID(
+                                            jid, new Random().nextInt(Integer.MAX_VALUE)),
+                                    0),
+                            slotOffer2,
+                            null,
+                            null,
+                            new SlotRequestId(),
+                            Collections.singletonMap(new OperatorID(), serializedForSubtask2));
+
+            List<TaskExecutionInfo> taskExecutionInfos =
+                    Arrays.asList(taskExecutionInfo1, taskExecutionInfo2);
+
+            enumerator.recoverFromTaskExecutionInfo(splitWithStatusSerializer, taskExecutionInfos);
+
+            assertThat(enumerator.getAssignedPartitions())
+                    .containsExactlyInAnyOrder(
+                            split2.getTopicPartition(),
+                            split3.getTopicPartition(),
+                            split4.getTopicPartition());
+            assertThat(enumerator.getUnassignedInitialPartitions()).isEmpty();
+            assertThat(enumerator.getPendingPartitionSplitAssignment())
+                    .containsExactlyInAnyOrderEntriesOf(
+                            Map.of(0, Collections.emptySet(), 1, Collections.emptySet()));
+            assertThat(enumerator.isInitialDiscoveryFinished()).isTrue();
         }
     }
 

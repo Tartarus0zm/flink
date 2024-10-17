@@ -24,12 +24,20 @@ import org.apache.flink.api.connector.source.Boundedness;
 import org.apache.flink.api.connector.source.SplitEnumerator;
 import org.apache.flink.api.connector.source.SplitEnumeratorContext;
 import org.apache.flink.api.connector.source.SplitsAssignment;
+import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.connector.kafka.source.KafkaSourceOptions;
 import org.apache.flink.connector.kafka.source.enumerator.initializer.OffsetsInitializer;
 import org.apache.flink.connector.kafka.source.enumerator.subscriber.KafkaSubscriber;
+import org.apache.flink.connector.kafka.source.reader.KafkaSourceReader;
 import org.apache.flink.connector.kafka.source.split.KafkaPartitionSplit;
 import org.apache.flink.connector.kafka.util.KwaiKafkaUtils;
+import org.apache.flink.core.io.SimpleVersionedSerializer;
+import org.apache.flink.runtime.jobgraph.OperatorID;
+import org.apache.flink.runtime.state.RecoverableFromMasterFailover;
+import org.apache.flink.runtime.taskexecutor.TaskExecutionInfo;
 import org.apache.flink.util.FlinkRuntimeException;
+
+import org.apache.flink.shaded.guava31.com.google.common.collect.Sets;
 
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
@@ -41,6 +49,7 @@ import org.slf4j.LoggerFactory;
 
 import javax.annotation.Nullable;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -51,11 +60,15 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
+
+import static org.apache.flink.runtime.source.coordinator.SourceCoordinatorSerdeUtils.deserializeSplitWithStatus;
 
 /** The enumerator class for Kafka source. */
 @Internal
 public class KafkaSourceEnumerator
-        implements SplitEnumerator<KafkaPartitionSplit, KafkaSourceEnumState> {
+        implements SplitEnumerator<KafkaPartitionSplit, KafkaSourceEnumState>,
+                RecoverableFromMasterFailover {
     private static final Logger LOG = LoggerFactory.getLogger(KafkaSourceEnumerator.class);
     private final KafkaSubscriber subscriber;
     private final OffsetsInitializer startingOffsetInitializer;
@@ -214,6 +227,89 @@ public class KafkaSourceEnumerator
         if (consumer != null) {
             consumer.close();
         }
+    }
+
+    @Override
+    public boolean recoverFromTaskExecutionInfo(
+            SimpleVersionedSerializer<Map<String, SplitsAssignment.SplitAssignmentStatus>>
+                    serializer,
+            List<TaskExecutionInfo> taskExecutionInfos) {
+        // to recover enumerator states from tasks
+        // deserialize from byte[] and update enumerator state
+        Set<TopicPartition> allAssignedTopicPartitions = new HashSet<>();
+        Set<TopicPartition> allFinishedTopicPartitions = new HashSet<>();
+        for (TaskExecutionInfo taskExecutionInfo : taskExecutionInfos) {
+            Map<OperatorID, byte[]> operatorStates = taskExecutionInfo.getOperatorStates();
+            for (Map.Entry<OperatorID, byte[]> operatorState : operatorStates.entrySet()) {
+                OperatorID operatorId = operatorState.getKey();
+                byte[] splitWithStatusBytes = operatorState.getValue();
+                try {
+                    Tuple2<String, Map<String, SplitsAssignment.SplitAssignmentStatus>>
+                            readerClassAndsplitWithStatus =
+                                    deserializeSplitWithStatus(splitWithStatusBytes, serializer);
+                    String readerClass = readerClassAndsplitWithStatus.f0;
+                    if (readerClass.equals(KafkaSourceReader.class.getSimpleName())) {
+                        Map<String, SplitsAssignment.SplitAssignmentStatus> splitWithStatus =
+                                readerClassAndsplitWithStatus.f1;
+                        Set<TopicPartition> assignedTopicPartitions =
+                                getPartitionsWithStatus(
+                                        splitWithStatus,
+                                        SplitsAssignment.SplitAssignmentStatus.ASSIGNED);
+                        Set<TopicPartition> finishedTopicPartitions =
+                                getPartitionsWithStatus(
+                                        splitWithStatus,
+                                        SplitsAssignment.SplitAssignmentStatus.FINISHED);
+
+                        LOG.info(
+                                "Recovered assigned splits {} and finished splits {} for operator {}",
+                                assignedTopicPartitions,
+                                finishedTopicPartitions,
+                                operatorId);
+                        allAssignedTopicPartitions.addAll(assignedTopicPartitions);
+                        allFinishedTopicPartitions.addAll(finishedTopicPartitions);
+                    }
+                } catch (IOException e) {
+                    LOG.error("Failed to deserialize splitWithStatus", e);
+                    return false;
+                }
+            }
+        }
+        if (assignedPartitions.size() > 0
+                || unassignedInitialPartitions.size() > 0
+                || allFinishedTopicPartitions.containsAll(
+                        Sets.union(assignedPartitions, unassignedInitialPartitions))) {
+            initialDiscoveryFinished = true;
+        }
+
+        assignedPartitions.addAll(allAssignedTopicPartitions);
+        assignedPartitions.removeAll(allFinishedTopicPartitions);
+
+        Set<TopicPartition> tpAssignedOrFinished =
+                Sets.union(assignedPartitions, allFinishedTopicPartitions);
+        unassignedInitialPartitions.removeAll(tpAssignedOrFinished);
+
+        pendingPartitionSplitAssignment.forEach(
+                (ignored, splitSet) -> {
+                    for (TopicPartition tp : tpAssignedOrFinished) {
+                        splitSet.removeIf(split -> split.splitId().equals(tp.toString()));
+                    }
+                });
+        return true;
+    }
+
+    private Set<TopicPartition> getPartitionsWithStatus(
+            Map<String, SplitsAssignment.SplitAssignmentStatus> splitWithStatus,
+            SplitsAssignment.SplitAssignmentStatus status) {
+        return splitWithStatus.entrySet().stream()
+                .filter(entry -> entry.getValue().equals(status))
+                .map(entry -> createTopicPartitionFromSplitId(entry.getKey()))
+                .collect(Collectors.toSet());
+    }
+
+    private TopicPartition createTopicPartitionFromSplitId(String splitId) {
+        String topic = splitId.split("-")[0];
+        int partition = Integer.parseInt(splitId.split("-")[1]);
+        return new TopicPartition(topic, partition);
     }
 
     // ----------------- private methods -------------------
@@ -492,6 +588,26 @@ public class KafkaSourceEnumerator
         for (String key : from.stringPropertyNames()) {
             to.setProperty(key, from.getProperty(key));
         }
+    }
+
+    @VisibleForTesting
+    public Set<TopicPartition> getAssignedPartitions() {
+        return assignedPartitions;
+    }
+
+    @VisibleForTesting
+    public Set<TopicPartition> getUnassignedInitialPartitions() {
+        return unassignedInitialPartitions;
+    }
+
+    @VisibleForTesting
+    public Map<Integer, Set<KafkaPartitionSplit>> getPendingPartitionSplitAssignment() {
+        return pendingPartitionSplitAssignment;
+    }
+
+    @VisibleForTesting
+    public boolean isInitialDiscoveryFinished() {
+        return initialDiscoveryFinished;
     }
 
     // --------------- private class ---------------

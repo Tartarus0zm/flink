@@ -28,6 +28,7 @@ import org.apache.flink.metrics.groups.SourceReaderMetricGroup;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -177,5 +178,15 @@ public interface SourceReader<T, SplitT extends SourceSplit>
                         + "for this source. At your own risk, you can allow unaligned source splits by setting the\n"
                         + "configuration parameter `pipeline.watermark-alignment.allow-unaligned-source-splits' to true.\n"
                         + "Beware that this configuration parameter will be dropped in a future Flink release.");
+    }
+
+    /**
+     * Get split of source reader.
+     *
+     * @return map of split id and {@link SplitsAssignment.SplitAssignmentStatus}
+     */
+    @PublicEvolving
+    default Map<String, SplitsAssignment.SplitAssignmentStatus> getStatedSplits() {
+        throw new UnsupportedOperationException("Not implemented yet.");
     }
 }

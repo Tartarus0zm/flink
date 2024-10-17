@@ -29,12 +29,15 @@ import org.apache.flink.api.connector.source.ExternallyInducedSourceReader;
 import org.apache.flink.api.connector.source.ReaderOutput;
 import org.apache.flink.api.connector.source.SourceReader;
 import org.apache.flink.api.connector.source.SourceReaderContext;
+import org.apache.flink.api.connector.source.SplitsAssignment;
 import org.apache.flink.api.connector.source.mocks.MockSource;
 import org.apache.flink.api.connector.source.mocks.MockSourceReader;
 import org.apache.flink.api.connector.source.mocks.MockSourceSplit;
 import org.apache.flink.api.connector.source.mocks.MockSourceSplitSerializer;
+import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.core.execution.SavepointFormatType;
 import org.apache.flink.core.io.InputStatus;
+import org.apache.flink.core.io.SimpleVersionedSerializer;
 import org.apache.flink.runtime.checkpoint.CheckpointMetaData;
 import org.apache.flink.runtime.checkpoint.CheckpointMetrics;
 import org.apache.flink.runtime.checkpoint.CheckpointOptions;
@@ -68,9 +71,12 @@ import org.junit.jupiter.params.provider.MethodSource;
 import java.io.IOException;
 import java.io.Serializable;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
@@ -79,6 +85,7 @@ import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
+import static org.apache.flink.runtime.source.coordinator.SourceCoordinatorSerdeUtils.deserializeSplitWithStatus;
 import static org.apache.flink.streaming.util.TestHarnessUtil.assertOutputEquals;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -339,6 +346,47 @@ class SourceOperatorStreamTaskTest extends SourceStreamTaskTestBase {
             assertThat(triggerResult.isDone()).isTrue();
             assertThat(triggerResult.get()).isTrue();
             assertThat(checkpointCompleted.isDone()).isTrue();
+        }
+    }
+
+    @Test
+    void testFetchCoordinatedOperatorsStates() throws Exception {
+        SourceOperatorFactory<Integer> sourceOperatorFactory =
+                new SourceOperatorFactory<>(
+                        new MockSource(Boundedness.CONTINUOUS_UNBOUNDED, 10),
+                        WatermarkStrategy.noWatermarks());
+
+        try (StreamTaskMailboxTestHarness<Integer> testHarness =
+                new StreamTaskMailboxTestHarnessBuilder<>(
+                                SourceOperatorStreamTask::new, BasicTypeInfo.INT_TYPE_INFO)
+                        .setupOutputForSingletonOperatorChain(sourceOperatorFactory)
+                        .build()) {
+
+            SourceOperator operator = ((SourceOperator) testHarness.getStreamTask().mainOperator);
+            SourceReader sourceReader = operator.getSourceReader();
+            OperatorID operatorID = operator.getOperatorID();
+            MockSourceSplit newSplit1 = new MockSourceSplit(2);
+            MockSourceSplit newSplit2 = new MockSourceSplit(3);
+
+            sourceReader.addSplits(Arrays.asList(newSplit1, newSplit2));
+
+            Map<OperatorID, byte[]> result = testHarness.streamTask.getCoordinatedOperatorsStates();
+
+            final SimpleVersionedSerializer<Map<String, SplitsAssignment.SplitAssignmentStatus>>
+                    typedSplitWithStatusSerializer =
+                            sourceOperatorFactory.getSource().getSplitWithStatusSerializer();
+
+            assertThat(result.size()).isEqualTo(1);
+            assertThat(result.containsKey(operatorID)).isTrue();
+
+            Map<String, SplitsAssignment.SplitAssignmentStatus> expected = new HashMap<>();
+            expected.put(newSplit1.splitId(), SplitsAssignment.SplitAssignmentStatus.ASSIGNED);
+            expected.put(newSplit2.splitId(), SplitsAssignment.SplitAssignmentStatus.ASSIGNED);
+            Tuple2<String, Map<String, SplitsAssignment.SplitAssignmentStatus>> deserialized =
+                    deserializeSplitWithStatus(
+                            result.get(operatorID), typedSplitWithStatusSerializer);
+            assertThat(deserialized.f0).isEqualTo(MockSourceReader.class.getSimpleName());
+            assertThat(deserialized.f1).containsExactlyInAnyOrderEntriesOf(expected);
         }
     }
 

@@ -38,7 +38,9 @@ import org.apache.flink.runtime.jobmaster.event.ExecutionVertexResetEvent;
 import org.apache.flink.runtime.jobmaster.event.JobEvent;
 import org.apache.flink.runtime.jobmaster.event.JobEventManager;
 import org.apache.flink.runtime.jobmaster.event.JobEventReplayHandler;
+import org.apache.flink.runtime.operators.coordination.OperatorCoordinatorHolder;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
+import org.apache.flink.runtime.state.RecoverableFromMasterFailover;
 import org.apache.flink.runtime.taskexecutor.TaskExecutionInfo;
 
 import org.apache.flink.shaded.guava31.com.google.common.collect.Sets;
@@ -369,23 +371,21 @@ public class DefaultJobRecoveryHandler implements JobRecoveryHandler, JobEventRe
                                         == ExecutionState.INITIALIZING
                                 || taskExecutionInfo.getExecutionState()
                                         == ExecutionState.CANCELING) {
-                            tasksUnknown
-                                    .computeIfAbsent(
-                                            taskExecutionInfo.getTaskManagerResourceID(),
-                                            ignored -> new HashSet<>())
-                                    .add(taskExecutionInfo.getExecutionAttemptID());
-                            tasksToRecover.remove(taskExecutionInfo);
+                            updateRecoveredTasks(taskExecutionInfo, tasksUnknown, tasksToRecover);
                         }
                     }
+
+                    List<TaskExecutionInfo> tasksToRecoverSlot = new ArrayList<>(tasksToRecover);
 
                     // step1: recover the slots for executions, the corresponding logical slot will
                     // be set as null if slot recovering unexpected
                     Map<ExecutionVertexID, LogicalSlot> evToLogicalSlot =
                             context.getShuffleMaster()
                                     .recoverSlots(
-                                            context.getExecutionGraph().getJobID(), tasksToRecover);
+                                            context.getExecutionGraph().getJobID(),
+                                            tasksToRecoverSlot);
 
-                    for (TaskExecutionInfo taskExecutionInfo : tasksToRecover) {
+                    for (TaskExecutionInfo taskExecutionInfo : tasksToRecoverSlot) {
                         ExecutionAttemptID executionAttemptID =
                                 taskExecutionInfo.getExecutionAttemptID();
                         ExecutionJobVertex ejv =
@@ -398,11 +398,7 @@ public class DefaultJobRecoveryHandler implements JobRecoveryHandler, JobEventRe
                             log.warn(
                                     "Recover logical slot for execution vertex {} failed, add to resetting list",
                                     ev.getID());
-                            tasksUnknown
-                                    .computeIfAbsent(
-                                            taskExecutionInfo.getTaskManagerResourceID(),
-                                            ignored -> new HashSet<>())
-                                    .add(executionAttemptID);
+                            updateRecoveredTasks(taskExecutionInfo, tasksUnknown, tasksToRecover);
                             continue;
                         }
                         try {
@@ -413,11 +409,8 @@ public class DefaultJobRecoveryHandler implements JobRecoveryHandler, JobEventRe
                                     logicalSlot,
                                     taskExecutionInfo.getAccumulatorSnapshot(),
                                     taskExecutionInfo.getIoMetricsSnapshot())) {
-                                tasksUnknown
-                                        .computeIfAbsent(
-                                                taskExecutionInfo.getTaskManagerResourceID(),
-                                                ignored -> new HashSet<>())
-                                        .add(executionAttemptID);
+                                updateRecoveredTasks(
+                                        taskExecutionInfo, tasksUnknown, tasksToRecover);
                                 log.info(
                                         "Failed to reconcile status for execution {} with state {}",
                                         taskExecutionInfo.getExecutionAttemptID(),
@@ -428,15 +421,88 @@ public class DefaultJobRecoveryHandler implements JobRecoveryHandler, JobEventRe
                                     "Fail to recover vertex execution {}",
                                     taskExecutionInfo.getExecutionAttemptID(),
                                     e);
-                            tasksUnknown
-                                    .computeIfAbsent(
-                                            taskExecutionInfo.getTaskManagerResourceID(),
-                                            ignored -> new HashSet<>())
-                                    .add(executionAttemptID);
+                            updateRecoveredTasks(taskExecutionInfo, tasksUnknown, tasksToRecover);
                         }
                     }
 
-                    // todo: step2: recover the latest splits assignment status
+                    // step2: recover the latest splits assignment status
+                    // Filter out all un-finished executions and recover OperatorCoordinator if it's
+                    // recoverable
+                    Set<JobVertexID> jobVerticesWithUnRecoverableCoordinators = new HashSet<>();
+                    Set<ExecutionJobVertex> jobVerticesCanBeRecovered = new HashSet<>();
+                    context.getExecutionGraph()
+                            .getAllExecutionVertices()
+                            .forEach(
+                                    executionVertex -> {
+                                        if (executionVertex.getExecutionState()
+                                                != ExecutionState.FINISHED) {
+                                            ExecutionJobVertex jobVertex =
+                                                    executionVertex.getJobVertex();
+                                            if (!jobVerticesWithUnRecoverableCoordinators.contains(
+                                                            jobVertex.getJobVertexId())
+                                                    && !jobVerticesCanBeRecovered.contains(
+                                                            jobVertex)) {
+                                                if (allCoordinatorCanBeRecovered(jobVertex)) {
+                                                    jobVerticesCanBeRecovered.add(jobVertex);
+                                                } else {
+                                                    log.warn(
+                                                            "Unrecoverable job vertex {} with un-recoverable coordinator, restart tasks of this vertex later.",
+                                                            jobVertex.getJobVertexId());
+                                                    jobVerticesWithUnRecoverableCoordinators.add(
+                                                            jobVertex.getJobVertexId());
+                                                }
+                                            }
+                                        }
+                                    });
+
+                    // remove tasks with un-recoverable coordinator from toRecover list
+                    tasksToRecover.stream()
+                            .filter(
+                                    task ->
+                                            jobVerticesWithUnRecoverableCoordinators.contains(
+                                                    task.getExecutionAttemptID()
+                                                            .getExecutionVertexId()
+                                                            .getJobVertexId()))
+                            .collect(Collectors.toList())
+                            .forEach(
+                                    task ->
+                                            updateRecoveredTasks(
+                                                    task, tasksUnknown, tasksToRecover));
+
+                    // to recover enumerator list
+                    List<TaskExecutionInfo> tasksToRecoverCoordinators =
+                            new ArrayList<>(tasksToRecover);
+
+                    // recover job vertices that can be recovered
+                    jobVerticesCanBeRecovered.forEach(
+                            jobVertex -> {
+                                JobVertexID jobVertexID = jobVertex.getJobVertexId();
+                                List<TaskExecutionInfo> tasksToRecoverEnumerator =
+                                        tasksToRecoverCoordinators.stream()
+                                                .filter(
+                                                        task ->
+                                                                task.getExecutionAttemptID()
+                                                                        .getExecutionVertexId()
+                                                                        .getJobVertexId()
+                                                                        .equals(jobVertexID))
+                                                .collect(Collectors.toList());
+                                for (OperatorCoordinatorHolder holder :
+                                        jobVertex.getOperatorCoordinators()) {
+                                    RecoverableFromMasterFailover coordinator =
+                                            (RecoverableFromMasterFailover) holder.coordinator();
+                                    if (!tasksToRecoverEnumerator.isEmpty()
+                                            && !coordinator.recoverFromTaskExecutionInfo(
+                                                    null, tasksToRecoverEnumerator)) {
+                                        // recover enumerator failed, add it to tasksUnknown
+                                        tasksToRecoverEnumerator.forEach(
+                                                task ->
+                                                        updateRecoveredTasks(
+                                                                task,
+                                                                tasksUnknown,
+                                                                tasksToRecover));
+                                    }
+                                }
+                            });
 
                     // step3: recover scheduled regions
                     context.recoverScheduledRegions(
@@ -451,6 +517,25 @@ public class DefaultJobRecoveryHandler implements JobRecoveryHandler, JobEventRe
                     context.onTasksUnknown(context.getExecutionGraph().getJobID(), tasksUnknown);
                 },
                 context.getMainThreadExecutor());
+    }
+
+    private boolean allCoordinatorCanBeRecovered(ExecutionJobVertex jobVertex) {
+        return jobVertex.getOperatorCoordinators().stream()
+                .allMatch(coordinator -> coordinator instanceof RecoverableFromMasterFailover);
+    }
+
+    private void updateRecoveredTasks(
+            TaskExecutionInfo taskExecutionInfo,
+            Map<ResourceID, Set<ExecutionAttemptID>> tasksUnknown,
+            List<TaskExecutionInfo> tasksToRecover) {
+        tasksUnknown
+                .computeIfAbsent(
+                        taskExecutionInfo.getTaskManagerResourceID(), ignored -> new HashSet<>())
+                .add(taskExecutionInfo.getExecutionAttemptID());
+        tasksToRecover.remove(taskExecutionInfo);
+        log.info(
+                "Task {} is unknown and need to be restart later.",
+                taskExecutionInfo.getExecutionAttemptID());
     }
 
     private CompletableFuture<

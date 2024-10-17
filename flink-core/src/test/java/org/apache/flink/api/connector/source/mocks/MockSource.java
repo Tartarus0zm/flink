@@ -25,11 +25,13 @@ import org.apache.flink.api.connector.source.SourceReader;
 import org.apache.flink.api.connector.source.SourceReaderContext;
 import org.apache.flink.api.connector.source.SplitEnumerator;
 import org.apache.flink.api.connector.source.SplitEnumeratorContext;
+import org.apache.flink.api.connector.source.SplitsAssignment;
 import org.apache.flink.core.io.SimpleVersionedSerializer;
 
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** A mock {@link Source} for unit tests. */
@@ -107,6 +109,12 @@ public class MockSource implements Source<Integer, MockSourceSplit, Set<MockSour
     @Override
     public SimpleVersionedSerializer<Set<MockSourceSplit>> getEnumeratorCheckpointSerializer() {
         return new MockSplitEnumeratorCheckpointSerializer();
+    }
+
+    @Override
+    public SimpleVersionedSerializer<Map<String, SplitsAssignment.SplitAssignmentStatus>>
+            getSplitWithStatusSerializer() {
+        return new MockSourceSplitWithStatusSerializer();
     }
 
     public static Builder continuous(int numSplits) {

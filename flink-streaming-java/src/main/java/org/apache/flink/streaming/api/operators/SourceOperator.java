@@ -29,6 +29,7 @@ import org.apache.flink.api.connector.source.SourceEvent;
 import org.apache.flink.api.connector.source.SourceReader;
 import org.apache.flink.api.connector.source.SourceReaderContext;
 import org.apache.flink.api.connector.source.SourceSplit;
+import org.apache.flink.api.connector.source.SplitsAssignment;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.MetricOptions;
 import org.apache.flink.core.io.InputStatus;
@@ -175,6 +176,10 @@ public class SourceOperator<OUT, SplitT extends SourceSplit> extends AbstractStr
     private final Map<String, Long> splitCurrentWatermarks = new HashMap<>();
     private final Set<String> currentlyPausedSplits = new HashSet<>();
 
+    /** a {@link SimpleVersionedSerializer} for splits with status. */
+    private final SimpleVersionedSerializer<Map<String, SplitsAssignment.SplitAssignmentStatus>>
+            splitWithStatusSerializer;
+
     private enum OperatingMode {
         READING,
         WAITING_FOR_ALIGNMENT,
@@ -207,7 +212,9 @@ public class SourceOperator<OUT, SplitT extends SourceSplit> extends AbstractStr
             Configuration configuration,
             String localHostname,
             boolean emitProgressiveWatermarks,
-            CanEmitBatchOfRecordsChecker canEmitBatchOfRecords) {
+            CanEmitBatchOfRecordsChecker canEmitBatchOfRecords,
+            SimpleVersionedSerializer<Map<String, SplitsAssignment.SplitAssignmentStatus>>
+                    splitWithStatusSerializer) {
 
         this.readerFactory = checkNotNull(readerFactory);
         this.operatorEventGateway = checkNotNull(operatorEventGateway);
@@ -221,6 +228,7 @@ public class SourceOperator<OUT, SplitT extends SourceSplit> extends AbstractStr
         this.watermarkAlignmentParams = watermarkStrategy.getAlignmentParameters();
         this.allowUnalignedSourceSplits = configuration.get(ALLOW_UNALIGNED_SOURCE_SPLITS);
         this.canEmitBatchOfRecords = checkNotNull(canEmitBatchOfRecords);
+        this.splitWithStatusSerializer = splitWithStatusSerializer;
     }
 
     @Override
@@ -715,6 +723,12 @@ public class SourceOperator<OUT, SplitT extends SourceSplit> extends AbstractStr
     @VisibleForTesting
     public SourceReader<OUT, SplitT> getSourceReader() {
         return sourceReader;
+    }
+
+    /** Get serializer for splits with status. */
+    public SimpleVersionedSerializer<Map<String, SplitsAssignment.SplitAssignmentStatus>>
+            getSplitWithStatusSerializer() {
+        return splitWithStatusSerializer;
     }
 
     @VisibleForTesting

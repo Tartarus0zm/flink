@@ -277,7 +277,8 @@ public class StreamingJobRecoveryTest {
                                     slotOffer1,
                                     null,
                                     null,
-                                    null));
+                                    null,
+                                    Collections.emptyMap()));
 
             final SlotOffer slotOffer2 = new SlotOffer(new AllocationID(), 1, ResourceProfile.ANY);
             final ExecutionVertexID executionVertexId2 =
@@ -292,7 +293,8 @@ public class StreamingJobRecoveryTest {
                                     slotOffer2,
                                     null,
                                     null,
-                                    null));
+                                    null,
+                                    Collections.emptyMap()));
 
             final SlotOffer slotOffer3 = new SlotOffer(new AllocationID(), 2, ResourceProfile.ANY);
             final ExecutionVertexID executionVertexId3 =
@@ -307,7 +309,8 @@ public class StreamingJobRecoveryTest {
                                     slotOffer3,
                                     null,
                                     null,
-                                    null));
+                                    null,
+                                    Collections.emptyMap()));
 
             // start fetch tasks and then register tm1
             final TestingTaskExecutorGateway taskExecutorGateway1 =

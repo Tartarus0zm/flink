@@ -21,6 +21,7 @@ import org.apache.flink.annotation.Internal;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.operators.MailboxExecutor;
 import org.apache.flink.api.common.operators.ProcessingTimeService.ProcessingTimeCallback;
+import org.apache.flink.api.connector.source.SplitsAssignment;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.StateChangelogOptionsInternal;
 import org.apache.flink.configuration.TaskManagerOptions;
@@ -82,6 +83,7 @@ import org.apache.flink.streaming.api.graph.NonChainedOutput;
 import org.apache.flink.streaming.api.graph.StreamConfig;
 import org.apache.flink.streaming.api.operators.InternalTimeServiceManager;
 import org.apache.flink.streaming.api.operators.InternalTimeServiceManagerImpl;
+import org.apache.flink.streaming.api.operators.SourceOperator;
 import org.apache.flink.streaming.api.operators.StreamOperator;
 import org.apache.flink.streaming.api.operators.StreamTaskStateInitializer;
 import org.apache.flink.streaming.api.operators.StreamTaskStateInitializerImpl;
@@ -125,8 +127,10 @@ import javax.annotation.concurrent.GuardedBy;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
@@ -142,6 +146,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 import static org.apache.flink.configuration.TaskManagerOptions.BUFFER_DEBLOAT_PERIOD;
+import static org.apache.flink.runtime.source.coordinator.SourceCoordinatorSerdeUtils.serializeSplitWithStatus;
 import static org.apache.flink.util.ExceptionUtils.firstOrSuppressed;
 import static org.apache.flink.util.Preconditions.checkState;
 import static org.apache.flink.util.concurrent.FutureUtils.assertNoException;
@@ -1504,6 +1509,40 @@ public abstract class StreamTask<OUT, OP extends StreamOperator<OUT>>
         } catch (RejectedExecutionException e) {
             // this happens during shutdown, we can swallow this
         }
+    }
+
+    @Override
+    public Map<OperatorID, byte[]> getCoordinatedOperatorsStates() {
+        Map<OperatorID, byte[]> coordinatedOperatorsStates = new HashMap<>();
+        for (StreamOperatorWrapper<?, ?> operatorWrapper : operatorChain.getAllOperators()) {
+            if (!operatorWrapper.isClosed()) {
+                StreamOperator streamOperator = operatorWrapper.getStreamOperator();
+                if (streamOperator instanceof SourceOperator) {
+                    SourceOperator operator = (SourceOperator) streamOperator;
+                    OperatorID operatorID = operator.getOperatorID();
+                    Map<String, SplitsAssignment.SplitAssignmentStatus> splitsWithStatus =
+                            operator.getSourceReader().getStatedSplits();
+                    String readerClass = operator.getSourceReader().getClass().getSimpleName();
+                    // serialize and put into the map
+                    try {
+                        byte[] splitWithStatusBytes =
+                                serializeSplitWithStatus(
+                                        readerClass,
+                                        splitsWithStatus,
+                                        operator.getSplitWithStatusSerializer());
+                        coordinatedOperatorsStates.put(operatorID, splitWithStatusBytes);
+                    } catch (Exception e) {
+                        throw new FlinkRuntimeException(
+                                "Error while trying to serialize split with status.", e);
+                    }
+                } else {
+                    LOG.info(
+                            "Operator {} is not a source operator, skip to fetch coordinated states.",
+                            streamOperator.getOperatorID());
+                }
+            }
+        }
+        return coordinatedOperatorsStates;
     }
 
     // ------------------------------------------------------------------------

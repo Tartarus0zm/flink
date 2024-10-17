@@ -23,10 +23,12 @@ import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.executiongraph.IOMetrics;
+import org.apache.flink.runtime.jobgraph.OperatorID;
 import org.apache.flink.runtime.jobmaster.SlotRequestId;
 import org.apache.flink.runtime.taskexecutor.slot.SlotOffer;
 
 import java.io.Serializable;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -44,6 +46,7 @@ public class TaskExecutionInfo implements Serializable {
     private final AccumulatorSnapshot accumulatorSnapshot;
     private final IOMetrics ioMetricsSnapshot;
     private final SlotRequestId slotRequestId;
+    private final Map<OperatorID, byte[]> operatorStates;
 
     public TaskExecutionInfo(
             ResourceID taskManagerResourceID,
@@ -53,7 +56,8 @@ public class TaskExecutionInfo implements Serializable {
             SlotOffer boundSlot,
             AccumulatorSnapshot accumulatorSnapshot,
             IOMetrics ioMetricsSnapshot,
-            SlotRequestId slotRequestId) {
+            SlotRequestId slotRequestId,
+            Map<OperatorID, byte[]> operatorStates) {
         this.taskManagerResourceID = taskManagerResourceID;
         this.executionState = executionState;
         this.createTimestamp = createTimestamp;
@@ -62,6 +66,7 @@ public class TaskExecutionInfo implements Serializable {
         this.accumulatorSnapshot = accumulatorSnapshot;
         this.ioMetricsSnapshot = ioMetricsSnapshot;
         this.slotRequestId = slotRequestId;
+        this.operatorStates = operatorStates;
     }
 
     public ResourceID getTaskManagerResourceID() {
@@ -94,6 +99,10 @@ public class TaskExecutionInfo implements Serializable {
 
     public SlotRequestId getSlotRequestId() {
         return slotRequestId;
+    }
+
+    public Map<OperatorID, byte[]> getOperatorStates() {
+        return operatorStates;
     }
 
     @Override

@@ -21,12 +21,15 @@ package org.apache.flink.api.connector.source.mocks;
 import org.apache.flink.api.connector.source.ReaderOutput;
 import org.apache.flink.api.connector.source.SourceEvent;
 import org.apache.flink.api.connector.source.SourceReader;
+import org.apache.flink.api.connector.source.SplitsAssignment;
 import org.apache.flink.core.io.InputStatus;
 
 import javax.annotation.concurrent.GuardedBy;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 /** A mock {@link SourceReader} for unit tests. */
@@ -181,6 +184,17 @@ public class MockSourceReader implements SourceReader<Integer, MockSourceSplit> 
     @Override
     public void handleSourceEvents(SourceEvent sourceEvent) {
         receivedSourceEvents.add(sourceEvent);
+    }
+
+    @Override
+    public Map<String, SplitsAssignment.SplitAssignmentStatus> getStatedSplits() {
+        Map<String, SplitsAssignment.SplitAssignmentStatus> splitsWithStatus = new HashMap<>();
+        assignedSplits.forEach(
+                assignedSplits ->
+                        splitsWithStatus.put(
+                                assignedSplits.splitId(),
+                                SplitsAssignment.SplitAssignmentStatus.ASSIGNED));
+        return splitsWithStatus;
     }
 
     // --------------- methods for unit tests ---------------

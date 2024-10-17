@@ -1729,6 +1729,31 @@ public class Task
         }
     }
 
+    /**
+     * Get states from coordinated operators.
+     *
+     * @return serialized operator splits and {@link
+     *     org.apache.flink.api.connector.source.SplitsAssignment.SplitAssignmentStatus} mapped by
+     *     {@link OperatorID}
+     */
+    public Map<OperatorID, byte[]> getCoordinatedStates() {
+        final TaskInvokable invokable = this.invokable;
+
+        if (invokable == null) {
+            LOG.error("TaskInvokable is null");
+            return Collections.emptyMap();
+        }
+
+        if (invokable instanceof CoordinatedTask) {
+            try {
+                return ((CoordinatedTask) invokable).getCoordinatedOperatorsStates();
+            } catch (Throwable t) {
+                LOG.error("Error while fetching all coordinated states", t);
+            }
+        }
+        return Collections.emptyMap();
+    }
+
     // ------------------------------------------------------------------------
     //  Utilities
     // ------------------------------------------------------------------------

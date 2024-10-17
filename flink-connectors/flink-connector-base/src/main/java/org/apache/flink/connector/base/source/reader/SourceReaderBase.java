@@ -26,6 +26,7 @@ import org.apache.flink.api.connector.source.SourceOutput;
 import org.apache.flink.api.connector.source.SourceReader;
 import org.apache.flink.api.connector.source.SourceReaderContext;
 import org.apache.flink.api.connector.source.SourceSplit;
+import org.apache.flink.api.connector.source.SplitsAssignment;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.connector.base.source.reader.fetcher.SplitFetcherManager;
 import org.apache.flink.connector.base.source.reader.splitreader.SplitReader;
@@ -294,6 +295,17 @@ public abstract class SourceReaderBase<E, T, SplitT extends SourceSplit, SplitSt
     public void close() throws Exception {
         LOG.info("Closing Source Reader.");
         splitFetcherManager.close(options.sourceReaderCloseTimeout);
+    }
+
+    @Override
+    public Map<String, SplitsAssignment.SplitAssignmentStatus> getStatedSplits() {
+        Map<String, SplitsAssignment.SplitAssignmentStatus> splitsWithStatus = new HashMap<>();
+        splitStates.forEach(
+                (id, context) ->
+                        splitsWithStatus.put(
+                                toSplitType(id, context.state).splitId(),
+                                SplitsAssignment.SplitAssignmentStatus.ASSIGNED));
+        return splitsWithStatus;
     }
 
     /**

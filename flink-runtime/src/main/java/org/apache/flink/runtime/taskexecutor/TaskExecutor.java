@@ -1943,7 +1943,8 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
                 slotOffer,
                 currentTask.getAccumulatorRegistry().getSnapshot(),
                 currentTask.getMetricGroup().getIOMetricGroup().createSnapshot(),
-                slotRequestId);
+                slotRequestId,
+                currentTask.getCoordinatedStates());
     }
 
     private void closeJob(JobTable.Job job, Exception cause) {

@@ -54,4 +54,11 @@ public final class SplitsAssignment<SplitT extends SourceSplit> {
     public String toString() {
         return assignment.toString();
     }
+
+    /** To identify the assignment status for split assignment. */
+    public enum SplitAssignmentStatus {
+        ASSIGNED,
+        UNASSIGNED,
+        FINISHED
+    }
 }

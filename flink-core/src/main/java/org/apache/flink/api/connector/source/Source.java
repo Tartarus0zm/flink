@@ -19,8 +19,11 @@
 package org.apache.flink.api.connector.source;
 
 import org.apache.flink.annotation.Public;
+import org.apache.flink.annotation.PublicEvolving;
 import org.apache.flink.core.io.SimpleVersionedSerializer;
 import org.apache.flink.util.KwaiConstants;
+
+import java.util.Map;
 
 /**
  * The interface for Source. It acts like a factory class that helps construct the {@link
@@ -88,5 +91,18 @@ public interface Source<T, SplitT extends SourceSplit, EnumChkT>
     /** Use this name for operator default name. */
     default String getName() {
         return KwaiConstants.KWAI_SOURCE_OPERATOR_NAME_DEFAULT;
+    }
+
+    /**
+     * Creates serializer for source splits with split assignment status, used in master failure
+     * recovery, reporting split assignment status to help rebuilding latest state for source
+     * enumerator.
+     *
+     * @return the serializer for splits with status
+     */
+    @PublicEvolving
+    default SimpleVersionedSerializer<Map<String, SplitsAssignment.SplitAssignmentStatus>>
+            getSplitWithStatusSerializer() {
+        return new DummySplitWithStatusSerializer();
     }
 }

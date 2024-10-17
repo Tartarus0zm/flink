@@ -18,12 +18,14 @@ limitations under the License.
 
 package org.apache.flink.streaming.api.operators;
 
+import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.eventtime.WatermarkStrategy;
 import org.apache.flink.api.connector.source.Boundedness;
 import org.apache.flink.api.connector.source.Source;
 import org.apache.flink.api.connector.source.SourceReader;
 import org.apache.flink.api.connector.source.SourceReaderContext;
 import org.apache.flink.api.connector.source.SourceSplit;
+import org.apache.flink.api.connector.source.SplitsAssignment;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.core.io.SimpleVersionedSerializer;
 import org.apache.flink.runtime.jobgraph.OperatorID;
@@ -36,6 +38,8 @@ import org.apache.flink.streaming.runtime.tasks.StreamTask.CanEmitBatchOfRecords
 import org.apache.flink.util.function.FunctionWithException;
 
 import javax.annotation.Nullable;
+
+import java.util.Map;
 
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
@@ -115,7 +119,8 @@ public class SourceOperatorFactory<OUT> extends AbstractStreamOperatorFactory<OU
                                 .getTaskManagerInfo()
                                 .getTaskManagerExternalAddress(),
                         emitProgressiveWatermarks,
-                        parameters.getContainingTask().getCanEmitBatchOfRecords());
+                        parameters.getContainingTask().getCanEmitBatchOfRecords(),
+                        source.getSplitWithStatusSerializer());
 
         sourceOperator.setup(
                 parameters.getContainingTask(),
@@ -153,6 +158,11 @@ public class SourceOperatorFactory<OUT> extends AbstractStreamOperatorFactory<OU
         return true;
     }
 
+    @VisibleForTesting
+    public Source<OUT, ?, ?> getSource() {
+        return source;
+    }
+
     /**
      * This is a utility method to conjure up a "SplitT" generics variable binding so that we can
      * construct the SourceOperator without resorting to "all raw types". That way, this methods
@@ -171,7 +181,9 @@ public class SourceOperatorFactory<OUT> extends AbstractStreamOperatorFactory<OU
                     Configuration config,
                     String localHostName,
                     boolean emitProgressiveWatermarks,
-                    CanEmitBatchOfRecordsChecker canEmitBatchOfRecords) {
+                    CanEmitBatchOfRecordsChecker canEmitBatchOfRecords,
+                    SimpleVersionedSerializer<Map<String, SplitsAssignment.SplitAssignmentStatus>>
+                            splitWithStatusSerializer) {
 
         // jumping through generics hoops: cast the generics away to then cast them back more
         // strictly typed
@@ -193,6 +205,7 @@ public class SourceOperatorFactory<OUT> extends AbstractStreamOperatorFactory<OU
                 config,
                 localHostName,
                 emitProgressiveWatermarks,
-                canEmitBatchOfRecords);
+                canEmitBatchOfRecords,
+                splitWithStatusSerializer);
     }
 }

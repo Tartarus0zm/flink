@@ -21,6 +21,7 @@ package org.apache.flink.connector.kafka.source.reader;
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.connector.source.SourceReaderContext;
+import org.apache.flink.api.connector.source.SplitsAssignment;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.connector.base.source.reader.RecordEmitter;
 import org.apache.flink.connector.base.source.reader.RecordsWithSplitIds;
@@ -312,6 +313,14 @@ public class KafkaSourceReader<T>
             currentPeriodicCommitOffsetsHandler.cancel(true);
             currentPeriodicCommitOffsetsHandler = null;
         }
+    }
+
+    public Map<String, SplitsAssignment.SplitAssignmentStatus> getStatedSplits() {
+        Map<String, SplitsAssignment.SplitAssignmentStatus> splits = super.getStatedSplits();
+        offsetsOfFinishedSplits.forEach(
+                (tp, offsetAndMetadata) ->
+                        splits.put(tp.toString(), SplitsAssignment.SplitAssignmentStatus.FINISHED));
+        return splits;
     }
 
     // ------------------------

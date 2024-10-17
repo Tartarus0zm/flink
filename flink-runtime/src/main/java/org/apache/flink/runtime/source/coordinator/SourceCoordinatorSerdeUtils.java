@@ -18,6 +18,8 @@ limitations under the License.
 
 package org.apache.flink.runtime.source.coordinator;
 
+import org.apache.flink.api.connector.source.SplitsAssignment;
+import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.core.io.SimpleVersionedSerializer;
 import org.apache.flink.core.memory.DataInputViewStreamWrapper;
 import org.apache.flink.core.memory.DataOutputViewStreamWrapper;
@@ -115,6 +117,44 @@ public class SourceCoordinatorSerdeUtils {
             }
 
             return assignments;
+        }
+    }
+
+    public static byte[] serializeSplitWithStatus(
+            final String readerClass,
+            final Map<String, SplitsAssignment.SplitAssignmentStatus> splitWithStatus,
+            final SimpleVersionedSerializer splitStatesSerializer)
+            throws Exception {
+
+        try (ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                DataOutputStream out = new DataOutputViewStreamWrapper(baos)) {
+            out.writeInt(splitStatesSerializer.getVersion());
+            out.writeUTF(readerClass);
+            byte[] serialziedSplitWithStatus = splitStatesSerializer.serialize(splitWithStatus);
+            out.writeInt(serialziedSplitWithStatus.length);
+            out.write(serialziedSplitWithStatus);
+            out.flush();
+            return baos.toByteArray();
+        }
+    }
+
+    public static Tuple2<String, Map<String, SplitsAssignment.SplitAssignmentStatus>>
+            deserializeSplitWithStatus(
+                    byte[] splitWithStatusData,
+                    SimpleVersionedSerializer<Map<String, SplitsAssignment.SplitAssignmentStatus>>
+                            splitWithStatusSerializer)
+                    throws IOException {
+
+        try (ByteArrayInputStream bais = new ByteArrayInputStream(splitWithStatusData);
+                DataInputStream in = new DataInputViewStreamWrapper(bais)) {
+            int splitWithStatusSerializerVersion = in.readInt();
+            String readerClass = in.readUTF();
+            int serializedDataSize = in.readInt();
+            byte[] serialized = readBytes(in, serializedDataSize);
+            Map<String, SplitsAssignment.SplitAssignmentStatus> splitWithStatus =
+                    splitWithStatusSerializer.deserialize(
+                            splitWithStatusSerializerVersion, serialized);
+            return new Tuple2(readerClass, splitWithStatus);
         }
     }
 }

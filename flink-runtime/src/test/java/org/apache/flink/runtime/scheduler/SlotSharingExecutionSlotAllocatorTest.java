@@ -41,6 +41,7 @@ import org.apache.flink.util.function.BiConsumerWithException;
 import org.junit.jupiter.api.Test;
 
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -505,7 +506,8 @@ class SlotSharingExecutionSlotAllocatorTest extends ExecutionSlotAllocatorTestin
                         slotOffer,
                         null,
                         null,
-                        slotRequestId);
+                        slotRequestId,
+                        Collections.emptyMap());
 
         TaskExecutionInfo taskExecutionInfo2 =
                 new TaskExecutionInfo(
@@ -516,7 +518,8 @@ class SlotSharingExecutionSlotAllocatorTest extends ExecutionSlotAllocatorTestin
                         slotOffer,
                         null,
                         null,
-                        slotRequestId);
+                        slotRequestId,
+                        Collections.emptyMap());
 
         slotOffers.put(EV1, taskExecutionInfo1);
         slotOffers.put(EV2, taskExecutionInfo2);
