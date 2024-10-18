@@ -490,6 +490,36 @@ public class RpcEndpointTest {
         }
     }
 
+    /** Test schedule task when the RPC is running. */
+    @Test
+    public void testScheduleTaskAfterStart() throws InterruptedException, ExecutionException {
+        final RpcEndpoint endpoint = new BaseEndpoint(rpcService);
+        final CompletableFuture<Void> taskCompletedFuture = new CompletableFuture<>();
+        try {
+            final Duration expectedDelay = Duration.ofSeconds(0);
+            ScheduledFuture<?> future =
+                    endpoint.getMainThreadExecutor()
+                            .schedule(
+                                    () -> taskCompletedFuture.complete(null),
+                                    expectedDelay.toMillis(),
+                                    TimeUnit.MILLISECONDS);
+            assertThrows(
+                    TimeoutException.class,
+                    () ->
+                            taskCompletedFuture.get(
+                                    expectedDelay.toMillis() + 3000L, TimeUnit.MILLISECONDS));
+            assertFalse(taskCompletedFuture.isDone());
+            assertFalse(future.isDone());
+
+            endpoint.start();
+
+            taskCompletedFuture.get();
+        } finally {
+            RpcUtils.terminateRpcEndpoint(endpoint);
+            endpoint.validateResourceClosed();
+        }
+    }
+
     private static class TestMainThreadExecutable implements MainThreadExecutable {
 
         private final Consumer<Runnable> scheduleRunAsyncConsumer;
