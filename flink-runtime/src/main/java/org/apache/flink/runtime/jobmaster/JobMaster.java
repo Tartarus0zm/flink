@@ -247,8 +247,6 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
 
     private HeartbeatManager<Void, Void> resourceManagerHeartbeatManager;
 
-    private boolean isAllTasksRunningOrFinished = false;
-
     private final BlocklistHandler blocklistHandler;
 
     private final Map<ResultPartitionID, PartitionWithMetrics> fetchedPartitionsWithMetrics =
@@ -648,10 +646,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
             checkNotNull(taskExecutionState, "taskExecutionState");
 
             if (schedulerNG.updateTaskExecutionState(taskExecutionState)) {
-                if (schedulerNG.operateIfAllTasksRunningOrFinished()) {
-                    log.info("All tasks running or finished.");
-                    isAllTasksRunningOrFinished = true;
-                }
+                schedulerNG.operateIfAllTasksRunningOrFinished();
                 return CompletableFuture.completedFuture(Acknowledge.get());
             } else {
                 taskExecutionException =
@@ -1485,7 +1480,13 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
 
         // TODO: Distinguish between job termination which should free all slots and a loss of
         // leadership which should keep the slots
-        slotPoolService.close();
+        if (schedulerNG.doubleCheckAllTasksRunningOrFinished()
+                ? !jobMasterConfiguration
+                        .getConfiguration()
+                        .get(ExecutionOptions.JOB_RECOVERY_ENABLED)
+                : true) {
+            slotPoolService.close();
+        }
 
         stopHeartbeatServices();
 
@@ -1515,7 +1516,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
             disconnectTaskManager(
                     taskManagerResourceId,
                     cause,
-                    isAllTasksRunningOrFinished
+                    schedulerNG.doubleCheckAllTasksRunningOrFinished()
                             ? !jobMasterConfiguration
                                     .getConfiguration()
                                     .get(ExecutionOptions.JOB_RECOVERY_ENABLED)
@@ -1605,7 +1606,6 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
                 || jobStatus == JobStatus.CANCELLING) {
             log.info("Job run into an unrecoverable status {}.", jobStatus);
             schedulerNG.onJobRunIntoUnRecoverable();
-            isAllTasksRunningOrFinished = false;
         }
     }
 

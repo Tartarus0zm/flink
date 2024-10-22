@@ -110,7 +110,7 @@ public class DefaultSchedulerCheckpointCoordinatorTest extends TestLogger {
         assertThat(checkpointCoordinator, Matchers.notNullValue());
         assertThat(checkpointCoordinator.isShutdown(), is(false));
 
-        graph.suspend(new Exception("Test Exception"));
+        graph.suspend(new Exception("Test Exception"), true);
 
         scheduler.closeAsync().get();
 

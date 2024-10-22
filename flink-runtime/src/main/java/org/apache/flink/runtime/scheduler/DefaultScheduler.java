@@ -350,7 +350,24 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 
     @Override
     public void onJobRunIntoUnRecoverable() {
+        isAllTasksRunningOrFinished = false;
         jobRecoveryHandler.onJobRunIntoUnRecoverable();
+    }
+
+    @Override
+    public void onAllTasksRunningOrFinished() {
+        isAllTasksRunningOrFinished = true;
+        jobRecoveryHandler.onAllTasksRunningOrFinished();
+    }
+
+    @Override
+    public boolean doubleCheckAllTasksRunningOrFinished() {
+        if (!isAllTasksRunningOrFinished) {
+            if (jobRecoveryHandler.needRecover()) {
+                isAllTasksRunningOrFinished = true;
+            }
+        }
+        return isAllTasksRunningOrFinished;
     }
 
     @Override
@@ -361,14 +378,20 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
     }
 
     @Override
-    public boolean operateIfAllTasksRunningOrFinished() {
+    public void operateIfAllTasksRunningOrFinished() {
+        if (wholeGraphRunningOrFinished()) {
+            log.info("All tasks running or finished.");
+            onAllTasksRunningOrFinished();
+        }
+    }
+
+    public boolean wholeGraphRunningOrFinished() {
         for (ExecutionVertex executionVertex : getExecutionGraph().getAllExecutionVertices()) {
             if (executionVertex.getExecutionState() != ExecutionState.RUNNING
                     && executionVertex.getExecutionState() != ExecutionState.FINISHED) {
                 return false;
             }
         }
-        jobRecoveryHandler.onAllTasksRunningOrFinished();
         return true;
     }
 
@@ -918,6 +941,16 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
         @Override
         public void recoverScheduledRegions(Set<ExecutionVertexID> verticesRecovered) {
             schedulingStrategy.recoverScheduledRegions(verticesRecovered);
+        }
+
+        @Override
+        public void onAllTasksRunningOrFinished() {
+            DefaultScheduler.this.onAllTasksRunningOrFinished();
+        }
+
+        @Override
+        public boolean isAllTasksRunningOrFinished() {
+            return DefaultScheduler.this.wholeGraphRunningOrFinished();
         }
     }
 }

@@ -123,4 +123,14 @@ public interface JobRecoveryContext {
      * @param verticesRecovered vertices recovered in master failure recovering.
      */
     void recoverScheduledRegions(Set<ExecutionVertexID> verticesRecovered);
+
+    /** Callback for scheduler behaviour when all tasks running or finished. */
+    void onAllTasksRunningOrFinished();
+
+    /**
+     * Check all tasks in graph are in running or finished state.
+     *
+     * @return true if all tasks in graph are in running or finished state
+     */
+    boolean isAllTasksRunningOrFinished();
 }

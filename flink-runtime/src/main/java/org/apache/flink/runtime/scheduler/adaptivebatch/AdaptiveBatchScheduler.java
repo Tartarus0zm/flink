@@ -971,5 +971,15 @@ public class AdaptiveBatchScheduler extends DefaultScheduler {
         public void recoverScheduledRegions(Set<ExecutionVertexID> verticesRecovered) {
             throw new UnsupportedOperationException("Not implemented yet.");
         }
+
+        @Override
+        public void onAllTasksRunningOrFinished() {
+            throw new UnsupportedOperationException("Not implemented yet.");
+        }
+
+        @Override
+        public boolean isAllTasksRunningOrFinished() {
+            return false;
+        }
     }
 }

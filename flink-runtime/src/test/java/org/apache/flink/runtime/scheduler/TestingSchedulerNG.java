@@ -308,6 +308,16 @@ public class TestingSchedulerNG implements SchedulerNG {
         // do nothing
     }
 
+    @Override
+    public void onAllTasksRunningOrFinished() {
+        // do nothing
+    }
+
+    @Override
+    public boolean doubleCheckAllTasksRunningOrFinished() {
+        return false;
+    }
+
     public static Builder newBuilder() {
         return new Builder();
     }

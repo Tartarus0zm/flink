@@ -25,6 +25,7 @@ import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.configuration.BlocklistOptions;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.ExecutionOptions;
 import org.apache.flink.configuration.MetricOptions;
 import org.apache.flink.configuration.WebOptions;
 import org.apache.flink.core.execution.CheckpointType;
@@ -189,6 +190,10 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
 
     protected final Duration blocklistTimeoutDuration;
 
+    private final boolean jobRecoveryEnabled;
+
+    protected boolean isAllTasksRunningOrFinished = false;
+
     public SchedulerBase(
             final Logger log,
             final JobGraph jobGraph,
@@ -266,6 +271,8 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
                         jobMasterConfiguration.getInteger(WebOptions.MAX_EXCEPTION_HISTORY_SIZE));
 
         this.vertexEndOfDataListener = new VertexEndOfDataListener(executionGraph);
+        this.jobRecoveryEnabled =
+                jobMasterConfiguration.getBoolean(ExecutionOptions.JOB_RECOVERY_ENABLED);
     }
 
     private void shutDownCheckpointServices(JobStatus jobStatus) {
@@ -807,7 +814,8 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
 
         incrementVersionsOfAllVertices();
         cancelAllPendingSlotRequestsInternal();
-        executionGraph.suspend(cause);
+        executionGraph.suspend(
+                cause, doubleCheckAllTasksRunningOrFinished() ? !jobRecoveryEnabled : true);
         operatorCoordinatorHandler.disposeAllOperatorCoordinators();
         return checkpointServicesShutdownFuture;
     }

@@ -180,8 +180,9 @@ public interface ExecutionGraph extends AccessExecutionGraph {
      * another JobManager.
      *
      * @param suspensionCause Cause of the suspension
+     * @param releaseTasks whether need to release tasks on TaskManager
      */
-    void suspend(Throwable suspensionCause);
+    void suspend(Throwable suspensionCause, boolean releaseTasks);
 
     void failJob(Throwable cause, long timestamp);
 

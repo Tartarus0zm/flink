@@ -508,6 +508,13 @@ public class DefaultJobRecoveryHandler implements JobRecoveryHandler, JobEventRe
                     context.recoverScheduledRegions(
                             Sets.union(reconcileResult.tasksFetched, reconcileResult.tasksMissing));
 
+                    // all tasks running or finished
+                    if (reconcileResult.tasksMissing.isEmpty()
+                            && tasksUnknown.isEmpty()
+                            && context.isAllTasksRunningOrFinished()) {
+                        context.onAllTasksRunningOrFinished();
+                    }
+
                     // step4: handle missed and unknown executions
                     log.info(
                             "Start to handle unknown vertices {} and missing vertices {}",

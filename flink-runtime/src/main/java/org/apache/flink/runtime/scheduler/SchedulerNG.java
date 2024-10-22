@@ -133,8 +133,9 @@ public interface SchedulerNG extends GlobalFailureHandler, AutoCloseableAsync {
      */
     void evictTasksOnBlockedTaskManager(Collection<ResourceID> blockedTaskManagerIds);
 
-    default boolean operateIfAllTasksRunningOrFinished() {
-        return false;
+    /** Operate if all tasks are in running or finished state. */
+    default void operateIfAllTasksRunningOrFinished() {
+        // do nothing
     }
 
     // ------------------------------------------------------------------------------------
@@ -271,6 +272,12 @@ public interface SchedulerNG extends GlobalFailureHandler, AutoCloseableAsync {
 
     /** Scheduler behaviour when job ran into an un-recoverable status. */
     void onJobRunIntoUnRecoverable();
+
+    /** Scheduler behaviour when all tasks running or finished. */
+    void onAllTasksRunningOrFinished();
+
+    /** Check if all tasks are running or finished. */
+    boolean doubleCheckAllTasksRunningOrFinished();
 
     /**
      * Recover {@link SharedSlot}s from {@SlotOffer}s reported by taskManagers.

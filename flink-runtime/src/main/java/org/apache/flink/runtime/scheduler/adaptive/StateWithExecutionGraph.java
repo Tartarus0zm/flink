@@ -180,7 +180,7 @@ abstract class StateWithExecutionGraph implements State {
      *     is passed.
      */
     protected void suspend(Throwable cause, @Nullable JobStatus statusOverride) {
-        executionGraph.suspend(cause);
+        executionGraph.suspend(cause, true);
         Preconditions.checkState(executionGraph.getState().isTerminalState());
         context.goToFinished(ArchivedExecutionGraph.createFrom(executionGraph, statusOverride));
     }

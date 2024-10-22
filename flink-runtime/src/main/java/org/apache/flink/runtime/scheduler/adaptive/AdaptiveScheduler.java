@@ -849,9 +849,19 @@ public class AdaptiveScheduler
     }
 
     @Override
+    public void onAllTasksRunningOrFinished() {
+        // do nothing
+    }
+
+    @Override
     public void evictTasksOnBlockedTaskManager(Collection<ResourceID> blockedTaskManagerIds) {
         throw new UnsupportedOperationException(
                 "Adaptive scheduler do not support evict tasks on blocked taskmanager");
+    }
+
+    @Override
+    public boolean doubleCheckAllTasksRunningOrFinished() {
+        return false;
     }
 
     // ----------------------------------------------------------------

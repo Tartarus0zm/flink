@@ -153,7 +153,7 @@ class StateTrackingMockExecutionGraph implements ExecutionGraph {
     }
 
     @Override
-    public void suspend(Throwable suspensionCause) {
+    public void suspend(Throwable suspensionCause, boolean ignore) {
         transitionToState(JobStatus.SUSPENDED);
     }
 

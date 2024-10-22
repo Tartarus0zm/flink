@@ -1054,7 +1054,7 @@ public class DefaultExecutionGraph implements ExecutionGraph, InternalExecutionG
     }
 
     @Override
-    public void suspend(Throwable suspensionCause) {
+    public void suspend(Throwable suspensionCause, boolean releaseTasks) {
 
         assertRunningInJobMasterMainThread();
 
@@ -1064,8 +1064,12 @@ public class DefaultExecutionGraph implements ExecutionGraph, InternalExecutionG
         } else if (transitionState(state, JobStatus.SUSPENDED, suspensionCause)) {
             initFailureCause(suspensionCause, System.currentTimeMillis());
 
-            final CompletableFuture<Void> jobVerticesTerminationFuture =
-                    resetExecutionGraph(ExecutionJobVertex::suspend);
+            final CompletableFuture<Void> jobVerticesTerminationFuture;
+            if (releaseTasks) {
+                jobVerticesTerminationFuture = resetExecutionGraph(ExecutionJobVertex::suspend);
+            } else {
+                jobVerticesTerminationFuture = FutureUtils.completedVoidFuture();
+            }
 
             checkState(jobVerticesTerminationFuture.isDone(), "Suspend needs to happen atomically");
 
