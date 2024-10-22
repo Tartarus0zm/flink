@@ -22,35 +22,33 @@ import org.apache.flink.api.common.restartstrategy.RestartStrategies;
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.RestartStrategyOptions;
-import org.apache.flink.util.TestLogger;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static junit.framework.TestCase.assertEquals;
-import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.core.IsInstanceOf.instanceOf;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Unit tests for {@link RestartBackoffTimeStrategyFactoryLoader}. */
-public class RestartBackoffTimeStrategyFactoryLoaderTest extends TestLogger {
+class RestartBackoffTimeStrategyFactoryLoaderTest {
 
     private static final RestartStrategies.RestartStrategyConfiguration
             DEFAULT_JOB_LEVEL_RESTART_CONFIGURATION = RestartStrategies.fallBackRestart();
 
     @Test
-    public void testNoRestartStrategySpecifiedInJobConfig() {
+    void testNoRestartStrategySpecifiedInExecutionConfig() {
         final Configuration conf = new Configuration();
         conf.setString(RestartStrategyOptions.RESTART_STRATEGY, "failure-rate");
 
         final RestartBackoffTimeStrategy.Factory factory =
                 RestartBackoffTimeStrategyFactoryLoader.createRestartBackoffTimeStrategyFactory(
-                        RestartStrategies.noRestart(), conf, false);
+                        RestartStrategies.noRestart(), conf, conf, false);
 
-        assertEquals(
-                NoRestartBackoffTimeStrategy.NoRestartBackoffTimeStrategyFactory.INSTANCE, factory);
+        assertThat(NoRestartBackoffTimeStrategy.NoRestartBackoffTimeStrategyFactory.INSTANCE)
+                .isEqualTo(factory);
     }
 
     @Test
-    public void testFixedDelayRestartStrategySpecifiedInJobConfig() {
+    void testFixedDelayRestartStrategySpecifiedInExecutionConfig() {
         final Configuration conf = new Configuration();
         conf.setString(RestartStrategyOptions.RESTART_STRATEGY, "failure-rate");
 
@@ -58,17 +56,17 @@ public class RestartBackoffTimeStrategyFactoryLoaderTest extends TestLogger {
                 RestartBackoffTimeStrategyFactoryLoader.createRestartBackoffTimeStrategyFactory(
                         RestartStrategies.fixedDelayRestart(1, Time.milliseconds(1000)),
                         conf,
+                        conf,
                         false);
 
-        assertThat(
-                factory,
-                instanceOf(
+        assertThat(factory)
+                .isInstanceOf(
                         FixedDelayRestartBackoffTimeStrategy
-                                .FixedDelayRestartBackoffTimeStrategyFactory.class));
+                                .FixedDelayRestartBackoffTimeStrategyFactory.class);
     }
 
     @Test
-    public void testExponentialDelayRestartStrategySpecifiedInJobConfig() {
+    void testExponentialDelayRestartStrategySpecifiedInExecutionConfig() {
         final Configuration conf = new Configuration();
         conf.setString(RestartStrategyOptions.RESTART_STRATEGY, "failure-rate");
 
@@ -81,17 +79,17 @@ public class RestartBackoffTimeStrategyFactoryLoaderTest extends TestLogger {
                                 Time.milliseconds(2000),
                                 0),
                         conf,
+                        conf,
                         false);
 
-        assertThat(
-                factory,
-                instanceOf(
+        assertThat(factory)
+                .isInstanceOf(
                         ExponentialDelayRestartBackoffTimeStrategy
-                                .ExponentialDelayRestartBackoffTimeStrategyFactory.class));
+                                .ExponentialDelayRestartBackoffTimeStrategyFactory.class);
     }
 
     @Test
-    public void testFailureRateRestartStrategySpecifiedInJobConfig() {
+    void testFailureRateRestartStrategySpecifiedInExecutionConfig() {
         final Configuration conf = new Configuration();
         conf.setString(RestartStrategyOptions.RESTART_STRATEGY, "fixed-delay");
 
@@ -100,112 +98,202 @@ public class RestartBackoffTimeStrategyFactoryLoaderTest extends TestLogger {
                         RestartStrategies.failureRateRestart(
                                 1, Time.milliseconds(1000), Time.milliseconds(1000)),
                         conf,
+                        conf,
                         false);
 
-        assertThat(
-                factory,
-                instanceOf(
+        assertThat(factory)
+                .isInstanceOf(
                         FailureRateRestartBackoffTimeStrategy
-                                .FailureRateRestartBackoffTimeStrategyFactory.class));
+                                .FailureRateRestartBackoffTimeStrategyFactory.class);
     }
 
     @Test
-    public void testNoRestartStrategySpecifiedInClusterConfig() {
+    void testNoRestartStrategySpecifiedInJobConfig() {
+        final Configuration jobConf = new Configuration();
+        jobConf.setString(RestartStrategyOptions.RESTART_STRATEGY, "none");
+        final Configuration clusterConf = new Configuration();
+        clusterConf.setString(RestartStrategyOptions.RESTART_STRATEGY, "fixed-delay");
+
+        final RestartBackoffTimeStrategy.Factory factory =
+                RestartBackoffTimeStrategyFactoryLoader.createRestartBackoffTimeStrategyFactory(
+                        DEFAULT_JOB_LEVEL_RESTART_CONFIGURATION, jobConf, clusterConf, false);
+
+        assertThat(NoRestartBackoffTimeStrategy.NoRestartBackoffTimeStrategyFactory.INSTANCE)
+                .isEqualTo(factory);
+    }
+
+    @Test
+    void testFixedDelayStrategySpecifiedInJobConfig() {
+        final Configuration jobConf = new Configuration();
+        jobConf.setString(RestartStrategyOptions.RESTART_STRATEGY, "fixed-delay");
+        final Configuration clusterConf = new Configuration();
+        clusterConf.setString(RestartStrategyOptions.RESTART_STRATEGY, "exponential-delay");
+
+        final RestartBackoffTimeStrategy.Factory factory =
+                RestartBackoffTimeStrategyFactoryLoader.createRestartBackoffTimeStrategyFactory(
+                        DEFAULT_JOB_LEVEL_RESTART_CONFIGURATION, jobConf, clusterConf, false);
+
+        assertThat(factory)
+                .isInstanceOf(
+                        FixedDelayRestartBackoffTimeStrategy
+                                .FixedDelayRestartBackoffTimeStrategyFactory.class);
+    }
+
+    @Test
+    void testExponentialDelayStrategySpecifiedInJobConfig() {
+        final Configuration jobConf = new Configuration();
+        jobConf.setString(RestartStrategyOptions.RESTART_STRATEGY, "exponential-delay");
+        final Configuration clusterConf = new Configuration();
+        clusterConf.setString(RestartStrategyOptions.RESTART_STRATEGY, "failure-rate");
+
+        final RestartBackoffTimeStrategy.Factory factory =
+                RestartBackoffTimeStrategyFactoryLoader.createRestartBackoffTimeStrategyFactory(
+                        DEFAULT_JOB_LEVEL_RESTART_CONFIGURATION, jobConf, clusterConf, false);
+
+        assertThat(factory)
+                .isInstanceOf(
+                        ExponentialDelayRestartBackoffTimeStrategy
+                                .ExponentialDelayRestartBackoffTimeStrategyFactory.class);
+    }
+
+    @Test
+    void testFailureRateStrategySpecifiedInJobConfig() {
+        final Configuration jobConf = new Configuration();
+        jobConf.setString(RestartStrategyOptions.RESTART_STRATEGY, "failure-rate");
+        final Configuration clusterConf = new Configuration();
+        clusterConf.setString(RestartStrategyOptions.RESTART_STRATEGY, "fixed-delay");
+
+        final RestartBackoffTimeStrategy.Factory factory =
+                RestartBackoffTimeStrategyFactoryLoader.createRestartBackoffTimeStrategyFactory(
+                        DEFAULT_JOB_LEVEL_RESTART_CONFIGURATION, jobConf, clusterConf, false);
+
+        assertThat(factory)
+                .isInstanceOf(
+                        FailureRateRestartBackoffTimeStrategy
+                                .FailureRateRestartBackoffTimeStrategyFactory.class);
+    }
+
+    @Test
+    void testInvalidStrategySpecifiedInJobConfig() {
+        final Configuration conf = new Configuration();
+        conf.setString(RestartStrategyOptions.RESTART_STRATEGY, "invalid-strategy");
+
+        assertThatThrownBy(
+                        () ->
+                                RestartBackoffTimeStrategyFactoryLoader
+                                        .createRestartBackoffTimeStrategyFactory(
+                                                DEFAULT_JOB_LEVEL_RESTART_CONFIGURATION,
+                                                conf,
+                                                new Configuration(),
+                                                false))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void testNoRestartStrategySpecifiedInClusterConfig() {
         final Configuration conf = new Configuration();
         conf.setString(RestartStrategyOptions.RESTART_STRATEGY, "none");
 
         final RestartBackoffTimeStrategy.Factory factory =
                 RestartBackoffTimeStrategyFactoryLoader.createRestartBackoffTimeStrategyFactory(
-                        DEFAULT_JOB_LEVEL_RESTART_CONFIGURATION, conf, false);
+                        DEFAULT_JOB_LEVEL_RESTART_CONFIGURATION, new Configuration(), conf, false);
 
-        assertEquals(
-                NoRestartBackoffTimeStrategy.NoRestartBackoffTimeStrategyFactory.INSTANCE, factory);
+        assertThat(NoRestartBackoffTimeStrategy.NoRestartBackoffTimeStrategyFactory.INSTANCE)
+                .isEqualTo(factory);
     }
 
     @Test
-    public void testFixedDelayStrategySpecifiedInClusterConfig() {
+    void testFixedDelayStrategySpecifiedInClusterConfig() {
         final Configuration conf = new Configuration();
         conf.setString(RestartStrategyOptions.RESTART_STRATEGY, "fixed-delay");
 
         final RestartBackoffTimeStrategy.Factory factory =
                 RestartBackoffTimeStrategyFactoryLoader.createRestartBackoffTimeStrategyFactory(
-                        DEFAULT_JOB_LEVEL_RESTART_CONFIGURATION, conf, false);
+                        DEFAULT_JOB_LEVEL_RESTART_CONFIGURATION, new Configuration(), conf, false);
 
-        assertThat(
-                factory,
-                instanceOf(
+        assertThat(factory)
+                .isInstanceOf(
                         FixedDelayRestartBackoffTimeStrategy
-                                .FixedDelayRestartBackoffTimeStrategyFactory.class));
+                                .FixedDelayRestartBackoffTimeStrategyFactory.class);
     }
 
     @Test
-    public void testExponentialDelayStrategySpecifiedInClusterConfig() {
+    void testExponentialDelayStrategySpecifiedInClusterConfig() {
         final Configuration conf = new Configuration();
         conf.setString(RestartStrategyOptions.RESTART_STRATEGY, "exponential-delay");
 
         final RestartBackoffTimeStrategy.Factory factory =
                 RestartBackoffTimeStrategyFactoryLoader.createRestartBackoffTimeStrategyFactory(
-                        DEFAULT_JOB_LEVEL_RESTART_CONFIGURATION, conf, false);
+                        DEFAULT_JOB_LEVEL_RESTART_CONFIGURATION, new Configuration(), conf, false);
 
-        assertThat(
-                factory,
-                instanceOf(
+        assertThat(factory)
+                .isInstanceOf(
                         ExponentialDelayRestartBackoffTimeStrategy
-                                .ExponentialDelayRestartBackoffTimeStrategyFactory.class));
+                                .ExponentialDelayRestartBackoffTimeStrategyFactory.class);
     }
 
     @Test
-    public void testFailureRateStrategySpecifiedInClusterConfig() {
+    void testFailureRateStrategySpecifiedInClusterConfig() {
         final Configuration conf = new Configuration();
         conf.setString(RestartStrategyOptions.RESTART_STRATEGY, "failure-rate");
 
         final RestartBackoffTimeStrategy.Factory factory =
                 RestartBackoffTimeStrategyFactoryLoader.createRestartBackoffTimeStrategyFactory(
-                        DEFAULT_JOB_LEVEL_RESTART_CONFIGURATION, conf, false);
+                        DEFAULT_JOB_LEVEL_RESTART_CONFIGURATION, new Configuration(), conf, false);
 
-        assertThat(
-                factory,
-                instanceOf(
+        assertThat(factory)
+                .isInstanceOf(
                         FailureRateRestartBackoffTimeStrategy
-                                .FailureRateRestartBackoffTimeStrategyFactory.class));
+                                .FailureRateRestartBackoffTimeStrategyFactory.class);
     }
 
-    @Test(expected = IllegalArgumentException.class)
-    public void testInvalidStrategySpecifiedInClusterConfig() {
+    @Test
+    void testInvalidStrategySpecifiedInClusterConfig() {
         final Configuration conf = new Configuration();
         conf.setString(RestartStrategyOptions.RESTART_STRATEGY, "invalid-strategy");
 
-        RestartBackoffTimeStrategyFactoryLoader.createRestartBackoffTimeStrategyFactory(
-                DEFAULT_JOB_LEVEL_RESTART_CONFIGURATION, conf, false);
+        assertThatThrownBy(
+                        () ->
+                                RestartBackoffTimeStrategyFactoryLoader
+                                        .createRestartBackoffTimeStrategyFactory(
+                                                DEFAULT_JOB_LEVEL_RESTART_CONFIGURATION,
+                                                new Configuration(),
+                                                conf,
+                                                false))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
-    public void testNoStrategySpecifiedWhenCheckpointingEnabled() {
+    void testNoStrategySpecifiedWhenCheckpointingEnabled() {
         final RestartBackoffTimeStrategy.Factory factory =
                 RestartBackoffTimeStrategyFactoryLoader.createRestartBackoffTimeStrategyFactory(
-                        DEFAULT_JOB_LEVEL_RESTART_CONFIGURATION, new Configuration(), true);
+                        DEFAULT_JOB_LEVEL_RESTART_CONFIGURATION,
+                        new Configuration(),
+                        new Configuration(),
+                        true);
 
         RestartBackoffTimeStrategy strategy = factory.create();
-        assertThat(strategy, instanceOf(FixedDelayRestartBackoffTimeStrategy.class));
+        assertThat(strategy).isInstanceOf(FixedDelayRestartBackoffTimeStrategy.class);
 
         FixedDelayRestartBackoffTimeStrategy fixedDelayStrategy =
                 (FixedDelayRestartBackoffTimeStrategy) strategy;
-        assertEquals(
-                RestartBackoffTimeStrategyFactoryLoader.DEFAULT_RESTART_DELAY,
-                fixedDelayStrategy.getBackoffTime());
-        assertEquals(
-                RestartBackoffTimeStrategyFactoryLoader.DEFAULT_RESTART_ATTEMPTS,
-                fixedDelayStrategy.getMaxNumberRestartAttempts());
+        assertThat(RestartBackoffTimeStrategyFactoryLoader.DEFAULT_RESTART_DELAY)
+                .isEqualTo(fixedDelayStrategy.getBackoffTime());
+        assertThat(RestartBackoffTimeStrategyFactoryLoader.DEFAULT_RESTART_ATTEMPTS)
+                .isEqualTo(fixedDelayStrategy.getMaxNumberRestartAttempts());
     }
 
     @Test
-    public void testNoStrategySpecifiedWhenCheckpointingDisabled() {
+    void testNoStrategySpecifiedWhenCheckpointingDisabled() {
         final RestartBackoffTimeStrategy.Factory factory =
                 RestartBackoffTimeStrategyFactoryLoader.createRestartBackoffTimeStrategyFactory(
-                        DEFAULT_JOB_LEVEL_RESTART_CONFIGURATION, new Configuration(), false);
+                        DEFAULT_JOB_LEVEL_RESTART_CONFIGURATION,
+                        new Configuration(),
+                        new Configuration(),
+                        false);
 
-        assertThat(
-                factory,
-                instanceOf(NoRestartBackoffTimeStrategy.NoRestartBackoffTimeStrategyFactory.class));
+        assertThat(factory)
+                .isInstanceOf(
+                        NoRestartBackoffTimeStrategy.NoRestartBackoffTimeStrategyFactory.class);
     }
 }

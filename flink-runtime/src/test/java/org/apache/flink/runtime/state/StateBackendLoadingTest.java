@@ -70,7 +70,7 @@ public class StateBackendLoadingTest {
     public void testInstantiateHashMapStateBackendBackendByDefault() throws Exception {
         StateBackend backend =
                 StateBackendLoader.fromApplicationOrConfigOrDefault(
-                        null, TernaryBoolean.UNDEFINED, new Configuration(), cl, null);
+                        null, new Configuration(), new Configuration(), cl, null);
 
         assertTrue(backend instanceof HashMapStateBackend);
     }
@@ -84,7 +84,7 @@ public class StateBackendLoadingTest {
 
         StateBackend backend =
                 StateBackendLoader.fromApplicationOrConfigOrDefault(
-                        appBackend, TernaryBoolean.UNDEFINED, config, cl, null);
+                        appBackend, config, config, cl, null);
         assertEquals(appBackend, backend);
     }
 
@@ -155,7 +155,7 @@ public class StateBackendLoadingTest {
 
     /**
      * Validates taking the application-defined memory state backend and adding additional
-     * parameters from the cluster configuration.
+     * parameters from configuration.
      */
     @Test
     public void testConfigureMemoryStateBackend() throws Exception {
@@ -173,21 +173,31 @@ public class StateBackendLoadingTest {
         config.setString(CheckpointingOptions.CHECKPOINTS_DIRECTORY, checkpointDir);
         config.setString(CheckpointingOptions.SAVEPOINT_DIRECTORY, savepointDir);
 
-        StateBackend loadedBackend =
+        StateBackend loadedBackendFromClusterConfig =
                 StateBackendLoader.fromApplicationOrConfigOrDefault(
-                        backend, TernaryBoolean.UNDEFINED, config, cl, null);
-        assertTrue(loadedBackend instanceof MemoryStateBackend);
+                        backend, new Configuration(), config, cl, null);
+        assertTrue(loadedBackendFromClusterConfig instanceof MemoryStateBackend);
 
-        final MemoryStateBackend memBackend = (MemoryStateBackend) loadedBackend;
+        final MemoryStateBackend memBackend = (MemoryStateBackend) loadedBackendFromClusterConfig;
         assertEquals(expectedCheckpointPath, memBackend.getCheckpointPath());
         assertEquals(expectedSavepointPath, memBackend.getSavepointPath());
         assertEquals(maxSize, memBackend.getMaxStateSize());
+
+        StateBackend loadedBackendFromJobConfig =
+                StateBackendLoader.fromApplicationOrConfigOrDefault(
+                        backend, config, new Configuration(), cl, null);
+        assertTrue(loadedBackendFromJobConfig instanceof MemoryStateBackend);
+
+        final MemoryStateBackend memBackend2 = (MemoryStateBackend) loadedBackendFromJobConfig;
+        assertNull(memBackend2.getCheckpointPath());
+        assertNull(memBackend2.getSavepointPath());
+        assertEquals(maxSize, memBackend2.getMaxStateSize());
     }
 
     /**
      * Validates taking the application-defined memory state backend and adding additional
-     * parameters from the cluster configuration, but giving precedence to application-defined
-     * parameters over configuration-defined parameters.
+     * parameters from configuration, but giving precedence to application-defined parameters over
+     * configuration-defined parameters.
      */
     @Test
     public void testConfigureMemoryStateBackendMixed() throws Exception {
@@ -207,14 +217,25 @@ public class StateBackendLoadingTest {
                 checkpointDir); // this parameter should not be picked up
         config.setString(CheckpointingOptions.SAVEPOINT_DIRECTORY, savepointDir);
 
-        StateBackend loadedBackend =
+        // add parameters from cluster config
+        StateBackend loadedBackendFromJobConfig =
                 StateBackendLoader.fromApplicationOrConfigOrDefault(
-                        backend, TernaryBoolean.UNDEFINED, config, cl, null);
-        assertTrue(loadedBackend instanceof MemoryStateBackend);
+                        backend, new Configuration(), config, cl, null);
+        assertTrue(loadedBackendFromJobConfig instanceof MemoryStateBackend);
 
-        final MemoryStateBackend memBackend = (MemoryStateBackend) loadedBackend;
+        final MemoryStateBackend memBackend = (MemoryStateBackend) loadedBackendFromJobConfig;
         assertEquals(expectedCheckpointPath, memBackend.getCheckpointPath());
         assertEquals(expectedSavepointPath, memBackend.getSavepointPath());
+
+        // add parameters from job config
+        StateBackend loadedBackendFromClusterConfig =
+                StateBackendLoader.fromApplicationOrConfigOrDefault(
+                        backend, config, new Configuration(), cl, null);
+        assertTrue(loadedBackendFromClusterConfig instanceof MemoryStateBackend);
+
+        final MemoryStateBackend memBackend2 = (MemoryStateBackend) loadedBackendFromClusterConfig;
+        assertEquals(expectedCheckpointPath, memBackend2.getCheckpointPath());
+        assertNull(memBackend2.getSavepointPath());
     }
 
     // ------------------------------------------------------------------------
@@ -268,8 +289,8 @@ public class StateBackendLoadingTest {
 
     /**
      * Validates taking the application-defined file system state backend and adding with additional
-     * parameters from the cluster configuration, but giving precedence to application-defined
-     * parameters over configuration-defined parameters.
+     * parameters from configuration, but giving precedence to application-defined parameters over
+     * configuration-defined parameters.
      */
     @Test
     public void testLoadFileSystemStateBackendMixed() throws Exception {
@@ -305,7 +326,7 @@ public class StateBackendLoadingTest {
 
         final StateBackend loadedBackend =
                 StateBackendLoader.fromApplicationOrConfigOrDefault(
-                        backend, TernaryBoolean.UNDEFINED, config, cl, null);
+                        backend, config, config, cl, null);
         assertTrue(loadedBackend instanceof FsStateBackend);
 
         final FsStateBackend fs = (FsStateBackend) loadedBackend;
@@ -331,7 +352,7 @@ public class StateBackendLoadingTest {
         config.setString(backendKey, "does.not.exist");
         try {
             StateBackendLoader.fromApplicationOrConfigOrDefault(
-                    null, TernaryBoolean.UNDEFINED, config, cl, null);
+                    null, config, new Configuration(), cl, null);
             fail("should fail with an exception");
         } catch (DynamicCodeLoadingException ignored) {
             // expected
@@ -341,7 +362,7 @@ public class StateBackendLoadingTest {
         config.setString(backendKey, java.io.File.class.getName());
         try {
             StateBackendLoader.fromApplicationOrConfigOrDefault(
-                    null, TernaryBoolean.UNDEFINED, config, cl, null);
+                    null, config, new Configuration(), cl, null);
             fail("should fail with an exception");
         } catch (DynamicCodeLoadingException ignored) {
             // expected
@@ -351,7 +372,7 @@ public class StateBackendLoadingTest {
         config.setString(backendKey, FailingFactory.class.getName());
         try {
             StateBackendLoader.fromApplicationOrConfigOrDefault(
-                    null, TernaryBoolean.UNDEFINED, config, cl, null);
+                    null, config, new Configuration(), cl, null);
             fail("should fail with an exception");
         } catch (IOException ignored) {
             // expected
@@ -411,13 +432,13 @@ public class StateBackendLoadingTest {
 
         final StateBackend loaded1 =
                 StateBackendLoader.fromApplicationOrConfigOrDefault(
-                        appBackend, TernaryBoolean.UNDEFINED, config1, cl, null);
+                        appBackend, new Configuration(), config1, cl, null);
         final StateBackend loaded2 =
                 StateBackendLoader.fromApplicationOrConfigOrDefault(
-                        null, TernaryBoolean.UNDEFINED, config1, cl, null);
+                        null, new Configuration(), config1, cl, null);
         final StateBackend loaded3 =
                 StateBackendLoader.fromApplicationOrConfigOrDefault(
-                        null, TernaryBoolean.UNDEFINED, config2, cl, null);
+                        null, new Configuration(), config2, cl, null);
 
         assertTrue(loaded1 instanceof MemoryStateBackend);
         assertTrue(loaded2 instanceof HashMapStateBackend);

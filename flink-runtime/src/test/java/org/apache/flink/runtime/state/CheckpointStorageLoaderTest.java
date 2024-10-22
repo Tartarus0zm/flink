@@ -69,7 +69,8 @@ public class CheckpointStorageLoaderTest extends TestLogger {
         CheckpointStorage storage = new MockStorage();
 
         CheckpointStorage configured =
-                CheckpointStorageLoader.load(storage, null, legacy, new Configuration(), cl, log);
+                CheckpointStorageLoader.load(
+                        storage, legacy, new Configuration(), new Configuration(), cl, log);
 
         Assert.assertEquals(
                 "Legacy state backends should always take precedence", legacy, configured);
@@ -81,7 +82,8 @@ public class CheckpointStorageLoaderTest extends TestLogger {
         CheckpointStorage storage = new MockStorage();
 
         CheckpointStorage configured =
-                CheckpointStorageLoader.load(storage, null, modern, new Configuration(), cl, log);
+                CheckpointStorageLoader.load(
+                        storage, modern, new Configuration(), new Configuration(), cl, log);
 
         Assert.assertEquals(
                 "Modern state backends should never take precedence", storage, configured);
@@ -89,29 +91,70 @@ public class CheckpointStorageLoaderTest extends TestLogger {
 
     @Test
     public void testLoadingFromFactory() throws Exception {
-        final Configuration config = new Configuration();
+        final Configuration jobConfig = new Configuration();
+        final Configuration clusterConfig = new Configuration();
 
-        config.set(CheckpointingOptions.CHECKPOINT_STORAGE, WorkingFactory.class.getName());
-        CheckpointStorage storage =
-                CheckpointStorageLoader.load(null, null, new ModernStateBackend(), config, cl, log);
-        Assert.assertThat(storage, Matchers.instanceOf(MockStorage.class));
+        jobConfig.set(CheckpointingOptions.CHECKPOINT_STORAGE, WorkingFactory.class.getName());
+        clusterConfig.set(CheckpointingOptions.CHECKPOINT_STORAGE, "jobmanager");
+
+        CheckpointStorage storage1 =
+                CheckpointStorageLoader.load(
+                        null, new ModernStateBackend(), jobConfig, clusterConfig, cl, log);
+        Assert.assertThat(storage1, Matchers.instanceOf(MockStorage.class));
+
+        CheckpointStorage storage2 =
+                CheckpointStorageLoader.load(
+                        null,
+                        new ModernStateBackend(),
+                        new Configuration(),
+                        clusterConfig,
+                        cl,
+                        log);
+        Assert.assertThat(storage2, Matchers.instanceOf(JobManagerCheckpointStorage.class));
     }
 
     @Test
     public void testDefaultCheckpointStorage() throws Exception {
         CheckpointStorage storage1 =
                 CheckpointStorageLoader.load(
-                        null, null, new ModernStateBackend(), new Configuration(), cl, log);
+                        null,
+                        new ModernStateBackend(),
+                        new Configuration(),
+                        new Configuration(),
+                        cl,
+                        log);
 
         Assert.assertThat(storage1, Matchers.instanceOf(JobManagerCheckpointStorage.class));
 
-        final String checkpointDir = new Path(tmp.newFolder().toURI()).toString();
-        Configuration config = new Configuration();
-        config.set(CheckpointingOptions.CHECKPOINTS_DIRECTORY, checkpointDir);
+        final String checkpointDir1 = new Path(tmp.newFolder().toURI()).toString();
+        final String checkpointDir2 = new Path(tmp.newFolder().toURI()).toString();
+        Configuration jobConfig = new Configuration();
+        Configuration clusterConfig = new Configuration();
+        jobConfig.set(CheckpointingOptions.CHECKPOINTS_DIRECTORY, checkpointDir1);
+        clusterConfig.set(CheckpointingOptions.CHECKPOINTS_DIRECTORY, checkpointDir2);
         CheckpointStorage storage2 =
-                CheckpointStorageLoader.load(null, null, new ModernStateBackend(), config, cl, log);
+                CheckpointStorageLoader.load(
+                        null, new ModernStateBackend(), jobConfig, clusterConfig, cl, log);
 
         Assert.assertThat(storage2, Matchers.instanceOf(FileSystemCheckpointStorage.class));
+        Assert.assertThat(
+                ((FileSystemCheckpointStorage) storage2).getCheckpointPath(),
+                Matchers.equalTo(
+                        new Path(jobConfig.get(CheckpointingOptions.CHECKPOINTS_DIRECTORY))));
+
+        CheckpointStorage storage3 =
+                CheckpointStorageLoader.load(
+                        null,
+                        new ModernStateBackend(),
+                        new Configuration(),
+                        clusterConfig,
+                        cl,
+                        log);
+        Assert.assertThat(storage3, Matchers.instanceOf(FileSystemCheckpointStorage.class));
+        Assert.assertThat(
+                ((FileSystemCheckpointStorage) storage3).getCheckpointPath(),
+                Matchers.equalTo(
+                        new Path(clusterConfig.get(CheckpointingOptions.CHECKPOINTS_DIRECTORY))));
     }
 
     @Test
@@ -120,7 +163,8 @@ public class CheckpointStorageLoaderTest extends TestLogger {
 
         config.set(CheckpointingOptions.CHECKPOINT_STORAGE, "does.not.exist");
         try {
-            CheckpointStorageLoader.load(null, null, new ModernStateBackend(), config, cl, log);
+            CheckpointStorageLoader.load(
+                    null, new ModernStateBackend(), new Configuration(), config, cl, log);
             Assert.fail("should fail with exception");
         } catch (DynamicCodeLoadingException e) {
             // expected
@@ -129,7 +173,8 @@ public class CheckpointStorageLoaderTest extends TestLogger {
         // try a class that is not a factory
         config.set(CheckpointingOptions.CHECKPOINT_STORAGE, java.io.File.class.getName());
         try {
-            CheckpointStorageLoader.load(null, null, new ModernStateBackend(), config, cl, log);
+            CheckpointStorageLoader.load(
+                    null, new ModernStateBackend(), new Configuration(), config, cl, log);
             Assert.fail("should fail with exception");
         } catch (DynamicCodeLoadingException e) {
             // expected
@@ -138,7 +183,8 @@ public class CheckpointStorageLoaderTest extends TestLogger {
         // try a factory that fails
         config.set(CheckpointingOptions.CHECKPOINT_STORAGE, FailingFactory.class.getName());
         try {
-            CheckpointStorageLoader.load(null, null, new ModernStateBackend(), config, cl, log);
+            CheckpointStorageLoader.load(
+                    null, new ModernStateBackend(), new Configuration(), config, cl, log);
             Assert.fail("should fail with exception");
         } catch (IllegalConfigurationException e) {
             // expected
@@ -205,17 +251,17 @@ public class CheckpointStorageLoaderTest extends TestLogger {
                 "filesystem"); // check that this is not accidentally picked up
         config.set(CheckpointingOptions.SAVEPOINT_DIRECTORY, savepointDir);
 
-        CheckpointStorage storage =
+        CheckpointStorage storage1 =
                 CheckpointStorageLoader.load(
                         new JobManagerCheckpointStorage(maxSize),
-                        null,
                         new ModernStateBackend(),
+                        new Configuration(),
                         config,
                         cl,
                         log);
 
-        Assert.assertThat(storage, Matchers.instanceOf(JobManagerCheckpointStorage.class));
-        JobManagerCheckpointStorage jmStorage = (JobManagerCheckpointStorage) storage;
+        Assert.assertThat(storage1, Matchers.instanceOf(JobManagerCheckpointStorage.class));
+        JobManagerCheckpointStorage jmStorage = (JobManagerCheckpointStorage) storage1;
 
         Assert.assertThat(jmStorage.getSavepointPath(), normalizedPath(expectedSavepointPath));
         Assert.assertEquals(maxSize, jmStorage.getMaxStateSize());
@@ -224,24 +270,26 @@ public class CheckpointStorageLoaderTest extends TestLogger {
     /** Tests that job parameters take precedence over cluster configurations. */
     @Test
     public void testConfigureJobManagerStorageWithParameters() throws Exception {
-        final String savepointDirConfig = new Path(tmp.newFolder().toURI()).toString();
+        final Path savepointDirCluster = new Path(tmp.newFolder().toURI());
         final Path savepointDirJob = new Path(tmp.newFolder().toURI());
 
-        final Configuration config = new Configuration();
-        config.set(CheckpointingOptions.SAVEPOINT_DIRECTORY, savepointDirConfig);
+        final Configuration clusterConfig = new Configuration();
+        final Configuration jobConfig = new Configuration();
+        clusterConfig.set(CheckpointingOptions.SAVEPOINT_DIRECTORY, savepointDirCluster.toString());
+        jobConfig.set(CheckpointingOptions.SAVEPOINT_DIRECTORY, savepointDirJob.toString());
 
         CheckpointStorage storage =
                 CheckpointStorageLoader.load(
                         new JobManagerCheckpointStorage(),
-                        savepointDirJob,
                         new ModernStateBackend(),
-                        config,
+                        jobConfig,
+                        clusterConfig,
                         cl,
                         log);
 
         Assert.assertThat(storage, Matchers.instanceOf(JobManagerCheckpointStorage.class));
         JobManagerCheckpointStorage jmStorage = (JobManagerCheckpointStorage) storage;
-        Assert.assertThat(jmStorage.getSavepointPath(), normalizedPath(savepointDirJob));
+        Assert.assertThat(jmStorage.getSavepointPath(), normalizedPath(savepointDirCluster));
     }
 
     // ------------------------------------------------------------------------
@@ -319,7 +367,7 @@ public class CheckpointStorageLoaderTest extends TestLogger {
 
         final CheckpointStorage loadedStorage =
                 CheckpointStorageLoader.load(
-                        storage, null, new ModernStateBackend(), config, cl, log);
+                        storage, new ModernStateBackend(), new Configuration(), config, cl, log);
         Assert.assertThat(loadedStorage, Matchers.instanceOf(FileSystemCheckpointStorage.class));
 
         final FileSystemCheckpointStorage fs = (FileSystemCheckpointStorage) loadedStorage;
@@ -382,10 +430,10 @@ public class CheckpointStorageLoaderTest extends TestLogger {
 
         final CheckpointStorage loaded1 =
                 CheckpointStorageLoader.load(
-                        storage, null, new ModernStateBackend(), config1, cl, log);
+                        storage, new ModernStateBackend(), new Configuration(), config1, cl, log);
         final CheckpointStorage loaded2 =
                 CheckpointStorageLoader.load(
-                        null, null, new ModernStateBackend(), config2, cl, log);
+                        null, new ModernStateBackend(), new Configuration(), config2, cl, log);
 
         Assert.assertThat(loaded1, Matchers.instanceOf(JobManagerCheckpointStorage.class));
         Assert.assertThat(loaded2, Matchers.instanceOf(JobManagerCheckpointStorage.class));

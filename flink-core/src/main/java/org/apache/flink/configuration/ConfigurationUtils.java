@@ -150,6 +150,14 @@ public class ConfigurationUtils {
                                 ));
     }
 
+    public static Map<String, String> parseStringToMap(String stringSerializedMap) {
+        return convertToProperties(stringSerializedMap);
+    }
+
+    public static String parseMapToString(Map<String, String> map) {
+        return convertToString(map);
+    }
+
     public static Time getStandaloneClusterStartupPeriodTime(Configuration configuration) {
         final Time timeout;
         long standaloneClusterStartupPeriodTime =

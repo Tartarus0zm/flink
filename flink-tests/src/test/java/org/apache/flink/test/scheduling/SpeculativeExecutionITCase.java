@@ -42,6 +42,7 @@ import org.apache.flink.api.connector.source.lib.util.IteratorSourceReader;
 import org.apache.flink.api.connector.source.lib.util.IteratorSourceSplit;
 import org.apache.flink.api.java.tuple.Tuple3;
 import org.apache.flink.configuration.BatchExecutionOptions;
+import org.apache.flink.configuration.BlocklistOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.configuration.MemorySize;
@@ -134,7 +135,9 @@ class SpeculativeExecutionITCase {
     @Test
     void testSpeculativeExecutionWithFailover() throws Exception {
         NumberCounterMap.toFailCounter.set(FAILURE_COUNT);
-        executeJob(this::setupJobWithSlowMap);
+        Configuration configuration = new Configuration();
+        configuration.set(BlocklistOptions.BLOCKLIST_ENABLED, false);
+        executeJob(this::setupJobWithSlowMap, configuration);
         waitUntilJobArchived();
         checkResults();
     }
@@ -239,6 +242,13 @@ class SpeculativeExecutionITCase {
 
     private void executeJob(Consumer<StreamExecutionEnvironment> jobSetupFunc) throws Exception {
         JobClient client = executeJobAsync(new Configuration(), jobSetupFunc);
+        client.getJobExecutionResult().get();
+    }
+
+    private void executeJob(
+            Consumer<StreamExecutionEnvironment> jobSetupFunc, Configuration configuration)
+            throws Exception {
+        JobClient client = executeJobAsync(configuration, jobSetupFunc);
         client.getJobExecutionResult().get();
     }
 

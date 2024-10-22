@@ -300,7 +300,8 @@ public class AdaptiveBatchScheduler extends DefaultScheduler {
                             failureHandlingResult.getFailureLabels(),
                             needToRestartVertices,
                             failureHandlingResult.getRestartDelayMS(),
-                            failureHandlingResult.isGlobalFailure());
+                            failureHandlingResult.isGlobalFailure(),
+                            failureHandlingResult.isRootCause());
         }
 
         super.maybeRestartTasks(wrappedResult);

@@ -6,6 +6,7 @@ aliases:
   - /zh/dev/task_failure_recovery.html
   - /zh/dev/restart_strategies.html
 ---
+
 <!--
 Licensed to the Apache Software Foundation (ASF) under one
 or more contributor license agreements.  See the NOTICE file
@@ -29,16 +30,16 @@ under the License.
 
 当 Task 发生故障时，Flink 需要重启出错的 Task 以及其他受到影响的 Task ，以使得作业恢复到正常执行状态。
 
-Flink 通过重启策略和故障恢复策略来控制 Task 重启：重启策略决定是否可以重启以及重启的间隔；故障恢复策略决定哪些 Task 需要重启。
-
-
+Flink 通过重启策略和故障恢复策略来控制 Task 重启：重启策略决定是否可以重启以及重启的间隔；故障恢复策略决定哪些
+Task 需要重启。
 
 ## Restart Strategies
 
 Flink 作业如果没有定义重启策略，则会遵循集群启动时加载的默认重启策略。
 如果提交作业时设置了重启策略，该策略将覆盖掉集群的默认策略。
 
-通过 Flink 的配置文件 `flink-conf.yaml` 来设置默认的重启策略。配置参数 *restart-strategy.type* 定义了采取何种策略。
+通过 Flink 的配置文件 `flink-conf.yaml` 来设置默认的重启策略。配置参数 *restart-strategy.type*
+定义了采取何种策略。
 如果没有启用 checkpoint，就采用“不重启”策略。如果启用了 checkpoint 且没有配置重启策略，那么就采用固定延时重启策略，
 此时最大尝试重启次数由 `Integer.MAX_VALUE` 参数设置。下表列出了可用的重启策略和与其对应的配置值。
 
@@ -57,15 +58,20 @@ Flink 作业如果没有定义重启策略，则会遵循集群启动时加载�
 
 {{< tabs "2b011473-9a34-4e7b-943b-be4a9071fe3c" >}}
 {{< tab "Java" >}}
+
 ```java
 StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
-env.setRestartStrategy(RestartStrategies.fixedDelayRestart(
-  3, // 尝试重启的次数
-  Time.of(10, TimeUnit.SECONDS) // 延时
+env.
+
+setRestartStrategy(RestartStrategies.fixedDelayRestart(
+        3, // 尝试重启的次数
+                   Time.of(10, TimeUnit.SECONDS) // 延时
 ));
 ```
+
 {{< /tab >}}
 {{< tab "Scala" >}}
+
 ```scala
 val env = StreamExecutionEnvironment.getExecutionEnvironment()
 env.setRestartStrategy(RestartStrategies.fixedDelayRestart(
@@ -73,8 +79,10 @@ env.setRestartStrategy(RestartStrategies.fixedDelayRestart(
   Time.of(10, TimeUnit.SECONDS) // 延时
 ))
 ```
+
 {{< /tab >}}
 {{< tab "Python" >}}
+
 ```python
 env = StreamExecutionEnvironment.get_execution_environment()
 env.set_restart_strategy(RestartStrategies.fixed_delay_restart(
@@ -82,10 +90,9 @@ env.set_restart_strategy(RestartStrategies.fixed_delay_restart(
     10000  # 延时(毫秒)
 ))
 ```
+
 {{< /tab >}}
 {{< /tabs >}}
-
-
 
 以下部分详细描述重启策略的配置项。
 
@@ -114,15 +121,20 @@ restart-strategy.fixed-delay.delay: 10 s
 
 {{< tabs "0877201b-96aa-4985-aebd-0780cf1d8e9e" >}}
 {{< tab "Java" >}}
+
 ```java
 StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
-env.setRestartStrategy(RestartStrategies.fixedDelayRestart(
-  3, // 尝试重启的次数
-  Time.of(10, TimeUnit.SECONDS) // 延时
+env.
+
+setRestartStrategy(RestartStrategies.fixedDelayRestart(
+        3, // 尝试重启的次数
+                   Time.of(10, TimeUnit.SECONDS) // 延时
 ));
 ```
+
 {{< /tab >}}
 {{< tab "Scala" >}}
+
 ```scala
 val env = StreamExecutionEnvironment.getExecutionEnvironment()
 env.setRestartStrategy(RestartStrategies.fixedDelayRestart(
@@ -130,18 +142,84 @@ env.setRestartStrategy(RestartStrategies.fixedDelayRestart(
   Time.of(10, TimeUnit.SECONDS) // 延时
 ))
 ```
+
 {{< /tab >}}
 {{< tab "Python" >}}
+
 ```python
-env = StreamExecutionEnvironment.get_execution_environment()
-env.set_restart_strategy(RestartStrategies.fixed_delay_restart(
-    3,  # 尝试重启的次数
-    10000  # 延时(毫秒)
-))
+config = Configuration()
+config.set_string('restart-strategy.type', 'fixed-delay')
+config.set_string('restart-strategy.fixed-delay.attempts', '3') # 尝试重启的次数
+config.set_string('restart-strategy.fixed-delay.delay', '10000 ms') # 延时
+env = StreamExecutionEnvironment.get_execution_environment(config)
 ```
+
 {{< /tab >}}
 {{< /tabs >}}
 
+### Exponential Delay Restart Strategy
+
+指数延迟重启策略无限地重启作业，作业永远不失败。
+在两次连续的重新启动尝试之间，重新启动的延迟时间不断呈指数增长，直到达到最大延迟时间。
+然后，延迟时间将保持在最大延迟时间。
+
+当作业正确地执行后，指数延迟时间会在一些时间后被重置为初始值，这些阈值可以被配置。
+
+```yaml
+restart-strategy.type: exponential-delay
+```
+
+{{< generated/exponential_delay_restart_strategy_configuration >}}
+
+例如:
+
+```yaml
+restart-strategy.exponential-delay.initial-backoff: 10 s
+restart-strategy.exponential-delay.max-backoff: 2 min
+restart-strategy.exponential-delay.backoff-multiplier: 1.4
+restart-strategy.exponential-delay.reset-backoff-threshold: 10 min
+restart-strategy.exponential-delay.jitter-factor: 0.1
+restart-strategy.exponential-delay.attempts-before-reset-backoff: 10
+```
+
+指数延迟重启策略可以在代码中被指定：
+
+{{< tabs "e433f119-50e2-4eae-9977-7e6e44acab61" >}}
+{{< tab "Java" >}}
+
+```java
+StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
+env.
+
+setRestartStrategy(RestartStrategies.exponentialDelayRestart(
+        Time.milliseconds(1),
+  Time.
+
+milliseconds(1000),
+  1.1, // exponential multiplier
+          Time.
+
+milliseconds(2000), // 重置延迟时间到初始值的阈值
+  0.1 // jitter
+          ));
+```
+
+{{< /tab >}}
+{{< tab "Scala" >}}
+
+```scala
+val env = StreamExecutionEnvironment.getExecutionEnvironment()
+env.setRestartStrategy(RestartStrategies.exponentialDelayRestart(
+  Time.of(1, TimeUnit.MILLISECONDS), // initial delay between restarts
+  Time.of(1000, TimeUnit.MILLISECONDS), // maximum delay between restarts
+  1.1, // exponential multiplier
+  Time.of(2, TimeUnit.SECONDS), // 重置延迟时间到初始值的阈值
+  0.1 // jitter
+))
+```
+
+{{< /tab >}}
+{{< /tabs >}}
 
 ### Failure Rate Restart Strategy
 
@@ -168,16 +246,23 @@ restart-strategy.failure-rate.delay: 10 s
 
 {{< tabs "f4fba671-e1a8-408d-9f3d-d679aa6473ea" >}}
 {{< tab "Java" >}}
+
 ```java
 StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
-env.setRestartStrategy(RestartStrategies.failureRateRestart(
-  3, // 每个时间间隔的最大故障次数
-  Time.of(5, TimeUnit.MINUTES), // 测量故障率的时间间隔
-  Time.of(10, TimeUnit.SECONDS) // 延时
+env.
+
+setRestartStrategy(RestartStrategies.failureRateRestart(
+        3, // 每个时间间隔的最大故障次数
+                   Time.of(5, TimeUnit.MINUTES), // 测量故障率的时间间隔
+  Time.
+
+of(10,TimeUnit.SECONDS) // 延时
 ));
 ```
+
 {{< /tab >}}
 {{< tab "Scala" >}}
+
 ```scala
 val env = StreamExecutionEnvironment.getExecutionEnvironment()
 env.setRestartStrategy(RestartStrategies.failureRateRestart(
@@ -186,8 +271,10 @@ env.setRestartStrategy(RestartStrategies.failureRateRestart(
   Time.of(10, TimeUnit.SECONDS) // 延时
 ))
 ```
+
 {{< /tab >}}
 {{< tab "Python" >}}
+
 ```python
 env = StreamExecutionEnvironment.get_execution_environment()
 env.set_restart_strategy(RestartStrategies.failure_rate_restart(
@@ -196,9 +283,9 @@ env.set_restart_strategy(RestartStrategies.failure_rate_restart(
     10000  # 延时(毫秒)
 ))
 ```
+
 {{< /tab >}}
 {{< /tabs >}}
-
 
 ### No Restart Strategy
 
@@ -212,22 +299,30 @@ restart-strategy.type: none
 
 {{< tabs "46f873e1-9582-4303-9a5f-1cdaa31e7ac7" >}}
 {{< tab "Java" >}}
+
 ```java
 StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
-env.setRestartStrategy(RestartStrategies.noRestart());
+env.
+
+setRestartStrategy(RestartStrategies.noRestart());
 ```
+
 {{< /tab >}}
 {{< tab "Scala" >}}
+
 ```scala
 val env = StreamExecutionEnvironment.getExecutionEnvironment()
 env.setRestartStrategy(RestartStrategies.noRestart())
 ```
+
 {{< /tab >}}
 {{< tab "Python" >}}
+
 ```python
 env = StreamExecutionEnvironment.get_execution_environment()
 env.set_restart_strategy(RestartStrategies.no_restart())
 ```
+
 {{< /tab >}}
 {{< /tabs >}}
 
@@ -239,7 +334,8 @@ env.set_restart_strategy(RestartStrategies.no_restart())
 
 ## Failover Strategies
 
-Flink 支持多种不同的故障恢复策略，该策略需要通过 Flink 配置文件 `flink-conf.yaml` 中的 *jobmanager.execution.failover-strategy*
+Flink 支持多种不同的故障恢复策略，该策略需要通过 Flink 配置文件 `flink-conf.yaml` 中的
+*jobmanager.execution.failover-strategy*
 配置项进行配置。
 
 <table class="table table-bordered">
@@ -267,14 +363,17 @@ Flink 支持多种不同的故障恢复策略，该策略需要通过 Flink 配�
 
 ### Restart Pipelined Region Failover Strategy
 
-该策略会将作业中的所有 Task 划分为数个 Region。当有 Task 发生故障时，它会尝试找出进行故障恢复需要重启的最小 Region 集合。
+该策略会将作业中的所有 Task 划分为数个 Region。当有 Task 发生故障时，它会尝试找出进行故障恢复需要重启的最小
+Region 集合。
 相比于全局重启故障恢复策略，这种策略在一些场景下的故障恢复需要重启的 Task 会更少。
 
-DataStream/Table/SQL 作业中的数据交换形式会根据 [ExecutionConfig]({{< ref "docs/dev/datastream/execution/execution_configuration" >}}) 
+DataStream/Table/SQL 作业中的数据交换形式会根据 [ExecutionConfig]({{< ref "
+docs/dev/datastream/execution/execution_configuration" >}})
 中配置的 `ExecutionMode` 决定。处于 STREAM 模式时，所有数据交换都是 Pipelined 形式；
 处于 BATCH 模式时，所有数据交换默认都是 Batch 形式。
 
 需要重启的 Region 的判断逻辑如下：
+
 1. 出错 Task 所在 Region 需要重启。
 2. 如果要重启的 Region 需要消费的数据有部分无法访问（丢失或损坏），产出该部分数据的 Region 也需要重启。
 3. 需要重启的 Region 的下游 Region 也需要重启。这是出于保障数据一致性的考虑，因为一些非确定性的计算或者分发会导致同一个

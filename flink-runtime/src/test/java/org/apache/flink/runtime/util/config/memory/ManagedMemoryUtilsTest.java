@@ -167,6 +167,7 @@ public class ManagedMemoryUtilsTest extends TestLogger {
                                 add(ManagedMemoryUseCase.PYTHON);
                             }
                         },
+                        new Configuration(),
                         CONFIG_WITH_ALL_USE_CASES,
                         Optional.of(true),
                         ClassLoader.getSystemClassLoader());
@@ -199,6 +200,7 @@ public class ManagedMemoryUtilsTest extends TestLogger {
                                 add(ManagedMemoryUseCase.PYTHON);
                             }
                         },
+                        new Configuration(),
                         config,
                         Optional.of(true),
                         ClassLoader.getSystemClassLoader());
@@ -242,6 +244,7 @@ public class ManagedMemoryUtilsTest extends TestLogger {
                         ManagedMemoryUseCase.OPERATOR,
                         1.0,
                         allUseCases,
+                        new Configuration(),
                         CONFIG_WITH_ALL_USE_CASES,
                         Optional.of(stateBackendUsesManagedMemory),
                         ClassLoader.getSystemClassLoader());
@@ -250,6 +253,7 @@ public class ManagedMemoryUtilsTest extends TestLogger {
                         ManagedMemoryUseCase.STATE_BACKEND,
                         1.0,
                         allUseCases,
+                        new Configuration(),
                         CONFIG_WITH_ALL_USE_CASES,
                         Optional.of(stateBackendUsesManagedMemory),
                         ClassLoader.getSystemClassLoader());
@@ -258,6 +262,7 @@ public class ManagedMemoryUtilsTest extends TestLogger {
                         ManagedMemoryUseCase.PYTHON,
                         1.0,
                         allUseCases,
+                        new Configuration(),
                         CONFIG_WITH_ALL_USE_CASES,
                         Optional.of(stateBackendUsesManagedMemory),
                         ClassLoader.getSystemClassLoader());
