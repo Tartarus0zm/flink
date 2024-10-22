@@ -120,7 +120,7 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 	private final ResourceID resourceId;
 
 	/** All currently registered JobMasterGateways scoped by JobID. */
-	private final Map<JobID, JobManagerRegistration> jobManagerRegistrations;
+	protected final Map<JobID, JobManagerRegistration> jobManagerRegistrations;
 
 	/** All currently registered JobMasterGateways scoped by ResourceID. */
 	private final Map<ResourceID, JobManagerRegistration> jmResourceIdRegistrations;
@@ -675,6 +675,14 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 	@Override
 	public CompletableFuture<Acknowledge> allocateRedundantSlots(int number) {
 		return slotManager.allocateRedundantSlots(number);
+	}
+
+	@Override
+	public CompletableFuture<Acknowledge> initBlacklistFromPrevious(Map<String, Long> addedBlacklist, Map<String, List<BlackNode>> pendingBlacklist) {
+		if (!addedBlacklist.isEmpty() || !pendingBlacklist.isEmpty()) {
+			log.warn("Current resource manager does not support blacklist.");
+		}
+		return CompletableFuture.completedFuture(Acknowledge.get());
 	}
 
 	// ------------------------------------------------------------------------

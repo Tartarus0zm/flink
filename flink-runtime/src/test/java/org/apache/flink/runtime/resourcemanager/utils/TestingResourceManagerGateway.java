@@ -55,6 +55,8 @@ import org.apache.flink.util.Preconditions;
 import javax.annotation.Nonnull;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -365,6 +367,11 @@ public class TestingResourceManagerGateway implements ResourceManagerGateway {
 
 	@Override
 	public CompletableFuture<Acknowledge> changeLogLevel(String level, @RpcTimeout Time timeout) {
+		return CompletableFuture.completedFuture(Acknowledge.get());
+	}
+
+	@Override
+	public CompletableFuture<Acknowledge> initBlacklistFromPrevious(Map<String, Long> addedBlacklist, Map<String, List<BlackNode>> pendingBlacklist) {
 		return CompletableFuture.completedFuture(Acknowledge.get());
 	}
 }

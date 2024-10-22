@@ -24,10 +24,12 @@ import org.apache.flink.runtime.execution.librarycache.ContextClassLoaderLibrary
 import org.apache.flink.runtime.execution.librarycache.LibraryCacheManager;
 import org.apache.flink.runtime.executiongraph.restart.NoOrFixedIfCheckpointingEnabledRestartStrategyFactory;
 import org.apache.flink.runtime.executiongraph.restart.RestartStrategyFactory;
+import org.apache.flink.runtime.jobmanager.JobGraphStore;
 import org.apache.flink.runtime.rest.handler.legacy.backpressure.BackPressureStatsTracker;
 import org.apache.flink.runtime.rest.handler.legacy.backpressure.BackPressureRequestCoordinator;
 import org.apache.flink.runtime.rest.handler.legacy.backpressure.VoidBackPressureStatsTracker;
 import org.apache.flink.runtime.testingUtils.TestingUtils;
+import org.apache.flink.runtime.testutils.TestingJobGraphStore;
 
 import java.util.concurrent.ScheduledExecutorService;
 
@@ -48,6 +50,8 @@ public class TestingJobManagerSharedServicesBuilder {
 
 	private BlobWriter blobWriter;
 
+	private JobGraphStore jobGraphStore;
+
 	public TestingJobManagerSharedServicesBuilder() {
 		scheduledExecutorService = TestingUtils.defaultExecutor();
 		libraryCacheManager = ContextClassLoaderLibraryCacheManager.INSTANCE;
@@ -55,6 +59,7 @@ public class TestingJobManagerSharedServicesBuilder {
 		backPressureSampleCoordinator = new BackPressureRequestCoordinator(Runnable::run, 10000);
 		backPressureStatsTracker = VoidBackPressureStatsTracker.INSTANCE;
 		blobWriter = VoidBlobWriter.getInstance();
+		jobGraphStore = TestingJobGraphStore.newBuilder().build();
 	}
 
 	public TestingJobManagerSharedServicesBuilder setScheduledExecutorService(ScheduledExecutorService scheduledExecutorService) {
@@ -88,6 +93,10 @@ public class TestingJobManagerSharedServicesBuilder {
 		this.blobWriter = blobWriter;
 	}
 
+	public void setJobGraphStore(JobGraphStore jobGraphStore) {
+		this.jobGraphStore = jobGraphStore;
+	}
+
 	public JobManagerSharedServices build() {
 		return new JobManagerSharedServices(
 			scheduledExecutorService,
@@ -95,6 +104,7 @@ public class TestingJobManagerSharedServicesBuilder {
 			restartStrategyFactory,
 			backPressureSampleCoordinator,
 			backPressureStatsTracker,
-			blobWriter);
+			blobWriter,
+			jobGraphStore);
 	}
 }

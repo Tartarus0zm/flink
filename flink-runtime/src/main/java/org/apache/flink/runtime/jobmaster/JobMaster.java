@@ -221,6 +221,8 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 	private final long failDeserializedInterval;
 	private long failDeserializedIntervalStart;
 
+	private final JobGraphStore jobGraphStore;
+
 	// ------------------------------------------------------------------------
 
 	public JobMaster(
@@ -255,6 +257,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 		this.schedulerNGFactory = checkNotNull(schedulerNGFactory);
 		this.heartbeatServices = checkNotNull(heartbeatServices);
 		this.jobMetricGroupFactory = checkNotNull(jobMetricGroupFactory);
+		this.jobGraphStore = jobManagerSharedServices.getJobGraphStore();
 
 		final String jobName = jobGraph.getName();
 		final JobID jid = jobGraph.getJobID();
@@ -758,6 +761,19 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 
 		if (isConnectingToResourceManager(resourceManagerId)) {
 			reconnectToResourceManager(cause);
+		}
+	}
+
+	@Override
+	public void updateBlacklistInfo(Map<String, List<BlackNode>> pendingBlacklist,
+									Map<String, Long> addedBlacklist) {
+		jobGraph.setPendingBlacklist(pendingBlacklist);
+		jobGraph.setAddedBlacklist(addedBlacklist);
+		try {
+			log.info("Updating blacklist info to jobgraph.");
+			jobGraphStore.putJobGraph(jobGraph);
+		} catch (Exception e) {
+			log.error("Failed to update blacklist to jobgraph.", e);
 		}
 	}
 

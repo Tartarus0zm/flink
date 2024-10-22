@@ -26,6 +26,7 @@ import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.core.fs.Path;
 import org.apache.flink.runtime.blob.PermanentBlobKey;
+import org.apache.flink.runtime.clusterframework.types.BlackNode;
 import org.apache.flink.runtime.dispatcher.ReservedDynamicConfig;
 import org.apache.flink.runtime.executiongraph.JobInformation;
 import org.apache.flink.runtime.executiongraph.TaskInformation;
@@ -147,6 +148,9 @@ public class JobGraph implements Serializable {
 
 	// upgrade yaml
 	private final Map<JobVertexID, Map<Integer, String>> upgradeUserHdfsFilesProcess = new HashMap<>();
+
+	private final Map<String, List<BlackNode>> pendingBlacklist = new HashMap<>();
+	private final Map<String, Long> addedBlacklist = new HashMap<>();
 
 	// --------------------------------------------------------------------------------------------
 
@@ -784,6 +788,24 @@ public class JobGraph implements Serializable {
 	public void setUpgradeUserHdfsFilesProcess(Map<JobVertexID, Map<Integer, String>> upgradeUserHdfsFilesProcess) {
 		this.upgradeUserHdfsFilesProcess.clear();
 		this.upgradeUserHdfsFilesProcess.putAll(upgradeUserHdfsFilesProcess);
+	}
+
+	public void setAddedBlacklist(Map<String, Long> addedBlacklist) {
+		this.addedBlacklist.clear();
+		this.addedBlacklist.putAll(addedBlacklist);
+	}
+
+	public void setPendingBlacklist(Map<String, List<BlackNode>> pendingBlacklist) {
+		this.pendingBlacklist.clear();
+		this.pendingBlacklist.putAll(pendingBlacklist);
+	}
+
+	public Map<String, Long> getAddedBlacklist() {
+		return addedBlacklist;
+	}
+
+	public Map<String, List<BlackNode>> getPendingBlacklist() {
+		return pendingBlacklist;
 	}
 
 	public Map<JobVertexID, Map<Integer, String>> getUpgradeUserHdfsFilesProcess() {

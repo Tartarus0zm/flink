@@ -48,6 +48,8 @@ import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
 import java.util.Collection;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
@@ -242,4 +244,6 @@ public interface ResourceManagerGateway extends FencedRpcGateway<ResourceManager
 	CompletableFuture<ThreadDumpInfo> requestThreadDump(ResourceID taskManagerId, @RpcTimeout Time timeout);
 
 	CompletableFuture<Acknowledge> allocateRedundantSlots(int number);
+
+	CompletableFuture<Acknowledge> initBlacklistFromPrevious(Map<String, Long> addedBlacklist, Map<String, List<BlackNode>> pendingBlacklist);
 }

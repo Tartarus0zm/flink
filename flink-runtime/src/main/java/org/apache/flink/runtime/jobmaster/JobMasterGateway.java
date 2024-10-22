@@ -25,6 +25,7 @@ import org.apache.flink.api.common.time.Time;
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.runtime.checkpoint.CheckpointCoordinatorGateway;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
+import org.apache.flink.runtime.clusterframework.types.BlackNode;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.executiongraph.ArchivedExecutionGraph;
@@ -154,6 +155,8 @@ public interface JobMasterGateway extends
 	void disconnectResourceManager(
 		final ResourceManagerId resourceManagerId,
 		final Exception cause);
+
+	void updateBlacklistInfo(Map<String, List<BlackNode>> pendingBlacklist, Map<String, Long> addedBlacklist);
 
 	/**
 	 * Offers the given slots to the job manager. The response contains the set of accepted slots.

@@ -107,6 +107,10 @@ public interface RunningJobsRegistry {
 		return new HashMap<>();
 	}
 
+	default void setBlacklist() throws IOException {}
+
+	default void getBlacklist() throws IOException {}
+
 	default void configureJobCheckpointScheduler(JobID jobID, boolean enable) throws IOException {
 	}
 

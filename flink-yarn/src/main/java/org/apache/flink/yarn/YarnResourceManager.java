@@ -48,6 +48,7 @@ import org.apache.flink.runtime.concurrent.FutureUtils;
 import org.apache.flink.runtime.entrypoint.ClusterInformation;
 import org.apache.flink.runtime.heartbeat.HeartbeatServices;
 import org.apache.flink.runtime.highavailability.HighAvailabilityServices;
+import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.metrics.groups.ResourceManagerMetricGroup;
 import org.apache.flink.runtime.resourcemanager.ActiveResourceManager;
 import org.apache.flink.runtime.resourcemanager.AllocateResourceResult;
@@ -438,6 +439,12 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 	@Override
 	public AllocateResourceResult startNewWorker(WorkerResourceSpec workerResourceSpec, Map<String, Object> extraInfo) {
 		return startNewWorker(workerResourceSpec, extraInfo, 1).get(0);
+	}
+
+	@Override
+	public CompletableFuture<Acknowledge> initBlacklistFromPrevious(Map<String, Long> addedBlacklist, Map<String, List<BlackNode>> pendingBlacklist) {
+		blacklist.initBlacklistFromPrevious(addedBlacklist, pendingBlacklist);
+		return CompletableFuture.completedFuture(Acknowledge.get());
 	}
 
 	@Override
@@ -1099,6 +1106,9 @@ public class YarnResourceManager extends ActiveResourceManager<YarnWorkerNode>
 			blacklist.reportAndUpdatePendingBlacklist(node);
 			checkBadContainer(node);
 		}
+		jobManagerRegistrations.values().forEach(jobManagerRegistration ->
+			jobManagerRegistration.getJobManagerGateway()
+				.updateBlacklistInfo(new HashMap<>(blacklist.getPendingBlacklist()), new HashMap<>(blacklist.getAddedBlacklist())));
 	}
 
 	private void checkBadContainer(@Nonnull BlackNode node) {

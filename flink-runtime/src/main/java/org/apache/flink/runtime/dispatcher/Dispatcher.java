@@ -171,7 +171,8 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 
 		this.jobManagerSharedServices = JobManagerSharedServices.fromConfiguration(
 			configuration,
-			blobServer);
+			blobServer,
+			jobGraphStore);
 
 		this.runningJobsRegistry = highAvailabilityServices.getRunningJobsRegistry();
 
@@ -241,11 +242,21 @@ public abstract class Dispatcher extends PermanentlyFencedRpcEndpoint<Dispatcher
 	private void startRecoveredJobs() throws Exception {
 		for (JobGraph recoveredJob : recoveredJobs) {
 			recoverDynamicConf(recoveredJob);
+			recoverBlacklist(recoveredJob);
 			FutureUtils.assertNoException(runJob(recoveredJob)
 				.handle(handleRecoveredJobStartError(recoveredJob.getJobID())));
 		}
 
 		recoveredJobs.clear();
+	}
+
+	private void recoverBlacklist(JobGraph jobGraph) throws Exception {
+		JobGraph recoveredJob = jobGraphStore.recoverJobGraph(jobGraph.getJobID());
+		if (recoveredJob != null) {
+			log.info("Recovered blacklist for job {}.", recoveredJob.getJobID());
+			runResourceManagerCommand(resourceManagerGateway ->
+				resourceManagerGateway.initBlacklistFromPrevious(recoveredJob.getAddedBlacklist(), recoveredJob.getPendingBlacklist()));
+		}
 	}
 
 	private void enhanceUpgradeInfo(JobGraph mainJob) throws IOException {

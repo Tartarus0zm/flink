@@ -29,6 +29,7 @@ import org.apache.flink.runtime.execution.librarycache.BlobLibraryCacheManager;
 import org.apache.flink.runtime.execution.librarycache.FlinkUserCodeClassLoaders;
 import org.apache.flink.runtime.execution.librarycache.LibraryCacheManager;
 import org.apache.flink.runtime.executiongraph.restart.RestartStrategyFactory;
+import org.apache.flink.runtime.jobmanager.JobGraphStore;
 import org.apache.flink.runtime.rest.handler.legacy.backpressure.BackPressureStatsTracker;
 import org.apache.flink.runtime.rest.handler.legacy.backpressure.BackPressureStatsTrackerImpl;
 import org.apache.flink.runtime.rest.handler.legacy.backpressure.BackPressureRequestCoordinator;
@@ -64,13 +65,16 @@ public class JobManagerSharedServices {
 	@Nonnull
 	private final BlobWriter blobWriter;
 
+	private final JobGraphStore jobGraphStore;
+
 	public JobManagerSharedServices(
 			ScheduledExecutorService scheduledExecutorService,
 			LibraryCacheManager libraryCacheManager,
 			RestartStrategyFactory restartStrategyFactory,
 			BackPressureRequestCoordinator backPressureSampleCoordinator,
 			BackPressureStatsTracker backPressureStatsTracker,
-			@Nonnull BlobWriter blobWriter) {
+			@Nonnull BlobWriter blobWriter,
+			JobGraphStore jobGraphStore) {
 
 		this.scheduledExecutorService = checkNotNull(scheduledExecutorService);
 		this.libraryCacheManager = checkNotNull(libraryCacheManager);
@@ -78,6 +82,7 @@ public class JobManagerSharedServices {
 		this.backPressureSampleCoordinator = checkNotNull(backPressureSampleCoordinator);
 		this.backPressureStatsTracker = checkNotNull(backPressureStatsTracker);
 		this.blobWriter = blobWriter;
+		this.jobGraphStore = jobGraphStore;
 	}
 
 	public ScheduledExecutorService getScheduledExecutorService() {
@@ -99,6 +104,10 @@ public class JobManagerSharedServices {
 	@Nonnull
 	public BlobWriter getBlobWriter() {
 		return blobWriter;
+	}
+
+	public JobGraphStore getJobGraphStore() {
+		return jobGraphStore;
 	}
 
 	/**
@@ -133,8 +142,9 @@ public class JobManagerSharedServices {
 	// ------------------------------------------------------------------------
 
 	public static JobManagerSharedServices fromConfiguration(
-			Configuration config,
-			BlobServer blobServer) throws Exception {
+		Configuration config,
+		BlobServer blobServer,
+		JobGraphStore jobGraphStore) throws Exception {
 
 		checkNotNull(config);
 		checkNotNull(blobServer);
@@ -185,6 +195,7 @@ public class JobManagerSharedServices {
 			RestartStrategyFactory.createRestartStrategyFactory(config),
 			coordinator,
 			backPressureStatsTracker,
-			blobServer);
+			blobServer,
+			jobGraphStore);
 	}
 }

@@ -6,6 +6,7 @@ import org.apache.flink.configuration.ResourceManagerOptions;
 import org.apache.flink.runtime.clusterframework.types.BlackNode;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 
+import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.util.StringUtils;
 import org.apache.hadoop.yarn.client.api.AMRMClient;
 import org.apache.hadoop.yarn.client.api.async.AMRMClientAsync;
@@ -18,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
 import static org.apache.flink.util.Preconditions.checkArgument;
@@ -105,6 +107,12 @@ public class Blacklist {
 			pendingBlacklist.put(hostName, new ArrayList<>());
 		}
 		pendingBlacklist.get(hostName).add(node);
+	}
+
+	public void initBlacklistFromPrevious(Map<String, Long> addedBlacklist, Map<String, List<BlackNode>> pendingBlacklist) {
+		log.info("Initializing blacklist from previous blacklist. addedBlacklist {} pendingBlacklist {}", addedBlacklist, pendingBlacklist);
+		this.addedBlacklist.putAll(addedBlacklist);
+		this.pendingBlacklist.putAll(pendingBlacklist);
 	}
 
 	private boolean isReportTooFrequently(List<BlackNode> blackNodeList, long currentTime) {
