@@ -18,6 +18,11 @@
 
 package org.apache.flink.runtime.jobmaster;
 
+import static org.apache.flink.configuration.ConfigConstants.ENV_KWAI_FLINK_SQL_FLAG;
+import static org.apache.flink.metrics.MetricConstants.KWAI_FLINK_SQL_FLAG;
+import static org.apache.flink.util.Preconditions.checkNotNull;
+import static org.apache.flink.util.Preconditions.checkState;
+
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.common.functions.AggregateFunction;
@@ -100,11 +105,7 @@ import org.apache.flink.runtime.util.ReservedGlobalAggregateName;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.InstantiationUtil;
-
 import org.slf4j.Logger;
-
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -122,10 +123,8 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeoutException;
 
-import static org.apache.flink.configuration.ConfigConstants.ENV_KWAI_FLINK_SQL_FLAG;
-import static org.apache.flink.metrics.MetricConstants.KWAI_FLINK_SQL_FLAG;
-import static org.apache.flink.util.Preconditions.checkNotNull;
-import static org.apache.flink.util.Preconditions.checkState;
+import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 
 /**
  * JobMaster implementation. The job master is responsible for the execution of a single
@@ -1523,8 +1522,8 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId> implements JobMast
 		@Override
 		public void taskFails(Execution execution, Throwable error) {
 			log.info("TaskFailure is notified to JobMaster.");
-			BlackNode blackNode = BlackNode.extract(execution, error);
-			reportBlackNode(blackNode);
+			List<BlackNode> blackNodes = BlackNode.extractBlackNode(execution, error);
+			blackNodes.forEach(JobMaster.this::reportBlackNode);
 		}
 	}
 }

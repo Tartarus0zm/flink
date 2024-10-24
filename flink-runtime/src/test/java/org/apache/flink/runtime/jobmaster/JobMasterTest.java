@@ -18,6 +18,22 @@
 
 package org.apache.flink.runtime.jobmaster;
 
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.anyOf;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.greaterThanOrEqualTo;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.instanceOf;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.nullValue;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+
+import akka.actor.ActorSystem;
+
 import org.apache.flink.api.common.ExecutionConfig;
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
@@ -50,6 +66,7 @@ import org.apache.flink.runtime.checkpoint.StandaloneCompletedCheckpointStore;
 import org.apache.flink.runtime.checkpoint.TestingCheckpointRecoveryFactory;
 import org.apache.flink.runtime.checkpoint.savepoint.SavepointV2;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
+import org.apache.flink.runtime.clusterframework.types.BlackNode;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
@@ -69,6 +86,7 @@ import org.apache.flink.runtime.highavailability.HighAvailabilityServices;
 import org.apache.flink.runtime.highavailability.TestingHighAvailabilityServices;
 import org.apache.flink.runtime.instance.SimpleSlotContext;
 import org.apache.flink.runtime.instance.SlotSharingGroupId;
+import org.apache.flink.runtime.io.network.netty.exception.RemoteTransportException;
 import org.apache.flink.runtime.io.network.partition.NoOpJobMasterPartitionTracker;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionType;
@@ -140,8 +158,6 @@ import org.apache.flink.util.FlinkRuntimeException;
 import org.apache.flink.util.InstantiationUtil;
 import org.apache.flink.util.SerializedThrowable;
 import org.apache.flink.util.TestLogger;
-
-import akka.actor.ActorSystem;
 import org.hamcrest.Matchers;
 import org.junit.After;
 import org.junit.AfterClass;
@@ -152,9 +168,6 @@ import org.junit.ClassRule;
 import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
-
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -187,19 +200,8 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
-import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.anyOf;
-import static org.hamcrest.Matchers.containsInAnyOrder;
-import static org.hamcrest.Matchers.empty;
-import static org.hamcrest.Matchers.equalTo;
-import static org.hamcrest.Matchers.greaterThanOrEqualTo;
-import static org.hamcrest.Matchers.hasSize;
-import static org.hamcrest.Matchers.instanceOf;
-import static org.hamcrest.Matchers.is;
-import static org.hamcrest.Matchers.nullValue;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 
 /**
  * Tests for {@link JobMaster}.
@@ -2036,6 +2038,76 @@ public class JobMasterTest extends TestLogger {
 		}
 	}
 
+    @Test
+    public void testTransportExceptionBlackNodes() throws Exception {
+        final JobGraph jobGraph = JobGraphTestUtils.createSingleVertexJobGraph();
+        final JobMasterBuilder.TestingOnCompletionActions onCompletionActions =
+                new JobMasterBuilder.TestingOnCompletionActions();
+        final JobMaster jobMaster =
+                createJobMaster(
+                        new Configuration(),
+                        jobGraph,
+                        haServices,
+                        new TestingJobManagerSharedServicesBuilder().build(),
+                        heartbeatServices,
+                        onCompletionActions);
+
+        try {
+            jobMaster.start(jobMasterId).get();
+
+            final JobMasterGateway jobMasterGateway =
+                    jobMaster.getSelfGateway(JobMasterGateway.class);
+
+            final LocalTaskManagerLocation taskManagerLocation = new LocalTaskManagerLocation();
+            final CompletableFuture<ExecutionAttemptID> taskDeploymentFuture =
+                    new CompletableFuture<>();
+            final TestingTaskExecutorGateway taskExecutorGateway =
+                    new TestingTaskExecutorGatewayBuilder()
+                            .setSubmitTaskConsumer(
+                                    (taskDeploymentDescriptor, jobMasterId) -> {
+                                        taskDeploymentFuture.complete(
+                                                taskDeploymentDescriptor.getExecutionAttemptId());
+                                        return CompletableFuture.completedFuture(Acknowledge.get());
+                                    })
+                            .createTestingTaskExecutorGateway();
+
+            List<BlackNode> reportedNodes = new ArrayList<>();
+            AllocationIdsResourceManagerGateway allocationIdsResourceManagerGateway =
+                    new AllocationIdsResourceManagerGateway();
+            allocationIdsResourceManagerGateway.setReportBlackNodeConsumer((reportedNodes::add));
+            final Collection<SlotOffer> slotOffers =
+                    registerSlotsAtJobMaster(
+                            1,
+                            jobMasterGateway,
+                            taskExecutorGateway,
+                            taskManagerLocation,
+                            allocationIdsResourceManagerGateway);
+            assertThat(slotOffers, hasSize(1));
+
+            final ExecutionAttemptID executionAttemptId = taskDeploymentFuture.get();
+
+            ResourceID resourceID = ResourceID.generate();
+            jobMasterGateway
+                    .updateTaskExecutionState(
+                            new TaskExecutionState(
+                                    jobGraph.getJobID(),
+                                    executionAttemptId,
+                                    ExecutionState.FAILED,
+                                    new RemoteTransportException(
+                                            "Test for blacklist", new InetSocketAddress("localhost", 0), resourceID)))
+                    .get();
+
+            assertThat(reportedNodes.size(), is(2));
+            assertThat(
+                    reportedNodes.stream()
+                            .map(BlackNode::getContainerId)
+                            .collect(Collectors.toList()),
+                    containsInAnyOrder(resourceID, taskManagerLocation.getResourceID()));
+        } finally {
+            RpcUtils.terminateRpcEndpoint(jobMaster, testingTimeout);
+        }
+    }
+
 	private void runJobFailureWhenTaskExecutorTerminatesTest(
 			HeartbeatServices heartbeatServices,
 			BiConsumer<LocalTaskManagerLocation, JobMasterGateway> jobReachedRunningState,
@@ -2098,8 +2170,26 @@ public class JobMasterTest extends TestLogger {
 			JobMasterGateway jobMasterGateway,
 			TaskExecutorGateway taskExecutorGateway,
 			TaskManagerLocation taskManagerLocation) throws ExecutionException, InterruptedException {
-		final AllocationIdsResourceManagerGateway allocationIdsResourceManagerGateway = new AllocationIdsResourceManagerGateway();
-		rpcService.registerGateway(allocationIdsResourceManagerGateway.getAddress(), allocationIdsResourceManagerGateway);
+        final AllocationIdsResourceManagerGateway allocationIdsResourceManagerGateway =
+                new AllocationIdsResourceManagerGateway();
+        return registerSlotsAtJobMaster(
+                numberSlots,
+                jobMasterGateway,
+                taskExecutorGateway,
+                taskManagerLocation,
+                allocationIdsResourceManagerGateway);
+    }
+
+    private Collection<SlotOffer> registerSlotsAtJobMaster(
+            int numberSlots,
+            JobMasterGateway jobMasterGateway,
+            TaskExecutorGateway taskExecutorGateway,
+            TaskManagerLocation taskManagerLocation,
+            AllocationIdsResourceManagerGateway allocationIdsResourceManagerGateway)
+            throws ExecutionException, InterruptedException {
+        rpcService.registerGateway(
+                allocationIdsResourceManagerGateway.getAddress(),
+                allocationIdsResourceManagerGateway);
 		notifyResourceManagerLeaderListeners(allocationIdsResourceManagerGateway);
 
 		rpcService.registerGateway(taskExecutorGateway.getAddress(), taskExecutorGateway);

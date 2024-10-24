@@ -52,7 +52,6 @@ import org.apache.flink.runtime.taskexecutor.TaskExecutorHeartbeatPayload;
 import org.apache.flink.runtime.taskexecutor.TaskExecutorRegistrationSuccess;
 import org.apache.flink.util.Preconditions;
 
-import javax.annotation.Nonnull;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -64,6 +63,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
+
+import javax.annotation.Nonnull;
 
 /**
  * Implementation of the {@link ResourceManagerGateway} for testing purposes solely.
@@ -101,6 +102,8 @@ public class TestingResourceManagerGateway implements ResourceManagerGateway {
 	private volatile Consumer<Tuple3<InstanceID, SlotID, AllocationID>> notifySlotAvailableConsumer;
 
 	private volatile Function<ResourceID, CompletableFuture<ThreadDumpInfo>> requestThreadDumpFunction;
+
+	private volatile Consumer<BlackNode> reportBlackNodeConsumer = (ignore) -> {};
 
 	public TestingResourceManagerGateway() {
 		this(
@@ -174,6 +177,10 @@ public class TestingResourceManagerGateway implements ResourceManagerGateway {
 
 	public void setRequestThreadDumpFunction(Function<ResourceID, CompletableFuture<ThreadDumpInfo>> requestThreadDumpFunction) {
 		this.requestThreadDumpFunction = requestThreadDumpFunction;
+	}
+
+	public void setReportBlackNodeConsumer(Consumer<BlackNode> reportBlackNodeConsumer) {
+		this.reportBlackNodeConsumer = reportBlackNodeConsumer;
 	}
 
 	@Override
@@ -357,7 +364,7 @@ public class TestingResourceManagerGateway implements ResourceManagerGateway {
 
 	@Override
 	public void reportBlackNode(@Nonnull BlackNode node) {
-
+		reportBlackNodeConsumer.accept(node);
 	}
 
 	@Override

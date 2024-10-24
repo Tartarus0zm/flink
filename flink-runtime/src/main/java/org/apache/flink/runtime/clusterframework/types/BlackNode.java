@@ -4,10 +4,14 @@ import org.apache.flink.runtime.executiongraph.Execution;
 import org.apache.flink.runtime.io.network.netty.exception.TransportException;
 import org.apache.flink.util.ExceptionUtils;
 
-import javax.annotation.Nonnull;
 import java.io.Serializable;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+
+import javax.annotation.Nonnull;
 
 /**
  * An event shows a black node.
@@ -45,6 +49,18 @@ public class BlackNode implements Serializable {
 		this.timestamp = System.currentTimeMillis();
 		this.containerId = null;
 	}
+
+    public static List<BlackNode> extractBlackNode(Execution execution, Throwable throwable) {
+        Optional<TransportException> transportException =
+                ExceptionUtils.findThrowable(throwable, TransportException.class);
+        return transportException
+                .map(
+                        e ->
+                                Arrays.asList(
+                                        BlackNode.getConnectNode(e),
+                                        getCurrentNode(execution, throwable)))
+                .orElseGet(() -> Collections.singletonList(getCurrentNode(execution, throwable)));
+    }
 
 	public static BlackNode extract(Execution execution, Throwable throwable) {
 		Optional<TransportException> transportException = ExceptionUtils.findThrowable(throwable, TransportException.class);
