@@ -80,4 +80,11 @@ public class KwaiConstants {
     public static final String KAFKA_TO_FLINK_RECORD_LATENCY = "kafkaToFlinkRecordLatency";
 
     /** kafka constants end. */
+
+    /** kwai env config start. */
+    public static final String ENV_KUAISHOU_QUEUE = "KUAISHOU_BIGDATA_QUEUENAME";
+
+    public static final String ENV_KUAISHOU_APP_NAME = "KUAISHOU_BIGDATA_APPNAME";
+    public static final String ENV_KWAI_CLUSTER = "kwai-cluster";
+    /** kwai env config end. */
 }

@@ -25,6 +25,8 @@ import org.apache.flink.runtime.jobmaster.LogicalSlot;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
 import org.apache.flink.util.concurrent.FutureUtils;
 
+import javax.annotation.Nullable;
+
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -271,8 +273,12 @@ public class SpeculativeExecutionVertex extends ExecutionVertex {
 
     @Override
     void notifyStateTransition(
-            Execution execution, ExecutionState previousState, ExecutionState newState) {
-        getExecutionGraphAccessor().notifyExecutionChange(execution, previousState, newState);
+            Execution execution,
+            ExecutionState previousState,
+            ExecutionState newState,
+            @Nullable Throwable error) {
+        getExecutionGraphAccessor()
+                .notifyExecutionChange(execution, previousState, newState, error);
     }
 
     @Override

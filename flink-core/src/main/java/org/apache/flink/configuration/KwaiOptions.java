@@ -117,4 +117,20 @@ public class KwaiOptions {
                     .noDefaultValue()
                     .withDescription(
                             "if this option is not exist, will find from ${kwai.qingteng.domain.app-secret.map}");
+
+    // Only config realtime jobs currently.
+    public static final ConfigOption<String> EXCEPTION_SENDER_TOPIC =
+            key("jobmanager.exception.sender.topic")
+                    .stringType()
+                    .noDefaultValue()
+                    .withDescription(
+                            "The kafka topic to send when the job or the checkpoint encounter exceptions.");
+
+    // Only config realtime jobs currently.
+    public static final ConfigOption<String> EXCEPTION_SENDER_BOOTSTRAP_SERVERS =
+            key("jobmanager.exception.sender.bootstrap-servers")
+                    .stringType()
+                    .noDefaultValue()
+                    .withDescription(
+                            "The kafka bootstrapServers to send when the job or the checkpoint encounter exceptions.");
 }

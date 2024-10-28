@@ -984,7 +984,8 @@ public class ExecutingTest extends TestLogger {
         public void notifyExecutionChange(
                 Execution execution,
                 ExecutionState previousState,
-                ExecutionState newExecutionState) {}
+                ExecutionState newExecutionState,
+                Throwable error) {}
 
         @Override
         public EdgeManager getEdgeManager() {

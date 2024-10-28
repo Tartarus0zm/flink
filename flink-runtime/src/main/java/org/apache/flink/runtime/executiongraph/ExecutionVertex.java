@@ -600,11 +600,15 @@ public class ExecutionVertex
 
     /** Simply forward this notification. */
     void notifyStateTransition(
-            Execution execution, ExecutionState previousState, ExecutionState newState) {
+            Execution execution,
+            ExecutionState previousState,
+            ExecutionState newState,
+            Throwable error) {
         // only forward this notification if the execution is still the current execution
         // otherwise we have an outdated execution
         if (isCurrentExecution(execution)) {
-            getExecutionGraphAccessor().notifyExecutionChange(execution, previousState, newState);
+            getExecutionGraphAccessor()
+                    .notifyExecutionChange(execution, previousState, newState, error);
         }
     }
 

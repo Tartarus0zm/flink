@@ -90,7 +90,10 @@ public interface InternalExecutionGraphAccessor {
     void failGlobal(Throwable t);
 
     void notifyExecutionChange(
-            Execution execution, ExecutionState previousState, ExecutionState newExecutionState);
+            Execution execution,
+            ExecutionState previousState,
+            ExecutionState newExecutionState,
+            Throwable error);
 
     void notifySchedulerNgAboutInternalTaskFailure(
             ExecutionAttemptID attemptId,
