@@ -26,6 +26,7 @@ import org.apache.flink.connector.kafka.source.KafkaSourceOptions;
 import org.apache.flink.connector.kafka.source.enumerator.initializer.NoStoppingOffsetsInitializer;
 import org.apache.flink.connector.kafka.source.enumerator.initializer.OffsetsInitializer;
 import org.apache.flink.connector.kafka.source.enumerator.subscriber.KafkaSubscriber;
+import org.apache.flink.connector.kafka.source.reader.KafkaSourceReader;
 import org.apache.flink.connector.kafka.source.split.KafkaPartitionSplit;
 import org.apache.flink.connector.kafka.source.split.KafkaPartitionSplitWithStatusSerializer;
 import org.apache.flink.connector.kafka.testutils.KafkaSourceTestEnv;
@@ -66,6 +67,7 @@ import java.util.StringJoiner;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import static org.apache.flink.runtime.source.coordinator.SourceCoordinatorSerdeUtils.serializeSplitWithStatus;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Unit tests for {@link KafkaSourceEnumerator}. */
@@ -563,7 +565,11 @@ public class KafkaEnumeratorTest {
 
             splitWithStatus1.put(split1.splitId(), SplitsAssignment.SplitAssignmentStatus.FINISHED);
             splitWithStatus1.put(split2.splitId(), SplitsAssignment.SplitAssignmentStatus.ASSIGNED);
-            byte[] serializedForSubtask1 = splitWithStatusSerializer.serialize(splitWithStatus1);
+            byte[] serializedForSubtask1 =
+                    serializeSplitWithStatus(
+                            KafkaSourceReader.class.getSimpleName(),
+                            splitWithStatus1,
+                            splitWithStatusSerializer);
             TaskExecutionInfo taskExecutionInfo1 =
                     new TaskExecutionInfo(
                             new ResourceID("tm1"),
@@ -584,7 +590,11 @@ public class KafkaEnumeratorTest {
             splitWithStatus2.put(split3.splitId(), SplitsAssignment.SplitAssignmentStatus.ASSIGNED);
             splitWithStatus2.put(split4.splitId(), SplitsAssignment.SplitAssignmentStatus.ASSIGNED);
             SlotOffer slotOffer2 = new SlotOffer(new AllocationID(), 2, ResourceProfile.ANY);
-            byte[] serializedForSubtask2 = splitWithStatusSerializer.serialize(splitWithStatus2);
+            byte[] serializedForSubtask2 =
+                    serializeSplitWithStatus(
+                            KafkaSourceReader.class.getSimpleName(),
+                            splitWithStatus2,
+                            splitWithStatusSerializer);
             TaskExecutionInfo taskExecutionInfo2 =
                     new TaskExecutionInfo(
                             new ResourceID("tm2"),
@@ -612,9 +622,14 @@ public class KafkaEnumeratorTest {
                             split3.getTopicPartition(),
                             split4.getTopicPartition());
             assertThat(enumerator.getUnassignedInitialPartitions()).isEmpty();
+
+            Map<Integer, Set<KafkaPartitionSplit>> expectedPendingPartitionSplitAssignments =
+                    new HashMap<>();
+            expectedPendingPartitionSplitAssignments.put(0, Collections.emptySet());
+            expectedPendingPartitionSplitAssignments.put(1, Collections.emptySet());
             assertThat(enumerator.getPendingPartitionSplitAssignment())
-                    .containsExactlyInAnyOrderEntriesOf(
-                            Map.of(0, Collections.emptySet(), 1, Collections.emptySet()));
+                    .containsExactlyInAnyOrderEntriesOf(expectedPendingPartitionSplitAssignments);
+
             assertThat(enumerator.isInitialDiscoveryFinished()).isTrue();
         }
     }
