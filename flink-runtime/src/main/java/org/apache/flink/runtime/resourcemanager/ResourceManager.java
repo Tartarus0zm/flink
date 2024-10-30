@@ -485,15 +485,6 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
                     if (taskExecutorGatewayFuture == taskExecutorGatewayFutures.get(resourceId)) {
                         taskExecutorGatewayFutures.remove(resourceId);
                         if (throwable != null) {
-                            blocklistHandler.addNewBlockedTaskManagers(
-                                    Collections.singleton(
-                                            new BlockedTaskManager(
-                                                    taskExecutorRegistration.getNodeId(),
-                                                    resourceId,
-                                                    throwable.toString(),
-                                                    System.currentTimeMillis()
-                                                            + blocklistTimeoutDuration.toMillis(),
-                                                    BlocklistContext.BlockedType.PENDING)));
                             return new RegistrationResponse.Failure(throwable);
                         } else {
                             return registerTaskExecutorInternal(

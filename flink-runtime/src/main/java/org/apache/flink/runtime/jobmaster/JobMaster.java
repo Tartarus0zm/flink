@@ -977,17 +977,6 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
                         .handleAsync(
                                 (TaskExecutorGateway taskExecutorGateway, Throwable throwable) -> {
                                     if (throwable != null) {
-                                        blocklistHandler.addNewBlockedTaskManagers(
-                                                Collections.singleton(
-                                                        new BlockedTaskManager(
-                                                                taskManagerLocation.getNodeId(),
-                                                                taskManagerId,
-                                                                throwable.toString(),
-                                                                System.currentTimeMillis()
-                                                                        + blocklistTimeoutDuration
-                                                                                .toMillis(),
-                                                                BlocklistContext.BlockedType
-                                                                        .PENDING)));
                                         return new RegistrationResponse.Failure(throwable);
                                     }
 
