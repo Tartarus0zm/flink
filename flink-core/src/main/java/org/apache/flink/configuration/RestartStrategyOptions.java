@@ -190,6 +190,20 @@ public class RestartStrategyOptions {
                                             code(RESTART_STRATEGY.key()), code("exponential-delay"))
                                     .build());
 
+    public static final ConfigOption<Integer> MAX_FAILURES_BEFORE_RESTART_ALL =
+            key("restart-strategy.failover.max-failures-before-restart-all")
+                    .intType()
+                    .defaultValue(Integer.MAX_VALUE)
+                    .withDescription(
+                            "Max failure times before the failover strategy fallback to global failover.");
+
+    public static final ConfigOption<Duration> INTERVAL_BEFORE_RESTART_ALL =
+            key("restart-strategy.failover.restart-all-interval")
+                    .durationType()
+                    .defaultValue(Duration.ofMillis(Long.MAX_VALUE))
+                    .withDescription(
+                            "Fallback to global failover if the same task fails certain times in the config value.");
+
     public static final ConfigOption<Duration> APPROXIMATE_RESTART_TASK_FAILURE_INTERVAL =
             key("restart-strategy.approximate.task-failure-rate-interval")
                     .durationType()

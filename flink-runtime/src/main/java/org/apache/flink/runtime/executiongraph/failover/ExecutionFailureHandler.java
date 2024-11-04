@@ -104,12 +104,19 @@ public class ExecutionFailureHandler {
      */
     public FailureHandlingResult getFailureHandlingResult(
             Execution failedExecution, Throwable cause, long timestamp) {
-        return handleFailure(
-                failedExecution,
-                cause,
-                timestamp,
-                failoverStrategy.getTasksNeedingRestart(failedExecution.getVertex().getID(), cause),
-                false);
+        final Set<ExecutionVertexID> tasksNeedingRestart =
+                failoverStrategy.getTasksNeedingRestart(failedExecution.getVertex().getID(), cause);
+        if (tasksNeedingRestart.size()
+                        == IterableUtils.toStream(schedulingTopology.getVertices())
+                                .map(SchedulingExecutionVertex::getId)
+                                .collect(Collectors.toSet())
+                                .size()
+                && failoverStrategy.needGlobalFailure()) {
+            // fallback to global failure
+            return handleFailure(failedExecution, cause, timestamp, tasksNeedingRestart, true);
+        } else {
+            return handleFailure(failedExecution, cause, timestamp, tasksNeedingRestart, false);
+        }
     }
 
     /**

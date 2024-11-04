@@ -36,6 +36,10 @@ public interface FailoverStrategy {
     Set<ExecutionVertexID> getTasksNeedingRestart(
             ExecutionVertexID executionVertexId, Throwable cause);
 
+    default boolean needGlobalFailure() {
+        return false;
+    }
+
     // ------------------------------------------------------------------------
     //  factory
     // ------------------------------------------------------------------------

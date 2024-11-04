@@ -37,6 +37,9 @@ import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.IterableUtils;
 import org.apache.flink.util.RateChecker;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -50,6 +53,7 @@ import java.util.Optional;
 import java.util.Queue;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
@@ -58,6 +62,8 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
  * defined by this strategy as tasks that communicate via pipelined data exchange.
  */
 public class RestartPipelinedRegionFailoverStrategy implements FailoverStrategy {
+    private static final Logger LOG =
+            LoggerFactory.getLogger(RestartPipelinedRegionFailoverStrategy.class);
 
     /** The topology containing info about all the vertices and result partitions. */
     private final SchedulingTopology topology;
@@ -69,6 +75,8 @@ public class RestartPipelinedRegionFailoverStrategy implements FailoverStrategy 
     private final Map<ExecutionVertexID, RateChecker> failureRecords;
     private final Time taskFailureWindow;
     private final int maxTaskFailures;
+
+    private final RateChecker globalFailureRecords;
 
     /**
      * Creates a new failover strategy to restart pipelined regions that works on the given
@@ -83,7 +91,8 @@ public class RestartPipelinedRegionFailoverStrategy implements FailoverStrategy 
                 topology,
                 resultPartitionID -> true,
                 Duration.ofMillis(Long.MAX_VALUE),
-                Integer.MAX_VALUE);
+                Integer.MAX_VALUE,
+                new RateChecker(Time.milliseconds(Long.MAX_VALUE), Integer.MAX_VALUE));
     }
 
     /**
@@ -99,7 +108,8 @@ public class RestartPipelinedRegionFailoverStrategy implements FailoverStrategy 
             SchedulingTopology topology,
             ResultPartitionAvailabilityChecker resultPartitionAvailabilityChecker,
             Duration windowSize,
-            int maxTaskFailures) {
+            int maxTaskFailures,
+            RateChecker globalFailureRecords) {
 
         this.topology = checkNotNull(topology);
         this.resultPartitionAvailabilityChecker =
@@ -111,6 +121,7 @@ public class RestartPipelinedRegionFailoverStrategy implements FailoverStrategy 
         this.failureRecords = new HashMap<>();
         this.maxTaskFailures = maxTaskFailures;
         this.taskFailureWindow = Time.milliseconds(windowSize.toMillis());
+        this.globalFailureRecords = checkNotNull(globalFailureRecords);
     }
 
     // ------------------------------------------------------------------------
@@ -133,6 +144,14 @@ public class RestartPipelinedRegionFailoverStrategy implements FailoverStrategy 
     public Set<ExecutionVertexID> getTasksNeedingRestart(
             ExecutionVertexID executionVertexId, Throwable cause) {
 
+        boolean fallbackToGlobalFailure = !globalFailureRecords.add();
+        if (fallbackToGlobalFailure) {
+            LOG.info("Fallback to global failure records for {}.", executionVertexId);
+            return IterableUtils.toStream(topology.getVertices())
+                    .map(SchedulingExecutionVertex::getId)
+                    .collect(Collectors.toSet());
+        }
+
         final SchedulingPipelinedRegion failedRegion =
                 topology.getPipelinedRegionOfVertex(executionVertexId);
         if (failedRegion == null) {
@@ -149,6 +168,8 @@ public class RestartPipelinedRegionFailoverStrategy implements FailoverStrategy 
         if (cause instanceof UnrecoverableException) {
             singleTaskFailoverIfPossible = false;
         }
+
+        LOG.info("Will try single task failover if possible for {}.", executionVertexId);
 
         // if the failure cause is data consumption error, mark the corresponding data partition to
         // be failed,
@@ -179,6 +200,11 @@ public class RestartPipelinedRegionFailoverStrategy implements FailoverStrategy 
         }
 
         return tasksToRestart;
+    }
+
+    @Override
+    public boolean needGlobalFailure() {
+        return !globalFailureRecords.check();
     }
 
     /**
@@ -384,7 +410,11 @@ public class RestartPipelinedRegionFailoverStrategy implements FailoverStrategy 
                     config.get(RestartStrategyOptions.APPROXIMATE_RESTART_TASK_FAILURE_INTERVAL),
                     config.get(
                             RestartStrategyOptions
-                                    .APPROXIMATE_RESTART_MAX_TASK_FAILURES_PER_INTERVAL));
+                                    .APPROXIMATE_RESTART_MAX_TASK_FAILURES_PER_INTERVAL),
+                    new RateChecker(
+                            Time.fromDuration(
+                                    config.get(RestartStrategyOptions.INTERVAL_BEFORE_RESTART_ALL)),
+                            config.get(RestartStrategyOptions.MAX_FAILURES_BEFORE_RESTART_ALL)));
         }
     }
 }

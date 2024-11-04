@@ -18,6 +18,7 @@
 
 package org.apache.flink.runtime.executiongraph.failover;
 
+import org.apache.flink.api.common.time.Time;
 import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.io.network.netty.exception.UnrecoverableException;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
@@ -30,6 +31,7 @@ import org.apache.flink.runtime.scheduler.strategy.SchedulingResultPartition;
 import org.apache.flink.runtime.scheduler.strategy.TestingSchedulingExecutionVertex;
 import org.apache.flink.runtime.scheduler.strategy.TestingSchedulingResultPartition;
 import org.apache.flink.runtime.scheduler.strategy.TestingSchedulingTopology;
+import org.apache.flink.util.RateChecker;
 
 import org.junit.jupiter.api.Test;
 
@@ -191,7 +193,8 @@ class RestartPipelinedRegionFailoverStrategyTest {
                         topology,
                         availabilityChecker,
                         Duration.ofMillis(Long.MAX_VALUE),
-                        Integer.MAX_VALUE);
+                        Integer.MAX_VALUE,
+                        new RateChecker(Time.milliseconds(Long.MAX_VALUE), Integer.MAX_VALUE));
 
         IntermediateResultPartitionID rp1ID = v1.getProducedResults().iterator().next().getId();
         IntermediateResultPartitionID rp2ID = v2.getProducedResults().iterator().next().getId();
@@ -364,7 +367,11 @@ class RestartPipelinedRegionFailoverStrategyTest {
 
         RestartPipelinedRegionFailoverStrategy strategy =
                 new RestartPipelinedRegionFailoverStrategy(
-                        topology, ignore -> true, Duration.ofSeconds(5), 2);
+                        topology,
+                        ignore -> true,
+                        Duration.ofSeconds(5),
+                        2,
+                        new RateChecker(Time.milliseconds(Long.MAX_VALUE), Integer.MAX_VALUE));
 
         verifyThatFailedExecution(strategy, v2).restarts(v2);
         verifyThatFailedExecution(strategy, v1).restarts(v1);
@@ -400,13 +407,50 @@ class RestartPipelinedRegionFailoverStrategyTest {
 
         RestartPipelinedRegionFailoverStrategy strategy =
                 new RestartPipelinedRegionFailoverStrategy(
-                        topology, ignore -> true, Duration.ofSeconds(5), 2);
+                        topology,
+                        ignore -> true,
+                        Duration.ofSeconds(5),
+                        2,
+                        new RateChecker(Time.milliseconds(Long.MAX_VALUE), Integer.MAX_VALUE));
 
         verifyThatFailedExecution(
                         strategy,
                         v2,
                         new UnrecoverableException(new RuntimeException("Test Exception")))
                 .restarts(v1, v2, v3, v4);
+    }
+
+    @Test
+    void testFallbackToGlobalFailureWithRateChecker() throws Exception {
+        final TestingSchedulingTopology topology = new TestingSchedulingTopology();
+
+        TestingSchedulingExecutionVertex v1 = topology.newExecutionVertex(ExecutionState.RUNNING);
+        TestingSchedulingExecutionVertex v2 = topology.newExecutionVertex(ExecutionState.RUNNING);
+        TestingSchedulingExecutionVertex v3 = topology.newExecutionVertex(ExecutionState.RUNNING);
+        TestingSchedulingExecutionVertex v4 = topology.newExecutionVertex(ExecutionState.RUNNING);
+        TestingSchedulingExecutionVertex v5 = topology.newExecutionVertex(ExecutionState.RUNNING);
+        TestingSchedulingExecutionVertex v6 = topology.newExecutionVertex(ExecutionState.RUNNING);
+
+        topology.connect(v1, v2, ResultPartitionType.PIPELINED);
+        topology.connect(v2, v3, ResultPartitionType.PIPELINED);
+        topology.connect(v4, v5, ResultPartitionType.PIPELINED);
+        topology.connect(v5, v6, ResultPartitionType.PIPELINED);
+
+        RestartPipelinedRegionFailoverStrategy strategy =
+                new RestartPipelinedRegionFailoverStrategy(
+                        topology,
+                        ignore -> true,
+                        Duration.ofMillis(Long.MAX_VALUE),
+                        Integer.MAX_VALUE,
+                        new RateChecker(Time.seconds(5), 3));
+
+        verifyThatFailedExecution(strategy, v2).restarts(v1, v2, v3);
+        verifyThatFailedExecution(strategy, v6).restarts(v4, v5, v6);
+        verifyThatFailedExecution(strategy, v2).restarts(v1, v2, v3, v4, v5, v6);
+        Thread.sleep(10000);
+        verifyThatFailedExecution(strategy, v1).restarts(v1, v2, v3);
+        verifyThatFailedExecution(strategy, v4).restarts(v4, v5, v6);
+        verifyThatFailedExecution(strategy, v6).restarts(v1, v2, v3, v4, v5, v6);
     }
 
     /**

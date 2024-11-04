@@ -295,7 +295,7 @@ class ExecutionFailureHandlerTest {
      */
     private static class TestFailoverStrategy implements FailoverStrategy {
 
-        private Set<ExecutionVertexID> tasksToRestart;
+        private Set<ExecutionVertexID> tasksToRestart = Collections.emptySet();
 
         public TestFailoverStrategy() {}
 
