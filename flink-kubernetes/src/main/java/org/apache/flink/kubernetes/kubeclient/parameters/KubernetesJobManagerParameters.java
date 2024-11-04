@@ -103,6 +103,11 @@ public class KubernetesJobManagerParameters extends AbstractKubernetesParameters
                 .orElse(Collections.emptyList());
     }
 
+    public boolean isTaskGroupMode() {
+        return getJobManagerComponentType()
+                .equals(KubernetesConfigOptions.JobManagerComponentType.UnitedJob);
+    }
+
     public Optional<File> getPodTemplateFilePath() {
         return flinkConfig
                 .getOptional(KubernetesConfigOptions.JOB_MANAGER_POD_TEMPLATE)
@@ -222,5 +227,13 @@ public class KubernetesJobManagerParameters extends AbstractKubernetesParameters
                                         .withValue(kv.getValue())
                                         .build())
                 .collect(Collectors.toList());
+    }
+
+    public Integer getUnitedJobManagerRetry() {
+        return flinkConfig.getInteger(KubernetesConfigOptions.UNITED_JOB_MANAGER_RETRY);
+    }
+
+    public KubernetesConfigOptions.JobManagerComponentType getJobManagerComponentType() {
+        return flinkConfig.get(KubernetesConfigOptions.JOB_MANAGER_COMPONENT_TYPE);
     }
 }

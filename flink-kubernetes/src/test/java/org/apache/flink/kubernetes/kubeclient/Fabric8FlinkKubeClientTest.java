@@ -36,6 +36,7 @@ import org.apache.flink.kubernetes.kubeclient.factory.KubernetesJobManagerFactor
 import org.apache.flink.kubernetes.kubeclient.parameters.KubernetesJobManagerParameters;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesConfigMap;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesPod;
+import org.apache.flink.kubernetes.kubeclient.united.KubernetesUnitedJobSpecification;
 import org.apache.flink.kubernetes.utils.Constants;
 import org.apache.flink.runtime.persistence.PossibleInconsistentStateException;
 import org.apache.flink.util.concurrent.ExecutorThreadFactory;
@@ -50,6 +51,7 @@ import io.fabric8.kubernetes.api.model.Service;
 import io.fabric8.kubernetes.api.model.apps.Deployment;
 import io.fabric8.kubernetes.client.Watcher.Action;
 import org.junit.jupiter.api.Test;
+import vo.io.kwai.batch.v1alpha1.UnitedJob;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -101,7 +103,8 @@ public class Fabric8FlinkKubeClientTest extends KubernetesClientTestBase {
     private static final String ENTRY_POINT_CLASS =
             KubernetesSessionClusterEntrypoint.class.getCanonicalName();
 
-    private KubernetesJobManagerSpecification kubernetesJobManagerSpecification;
+    private KubernetesDeploymentSpecification kubernetesDeploymentSpecification;
+    private KubernetesUnitedJobSpecification kubernetesUnitedJobSpecification;
 
     @Override
     protected void setupFlinkConfig() {
@@ -135,14 +138,17 @@ public class Fabric8FlinkKubeClientTest extends KubernetesClientTestBase {
 
         final KubernetesJobManagerParameters kubernetesJobManagerParameters =
                 new KubernetesJobManagerParameters(flinkConfig, clusterSpecification);
-        this.kubernetesJobManagerSpecification =
-                KubernetesJobManagerFactory.buildKubernetesJobManagerSpecification(
+        this.kubernetesDeploymentSpecification =
+                KubernetesJobManagerFactory.buildKubernetesDeploymentSpecification(
+                        new FlinkPod.Builder().build(), kubernetesJobManagerParameters);
+        this.kubernetesUnitedJobSpecification =
+                KubernetesJobManagerFactory.buildKubernetesUnitedJobSpecification(
                         new FlinkPod.Builder().build(), kubernetesJobManagerParameters);
     }
 
     @Test
     void testCreateFlinkMasterComponent() throws Exception {
-        flinkKubeClient.createJobManagerComponent(this.kubernetesJobManagerSpecification);
+        flinkKubeClient.createJobManagerComponent(this.kubernetesDeploymentSpecification);
 
         final List<Deployment> resultedDeployments =
                 kubeClient.apps().deployments().inNamespace(NAMESPACE).list().getItems();
@@ -174,7 +180,7 @@ public class Fabric8FlinkKubeClientTest extends KubernetesClientTestBase {
 
     @Test
     void testUpdateRestServicePort() throws Exception {
-        this.flinkKubeClient.createJobManagerComponent(this.kubernetesJobManagerSpecification);
+        this.flinkKubeClient.createJobManagerComponent(this.kubernetesDeploymentSpecification);
 
         final int expectedRestPort = 9081;
         final String restServiceName = ExternalServiceDecorator.getExternalServiceName(CLUSTER_ID);
@@ -196,7 +202,7 @@ public class Fabric8FlinkKubeClientTest extends KubernetesClientTestBase {
 
     @Test
     void testUpdateInternalServicePort() throws Exception {
-        this.flinkKubeClient.createJobManagerComponent(this.kubernetesJobManagerSpecification);
+        this.flinkKubeClient.createJobManagerComponent(this.kubernetesDeploymentSpecification);
 
         final int expectedBlobPort = 9082;
         final String internalServiceName =
@@ -239,7 +245,7 @@ public class Fabric8FlinkKubeClientTest extends KubernetesClientTestBase {
 
     @Test
     void testCreateFlinkTaskManagerPod() throws Exception {
-        this.flinkKubeClient.createJobManagerComponent(this.kubernetesJobManagerSpecification);
+        this.flinkKubeClient.createJobManagerComponent(this.kubernetesDeploymentSpecification);
 
         final KubernetesPod kubernetesPod = buildKubernetesPod("mock-task-manager-pod");
         this.flinkKubeClient.createTaskManagerPod(kubernetesPod).get();
@@ -262,7 +268,7 @@ public class Fabric8FlinkKubeClientTest extends KubernetesClientTestBase {
 
     @Test
     void testCreateTwoTaskManagerPods() throws Exception {
-        flinkKubeClient.createJobManagerComponent(this.kubernetesJobManagerSpecification);
+        flinkKubeClient.createJobManagerComponent(this.kubernetesDeploymentSpecification);
         flinkKubeClient.createTaskManagerPod(buildKubernetesPod("mock-task-manager-pod1")).get();
         mockGetDeploymentWithError();
         try {
@@ -434,7 +440,7 @@ public class Fabric8FlinkKubeClientTest extends KubernetesClientTestBase {
 
     @Test
     void testStopAndCleanupCluster() throws Exception {
-        this.flinkKubeClient.createJobManagerComponent(this.kubernetesJobManagerSpecification);
+        this.flinkKubeClient.createJobManagerComponent(this.kubernetesDeploymentSpecification);
 
         final KubernetesPod kubernetesPod = buildKubernetesPod(TASKMANAGER_POD_NAME);
         this.flinkKubeClient.createTaskManagerPod(kubernetesPod).get();
@@ -683,5 +689,24 @@ public class Fabric8FlinkKubeClientTest extends KubernetesClientTestBase {
                         .endMetadata()
                         .withData(data)
                         .build());
+    }
+
+    @Test
+    void testCreateUnitedJob() {
+        flinkKubeClient.createJobManagerComponent(kubernetesUnitedJobSpecification);
+
+        List<UnitedJob> resultUnitedJobs = kubeClient.resources(UnitedJob.class).list().getItems();
+        assertThat(resultUnitedJobs).hasSize(1);
+
+        final List<ConfigMap> resultedConfigMaps =
+                kubeClient.configMaps().inNamespace(NAMESPACE).list().getItems();
+        assertThat(resultedConfigMaps).hasSize(1);
+
+        final List<Service> resultedServices =
+                kubeClient.services().inNamespace(NAMESPACE).list().getItems();
+        assertThat(resultedServices).hasSize(1);
+
+        testOwnerReferenceSetting(resultUnitedJobs.get(0), resultedConfigMaps);
+        testOwnerReferenceSetting(resultUnitedJobs.get(0), resultedServices);
     }
 }

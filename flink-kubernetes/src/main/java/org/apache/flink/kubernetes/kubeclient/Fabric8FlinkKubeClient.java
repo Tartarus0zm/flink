@@ -30,10 +30,12 @@ import org.apache.flink.kubernetes.kubeclient.resources.KubernetesLeaderElector;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesPod;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesPodsWatcher;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesService;
+import org.apache.flink.kubernetes.kubeclient.resources.KubernetesTaskGroup;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesWatch;
 import org.apache.flink.kubernetes.kubeclient.services.ServiceType;
 import org.apache.flink.kubernetes.utils.KubernetesUtils;
 import org.apache.flink.runtime.persistence.PossibleInconsistentStateException;
+import org.apache.flink.util.CollectionUtil;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.ExecutorUtils;
 import org.apache.flink.util.FlinkRuntimeException;
@@ -56,6 +58,8 @@ import io.fabric8.kubernetes.client.NamespacedKubernetesClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import vo.io.kwai.batch.v1alpha1.JobSchedulePolicy;
+import vo.io.kwai.batch.v1alpha1.TaskGroup;
+import vo.io.kwai.batch.v1alpha1.UnitedJob;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -86,8 +90,9 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
 
     private final NamespacedKubernetesClient internalClient;
     private final ExecutorService kubeClientExecutorService;
+    private final boolean isTaskGroupMode;
     // save the master deployment atomic reference for setting owner reference of task manager pods
-    private final AtomicReference<Deployment> masterDeploymentRef;
+    private final AtomicReference<HasMetadata> masterResourceRef;
 
     public Fabric8FlinkKubeClient(
             Configuration flinkConfig,
@@ -111,24 +116,29 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
                         KubernetesConfigOptions.REST_SERVICE_EXPOSED_NODE_PORT_ADDRESS_TYPE);
         this.internalClient = checkNotNull(client);
         this.kubeClientExecutorService = checkNotNull(executorService);
-        this.masterDeploymentRef = new AtomicReference<>();
+        this.isTaskGroupMode =
+                flinkConfig
+                        .get(KubernetesConfigOptions.JOB_MANAGER_COMPONENT_TYPE)
+                        .equals(KubernetesConfigOptions.JobManagerComponentType.UnitedJob);
+        this.masterResourceRef = new AtomicReference<>();
     }
 
     @Override
-    public void createJobManagerComponent(KubernetesJobManagerSpecification kubernetesJMSpec) {
-        final Deployment deployment = kubernetesJMSpec.getDeployment();
+    public <T extends HasMetadata> void createJobManagerComponent(
+            FlinkJobManagerSpecification<T> kubernetesJMSpec) {
+        final T jobManager = kubernetesJMSpec.getJobManager();
         final List<HasMetadata> accompanyingResources = kubernetesJMSpec.getAccompanyingResources();
 
         // create Deployment
         LOG.debug(
-                "Start to create deployment with spec {}{}",
+                "Start to create k8s resource with spec {}{}",
                 System.lineSeparator(),
-                KubernetesUtils.tryToGetPrettyPrintYaml(deployment));
-        final Deployment createdDeployment =
-                this.internalClient.resource(deployment).createOrReplace();
+                KubernetesUtils.tryToGetPrettyPrintYaml(jobManager));
+        T createdJobManager = internalClient.resource(jobManager).createOrReplace();
+        masterResourceRef.compareAndSet(null, checkNotNull(createdJobManager));
 
         // Note that we should use the uid of the created Deployment for the OwnerReference.
-        setOwnerReference(createdDeployment, accompanyingResources);
+        setOwnerReference(createdJobManager, accompanyingResources);
 
         accompanyingResources.forEach(
                 accompanyingResource ->
@@ -139,28 +149,10 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
     public CompletableFuture<Void> createTaskManagerPod(KubernetesPod kubernetesPod) {
         return CompletableFuture.runAsync(
                 () -> {
-                    if (masterDeploymentRef.get() == null) {
-                        final Deployment masterDeployment =
-                                this.internalClient
-                                        .apps()
-                                        .deployments()
-                                        .inNamespace(this.namespace)
-                                        .withName(KubernetesUtils.getDeploymentName(clusterId))
-                                        .get();
-                        if (masterDeployment == null) {
-                            throw new RuntimeException(
-                                    "Failed to find Deployment named "
-                                            + clusterId
-                                            + " in namespace "
-                                            + this.namespace);
-                        }
-                        masterDeploymentRef.compareAndSet(null, masterDeployment);
-                    }
-
                     // Note that we should use the uid of the master Deployment for the
                     // OwnerReference.
                     setOwnerReference(
-                            checkNotNull(masterDeploymentRef.get()),
+                            checkNotNull(getOrRequestMasterResource()),
                             Collections.singletonList(kubernetesPod.getInternalResource()));
 
                     LOG.debug(
@@ -174,6 +166,34 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
                             .createOrReplace();
                 },
                 kubeClientExecutorService);
+    }
+
+    public Optional<Deployment> getDeployment() {
+        return Optional.ofNullable(
+                this.internalClient
+                        .apps()
+                        .deployments()
+                        .withName(KubernetesUtils.getDeploymentName(clusterId))
+                        .get());
+    }
+
+    private HasMetadata getOrRequestMasterResource() {
+        if (masterResourceRef.get() == null) {
+            Optional<? extends HasMetadata> masterResource = getMasterResource();
+            if (!masterResource.isPresent()) {
+                throw new RuntimeException(
+                        "Failed to find Deployment named "
+                                + clusterId
+                                + " in namespace "
+                                + this.namespace);
+            }
+            masterResourceRef.compareAndSet(null, masterResource.get());
+        }
+        return masterResourceRef.get();
+    }
+
+    private Optional<? extends HasMetadata> getMasterResource() {
+        return isTaskGroupMode ? getUnitedJob() : getDeployment();
     }
 
     @Override
@@ -221,12 +241,20 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
 
     @Override
     public void stopAndCleanupCluster(String clusterId) {
-        this.internalClient
-                .apps()
-                .deployments()
-                .withName(KubernetesUtils.getDeploymentName(clusterId))
-                .cascading(true)
-                .delete();
+        if (isTaskGroupMode) {
+            this.internalClient
+                    .resources(UnitedJob.class)
+                    .withName(KubernetesUtils.getDeploymentName(clusterId))
+                    .cascading(true)
+                    .delete();
+        } else {
+            this.internalClient
+                    .apps()
+                    .deployments()
+                    .withName(KubernetesUtils.getDeploymentName(clusterId))
+                    .cascading(true)
+                    .delete();
+        }
     }
 
     @Override
@@ -421,13 +449,13 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
                 kubeClientExecutorService);
     }
 
-    private void setOwnerReference(Deployment deployment, List<HasMetadata> resources) {
+    private void setOwnerReference(HasMetadata kubernetesResource, List<HasMetadata> resources) {
         final OwnerReference deploymentOwnerReference =
                 new OwnerReferenceBuilder()
-                        .withName(deployment.getMetadata().getName())
-                        .withApiVersion(deployment.getApiVersion())
-                        .withUid(deployment.getMetadata().getUid())
-                        .withKind(deployment.getKind())
+                        .withName(kubernetesResource.getMetadata().getName())
+                        .withApiVersion(kubernetesResource.getApiVersion())
+                        .withUid(kubernetesResource.getMetadata().getUid())
+                        .withKind(kubernetesResource.getKind())
                         .withController(true)
                         .withBlockOwnerDeletion(true)
                         .build();
@@ -487,9 +515,104 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
     }
 
     @Override
+    public CompletableFuture<Void> createTaskGroup(KubernetesTaskGroup taskGroup) {
+        return CompletableFuture.runAsync(
+                () -> {
+                    // Note that we should use the uid of the master Deployment for the
+                    // OwnerReference.
+                    setOwnerReference(
+                            checkNotNull(getOrRequestMasterResource()),
+                            Collections.singletonList(taskGroup.getInternalResource()));
+
+                    if (LOG.isDebugEnabled()) {
+                        LOG.debug(
+                                "Start to creating taskgroup with metadata {}{}with spec {}",
+                                taskGroup.getInternalResource().getMetadata(),
+                                System.lineSeparator(),
+                                taskGroup.getInternalResource().getSpec());
+                    } else {
+                        LOG.info(
+                                "Start to creating taskgroup {} with index {}",
+                                taskGroup.getName(),
+                                taskGroup.getIndexNumbers());
+                    }
+
+                    internalClient
+                            .resources(TaskGroup.class)
+                            .createOrReplace(taskGroup.getInternalResource());
+                },
+                kubeClientExecutorService);
+    }
+
+    @Override
+    public Optional<KubernetesTaskGroup> getTaskGroup(String taskGroupName) {
+        TaskGroup taskGroup =
+                internalClient.resources(TaskGroup.class).withName(taskGroupName).get();
+        if (taskGroup == null) {
+            LOG.warn("TaskGroup {} not exist", taskGroupName);
+            return Optional.empty();
+        }
+        return Optional.of(new KubernetesTaskGroup(taskGroup));
+    }
+
+    @Override
+    public CompletableFuture<Void> deleteTaskGroup(String taskGroupName) {
+        return CompletableFuture.runAsync(
+                () -> internalClient.resources(TaskGroup.class).withName(taskGroupName).delete());
+    }
+
+    @Override
     public KubernetesJobSchedulePolicy getJobSchedulePolicy(String clusterId) {
         return new KubernetesJobSchedulePolicy(
                 internalClient.resources(JobSchedulePolicy.class).withName(clusterId).get());
+    }
+
+    @Override
+    public Optional<UnitedJob> getUnitedJob() {
+        return Optional.ofNullable(
+                internalClient
+                        .resources(UnitedJob.class)
+                        .withName(KubernetesUtils.getDeploymentName(clusterId))
+                        .get());
+    }
+
+    @Override
+    public List<KubernetesTaskGroup> getTaskGroupsWithLabels(Map<String, String> labels) {
+        List<TaskGroup> taskGroupList =
+                internalClient
+                        .resources(TaskGroup.class)
+                        .withLabels(labels)
+                        .list(
+                                new ListOptionsBuilder()
+                                        .withResourceVersion(KUBERNETES_ZERO_RESOURCE_VERSION)
+                                        .build())
+                        .getItems();
+
+        if (CollectionUtil.isNullOrEmpty(taskGroupList)) {
+            return Collections.emptyList();
+        }
+        return taskGroupList.stream().map(KubernetesTaskGroup::new).collect(Collectors.toList());
+    }
+
+    @Override
+    public CompletableFuture<Void> addLabelsToUnitedJob(Map<String, String> labels) {
+        return CompletableFuture.runAsync(
+                () ->
+                        getUnitedJob()
+                                .ifPresent(
+                                        unitedJob -> {
+                                            Map<String, String> updateLabels =
+                                                    unitedJob.getMetadata().getLabels();
+                                            updateLabels.putAll(labels);
+                                            unitedJob.getMetadata().setLabels(updateLabels);
+                                            LOG.info(
+                                                    "Update united-job {} labels to {}",
+                                                    unitedJob.getMetadata().getName(),
+                                                    updateLabels);
+                                            internalClient
+                                                    .resources(UnitedJob.class)
+                                                    .createOrReplace(unitedJob);
+                                        }));
     }
 
     @Override

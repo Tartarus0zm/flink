@@ -42,7 +42,6 @@ import org.apache.flink.kubernetes.kubeclient.Endpoint;
 import org.apache.flink.kubernetes.kubeclient.FlinkKubeClient;
 import org.apache.flink.kubernetes.kubeclient.FlinkKubeClientFactory;
 import org.apache.flink.kubernetes.kubeclient.FlinkPod;
-import org.apache.flink.kubernetes.kubeclient.KubernetesJobManagerSpecification;
 import org.apache.flink.kubernetes.kubeclient.decorators.ExternalServiceDecorator;
 import org.apache.flink.kubernetes.kubeclient.factory.KubernetesJobManagerFactory;
 import org.apache.flink.kubernetes.kubeclient.parameters.KubernetesJobManagerParameters;
@@ -108,6 +107,10 @@ public class KubernetesClusterDescriptor implements ClusterDescriptor<String> {
             }
 
             if (restEndpoint.isPresent()) {
+                LOG.info(
+                        "The rest endpoint address {}, port {}",
+                        restEndpoint.get().getAddress(),
+                        restEndpoint.get().getPort());
                 configuration.setString(RestOptions.ADDRESS, restEndpoint.get().getAddress());
                 configuration.setInteger(RestOptions.PORT, restEndpoint.get().getPort());
             } else {
@@ -147,7 +150,9 @@ public class KubernetesClusterDescriptor implements ClusterDescriptor<String> {
         AddressResolution resolution = AddressResolution.TRY_ADDRESS_RESOLUTION;
         final KubernetesConfigOptions.ServiceExposedType serviceType =
                 configuration.get(KubernetesConfigOptions.REST_SERVICE_EXPOSED_TYPE);
-        if (serviceType.isClusterIP()) {
+        if (serviceType.isClusterIP()
+                && !KubernetesConfigOptions.JobManagerComponentType.UnitedJob.equals(
+                        configuration.get(KubernetesConfigOptions.JOB_MANAGER_COMPONENT_TYPE))) {
             if (configuration.getString(KubernetesConfigOptions.INGRESS_PATH_PREFIX) != null) {
                 String ingressProxy = configuration.get(KubernetesConfigOptions.INGRESS_PATH_PROXY);
                 LOG.info("use ingress proxy {} for web monitor", ingressProxy);
@@ -162,7 +167,10 @@ public class KubernetesClusterDescriptor implements ClusterDescriptor<String> {
                     KubernetesConfigOptions.REST_SERVICE_EXPOSED_TYPE.key(),
                     serviceType);
         }
-        return HighAvailabilityServicesUtils.getWebMonitorAddress(configuration, resolution);
+        String webMonitorAddress =
+                HighAvailabilityServicesUtils.getWebMonitorAddress(configuration, resolution);
+        LOG.info("The web monitor address are {}", webMonitorAddress);
+        return webMonitorAddress;
     }
 
     @Override
@@ -296,11 +304,10 @@ public class KubernetesClusterDescriptor implements ClusterDescriptor<String> {
                                             KubernetesUtils.loadPodFromTemplateFile(
                                                     client, file, Constants.MAIN_CONTAINER_NAME))
                             .orElse(new FlinkPod.Builder().build());
-            final KubernetesJobManagerSpecification kubernetesJobManagerSpec =
-                    KubernetesJobManagerFactory.buildKubernetesJobManagerSpecification(
-                            podTemplate, kubernetesJobManagerParameters);
 
-            client.createJobManagerComponent(kubernetesJobManagerSpec);
+            client.createJobManagerComponent(
+                    KubernetesJobManagerFactory.getKubernetesJobManagerSpecification(
+                            podTemplate, kubernetesJobManagerParameters));
 
             return createClusterClientProvider(clusterId);
         } catch (Exception e) {

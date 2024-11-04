@@ -22,11 +22,16 @@ import org.apache.flink.configuration.MemorySize;
 import org.apache.flink.configuration.ResourceManagerOptions;
 import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.kubernetes.configuration.KubernetesConfigOptions;
+import org.apache.flink.kubernetes.kubeclient.parameters.KubernetesTaskGroupParameters;
 import org.apache.flink.kubernetes.kubeclient.parameters.KubernetesTaskManagerParameters;
 import org.apache.flink.runtime.clusterframework.ContaineredTaskManagerParameters;
 import org.apache.flink.runtime.clusterframework.TaskExecutorProcessSpec;
 import org.apache.flink.runtime.clusterframework.TaskExecutorProcessUtils;
 import org.apache.flink.runtime.externalresource.ExternalResourceUtils;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 /** Base test class for the TaskManager side. */
 public class KubernetesTaskManagerTestBase extends KubernetesPodTestBase {
@@ -34,6 +39,7 @@ public class KubernetesTaskManagerTestBase extends KubernetesPodTestBase {
     protected static final int RPC_PORT = 12345;
 
     protected static final String POD_NAME = "taskmanager-pod-1";
+    protected static final String TASK_GROUP_NAME = "taskgroup-pod";
     protected static final String DYNAMIC_PROPERTIES = "";
     protected static final String JVM_MEM_OPTS_ENV = "-Xmx512m";
 
@@ -48,6 +54,9 @@ public class KubernetesTaskManagerTestBase extends KubernetesPodTestBase {
     protected ContaineredTaskManagerParameters containeredTaskManagerParameters;
 
     protected KubernetesTaskManagerParameters kubernetesTaskManagerParameters;
+    protected KubernetesTaskGroupParameters kubernetesTaskGroupParameters;
+    protected static final List<String> TASK_GROUP_INDEX =
+            new ArrayList<>(Collections.singletonList("0-9"));
 
     @Override
     protected void setupFlinkConfig() {
@@ -91,5 +100,11 @@ public class KubernetesTaskManagerTestBase extends KubernetesPodTestBase {
                                 flinkConfig,
                                 KubernetesConfigOptions
                                         .EXTERNAL_RESOURCE_KUBERNETES_CONFIG_KEY_SUFFIX));
+        kubernetesTaskGroupParameters =
+                new KubernetesTaskGroupParameters(
+                        flinkConfig,
+                        TASK_GROUP_NAME,
+                        TASK_GROUP_INDEX,
+                        kubernetesTaskManagerParameters);
     }
 }

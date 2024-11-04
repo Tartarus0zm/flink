@@ -33,6 +33,7 @@ import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.DeploymentOptions;
 import org.apache.flink.configuration.GlobalConfiguration;
 import org.apache.flink.configuration.UnmodifiableConfiguration;
+import org.apache.flink.kubernetes.configuration.KubernetesConfigOptions;
 import org.apache.flink.kubernetes.executors.KubernetesSessionClusterExecutor;
 import org.apache.flink.kubernetes.kubeclient.FlinkKubeClient;
 import org.apache.flink.kubernetes.kubeclient.FlinkKubeClientFactory;
@@ -107,10 +108,7 @@ public class KubernetesSessionCli {
                     FlinkKubeClientFactory.getInstance().fromConfiguration(configuration, "client");
 
             // Retrieve or create a session cluster.
-            if (clusterId != null
-                    && kubeClient
-                            .getService(ExternalServiceDecorator.getExternalServiceName(clusterId))
-                            .isPresent()) {
+            if (isSubmittedApp(clusterId, configuration, kubeClient)) {
                 clusterClient = kubernetesClusterDescriptor.retrieve(clusterId).getClusterClient();
             } else {
                 clusterClient =
@@ -152,6 +150,22 @@ public class KubernetesSessionCli {
         }
 
         return 0;
+    }
+
+    private boolean isSubmittedApp(
+            String clusterId, Configuration flinkConfig, FlinkKubeClient kubeClient) {
+        boolean isUnitedJob =
+                flinkConfig
+                        .get(KubernetesConfigOptions.JOB_MANAGER_COMPONENT_TYPE)
+                        .equals(KubernetesConfigOptions.JobManagerComponentType.UnitedJob);
+
+        if (isUnitedJob) {
+            return kubeClient.getUnitedJob().isPresent();
+        } else {
+            return kubeClient
+                    .getService(ExternalServiceDecorator.getExternalServiceName(clusterId))
+                    .isPresent();
+        }
     }
 
     /**

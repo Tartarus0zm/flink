@@ -25,11 +25,14 @@ import org.apache.flink.kubernetes.kubeclient.resources.KubernetesJobSchedulePol
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesLeaderElector;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesPod;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesService;
+import org.apache.flink.kubernetes.kubeclient.resources.KubernetesTaskGroup;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesWatch;
 import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.concurrent.FutureUtils;
 
+import io.fabric8.kubernetes.api.model.HasMetadata;
 import io.fabric8.kubernetes.client.server.mock.KubernetesMockServer;
+import vo.io.kwai.batch.v1alpha1.UnitedJob;
 
 import javax.annotation.Nullable;
 
@@ -124,9 +127,8 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
     }
 
     @Override
-    public void createJobManagerComponent(KubernetesJobManagerSpecification kubernetesJMSpec) {
-        throw new UnsupportedOperationException();
-    }
+    public <T extends HasMetadata> void createJobManagerComponent(
+            FlinkJobManagerSpecification<T> kubernetesJMSpec) {}
 
     @Override
     public CompletableFuture<Void> createTaskManagerPod(KubernetesPod kubernetesPod) {
@@ -220,8 +222,38 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
     }
 
     @Override
+    public CompletableFuture<Void> createTaskGroup(KubernetesTaskGroup taskGroup) {
+        return null;
+    }
+
+    @Override
+    public Optional<KubernetesTaskGroup> getTaskGroup(String taskGroupName) {
+        return Optional.empty();
+    }
+
+    @Override
+    public CompletableFuture<Void> deleteTaskGroup(String taskGroupName) {
+        return null;
+    }
+
+    @Override
     public KubernetesJobSchedulePolicy getJobSchedulePolicy(String clusterId) {
         return getJobSchedulePolicyFunction.apply(clusterId);
+    }
+
+    @Override
+    public Optional<UnitedJob> getUnitedJob() {
+        return Optional.empty();
+    }
+
+    @Override
+    public List<KubernetesTaskGroup> getTaskGroupsWithLabels(Map<String, String> labels) {
+        return null;
+    }
+
+    @Override
+    public CompletableFuture<Void> addLabelsToUnitedJob(Map<String, String> labels) {
+        return null;
     }
 
     @Override

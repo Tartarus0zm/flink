@@ -29,12 +29,22 @@ import org.apache.flink.kubernetes.kubeclient.decorators.JobSchedulePolicyTaskMa
 import org.apache.flink.kubernetes.kubeclient.decorators.KerberosMountDecorator;
 import org.apache.flink.kubernetes.kubeclient.decorators.KubernetesStepDecorator;
 import org.apache.flink.kubernetes.kubeclient.decorators.MountSecretsDecorator;
+import org.apache.flink.kubernetes.kubeclient.parameters.KubernetesTaskGroupParameters;
 import org.apache.flink.kubernetes.kubeclient.parameters.KubernetesTaskManagerParameters;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesPod;
+import org.apache.flink.kubernetes.kubeclient.resources.KubernetesTaskGroup;
 import org.apache.flink.util.Preconditions;
 
+import io.fabric8.kubernetes.api.model.ObjectMeta;
+import io.fabric8.kubernetes.api.model.ObjectMetaBuilder;
 import io.fabric8.kubernetes.api.model.Pod;
 import io.fabric8.kubernetes.api.model.PodBuilder;
+import io.fabric8.kubernetes.api.model.PodTemplateSpecBuilder;
+import vo.io.kwai.batch.v1alpha1.AnyType;
+import vo.io.kwai.batch.v1alpha1.TaskGroup;
+import vo.io.kwai.batch.v1alpha1.TaskGroupSpec;
+
+import javax.annotation.Nonnull;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -47,6 +57,12 @@ import static org.apache.flink.kubernetes.configuration.KubernetesConfigOptions.
 public class KubernetesTaskManagerFactory {
 
     public static KubernetesPod buildTaskManagerKubernetesPod(
+            FlinkPod podTemplate, KubernetesTaskManagerParameters kubernetesTaskManagerParameters) {
+        return buildKubernetesPod(podTemplate, kubernetesTaskManagerParameters);
+    }
+
+    @Nonnull
+    private static KubernetesPod buildKubernetesPod(
             FlinkPod podTemplate, KubernetesTaskManagerParameters kubernetesTaskManagerParameters) {
         FlinkPod flinkPod = Preconditions.checkNotNull(podTemplate).copy();
 
@@ -82,5 +98,38 @@ public class KubernetesTaskManagerFactory {
                         .build();
 
         return new KubernetesPod(resolvedPod);
+    }
+
+    public static KubernetesTaskGroup buildTaskGroup(
+            FlinkPod podTemplate, KubernetesTaskGroupParameters kubernetesTaskGroupParameters) {
+        KubernetesPod kubernetesPod =
+                buildKubernetesPod(
+                        podTemplate, kubernetesTaskGroupParameters.getTaskManagerParameters());
+
+        TaskGroup taskGroup = new TaskGroup();
+        ObjectMeta taskGroupMetadata =
+                new ObjectMetaBuilder()
+                        .withName(kubernetesTaskGroupParameters.getTaskGroupName())
+                        .withLabels(
+                                kubernetesTaskGroupParameters
+                                        .getTaskManagerParameters()
+                                        .getLabels())
+                        .withAnnotations(
+                                kubernetesTaskGroupParameters
+                                        .getTaskManagerParameters()
+                                        .getAnnotations())
+                        .build();
+        TaskGroupSpec taskGroupSpec = new TaskGroupSpec();
+        taskGroupSpec.setIndexNumbers(kubernetesTaskGroupParameters.getTaskGroupIndexNumbers());
+        taskGroupSpec.setTemplate(
+                new AnyType(
+                        new PodTemplateSpecBuilder()
+                                .withMetadata(kubernetesPod.getInternalResource().getMetadata())
+                                .withSpec(kubernetesPod.getInternalResource().getSpec())
+                                .build()));
+
+        taskGroup.setMetadata(taskGroupMetadata);
+        taskGroup.setSpec(taskGroupSpec);
+        return new KubernetesTaskGroup(taskGroup);
     }
 }

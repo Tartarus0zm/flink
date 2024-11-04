@@ -27,7 +27,7 @@ import org.apache.flink.kubernetes.configuration.KubernetesConfigOptionsInternal
 import org.apache.flink.kubernetes.configuration.KubernetesDeploymentTarget;
 import org.apache.flink.kubernetes.entrypoint.KubernetesSessionClusterEntrypoint;
 import org.apache.flink.kubernetes.kubeclient.FlinkPod;
-import org.apache.flink.kubernetes.kubeclient.KubernetesJobManagerSpecification;
+import org.apache.flink.kubernetes.kubeclient.KubernetesDeploymentSpecification;
 import org.apache.flink.kubernetes.kubeclient.KubernetesJobManagerTestBase;
 import org.apache.flink.kubernetes.kubeclient.decorators.ExternalServiceDecorator;
 import org.apache.flink.kubernetes.kubeclient.decorators.FlinkConfMountDecorator;
@@ -35,6 +35,7 @@ import org.apache.flink.kubernetes.kubeclient.decorators.HadoopConfMountDecorato
 import org.apache.flink.kubernetes.kubeclient.decorators.InternalServiceDecorator;
 import org.apache.flink.kubernetes.kubeclient.decorators.KerberosMountDecorator;
 import org.apache.flink.kubernetes.kubeclient.services.HeadlessClusterIPService;
+import org.apache.flink.kubernetes.kubeclient.united.KubernetesUnitedJobSpecification;
 import org.apache.flink.kubernetes.utils.Constants;
 import org.apache.flink.kubernetes.utils.KubernetesUtils;
 import org.apache.flink.runtime.jobmanager.HighAvailabilityMode;
@@ -44,6 +45,7 @@ import io.fabric8.kubernetes.api.model.Container;
 import io.fabric8.kubernetes.api.model.HasMetadata;
 import io.fabric8.kubernetes.api.model.OwnerReference;
 import io.fabric8.kubernetes.api.model.PodSpec;
+import io.fabric8.kubernetes.api.model.PodTemplateSpec;
 import io.fabric8.kubernetes.api.model.Quantity;
 import io.fabric8.kubernetes.api.model.Secret;
 import io.fabric8.kubernetes.api.model.Service;
@@ -51,6 +53,8 @@ import io.fabric8.kubernetes.api.model.apps.Deployment;
 import io.fabric8.kubernetes.api.model.apps.DeploymentSpec;
 import io.fabric8.kubernetes.client.CustomResource;
 import org.junit.jupiter.api.Test;
+import vo.io.kwai.batch.v1alpha1.UnitedJob;
+import vo.io.kwai.batch.v1alpha1.UnitedJobSpec;
 
 import java.io.IOException;
 import java.util.Base64;
@@ -89,9 +93,8 @@ class KubernetesJobManagerFactoryTest extends KubernetesJobManagerTestBase {
 
     private static final int JOBMANAGER_REPLICAS = 2;
 
-    private final FlinkPod flinkPod = new FlinkPod.Builder().build();
-
-    protected KubernetesJobManagerSpecification kubernetesJobManagerSpecification;
+    protected KubernetesDeploymentSpecification kubernetesDeploymentSpecification;
+    protected KubernetesUnitedJobSpecification kubernetesUnitedJobSpecification;
 
     @Override
     protected void setupFlinkConfig() {
@@ -117,14 +120,17 @@ class KubernetesJobManagerFactoryTest extends KubernetesJobManagerTestBase {
         KubernetesTestUtils.createTemporyFile("some data", flinkConfDir, CONFIG_FILE_LOG4J_NAME);
 
         generateKerberosFileItems();
+        this.kubernetesDeploymentSpecification =
+                KubernetesJobManagerFactory.buildKubernetesDeploymentSpecification(
+                        new FlinkPod.Builder().build(), kubernetesJobManagerParameters);
+        this.kubernetesUnitedJobSpecification =
+                KubernetesJobManagerFactory.buildKubernetesUnitedJobSpecification(
+                        new FlinkPod.Builder().build(), kubernetesJobManagerParameters);
     }
 
     @Test
     void testDeploymentMetadata() throws IOException {
-        kubernetesJobManagerSpecification =
-                KubernetesJobManagerFactory.buildKubernetesJobManagerSpecification(
-                        flinkPod, kubernetesJobManagerParameters);
-        final Deployment resultDeployment = this.kubernetesJobManagerSpecification.getDeployment();
+        final Deployment resultDeployment = this.kubernetesDeploymentSpecification.getJobManager();
         assertThat(resultDeployment.getApiVersion()).isEqualTo(Constants.APPS_API_VERSION);
         assertThat(resultDeployment.getMetadata().getName())
                 .isEqualTo(KubernetesUtils.getDeploymentName(CLUSTER_ID));
@@ -140,13 +146,20 @@ class KubernetesJobManagerFactoryTest extends KubernetesJobManagerTestBase {
     }
 
     @Test
-    void testDeploymentSpec() throws IOException {
-        kubernetesJobManagerSpecification =
-                KubernetesJobManagerFactory.buildKubernetesJobManagerSpecification(
-                        flinkPod, kubernetesJobManagerParameters);
+    void testUnitedJobMetadata() throws IOException {
+        UnitedJob resultUnitedJob = kubernetesUnitedJobSpecification.getJobManager();
+        assertThat(resultUnitedJob.getApiVersion()).isEqualTo(Constants.UNITED_API_VERSION);
+        assertThat(resultUnitedJob.getMetadata().getName())
+                .isEqualTo(KubernetesUtils.getDeploymentName(CLUSTER_ID));
+        final Map<String, String> expectedLabels = getCommonLabels();
+        expectedLabels.put(Constants.LABEL_COMPONENT_KEY, Constants.LABEL_COMPONENT_JOB_MANAGER);
+        assertThat(resultUnitedJob.getMetadata().getLabels()).isEqualTo(expectedLabels);
+    }
 
+    @Test
+    void testDeploymentSpec() throws IOException {
         final DeploymentSpec resultDeploymentSpec =
-                this.kubernetesJobManagerSpecification.getDeployment().getSpec();
+                this.kubernetesDeploymentSpecification.getJobManager().getSpec();
         assertThat(resultDeploymentSpec.getReplicas().intValue()).isEqualTo(1);
 
         final Map<String, String> expectedLabels = new HashMap<>(getCommonLabels());
@@ -165,14 +178,32 @@ class KubernetesJobManagerFactoryTest extends KubernetesJobManagerTestBase {
     }
 
     @Test
-    void testPodSpec() throws IOException {
-        kubernetesJobManagerSpecification =
-                KubernetesJobManagerFactory.buildKubernetesJobManagerSpecification(
-                        flinkPod, kubernetesJobManagerParameters);
+    void testUnitedJobSpec() {
+        UnitedJobSpec resultUnitedJobSpec =
+                kubernetesUnitedJobSpecification.getJobManager().getSpec();
+        assertThat(resultUnitedJobSpec.getPriority()).isNull();
+        assertThat(Long.valueOf(resultUnitedJobSpec.getManagerMaxRetry()))
+                .isEqualTo(
+                        Long.valueOf(
+                                flinkConfig.getInteger(
+                                        KubernetesConfigOptions.UNITED_JOB_MANAGER_RETRY)));
 
+        assertThat(resultUnitedJobSpec.getManagerTemplate().getValue().getClass())
+                .isEqualTo(PodTemplateSpec.class);
+        PodTemplateSpec jobManagerTemplate =
+                (PodTemplateSpec) resultUnitedJobSpec.getManagerTemplate().getValue();
+
+        final Map<String, String> expectedLabels = new HashMap<>(getCommonLabels());
+        expectedLabels.put(Constants.LABEL_COMPONENT_KEY, Constants.LABEL_COMPONENT_JOB_MANAGER);
+        assertThat(jobManagerTemplate.getMetadata().getLabels()).isEqualTo(expectedLabels);
+        assertThat(jobManagerTemplate.getSpec()).isNotNull();
+    }
+
+    @Test
+    void testPodSpec() throws IOException {
         final PodSpec resultPodSpec =
-                this.kubernetesJobManagerSpecification
-                        .getDeployment()
+                this.kubernetesDeploymentSpecification
+                        .getJobManager()
                         .getSpec()
                         .getTemplate()
                         .getSpec();
@@ -206,13 +237,53 @@ class KubernetesJobManagerFactoryTest extends KubernetesJobManagerTestBase {
     }
 
     @Test
-    void testAdditionalResourcesSize() throws IOException {
-        kubernetesJobManagerSpecification =
-                KubernetesJobManagerFactory.buildKubernetesJobManagerSpecification(
-                        flinkPod, kubernetesJobManagerParameters);
+    void testUnitedPodSpec() {
+        PodSpec resultPodSpec =
+                ((PodTemplateSpec)
+                                kubernetesUnitedJobSpecification
+                                        .getJobManager()
+                                        .getSpec()
+                                        .getManagerTemplate()
+                                        .getValue())
+                        .getSpec();
 
+        checkPodSpec(resultPodSpec);
+    }
+
+    private static void checkPodSpec(PodSpec resultPodSpec) {
+        assertThat(resultPodSpec.getContainers()).hasSize(1);
+        assertThat(resultPodSpec.getServiceAccountName()).isEqualTo(SERVICE_ACCOUNT_NAME);
+        assertThat(resultPodSpec.getVolumes()).hasSize(1);
+
+        final Container resultedMainContainer = resultPodSpec.getContainers().get(0);
+        assertThat(resultedMainContainer.getName()).isEqualTo(Constants.MAIN_CONTAINER_NAME);
+        assertThat(resultedMainContainer.getImage()).isEqualTo(CONTAINER_IMAGE);
+        assertThat(resultedMainContainer.getImagePullPolicy())
+                .isEqualTo(CONTAINER_IMAGE_PULL_POLICY.name());
+
+        assertThat(resultedMainContainer.getEnv()).hasSize(6);
+        assertThat(
+                        resultedMainContainer.getEnv().stream()
+                                .anyMatch(envVar -> envVar.getName().equals("key1")))
+                .isTrue();
+
+        assertThat(resultedMainContainer.getPorts()).hasSize(3);
+
+        final Map<String, Quantity> requests = resultedMainContainer.getResources().getRequests();
+        assertThat(requests.get("cpu").getAmount()).isEqualTo(Double.toString(JOB_MANAGER_CPU));
+        assertThat(requests.get("memory").getAmount())
+                .isEqualTo(String.valueOf(JOB_MANAGER_MEMORY));
+
+        assertThat(resultedMainContainer.getCommand()).hasSize(2);
+        assertThat(resultedMainContainer.getArgs()).hasSize(4);
+
+        assertThat(resultedMainContainer.getVolumeMounts()).hasSize(1);
+    }
+
+    @Test
+    void testAdditionalResourcesSize() throws IOException {
         final List<HasMetadata> resultAdditionalResources =
-                this.kubernetesJobManagerSpecification.getAccompanyingResources();
+                this.kubernetesDeploymentSpecification.getAccompanyingResources();
         assertThat(resultAdditionalResources).hasSize(6);
 
         final List<HasMetadata> resultServices =
@@ -242,12 +313,8 @@ class KubernetesJobManagerFactoryTest extends KubernetesJobManagerTestBase {
 
     @Test
     void testServices() throws IOException {
-        kubernetesJobManagerSpecification =
-                KubernetesJobManagerFactory.buildKubernetesJobManagerSpecification(
-                        flinkPod, kubernetesJobManagerParameters);
-
         final List<Service> resultServices =
-                this.kubernetesJobManagerSpecification.getAccompanyingResources().stream()
+                this.kubernetesDeploymentSpecification.getAccompanyingResources().stream()
                         .filter(x -> x instanceof Service)
                         .map(x -> (Service) x)
                         .collect(Collectors.toList());
@@ -299,13 +366,9 @@ class KubernetesJobManagerFactoryTest extends KubernetesJobManagerTestBase {
 
     @Test
     void testKerberosConfConfigMap() throws IOException {
-        kubernetesJobManagerSpecification =
-                KubernetesJobManagerFactory.buildKubernetesJobManagerSpecification(
-                        flinkPod, kubernetesJobManagerParameters);
-
         final ConfigMap resultConfigMap =
                 (ConfigMap)
-                        this.kubernetesJobManagerSpecification.getAccompanyingResources().stream()
+                        this.kubernetesDeploymentSpecification.getAccompanyingResources().stream()
                                 .filter(
                                         x ->
                                                 x instanceof ConfigMap
@@ -330,13 +393,9 @@ class KubernetesJobManagerFactoryTest extends KubernetesJobManagerTestBase {
 
     @Test
     void testKerberosKeytabSecret() throws IOException {
-        kubernetesJobManagerSpecification =
-                KubernetesJobManagerFactory.buildKubernetesJobManagerSpecification(
-                        flinkPod, kubernetesJobManagerParameters);
-
         final Secret resultSecret =
                 (Secret)
-                        this.kubernetesJobManagerSpecification.getAccompanyingResources().stream()
+                        this.kubernetesDeploymentSpecification.getAccompanyingResources().stream()
                                 .filter(
                                         x ->
                                                 x instanceof Secret
@@ -357,10 +416,6 @@ class KubernetesJobManagerFactoryTest extends KubernetesJobManagerTestBase {
 
     @Test
     void testFlinkConfConfigMap() throws IOException {
-        kubernetesJobManagerSpecification =
-                KubernetesJobManagerFactory.buildKubernetesJobManagerSpecification(
-                        flinkPod, kubernetesJobManagerParameters);
-
         final ConfigMap resultConfigMap =
                 (ConfigMap)
                         getConfigMapList(
@@ -385,11 +440,7 @@ class KubernetesJobManagerFactoryTest extends KubernetesJobManagerTestBase {
     void testExistingHadoopConfigMap() throws IOException {
         flinkConfig.set(
                 KubernetesConfigOptions.HADOOP_CONF_CONFIG_MAP, EXISTING_HADOOP_CONF_CONFIG_MAP);
-        kubernetesJobManagerSpecification =
-                KubernetesJobManagerFactory.buildKubernetesJobManagerSpecification(
-                        flinkPod, kubernetesJobManagerParameters);
-
-        assertThat(kubernetesJobManagerSpecification.getAccompanyingResources())
+        assertThat(kubernetesDeploymentSpecification.getAccompanyingResources())
                 .noneMatch(
                         resource ->
                                 resource.getMetadata()
@@ -399,7 +450,7 @@ class KubernetesJobManagerFactoryTest extends KubernetesJobManagerTestBase {
                                                         CLUSTER_ID)));
 
         final PodSpec podSpec =
-                kubernetesJobManagerSpecification.getDeployment().getSpec().getTemplate().getSpec();
+                kubernetesDeploymentSpecification.getJobManager().getSpec().getTemplate().getSpec();
         assertThat(podSpec.getVolumes())
                 .anyMatch(
                         volume ->
@@ -412,9 +463,6 @@ class KubernetesJobManagerFactoryTest extends KubernetesJobManagerTestBase {
     void testHadoopConfConfigMap() throws IOException {
         setHadoopConfDirEnv();
         generateHadoopConfFileItems();
-        kubernetesJobManagerSpecification =
-                KubernetesJobManagerFactory.buildKubernetesJobManagerSpecification(
-                        flinkPod, kubernetesJobManagerParameters);
 
         final ConfigMap resultConfigMap =
                 (ConfigMap)
@@ -434,11 +482,7 @@ class KubernetesJobManagerFactoryTest extends KubernetesJobManagerTestBase {
     @Test
     void testEmptyHadoopConfDirectory() throws IOException {
         setHadoopConfDirEnv();
-        kubernetesJobManagerSpecification =
-                KubernetesJobManagerFactory.buildKubernetesJobManagerSpecification(
-                        flinkPod, kubernetesJobManagerParameters);
-
-        assertThat(kubernetesJobManagerSpecification.getAccompanyingResources())
+        assertThat(kubernetesDeploymentSpecification.getAccompanyingResources())
                 .noneMatch(
                         resource ->
                                 resource.getMetadata()
@@ -453,10 +497,7 @@ class KubernetesJobManagerFactoryTest extends KubernetesJobManagerTestBase {
         flinkConfig.set(HighAvailabilityOptions.HA_MODE, HighAvailabilityMode.KUBERNETES.name());
         flinkConfig.set(
                 KubernetesConfigOptions.KUBERNETES_JOBMANAGER_REPLICAS, JOBMANAGER_REPLICAS);
-        kubernetesJobManagerSpecification =
-                KubernetesJobManagerFactory.buildKubernetesJobManagerSpecification(
-                        flinkPod, kubernetesJobManagerParameters);
-        assertThat(kubernetesJobManagerSpecification.getDeployment().getSpec().getReplicas())
+        assertThat(kubernetesDeploymentSpecification.getJobManager().getSpec().getReplicas())
                 .isEqualTo(JOBMANAGER_REPLICAS);
     }
 
@@ -467,9 +508,6 @@ class KubernetesJobManagerFactoryTest extends KubernetesJobManagerTestBase {
         flinkConfig.set(
                 KubernetesConfigOptions.KUBERNETES_HADOOP_CONF_MOUNT_DECORATOR_ENABLED, false);
         flinkConfig.set(KubernetesConfigOptions.KUBERNETES_KERBEROS_MOUNT_DECORATOR_ENABLED, false);
-        kubernetesJobManagerSpecification =
-                KubernetesJobManagerFactory.buildKubernetesJobManagerSpecification(
-                        flinkPod, kubernetesJobManagerParameters);
 
         assertThat(
                         getConfigMapList(
@@ -485,7 +523,7 @@ class KubernetesJobManagerFactoryTest extends KubernetesJobManagerTestBase {
     }
 
     private List<HasMetadata> getConfigMapList(String configMapName) {
-        return kubernetesJobManagerSpecification.getAccompanyingResources().stream()
+        return kubernetesDeploymentSpecification.getAccompanyingResources().stream()
                 .filter(
                         x ->
                                 x instanceof ConfigMap

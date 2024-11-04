@@ -26,7 +26,7 @@ public class Constants {
     // Kubernetes api version
     public static final String API_VERSION = "v1";
     public static final String APPS_API_VERSION = "apps/v1";
-
+    public static final String UNITED_API_VERSION = "batch.kwai.io/v1alpha1";
     public static final String NETWORKING_API_VERSION = "networking.k8s.io/v1beta1";
 
     public static final String DNS_POLICY_DEFAULT = "ClusterFirst";
@@ -74,8 +74,12 @@ public class Constants {
     public static final String LABEL_COMPONENT_KEY = "component";
     public static final String LABEL_COMPONENT_JOB_MANAGER = "jobmanager";
     public static final String LABEL_COMPONENT_TASK_MANAGER = "taskmanager";
+    public static final String LABEL_COMPONENT_JOB_PRIORITY = "kwai.io/job-priority";
+    public static final String ANNOTATION_COMPONENT_QUEUE_NAME = "kwai.io/queue-name";
+    public static final String LABEL_COMPONENT_APP_ID = "kwai.io/app-id";
     public static final String LABEL_CONFIGMAP_TYPE_KEY = "configmap-type";
     public static final String LABEL_CONFIGMAP_TYPE_HIGH_AVAILABILITY = "high-availability";
+    public static final String LABEL_COMPONENT_TASK_GROUP = "taskgroup";
 
     // Use fixed port in kubernetes, it needs to be exposed.
     public static final int REST_PORT = 8081;
@@ -100,6 +104,7 @@ public class Constants {
     public static final String ENV_FLINK_POD_NODE_ID = "_POD_NODE_ID";
 
     public static final String POD_NODE_ID_FIELD_PATH = "spec.nodeName";
+    public static final String POD_NAME_FIELD_PATH = "metadata.name";
 
     public static final int MAXIMUM_CHARACTERS_OF_CLUSTER_ID = 45;
 
@@ -137,6 +142,8 @@ public class Constants {
     // performance.
     // https://kubernetes.io/docs/reference/using-api/api-concepts/#the-resourceversion-parameter
     public static final String KUBERNETES_ZERO_RESOURCE_VERSION = "0";
+
+    public static final String LABEL_COMPONENT_ROLE_NAME = "kwai.io/job-role-name";
 
     public static final String KUBERNETES_INIT_CONTAINER_ARTIFACT = "artifacts-fetcher";
 

@@ -49,6 +49,9 @@ public class IngressDecorator extends AbstractKubernetesStepDecorator {
 
     @Override
     public List<HasMetadata> buildAccompanyingKubernetesResources() throws IOException {
+        if (kubernetesJobManagerParameters.isTaskGroupMode()) {
+            return Collections.emptyList();
+        }
         String ingressPathPrefix =
                 kubernetesJobManagerParameters
                         .getFlinkConfiguration()

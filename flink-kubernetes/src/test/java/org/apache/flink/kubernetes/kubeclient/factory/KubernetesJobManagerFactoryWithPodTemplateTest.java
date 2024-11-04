@@ -20,7 +20,7 @@ package org.apache.flink.kubernetes.kubeclient.factory;
 
 import org.apache.flink.kubernetes.KubernetesClusterClientFactory;
 import org.apache.flink.kubernetes.kubeclient.FlinkPod;
-import org.apache.flink.kubernetes.kubeclient.KubernetesJobManagerSpecification;
+import org.apache.flink.kubernetes.kubeclient.KubernetesDeploymentSpecification;
 import org.apache.flink.kubernetes.kubeclient.parameters.KubernetesJobManagerParameters;
 
 import io.fabric8.kubernetes.api.model.Pod;
@@ -38,12 +38,12 @@ class KubernetesJobManagerFactoryWithPodTemplateTest
                         flinkConfig,
                         new KubernetesClusterClientFactory().getClusterSpecification(flinkConfig));
 
-        final KubernetesJobManagerSpecification kubernetesJobManagerSpecification =
-                KubernetesJobManagerFactory.buildKubernetesJobManagerSpecification(
+        final KubernetesDeploymentSpecification kubernetesDeploymentSpecification =
+                KubernetesJobManagerFactory.buildKubernetesDeploymentSpecification(
                         podTemplate, kubernetesJobManagerParameters);
 
         final PodTemplateSpec podTemplateSpec =
-                kubernetesJobManagerSpecification.getDeployment().getSpec().getTemplate();
+                kubernetesDeploymentSpecification.getJobManager().getSpec().getTemplate();
 
         return new PodBuilder()
                 .withMetadata(podTemplateSpec.getMetadata())

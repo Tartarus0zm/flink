@@ -25,7 +25,10 @@ import org.apache.flink.kubernetes.kubeclient.resources.KubernetesLeaderElector;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesPod;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesService;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesWatch;
+import org.apache.flink.kubernetes.kubeclient.united.UnitedFlinkKubeClient;
 import org.apache.flink.runtime.persistence.PossibleInconsistentStateException;
+
+import io.fabric8.kubernetes.api.model.HasMetadata;
 
 import java.io.File;
 import java.util.List;
@@ -40,7 +43,7 @@ import java.util.function.Function;
  * interfaces {@link #createTaskManagerPod(KubernetesPod)}, {@link #stopPod(String)} should be
  * implemented asynchronously.
  */
-public interface FlinkKubeClient extends AutoCloseable {
+public interface FlinkKubeClient extends UnitedFlinkKubeClient, AutoCloseable {
 
     /**
      * Create the Master components, this can include the Deployment, the ConfigMap(s), and the
@@ -48,7 +51,8 @@ public interface FlinkKubeClient extends AutoCloseable {
      *
      * @param kubernetesJMSpec jobmanager specification
      */
-    void createJobManagerComponent(KubernetesJobManagerSpecification kubernetesJMSpec);
+    <T extends HasMetadata> void createJobManagerComponent(
+            FlinkJobManagerSpecification<T> kubernetesJMSpec);
 
     /**
      * Create task manager pod.

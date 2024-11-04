@@ -19,25 +19,21 @@
 package org.apache.flink.kubernetes.kubeclient;
 
 import io.fabric8.kubernetes.api.model.HasMetadata;
-import io.fabric8.kubernetes.api.model.apps.Deployment;
 
 import java.util.List;
 
 /** Composition of the created Kubernetes components that represents a Flink application. */
-public class KubernetesJobManagerSpecification {
+public abstract class FlinkJobManagerSpecification<T extends HasMetadata> {
+    private final T jobManager;
+    private final List<HasMetadata> accompanyingResources;
 
-    private Deployment deployment;
-
-    private List<HasMetadata> accompanyingResources;
-
-    public KubernetesJobManagerSpecification(
-            Deployment deployment, List<HasMetadata> accompanyingResources) {
-        this.deployment = deployment;
+    public FlinkJobManagerSpecification(T jobManager, List<HasMetadata> accompanyingResources) {
+        this.jobManager = jobManager;
         this.accompanyingResources = accompanyingResources;
     }
 
-    public Deployment getDeployment() {
-        return deployment;
+    public T getJobManager() {
+        return jobManager;
     }
 
     public List<HasMetadata> getAccompanyingResources() {

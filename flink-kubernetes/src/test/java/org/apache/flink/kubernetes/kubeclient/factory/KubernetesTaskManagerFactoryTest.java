@@ -23,10 +23,12 @@ import org.apache.flink.kubernetes.KubernetesTestUtils;
 import org.apache.flink.kubernetes.configuration.KubernetesConfigOptions;
 import org.apache.flink.kubernetes.kubeclient.FlinkPod;
 import org.apache.flink.kubernetes.kubeclient.KubernetesTaskManagerTestBase;
+import org.apache.flink.kubernetes.kubeclient.resources.KubernetesTaskGroup;
 import org.apache.flink.kubernetes.utils.Constants;
 
 import io.fabric8.kubernetes.api.model.Container;
 import io.fabric8.kubernetes.api.model.Pod;
+import io.fabric8.kubernetes.api.model.PodTemplateSpec;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -39,6 +41,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class KubernetesTaskManagerFactoryTest extends KubernetesTaskManagerTestBase {
 
     private Pod resultPod;
+
+    private KubernetesTaskGroup resultTaskGroup;
 
     @Override
     protected void setupFlinkConfig() {
@@ -67,6 +71,10 @@ class KubernetesTaskManagerFactoryTest extends KubernetesTaskManagerTestBase {
                 KubernetesTaskManagerFactory.buildTaskManagerKubernetesPod(
                                 new FlinkPod.Builder().build(), kubernetesTaskManagerParameters)
                         .getInternalResource();
+
+        this.resultTaskGroup =
+                KubernetesTaskManagerFactory.buildTaskGroup(
+                        new FlinkPod.Builder().build(), kubernetesTaskGroupParameters);
     }
 
     @Test
@@ -77,8 +85,32 @@ class KubernetesTaskManagerFactoryTest extends KubernetesTaskManagerTestBase {
     }
 
     @Test
+    void testGroup() {
+        assertThat(resultTaskGroup.getName()).isEqualTo(TASK_GROUP_NAME);
+        assertThat(resultTaskGroup.getInternalResource().getMetadata().getLabels()).hasSize(4);
+        assertThat(resultTaskGroup.getInternalResource().getMetadata().getAnnotations())
+                .isNullOrEmpty();
+        assertThat(resultTaskGroup.getIndexNumbers()).isEqualTo(TASK_GROUP_INDEX);
+
+        PodTemplateSpec podTemplate = resultTaskGroup.getPodTemplate();
+        assertThat(podTemplate.getMetadata().getName()).isEqualTo(POD_NAME);
+        assertThat(podTemplate.getMetadata().getLabels()).hasSize(3);
+        assertThat(podTemplate.getSpec().getVolumes()).hasSize(2);
+    }
+
+    @Test
     void testContainer() {
         final List<Container> resultContainers = this.resultPod.getSpec().getContainers();
+        checkContainer(resultContainers);
+    }
+
+    @Test
+    void testTaskGroupContainer() {
+        PodTemplateSpec podTemplate = resultTaskGroup.getPodTemplate();
+        checkContainer(podTemplate.getSpec().getContainers());
+    }
+
+    private static void checkContainer(List<Container> resultContainers) {
         assertThat(resultContainers).hasSize(1);
 
         final Container resultMainContainer = resultContainers.get(0);
@@ -87,7 +119,7 @@ class KubernetesTaskManagerFactoryTest extends KubernetesTaskManagerTestBase {
         assertThat(resultMainContainer.getImagePullPolicy())
                 .isEqualTo(CONTAINER_IMAGE_PULL_POLICY.name());
 
-        assertThat(resultMainContainer.getEnv()).hasSize(7);
+        assertThat(resultMainContainer.getEnv()).hasSize(14);
         assertThat(
                         resultMainContainer.getEnv().stream()
                                 .anyMatch(envVar -> envVar.getName().equals("key1")))
@@ -95,9 +127,8 @@ class KubernetesTaskManagerFactoryTest extends KubernetesTaskManagerTestBase {
 
         assertThat(resultMainContainer.getPorts()).hasSize(1);
         assertThat(resultMainContainer.getCommand()).hasSize(2);
-        // The args list is [bash, -c, 'java -classpath $FLINK_CLASSPATH ...'].
-        assertThat(resultMainContainer.getArgs()).hasSize(3);
-        assertThat(resultMainContainer.getVolumeMounts()).hasSize(4);
+        assertThat(resultMainContainer.getArgs()).hasSize(4);
+        assertThat(resultMainContainer.getVolumeMounts()).hasSize(2);
     }
 
     @Test

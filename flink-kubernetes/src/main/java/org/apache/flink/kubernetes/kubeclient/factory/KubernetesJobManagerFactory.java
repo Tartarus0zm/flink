@@ -19,8 +19,10 @@
 package org.apache.flink.kubernetes.kubeclient.factory;
 
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.kubernetes.configuration.KubernetesConfigOptions;
+import org.apache.flink.kubernetes.kubeclient.FlinkJobManagerSpecification;
 import org.apache.flink.kubernetes.kubeclient.FlinkPod;
-import org.apache.flink.kubernetes.kubeclient.KubernetesJobManagerSpecification;
+import org.apache.flink.kubernetes.kubeclient.KubernetesDeploymentSpecification;
 import org.apache.flink.kubernetes.kubeclient.decorators.CmdJobManagerDecorator;
 import org.apache.flink.kubernetes.kubeclient.decorators.EnvSecretsDecorator;
 import org.apache.flink.kubernetes.kubeclient.decorators.ExternalServiceDecorator;
@@ -37,16 +39,24 @@ import org.apache.flink.kubernetes.kubeclient.decorators.MountSecretsDecorator;
 import org.apache.flink.kubernetes.kubeclient.decorators.PodTemplateMountDecorator;
 import org.apache.flink.kubernetes.kubeclient.parameters.KubernetesJobManagerParameters;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesOwnerReference;
+import org.apache.flink.kubernetes.kubeclient.united.KubernetesUnitedJobSpecification;
 import org.apache.flink.kubernetes.utils.Constants;
 import org.apache.flink.kubernetes.utils.KubernetesUtils;
+import org.apache.flink.util.FlinkRuntimeException;
 import org.apache.flink.util.Preconditions;
 
 import io.fabric8.kubernetes.api.model.Container;
 import io.fabric8.kubernetes.api.model.HasMetadata;
+import io.fabric8.kubernetes.api.model.ObjectMeta;
+import io.fabric8.kubernetes.api.model.ObjectMetaBuilder;
 import io.fabric8.kubernetes.api.model.Pod;
 import io.fabric8.kubernetes.api.model.PodBuilder;
+import io.fabric8.kubernetes.api.model.PodTemplateSpecBuilder;
 import io.fabric8.kubernetes.api.model.apps.Deployment;
 import io.fabric8.kubernetes.api.model.apps.DeploymentBuilder;
+import vo.io.kwai.batch.v1alpha1.AnyType;
+import vo.io.kwai.batch.v1alpha1.UnitedJob;
+import vo.io.kwai.batch.v1alpha1.UnitedJobSpec;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -62,12 +72,59 @@ import static org.apache.flink.kubernetes.configuration.KubernetesConfigOptions.
  * the Deployment, the ConfigMap(s), and the Service(s).
  */
 public class KubernetesJobManagerFactory {
+    public static FlinkJobManagerSpecification<? extends HasMetadata>
+            getKubernetesJobManagerSpecification(
+                    FlinkPod podTemplate,
+                    KubernetesJobManagerParameters kubernetesJobManagerParameters)
+                    throws IOException {
+        KubernetesConfigOptions.JobManagerComponentType jobManagerComponentType =
+                kubernetesJobManagerParameters.getJobManagerComponentType();
+        switch (jobManagerComponentType) {
+            case Deployment:
+                return buildKubernetesDeploymentSpecification(
+                        podTemplate, kubernetesJobManagerParameters);
+            case UnitedJob:
+                return buildKubernetesUnitedJobSpecification(
+                        podTemplate, kubernetesJobManagerParameters);
+            default:
+                throw new FlinkRuntimeException(
+                        String.format(
+                                "Unknown kubernetes jobmanager component type %s, ensure the configuration kubernetes.jobmanager.component-type is correct",
+                                jobManagerComponentType));
+        }
+    }
 
-    public static KubernetesJobManagerSpecification buildKubernetesJobManagerSpecification(
+    public static KubernetesDeploymentSpecification buildKubernetesDeploymentSpecification(
             FlinkPod podTemplate, KubernetesJobManagerParameters kubernetesJobManagerParameters)
             throws IOException {
-        FlinkPod flinkPod = Preconditions.checkNotNull(podTemplate).copy();
         List<HasMetadata> accompanyingResources = new ArrayList<>();
+        FlinkPod flinkPod =
+                buildFlinkJobManagerPod(
+                        kubernetesJobManagerParameters, podTemplate, accompanyingResources);
+        final Deployment deployment =
+                createJobManagerDeployment(flinkPod, kubernetesJobManagerParameters);
+
+        return new KubernetesDeploymentSpecification(deployment, accompanyingResources);
+    }
+
+    public static KubernetesUnitedJobSpecification buildKubernetesUnitedJobSpecification(
+            FlinkPod podTemplate, KubernetesJobManagerParameters kubernetesJobManagerParameters)
+            throws IOException {
+        List<HasMetadata> accompanyingResources = new ArrayList<>();
+        FlinkPod flinkPod =
+                buildFlinkJobManagerPod(
+                        kubernetesJobManagerParameters, podTemplate, accompanyingResources);
+        final UnitedJob unitedJob = createUnitedJob(flinkPod, kubernetesJobManagerParameters);
+
+        return new KubernetesUnitedJobSpecification(unitedJob, accompanyingResources);
+    }
+
+    private static FlinkPod buildFlinkJobManagerPod(
+            KubernetesJobManagerParameters kubernetesJobManagerParameters,
+            FlinkPod podTemplate,
+            List<HasMetadata> accompanyingResources)
+            throws IOException {
+        FlinkPod flinkPod = Preconditions.checkNotNull(podTemplate).copy();
 
         final List<KubernetesStepDecorator> stepDecorators =
                 new ArrayList<>(
@@ -101,22 +158,12 @@ public class KubernetesJobManagerFactory {
             accompanyingResources.addAll(stepDecorator.buildAccompanyingKubernetesResources());
         }
 
-        final Deployment deployment =
-                createJobManagerDeployment(flinkPod, kubernetesJobManagerParameters);
-
-        return new KubernetesJobManagerSpecification(deployment, accompanyingResources);
+        return flinkPod;
     }
 
     private static Deployment createJobManagerDeployment(
             FlinkPod flinkPod, KubernetesJobManagerParameters kubernetesJobManagerParameters) {
-        final Container resolvedMainContainer = flinkPod.getMainContainer();
-
-        final Pod resolvedPod =
-                new PodBuilder(flinkPod.getPodWithoutMainContainer())
-                        .editOrNewSpec()
-                        .addToContainers(resolvedMainContainer)
-                        .endSpec()
-                        .build();
+        final Pod resolvedPod = getResolvedPod(flinkPod);
 
         return new DeploymentBuilder()
                 .withApiVersion(Constants.APPS_API_VERSION)
@@ -140,6 +187,42 @@ public class KubernetesJobManagerFactory {
                 .editOrNewSelector()
                 .addToMatchLabels(kubernetesJobManagerParameters.getSelectors())
                 .endSelector()
+                .endSpec()
+                .build();
+    }
+
+    private static UnitedJob createUnitedJob(
+            FlinkPod flinkPod, KubernetesJobManagerParameters kubernetesJobManagerParameters) {
+        final Pod resolvedPod = getResolvedPod(flinkPod);
+
+        ObjectMeta metadata =
+                new ObjectMetaBuilder()
+                        .withName(
+                                KubernetesUtils.getDeploymentName(
+                                        kubernetesJobManagerParameters.getClusterId()))
+                        .withLabels(kubernetesJobManagerParameters.getLabels())
+                        .withAnnotations(kubernetesJobManagerParameters.getAnnotations())
+                        .build();
+        UnitedJobSpec unitedJobSpec = new UnitedJobSpec();
+        unitedJobSpec.setManagerTemplate(
+                new AnyType(
+                        new PodTemplateSpecBuilder()
+                                .withMetadata(resolvedPod.getMetadata())
+                                .withSpec(resolvedPod.getSpec())
+                                .build()));
+        unitedJobSpec.setManagerMaxRetry(kubernetesJobManagerParameters.getUnitedJobManagerRetry());
+
+        UnitedJob unitedJob = new UnitedJob();
+        unitedJob.setMetadata(metadata);
+        unitedJob.setSpec(unitedJobSpec);
+        return unitedJob;
+    }
+
+    private static Pod getResolvedPod(FlinkPod flinkPod) {
+        final Container resolvedMainContainer = flinkPod.getMainContainer();
+        return new PodBuilder(flinkPod.getPodWithoutMainContainer())
+                .editOrNewSpec()
+                .addToContainers(resolvedMainContainer)
                 .endSpec()
                 .build();
     }

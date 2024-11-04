@@ -258,6 +258,14 @@ public class KubernetesConfigOptions {
                             "The labels to be set for TaskManager pods. Specified as key:value pairs separated by commas. "
                                     + "For example, version:alphav1,deploy:test.");
 
+    public static final ConfigOption<Map<String, String>> TASK_GROUP_LABELS =
+            key("kubernetes.taskgroup.labels")
+                    .mapType()
+                    .noDefaultValue()
+                    .withDescription(
+                            "The labels to be set for TaskGroup. Specified as key:value pairs separated by commas. "
+                                    + "For example, version:alphav1,deploy:test.");
+
     public static final ConfigOption<Map<String, String>> JOB_MANAGER_NODE_SELECTOR =
             key("kubernetes.jobmanager.node-selector")
                     .mapType()
@@ -378,6 +386,14 @@ public class KubernetesConfigOptions {
                             "The user-specified tolerations to be set to the JobManager pod. The value should be "
                                     + "in the form of key:key1,operator:Equal,value:value1,effect:NoSchedule;"
                                     + "key:key2,operator:Exists,effect:NoExecute,tolerationSeconds:6000");
+
+    public static final ConfigOption<Map<String, String>> TASK_GROUP_ANNOTATIONS =
+            key("kubernetes.taskgroup.annotations")
+                    .mapType()
+                    .noDefaultValue()
+                    .withDescription(
+                            "The user-specified annotations that are set to the TaskGroup. The value could be "
+                                    + "in the form of a1:v1,a2:v2");
 
     public static final ConfigOption<List<Map<String, String>>> TASK_MANAGER_TOLERATIONS =
             key("kubernetes.taskmanager.tolerations")
@@ -555,6 +571,25 @@ public class KubernetesConfigOptions {
 
     public static final ConfigOption<String> ROUTER_ADDRESS =
             key("kubernetes.routerAddress").stringType().noDefaultValue().withDescription("");
+
+    public static final ConfigOption<Integer> UNITED_JOB_MANAGER_RETRY =
+            key("kubernetes.united-job.jobmanager.retry")
+                    .intType()
+                    .defaultValue(5)
+                    .withDescription(
+                            "The retry times of kubernetes united-job manager when it failed");
+
+    public static final ConfigOption<JobManagerComponentType> JOB_MANAGER_COMPONENT_TYPE =
+            key("kubernetes.jobmanager.component-type")
+                    .enumType(JobManagerComponentType.class)
+                    .defaultValue(JobManagerComponentType.Deployment)
+                    .withDescription("The jobmanager of flink application component type");
+
+    /** The component type of flink application jobmanager. */
+    public enum JobManagerComponentType {
+        Deployment,
+        UnitedJob;
+    }
 
     public static final ConfigOption<Map<String, String>> INGRESS_ANNOTATIONS =
             key("kubernetes.ingress.annotations")

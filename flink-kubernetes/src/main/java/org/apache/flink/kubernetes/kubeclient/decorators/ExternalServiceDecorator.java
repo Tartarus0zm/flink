@@ -41,6 +41,10 @@ public class ExternalServiceDecorator extends AbstractKubernetesStepDecorator {
 
     @Override
     public List<HasMetadata> buildAccompanyingKubernetesResources() throws IOException {
+        if (kubernetesJobManagerParameters.isTaskGroupMode()) {
+            return Collections.emptyList();
+        }
+
         final Service service =
                 kubernetesJobManagerParameters
                         .getRestServiceExposedType()
