@@ -262,7 +262,7 @@ public class TaskSlotTableImpl<T extends TaskSlotPayload> implements TaskSlotTab
             }
         }
 
-        final SlotReport slotReport = new SlotReport(slotStatuses);
+        final SlotReport slotReport = new SlotReport(slotStatuses, numberSlots);
 
         return slotReport;
     }

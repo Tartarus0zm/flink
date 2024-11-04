@@ -37,6 +37,8 @@ public class SlotReport implements Serializable, Iterable<SlotStatus> {
     /** The slots status of the TaskManager. */
     private final Collection<SlotStatus> slotsStatus;
 
+    private final int numOfSlot;
+
     public SlotReport() {
         this(Collections.<SlotStatus>emptyList());
     }
@@ -46,11 +48,16 @@ public class SlotReport implements Serializable, Iterable<SlotStatus> {
     }
 
     public SlotReport(final Collection<SlotStatus> slotsStatus) {
+        this(slotsStatus, slotsStatus.size());
+    }
+
+    public SlotReport(final Collection<SlotStatus> slotsStatus, int numberOfSlots) {
         this.slotsStatus = checkNotNull(slotsStatus);
+        this.numOfSlot = numberOfSlots;
     }
 
     public int getNumSlotStatus() {
-        return slotsStatus.size();
+        return numOfSlot;
     }
 
     public boolean hasAllocatedSlot() {
