@@ -145,8 +145,7 @@ public class KafkaGatewayReporter implements MetricReporter {
         baseDimension.setQueue(replaceInvalidChars(env.get("kwai-queue")));
         baseDimension.setCluster(replaceInvalidChars(env.get("kwai-cluster")));
         baseDimension.setContainerId(replaceInvalidChars(env.get("_FLINK_POD_NAME")));
-        baseDimension.setHostname(
-                replaceInvalidChars(env.getOrDefault("_FLINK_POD_HOST", "HOSTNAME")));
+        baseDimension.setHostname(replaceInvalidChars(env.get("HOSTNAME")));
         return baseDimension;
     }
 

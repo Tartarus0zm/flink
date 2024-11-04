@@ -18,7 +18,9 @@
 
 package org.apache.flink.kubernetes.kubeclient.decorators;
 
+import org.apache.flink.configuration.ConfigConstants;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.MemorySize;
 import org.apache.flink.kubernetes.configuration.KubernetesConfigOptions;
 import org.apache.flink.kubernetes.kubeclient.FlinkPod;
 import org.apache.flink.kubernetes.kubeclient.parameters.KubernetesTaskManagerParameters;
@@ -176,6 +178,15 @@ public class InitTaskManagerDecorator extends AbstractKubernetesStepDecorator {
                         new EnvVarSourceBuilder()
                                 .withNewFieldRef(API_VERSION, POD_IP_FIELD_PATH)
                                 .build())
+                .endEnv()
+                .addNewEnv()
+                .withName(ConfigConstants.ENV_K8S_TOTAL_PROCESS_MEMORY)
+                .withValue(
+                        String.valueOf(
+                                MemorySize.ofMebiBytes(
+                                                kubernetesTaskManagerParameters
+                                                        .getTaskManagerMemoryMB())
+                                        .getBytes()))
                 .endEnv();
         getFlinkLogDirEnv().ifPresent(mainContainerBuilder::addToEnv);
 

@@ -38,6 +38,7 @@ public class ProcessResourcesMetricsInitializer {
                     new ProcessResourcesCounter(probeInterval);
             processResourcesCounter.start();
 
+            instantiateProcessMetrics(process, processResourcesCounter);
             instantiateCPUMetrics(process.addGroup("CPU"), processResourcesCounter);
             instantiateMemoryMetrics(process.addGroup("Memory"), processResourcesCounter);
         } catch (NoClassDefFoundError ex) {
@@ -46,6 +47,18 @@ public class ProcessResourcesMetricsInitializer {
                             + " Did you forget to explicitly add the oshi-core optional dependency?",
                     ex);
         }
+    }
+
+    private static void instantiateProcessMetrics(
+            MetricGroup metricGroup, ProcessResourcesCounter processResourcesCounter) {
+        // Flink's metrics split job use ProcessCpuUsed multiply 100 as taskmanager.cpu.used, so
+        // need divide 100 here
+        metricGroup.gauge("ProcessCpuUsed", () -> processResourcesCounter.getCpuUsage() / 100.0d);
+        metricGroup.gauge("ProcessMemoryUsed", processResourcesCounter::getMemRss);
+        metricGroup.gauge("ProcessMemoryUsage", processResourcesCounter::getMemRssUsage);
+        metricGroup.gauge("ProcessCpuUsage", processResourcesCounter::getCpuUsage);
+        metricGroup.gauge("ProcessThreadCount", processResourcesCounter::getThreadCount);
+        metricGroup.gauge("ProcessFDCount", processResourcesCounter::getFDCount);
     }
 
     private static void instantiateCPUMetrics(

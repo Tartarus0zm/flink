@@ -1191,6 +1191,7 @@ public final class ConfigConstants {
     public static final String ENV_K8S_APP_ID = "kwai-appId";
 
     public static final String ENV_K8S_POD_NAME = "_FLINK_POD_NAME";
+    public static final String ENV_K8S_TOTAL_PROCESS_MEMORY = "TOTAL_PROCESS_MEMORY";
 
     // ------------------------------------------------------------------------
     //                            Default Values

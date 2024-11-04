@@ -229,7 +229,7 @@ class KubernetesJobManagerFactoryTest extends KubernetesJobManagerTestBase {
         assertThat(resultedMainContainer.getImagePullPolicy())
                 .isEqualTo(CONTAINER_IMAGE_PULL_POLICY.name());
 
-        assertThat(resultedMainContainer.getEnv()).hasSize(4);
+        assertThat(resultedMainContainer.getEnv()).hasSize(5);
         assertThat(resultedMainContainer.getEnv().stream())
                 .anyMatch(envVar -> envVar.getName().equals("key1"));
 
@@ -271,7 +271,7 @@ class KubernetesJobManagerFactoryTest extends KubernetesJobManagerTestBase {
         assertThat(resultedMainContainer.getImagePullPolicy())
                 .isEqualTo(CONTAINER_IMAGE_PULL_POLICY.name());
 
-        assertThat(resultedMainContainer.getEnv()).hasSize(4);
+        assertThat(resultedMainContainer.getEnv()).hasSize(5);
         assertThat(resultedMainContainer.getEnv().stream())
                 .anyMatch(envVar -> envVar.getName().equals("key1"));
 

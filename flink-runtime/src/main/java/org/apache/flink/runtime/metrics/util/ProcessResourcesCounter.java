@@ -19,6 +19,7 @@
 package org.apache.flink.runtime.metrics.util;
 
 import org.apache.flink.api.common.time.Time;
+import org.apache.flink.configuration.ConfigConstants;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,6 +56,8 @@ public class ProcessResourcesCounter extends Thread {
 
     private volatile boolean running = true;
 
+    private final long totalProcessMemory;
+
     public ProcessResourcesCounter(Time probeInterval) {
         checkState(probeInterval.toMilliseconds() > 0);
 
@@ -62,6 +65,10 @@ public class ProcessResourcesCounter extends Thread {
         OperatingSystem operatingSystem = systemInfo.getOperatingSystem();
         this.process = operatingSystem.getProcess(operatingSystem.getProcessId());
         this.probeIntervalMs = probeInterval.toMilliseconds();
+        String totalProcessMemoryBytes =
+                System.getenv(ConfigConstants.ENV_K8S_TOTAL_PROCESS_MEMORY);
+        this.totalProcessMemory =
+                totalProcessMemoryBytes == null ? 0 : Long.parseLong(totalProcessMemoryBytes);
     }
 
     public double getCpuUsage() {
@@ -82,6 +89,18 @@ public class ProcessResourcesCounter extends Thread {
 
     public long getMemVsz() {
         return memVsz;
+    }
+
+    public double getMemRssUsage() {
+        return (double) memRss / totalProcessMemory;
+    }
+
+    public int getThreadCount() {
+        return process.getThreadCount();
+    }
+
+    public long getFDCount() {
+        return process.getOpenFiles();
     }
 
     @Override

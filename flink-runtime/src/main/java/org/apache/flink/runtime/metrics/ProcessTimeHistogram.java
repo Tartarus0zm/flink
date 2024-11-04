@@ -18,6 +18,7 @@
 
 package org.apache.flink.runtime.metrics;
 
+import org.apache.flink.api.common.time.Time;
 import org.apache.flink.metrics.Histogram;
 import org.apache.flink.metrics.HistogramStatistics;
 import org.apache.flink.util.clock.Clock;
@@ -75,7 +76,7 @@ public class ProcessTimeHistogram implements Histogram {
     public synchronized void markEnd() {
         if (recordsSkipped == recordsToSkip) {
             long duration = clock.relativeTimeNanos() - startNanos;
-            samples.add(duration);
+            samples.add((double) duration / Time.NANOS_PER_MILLISECOND);
 
             // Re-evaluate the number of records to skip.
             double avgDuration = samples.getAvg();
@@ -86,7 +87,11 @@ public class ProcessTimeHistogram implements Histogram {
                                     MAX_RECORDS_TO_SKIP,
                                     Math.max(
                                             MIN_RECORDS_TO_SKIP,
-                                            (int) Math.ceil(interval * 1_000_000L / avgDuration)));
+                                            (int)
+                                                    Math.ceil(
+                                                            interval
+                                                                    * Time.NANOS_PER_MILLISECOND
+                                                                    / avgDuration)));
             recordsSkipped = 0;
         }
     }
