@@ -66,14 +66,9 @@ public class DefaultOperatorStateBackendBuilder
                 new HashMap<>();
         CloseableRegistry cancelStreamRegistryForBackend = new CloseableRegistry();
 
-        final StreamCompressionDecorator compressionDecorator =
-                AbstractStateBackend.getCompressionDecorator(executionConfig);
         DefaultOperatorStateBackendSnapshotStrategy snapshotStrategy =
                 new DefaultOperatorStateBackendSnapshotStrategy(
-                        userClassloader,
-                        registeredOperatorStates,
-                        registeredBroadcastStates,
-                        compressionDecorator);
+                        userClassloader, registeredOperatorStates, registeredBroadcastStates);
         OperatorStateRestoreOperation restoreOperation =
                 new OperatorStateRestoreOperation(
                         cancelStreamRegistry,

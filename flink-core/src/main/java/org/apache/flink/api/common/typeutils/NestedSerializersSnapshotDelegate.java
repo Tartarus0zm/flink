@@ -49,6 +49,8 @@ public class NestedSerializersSnapshotDelegate {
     /** Magic number for integrity checks during deserialization. */
     private static final int MAGIC_NUMBER = 1333245;
 
+    private static final int MAGIC_NUMBER_113 = 2021102316;
+
     /** Current version of the new serialization format. */
     private static final int VERSION = 1;
 
@@ -156,11 +158,11 @@ public class NestedSerializersSnapshotDelegate {
     public static NestedSerializersSnapshotDelegate readNestedSerializerSnapshots(
             DataInputView in, ClassLoader cl) throws IOException {
         final int magicNumber = in.readInt();
-        if (magicNumber != MAGIC_NUMBER) {
+        if (magicNumber != MAGIC_NUMBER && magicNumber != MAGIC_NUMBER_113) {
             throw new IOException(
                     String.format(
-                            "Corrupt data, magic number mismatch. Expected %8x, found %8x",
-                            MAGIC_NUMBER, magicNumber));
+                            "Corrupt data, magic number mismatch. Expected %8x or %8x, found %8x",
+                            MAGIC_NUMBER, MAGIC_NUMBER_113, magicNumber));
         }
 
         final int version = in.readInt();

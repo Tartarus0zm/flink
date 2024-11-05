@@ -32,7 +32,6 @@ import org.apache.commons.io.IOUtils;
 import javax.annotation.Nonnull;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -169,41 +168,25 @@ public class OperatorStateRestoreOperation implements RestoreOperation<Void> {
                     }
                 }
 
-                // Restore states in the order in which they were written. Operator states come
-                // before Broadcast states.
-                final List<String> toRestore = new ArrayList<>();
-                restoredOperatorMetaInfoSnapshots.forEach(
-                        stateName -> toRestore.add(stateName.getName()));
-                restoredBroadcastMetaInfoSnapshots.forEach(
-                        stateName -> toRestore.add(stateName.getName()));
+                // Restore all the states
+                for (Map.Entry<String, OperatorStateHandle.StateMetaInfo> nameToOffsets :
+                        stateHandle.getStateNameToPartitionOffsets().entrySet()) {
 
-                final StreamCompressionDecorator compressionDecorator =
-                        backendSerializationProxy.isUsingStateCompression()
-                                ? SnappyStreamCompressionDecorator.INSTANCE
-                                : UncompressedStreamCompressionDecorator.INSTANCE;
+                    final String stateName = nameToOffsets.getKey();
 
-                try (final CompressibleFSDataInputStream compressedIn =
-                        new CompressibleFSDataInputStream(
-                                in,
-                                compressionDecorator)) { // closes only the outer compression stream
-                    for (String stateName : toRestore) {
-                        final OperatorStateHandle.StateMetaInfo offsets =
-                                stateHandle.getStateNameToPartitionOffsets().get(stateName);
-                        PartitionableListState<?> listStateForName =
-                                registeredOperatorStates.get(stateName);
-                        if (listStateForName == null) {
-                            BackendWritableBroadcastState<?, ?> broadcastStateForName =
-                                    registeredBroadcastStates.get(stateName);
-                            Preconditions.checkState(
-                                    broadcastStateForName != null,
-                                    "Found state without "
-                                            + "corresponding meta info: "
-                                            + stateName);
-                            deserializeBroadcastStateValues(
-                                    broadcastStateForName, compressedIn, offsets);
-                        } else {
-                            deserializeOperatorStateValues(listStateForName, compressedIn, offsets);
-                        }
+                    PartitionableListState<?> listStateForName =
+                            registeredOperatorStates.get(stateName);
+                    if (listStateForName == null) {
+                        BackendWritableBroadcastState<?, ?> broadcastStateForName =
+                                registeredBroadcastStates.get(stateName);
+                        Preconditions.checkState(
+                                broadcastStateForName != null,
+                                "Found state without " + "corresponding meta info: " + stateName);
+                        deserializeBroadcastStateValues(
+                                broadcastStateForName, in, nameToOffsets.getValue());
+                    } else {
+                        deserializeOperatorStateValues(
+                                listStateForName, in, nameToOffsets.getValue());
                     }
                 }
 
