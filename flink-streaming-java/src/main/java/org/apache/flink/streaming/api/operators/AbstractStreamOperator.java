@@ -672,6 +672,12 @@ public abstract class AbstractStreamOperator<OUT>
         return config.getOperatorID();
     }
 
+    @Override
+    public byte[] getCoordinatedStates() {
+        LOG.info("No need to notify current operator for new master.");
+        return new byte[0];
+    }
+
     protected Optional<InternalTimeServiceManager<?>> getTimeServiceManager() {
         return Optional.ofNullable(timeServiceManager);
     }

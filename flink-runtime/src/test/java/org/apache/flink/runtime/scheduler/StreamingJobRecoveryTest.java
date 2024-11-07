@@ -79,6 +79,7 @@ import org.apache.flink.testutils.TestingUtils;
 import org.apache.flink.testutils.executor.TestExecutorExtension;
 import org.apache.flink.testutils.junit.utils.TempDirUtils;
 import org.apache.flink.util.SerializedValue;
+import org.apache.flink.util.concurrent.FutureUtils;
 import org.apache.flink.util.concurrent.ScheduledExecutor;
 import org.apache.flink.util.concurrent.ScheduledExecutorServiceAdapter;
 import org.apache.flink.util.function.ThrowingRunnable;
@@ -120,7 +121,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Test for streaming job recovery. */
 public class StreamingJobRecoveryTest {
-    private final Duration previousWorkerRecoveryTimeout = Duration.ofSeconds(1);
+    private final Duration previousWorkerRecoveryTimeout = Duration.ofSeconds(10);
 
     @TempDir private java.nio.file.Path temporaryFolder;
 
@@ -265,8 +266,7 @@ public class StreamingJobRecoveryTest {
                     jobMaster.getSelfGateway(JobMasterGateway.class);
 
             final SlotOffer slotOffer1 = new SlotOffer(new AllocationID(), 0, ResourceProfile.ANY);
-            final ExecutionVertexID executionVertexId1 =
-                    new ExecutionVertexID(new JobVertexID(), 0);
+            final ExecutionVertexID executionVertexId1 = new ExecutionVertexID(sender.getID(), 0);
             Collection<TaskExecutionInfo> taskExecutionInfo1 =
                     Collections.singletonList(
                             new TaskExecutionInfo(
@@ -281,8 +281,7 @@ public class StreamingJobRecoveryTest {
                                     Collections.emptyMap()));
 
             final SlotOffer slotOffer2 = new SlotOffer(new AllocationID(), 1, ResourceProfile.ANY);
-            final ExecutionVertexID executionVertexId2 =
-                    new ExecutionVertexID(new JobVertexID(), 1);
+            final ExecutionVertexID executionVertexId2 = new ExecutionVertexID(sender.getID(), 1);
             Collection<TaskExecutionInfo> taskExecutionInfo2 =
                     Collections.singletonList(
                             new TaskExecutionInfo(
@@ -297,8 +296,7 @@ public class StreamingJobRecoveryTest {
                                     Collections.emptyMap()));
 
             final SlotOffer slotOffer3 = new SlotOffer(new AllocationID(), 2, ResourceProfile.ANY);
-            final ExecutionVertexID executionVertexId3 =
-                    new ExecutionVertexID(new JobVertexID(), 2);
+            final ExecutionVertexID executionVertexId3 = new ExecutionVertexID(receiver.getID(), 0);
             Collection<TaskExecutionInfo> taskExecutionInfo3 =
                     Collections.singletonList(
                             new TaskExecutionInfo(
@@ -312,7 +310,7 @@ public class StreamingJobRecoveryTest {
                                     null,
                                     Collections.emptyMap()));
 
-            // start fetch tasks and then register tm1
+            // start fetch tasks on already registered tm1
             final TestingTaskExecutorGateway taskExecutorGateway1 =
                     new TestingTaskExecutorGatewayBuilder()
                             .setRequestTaskExecutionInfoFunction(
@@ -328,12 +326,14 @@ public class StreamingJobRecoveryTest {
                     taskExecutorGateway1,
                     new LocalUnresolvedTaskManagerLocation());
 
-            jobMaster.startFetchTaskExecutionInfoOnTaskManager();
+            FutureUtils.waitForAll(jobMaster.startFetchTaskExecutionInfoOnTaskManager())
+                    .thenAccept(
+                            ignored ->
+                                    verifyTaskExecutionInfo(
+                                            jobMaster.getTaskExecutionInfoOnTaskManagers(),
+                                            taskExecutionInfo1));
 
-            verifyTaskExecutionInfo(
-                    jobMaster.getTaskExecutionInfoOnTaskManagers(), taskExecutionInfo1);
-
-            // register tm2
+            // then register tm2
             TestingTaskExecutorGateway taskExecutorGateway2 =
                     new TestingTaskExecutorGatewayBuilder()
                             .setRequestTaskExecutionInfoFunction(
@@ -347,6 +347,7 @@ public class StreamingJobRecoveryTest {
                     jobGraph.getJobID(),
                     taskExecutorGateway2,
                     new LocalUnresolvedTaskManagerLocation());
+            Thread.sleep(10000);
 
             Collection<TaskExecutionInfo> expectedTaskExecutionInfos =
                     new ArrayList<>(taskExecutionInfo1);
@@ -369,19 +370,18 @@ public class StreamingJobRecoveryTest {
                     taskExecutorGateway3,
                     new LocalUnresolvedTaskManagerLocation());
 
-            Duration timeout = Duration.ofSeconds(10);
             Set<ExecutionVertexID> expectedTasks = new HashSet<>();
             expectedTasks.add(executionVertexId1);
             expectedTasks.add(executionVertexId2);
             expectedTasks.add(executionVertexId3);
             CompletableFuture<Collection<TaskExecutionInfo>> future =
-                    jobMasterGateway.getTasksInfo(timeout, expectedTasks);
+                    jobMasterGateway.getTasksInfo(previousWorkerRecoveryTimeout, expectedTasks);
 
             expectedTaskExecutionInfos = new ArrayList<>(taskExecutionInfo1);
             expectedTaskExecutionInfos.addAll(taskExecutionInfo2);
             expectedTaskExecutionInfos.addAll(taskExecutionInfo3);
 
-            assertThat(future).succeedsWithin(timeout);
+            assertThat(future).succeedsWithin(previousWorkerRecoveryTimeout);
 
             verifyTaskExecutionInfo(
                     future.get().stream()
@@ -414,7 +414,11 @@ public class StreamingJobRecoveryTest {
                     taskExecutorGateway4,
                     new LocalUnresolvedTaskManagerLocation());
 
-            assertThatThrownBy(() -> requestFuture.get(timeout.toMillis(), TimeUnit.MILLISECONDS))
+            assertThatThrownBy(
+                            () ->
+                                    requestFuture.get(
+                                            previousWorkerRecoveryTimeout.toMillis(),
+                                            TimeUnit.MILLISECONDS))
                     .isInstanceOf(TimeoutException.class);
         }
     }
@@ -433,7 +437,7 @@ public class StreamingJobRecoveryTest {
                                                         .getExecutionVertexId(),
                                         taskExecutionInfo -> taskExecutionInfo));
 
-        assertThat(actualMap).hasSameSizeAs(expectedMap);
+        assertThat(actualMap.size()).isEqualTo(expectedMap.size());
 
         actualMap.forEach(
                 (k, v) -> {

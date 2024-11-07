@@ -166,6 +166,11 @@ public final class StateBootstrapWrapperOperator<
     }
 
     @Override
+    public byte[] getCoordinatedStates() {
+        return operator.getCoordinatedStates();
+    }
+
+    @Override
     public void notifyCheckpointComplete(long checkpointId) throws Exception {
         operator.notifyCheckpointComplete(checkpointId);
     }

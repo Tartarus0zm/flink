@@ -29,7 +29,6 @@ import org.apache.flink.api.connector.source.Source;
 import org.apache.flink.api.connector.source.SourceEvent;
 import org.apache.flink.api.connector.source.SourceSplit;
 import org.apache.flink.api.connector.source.SplitEnumerator;
-import org.apache.flink.api.connector.source.SplitsAssignment;
 import org.apache.flink.api.connector.source.SupportsBatchSnapshot;
 import org.apache.flink.api.connector.source.SupportsHandleExecutionAttemptSourceEvent;
 import org.apache.flink.core.io.SimpleVersionedSerializer;
@@ -517,8 +516,7 @@ public class SourceCoordinator<SplitT extends SourceSplit, EnumChkT>
 
     @Override
     public boolean recoverFromTaskExecutionInfo(
-            SimpleVersionedSerializer<Map<String, SplitsAssignment.SplitAssignmentStatus>> ignored,
-            List<TaskExecutionInfo> taskExecutionInfos) {
+            SimpleVersionedSerializer<?> ignored, List<TaskExecutionInfo> taskExecutionInfos) {
         // to recover enumerator states from tasks
         if (enumerator != null && enumerator instanceof RecoverableFromMasterFailover) {
             return ((RecoverableFromMasterFailover) enumerator)

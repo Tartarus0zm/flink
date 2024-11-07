@@ -300,6 +300,7 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
     @Nullable private TaskExecutorToResourceManagerConnection resourceManagerConnection;
 
     @Nullable private UUID currentRegistrationTimeoutId;
+    private final Map<OperatorID, Boolean> operatorCoordinatorRecoverableMap = new HashMap<>();
 
     private final Map<JobID, Collection<CompletableFuture<ExecutionState>>>
             taskResultPartitionCleanupFuturesPerJob = CollectionUtil.newHashMapWithExpectedSize(8);
@@ -749,7 +750,9 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
                     new RpcTaskOperatorEventGateway(
                             jobManagerConnection.getJobManagerGateway(),
                             executionAttemptID,
-                            (t) -> runAsync(() -> failTask(executionAttemptID, t)));
+                            (t) -> runAsync(() -> failTask(executionAttemptID, t)),
+                            shouldKeepTasksOnJobManagerConnectionLost(),
+                            operatorCoordinatorRecoverableMap);
 
             TaskManagerActions taskManagerActions = jobManagerConnection.getTaskManagerActions();
             CheckpointResponder checkpointResponder = jobManagerConnection.getCheckpointResponder();
@@ -1408,7 +1411,7 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
                 .ifPresent(
                         jobManagerConnection ->
                                 disconnectAndTryReconnectToJobManager(
-                                        jobManagerConnection, cause, true, releaseTasks));
+                                        jobManagerConnection, cause, releaseTasks, releaseTasks));
     }
 
     private void disconnectAndTryReconnectToJobManager(
@@ -1682,7 +1685,6 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
                             resourceManagerConnection.getTargetAddress());
                 }
             }
-
             resourceManagerConnection.close();
             resourceManagerConnection = null;
         }
@@ -1733,22 +1735,17 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
             log.info("Offer reserved slots to the leader of job {}.", jobId);
 
             final JobMasterGateway jobMasterGateway = jobManagerConnection.getJobManagerGateway();
-
             final Iterator<TaskSlot<Task>> reservedSlotsIterator =
                     taskSlotTable.getAllocatedSlots(jobId);
             final JobMasterId jobMasterId = jobManagerConnection.getJobMasterId();
-
             final Collection<SlotOffer> reservedSlots =
                     CollectionUtil.newHashSetWithExpectedSize(2);
-
             while (reservedSlotsIterator.hasNext()) {
                 SlotOffer offer = reservedSlotsIterator.next().generateSlotOffer();
                 reservedSlots.add(offer);
             }
-
             final UUID slotOfferId = UUID.randomUUID();
             currentSlotOfferPerJob.put(jobId, slotOfferId);
-
             CompletableFuture<Collection<SlotOffer>> acceptedSlotsFuture =
                     jobMasterGateway.offerSlots(
                             getResourceID(),
@@ -1876,7 +1873,7 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
                 disconnectJobManagerConnection(
                         oldJobManagerConnection,
                         new Exception("Found new job leader for job id " + jobId + '.'),
-                        true,
+                        !shouldRetainPartitionsOnJobManagerConnectionLost(),
                         !shouldKeepTasksOnJobManagerConnectionLost());
             }
         }
@@ -1897,6 +1894,9 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
         // reconnecting success
         reconnectingJobManagerTable.remove(jobId);
         jobPartitionToCleanupSet.remove(jobId);
+        operatorCoordinatorRecoverableMap.putAll(jobMasterGateway.getCoordinatorRecoverableMap());
+        log.info(
+                "Get operatorCoordinatorMap from master are {}", operatorCoordinatorRecoverableMap);
     }
 
     @Override

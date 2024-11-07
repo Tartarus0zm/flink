@@ -374,7 +374,11 @@ class SourceOperatorStreamTaskTest extends SourceStreamTaskTestBase {
 
             final SimpleVersionedSerializer<Map<String, SplitsAssignment.SplitAssignmentStatus>>
                     typedSplitWithStatusSerializer =
-                            sourceOperatorFactory.getSource().getSplitWithStatusSerializer();
+                            (SimpleVersionedSerializer<
+                                            Map<String, SplitsAssignment.SplitAssignmentStatus>>)
+                                    sourceOperatorFactory
+                                            .getSource()
+                                            .getSplitWithStatusSerializer();
 
             assertThat(result.size()).isEqualTo(1);
             assertThat(result.containsKey(operatorID)).isTrue();

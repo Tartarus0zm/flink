@@ -518,6 +518,12 @@ public abstract class AbstractStreamOperatorV2<OUT>
     }
 
     @Override
+    public byte[] getCoordinatedStates() {
+        LOG.info("No need to notify current operator for new master.");
+        return new byte[0];
+    }
+
+    @Override
     public void setKeyContextElement1(StreamRecord<?> record) throws Exception {
         throw new IllegalStateException(
                 "This method should never be called. Use Input class instead");

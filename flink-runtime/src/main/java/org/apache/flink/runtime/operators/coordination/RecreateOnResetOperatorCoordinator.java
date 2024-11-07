@@ -19,9 +19,12 @@ limitations under the License.
 package org.apache.flink.runtime.operators.coordination;
 
 import org.apache.flink.annotation.VisibleForTesting;
+import org.apache.flink.core.io.SimpleVersionedSerializer;
 import org.apache.flink.metrics.groups.OperatorCoordinatorMetricGroup;
 import org.apache.flink.runtime.checkpoint.CheckpointCoordinator;
 import org.apache.flink.runtime.jobgraph.OperatorID;
+import org.apache.flink.runtime.state.RecoverableFromMasterFailover;
+import org.apache.flink.runtime.taskexecutor.TaskExecutionInfo;
 import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.function.ThrowingConsumer;
 import org.apache.flink.util.function.ThrowingRunnable;
@@ -32,6 +35,7 @@ import org.slf4j.LoggerFactory;
 import javax.annotation.Nullable;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -41,7 +45,8 @@ import static org.apache.flink.runtime.operators.coordination.ComponentClosingUt
 /**
  * A class that will recreate a new {@link OperatorCoordinator} instance when reset to checkpoint.
  */
-public class RecreateOnResetOperatorCoordinator implements OperatorCoordinator {
+public class RecreateOnResetOperatorCoordinator
+        implements OperatorCoordinator, RecoverableFromMasterFailover {
     private static final Logger LOG =
             LoggerFactory.getLogger(RecreateOnResetOperatorCoordinator.class);
     private static final long CLOSING_TIMEOUT_MS = 60000L;
@@ -169,6 +174,31 @@ public class RecreateOnResetOperatorCoordinator implements OperatorCoordinator {
             LOG.error(msg, e);
             throw new RuntimeException(msg, e);
         }
+    }
+
+    @Override
+    public boolean recoverFromTaskExecutionInfo(
+            SimpleVersionedSerializer<?> serializer, List<TaskExecutionInfo> taskExecutionInfos) {
+        try {
+            LOG.info("internal coordinator is {}", getInternalCoordinator());
+            if (getInternalCoordinator() instanceof RecoverableFromMasterFailover) {
+                coordinator.applyCall(
+                        "recoverFromTaskExecutionInfo",
+                        c -> {
+                            RecoverableFromMasterFailover recoverableCoordinator =
+                                    (RecoverableFromMasterFailover) c;
+                            recoverableCoordinator.recoverFromTaskExecutionInfo(
+                                    serializer, taskExecutionInfos);
+                        });
+            } else {
+                LOG.warn("Internal coordinator is not recoverable from master");
+                return false;
+            }
+        } catch (Exception e) {
+            LOG.warn("Could not recover from task execution info", e);
+            return false;
+        }
+        return true;
     }
 
     // ---------------------

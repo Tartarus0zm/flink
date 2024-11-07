@@ -147,6 +147,11 @@ public class SnapshotUtilsTest {
         }
 
         @Override
+        public byte[] getCoordinatedStates() {
+            return new byte[0];
+        }
+
+        @Override
         public void notifyCheckpointComplete(long checkpointId) throws Exception {
             ACTUAL_ORDER_TRACKING.add("notifyCheckpointComplete");
         }

@@ -23,8 +23,6 @@ import org.apache.flink.annotation.PublicEvolving;
 import org.apache.flink.core.io.SimpleVersionedSerializer;
 import org.apache.flink.util.KwaiConstants;
 
-import java.util.Map;
-
 /**
  * The interface for Source. It acts like a factory class that helps construct the {@link
  * SplitEnumerator} and {@link SourceReader} and corresponding serializers.
@@ -101,8 +99,7 @@ public interface Source<T, SplitT extends SourceSplit, EnumChkT>
      * @return the serializer for splits with status
      */
     @PublicEvolving
-    default SimpleVersionedSerializer<Map<String, SplitsAssignment.SplitAssignmentStatus>>
-            getSplitWithStatusSerializer() {
+    default SimpleVersionedSerializer<?> getSplitWithStatusSerializer() {
         return new DummySplitWithStatusSerializer();
     }
 }

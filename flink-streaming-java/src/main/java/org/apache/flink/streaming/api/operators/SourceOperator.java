@@ -82,6 +82,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 import static org.apache.flink.configuration.PipelineOptions.ALLOW_UNALIGNED_SOURCE_SPLITS;
+import static org.apache.flink.runtime.source.coordinator.SourceCoordinatorSerdeUtils.serializeSplitWithStatus;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 import static org.apache.flink.util.Preconditions.checkState;
 
@@ -371,6 +372,27 @@ public class SourceOperator<OUT, SplitT extends SourceSplit> extends AbstractStr
         super.finish();
 
         finished.complete(null);
+    }
+
+    @Override
+    public byte[] getCoordinatedStates() {
+        Map<String, SplitsAssignment.SplitAssignmentStatus> splitsWithStatus =
+                getSourceReader().getStatedSplits();
+        String readerClass = getSourceReader().getClass().getSimpleName();
+        // serialize and put into the map
+        LOG.info(
+                "Operator {} is a source operator with reader class {}.",
+                getOperatorID(),
+                readerClass);
+        try {
+            byte[] splitWithStatusBytes =
+                    serializeSplitWithStatus(
+                            readerClass, splitsWithStatus, getSplitWithStatusSerializer());
+            return splitWithStatusBytes;
+        } catch (Exception e) {
+            throw new FlinkRuntimeException(
+                    "Error while trying to serialize split with status.", e);
+        }
     }
 
     private void stopInternalServices() {

@@ -305,4 +305,8 @@ public interface SchedulerNG extends GlobalFailureHandler, AutoCloseableAsync {
             Set<ExecutionAttemptID> executionVertices, ResourceID taskManagerId) {
         throw new UnsupportedOperationException("Not implemented yet.");
     }
+
+    default Map<OperatorID, Boolean> getCoordinatorRecoverableMap() {
+        throw new UnsupportedOperationException("Not implemented yet.");
+    }
 }

@@ -29,6 +29,7 @@ import org.apache.flink.runtime.operators.coordination.OperatorEvent;
 import org.apache.flink.util.FlinkException;
 
 import java.util.Collection;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 /** Handler for the {@link OperatorCoordinator OperatorCoordinators}. */
@@ -80,4 +81,6 @@ public interface OperatorCoordinatorHandler {
             Collection<OperatorCoordinatorHolder> coordinators,
             ComponentMainThreadExecutor mainThreadExecutor,
             final int parallelism);
+
+    Map<OperatorID, Boolean> getCoordinatorRecoverableMap();
 }

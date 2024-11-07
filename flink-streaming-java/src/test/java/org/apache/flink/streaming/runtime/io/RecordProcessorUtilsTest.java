@@ -336,6 +336,11 @@ class RecordProcessorUtilsTest {
         }
 
         @Override
+        public byte[] getCoordinatedStates() {
+            return new byte[0];
+        }
+
+        @Override
         public void setKeyContextElement1(StreamRecord<?> record) throws Exception {
             setKeyContextElement1Called = true;
         }

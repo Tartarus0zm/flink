@@ -161,5 +161,10 @@ public class OperatorChainTest {
         public OperatorID getOperatorID() {
             return new OperatorID();
         }
+
+        @Override
+        public byte[] getCoordinatedStates() {
+            throw new UnsupportedOperationException();
+        }
     }
 }

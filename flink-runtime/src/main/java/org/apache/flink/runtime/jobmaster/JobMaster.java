@@ -146,6 +146,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -268,8 +269,8 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
     private final Duration blocklistTimeoutDuration;
 
     // for streaming job recovery
-    private final Map<ExecutionVertexID, TaskExecutionInfo> fetchedTaskExecutionInfo =
-            new HashMap<>();
+    private final ConcurrentHashMap<ExecutionVertexID, TaskExecutionInfo> fetchedTaskExecutionInfo =
+            new ConcurrentHashMap<>();
 
     /**
      * A flag that indicates whether to fetch task execution info on task managers. This will apply
@@ -1008,11 +1009,25 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
             // streaming recovery
             registrationResponseFuture.whenComplete(
                     (ignored, throwable) -> {
+                        boolean hasFetchedAlready =
+                                fetchedTaskExecutionInfo.values().stream()
+                                        .map(task -> task.getTaskManagerResourceID())
+                                        .collect(Collectors.toList())
+                                        .contains(taskManagerId);
                         log.debug(
-                                "Start fetching task execution info in newly registeredTaskManager: {}",
-                                taskManagerId);
-                        fetchTaskExecutionInfoOnTaskManager(taskManagerId);
+                                "fetchedTaskExecutionInfo are {}, on taskmanager {} has fetched already = {}",
+                                fetchedTaskExecutionInfo,
+                                taskManagerId,
+                                hasFetchedAlready);
+                        if (!hasFetchedAlready) {
+                            log.debug(
+                                    "Start fetching task execution info in newly registeredTaskManager: {}",
+                                    taskManagerId);
+                            fetchTaskExecutionInfoOnTaskManager(taskManagerId);
+                        }
                     });
+        } else {
+            log.debug("No need to start fetching task execution info on {}.", taskManagerId);
         }
 
         return registrationResponseFuture;
@@ -1291,12 +1306,19 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
     }
 
     @Override
-    public void startFetchTaskExecutionInfoOnTaskManager() {
+    public List<CompletableFuture<Void>> startFetchTaskExecutionInfoOnTaskManager() {
         fetchTaskExecutionInfo = true;
 
         // process all already registered task managers
         log.debug("Start fetching in already registeredTaskManagers: {}", registeredTaskManagers);
-        registeredTaskManagers.keySet().forEach(this::fetchTaskExecutionInfoOnTaskManager);
+        List<CompletableFuture<Void>> fetchTaskExecutionInfoFutures = new ArrayList<>();
+        registeredTaskManagers
+                .keySet()
+                .forEach(
+                        tm ->
+                                fetchTaskExecutionInfoFutures.add(
+                                        fetchTaskExecutionInfoOnTaskManager(tm)));
+        return fetchTaskExecutionInfoFutures;
     }
 
     @VisibleForTesting
@@ -1403,6 +1425,11 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
                         }
                     }
                 });
+    }
+
+    @Override
+    public Map<OperatorID, Boolean> getCoordinatorRecoverableMap() {
+        return schedulerNG.getCoordinatorRecoverableMap();
     }
 
     // ----------------------------------------------------------------------------------------------
@@ -1736,62 +1763,81 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
         return registeredTaskManagers.get(taskManagerId).getTaskManagerLocation().getNodeId();
     }
 
-    private void fetchTaskExecutionInfoOnTaskManager(ResourceID resourceId) {
+    private CompletableFuture<Void> fetchTaskExecutionInfoOnTaskManager(ResourceID resourceId) {
         TaskManagerRegistration taskManager = registeredTaskManagers.get(resourceId);
         checkNotNull(taskManager);
-        taskManager
+        return taskManager
                 .getTaskExecutorGateway()
                 .getTasksExecutionInfo(jobGraph.getJobID())
                 .thenAcceptAsync(
                         taskExecutionInfos -> {
                             // If timeout occurs, do not put late tasks info into the map
-                            log.info("Fetched task execution info: {}", taskExecutionInfos);
+                            log.info(
+                                    "Fetched {} tasks execution info from taskManager {}",
+                                    taskExecutionInfos.size(),
+                                    resourceId);
                             if (fetchTaskExecutionInfo) {
                                 Map<SlotRequestId, SlotOffer> slotOffersSetPerTm = new HashMap<>();
                                 Set<ExecutionAttemptID> executions = new HashSet<>();
-                                for (TaskExecutionInfo taskExecutionInfo : taskExecutionInfos) {
-                                    log.debug(
-                                            "Received task execution info for {} from Task Manager {}.",
-                                            taskExecutionInfo,
-                                            resourceId);
-                                    ExecutionVertexID executionVertexID =
-                                            taskExecutionInfo
-                                                    .getExecutionAttemptID()
-                                                    .getExecutionVertexId();
-                                    if (fetchedTaskExecutionInfo.containsKey(executionVertexID)) {
-                                        fatalErrorHandler.onFatalError(
-                                                new FlinkRuntimeException(
-                                                        "Fetched duplicate execution vertex."));
+                                if (notDuplicateTaskmanagerReporting(taskExecutionInfos)) {
+                                    boolean duplicateReport = false;
+                                    for (TaskExecutionInfo taskExecutionInfo : taskExecutionInfos) {
+                                        log.debug(
+                                                "Received task execution info for {} from Task Manager {}.",
+                                                taskExecutionInfo,
+                                                resourceId);
+                                        ExecutionVertexID executionVertexID =
+                                                taskExecutionInfo
+                                                        .getExecutionAttemptID()
+                                                        .getExecutionVertexId();
+                                        if (fetchedTaskExecutionInfo.containsKey(
+                                                executionVertexID)) {
+                                            log.warn(
+                                                    "Fetched duplicate execution vertex {}",
+                                                    executionVertexID);
+                                            duplicateReport = true;
+                                            break;
+                                        }
+                                        fetchedTaskExecutionInfo.put(
+                                                executionVertexID, taskExecutionInfo);
+                                        slotOffersSetPerTm.put(
+                                                taskExecutionInfo.getSlotRequestId(),
+                                                taskExecutionInfo.getBoundSlot());
+                                        executions.add(taskExecutionInfo.getExecutionAttemptID());
                                     }
-                                    fetchedTaskExecutionInfo.put(
-                                            executionVertexID, taskExecutionInfo);
-                                    slotOffersSetPerTm.put(
-                                            taskExecutionInfo.getSlotRequestId(),
-                                            taskExecutionInfo.getBoundSlot());
-                                    executions.add(taskExecutionInfo.getExecutionAttemptID());
+
+                                    if (!duplicateReport) {
+                                        // register slot immediately to avoid heartbeat checking
+                                        // failed
+                                        try {
+                                            offerSlotsWithoutMatching(
+                                                    resourceId, slotOffersSetPerTm, rpcTimeout);
+                                        } catch (Throwable t) {
+                                            log.warn(
+                                                    "Register slots {} from taskmanager {} failed, restart tasks on it later.",
+                                                    slotOffersSetPerTm,
+                                                    resourceId,
+                                                    t);
+                                        }
+
+                                        // recover deployments immediately to avoid heartbeat
+                                        // checking
+                                        // failed
+                                        schedulerNG.recoverDeployments(executions, resourceId);
+
+                                        // The future is completed by each task executor reporting
+                                        // and
+                                        // checking
+                                        // To complete in advance if finish fetching, or can't
+                                        // complete
+                                        // until timeout, then the future will be canceled
+                                        checkTaskExecutionInfoOnTaskManagerReportFinished();
+                                    }
+                                } else {
+                                    log.info(
+                                            "Duplicate tasks reported by TaskManager {}",
+                                            resourceId);
                                 }
-
-                                // register slot immediately to avoid heartbeat checking failed
-                                try {
-                                    offerSlotsWithoutMatching(
-                                            resourceId, slotOffersSetPerTm, rpcTimeout);
-                                } catch (Throwable t) {
-                                    log.warn(
-                                            "Register slots {} from taskmanager {} failed, restart tasks on it later.",
-                                            slotOffersSetPerTm,
-                                            resourceId,
-                                            t);
-                                }
-
-                                // recover deployments immediately to avoid heartbeat checking
-                                // failed
-                                schedulerNG.recoverDeployments(executions, resourceId);
-
-                                // The future is completed by each task executor reporting and
-                                // checking
-                                // To complete in advance if finish fetching, or can't complete
-                                // until timeout, then the future will be canceled
-                                checkTaskExecutionInfoOnTaskManagerReportFinished();
                             } else {
                                 log.info(
                                         "Received late report of task execution info from {}, do nothing now and then fail them later in a batch.",
@@ -1801,6 +1847,17 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
                             // accounting is not thread-safe
                         },
                         getMainThreadExecutor());
+    }
+
+    private boolean notDuplicateTaskmanagerReporting(
+            Collection<TaskExecutionInfo> taskExecutionInfos) {
+        return taskExecutionInfos.stream()
+                .allMatch(
+                        taskExecutionInfo ->
+                                !fetchedTaskExecutionInfo.containsKey(
+                                        taskExecutionInfo
+                                                .getExecutionAttemptID()
+                                                .getExecutionVertexId()));
     }
 
     private void checkTaskExecutionInfoOnTaskManagerReportFinished() {

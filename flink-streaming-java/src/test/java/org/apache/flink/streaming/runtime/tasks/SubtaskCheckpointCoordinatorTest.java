@@ -835,6 +835,11 @@ public class SubtaskCheckpointCoordinatorTest {
         }
 
         @Override
+        public byte[] getCoordinatedStates() {
+            return new byte[0];
+        }
+
+        @Override
         public void notifyCheckpointComplete(long checkpointId) {}
 
         @Override

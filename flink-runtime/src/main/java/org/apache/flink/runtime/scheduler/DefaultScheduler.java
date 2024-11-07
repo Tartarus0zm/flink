@@ -56,6 +56,7 @@ import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
 import org.apache.flink.runtime.jobgraph.IntermediateResultPartitionID;
 import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
+import org.apache.flink.runtime.jobgraph.OperatorID;
 import org.apache.flink.runtime.jobmanager.scheduler.CoLocationGroup;
 import org.apache.flink.runtime.jobmanager.scheduler.SlotSharingGroup;
 import org.apache.flink.runtime.jobmanager.slots.TaskManagerGateway;
@@ -432,6 +433,11 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
                                 execution.getVertex().notifyCompletedDeployment(execution);
                             });
         }
+    }
+
+    @Override
+    public Map<OperatorID, Boolean> getCoordinatorRecoverableMap() {
+        return operatorCoordinatorHandler.getCoordinatorRecoverableMap();
     }
 
     protected void handleTaskFailure(

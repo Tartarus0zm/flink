@@ -19,12 +19,10 @@
 package org.apache.flink.runtime.state;
 
 import org.apache.flink.annotation.PublicEvolving;
-import org.apache.flink.api.connector.source.SplitsAssignment;
 import org.apache.flink.core.io.SimpleVersionedSerializer;
 import org.apache.flink.runtime.taskexecutor.TaskExecutionInfo;
 
 import java.util.List;
-import java.util.Map;
 
 /**
  * The interface is used for {@link org.apache.flink.api.connector.source.SplitEnumerator} that
@@ -42,7 +40,5 @@ public interface RecoverableFromMasterFailover {
      * @return whether recover successfully from taskExecutionInfos
      */
     boolean recoverFromTaskExecutionInfo(
-            SimpleVersionedSerializer<Map<String, SplitsAssignment.SplitAssignmentStatus>>
-                    serializer,
-            List<TaskExecutionInfo> taskExecutionInfos);
+            SimpleVersionedSerializer<?> serializer, List<TaskExecutionInfo> taskExecutionInfos);
 }

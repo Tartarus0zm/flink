@@ -29,6 +29,7 @@ import org.apache.flink.runtime.scheduler.OperatorCoordinatorHandler;
 import org.apache.flink.util.FlinkException;
 
 import java.util.Collection;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 class TestingOperatorCoordinatorHandler implements OperatorCoordinatorHandler {
@@ -72,5 +73,10 @@ class TestingOperatorCoordinatorHandler implements OperatorCoordinatorHandler {
             ComponentMainThreadExecutor mainThreadExecutor,
             final int parallelism) {
         throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public Map<OperatorID, Boolean> getCoordinatorRecoverableMap() {
+        throw new UnsupportedOperationException("Not implemented yet.");
     }
 }

@@ -285,7 +285,7 @@ class SlotSharingExecutionSlotAllocator implements ExecutionSlotAllocator {
             LogicalSlot logicalSlot = assignment.getLogicalSlotFuture().get();
             logicalSlots.put(executionVertexId, logicalSlot);
         }
-        LOG.info("Finished recovering logicalSlots.");
+        LOG.info("Finished recovering logicalSlots for {}.", logicalSlots.keySet());
         return logicalSlots;
     }
 

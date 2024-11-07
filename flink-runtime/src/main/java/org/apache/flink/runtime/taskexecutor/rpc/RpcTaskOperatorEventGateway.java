@@ -28,6 +28,10 @@ import org.apache.flink.runtime.operators.coordination.CoordinationResponse;
 import org.apache.flink.runtime.operators.coordination.OperatorEvent;
 import org.apache.flink.util.SerializedValue;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
@@ -37,20 +41,30 @@ import java.util.function.Consumer;
  */
 public class RpcTaskOperatorEventGateway implements TaskOperatorEventGateway {
 
+    private static final Logger log = LoggerFactory.getLogger(RpcTaskOperatorEventGateway.class);
+
     private JobMasterOperatorEventGateway rpcGateway;
 
     private final ExecutionAttemptID taskExecutionId;
 
     private final Consumer<Throwable> errorHandler;
 
+    private final boolean shouldKeepTasksOnJobManagerConnectionLost;
+
+    private final Map<OperatorID, Boolean> coordinatorsRecoverableMap;
+
     public RpcTaskOperatorEventGateway(
             JobMasterOperatorEventGateway rpcGateway,
             ExecutionAttemptID taskExecutionId,
-            Consumer<Throwable> errorHandler) {
+            Consumer<Throwable> errorHandler,
+            boolean shouldKeepTasksOnJobManagerConnectionLost,
+            Map<OperatorID, Boolean> coordinatorsRecoverableMap) {
 
         this.rpcGateway = rpcGateway;
         this.taskExecutionId = taskExecutionId;
         this.errorHandler = errorHandler;
+        this.shouldKeepTasksOnJobManagerConnectionLost = shouldKeepTasksOnJobManagerConnectionLost;
+        this.coordinatorsRecoverableMap = coordinatorsRecoverableMap;
     }
 
     @Override
@@ -62,7 +76,14 @@ public class RpcTaskOperatorEventGateway implements TaskOperatorEventGateway {
         result.whenComplete(
                 (success, exception) -> {
                     if (exception != null) {
-                        errorHandler.accept(exception);
+                        if (shouldKeepTasksOnJobManagerConnectionLost
+                                && coordinatorsRecoverableMap.get(operator)) {
+                            log.info(
+                                    "Send operator event to coordinator failed because {}, won't handle this error as we should keep tasks on job manager connection lost, and the recipient coordinator is recoverable from master failover.",
+                                    exception.getMessage());
+                        } else {
+                            errorHandler.accept(exception);
+                        }
                     }
                 });
     }

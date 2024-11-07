@@ -231,9 +231,7 @@ public class KafkaSourceEnumerator
 
     @Override
     public boolean recoverFromTaskExecutionInfo(
-            SimpleVersionedSerializer<Map<String, SplitsAssignment.SplitAssignmentStatus>>
-                    serializer,
-            List<TaskExecutionInfo> taskExecutionInfos) {
+            SimpleVersionedSerializer<?> serializer, List<TaskExecutionInfo> taskExecutionInfos) {
         // to recover enumerator states from tasks
         // deserialize from byte[] and update enumerator state
         Set<TopicPartition> allAssignedTopicPartitions = new HashSet<>();
@@ -244,10 +242,20 @@ public class KafkaSourceEnumerator
                 OperatorID operatorId = operatorState.getKey();
                 byte[] splitWithStatusBytes = operatorState.getValue();
                 try {
+                    SimpleVersionedSerializer<Map<String, SplitsAssignment.SplitAssignmentStatus>>
+                            typedSerializer =
+                                    (SimpleVersionedSerializer<
+                                                    Map<
+                                                            String,
+                                                            SplitsAssignment
+                                                                    .SplitAssignmentStatus>>)
+                                            serializer;
                     Tuple2<String, Map<String, SplitsAssignment.SplitAssignmentStatus>>
                             readerClassAndsplitWithStatus =
-                                    deserializeSplitWithStatus(splitWithStatusBytes, serializer);
+                                    deserializeSplitWithStatus(
+                                            splitWithStatusBytes, typedSerializer);
                     String readerClass = readerClassAndsplitWithStatus.f0;
+                    LOG.info("Deserialized reader class is {}", readerClass);
                     if (readerClass.equals(KafkaSourceReader.class.getSimpleName())) {
                         Map<String, SplitsAssignment.SplitAssignmentStatus> splitWithStatus =
                                 readerClassAndsplitWithStatus.f1;
@@ -261,7 +269,7 @@ public class KafkaSourceEnumerator
                                         SplitsAssignment.SplitAssignmentStatus.FINISHED);
 
                         LOG.info(
-                                "Recovered assigned splits {} and finished splits {} for operator {}",
+                                "Reported assigned splits {} and finished splits {} for operator {}",
                                 assignedTopicPartitions,
                                 finishedTopicPartitions,
                                 operatorId);
@@ -269,11 +277,18 @@ public class KafkaSourceEnumerator
                         allFinishedTopicPartitions.addAll(finishedTopicPartitions);
                     }
                 } catch (IOException e) {
-                    LOG.error("Failed to deserialize splitWithStatus", e);
+                    LOG.warn("Failed to deserialize splitWithStatus", e);
                     return false;
                 }
             }
         }
+        LOG.info(
+                "origin kafka states are assignedPartitions = {}, unassignedInitialPartitions = {}, initialDiscoveryFinished = {}, pendingPartitionSplitAssignment = {}",
+                assignedPartitions,
+                unassignedInitialPartitions,
+                initialDiscoveryFinished,
+                pendingPartitionSplitAssignment);
+
         if (assignedPartitions.size() > 0
                 || unassignedInitialPartitions.size() > 0
                 || allFinishedTopicPartitions.containsAll(
@@ -294,6 +309,12 @@ public class KafkaSourceEnumerator
                         splitSet.removeIf(split -> split.splitId().equals(tp.toString()));
                     }
                 });
+        LOG.info(
+                "After recovered from JM failover, kafka states are assignedPartitions = {}, unassignedInitialPartitions = {}, initialDiscoveryFinished = {}, pendingPartitionSplitAssignment = {}",
+                assignedPartitions,
+                unassignedInitialPartitions,
+                initialDiscoveryFinished,
+                pendingPartitionSplitAssignment);
         return true;
     }
 

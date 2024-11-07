@@ -34,12 +34,14 @@ import org.apache.flink.runtime.operators.coordination.OperatorCoordinator;
 import org.apache.flink.runtime.operators.coordination.OperatorCoordinatorHolder;
 import org.apache.flink.runtime.operators.coordination.OperatorEvent;
 import org.apache.flink.runtime.operators.coordination.TaskNotRunningException;
+import org.apache.flink.runtime.state.RecoverableFromMasterFailover;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.FlinkRuntimeException;
 import org.apache.flink.util.IOUtils;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
@@ -185,5 +187,19 @@ public class DefaultOperatorCoordinatorHandler implements OperatorCoordinatorHan
     @VisibleForTesting
     Map<OperatorID, OperatorCoordinatorHolder> getCoordinatorMap() {
         return coordinatorMap;
+    }
+
+    @Override
+    public Map<OperatorID, Boolean> getCoordinatorRecoverableMap() {
+        Map<OperatorID, Boolean> coordinatorRecoverableMap = new HashMap<>();
+        coordinatorMap
+                .keySet()
+                .forEach(
+                        operatorID ->
+                                coordinatorRecoverableMap.put(
+                                        operatorID,
+                                        coordinatorMap.get(operatorID).coordinator()
+                                                instanceof RecoverableFromMasterFailover));
+        return coordinatorRecoverableMap;
     }
 }

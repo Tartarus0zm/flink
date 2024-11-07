@@ -182,8 +182,7 @@ public class SourceOperatorFactory<OUT> extends AbstractStreamOperatorFactory<OU
                     String localHostName,
                     boolean emitProgressiveWatermarks,
                     CanEmitBatchOfRecordsChecker canEmitBatchOfRecords,
-                    SimpleVersionedSerializer<Map<String, SplitsAssignment.SplitAssignmentStatus>>
-                            splitWithStatusSerializer) {
+                    SimpleVersionedSerializer<?> splitWithStatusSerializer) {
 
         // jumping through generics hoops: cast the generics away to then cast them back more
         // strictly typed
@@ -196,6 +195,12 @@ public class SourceOperatorFactory<OUT> extends AbstractStreamOperatorFactory<OU
         final SimpleVersionedSerializer<SplitT> typedSplitSerializer =
                 (SimpleVersionedSerializer<SplitT>) splitSerializer;
 
+        final SimpleVersionedSerializer<Map<String, SplitsAssignment.SplitAssignmentStatus>>
+                typedSplitWithStatusSerializer =
+                        (SimpleVersionedSerializer<
+                                        Map<String, SplitsAssignment.SplitAssignmentStatus>>)
+                                splitWithStatusSerializer;
+
         return new SourceOperator<>(
                 typedReaderFactory,
                 eventGateway,
@@ -206,6 +211,6 @@ public class SourceOperatorFactory<OUT> extends AbstractStreamOperatorFactory<OU
                 localHostName,
                 emitProgressiveWatermarks,
                 canEmitBatchOfRecords,
-                splitWithStatusSerializer);
+                typedSplitWithStatusSerializer);
     }
 }

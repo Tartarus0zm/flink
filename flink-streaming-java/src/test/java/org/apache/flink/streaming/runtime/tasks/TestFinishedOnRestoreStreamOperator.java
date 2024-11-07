@@ -136,6 +136,11 @@ public class TestFinishedOnRestoreStreamOperator
     }
 
     @Override
+    public byte[] getCoordinatedStates() {
+        throw new IllegalStateException(MESSAGE);
+    }
+
+    @Override
     public void notifyCheckpointComplete(long checkpointId) {
         throw new IllegalStateException(MESSAGE);
     }

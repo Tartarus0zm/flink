@@ -442,6 +442,8 @@ public class DefaultJobRecoveryHandler implements JobRecoveryHandler, JobEventRe
                                                             jobVertex.getJobVertexId())
                                                     && !jobVerticesCanBeRecovered.contains(
                                                             jobVertex)) {
+                                                log.info(
+                                                        "Check if all coordinators can be recovered");
                                                 if (allCoordinatorCanBeRecovered(jobVertex)) {
                                                     jobVerticesCanBeRecovered.add(jobVertex);
                                                 } else {
@@ -512,23 +514,31 @@ public class DefaultJobRecoveryHandler implements JobRecoveryHandler, JobEventRe
                     if (reconcileResult.tasksMissing.isEmpty()
                             && tasksUnknown.isEmpty()
                             && context.isAllTasksRunningOrFinished()) {
+                        log.info("All tasks running or finished in master failure recovery.");
                         context.onAllTasksRunningOrFinished();
                     }
 
                     // step4: handle missed and unknown executions
-                    log.info(
-                            "Start to handle unknown vertices {} and missing vertices {}",
-                            tasksUnknown,
-                            reconcileResult.tasksMissing);
-                    context.onTasksMissing(reconcileResult.tasksMissing);
-                    context.onTasksUnknown(context.getExecutionGraph().getJobID(), tasksUnknown);
+                    if (!reconcileResult.tasksMissing.isEmpty()) {
+                        log.info("Start to handle missing tasks {}", reconcileResult.tasksMissing);
+                        context.onTasksMissing(reconcileResult.tasksMissing);
+                    }
+                    if (!tasksUnknown.isEmpty()) {
+                        log.info("Start to handle unknown tasks {}", tasksUnknown);
+                        context.onTasksUnknown(
+                                context.getExecutionGraph().getJobID(), tasksUnknown);
+                    }
                 },
                 context.getMainThreadExecutor());
     }
 
     private boolean allCoordinatorCanBeRecovered(ExecutionJobVertex jobVertex) {
         return jobVertex.getOperatorCoordinators().stream()
-                .allMatch(coordinator -> coordinator instanceof RecoverableFromMasterFailover);
+                .allMatch(
+                        holder -> {
+                            log.info("holder coordinator is {}", holder.coordinator());
+                            return holder.coordinator() instanceof RecoverableFromMasterFailover;
+                        });
     }
 
     private void updateRecoveredTasks(
