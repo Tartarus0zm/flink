@@ -87,15 +87,15 @@ class KubernetesTaskManagerFactoryTest extends KubernetesTaskManagerTestBase {
     @Test
     void testGroup() {
         assertThat(resultTaskGroup.getName()).isEqualTo(TASK_GROUP_NAME);
-        assertThat(resultTaskGroup.getInternalResource().getMetadata().getLabels()).hasSize(4);
+        assertThat(resultTaskGroup.getInternalResource().getMetadata().getLabels()).hasSize(5);
         assertThat(resultTaskGroup.getInternalResource().getMetadata().getAnnotations())
                 .isNullOrEmpty();
         assertThat(resultTaskGroup.getIndexNumbers()).isEqualTo(TASK_GROUP_INDEX);
 
         PodTemplateSpec podTemplate = resultTaskGroup.getPodTemplate();
         assertThat(podTemplate.getMetadata().getName()).isEqualTo(POD_NAME);
-        assertThat(podTemplate.getMetadata().getLabels()).hasSize(3);
-        assertThat(podTemplate.getSpec().getVolumes()).hasSize(2);
+        assertThat(podTemplate.getMetadata().getLabels()).hasSize(5);
+        assertThat(podTemplate.getSpec().getVolumes()).hasSize(4);
     }
 
     @Test
@@ -119,7 +119,7 @@ class KubernetesTaskManagerFactoryTest extends KubernetesTaskManagerTestBase {
         assertThat(resultMainContainer.getImagePullPolicy())
                 .isEqualTo(CONTAINER_IMAGE_PULL_POLICY.name());
 
-        assertThat(resultMainContainer.getEnv()).hasSize(14);
+        assertThat(resultMainContainer.getEnv()).hasSize(7);
         assertThat(
                         resultMainContainer.getEnv().stream()
                                 .anyMatch(envVar -> envVar.getName().equals("key1")))
@@ -127,8 +127,8 @@ class KubernetesTaskManagerFactoryTest extends KubernetesTaskManagerTestBase {
 
         assertThat(resultMainContainer.getPorts()).hasSize(1);
         assertThat(resultMainContainer.getCommand()).hasSize(2);
-        assertThat(resultMainContainer.getArgs()).hasSize(4);
-        assertThat(resultMainContainer.getVolumeMounts()).hasSize(2);
+        assertThat(resultMainContainer.getArgs()).hasSize(3);
+        assertThat(resultMainContainer.getVolumeMounts()).hasSize(4);
     }
 
     @Test

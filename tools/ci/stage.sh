@@ -60,6 +60,8 @@ flink-queryable-state/flink-queryable-state-client-java,\
 flink-container,\
 flink-dstl,\
 flink-dstl/flink-dstl-dfs,\
+flink-kubernetes,\
+flink-yarn,\
 "
 
 MODULES_TABLE="\

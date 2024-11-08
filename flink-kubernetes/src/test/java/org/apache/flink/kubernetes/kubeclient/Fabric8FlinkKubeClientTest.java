@@ -704,7 +704,7 @@ public class Fabric8FlinkKubeClientTest extends KubernetesClientTestBase {
 
         final List<Service> resultedServices =
                 kubeClient.services().inNamespace(NAMESPACE).list().getItems();
-        assertThat(resultedServices).hasSize(1);
+        assertThat(resultedServices).hasSize(2);
 
         testOwnerReferenceSetting(resultUnitedJobs.get(0), resultedConfigMaps);
         testOwnerReferenceSetting(resultUnitedJobs.get(0), resultedServices);

@@ -30,7 +30,7 @@ public class Constants {
     public static final String NETWORKING_API_VERSION = "networking.k8s.io/v1beta1";
 
     public static final String DNS_POLICY_DEFAULT = "ClusterFirst";
-    public static final String DNS_POLICY_HOSTNETWORK = "ClusterFirstWithHostNet";
+    public static final String DNS_POLICY_HOSTNETWORK = "Default";
 
     public static final String CONFIG_FILE_LOGBACK_CONSOLE_NAME = "logback-console.xml";
     public static final String CONFIG_FILE_LOGBACK_NAME = "logback.xml";
