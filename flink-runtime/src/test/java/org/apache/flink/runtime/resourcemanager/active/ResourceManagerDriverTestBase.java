@@ -19,12 +19,13 @@
 package org.apache.flink.runtime.resourcemanager.active;
 
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.MemorySize;
+import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.runtime.blocklist.BlockedNodeRetriever;
 import org.apache.flink.runtime.clusterframework.ApplicationStatus;
 import org.apache.flink.runtime.clusterframework.TaskExecutorProcessSpec;
 import org.apache.flink.runtime.clusterframework.TaskExecutorProcessUtils;
 import org.apache.flink.runtime.clusterframework.types.ResourceIDRetrievable;
-import org.apache.flink.runtime.resourcemanager.WorkerResourceSpec;
 import org.apache.flink.util.TestLoggerExtension;
 import org.apache.flink.util.concurrent.ScheduledExecutor;
 import org.apache.flink.util.concurrent.ScheduledExecutorServiceAdapter;
@@ -51,8 +52,11 @@ public abstract class ResourceManagerDriverTestBase<WorkerType extends ResourceI
     protected static final long TIMEOUT_SHOULD_NOT_HAPPEN_MS = 10;
 
     protected static final TaskExecutorProcessSpec TASK_EXECUTOR_PROCESS_SPEC =
-            TaskExecutorProcessUtils.processSpecFromWorkerResourceSpec(
-                    new Configuration(), WorkerResourceSpec.ZERO);
+            TaskExecutorProcessUtils.processSpecFromConfig(
+                    new Configuration()
+                            .set(
+                                    TaskManagerOptions.TOTAL_PROCESS_MEMORY,
+                                    MemorySize.ofMebiBytes(4096)));
 
     private static final String MAIN_THREAD_NAME = "testing-rpc-main-thread";
     private static final ScheduledExecutor MAIN_THREAD_EXECUTOR =

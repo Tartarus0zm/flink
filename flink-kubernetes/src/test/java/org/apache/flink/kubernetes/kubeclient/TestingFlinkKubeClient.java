@@ -253,7 +253,7 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
 
     @Override
     public CompletableFuture<Void> addLabelsToUnitedJob(Map<String, String> labels) {
-        return null;
+        return CompletableFuture.completedFuture(null);
     }
 
     @Override

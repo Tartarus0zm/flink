@@ -266,6 +266,12 @@ public class ResourceManagerOptions {
                                     + TaskManagerOptions.REGISTRATION_TIMEOUT.key()
                                     + "'.");
 
+    public static final ConfigOption<Duration> TASK_GROUP_RECONCILE_PERIOD =
+            ConfigOptions.key("resourcemanager.taskgroup-reconcile.period")
+                    .durationType()
+                    .defaultValue(Duration.ofSeconds(5))
+                    .withDescription("The period of the resource reconciliation with taskgroup.");
+
     /** Timeout for ResourceManager to recover all the previous attempts workers. */
     public static final ConfigOption<Duration> RESOURCE_MANAGER_PREVIOUS_WORKER_RECOVERY_TIMEOUT =
             ConfigOptions.key("resourcemanager.previous-worker.recovery.timeout")

@@ -40,6 +40,8 @@ public class Constants {
 
     public static final String MAIN_CONTAINER_NAME = "flink-main-container";
 
+    public static final String TASK_GROUP_POD_NAME = "flink-taskgroup-pod";
+
     public static final String FLINK_APP_DIR_VOLUME = "flink-app-dir";
     public static final String FLINK_CONF_VOLUME = "flink-config-volume";
     public static final String CONFIG_MAP_PREFIX = "flink-config-";
@@ -74,9 +76,6 @@ public class Constants {
     public static final String LABEL_COMPONENT_KEY = "component";
     public static final String LABEL_COMPONENT_JOB_MANAGER = "jobmanager";
     public static final String LABEL_COMPONENT_TASK_MANAGER = "taskmanager";
-    public static final String LABEL_COMPONENT_JOB_PRIORITY = "kwai.io/job-priority";
-    public static final String ANNOTATION_COMPONENT_QUEUE_NAME = "kwai.io/queue-name";
-    public static final String LABEL_COMPONENT_APP_ID = "kwai.io/app-id";
     public static final String LABEL_CONFIGMAP_TYPE_KEY = "configmap-type";
     public static final String LABEL_CONFIGMAP_TYPE_HIGH_AVAILABILITY = "high-availability";
     public static final String LABEL_COMPONENT_TASK_GROUP = "taskgroup";
@@ -143,12 +142,14 @@ public class Constants {
     // https://kubernetes.io/docs/reference/using-api/api-concepts/#the-resourceversion-parameter
     public static final String KUBERNETES_ZERO_RESOURCE_VERSION = "0";
 
-    public static final String LABEL_COMPONENT_ROLE_NAME = "kwai.io/job-role-name";
-
     public static final String KUBERNETES_INIT_CONTAINER_ARTIFACT = "artifacts-fetcher";
 
     public static final String ENV_FLINK_POD_NAME = ConfigConstants.ENV_K8S_POD_NAME;
     public static final String KIND_INGRESS = "Ingress";
 
     public static final String JOB_SCHEDULE_POLICY_NAME = "kwai.io/job-schedule-policy-name";
+
+    public static final String LABEL_COMPONENT_AM_PORT = "kwai.io/am-ui-port";
+    public static final String LABEL_COMPONENT_AM_IP = "kwai.io/am-ui-ip";
+    public static final String LABEL_COMPONENT_AM_POD_NAME = "kwai.io/am-pod-name";
 }

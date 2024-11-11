@@ -18,23 +18,28 @@
 
 package org.apache.flink.kubernetes;
 
+import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.BlobServerOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.GlobalConfiguration;
 import org.apache.flink.configuration.JobManagerOptions;
+import org.apache.flink.configuration.ResourceManagerOptions;
 import org.apache.flink.configuration.RestOptions;
 import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.kubernetes.configuration.KubernetesConfigOptions;
 import org.apache.flink.kubernetes.configuration.KubernetesResourceManagerDriverConfiguration;
+import org.apache.flink.kubernetes.entrypoint.KubernetesWorkerResourceSpecFactory;
 import org.apache.flink.kubernetes.kubeclient.FlinkKubeClient;
 import org.apache.flink.kubernetes.kubeclient.FlinkPod;
 import org.apache.flink.kubernetes.kubeclient.decorators.ExternalServiceDecorator;
 import org.apache.flink.kubernetes.kubeclient.decorators.IngressDecorator;
 import org.apache.flink.kubernetes.kubeclient.decorators.InternalServiceDecorator;
 import org.apache.flink.kubernetes.kubeclient.factory.KubernetesTaskManagerFactory;
+import org.apache.flink.kubernetes.kubeclient.parameters.KubernetesTaskGroupParameters;
 import org.apache.flink.kubernetes.kubeclient.parameters.KubernetesTaskManagerParameters;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesJobSchedulePolicy;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesPod;
+import org.apache.flink.kubernetes.kubeclient.resources.KubernetesTaskGroup;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesTooOldResourceVersionException;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesWatch;
 import org.apache.flink.kubernetes.utils.Constants;
@@ -43,6 +48,7 @@ import org.apache.flink.runtime.clusterframework.ApplicationStatus;
 import org.apache.flink.runtime.clusterframework.BootstrapTools;
 import org.apache.flink.runtime.clusterframework.ContaineredTaskManagerParameters;
 import org.apache.flink.runtime.clusterframework.TaskExecutorProcessSpec;
+import org.apache.flink.runtime.clusterframework.TaskExecutorProcessUtils;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.externalresource.ExternalResourceUtils;
 import org.apache.flink.runtime.jobmanager.HighAvailabilityMode;
@@ -57,6 +63,8 @@ import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.concurrent.FutureUtils;
 
 import io.fabric8.kubernetes.client.KubernetesClientException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import javax.annotation.Nullable;
 
@@ -65,17 +73,37 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+
+import static org.apache.flink.kubernetes.utils.Constants.ENV_FLINK_POD_IP_ADDRESS;
+import static org.apache.flink.kubernetes.utils.Constants.ENV_FLINK_POD_NAME;
+import static org.apache.flink.kubernetes.utils.Constants.LABEL_COMPONENT_AM_IP;
+import static org.apache.flink.kubernetes.utils.Constants.LABEL_COMPONENT_AM_POD_NAME;
+import static org.apache.flink.kubernetes.utils.Constants.LABEL_COMPONENT_AM_PORT;
+import static org.apache.flink.kubernetes.utils.Constants.TASK_GROUP_POD_NAME;
 
 /** Implementation of {@link ResourceManagerDriver} for Kubernetes deployment. */
 public class KubernetesResourceManagerDriver
         extends AbstractResourceManagerDriver<KubernetesWorkerNode> {
 
+    private static final Logger LOG =
+            LoggerFactory.getLogger(KubernetesResourceManagerDriver.class);
+
+    private static final String AM_POD_NAME = System.getenv(ENV_FLINK_POD_NAME);
+
+    private static final String AM_POD_IP = System.getenv(ENV_FLINK_POD_IP_ADDRESS);
+
     /** The taskmanager pod name pattern is {clusterId}-{taskmanager}-{attemptId}-{podIndex}. */
     private static final String TASK_MANAGER_POD_FORMAT = "%s-taskmanager-%d-%d";
+
+    private static final String TASK_GROUP_NAME_FORMAT = "%s-taskmanager-%d";
 
     private final String clusterId;
 
@@ -98,6 +126,24 @@ public class KubernetesResourceManagerDriver
 
     private FlinkPod taskManagerPodTemplate;
 
+    private long currentMaxTaskGroupId = 0;
+
+    private final Map<TaskExecutorProcessSpec, KubernetesTaskGroup> taskGroups;
+
+    private final List<Long> activePods;
+
+    private final List<Long> podsToReconcile;
+
+    private final Time taskGroupConciliationInterval;
+
+    private final boolean isTaskGroupMode;
+
+    private boolean taskGroupNeedUpdate;
+
+    private final TaskExecutorProcessSpec taskExecutorProcessSpec;
+
+    @Nullable private ScheduledFuture<?> taskGroupReconcileCheck;
+
     public KubernetesResourceManagerDriver(
             Configuration flinkConfig,
             FlinkKubeClient flinkKubeClient,
@@ -107,7 +153,28 @@ public class KubernetesResourceManagerDriver
         this.webInterfaceUrl = configuration.getWebInterfaceUrl();
         this.flinkKubeClient = Preconditions.checkNotNull(flinkKubeClient);
         this.requestResourceFutures = new HashMap<>();
+        this.isTaskGroupMode =
+                flinkConfig
+                        .get(KubernetesConfigOptions.JOB_MANAGER_COMPONENT_TYPE)
+                        .equals(KubernetesConfigOptions.JobManagerComponentType.UnitedJob);
+        this.taskGroups = new HashMap<>();
+        this.activePods = new ArrayList<>();
+        this.podsToReconcile = new ArrayList<>();
+        this.taskGroupNeedUpdate = false;
+        this.taskGroupConciliationInterval =
+                Time.milliseconds(
+                        flinkConfig
+                                .get(ResourceManagerOptions.TASK_GROUP_RECONCILE_PERIOD)
+                                .toMillis());
+        this.taskExecutorProcessSpec = createDefaultTaskExecutorProcessSpec();
         this.running = false;
+    }
+
+    private TaskExecutorProcessSpec createDefaultTaskExecutorProcessSpec() {
+        return TaskExecutorProcessUtils.processSpecFromWorkerResourceSpec(
+                flinkConfig,
+                KubernetesWorkerResourceSpecFactory.INSTANCE.createDefaultWorkerResourceSpec(
+                        flinkConfig));
     }
 
     // ------------------------------------------------------------------------
@@ -125,9 +192,147 @@ public class KubernetesResourceManagerDriver
         } else {
             taskManagerPodTemplate = new FlinkPod.Builder().build();
         }
+
         updateKubernetesServiceTargetPortIfNecessary();
+        updateUnitedJobLabelForExposeRestService();
+        recoverTaskGroupsFromPreviousAttempts();
         recoverWorkerNodesFromPreviousAttempts();
+
+        if (isTaskGroupMode) {
+            this.taskGroupReconcileCheck =
+                    getMainThreadExecutor()
+                            .scheduleWithFixedDelay(
+                                    () ->
+                                            getMainThreadExecutor()
+                                                    .execute(this::reconcileTaskGroupResource),
+                                    taskGroupConciliationInterval.toMilliseconds(),
+                                    taskGroupConciliationInterval.toMilliseconds(),
+                                    TimeUnit.MILLISECONDS);
+        }
         this.running = true;
+    }
+
+    private void updateUnitedJobLabelForExposeRestService() {
+        Map<String, String> labels = new HashMap<>();
+        int restPort = ResourceManagerUtils.parseRestBindPortFromWebInterfaceUrl(webInterfaceUrl);
+        labels.put(LABEL_COMPONENT_AM_POD_NAME, AM_POD_NAME);
+        labels.put(LABEL_COMPONENT_AM_IP, AM_POD_IP);
+        labels.put(LABEL_COMPONENT_AM_PORT, String.valueOf(restPort));
+
+        LOG.info("Update united-job {} labels {}", clusterId, labels);
+        flinkKubeClient
+                .addLabelsToUnitedJob(labels)
+                .handle(
+                        (ignore, exception) -> {
+                            if (exception != null) {
+                                throw new RuntimeException(
+                                        String.format(
+                                                "Found exception when add label am ip/port/pod-name to UnitedJob labels, appId %s, pod-name %s, ip %s, rest-port %s",
+                                                clusterId, AM_POD_NAME, AM_POD_IP, restPort),
+                                        exception);
+                            }
+                            return null;
+                        });
+    }
+
+    public void reconcileTaskGroupResource() {
+        if (!taskGroupNeedUpdate) {
+            return;
+        }
+
+        KubernetesTaskGroup taskGroup =
+                Preconditions.checkNotNull(taskGroups.get(taskExecutorProcessSpec));
+        taskGroup.setIndexNumbers(generateCurrentTaskGroupIndices());
+
+        log.info(
+                "Submitting TaskGroup with name {} and request numbers {} new maxPodId {}, number of pending pod requests {}.",
+                taskGroup.getName(),
+                podsToReconcile.size(),
+                currentMaxPodId - 1,
+                requestResourceFutures.size());
+        final List<Long> diffPods = new ArrayList<>(podsToReconcile);
+
+        final CompletableFuture<Void> createTaskGroupFuture =
+                flinkKubeClient.createTaskGroup(taskGroup);
+
+        FutureUtils.assertNoException(
+                createTaskGroupFuture.handleAsync(
+                        (ignore, exception) -> {
+                            if (exception != null) {
+                                log.warn(
+                                        "Could not create taskGroup {}, exception: {}",
+                                        taskGroup.getName(),
+                                        exception);
+                                diffPods.forEach(
+                                        index -> {
+                                            CompletableFuture<KubernetesWorkerNode> future =
+                                                    requestResourceFutures.remove(
+                                                            taskGroup.getName() + "-" + index);
+                                            if (future != null) {
+                                                future.completeExceptionally(exception);
+                                            }
+                                        });
+                                diffPods.forEach(activePods::remove);
+                                podsToReconcile.clear();
+                            } else {
+                                diffPods.forEach(
+                                        index -> {
+                                            CompletableFuture<KubernetesWorkerNode> future =
+                                                    requestResourceFutures.get(
+                                                            taskGroup.getName() + "-" + index);
+                                            if (future.isCancelled()) {
+                                                stopPod(taskGroup.getName() + "-" + index);
+                                                log.info(
+                                                        "pod {} is cancelled before create pod finish, stop it.",
+                                                        taskGroup.getName() + "-" + index);
+                                            } else {
+                                                log.info(
+                                                        "Pod {} is created.",
+                                                        taskGroup.getName() + "-" + index);
+                                            }
+                                        });
+                            }
+                            return null;
+                        },
+                        getMainThreadExecutor()));
+
+        diffPods.forEach(
+                index -> {
+                    CompletableFuture<KubernetesWorkerNode> future =
+                            requestResourceFutures.get(taskGroup.getName() + "-" + index);
+                    FutureUtils.assertNoException(
+                            future.handle(
+                                    (ignore, t) -> {
+                                        if (t == null) {
+                                            return null;
+                                        }
+                                        // Unwrap CompletionException cause if any
+                                        if (t instanceof CompletionException
+                                                && t.getCause() != null) {
+                                            t = t.getCause();
+                                        }
+                                        if (t instanceof CancellationException) {
+
+                                            requestResourceFutures.remove(
+                                                    taskGroup.getName() + "-" + index);
+                                            if (createTaskGroupFuture.isDone()) {
+                                                log.info(
+                                                        "pod {} is cancelled before scheduled, stop it.",
+                                                        taskGroup.getName() + "-" + index);
+                                                stopPod(taskGroup.getName() + "-" + index);
+                                            }
+                                        } else if (t instanceof RetryableException
+                                                || t instanceof KubernetesClientException) {
+                                            // ignore transient / retriable errors
+                                        } else {
+                                            log.error("Error completing resource request.", t);
+                                            ExceptionUtils.rethrow(t);
+                                        }
+                                        return null;
+                                    }));
+                });
+        taskGroupNeedUpdate = false;
+        podsToReconcile.clear();
     }
 
     @Override
@@ -144,6 +349,11 @@ public class KubernetesResourceManagerDriver
             podsWatchOpt.ifPresent(KubernetesWatch::close);
         } catch (Exception e) {
             exception = e;
+        }
+
+        if (taskGroupReconcileCheck != null) {
+            taskGroupReconcileCheck.cancel(false);
+            taskGroupReconcileCheck = null;
         }
 
         try {
@@ -170,8 +380,13 @@ public class KubernetesResourceManagerDriver
     @Override
     public CompletableFuture<KubernetesWorkerNode> requestResource(
             TaskExecutorProcessSpec taskExecutorProcessSpec) {
+        Preconditions.checkArgument(
+                Objects.equals(this.taskExecutorProcessSpec, taskExecutorProcessSpec));
         updateBlockedNodes();
 
+        if (isTaskGroupMode) {
+            return allocateResourcesWithTaskGroup();
+        }
         final KubernetesTaskManagerParameters parameters =
                 createKubernetesTaskManagerParameters(taskExecutorProcessSpec);
         final KubernetesPod taskManagerPod =
@@ -251,6 +466,65 @@ public class KubernetesResourceManagerDriver
         return requestResourceFuture;
     }
 
+    public CompletableFuture<KubernetesWorkerNode> allocateResourcesWithTaskGroup() {
+        Preconditions.checkState(
+                isTaskGroupMode,
+                "The kubernetes resource manager not support united-job, "
+                        + "please ensure the k8s cluster supported it and check the params kubernetes.jobmanager.component-type be set to UnitedJob");
+
+        // Create TaskGroup if not present
+        KubernetesTaskGroup taskGroup =
+                taskGroups.computeIfAbsent(
+                        taskExecutorProcessSpec,
+                        ignore -> {
+                            final String taskGroupName =
+                                    String.format(
+                                            TASK_GROUP_NAME_FORMAT,
+                                            clusterId,
+                                            currentMaxTaskGroupId++);
+                            log.info(
+                                    "Creating new TaskGroup with name {} and resource <{},{}>.",
+                                    taskGroupName,
+                                    taskExecutorProcessSpec.getTotalProcessMemorySize(),
+                                    taskExecutorProcessSpec.getCpuCores());
+                            final KubernetesTaskGroupParameters kubernetesTaskGroupParameters =
+                                    new KubernetesTaskGroupParameters(
+                                            flinkConfig,
+                                            taskGroupName,
+                                            new ArrayList<>(),
+                                            createKubernetesTaskManagerParameters(
+                                                    taskExecutorProcessSpec));
+                            return KubernetesTaskManagerFactory.buildTaskGroup(
+                                    taskManagerPodTemplate, kubernetesTaskGroupParameters);
+                        });
+
+        Preconditions.checkState(
+                taskGroups.keySet().size() == 1,
+                "Currently the fine-grained resource management is not supported, "
+                        + "and there should be one and only one task group in the cluster.");
+
+        taskGroupNeedUpdate = true;
+
+        Long newPod = currentMaxPodId++;
+
+        final CompletableFuture<KubernetesWorkerNode> requestResourceFuture =
+                new CompletableFuture<>();
+
+        requestResourceFutures.put(taskGroup.getName() + "-" + newPod, requestResourceFuture);
+
+        activePods.add(newPod);
+        podsToReconcile.add(newPod);
+
+        log.info(
+                "Will update TaskGroup with name {} in next reconciliation period and request numbers {} new maxPodId {}, number of pending pod requests {}.",
+                taskGroup.getName(),
+                1,
+                currentMaxPodId - 1,
+                requestResourceFutures.size());
+
+        return requestResourceFuture;
+    }
+
     private void updateBlockedNodes() {
         KubernetesJobSchedulePolicy kubernetesJobSchedulePolicy =
                 flinkKubeClient.getJobSchedulePolicy(clusterId);
@@ -276,7 +550,35 @@ public class KubernetesResourceManagerDriver
     //  Internal
     // ------------------------------------------------------------------------
 
+    private List<String> generateCurrentTaskGroupIndices() {
+        return activePods.stream().map(String::valueOf).collect(Collectors.toList());
+    }
+
+    private List<Long> recoverActivePods(List<String> indices) {
+        List<Long> result = new ArrayList<>();
+        indices.forEach(
+                index -> {
+                    if (index.contains("-")) {
+                        String[] parts = index.split("-");
+                        Preconditions.checkState(parts.length == 2);
+                        long begin = Long.parseLong(parts[0]);
+                        long end = Long.parseLong(parts[1]);
+                        currentMaxPodId = Math.max(currentMaxPodId, end + 1);
+                        for (long i = begin; i <= end; ++i) {
+                            result.add(i);
+                        }
+                    } else {
+                        result.add(Long.parseLong(index));
+                        currentMaxPodId = Math.max(currentMaxPodId, Long.parseLong(index) + 1);
+                    }
+                });
+        return result;
+    }
+
     private void recoverWorkerNodesFromPreviousAttempts() throws ResourceManagerException {
+        if (isTaskGroupMode) {
+            return;
+        }
         List<KubernetesPod> podList =
                 flinkKubeClient.getPodsWithLabels(
                         KubernetesUtils.getTaskManagerSelectors(clusterId));
@@ -303,6 +605,30 @@ public class KubernetesResourceManagerDriver
                 ++currentMaxAttemptId);
 
         getResourceEventHandler().onPreviousAttemptWorkersRecovered(recoveredWorkers);
+    }
+
+    private void recoverTaskGroupsFromPreviousAttempts() {
+        if (!isTaskGroupMode) {
+            return;
+        }
+
+        List<KubernetesTaskGroup> taskGroupsWithLabels =
+                flinkKubeClient.getTaskGroupsWithLabels(
+                        KubernetesUtils.getTaskGroupSelectors(clusterId));
+
+        Preconditions.checkState(
+                taskGroupsWithLabels.size() <= 1,
+                "There are more than one task groups in the cluster.",
+                taskGroupsWithLabels.toString());
+
+        if (!taskGroupsWithLabels.isEmpty()) {
+            LOG.info(
+                    "Recovering task groups from previous attempts. {}",
+                    taskGroupsWithLabels.get(0));
+            taskGroups.put(taskExecutorProcessSpec, taskGroupsWithLabels.get(0));
+            activePods.clear();
+            activePods.addAll(recoverActivePods(taskGroupsWithLabels.get(0).getIndexNumbers()));
+        }
     }
 
     private void updateKubernetesServiceTargetPortIfNecessary() throws Exception {
@@ -347,9 +673,17 @@ public class KubernetesResourceManagerDriver
 
     private KubernetesTaskManagerParameters createKubernetesTaskManagerParameters(
             TaskExecutorProcessSpec taskExecutorProcessSpec) {
-        final String podName =
-                String.format(
-                        TASK_MANAGER_POD_FORMAT, clusterId, currentMaxAttemptId, ++currentMaxPodId);
+        final String podName;
+        if (isTaskGroupMode) {
+            podName = TASK_GROUP_POD_NAME;
+        } else {
+            podName =
+                    String.format(
+                            TASK_MANAGER_POD_FORMAT,
+                            clusterId,
+                            currentMaxAttemptId,
+                            ++currentMaxPodId);
+        }
 
         final ContaineredTaskManagerParameters taskManagerParameters =
                 ContaineredTaskManagerParameters.create(flinkConfig, taskExecutorProcessSpec);
@@ -435,6 +769,10 @@ public class KubernetesResourceManagerDriver
                                         throwable);
                             }
                         });
+        if (isTaskGroupMode) {
+            long index = Long.parseLong(podName.split("-")[3]);
+            activePods.remove(index);
+        }
     }
 
     private Optional<KubernetesWatch> watchTaskManagerPods() throws Exception {
