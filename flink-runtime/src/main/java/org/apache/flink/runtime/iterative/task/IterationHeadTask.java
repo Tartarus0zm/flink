@@ -146,7 +146,9 @@ public class IterationHeadTask<X, Y, S extends Function, OT> extends AbstractIte
                     "Error: Inconsistent head task setup - wrong mapping of output gates.");
         }
         // now, we can instantiate the sync gate
-        this.toSync = new RecordWriterBuilder<>().build(getEnvironment().getWriter(syncGateIndex));
+        this.toSync =
+                new RecordWriterBuilder<>(getJobConfiguration())
+                        .build(getEnvironment().getWriter(syncGateIndex));
         this.toSyncPartitionId = getEnvironment().getWriter(syncGateIndex).getPartitionId();
     }
 

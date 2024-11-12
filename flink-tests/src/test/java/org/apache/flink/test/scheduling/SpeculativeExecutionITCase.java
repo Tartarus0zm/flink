@@ -87,6 +87,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 
+import static org.apache.flink.configuration.KwaiOptions.KWAI_ADAPTIVE_PARTITIONER_ENABLED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -241,6 +242,8 @@ class SpeculativeExecutionITCase {
     }
 
     private void executeJob(Consumer<StreamExecutionEnvironment> jobSetupFunc) throws Exception {
+        Configuration configuration = new Configuration();
+        configuration.set(KWAI_ADAPTIVE_PARTITIONER_ENABLED, false);
         JobClient client = executeJobAsync(new Configuration(), jobSetupFunc);
         client.getJobExecutionResult().get();
     }

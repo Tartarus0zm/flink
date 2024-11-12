@@ -133,6 +133,10 @@ public interface ResultPartitionWriter extends AutoCloseable, AvailabilityProvid
 
     boolean isReleased();
 
+    default int getQueueSizeUnsafe(int subpartitionIndex) {
+        return Integer.MAX_VALUE;
+    }
+
     /**
      * Closes the partition writer which releases the allocated resource, for example the buffer
      * pool.

@@ -18,6 +18,8 @@
 
 package org.apache.flink.runtime.io.network.api.writer;
 
+import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.KwaiOptions;
 import org.apache.flink.core.io.IOReadableWritable;
 import org.apache.flink.core.memory.DataInputView;
 import org.apache.flink.core.memory.DataOutputView;
@@ -36,6 +38,7 @@ import org.apache.flink.runtime.io.network.buffer.BufferBuilder;
 import org.apache.flink.runtime.io.network.buffer.BufferBuilderTestUtils;
 import org.apache.flink.runtime.io.network.buffer.BufferPool;
 import org.apache.flink.runtime.io.network.buffer.NetworkBufferPool;
+import org.apache.flink.runtime.io.network.partition.MockResultPartitionWriter;
 import org.apache.flink.runtime.io.network.partition.NoOpBufferAvailablityListener;
 import org.apache.flink.runtime.io.network.partition.ResultPartition;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionBuilder;
@@ -58,6 +61,9 @@ import org.junit.rules.TemporaryFolder;
 
 import java.io.IOException;
 import java.util.ArrayDeque;
+import java.util.Arrays;
+import java.util.Iterator;
+import java.util.List;
 import java.util.Random;
 
 import static org.apache.flink.runtime.io.network.partition.PartitionTestUtils.createPartition;
@@ -113,6 +119,34 @@ public class RecordWriterTest {
             assertEquals(barrier, boe.getEvent());
             assertFalse(view.getAvailabilityAndBacklog(Integer.MAX_VALUE).isAvailable());
         }
+    }
+
+    @Test
+    public void testAdaptiveChannelSelect() throws Exception {
+        int numberOfChannels = 4;
+        Configuration config = new Configuration();
+        config.set(KwaiOptions.KWAI_ADAPTIVE_PARTITIONER_ENABLED, true);
+        config.set(KwaiOptions.KWAI_ADAPTIVE_PARTITIONER_MAX_TRAVERSE_SIZE, 3);
+        List<Integer> queueSizes = Arrays.asList(0, 3, 1, 5, 5, 4, 3, 2, 1, 0);
+        ResultPartitionWriter partition =
+                new TestingResultPartitionWriter(numberOfChannels, queueSizes.iterator());
+        ChannelSelectorRecordWriter<ByteArrayIO> writer =
+                (ChannelSelectorRecordWriter<ByteArrayIO>)
+                        new RecordWriterBuilder(config)
+                                .setChannelSelector(new VoidChannelSelector())
+                                .build(partition);
+
+        byte[] bytes = new byte[32];
+
+        assertEquals(writer.getCurrentChannel(), 0);
+        writer.emit(new ByteArrayIO(bytes));
+        assertEquals(writer.getCurrentChannel(), 0);
+        writer.emit(new ByteArrayIO(bytes));
+        assertEquals(writer.getCurrentChannel(), 1);
+        writer.emit(new ByteArrayIO(bytes));
+        assertEquals(writer.getCurrentChannel(), 3);
+        writer.emit(new ByteArrayIO(bytes));
+        assertEquals(writer.getCurrentChannel(), 1);
     }
 
     /** Tests broadcasting events when records have been emitted. */
@@ -410,6 +444,51 @@ public class RecordWriterTest {
                     EventSerializer.fromBuffer(buffer, RecordWriterTest.class.getClassLoader());
             buffer.recycleBuffer(); // the buffer is not needed anymore
             return new BufferOrEvent(event, new InputChannelInfo(0, targetChannel));
+        }
+    }
+
+    private static class VoidChannelSelector implements ChannelSelector {
+
+        @Override
+        public void setup(int numberOfChannels) {}
+
+        @Override
+        public int selectChannel(IOReadableWritable record) {
+            return 0;
+        }
+
+        @Override
+        public boolean isBroadcast() {
+            return false;
+        }
+
+        @Override
+        public String toString() {
+            return "RESCALE";
+        }
+    }
+
+    private static class TestingResultPartitionWriter extends MockResultPartitionWriter {
+        private final int numberOfChannels;
+        private final Iterator<Integer> queueSizeItr;
+
+        TestingResultPartitionWriter(int numberOfChannels, Iterator<Integer> queueSizeItr) {
+            this.numberOfChannels = numberOfChannels;
+            this.queueSizeItr = queueSizeItr;
+        }
+
+        @Override
+        public int getNumberOfSubpartitions() {
+            return numberOfChannels;
+        }
+
+        @Override
+        public int getQueueSizeUnsafe(int subpartitionIndex) {
+            if (queueSizeItr.hasNext()) {
+                return queueSizeItr.next();
+            } else {
+                return -1;
+            }
         }
     }
 

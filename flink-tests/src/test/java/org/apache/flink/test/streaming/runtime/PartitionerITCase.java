@@ -24,6 +24,7 @@ import org.apache.flink.api.common.functions.RuntimeContext;
 import org.apache.flink.api.java.tuple.Tuple1;
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.KwaiOptions;
 import org.apache.flink.streaming.api.datastream.DataStream;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
 import org.apache.flink.test.streaming.runtime.util.NoOpIntMap;
@@ -95,8 +96,11 @@ public class PartitionerITCase extends AbstractTestBase {
         TestListResultSink<Tuple2<Integer, String>> globalPartitionResultSink =
                 new TestListResultSink<Tuple2<Integer, String>>();
 
+        Configuration config = new Configuration();
+        config.set(KwaiOptions.KWAI_ADAPTIVE_PARTITIONER_ENABLED, false);
         StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
         env.setParallelism(PARALLELISM);
+        env.configure(config);
 
         DataStream<Tuple1<String>> src =
                 env.fromCollection(INPUT.stream().map(Tuple1::of).collect(Collectors.toList()));

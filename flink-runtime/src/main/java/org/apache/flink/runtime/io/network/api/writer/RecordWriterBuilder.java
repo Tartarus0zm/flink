@@ -18,6 +18,8 @@
 
 package org.apache.flink.runtime.io.network.api.writer;
 
+import org.apache.flink.annotation.VisibleForTesting;
+import org.apache.flink.configuration.Configuration;
 import org.apache.flink.core.io.IOReadableWritable;
 
 /** Utility class to encapsulate the logic of building a {@link RecordWriter} instance. */
@@ -28,6 +30,17 @@ public class RecordWriterBuilder<T extends IOReadableWritable> {
     private long timeout = -1;
 
     private String taskName = "test";
+
+    private final Configuration config;
+
+    @VisibleForTesting
+    public RecordWriterBuilder() {
+        this(new Configuration());
+    }
+
+    public RecordWriterBuilder(Configuration config) {
+        this.config = config;
+    }
 
     public RecordWriterBuilder<T> setChannelSelector(ChannelSelector<T> selector) {
         this.selector = selector;
@@ -48,7 +61,7 @@ public class RecordWriterBuilder<T extends IOReadableWritable> {
         if (selector.isBroadcast()) {
             return new BroadcastRecordWriter<>(writer, timeout, taskName);
         } else {
-            return new ChannelSelectorRecordWriter<>(writer, selector, timeout, taskName);
+            return new ChannelSelectorRecordWriter<>(writer, selector, timeout, taskName, config);
         }
     }
 }

@@ -1379,7 +1379,7 @@ public class BatchTask<S extends Function, OT> extends AbstractInvokable
             }
 
             final RecordWriter<SerializationDelegate<T>> recordWriter =
-                    new RecordWriterBuilder()
+                    new RecordWriterBuilder(task.getJobConfiguration())
                             .setChannelSelector(oe)
                             .setTaskName(
                                     task.getEnvironment().getTaskInfo().getTaskNameWithSubtasks())

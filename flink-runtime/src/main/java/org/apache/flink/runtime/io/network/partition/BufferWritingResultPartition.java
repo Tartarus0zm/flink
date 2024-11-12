@@ -226,6 +226,11 @@ public abstract class BufferWritingResultPartition extends ResultPartition {
     }
 
     @Override
+    public int getQueueSizeUnsafe(int subpartitionIndex) {
+        return subpartitions[subpartitionIndex].unsynchronizedGetNumberOfQueuedBuffers();
+    }
+
+    @Override
     public ResultSubpartitionView createSubpartitionView(
             int subpartitionIndex, BufferAvailabilityListener availabilityListener)
             throws IOException {

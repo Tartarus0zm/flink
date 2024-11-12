@@ -1716,7 +1716,8 @@ public abstract class StreamTask<OUT, OP extends StreamOperator<OUT>>
         }
 
         RecordWriter<SerializationDelegate<StreamRecord<OUT>>> output =
-                new RecordWriterBuilder<SerializationDelegate<StreamRecord<OUT>>>()
+                new RecordWriterBuilder<SerializationDelegate<StreamRecord<OUT>>>(
+                                environment.getJobConfiguration())
                         .setChannelSelector(outputPartitioner)
                         .setTimeout(bufferTimeout)
                         .setTaskName(taskNameWithSubtask)

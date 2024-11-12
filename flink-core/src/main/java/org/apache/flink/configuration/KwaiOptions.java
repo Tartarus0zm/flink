@@ -133,4 +133,19 @@ public class KwaiOptions {
                     .noDefaultValue()
                     .withDescription(
                             "The kafka bootstrapServers to send when the job or the checkpoint encounter exceptions.");
+
+    public static final ConfigOption<Boolean> KWAI_ADAPTIVE_PARTITIONER_ENABLED =
+            key("kwai.adaptive.partitioner.enabled")
+                    .booleanType()
+                    .defaultValue(true)
+                    .withDescription(
+                            "When it is Rebalance/Rescale policy, "
+                                    + "whether to select a partially optimal channel to write out the data.");
+
+    public static final ConfigOption<Integer> KWAI_ADAPTIVE_PARTITIONER_MAX_TRAVERSE_SIZE =
+            key("kwai.adaptive.partitioner.max-traverse-size")
+                    .intType()
+                    .defaultValue(5)
+                    .withDescription(
+                            "When the adaptive partitioner is turned on, it continuously looks for N channels and finds the one with the lowest load.");
 }
