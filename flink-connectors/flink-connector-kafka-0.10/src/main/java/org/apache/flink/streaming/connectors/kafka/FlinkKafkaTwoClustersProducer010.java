@@ -348,6 +348,9 @@ public class FlinkKafkaTwoClustersProducer010<T> extends FlinkKafkaTwoClustersPr
 				serializedKey,
 				serializedValue);
 		}
+		if (schema instanceof KeyedSerializationSchemaWrapper) {
+			((KeyedSerializationSchemaWrapper<T>) schema).wrap(record, value);
+		}
 		if (flushOnCheckpoint) {
 			synchronized (pendingRecordsLock) {
 				pendingRecords++;
