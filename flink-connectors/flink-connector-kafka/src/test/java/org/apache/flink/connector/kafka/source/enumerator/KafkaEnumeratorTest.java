@@ -533,6 +533,7 @@ public class KafkaEnumeratorTest {
 
             // init enumerator state
             String topic = "topic";
+            OperatorID operatorID = new OperatorID();
             KafkaPartitionSplit split1 =
                     new KafkaPartitionSplit(new TopicPartition(topic, 1), 0, 1000);
             KafkaPartitionSplit split2 =
@@ -584,7 +585,7 @@ public class KafkaEnumeratorTest {
                             null,
                             null,
                             new SlotRequestId(),
-                            Collections.singletonMap(new OperatorID(), serializedForSubtask1));
+                            Collections.singletonMap(operatorID, serializedForSubtask1));
 
             Map<String, SplitsAssignment.SplitAssignmentStatus> splitWithStatus2 = new HashMap<>();
             splitWithStatus2.put(split3.splitId(), SplitsAssignment.SplitAssignmentStatus.ASSIGNED);
@@ -609,12 +610,13 @@ public class KafkaEnumeratorTest {
                             null,
                             null,
                             new SlotRequestId(),
-                            Collections.singletonMap(new OperatorID(), serializedForSubtask2));
+                            Collections.singletonMap(operatorID, serializedForSubtask2));
 
             List<TaskExecutionInfo> taskExecutionInfos =
                     Arrays.asList(taskExecutionInfo1, taskExecutionInfo2);
 
-            enumerator.recoverFromTaskExecutionInfo(splitWithStatusSerializer, taskExecutionInfos);
+            enumerator.recoverFromTaskExecutionInfo(
+                    splitWithStatusSerializer, taskExecutionInfos, operatorID);
 
             assertThat(enumerator.getAssignedPartitions())
                     .containsExactlyInAnyOrder(

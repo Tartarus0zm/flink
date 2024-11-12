@@ -178,7 +178,9 @@ public class RecreateOnResetOperatorCoordinator
 
     @Override
     public boolean recoverFromTaskExecutionInfo(
-            SimpleVersionedSerializer<?> serializer, List<TaskExecutionInfo> taskExecutionInfos) {
+            SimpleVersionedSerializer<?> serializer,
+            List<TaskExecutionInfo> taskExecutionInfos,
+            OperatorID operatorID) {
         try {
             LOG.info("internal coordinator is {}", getInternalCoordinator());
             if (getInternalCoordinator() instanceof RecoverableFromMasterFailover) {
@@ -188,7 +190,7 @@ public class RecreateOnResetOperatorCoordinator
                             RecoverableFromMasterFailover recoverableCoordinator =
                                     (RecoverableFromMasterFailover) c;
                             recoverableCoordinator.recoverFromTaskExecutionInfo(
-                                    serializer, taskExecutionInfos);
+                                    serializer, taskExecutionInfos, operatorID);
                         });
             } else {
                 LOG.warn("Internal coordinator is not recoverable from master");

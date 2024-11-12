@@ -20,6 +20,7 @@ package org.apache.flink.runtime.state;
 
 import org.apache.flink.annotation.PublicEvolving;
 import org.apache.flink.core.io.SimpleVersionedSerializer;
+import org.apache.flink.runtime.jobgraph.OperatorID;
 import org.apache.flink.runtime.taskexecutor.TaskExecutionInfo;
 
 import java.util.List;
@@ -40,5 +41,7 @@ public interface RecoverableFromMasterFailover {
      * @return whether recover successfully from taskExecutionInfos
      */
     boolean recoverFromTaskExecutionInfo(
-            SimpleVersionedSerializer<?> serializer, List<TaskExecutionInfo> taskExecutionInfos);
+            SimpleVersionedSerializer<?> serializer,
+            List<TaskExecutionInfo> taskExecutionInfos,
+            OperatorID operatorID);
 }

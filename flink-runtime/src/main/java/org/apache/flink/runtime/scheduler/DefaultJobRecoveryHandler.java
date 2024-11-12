@@ -494,7 +494,9 @@ public class DefaultJobRecoveryHandler implements JobRecoveryHandler, JobEventRe
                                             (RecoverableFromMasterFailover) holder.coordinator();
                                     if (!tasksToRecoverEnumerator.isEmpty()
                                             && !coordinator.recoverFromTaskExecutionInfo(
-                                                    null, tasksToRecoverEnumerator)) {
+                                                    null,
+                                                    tasksToRecoverEnumerator,
+                                                    holder.operatorId())) {
                                         // recover enumerator failed, add it to tasksUnknown
                                         tasksToRecoverEnumerator.forEach(
                                                 task ->

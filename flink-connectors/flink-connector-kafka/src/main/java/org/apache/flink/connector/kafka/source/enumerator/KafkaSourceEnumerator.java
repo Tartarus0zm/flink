@@ -231,15 +231,24 @@ public class KafkaSourceEnumerator
 
     @Override
     public boolean recoverFromTaskExecutionInfo(
-            SimpleVersionedSerializer<?> serializer, List<TaskExecutionInfo> taskExecutionInfos) {
+            SimpleVersionedSerializer<?> serializer,
+            List<TaskExecutionInfo> taskExecutionInfos,
+            OperatorID coordinatorAssociatedOperatorID) {
         // to recover enumerator states from tasks
         // deserialize from byte[] and update enumerator state
+        LOG.info(
+                "Start to recover coordinator states for operator {}",
+                coordinatorAssociatedOperatorID);
         Set<TopicPartition> allAssignedTopicPartitions = new HashSet<>();
         Set<TopicPartition> allFinishedTopicPartitions = new HashSet<>();
         for (TaskExecutionInfo taskExecutionInfo : taskExecutionInfos) {
             Map<OperatorID, byte[]> operatorStates = taskExecutionInfo.getOperatorStates();
             for (Map.Entry<OperatorID, byte[]> operatorState : operatorStates.entrySet()) {
                 OperatorID operatorId = operatorState.getKey();
+                if (operatorId == null || !operatorId.equals(coordinatorAssociatedOperatorID)) {
+                    LOG.debug("Skip to recover coordinator states for operator {}.", operatorId);
+                    continue;
+                }
                 byte[] splitWithStatusBytes = operatorState.getValue();
                 try {
                     SimpleVersionedSerializer<Map<String, SplitsAssignment.SplitAssignmentStatus>>

@@ -34,6 +34,7 @@ import org.apache.flink.api.connector.source.SupportsHandleExecutionAttemptSourc
 import org.apache.flink.core.io.SimpleVersionedSerializer;
 import org.apache.flink.core.memory.DataInputViewStreamWrapper;
 import org.apache.flink.core.memory.DataOutputViewStreamWrapper;
+import org.apache.flink.runtime.jobgraph.OperatorID;
 import org.apache.flink.runtime.operators.coordination.CoordinatorStore;
 import org.apache.flink.runtime.operators.coordination.OperatorCoordinator;
 import org.apache.flink.runtime.operators.coordination.OperatorEvent;
@@ -516,12 +517,14 @@ public class SourceCoordinator<SplitT extends SourceSplit, EnumChkT>
 
     @Override
     public boolean recoverFromTaskExecutionInfo(
-            SimpleVersionedSerializer<?> ignored, List<TaskExecutionInfo> taskExecutionInfos) {
+            SimpleVersionedSerializer<?> ignored,
+            List<TaskExecutionInfo> taskExecutionInfos,
+            OperatorID operatorID) {
         // to recover enumerator states from tasks
         if (enumerator != null && enumerator instanceof RecoverableFromMasterFailover) {
             return ((RecoverableFromMasterFailover) enumerator)
                     .recoverFromTaskExecutionInfo(
-                            source.getSplitWithStatusSerializer(), taskExecutionInfos);
+                            source.getSplitWithStatusSerializer(), taskExecutionInfos, operatorID);
         }
         return false;
     }
