@@ -81,6 +81,14 @@ public interface SourceReader<T, SplitT extends SourceSplit>
     List<SplitT> snapshotState(long checkpointId);
 
     /**
+     * Checkpoint on the state of the source with checkpointId and checkpoint timestamp for kwai
+     * hudi.
+     */
+    default List<SplitT> snapshotState(long checkpointId, long timestamp) {
+        return snapshotState(checkpointId);
+    }
+
+    /**
      * Returns a future that signals that data is available from the reader.
      *
      * <p>Once the future completes, the runtime will keep calling the {@link
@@ -110,6 +118,15 @@ public interface SourceReader<T, SplitT extends SourceSplit>
      * @param splits The splits assigned by the split enumerator.
      */
     void addSplits(List<SplitT> splits);
+
+    /**
+     * Adds a list of splits for this reader to read for kwai hudi.
+     *
+     * @param restore The splits assigned by the split enumerator or restore from state.
+     */
+    default void addSplits(List<SplitT> splits, boolean restore) {
+        addSplits(splits);
+    }
 
     /**
      * This method is called when the reader is notified that it will not receive any further

@@ -72,4 +72,9 @@ public interface SourceReaderContext {
     default int currentParallelism() {
         throw new UnsupportedOperationException();
     }
+
+    /** @return The attempt of this subtask. */
+    default int getAttemptNumber() {
+        return -1;
+    }
 }

@@ -209,6 +209,9 @@ under the License.
 						<excludes combine.children="append">
 							<exclude>org.apache.flink.api.connector.source.Source#getName()</exclude>
 							<exclude>org.apache.flink.api.connector.sink2.Sink#getName()</exclude>
+							<exclude>org.apache.flink.api.connector.source.SourceReaderContext#getAttemptNumber()</exclude>
+							<exclude>org.apache.flink.api.connector.source.SourceReader#snapshotState(long,long)</exclude>
+							<exclude>org.apache.flink.api.connector.source.SourceReader#addSplits(java.util.List,boolean)</exclude>
 						</excludes>
 					</parameter>
 				</configuration>

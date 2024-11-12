@@ -264,6 +264,7 @@ public class SourceOperator<OUT, SplitT extends SourceSplit> extends AbstractStr
         }
 
         final int subtaskIndex = getRuntimeContext().getIndexOfThisSubtask();
+        final int attemptNumber = getRuntimeContext().getAttemptNumber();
 
         final SourceReaderContext context =
                 new SourceReaderContext() {
@@ -320,6 +321,11 @@ public class SourceOperator<OUT, SplitT extends SourceSplit> extends AbstractStr
                     public int currentParallelism() {
                         return getRuntimeContext().getNumberOfParallelSubtasks();
                     }
+
+                    @Override
+                    public int getAttemptNumber() {
+                        return attemptNumber;
+                    }
                 };
 
         sourceReader = readerFactory.apply(context);
@@ -353,7 +359,7 @@ public class SourceOperator<OUT, SplitT extends SourceSplit> extends AbstractStr
         if (!splits.isEmpty()) {
             LOG.info("Restoring state for {} split(s) to reader.", splits.size());
             outputPendingSplits.addAll(splits);
-            sourceReader.addSplits(splits);
+            sourceReader.addSplits(splits, true);
         }
 
         // Register the reader to the coordinator.
@@ -554,7 +560,8 @@ public class SourceOperator<OUT, SplitT extends SourceSplit> extends AbstractStr
     public void snapshotState(StateSnapshotContext context) throws Exception {
         long checkpointId = context.getCheckpointId();
         LOG.debug("Taking a snapshot for checkpoint {}", checkpointId);
-        readerState.update(sourceReader.snapshotState(checkpointId));
+        readerState.update(
+                sourceReader.snapshotState(checkpointId, context.getCheckpointTimestamp()));
     }
 
     @Override
