@@ -39,6 +39,7 @@ public class Constants {
     public static final String ENV_FLINK_LOG_DIR = "FLINK_LOG_DIR";
 
     public static final String MAIN_CONTAINER_NAME = "flink-main-container";
+    public static final String FLINK_LOG_DIR_VOLUME = "flink-logs";
 
     public static final String TASK_GROUP_POD_NAME = "flink-taskgroup-pod";
 

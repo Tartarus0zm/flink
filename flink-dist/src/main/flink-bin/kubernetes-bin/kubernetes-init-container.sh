@@ -66,6 +66,24 @@ export CLUSTER_COMPONENT=jobmanager
 
 . "$bin"/config.sh
 
+log_setting=(-Dlog.file="$log" -Dlog4j.configuration=file:"$FLINK_CONF_DIR"/log4j.properties -Dlog4j.configurationFile=file:"$FLINK_CONF_DIR"/log4j.properties -Dlogback.configurationFile=file:"$FLINK_CONF_DIR"/logback.xml)
+
+FLINK_LOG_DIR=$(eval "echo $FLINK_LOG_DIR")
+echo "FLINK_LOG_DIR: $FLINK_LOG_DIR"
+mkdir -p "${FLINK_LOG_DIR}"
+
+FLINK_LOG_PREFIX="${FLINK_LOG_DIR}/init-container"
+out="${FLINK_LOG_PREFIX}.out"
+
+if [ "${STD_REDIRECT_TO_FILE}" == "true" ]; then
+  # disable console appender to avoid redundant logs in out file
+  log_setting=("-Dconsole.log.level=OFF" "${log_setting[@]}")
+  exec 1>"${out}" 2>&1
+fi
+
+mkdir -p "${LOCAL_DIRS}"
+echo "mkdir appcache dir $LOCAL_DIRS"
+
 getFileFromCacheAgent
 
 if [[ $INIT_CONTAINER_PROCESS_MODE = "DEBUG" ]]; then

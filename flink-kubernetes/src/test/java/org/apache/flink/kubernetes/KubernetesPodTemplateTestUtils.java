@@ -38,6 +38,7 @@ import java.util.stream.Collectors;
 import static org.apache.flink.kubernetes.KubernetesTestBase.CONTAINER_IMAGE;
 import static org.apache.flink.kubernetes.utils.Constants.API_VERSION;
 import static org.apache.flink.kubernetes.utils.Constants.FLINK_CONF_VOLUME;
+import static org.apache.flink.kubernetes.utils.Constants.FLINK_LOG_DIR_VOLUME;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -88,6 +89,10 @@ public class KubernetesPodTemplateTestUtils {
                                 .withNewFieldRef(API_VERSION, "metadata.name")
                                 .build())
                 .endEnv()
+                .addNewVolumeMount()
+                .withName(FLINK_LOG_DIR_VOLUME)
+                .withMountPath("/opt/flink/log")
+                .endVolumeMount()
                 .addNewVolumeMount()
                 .withName(FLINK_CONF_VOLUME)
                 .withMountPath(KubernetesConfigOptions.FLINK_CONF_DIR.defaultValue())

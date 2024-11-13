@@ -41,6 +41,8 @@ spec:
               apiVersion: v1
               fieldPath: metadata.name
       volumeMounts:
+        - mountPath: /opt/flink/log
+          name: flink-logs
         - mountPath: /opt/flink/conf
           name: flink-config-volume
   containers:

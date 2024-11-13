@@ -109,7 +109,10 @@ public class InitContainerJobManagerDecorator extends AbstractKubernetesStepDeco
     private List<VolumeMount> getVolumeMountsFromMainContainer(FlinkPod flinkPod) {
         List<String> initContainerVolumes =
                 new ArrayList<>(
-                        Arrays.asList(Constants.FLINK_CONF_VOLUME, Constants.FLINK_APP_DIR_VOLUME));
+                        Arrays.asList(
+                                Constants.FLINK_CONF_VOLUME,
+                                Constants.FLINK_APP_DIR_VOLUME,
+                                Constants.FLINK_LOG_DIR_VOLUME));
         List<String> addVolumes =
                 kubernetesJobManagerParameters
                         .getFlinkConfiguration()

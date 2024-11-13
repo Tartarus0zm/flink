@@ -194,7 +194,7 @@ declare -A DEFAULT_KWS_AUTH_PATH=(["HB1"]="/rest/platformSecurity/buildCredentia
 KEY_TASKM_COMPUTE_NUMA="taskmanager.compute.numa"
 
 KEY_ENV_PID_DIR="env.pid.dir"
-KEY_ENV_LOG_DIR="env.log.dir"
+KEY_ENV_LOG_DIR="kubernetes.flink.log.dir"
 KEY_ENV_LOG_MAX="env.log.max"
 KEY_ENV_STD_REDIRECT_TO_FILE="env.stdout-err.redirect-to-file"
 KEY_ENV_YARN_CONF_DIR="env.yarn.conf.dir"
