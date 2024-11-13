@@ -78,4 +78,10 @@ public class KwaiKafkaOptions {
                     .defaultValue(Duration.ofSeconds(30))
                     .withDescription(
                             "when disable checkpoint via rest, kafka reader will auto commit offset.");
+
+    public static final ConfigOption<Boolean> CHECK_GROUP_ID_PREFIX =
+            ConfigOptions.key("kafka.consumer.topic.check-groupId-prefix")
+                    .booleanType()
+                    .defaultValue(true)
+                    .withDescription("Whether to check kafka consumer groupId's prefix 'flink-'.");
 }

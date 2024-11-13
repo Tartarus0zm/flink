@@ -23,4 +23,5 @@ public class KafkaConstants {
     public static final String CLIENT_RACK_CONFIG = "client.rack";
     public static final String KAFKA_DELAY_TIME_MS = "delay.time.ms";
     public static final String KWAI_KAFKA_PARTITION_SAMPLE_NUM = "kwai.kafka.partition.sample.num";
+    public static final String KWAI_FLINK_KAFKA_GROUP_ID_PREFIX = "flink-";
 }

@@ -297,4 +297,11 @@ public class KwaiKafkaUtils {
         }
         return -1;
     }
+
+    public static boolean checkPrefix(String input, String prefix) {
+        if (StringUtils.isEmpty(input)) {
+            return false;
+        }
+        return input.startsWith(prefix);
+    }
 }

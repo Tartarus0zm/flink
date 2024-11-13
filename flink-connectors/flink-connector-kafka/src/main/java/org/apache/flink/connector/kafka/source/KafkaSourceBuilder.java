@@ -21,11 +21,16 @@ package org.apache.flink.connector.kafka.source;
 import org.apache.flink.annotation.PublicEvolving;
 import org.apache.flink.api.common.serialization.DeserializationSchema;
 import org.apache.flink.api.connector.source.Boundedness;
+import org.apache.flink.configuration.GlobalConfiguration;
 import org.apache.flink.connector.kafka.source.enumerator.initializer.NoStoppingOffsetsInitializer;
 import org.apache.flink.connector.kafka.source.enumerator.initializer.OffsetsInitializer;
 import org.apache.flink.connector.kafka.source.enumerator.initializer.OffsetsInitializerValidator;
 import org.apache.flink.connector.kafka.source.enumerator.subscriber.KafkaSubscriber;
 import org.apache.flink.connector.kafka.source.reader.deserializer.KafkaRecordDeserializationSchema;
+import org.apache.flink.connector.kafka.util.KafkaConstants;
+import org.apache.flink.connector.kafka.util.KwaiKafkaUtils;
+import org.apache.flink.streaming.connectors.kafka.config.KwaiKafkaOptions;
+import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.function.SerializableSupplier;
 
 import org.apache.kafka.clients.consumer.ConsumerConfig;
@@ -91,7 +96,9 @@ import static org.apache.flink.util.Preconditions.checkState;
 @PublicEvolving
 public class KafkaSourceBuilder<OUT> {
     private static final Logger LOG = LoggerFactory.getLogger(KafkaSourceBuilder.class);
-    private static final String[] REQUIRED_CONFIGS = {ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG};
+    private static final String[] REQUIRED_CONFIGS = {
+        ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, ConsumerConfig.GROUP_ID_CONFIG
+    };
     // The subscriber specifies the partitions to subscribe to.
     private KafkaSubscriber subscriber;
     // Users can specify the starting / stopping offset initializer.
@@ -515,6 +522,7 @@ public class KafkaSourceBuilder<OUT> {
                     props.getProperty(requiredConfig),
                     String.format("Property %s is required but not provided", requiredConfig));
         }
+
         // Check required settings.
         checkNotNull(
                 subscriber,
@@ -523,10 +531,19 @@ public class KafkaSourceBuilder<OUT> {
         checkNotNull(deserializationSchema, "Deserialization schema is required but not provided.");
         // Check consumer group ID
         checkState(
-                props.containsKey(ConsumerConfig.GROUP_ID_CONFIG) || !offsetCommitEnabledManually(),
+                props.containsKey(ConsumerConfig.GROUP_ID_CONFIG),
                 String.format(
                         "Property %s is required when offset commit is enabled",
                         ConsumerConfig.GROUP_ID_CONFIG));
+        if (GlobalConfiguration.loadConfiguration()
+                .getBoolean(KwaiKafkaOptions.CHECK_GROUP_ID_PREFIX)) {
+            Preconditions.checkArgument(
+                    KwaiKafkaUtils.checkPrefix(
+                            props.getProperty(ConsumerConfig.GROUP_ID_CONFIG),
+                            KafkaConstants.KWAI_FLINK_KAFKA_GROUP_ID_PREFIX),
+                    "Kafka Group id must start with "
+                            + KafkaConstants.KWAI_FLINK_KAFKA_GROUP_ID_PREFIX);
+        }
         // Check offsets initializers
         if (startingOffsetsInitializer instanceof OffsetsInitializerValidator) {
             ((OffsetsInitializerValidator) startingOffsetsInitializer).validate(props);

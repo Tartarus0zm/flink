@@ -20,6 +20,7 @@ package org.apache.flink.connector.kafka.dynamic.source;
 
 import org.apache.flink.annotation.Experimental;
 import org.apache.flink.api.connector.source.Boundedness;
+import org.apache.flink.configuration.GlobalConfiguration;
 import org.apache.flink.connector.kafka.dynamic.metadata.KafkaMetadataService;
 import org.apache.flink.connector.kafka.dynamic.source.enumerator.subscriber.KafkaStreamSetSubscriber;
 import org.apache.flink.connector.kafka.dynamic.source.enumerator.subscriber.KafkaStreamSubscriber;
@@ -28,6 +29,9 @@ import org.apache.flink.connector.kafka.source.KafkaSourceOptions;
 import org.apache.flink.connector.kafka.source.enumerator.initializer.NoStoppingOffsetsInitializer;
 import org.apache.flink.connector.kafka.source.enumerator.initializer.OffsetsInitializer;
 import org.apache.flink.connector.kafka.source.reader.deserializer.KafkaRecordDeserializationSchema;
+import org.apache.flink.connector.kafka.util.KafkaConstants;
+import org.apache.flink.connector.kafka.util.KwaiKafkaUtils;
+import org.apache.flink.streaming.connectors.kafka.config.KwaiKafkaOptions;
 import org.apache.flink.util.Preconditions;
 
 import org.apache.commons.lang3.RandomStringUtils;
@@ -231,6 +235,7 @@ public class DynamicKafkaSourceBuilder<T> {
                 ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG,
                 ByteArrayDeserializer.class.getName(),
                 true);
+
         if (!props.containsKey(ConsumerConfig.GROUP_ID_CONFIG)) {
             logger.warn(
                     "Offset commit on checkpoint is disabled because {} is not specified",
@@ -297,10 +302,19 @@ public class DynamicKafkaSourceBuilder<T> {
 
         // Check consumer group ID
         Preconditions.checkState(
-                props.containsKey(ConsumerConfig.GROUP_ID_CONFIG) || !offsetCommitEnabledManually(),
+                props.containsKey(ConsumerConfig.GROUP_ID_CONFIG),
                 String.format(
                         "Property %s is required when offset commit is enabled",
                         ConsumerConfig.GROUP_ID_CONFIG));
+        if (GlobalConfiguration.loadConfiguration()
+                .getBoolean(KwaiKafkaOptions.CHECK_GROUP_ID_PREFIX)) {
+            Preconditions.checkArgument(
+                    KwaiKafkaUtils.checkPrefix(
+                            props.getProperty(ConsumerConfig.GROUP_ID_CONFIG),
+                            KafkaConstants.KWAI_FLINK_KAFKA_GROUP_ID_PREFIX),
+                    "Kafka Group id must start with "
+                            + KafkaConstants.KWAI_FLINK_KAFKA_GROUP_ID_PREFIX);
+        }
     }
 
     private boolean offsetCommitEnabledManually() {
