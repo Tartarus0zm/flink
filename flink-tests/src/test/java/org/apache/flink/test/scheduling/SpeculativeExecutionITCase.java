@@ -244,7 +244,7 @@ class SpeculativeExecutionITCase {
     private void executeJob(Consumer<StreamExecutionEnvironment> jobSetupFunc) throws Exception {
         Configuration configuration = new Configuration();
         configuration.set(KWAI_ADAPTIVE_PARTITIONER_ENABLED, false);
-        JobClient client = executeJobAsync(new Configuration(), jobSetupFunc);
+        JobClient client = executeJobAsync(configuration, jobSetupFunc);
         client.getJobExecutionResult().get();
     }
 
