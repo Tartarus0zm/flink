@@ -194,6 +194,9 @@ public class KafkaSource<OUT>
                                         .orElse(null));
         KafkaRecordEmitter<OUT> recordEmitter = new KafkaRecordEmitter<>(deserializationSchema);
 
+        KwaiKafkaUtils.adjustConsumerAutoCommitConfig(
+                props, readerContext.isCheckpointingEnabled());
+
         return new KafkaSourceReader<>(
                 elementsQueue,
                 new KafkaSourceFetcherManager(

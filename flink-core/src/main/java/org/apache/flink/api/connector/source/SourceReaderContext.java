@@ -77,4 +77,9 @@ public interface SourceReaderContext {
     default int getAttemptNumber() {
         return -1;
     }
+
+    /** Returns true if checkpointing is enabled for the running job. */
+    default boolean isCheckpointingEnabled() {
+        throw new UnsupportedOperationException();
+    }
 }

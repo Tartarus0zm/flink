@@ -265,6 +265,7 @@ public class SourceOperator<OUT, SplitT extends SourceSplit> extends AbstractStr
 
         final int subtaskIndex = getRuntimeContext().getIndexOfThisSubtask();
         final int attemptNumber = getRuntimeContext().getAttemptNumber();
+        final boolean isCheckpointingEnabled = getRuntimeContext().isCheckpointingEnabled();
 
         final SourceReaderContext context =
                 new SourceReaderContext() {
@@ -325,6 +326,11 @@ public class SourceOperator<OUT, SplitT extends SourceSplit> extends AbstractStr
                     @Override
                     public int getAttemptNumber() {
                         return attemptNumber;
+                    }
+
+                    @Override
+                    public boolean isCheckpointingEnabled() {
+                        return isCheckpointingEnabled;
                     }
                 };
 

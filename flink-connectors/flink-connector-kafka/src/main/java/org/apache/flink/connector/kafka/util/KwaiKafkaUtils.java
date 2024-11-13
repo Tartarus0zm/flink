@@ -20,10 +20,12 @@ package org.apache.flink.connector.kafka.util;
 
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.KwaiOptions;
+import org.apache.flink.connector.kafka.source.KafkaSourceOptions;
 import org.apache.flink.streaming.connectors.kafka.config.KwaiKafkaOptions;
 import org.apache.flink.util.HttpUtils;
 import org.apache.flink.util.KwaiConstants;
 import org.apache.flink.util.KwaiJsonUtils;
+import org.apache.flink.util.PropertiesUtil;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
@@ -303,5 +305,21 @@ public class KwaiKafkaUtils {
             return false;
         }
         return input.startsWith(prefix);
+    }
+
+    public static void adjustConsumerAutoCommitConfig(
+            Properties consumerProps, boolean isCheckpointingEnabled) {
+        boolean commitOnCheckpoint =
+                PropertiesUtil.getBoolean(
+                        consumerProps, KafkaSourceOptions.COMMIT_OFFSETS_ON_CHECKPOINT.key(), true);
+        if (isCheckpointingEnabled) {
+            if (commitOnCheckpoint) {
+                LOG.warn("Kafka Consumer commit offset on checkpoint, disable auto commit!");
+                consumerProps.setProperty(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "false");
+            }
+        } else {
+            LOG.warn("Flink checkpoint is disabled, enable auto commit!");
+            consumerProps.setProperty(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "true");
+        }
     }
 }
