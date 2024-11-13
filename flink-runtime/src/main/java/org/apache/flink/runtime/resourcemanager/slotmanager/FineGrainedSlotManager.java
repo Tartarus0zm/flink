@@ -706,7 +706,7 @@ public class FineGrainedSlotManager implements SlotManager {
                 lines.add("\t\tTotal:     " + taskManager.getTotalResource());
             }
         }
-        LOG.info(lines.toString());
+        LOG.debug(lines.toString());
     }
 
     private void allocateSlotsAccordingTo(Map<JobID, Map<InstanceID, ResourceCounter>> result) {
