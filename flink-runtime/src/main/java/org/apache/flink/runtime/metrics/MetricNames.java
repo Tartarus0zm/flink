@@ -63,9 +63,14 @@ public class MetricNames {
     public static final String IS_BACK_PRESSURED = "isBackPressured";
 
     public static final String CHECKPOINT_START_DELAY_TIME = "checkpointStartDelayNanos";
+    public static final String CHECKPOINT_START_DELAY_MILLIS =
+            "checkpointWaitForBarrierDurationMillis";
     public static final String CHECKPOINT_ALIGNMENT_TIME = "checkpointAlignmentTime";
     public static final String CHECKPOINT_SYNC_DURATION = "checkpointSyncDurationMillis";
     public static final String CHECKPOINT_ASYNC_DURATION = "checkpointAsyncDurationMillis";
+    public static final String CHECKPOINT_STATE_SIZE = "checkpointBytesStateSize";
+    public static final String BYTES_PROCESSED_DURING_ALIGNMENT =
+            "checkpointBytesBufferedInAlignment";
     public static final String INITIALIZATION_TIME = "initializationTime";
 
     public static final String START_WORKER_FAILURE_RATE = "startWorkFailure" + SUFFIX_RATE;

@@ -168,6 +168,12 @@ public class SourceStreamTask<
                 .gauge(
                         MetricNames.CHECKPOINT_START_DELAY_TIME,
                         this::getAsyncCheckpointStartDelayNanos);
+        getEnvironment()
+                .getMetricGroup()
+                .getIOMetricGroup()
+                .gauge(
+                        MetricNames.CHECKPOINT_START_DELAY_MILLIS,
+                        this::getAsyncCheckpointStartDelayMillis);
         recordWriter.setMaxOverdraftBuffersPerGate(0);
     }
 

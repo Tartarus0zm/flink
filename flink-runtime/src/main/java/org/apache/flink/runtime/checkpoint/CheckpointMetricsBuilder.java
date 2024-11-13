@@ -123,6 +123,10 @@ public class CheckpointMetricsBuilder {
         return this;
     }
 
+    public long getTotalBytesPersisted() {
+        return totalBytesPersisted;
+    }
+
     public long getBytesPersistedOfThisCheckpoint() {
         return bytesPersistedOfThisCheckpoint;
     }

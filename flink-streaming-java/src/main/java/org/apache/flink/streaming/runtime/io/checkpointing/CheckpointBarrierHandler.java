@@ -19,6 +19,7 @@
 package org.apache.flink.streaming.runtime.io.checkpointing;
 
 import org.apache.flink.annotation.VisibleForTesting;
+import org.apache.flink.api.common.time.Time;
 import org.apache.flink.runtime.checkpoint.CheckpointException;
 import org.apache.flink.runtime.checkpoint.CheckpointFailureReason;
 import org.apache.flink.runtime.checkpoint.CheckpointMetaData;
@@ -118,8 +119,16 @@ public abstract class CheckpointBarrierHandler implements Closeable {
         return latestCheckpointStartDelayNanos;
     }
 
+    public long getCheckpointStartDelayMillis() {
+        return latestCheckpointStartDelayNanos / Time.NANOS_PER_MILLISECOND;
+    }
+
     public CompletableFuture<Void> getAllBarriersReceivedFuture(long checkpointId) {
         return CompletableFuture.completedFuture(null);
+    }
+
+    public long getBytesProcessedDuringAlignment() {
+        return bytesProcessedDuringAlignment;
     }
 
     protected void notifyCheckpoint(CheckpointBarrier checkpointBarrier) throws IOException {
@@ -166,7 +175,8 @@ public abstract class CheckpointBarrierHandler implements Closeable {
 
     protected void markAlignmentStart(long checkpointId, long checkpointCreationTimestamp) {
         latestCheckpointStartDelayNanos =
-                1_000_000 * Math.max(0, clock.absoluteTimeMillis() - checkpointCreationTimestamp);
+                Time.NANOS_PER_MILLISECOND
+                        * Math.max(0, clock.absoluteTimeMillis() - checkpointCreationTimestamp);
 
         resetAlignment();
         startOfAlignmentTimestamp = clock.relativeTimeNanos();

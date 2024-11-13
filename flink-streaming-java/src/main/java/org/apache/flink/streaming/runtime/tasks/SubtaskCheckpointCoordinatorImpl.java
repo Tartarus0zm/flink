@@ -110,6 +110,7 @@ class SubtaskCheckpointCoordinatorImpl implements SubtaskCheckpointCoordinator {
     private long checkpointSyncStartNanoTime;
     private long checkpointSyncEndNanoTime;
     private long lastCheckpointAsyncDuration;
+    private long lastCheckpointBytesStateSize;
 
     /** Lock that guards state of AsyncCheckpointRunnable registry. * */
     private final Object lock;
@@ -219,6 +220,9 @@ class SubtaskCheckpointCoordinatorImpl implements SubtaskCheckpointCoordinator {
                 .gauge(
                         MetricNames.CHECKPOINT_ASYNC_DURATION,
                         (Gauge<Long>) () -> lastCheckpointAsyncDuration);
+        env.getMetricGroup()
+                .getIOMetricGroup()
+                .gauge(MetricNames.CHECKPOINT_STATE_SIZE, () -> lastCheckpointBytesStateSize);
     }
 
     private static ChannelStateWriter openChannelStateWriter(
@@ -709,7 +713,10 @@ class SubtaskCheckpointCoordinatorImpl implements SubtaskCheckpointCoordinator {
 
         CompletableFuture<?> completableFuture = asyncCheckpointRunnable.getFinishedFuture();
         completableFuture.thenRun(
-                () -> lastCheckpointAsyncDuration = metrics.getAsyncDurationMillis());
+                () -> {
+                    lastCheckpointAsyncDuration = metrics.getAsyncDurationMillis();
+                    lastCheckpointBytesStateSize = metrics.getTotalBytesPersisted();
+                });
     }
 
     private Consumer<AsyncCheckpointRunnable> unregisterConsumer() {

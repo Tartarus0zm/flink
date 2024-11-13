@@ -177,5 +177,11 @@ public class InputProcessorUtil {
         taskIOMetricGroup.gauge(
                 MetricNames.CHECKPOINT_START_DELAY_TIME,
                 barrierHandler::getCheckpointStartDelayNanos);
+        taskIOMetricGroup.gauge(
+                MetricNames.CHECKPOINT_START_DELAY_MILLIS,
+                barrierHandler::getCheckpointStartDelayMillis);
+        taskIOMetricGroup.gauge(
+                MetricNames.BYTES_PROCESSED_DURING_ALIGNMENT,
+                barrierHandler::getBytesProcessedDuringAlignment);
     }
 }

@@ -21,6 +21,7 @@ import org.apache.flink.annotation.Internal;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.operators.MailboxExecutor;
 import org.apache.flink.api.common.operators.ProcessingTimeService.ProcessingTimeCallback;
+import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.core.fs.AutoCloseableRegistry;
@@ -1752,6 +1753,10 @@ public abstract class StreamTask<OUT, OP extends StreamOperator<OUT>>
 
     protected long getAsyncCheckpointStartDelayNanos() {
         return latestAsyncCheckpointStartDelayNanos;
+    }
+
+    protected long getAsyncCheckpointStartDelayMillis() {
+        return latestAsyncCheckpointStartDelayNanos / Time.NANOS_PER_MILLISECOND;
     }
 
     private static class ResumeWrapper implements Runnable {
