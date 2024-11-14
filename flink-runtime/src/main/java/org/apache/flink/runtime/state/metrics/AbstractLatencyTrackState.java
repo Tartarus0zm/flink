@@ -91,64 +91,110 @@ class AbstractLatencyTrackState<
     @Override
     public void clear() {
         if (latencyTrackingStateMetric.trackLatencyOnClear()) {
-            trackLatency(original::clear, StateLatencyMetricBase.STATE_CLEAR_LATENCY);
+            trackLatency(
+                    original::clear,
+                    StateLatencyMetricBase.STATE_CLEAR_LATENCY,
+                    InternalStateLatencyMetric.IGNORE);
         } else {
             original.clear();
         }
     }
 
-    protected <T> T trackLatency(Supplier<T> supplier, String latencyLabel) {
+    protected <T> T trackLatency(
+            Supplier<T> supplier,
+            String latencyLabel,
+            InternalStateLatencyMetric internalStateLatencyMetric) {
         long startTime = System.nanoTime();
         T result = supplier.get();
         long latency = System.nanoTime() - startTime;
         latencyTrackingStateMetric.updateLatency(latencyLabel, latency);
+        trackLatency(internalStateLatencyMetric, latency);
         return result;
     }
 
     protected <T> T trackLatencyWithIOException(
-            SupplierWithException<T, IOException> supplier, String latencyLabel)
+            SupplierWithException<T, IOException> supplier,
+            String latencyLabel,
+            InternalStateLatencyMetric internalStateLatencyMetric)
             throws IOException {
         long startTime = System.nanoTime();
         T result = supplier.get();
         long latency = System.nanoTime() - startTime;
         latencyTrackingStateMetric.updateLatency(latencyLabel, latency);
+        trackLatency(internalStateLatencyMetric, latency);
         return result;
     }
 
     protected void trackLatencyWithIOException(
-            ThrowingRunnable<IOException> runnable, String latencyLabel) throws IOException {
+            ThrowingRunnable<IOException> runnable,
+            String latencyLabel,
+            InternalStateLatencyMetric internalStateLatencyMetric)
+            throws IOException {
         long startTime = System.nanoTime();
         runnable.run();
         long latency = System.nanoTime() - startTime;
         latencyTrackingStateMetric.updateLatency(latencyLabel, latency);
+        trackLatency(internalStateLatencyMetric, latency);
     }
 
     protected <T> T trackLatencyWithException(
-            SupplierWithException<T, Exception> supplier, String latencyLabel) throws Exception {
+            SupplierWithException<T, Exception> supplier,
+            String latencyLabel,
+            InternalStateLatencyMetric internalStateLatencyMetric)
+            throws Exception {
         long startTime = System.nanoTime();
         T result = supplier.get();
         long latency = System.nanoTime() - startTime;
         latencyTrackingStateMetric.updateLatency(latencyLabel, latency);
+        trackLatency(internalStateLatencyMetric, latency);
         return result;
     }
 
     protected void trackLatencyWithException(
-            ThrowingRunnable<Exception> runnable, String latencyLabel) throws Exception {
+            ThrowingRunnable<Exception> runnable,
+            String latencyLabel,
+            InternalStateLatencyMetric internalStateLatencyMetric)
+            throws Exception {
         long startTime = System.nanoTime();
         runnable.run();
         long latency = System.nanoTime() - startTime;
         latencyTrackingStateMetric.updateLatency(latencyLabel, latency);
+        trackLatency(internalStateLatencyMetric, latency);
     }
 
-    protected void trackLatency(Runnable runnable, String latencyLabel) {
+    protected void trackLatency(
+            Runnable runnable,
+            String latencyLabel,
+            InternalStateLatencyMetric internalStateLatencyMetric) {
         long startTime = System.nanoTime();
         runnable.run();
         long latency = System.nanoTime() - startTime;
         latencyTrackingStateMetric.updateLatency(latencyLabel, latency);
+        trackLatency(internalStateLatencyMetric, latency);
+    }
+
+    protected void trackLatency(
+            InternalStateLatencyMetric internalStateLatencyMetric, long latency) {
+        if (internalStateLatencyMetric == InternalStateLatencyMetric.IGNORE) {
+            return;
+        }
+        latencyTrackingStateMetric.updateOriginGroupLatency(
+                internalStateLatencyMetric.metricName, latency);
     }
 
     @VisibleForTesting
     LSM getLatencyTrackingStateMetric() {
         return latencyTrackingStateMetric;
+    }
+
+    enum InternalStateLatencyMetric {
+        STATE_GET_LATENCY("StateName_rocksdbReadLatency"),
+        STATE_UPDATE_LATENCY("StateName_rocksdbWriteLatency"),
+        IGNORE("IGNORE");
+        private final String metricName;
+
+        InternalStateLatencyMetric(String metricName) {
+            this.metricName = metricName;
+        }
     }
 }

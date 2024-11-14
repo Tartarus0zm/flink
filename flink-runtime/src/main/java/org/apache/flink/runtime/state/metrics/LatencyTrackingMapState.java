@@ -59,7 +59,9 @@ class LatencyTrackingMapState<K, N, UK, UV>
     public UV get(UK key) throws Exception {
         if (latencyTrackingStateMetric.trackLatencyOnGet()) {
             return trackLatencyWithException(
-                    () -> original.get(key), MapStateLatencyMetrics.MAP_STATE_GET_LATENCY);
+                    () -> original.get(key),
+                    MapStateLatencyMetrics.MAP_STATE_GET_LATENCY,
+                    InternalStateLatencyMetric.STATE_GET_LATENCY);
         } else {
             return original.get(key);
         }
@@ -69,7 +71,9 @@ class LatencyTrackingMapState<K, N, UK, UV>
     public void put(UK key, UV value) throws Exception {
         if (latencyTrackingStateMetric.trackLatencyOnPut()) {
             trackLatencyWithException(
-                    () -> original.put(key, value), MapStateLatencyMetrics.MAP_STATE_PUT_LATENCY);
+                    () -> original.put(key, value),
+                    MapStateLatencyMetrics.MAP_STATE_PUT_LATENCY,
+                    InternalStateLatencyMetric.STATE_UPDATE_LATENCY);
         } else {
             original.put(key, value);
         }
@@ -79,7 +83,9 @@ class LatencyTrackingMapState<K, N, UK, UV>
     public void putAll(Map<UK, UV> map) throws Exception {
         if (latencyTrackingStateMetric.trackLatencyOnPutAll()) {
             trackLatencyWithException(
-                    () -> original.putAll(map), MapStateLatencyMetrics.MAP_STATE_PUT_ALL_LATENCY);
+                    () -> original.putAll(map),
+                    MapStateLatencyMetrics.MAP_STATE_PUT_ALL_LATENCY,
+                    InternalStateLatencyMetric.IGNORE);
         } else {
             original.putAll(map);
         }
@@ -89,7 +95,9 @@ class LatencyTrackingMapState<K, N, UK, UV>
     public void remove(UK key) throws Exception {
         if (latencyTrackingStateMetric.trackLatencyOnRemove()) {
             trackLatencyWithException(
-                    () -> original.remove(key), MapStateLatencyMetrics.MAP_STATE_REMOVE_LATENCY);
+                    () -> original.remove(key),
+                    MapStateLatencyMetrics.MAP_STATE_REMOVE_LATENCY,
+                    InternalStateLatencyMetric.STATE_UPDATE_LATENCY);
         } else {
             original.remove(key);
         }
@@ -100,7 +108,8 @@ class LatencyTrackingMapState<K, N, UK, UV>
         if (latencyTrackingStateMetric.trackLatencyOnContains()) {
             return trackLatencyWithException(
                     () -> original.contains(key),
-                    MapStateLatencyMetrics.MAP_STATE_CONTAINS_LATENCY);
+                    MapStateLatencyMetrics.MAP_STATE_CONTAINS_LATENCY,
+                    InternalStateLatencyMetric.STATE_GET_LATENCY);
         } else {
             return original.contains(key);
         }
@@ -111,7 +120,8 @@ class LatencyTrackingMapState<K, N, UK, UV>
         if (latencyTrackingStateMetric.trackLatencyOnEntriesInit()) {
             return trackLatencyWithException(
                     () -> new IterableWrapper<>(original.entries()),
-                    MapStateLatencyMetrics.MAP_STATE_ENTRIES_INIT_LATENCY);
+                    MapStateLatencyMetrics.MAP_STATE_ENTRIES_INIT_LATENCY,
+                    InternalStateLatencyMetric.IGNORE);
         } else {
             return new IterableWrapper<>(original.entries());
         }
@@ -122,7 +132,8 @@ class LatencyTrackingMapState<K, N, UK, UV>
         if (latencyTrackingStateMetric.trackLatencyOnKeysInit()) {
             return trackLatencyWithException(
                     () -> new IterableWrapper<>(original.keys()),
-                    MapStateLatencyMetrics.MAP_STATE_KEYS_INIT_LATENCY);
+                    MapStateLatencyMetrics.MAP_STATE_KEYS_INIT_LATENCY,
+                    InternalStateLatencyMetric.IGNORE);
         } else {
             return new IterableWrapper<>(original.keys());
         }
@@ -133,7 +144,8 @@ class LatencyTrackingMapState<K, N, UK, UV>
         if (latencyTrackingStateMetric.trackLatencyOnValuesInit()) {
             return trackLatencyWithException(
                     () -> new IterableWrapper<>(original.values()),
-                    MapStateLatencyMetrics.MAP_STATE_VALUES_INIT_LATENCY);
+                    MapStateLatencyMetrics.MAP_STATE_VALUES_INIT_LATENCY,
+                    InternalStateLatencyMetric.IGNORE);
         } else {
             return new IterableWrapper<>(original.values());
         }
@@ -144,7 +156,8 @@ class LatencyTrackingMapState<K, N, UK, UV>
         if (latencyTrackingStateMetric.trackLatencyOnIteratorInit()) {
             return trackLatencyWithException(
                     () -> new IteratorWrapper<>(original.iterator()),
-                    MapStateLatencyMetrics.MAP_STATE_ITERATOR_INIT_LATENCY);
+                    MapStateLatencyMetrics.MAP_STATE_ITERATOR_INIT_LATENCY,
+                    InternalStateLatencyMetric.IGNORE);
         } else {
             return new IteratorWrapper<>(original.iterator());
         }
@@ -154,7 +167,9 @@ class LatencyTrackingMapState<K, N, UK, UV>
     public boolean isEmpty() throws Exception {
         if (latencyTrackingStateMetric.trackLatencyOnIsEmpty()) {
             return trackLatencyWithException(
-                    () -> original.isEmpty(), MapStateLatencyMetrics.MAP_STATE_IS_EMPTY_LATENCY);
+                    () -> original.isEmpty(),
+                    MapStateLatencyMetrics.MAP_STATE_IS_EMPTY_LATENCY,
+                    InternalStateLatencyMetric.IGNORE);
         } else {
             return original.isEmpty();
         }
@@ -185,7 +200,8 @@ class LatencyTrackingMapState<K, N, UK, UV>
             if (latencyTrackingStateMetric.trackLatencyOnIteratorHasNext()) {
                 return trackLatency(
                         iterator::hasNext,
-                        MapStateLatencyMetrics.MAP_STATE_ITERATOR_HAS_NEXT_LATENCY);
+                        MapStateLatencyMetrics.MAP_STATE_ITERATOR_HAS_NEXT_LATENCY,
+                        InternalStateLatencyMetric.STATE_GET_LATENCY);
             } else {
                 return iterator.hasNext();
             }
@@ -195,7 +211,9 @@ class LatencyTrackingMapState<K, N, UK, UV>
         public E next() {
             if (latencyTrackingStateMetric.trackLatencyOnIteratorNext()) {
                 return trackLatency(
-                        iterator::next, MapStateLatencyMetrics.MAP_STATE_ITERATOR_NEXT_LATENCY);
+                        iterator::next,
+                        MapStateLatencyMetrics.MAP_STATE_ITERATOR_NEXT_LATENCY,
+                        InternalStateLatencyMetric.STATE_GET_LATENCY);
             } else {
                 return iterator.next();
             }
@@ -205,7 +223,9 @@ class LatencyTrackingMapState<K, N, UK, UV>
         public void remove() {
             if (latencyTrackingStateMetric.trackLatencyOnIteratorRemove()) {
                 trackLatency(
-                        iterator::remove, MapStateLatencyMetrics.MAP_STATE_ITERATOR_REMOVE_LATENCY);
+                        iterator::remove,
+                        MapStateLatencyMetrics.MAP_STATE_ITERATOR_REMOVE_LATENCY,
+                        InternalStateLatencyMetric.STATE_UPDATE_LATENCY);
             } else {
                 iterator.remove();
             }

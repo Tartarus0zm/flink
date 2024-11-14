@@ -57,7 +57,9 @@ class LatencyTrackingReducingState<K, N, T>
     public T get() throws Exception {
         if (latencyTrackingStateMetric.trackLatencyOnGet()) {
             return trackLatencyWithException(
-                    () -> original.get(), ReducingStateLatencyMetrics.REDUCING_STATE_GET_LATENCY);
+                    () -> original.get(),
+                    ReducingStateLatencyMetrics.REDUCING_STATE_GET_LATENCY,
+                    InternalStateLatencyMetric.STATE_GET_LATENCY);
         } else {
             return original.get();
         }
@@ -68,7 +70,8 @@ class LatencyTrackingReducingState<K, N, T>
         if (latencyTrackingStateMetric.trackLatencyOnAdd()) {
             trackLatencyWithException(
                     () -> original.add(value),
-                    ReducingStateLatencyMetrics.REDUCING_STATE_ADD_LATENCY);
+                    ReducingStateLatencyMetrics.REDUCING_STATE_ADD_LATENCY,
+                    InternalStateLatencyMetric.STATE_UPDATE_LATENCY);
         } else {
             original.add(value);
         }
@@ -89,7 +92,8 @@ class LatencyTrackingReducingState<K, N, T>
         if (latencyTrackingStateMetric.trackLatencyOnMergeNamespace()) {
             trackLatencyWithException(
                     () -> original.mergeNamespaces(target, sources),
-                    ReducingStateLatencyMetrics.REDUCING_STATE_MERGE_NAMESPACES_LATENCY);
+                    ReducingStateLatencyMetrics.REDUCING_STATE_MERGE_NAMESPACES_LATENCY,
+                    InternalStateLatencyMetric.IGNORE);
         } else {
             original.mergeNamespaces(target, sources);
         }

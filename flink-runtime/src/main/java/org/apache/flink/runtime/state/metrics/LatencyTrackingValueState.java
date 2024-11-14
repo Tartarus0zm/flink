@@ -57,7 +57,9 @@ class LatencyTrackingValueState<K, N, T>
     public T value() throws IOException {
         if (latencyTrackingStateMetric.trackLatencyOnGet()) {
             return trackLatencyWithIOException(
-                    () -> original.value(), ValueStateLatencyMetrics.VALUE_STATE_GET_LATENCY);
+                    () -> original.value(),
+                    ValueStateLatencyMetrics.VALUE_STATE_GET_LATENCY,
+                    InternalStateLatencyMetric.STATE_GET_LATENCY);
         } else {
             return original.value();
         }
@@ -68,7 +70,8 @@ class LatencyTrackingValueState<K, N, T>
         if (latencyTrackingStateMetric.trackLatencyOnUpdate()) {
             trackLatencyWithIOException(
                     () -> original.update(value),
-                    ValueStateLatencyMetrics.VALUE_STATE_UPDATE_LATENCY);
+                    ValueStateLatencyMetrics.VALUE_STATE_UPDATE_LATENCY,
+                    InternalStateLatencyMetric.STATE_UPDATE_LATENCY);
         } else {
             original.update(value);
         }

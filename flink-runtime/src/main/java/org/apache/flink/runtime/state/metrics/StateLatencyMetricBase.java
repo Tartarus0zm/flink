@@ -31,6 +31,7 @@ class StateLatencyMetricBase implements AutoCloseable {
     protected static final String STATE_NAME_KEY = "state_name";
     protected static final String STATE_CLEAR_LATENCY = "stateClearLatency";
     private final MetricGroup metricGroup;
+    private final MetricGroup originMetricGroup;
     private final int sampleInterval;
     private final Map<String, Histogram> histogramMetrics;
     private final Supplier<Histogram> histogramSupplier;
@@ -42,6 +43,7 @@ class StateLatencyMetricBase implements AutoCloseable {
             int sampleInterval,
             int historySize,
             boolean stateNameAsVariable) {
+        this.originMetricGroup = metricGroup;
         this.metricGroup =
                 stateNameAsVariable
                         ? metricGroup.addGroup(STATE_NAME_KEY, stateName)
@@ -65,16 +67,21 @@ class StateLatencyMetricBase implements AutoCloseable {
     }
 
     protected void updateLatency(String latencyLabel, long duration) {
-        updateHistogram(latencyLabel, duration);
+        updateHistogram(latencyLabel, duration, metricGroup);
     }
 
-    private void updateHistogram(final String metricName, final long durationNanoTime) {
+    protected void updateOriginGroupLatency(String latencyLabel, long duration) {
+        updateHistogram(latencyLabel, duration, originMetricGroup);
+    }
+
+    private void updateHistogram(
+            final String metricName, final long durationNanoTime, MetricGroup group) {
         this.histogramMetrics
                 .computeIfAbsent(
                         metricName,
                         (k) -> {
                             Histogram histogram = histogramSupplier.get();
-                            metricGroup.histogram(metricName, histogram);
+                            group.histogram(metricName, histogram);
                             return histogram;
                         })
                 .update(durationNanoTime);

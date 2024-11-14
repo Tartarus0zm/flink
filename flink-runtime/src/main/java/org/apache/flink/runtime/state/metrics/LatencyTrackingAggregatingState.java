@@ -60,7 +60,8 @@ class LatencyTrackingAggregatingState<K, N, IN, ACC, OUT>
         if (latencyTrackingStateMetric.trackLatencyOnGet()) {
             return trackLatencyWithException(
                     () -> original.get(),
-                    AggregatingStateLatencyMetrics.AGGREGATING_STATE_GET_LATENCY);
+                    AggregatingStateLatencyMetrics.AGGREGATING_STATE_GET_LATENCY,
+                    InternalStateLatencyMetric.STATE_GET_LATENCY);
         } else {
             return original.get();
         }
@@ -71,7 +72,8 @@ class LatencyTrackingAggregatingState<K, N, IN, ACC, OUT>
         if (latencyTrackingStateMetric.trackLatencyOnAdd()) {
             trackLatencyWithException(
                     () -> original.add(value),
-                    AggregatingStateLatencyMetrics.AGGREGATING_STATE_ADD_LATENCY);
+                    AggregatingStateLatencyMetrics.AGGREGATING_STATE_ADD_LATENCY,
+                    InternalStateLatencyMetric.STATE_UPDATE_LATENCY);
         } else {
             original.add(value);
         }
@@ -92,7 +94,8 @@ class LatencyTrackingAggregatingState<K, N, IN, ACC, OUT>
         if (latencyTrackingStateMetric.trackLatencyOnMergeNamespace()) {
             trackLatencyWithException(
                     () -> original.mergeNamespaces(target, sources),
-                    AggregatingStateLatencyMetrics.AGGREGATING_STATE_MERGE_NAMESPACES_LATENCY);
+                    AggregatingStateLatencyMetrics.AGGREGATING_STATE_MERGE_NAMESPACES_LATENCY,
+                    InternalStateLatencyMetric.IGNORE);
         } else {
             original.mergeNamespaces(target, sources);
         }

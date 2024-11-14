@@ -58,7 +58,9 @@ class LatencyTrackingListState<K, N, T>
     public Iterable<T> get() throws Exception {
         if (latencyTrackingStateMetric.trackLatencyOnGet()) {
             return trackLatencyWithException(
-                    () -> original.get(), ListStateLatencyMetrics.LIST_STATE_GET_LATENCY);
+                    () -> original.get(),
+                    ListStateLatencyMetrics.LIST_STATE_GET_LATENCY,
+                    InternalStateLatencyMetric.STATE_GET_LATENCY);
         } else {
             return original.get();
         }
@@ -68,7 +70,9 @@ class LatencyTrackingListState<K, N, T>
     public void add(T value) throws Exception {
         if (latencyTrackingStateMetric.trackLatencyOnAdd()) {
             trackLatencyWithException(
-                    () -> original.add(value), ListStateLatencyMetrics.LIST_STATE_ADD_LATENCY);
+                    () -> original.add(value),
+                    ListStateLatencyMetrics.LIST_STATE_ADD_LATENCY,
+                    InternalStateLatencyMetric.STATE_UPDATE_LATENCY);
         } else {
             original.add(value);
         }
@@ -89,7 +93,8 @@ class LatencyTrackingListState<K, N, T>
         if (latencyTrackingStateMetric.trackLatencyOnUpdate()) {
             trackLatencyWithException(
                     () -> original.update(values),
-                    ListStateLatencyMetrics.LIST_STATE_UPDATE_LATENCY);
+                    ListStateLatencyMetrics.LIST_STATE_UPDATE_LATENCY,
+                    InternalStateLatencyMetric.STATE_UPDATE_LATENCY);
         } else {
             original.update(values);
         }
@@ -100,7 +105,8 @@ class LatencyTrackingListState<K, N, T>
         if (latencyTrackingStateMetric.trackLatencyOnAddAll()) {
             trackLatencyWithException(
                     () -> original.addAll(values),
-                    ListStateLatencyMetrics.LIST_STATE_ADD_ALL_LATENCY);
+                    ListStateLatencyMetrics.LIST_STATE_ADD_ALL_LATENCY,
+                    InternalStateLatencyMetric.IGNORE);
         } else {
             original.addAll(values);
         }
@@ -111,7 +117,8 @@ class LatencyTrackingListState<K, N, T>
         if (latencyTrackingStateMetric.trackLatencyOnMergeNamespace()) {
             trackLatencyWithException(
                     () -> original.mergeNamespaces(target, sources),
-                    ListStateLatencyMetrics.LIST_STATE_MERGE_NAMESPACES_LATENCY);
+                    ListStateLatencyMetrics.LIST_STATE_MERGE_NAMESPACES_LATENCY,
+                    InternalStateLatencyMetric.IGNORE);
         } else {
             original.mergeNamespaces(target, sources);
         }
