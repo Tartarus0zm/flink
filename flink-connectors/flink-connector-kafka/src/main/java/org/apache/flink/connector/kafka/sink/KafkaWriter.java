@@ -110,6 +110,11 @@ class KafkaWriter<IN>
 
     private final long partitionDiscoveryInterval;
 
+    private final boolean sendWithUnlimitedRetry;
+    private final boolean logFailuresOnly;
+
+    protected volatile long producerDropRecords;
+
     /**
      * Constructor creating a kafka writer.
      *
@@ -133,7 +138,9 @@ class KafkaWriter<IN>
             KafkaRecordSerializationSchema<IN> recordSerializer,
             SerializationSchema.InitializationContext schemaContext,
             Collection<KafkaWriterState> recoveredStates,
-            long partitionDiscoveryInterval) {
+            long partitionDiscoveryInterval,
+            boolean sendWithUnlimitedRetry,
+            boolean logFailuresOnly) {
         this.deliveryGuarantee = checkNotNull(deliveryGuarantee, "deliveryGuarantee");
         this.kafkaProducerConfig = checkNotNull(kafkaProducerConfig, "kafkaProducerConfig");
         this.transactionalIdPrefix = checkNotNull(transactionalIdPrefix, "transactionalIdPrefix");
@@ -142,7 +149,8 @@ class KafkaWriter<IN>
         this.deliveryCallback =
                 new WriterCallback(
                         sinkInitContext.getMailboxExecutor(),
-                        sinkInitContext.<RecordMetadata>metadataConsumer().orElse(null));
+                        sinkInitContext.<RecordMetadata>metadataConsumer().orElse(null),
+                        logFailuresOnly);
         this.disabledMetrics =
                 kafkaProducerConfig.containsKey(KEY_DISABLE_METRICS)
                                 && Boolean.parseBoolean(
@@ -186,6 +194,8 @@ class KafkaWriter<IN>
             throw new UnsupportedOperationException(
                     "Unsupported Kafka writer semantic " + this.deliveryGuarantee);
         }
+        this.logFailuresOnly = logFailuresOnly;
+        this.sendWithUnlimitedRetry = sendWithUnlimitedRetry;
 
         initFlinkMetrics();
         registerPartitionDiscovery();
@@ -197,7 +207,11 @@ class KafkaWriter<IN>
         final ProducerRecord<byte[], byte[]> record =
                 recordSerializer.serialize(element, kafkaSinkContext, context.timestamp());
         if (record != null) {
-            currentProducer.send(record, deliveryCallback);
+            if (sendWithUnlimitedRetry) {
+                currentProducer.sendWithUnlimitedRetry(record, deliveryCallback);
+            } else {
+                currentProducer.send(record, deliveryCallback);
+            }
             numRecordsOutCounter.inc();
         }
     }
@@ -451,12 +465,15 @@ class KafkaWriter<IN>
     private class WriterCallback implements Callback {
         private final MailboxExecutor mailboxExecutor;
         @Nullable private final Consumer<RecordMetadata> metadataConsumer;
+        private final boolean logFailuresOnly;
 
         public WriterCallback(
                 MailboxExecutor mailboxExecutor,
-                @Nullable Consumer<RecordMetadata> metadataConsumer) {
+                @Nullable Consumer<RecordMetadata> metadataConsumer,
+                boolean logFailuresOnly) {
             this.mailboxExecutor = mailboxExecutor;
             this.metadataConsumer = metadataConsumer;
+            this.logFailuresOnly = logFailuresOnly;
         }
 
         @Override
@@ -465,12 +482,19 @@ class KafkaWriter<IN>
                 FlinkKafkaInternalProducer<byte[], byte[]> producer =
                         KafkaWriter.this.currentProducer;
 
+                if (logFailuresOnly) {
+                    producerDropRecords++;
+                    LOG.error(
+                            "Error while sending record to Kafka: " + exception.getMessage(),
+                            exception);
+                }
+
                 // Propagate the first exception since amount of exceptions could be large. Need to
                 // do this in Producer IO thread since flush() guarantees that the future will
                 // complete. The same guarantee does not hold for tasks executed in separate
                 // executor e.g. mailbox executor. flush() needs to have the exception immediately
                 // available to fail the checkpoint.
-                if (asyncProducerException == null) {
+                if (asyncProducerException == null && !logFailuresOnly) {
                     asyncProducerException = decorateException(metadata, exception, producer);
                 }
 

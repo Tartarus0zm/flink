@@ -66,18 +66,23 @@ public class KafkaSink<IN>
     private final KafkaRecordSerializationSchema<IN> recordSerializer;
     private final Properties kafkaProducerConfig;
     private final String transactionalIdPrefix;
-
+    private final boolean sendWithUnlimitedRetry;
+    private final boolean logFailuresOnly;
     private final Configuration flinkConfig;
 
     KafkaSink(
             DeliveryGuarantee deliveryGuarantee,
             Properties kafkaProducerConfig,
             String transactionalIdPrefix,
-            KafkaRecordSerializationSchema<IN> recordSerializer) {
+            KafkaRecordSerializationSchema<IN> recordSerializer,
+            boolean sendWithUnlimitedRetry,
+            boolean logFailuresOnly) {
         this.deliveryGuarantee = deliveryGuarantee;
         this.kafkaProducerConfig = kafkaProducerConfig;
         this.transactionalIdPrefix = transactionalIdPrefix;
         this.recordSerializer = recordSerializer;
+        this.sendWithUnlimitedRetry = sendWithUnlimitedRetry;
+        this.logFailuresOnly = logFailuresOnly;
         this.flinkConfig = GlobalConfiguration.loadConfiguration();
         KwaiKafkaUtils.updateConfig(
                 flinkConfig,
@@ -119,7 +124,9 @@ public class KafkaSink<IN>
                 context.asSerializationSchemaInitializationContext(),
                 Collections.emptyList(),
                 // reuse source config
-                flinkConfig.get(KafkaSourceOptions.PARTITION_DISCOVERY_INTERVAL_MS));
+                flinkConfig.get(KafkaSourceOptions.PARTITION_DISCOVERY_INTERVAL_MS),
+                sendWithUnlimitedRetry,
+                logFailuresOnly);
     }
 
     @Internal
@@ -135,7 +142,9 @@ public class KafkaSink<IN>
                 context.asSerializationSchemaInitializationContext(),
                 recoveredState,
                 // reuse source config
-                flinkConfig.get(KafkaSourceOptions.PARTITION_DISCOVERY_INTERVAL_MS));
+                flinkConfig.get(KafkaSourceOptions.PARTITION_DISCOVERY_INTERVAL_MS),
+                sendWithUnlimitedRetry,
+                logFailuresOnly);
     }
 
     @Internal

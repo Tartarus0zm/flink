@@ -75,6 +75,9 @@ public class KafkaSinkBuilder<IN> {
     private final Properties kafkaProducerConfig;
     private KafkaRecordSerializationSchema<IN> recordSerializer;
 
+    private boolean sendWithUnlimitedRetry = true;
+    private boolean logFailuresOnly = false;
+
     KafkaSinkBuilder() {
         kafkaProducerConfig = new Properties();
         kafkaProducerConfig.put(
@@ -190,6 +193,16 @@ public class KafkaSinkBuilder<IN> {
         return setProperty(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
     }
 
+    public KafkaSinkBuilder<IN> disableSendWithUnlimitedRetry() {
+        this.sendWithUnlimitedRetry = false;
+        return this;
+    }
+
+    public KafkaSinkBuilder<IN> setLogFailuresOnly(boolean logFailuresOnly) {
+        this.logFailuresOnly = logFailuresOnly;
+        return this;
+    }
+
     private void sanityCheck() {
         checkNotNull(
                 kafkaProducerConfig.getProperty(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG),
@@ -210,6 +223,11 @@ public class KafkaSinkBuilder<IN> {
     public KafkaSink<IN> build() {
         sanityCheck();
         return new KafkaSink<>(
-                deliveryGuarantee, kafkaProducerConfig, transactionalIdPrefix, recordSerializer);
+                deliveryGuarantee,
+                kafkaProducerConfig,
+                transactionalIdPrefix,
+                recordSerializer,
+                sendWithUnlimitedRetry,
+                logFailuresOnly);
     }
 }
