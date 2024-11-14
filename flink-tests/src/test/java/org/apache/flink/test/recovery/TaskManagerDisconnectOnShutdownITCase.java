@@ -44,6 +44,7 @@ import org.apache.flink.runtime.resourcemanager.ResourceManagerRuntimeServices;
 import org.apache.flink.runtime.resourcemanager.ResourceManagerRuntimeServicesConfiguration;
 import org.apache.flink.runtime.resourcemanager.StandaloneResourceManager;
 import org.apache.flink.runtime.resourcemanager.StandaloneResourceManagerFactory;
+import org.apache.flink.runtime.resourcemanager.WorkerResourceSpec;
 import org.apache.flink.runtime.rpc.FatalErrorHandler;
 import org.apache.flink.runtime.rpc.RpcService;
 import org.apache.flink.runtime.security.token.DelegationTokenManager;
@@ -188,7 +189,8 @@ public class TaskManagerDisconnectOnShutdownITCase {
                 @Nullable String webInterfaceUrl,
                 ResourceManagerMetricGroup resourceManagerMetricGroup,
                 ResourceManagerRuntimeServices resourceManagerRuntimeServices,
-                Executor ioExecutor) {
+                Executor ioExecutor,
+                WorkerResourceSpec defaultWorkerResourceSpec) {
 
             final Time standaloneClusterStartupPeriodTime =
                     ConfigurationUtils.getStandaloneClusterStartupPeriodTime(configuration);

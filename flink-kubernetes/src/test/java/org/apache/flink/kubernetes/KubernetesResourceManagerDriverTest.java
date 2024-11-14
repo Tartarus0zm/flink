@@ -34,6 +34,7 @@ import org.apache.flink.kubernetes.utils.Constants;
 import org.apache.flink.runtime.clusterframework.TaskExecutorProcessSpec;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.operators.testutils.ExpectedTestException;
+import org.apache.flink.runtime.resourcemanager.WorkerResourceSpec;
 import org.apache.flink.runtime.resourcemanager.active.ResourceManagerDriver;
 import org.apache.flink.runtime.resourcemanager.active.ResourceManagerDriverTestBase;
 import org.apache.flink.runtime.testutils.CommonTestUtils;
@@ -67,7 +68,11 @@ class KubernetesResourceManagerDriverTest
     private static final String CLUSTER_ID = "testing-flink-cluster";
     private static final KubernetesResourceManagerDriverConfiguration
             KUBERNETES_RESOURCE_MANAGER_CONFIGURATION =
-                    new KubernetesResourceManagerDriverConfiguration(CLUSTER_ID, "localhost:9000");
+                    new KubernetesResourceManagerDriverConfiguration(
+                            CLUSTER_ID,
+                            "localhost:9000",
+                            WorkerResourceSpec.fromTaskExecutorProcessSpec(
+                                    TASK_EXECUTOR_PROCESS_SPEC));
 
     @Test
     void testCancelRequestedResource() throws Exception {

@@ -113,7 +113,10 @@ public abstract class ResourceManagerFactory<T extends ResourceIDRetrievable> {
                 ResourceManagerMetricGroup.create(
                         context.getMetricRegistry(), context.getHostname()),
                 resourceManagerRuntimeServices,
-                context.getIoExecutor());
+                context.getIoExecutor(),
+                context.getRmRuntimeServicesConfig()
+                        .getSlotManagerConfiguration()
+                        .getDefaultWorkerResourceSpec());
     }
 
     /** This indicates whether the process should be terminated after losing leadership. */
@@ -152,7 +155,8 @@ public abstract class ResourceManagerFactory<T extends ResourceIDRetrievable> {
             @Nullable String webInterfaceUrl,
             ResourceManagerMetricGroup resourceManagerMetricGroup,
             ResourceManagerRuntimeServices resourceManagerRuntimeServices,
-            Executor ioExecutor)
+            Executor ioExecutor,
+            WorkerResourceSpec defaultWorkerResourceSpec)
             throws Exception;
 
     private ResourceManagerRuntimeServices createResourceManagerRuntimeServices(

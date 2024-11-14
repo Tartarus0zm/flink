@@ -70,7 +70,8 @@ public final class StandaloneResourceManagerFactory extends ResourceManagerFacto
             @Nullable String webInterfaceUrl,
             ResourceManagerMetricGroup resourceManagerMetricGroup,
             ResourceManagerRuntimeServices resourceManagerRuntimeServices,
-            Executor ioExecutor) {
+            Executor ioExecutor,
+            WorkerResourceSpec defaultWorkerResourceSpec) {
 
         final Time standaloneClusterStartupPeriodTime =
                 ConfigurationUtils.getStandaloneClusterStartupPeriodTime(configuration);

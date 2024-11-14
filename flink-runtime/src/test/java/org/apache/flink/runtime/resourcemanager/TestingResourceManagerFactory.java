@@ -87,7 +87,8 @@ public class TestingResourceManagerFactory extends ResourceManagerFactory<Resour
             @Nullable String webInterfaceUrl,
             ResourceManagerMetricGroup resourceManagerMetricGroup,
             ResourceManagerRuntimeServices resourceManagerRuntimeServices,
-            Executor ioExecutor) {
+            Executor ioExecutor,
+            WorkerResourceSpec defaultWorkerResourceSpec) {
 
         return new MockResourceManager(
                 rpcService,

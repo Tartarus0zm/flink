@@ -24,6 +24,7 @@ import org.apache.flink.configuration.MemorySize;
 import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.resourcemanager.ResourceManagerRuntimeServicesConfiguration;
+import org.apache.flink.runtime.resourcemanager.WorkerResourceSpec;
 import org.apache.flink.util.ConfigurationException;
 import org.apache.flink.util.TestLogger;
 
@@ -88,7 +89,8 @@ public class ActiveResourceManagerFactoryTest extends TestLogger {
             protected ResourceManagerDriver<ResourceID> createResourceManagerDriver(
                     Configuration configuration,
                     @Nullable String webInterfaceUrl,
-                    String rpcAddress)
+                    String rpcAddress,
+                    WorkerResourceSpec defaultWorkerResourceSpec)
                     throws Exception {
                 return null;
             }

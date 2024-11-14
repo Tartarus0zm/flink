@@ -18,6 +18,8 @@
 
 package org.apache.flink.kubernetes.configuration;
 
+import org.apache.flink.runtime.resourcemanager.WorkerResourceSpec;
+
 import javax.annotation.Nullable;
 
 /**
@@ -29,14 +31,23 @@ public class KubernetesResourceManagerDriverConfiguration {
 
     @Nullable private final String webInterfaceUrl;
 
+    private final WorkerResourceSpec defaultWorkerResourceSpec;
+
     public KubernetesResourceManagerDriverConfiguration(
-            String clusterId, @Nullable String webInterfaceUrl) {
+            String clusterId,
+            @Nullable String webInterfaceUrl,
+            WorkerResourceSpec defaultWorkerResourceSpec) {
         this.clusterId = clusterId;
         this.webInterfaceUrl = webInterfaceUrl;
+        this.defaultWorkerResourceSpec = defaultWorkerResourceSpec;
     }
 
     public String getClusterId() {
         return clusterId;
+    }
+
+    public WorkerResourceSpec getDefaultWorkerResourceSpec() {
+        return defaultWorkerResourceSpec;
     }
 
     @Nullable

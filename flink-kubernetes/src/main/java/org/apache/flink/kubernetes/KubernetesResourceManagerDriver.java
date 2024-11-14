@@ -28,7 +28,6 @@ import org.apache.flink.configuration.RestOptions;
 import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.kubernetes.configuration.KubernetesConfigOptions;
 import org.apache.flink.kubernetes.configuration.KubernetesResourceManagerDriverConfiguration;
-import org.apache.flink.kubernetes.entrypoint.KubernetesWorkerResourceSpecFactory;
 import org.apache.flink.kubernetes.kubeclient.FlinkKubeClient;
 import org.apache.flink.kubernetes.kubeclient.FlinkPod;
 import org.apache.flink.kubernetes.kubeclient.decorators.ExternalServiceDecorator;
@@ -52,6 +51,7 @@ import org.apache.flink.runtime.clusterframework.TaskExecutorProcessUtils;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.externalresource.ExternalResourceUtils;
 import org.apache.flink.runtime.jobmanager.HighAvailabilityMode;
+import org.apache.flink.runtime.resourcemanager.WorkerResourceSpec;
 import org.apache.flink.runtime.resourcemanager.active.AbstractResourceManagerDriver;
 import org.apache.flink.runtime.resourcemanager.active.ResourceManagerDriver;
 import org.apache.flink.runtime.resourcemanager.exceptions.ResourceManagerException;
@@ -166,15 +166,15 @@ public class KubernetesResourceManagerDriver
                         flinkConfig
                                 .get(ResourceManagerOptions.TASK_GROUP_RECONCILE_PERIOD)
                                 .toMillis());
-        this.taskExecutorProcessSpec = createDefaultTaskExecutorProcessSpec();
+        this.taskExecutorProcessSpec =
+                createDefaultTaskExecutorProcessSpec(configuration.getDefaultWorkerResourceSpec());
         this.running = false;
     }
 
-    private TaskExecutorProcessSpec createDefaultTaskExecutorProcessSpec() {
+    private TaskExecutorProcessSpec createDefaultTaskExecutorProcessSpec(
+            WorkerResourceSpec defaultWorkerResourceSpec) {
         return TaskExecutorProcessUtils.processSpecFromWorkerResourceSpec(
-                flinkConfig,
-                KubernetesWorkerResourceSpecFactory.INSTANCE.createDefaultWorkerResourceSpec(
-                        flinkConfig));
+                flinkConfig, defaultWorkerResourceSpec);
     }
 
     // ------------------------------------------------------------------------

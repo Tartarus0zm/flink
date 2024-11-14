@@ -37,6 +37,7 @@ import org.apache.flink.runtime.metrics.groups.ResourceManagerMetricGroup;
 import org.apache.flink.runtime.resourcemanager.ResourceManager;
 import org.apache.flink.runtime.resourcemanager.ResourceManagerFactory;
 import org.apache.flink.runtime.resourcemanager.ResourceManagerRuntimeServices;
+import org.apache.flink.runtime.resourcemanager.WorkerResourceSpec;
 import org.apache.flink.runtime.rpc.FatalErrorHandler;
 import org.apache.flink.runtime.rpc.RpcService;
 import org.apache.flink.runtime.security.token.DelegationTokenManager;
@@ -101,7 +102,8 @@ public abstract class ActiveResourceManagerFactory<WorkerType extends ResourceID
             @Nullable String webInterfaceUrl,
             ResourceManagerMetricGroup resourceManagerMetricGroup,
             ResourceManagerRuntimeServices resourceManagerRuntimeServices,
-            Executor ioExecutor)
+            Executor ioExecutor,
+            WorkerResourceSpec defaultWorkerResourceSpec)
             throws Exception {
 
         final ThresholdMeter failureRater = createStartWorkerFailureRater(configuration);
@@ -115,7 +117,10 @@ public abstract class ActiveResourceManagerFactory<WorkerType extends ResourceID
 
         return new ActiveResourceManager<>(
                 createResourceManagerDriver(
-                        configuration, webInterfaceUrl, rpcService.getAddress()),
+                        configuration,
+                        webInterfaceUrl,
+                        rpcService.getAddress(),
+                        defaultWorkerResourceSpec),
                 configuration,
                 rpcService,
                 leaderSessionId,
@@ -137,7 +142,10 @@ public abstract class ActiveResourceManagerFactory<WorkerType extends ResourceID
     }
 
     protected abstract ResourceManagerDriver<WorkerType> createResourceManagerDriver(
-            Configuration configuration, @Nullable String webInterfaceUrl, String rpcAddress)
+            Configuration configuration,
+            @Nullable String webInterfaceUrl,
+            String rpcAddress,
+            WorkerResourceSpec defaultWorkerResourceSpec)
             throws Exception;
 
     public static ThresholdMeter createStartWorkerFailureRater(Configuration configuration) {
