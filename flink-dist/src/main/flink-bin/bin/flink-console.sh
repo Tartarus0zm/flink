@@ -192,7 +192,7 @@ id=$([ -f "$pid" ] && echo $(wc -l < "$pid") || echo "0")
 
 FLINK_LOG_DIR=$(eval "echo $FLINK_LOG_DIR")
 echo "FLINK_LOG_DIR: $FLINK_LOG_DIR"
-if [ ! -d "$LOCAL_DIRS" ]; then
+if [ ! -d "$FLINK_LOG_DIR" ]; then
     mkdir -p "${FLINK_LOG_DIR}"
 fi
 
