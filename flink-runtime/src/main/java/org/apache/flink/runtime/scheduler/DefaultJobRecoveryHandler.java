@@ -229,7 +229,7 @@ public class DefaultJobRecoveryHandler implements JobRecoveryHandler, JobEventRe
 
     @Override
     public void onExecutionFinished(ExecutionVertexID executionVertexId) {
-        throw new UnsupportedOperationException("Not implemented yet.");
+        log.warn("On execution finished will be ignored in streaming mode.");
     }
 
     @Override
