@@ -111,7 +111,6 @@ ARGS=("${@:2}") # get remaining arguments as array
 source /etc/profile
 
 export HADOOP_HOME=/opt/hadoop
-export HADOOP_CONF_DIR=$HADOOP_HOME/etc/hadoop
 export HADOOP_CLASSPATH=`$HADOOP_HOME/bin/hadoop classpath`
 
 bin=`dirname "$0"`
