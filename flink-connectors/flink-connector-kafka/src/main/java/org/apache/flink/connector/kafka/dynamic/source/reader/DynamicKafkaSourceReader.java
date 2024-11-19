@@ -227,7 +227,15 @@ public class DynamicKafkaSourceReader<T> implements SourceReader<T, DynamicKafka
 
     @Override
     public void triggerSourceControl(String key, String value) {
-        // TODO should trigger source control
+        clusterReaderMap.forEach(
+                (clusterId, sourceReader) -> {
+                    logger.info(
+                            "Dynamic kafka source trigger cluster = {}, key = {}, value = {}",
+                            clusterId,
+                            key,
+                            value);
+                    sourceReader.triggerSourceControl(key, value);
+                });
     }
 
     /**
