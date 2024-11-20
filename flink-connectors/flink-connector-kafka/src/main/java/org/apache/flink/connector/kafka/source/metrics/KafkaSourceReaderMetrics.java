@@ -123,12 +123,13 @@ public class KafkaSourceReaderMetrics {
 
     public KafkaSourceReaderMetrics(SourceReaderMetricGroup sourceReaderMetricGroup) {
         this.sourceReaderMetricGroup = sourceReaderMetricGroup;
+        // NOTES: The sub metric group is unuseful because external metrics getter program can't
+        // process it to expose
         this.kafkaSourceReaderMetricGroup =
                 sourceReaderMetricGroup.addGroup(KAFKA_SOURCE_READER_METRIC_GROUP);
         this.commitsSucceeded =
-                this.kafkaSourceReaderMetricGroup.counter(COMMITS_SUCCEEDED_METRIC_COUNTER);
-        this.commitsFailed =
-                this.kafkaSourceReaderMetricGroup.counter(COMMITS_FAILED_METRIC_COUNTER);
+                this.sourceReaderMetricGroup.counter(COMMITS_SUCCEEDED_METRIC_COUNTER);
+        this.commitsFailed = this.sourceReaderMetricGroup.counter(COMMITS_FAILED_METRIC_COUNTER);
     }
 
     /**
@@ -144,22 +145,16 @@ public class KafkaSourceReaderMetrics {
             return;
         }
 
-        final MetricGroup kafkaConsumerMetricGroup =
-                kafkaSourceReaderMetricGroup.addGroup(KAFKA_CONSUMER_METRIC_GROUP);
-
         kafkaConsumerMetrics.forEach(
-                (name, metric) ->
-                        kafkaConsumerMetricGroup.gauge(name.name(), () -> metric.value()));
+                (name, metric) -> sourceReaderMetricGroup.gauge(name.name(), () -> metric.value()));
 
         this.recordConsumedTotal =
-                kafkaConsumerMetricGroup.gauge(
+                sourceReaderMetricGroup.gauge(
                         KAFKA_CONSUMER_RECORDS_CONSUMED_TOTAL, () -> consumedRecords);
 
-        kafkaConsumerMetricGroup.gauge(
+        sourceReaderMetricGroup.gauge(
                 COMMITS_TOTAL_METRIC,
-                () -> {
-                    return new Double(commitsSucceeded.getCount() + commitsFailed.getCount());
-                });
+                () -> (double) (commitsSucceeded.getCount() + commitsFailed.getCount()));
     }
 
     /**
