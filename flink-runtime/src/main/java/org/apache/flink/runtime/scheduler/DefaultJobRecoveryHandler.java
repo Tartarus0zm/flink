@@ -234,9 +234,13 @@ public class DefaultJobRecoveryHandler implements JobRecoveryHandler, JobEventRe
 
     @Override
     public void onAllTasksRunningOrFinished() {
-        checkState(!context.getExecutionGraph().getState().isTerminalState());
-
-        jobEventManager.writeEmptyEvent(ALL_TASKS_RUNNING);
+        if (!context.getExecutionGraph().getState().isTerminalState()) {
+            jobEventManager.writeEmptyEvent(ALL_TASKS_RUNNING);
+        } else {
+            log.warn(
+                    "On all tasks running or finished but job status is on {}",
+                    context.getExecutionGraph().getState());
+        }
     }
 
     @Override

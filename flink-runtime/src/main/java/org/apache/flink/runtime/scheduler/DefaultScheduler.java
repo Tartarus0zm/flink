@@ -387,13 +387,21 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
     }
 
     public boolean wholeGraphRunningOrFinished() {
+        boolean allFinished = true;
         for (ExecutionVertex executionVertex : getExecutionGraph().getAllExecutionVertices()) {
             if (executionVertex.getExecutionState() != ExecutionState.RUNNING
                     && executionVertex.getExecutionState() != ExecutionState.FINISHED) {
                 return false;
+            } else {
+                if (executionVertex.getExecutionState() == ExecutionState.RUNNING) {
+                    allFinished = false;
+                }
             }
         }
-        return true;
+        if (allFinished) {
+            log.info("All tasks finished.");
+        }
+        return !allFinished;
     }
 
     private boolean isRecovering() {
