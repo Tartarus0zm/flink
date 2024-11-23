@@ -643,7 +643,9 @@ public class TwoInputStreamTaskTest {
         Gauge<Long> taskInputWatermarkGauge =
                 (Gauge<Long>) taskMetricGroup.get(MetricNames.IO_CURRENT_INPUT_WATERMARK);
         Gauge<Long> taskInputWatermarkDiffGauge =
-                (Gauge<Long>) taskMetricGroup.get(MetricNames.IO_CURRENT_INPUT_WATERMARK_DIFF);
+                (Gauge<Long>)
+                        taskMetricGroup.get(
+                                MetricNames.IO_CURRENT_INPUT_INTERNAL_MAX_WATERMARK_DIFF);
         Gauge<Long> headInput1WatermarkGauge =
                 (Gauge<Long>) headOperatorMetricGroup.get(MetricNames.currentInputWatermarkName(1));
         Gauge<Long> headInput2WatermarkGauge =

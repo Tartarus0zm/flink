@@ -201,7 +201,7 @@ public class MultipleInputStreamTask<OUT>
         getEnvironment()
                 .getMetricGroup()
                 .gauge(
-                        MetricNames.IO_CURRENT_INPUT_WATERMARK_DIFF,
+                        MetricNames.IO_CURRENT_INPUT_INTERNAL_MAX_WATERMARK_DIFF,
                         combinedStatusWatermarkValve::getWatermarkDiff);
     }
 

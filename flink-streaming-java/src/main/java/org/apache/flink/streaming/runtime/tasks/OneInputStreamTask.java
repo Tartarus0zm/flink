@@ -138,7 +138,7 @@ public class OneInputStreamTask<IN, OUT> extends StreamTask<OUT, OneInputStreamO
             getEnvironment()
                     .getMetricGroup()
                     .gauge(
-                            MetricNames.IO_CURRENT_INPUT_WATERMARK_DIFF,
+                            MetricNames.IO_CURRENT_INPUT_INTERNAL_MAX_WATERMARK_DIFF,
                             statusWatermarkValve::getWatermarkDiff);
         }
 

@@ -126,7 +126,7 @@ public class TwoInputStreamTask<IN1, IN2, OUT> extends AbstractTwoInputStreamTas
         getEnvironment()
                 .getMetricGroup()
                 .gauge(
-                        MetricNames.IO_CURRENT_INPUT_WATERMARK_DIFF,
+                        MetricNames.IO_CURRENT_INPUT_INTERNAL_MAX_WATERMARK_DIFF,
                         combinedStatusWatermarkValve::getWatermarkDiff);
     }
 

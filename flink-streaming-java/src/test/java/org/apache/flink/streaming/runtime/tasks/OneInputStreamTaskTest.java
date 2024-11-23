@@ -884,7 +884,9 @@ public class OneInputStreamTaskTest extends TestLogger {
         Gauge<Long> taskInputWatermarkGauge =
                 (Gauge<Long>) taskMetricGroup.get(MetricNames.IO_CURRENT_INPUT_WATERMARK);
         Gauge<Long> taskInputWatermarkDiffGauge =
-                (Gauge<Long>) taskMetricGroup.get(MetricNames.IO_CURRENT_INPUT_WATERMARK_DIFF);
+                (Gauge<Long>)
+                        taskMetricGroup.get(
+                                MetricNames.IO_CURRENT_INPUT_INTERNAL_MAX_WATERMARK_DIFF);
         Gauge<Long> headInputWatermarkGauge =
                 (Gauge<Long>) headOperatorMetricGroup.get(MetricNames.IO_CURRENT_INPUT_WATERMARK);
         Gauge<Long> headInputWatermarkDiffGauge =

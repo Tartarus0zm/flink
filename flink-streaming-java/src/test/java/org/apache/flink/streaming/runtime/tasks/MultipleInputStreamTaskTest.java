@@ -790,7 +790,9 @@ public class MultipleInputStreamTaskTest {
             Gauge<Long> taskInputWatermarkGauge =
                     (Gauge<Long>) taskMetricGroup.get(MetricNames.IO_CURRENT_INPUT_WATERMARK);
             Gauge<Long> taskInputWatermarkDiffGauge =
-                    (Gauge<Long>) taskMetricGroup.get(MetricNames.IO_CURRENT_INPUT_WATERMARK_DIFF);
+                    (Gauge<Long>)
+                            taskMetricGroup.get(
+                                    MetricNames.IO_CURRENT_INPUT_INTERNAL_MAX_WATERMARK_DIFF);
             Gauge<Long> mainInput1WatermarkGauge =
                     (Gauge<Long>)
                             mainOperatorMetricGroup.get(MetricNames.currentInputWatermarkName(1));
