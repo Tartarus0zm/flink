@@ -49,6 +49,8 @@ public abstract class AbstractKeyedStateBackendBuilder<K>
     protected final Collection<KeyedStateHandle> restoreStateHandles;
     protected final CloseableRegistry cancelStreamRegistry;
 
+    protected long restoreDuration;
+
     public AbstractKeyedStateBackendBuilder(
             TaskKvStateRegistry kvStateRegistry,
             TypeSerializer<K> keySerializer,

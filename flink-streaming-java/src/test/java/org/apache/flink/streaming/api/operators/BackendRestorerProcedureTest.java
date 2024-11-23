@@ -23,6 +23,7 @@ import org.apache.flink.api.common.state.ListState;
 import org.apache.flink.api.common.state.ListStateDescriptor;
 import org.apache.flink.core.fs.CloseableRegistry;
 import org.apache.flink.core.testutils.OneShotLatch;
+import org.apache.flink.metrics.groups.UnregisteredMetricsGroup;
 import org.apache.flink.runtime.checkpoint.CheckpointOptions;
 import org.apache.flink.runtime.checkpoint.StateObjectCollection;
 import org.apache.flink.runtime.state.CheckpointStreamFactory;
@@ -65,7 +66,8 @@ public class BackendRestorerProcedureTest extends TestLogger {
                                             new ExecutionConfig(),
                                             true,
                                             stateHandles,
-                                            new CloseableRegistry())
+                                            new CloseableRegistry(),
+                                            new UnregisteredMetricsGroup())
                                     .build();
 
     /**

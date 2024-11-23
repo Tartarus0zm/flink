@@ -180,6 +180,7 @@ public class EmbeddedRocksDBStateBackend extends AbstractManagedMemoryStateBacke
 
     /** Factory for Write Buffer Manager and Block Cache. */
     private RocksDBMemoryFactory rocksDBMemoryFactory;
+
     // ------------------------------------------------------------------------
 
     /** Creates a new {@code EmbeddedRocksDBStateBackend} for storing local state. */
@@ -529,7 +530,8 @@ public class EmbeddedRocksDBStateBackend extends AbstractManagedMemoryStateBacke
                         env.getExecutionConfig(),
                         asyncSnapshots,
                         stateHandles,
-                        cancelStreamRegistry)
+                        cancelStreamRegistry,
+                        env.getMetricGroup())
                 .build();
     }
 

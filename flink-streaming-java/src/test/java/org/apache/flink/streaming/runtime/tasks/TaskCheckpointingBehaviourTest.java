@@ -309,7 +309,8 @@ public class TaskCheckpointingBehaviourTest extends TestLogger {
                     env.getExecutionConfig(),
                     true,
                     stateHandles,
-                    cancelStreamRegistry) {
+                    cancelStreamRegistry,
+                    env.getMetricGroup()) {
                 @Override
                 @SuppressWarnings("unchecked")
                 public DefaultOperatorStateBackend build() {
@@ -360,7 +361,8 @@ public class TaskCheckpointingBehaviourTest extends TestLogger {
                     env.getExecutionConfig(),
                     true,
                     stateHandles,
-                    cancelStreamRegistry) {
+                    cancelStreamRegistry,
+                    env.getMetricGroup()) {
                 @Override
                 public DefaultOperatorStateBackend build() {
                     CloseableRegistry registryForStateBackend = new CloseableRegistry();

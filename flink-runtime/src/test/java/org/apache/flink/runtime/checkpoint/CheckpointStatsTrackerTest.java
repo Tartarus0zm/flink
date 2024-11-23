@@ -318,6 +318,7 @@ public class CheckpointStatsTrackerTest {
                                 CheckpointStatsTracker
                                         .NUMBER_OF_CONSECUTIVE_FAILED_CHECKPOINTS_METRIC,
                                 CheckpointStatsTracker.LATEST_RESTORED_CHECKPOINT_TIMESTAMP_METRIC,
+                                CheckpointStatsTracker.LATEST_RESTORED_CHECKPOINT_DURATION_METRIC,
                                 CheckpointStatsTracker.LATEST_COMPLETED_CHECKPOINT_SIZE_METRIC,
                                 CheckpointStatsTracker.LATEST_COMPLETED_CHECKPOINT_FULL_SIZE_METRIC,
                                 CheckpointStatsTracker.LATEST_COMPLETED_CHECKPOINT_DURATION_METRIC,
@@ -328,7 +329,7 @@ public class CheckpointStatsTrackerTest {
                                 CheckpointStatsTracker
                                         .LATEST_COMPLETED_CHECKPOINT_EXTERNAL_PATH_METRIC,
                                 CheckpointStatsTracker.LATEST_COMPLETED_CHECKPOINT_ID_METRIC)));
-        assertEquals(13, registeredGaugeNames.size());
+        assertEquals(14, registeredGaugeNames.size());
 
         assertTrue(
                 registeredMeterNames.containsAll(
@@ -367,7 +368,7 @@ public class CheckpointStatsTrackerTest {
         CheckpointStatsTracker stats = new CheckpointStatsTracker(0, metricGroup, new JobID());
 
         // Make sure to adjust this test if metrics are added/removed
-        assertEquals(13, registeredGauges.size());
+        assertEquals(14, registeredGauges.size());
 
         // Check initial values
         Gauge<Long> numCheckpoints =
@@ -394,6 +395,10 @@ public class CheckpointStatsTrackerTest {
                 (Gauge<Long>)
                         registeredGauges.get(
                                 CheckpointStatsTracker.LATEST_RESTORED_CHECKPOINT_TIMESTAMP_METRIC);
+        Gauge<Long> latestRestoreDuration =
+                (Gauge<Long>)
+                        registeredGauges.get(
+                                CheckpointStatsTracker.LATEST_RESTORED_CHECKPOINT_DURATION_METRIC);
         Gauge<Long> latestCompletedSize =
                 (Gauge<Long>)
                         registeredGauges.get(
@@ -433,6 +438,7 @@ public class CheckpointStatsTrackerTest {
         assertEquals(Long.valueOf(0), numFailedCheckpoints.getValue());
         assertEquals(Long.valueOf(0), numConsecutiveFailedCheckpoints.getValue());
         assertEquals(Long.valueOf(-1), latestRestoreTimestamp.getValue());
+        assertEquals(Long.valueOf(-1), latestRestoreDuration.getValue());
         assertEquals(Long.valueOf(-1), latestCompletedSize.getValue());
         assertEquals(Long.valueOf(-1), latestCompletedFullSize.getValue());
         assertEquals(Long.valueOf(-1), latestCompletedDuration.getValue());
@@ -490,6 +496,7 @@ public class CheckpointStatsTrackerTest {
         assertEquals(Long.valueOf(0), numFailedCheckpoints.getValue());
         assertEquals(Long.valueOf(0), numConsecutiveFailedCheckpoints.getValue());
         assertEquals(Long.valueOf(-1), latestRestoreTimestamp.getValue());
+        assertEquals(Long.valueOf(-1), latestRestoreDuration.getValue());
         assertEquals(Long.valueOf(checkpointedSize), latestCompletedSize.getValue());
         assertEquals(Long.valueOf(fullCheckpointSize), latestCompletedFullSize.getValue());
         assertEquals(Long.valueOf(processedData), latestProcessedData.getValue());
@@ -520,12 +527,14 @@ public class CheckpointStatsTrackerTest {
 
         // Check restore
         long restoreTimestamp = 183419283L;
+        long restoreDuration = 183419283L - 183410000L;
         RestoredCheckpointStats restored =
                 new RestoredCheckpointStats(
                         1,
                         CheckpointProperties.forCheckpoint(
                                 CheckpointRetentionPolicy.NEVER_RETAIN_AFTER_TERMINATION),
                         restoreTimestamp,
+                        restoreDuration,
                         null);
         stats.reportRestoredCheckpoint(restored);
 
@@ -537,6 +546,7 @@ public class CheckpointStatsTrackerTest {
         assertEquals(Long.valueOf(0), latestCompletedId.getValue());
 
         assertEquals(Long.valueOf(restoreTimestamp), latestRestoreTimestamp.getValue());
+        assertEquals(Long.valueOf(restoreDuration), latestRestoreDuration.getValue());
 
         // Check Internal Checkpoint Configuration
         PendingCheckpointStats thirdPending =

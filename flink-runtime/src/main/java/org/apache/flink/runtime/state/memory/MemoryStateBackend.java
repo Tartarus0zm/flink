@@ -342,7 +342,8 @@ public class MemoryStateBackend extends AbstractFileStateBackend
                         env.getExecutionConfig(),
                         isUsingAsynchronousSnapshots(),
                         stateHandles,
-                        cancelStreamRegistry)
+                        cancelStreamRegistry,
+                        env.getMetricGroup())
                 .build();
     }
 

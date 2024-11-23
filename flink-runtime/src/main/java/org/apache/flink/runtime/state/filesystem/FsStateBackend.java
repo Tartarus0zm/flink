@@ -596,7 +596,8 @@ public class FsStateBackend extends AbstractFileStateBackend implements Configur
                         env.getExecutionConfig(),
                         isUsingAsynchronousSnapshots(),
                         stateHandles,
-                        cancelStreamRegistry)
+                        cancelStreamRegistry,
+                        env.getMetricGroup())
                 .build();
     }
 

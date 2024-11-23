@@ -19,6 +19,7 @@ package org.apache.flink.contrib.streaming.state;
 
 import org.apache.flink.core.fs.CloseableRegistry;
 import org.apache.flink.core.fs.FSDataInputStream;
+import org.apache.flink.runtime.state.DefaultOperatorStateBackendBuilder;
 import org.apache.flink.runtime.state.StreamStateHandle;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FileUtils;
@@ -28,6 +29,9 @@ import org.apache.flink.util.concurrent.FutureUtils;
 import org.apache.flink.util.function.ThrowingRunnable;
 
 import org.apache.flink.shaded.guava31.com.google.common.collect.Streams;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -41,6 +45,9 @@ import java.util.stream.Stream;
 
 /** Help class for downloading RocksDB state files. */
 public class RocksDBStateDownloader extends RocksDBStateDataTransfer {
+    private static final Logger LOG =
+            LoggerFactory.getLogger(DefaultOperatorStateBackendBuilder.class);
+
     public RocksDBStateDownloader(int restoringThreadNum) {
         super(restoringThreadNum);
     }
@@ -132,6 +139,7 @@ public class RocksDBStateDownloader extends RocksDBStateDataTransfer {
         }
 
         try {
+            long startNanoTime = System.nanoTime();
             FSDataInputStream inputStream = remoteFileHandle.openInputStream();
             closeableRegistry.registerCloseable(inputStream);
 
@@ -149,6 +157,10 @@ public class RocksDBStateDownloader extends RocksDBStateDataTransfer {
                 outputStream.write(buffer, 0, numBytes);
             }
             closeableRegistry.unregisterAndCloseAll(outputStream, inputStream);
+            LOG.info(
+                    "Download rocksdb file: {} cost: {}ns",
+                    restoreFilePath,
+                    System.nanoTime() - startNanoTime);
         } catch (Exception ex) {
             // Quickly close all open streams. This also stops all concurrent downloads because they
             // are registered with the same registry.

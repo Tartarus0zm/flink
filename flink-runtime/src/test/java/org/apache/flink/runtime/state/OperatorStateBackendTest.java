@@ -32,6 +32,7 @@ import org.apache.flink.core.fs.CloseableRegistry;
 import org.apache.flink.core.memory.DataInputView;
 import org.apache.flink.core.memory.DataOutputView;
 import org.apache.flink.core.testutils.OneShotLatch;
+import org.apache.flink.metrics.groups.UnregisteredMetricsGroup;
 import org.apache.flink.runtime.checkpoint.CheckpointOptions;
 import org.apache.flink.runtime.checkpoint.StateObjectCollection;
 import org.apache.flink.runtime.execution.Environment;
@@ -119,7 +120,12 @@ public class OperatorStateBackendTest {
 
         final OperatorStateBackend operatorStateBackend =
                 new DefaultOperatorStateBackendBuilder(
-                                classLoader, cfg, false, emptyStateHandles, new CloseableRegistry())
+                                classLoader,
+                                cfg,
+                                false,
+                                emptyStateHandles,
+                                new CloseableRegistry(),
+                                new UnregisteredMetricsGroup())
                         .build();
 
         ListStateDescriptor<File> stateDescriptor = new ListStateDescriptor<>("test", File.class);
@@ -163,7 +169,8 @@ public class OperatorStateBackendTest {
                                 new ExecutionConfig(),
                                 false,
                                 emptyStateHandles,
-                                new CloseableRegistry())
+                                new CloseableRegistry(),
+                                new UnregisteredMetricsGroup())
                         .build();
 
         ListStateDescriptor<Serializable> stateDescriptor1 =
@@ -697,7 +704,8 @@ public class OperatorStateBackendTest {
                                 new ExecutionConfig(),
                                 true,
                                 emptyStateHandles,
-                                new CloseableRegistry())
+                                new CloseableRegistry(),
+                                new UnregisteredMetricsGroup())
                         .build();
 
         ListStateDescriptor<MutableType> stateDescriptor1 =
@@ -884,7 +892,8 @@ public class OperatorStateBackendTest {
                                 new ExecutionConfig(),
                                 true,
                                 emptyStateHandles,
-                                new CloseableRegistry())
+                                new CloseableRegistry(),
+                                new UnregisteredMetricsGroup())
                         .build();
 
         ListStateDescriptor<MutableType> stateDescriptor1 =
@@ -943,7 +952,8 @@ public class OperatorStateBackendTest {
                                 new ExecutionConfig(),
                                 true,
                                 emptyStateHandles,
-                                new CloseableRegistry())
+                                new CloseableRegistry(),
+                                new UnregisteredMetricsGroup())
                         .build();
 
         ListStateDescriptor<MutableType> stateDescriptor1 =

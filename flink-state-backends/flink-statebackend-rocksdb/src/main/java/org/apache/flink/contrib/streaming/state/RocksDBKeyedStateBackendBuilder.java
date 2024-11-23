@@ -33,6 +33,7 @@ import org.apache.flink.contrib.streaming.state.snapshot.RocksNativeFullSnapshot
 import org.apache.flink.contrib.streaming.state.ttl.RocksDbTtlCompactFiltersManager;
 import org.apache.flink.core.fs.CloseableRegistry;
 import org.apache.flink.metrics.MetricGroup;
+import org.apache.flink.runtime.metrics.MetricNames;
 import org.apache.flink.runtime.query.TaskKvStateRegistry;
 import org.apache.flink.runtime.state.AbstractKeyedStateBackendBuilder;
 import org.apache.flink.runtime.state.BackendBuildingException;
@@ -171,6 +172,7 @@ public class RocksDBKeyedStateBackendBuilder<K> extends AbstractKeyedStateBacken
         this.nativeMetricOptions = new RocksDBNativeMetricOptions();
         this.numberOfTransferingThreads =
                 RocksDBOptions.CHECKPOINT_TRANSFER_THREAD_NUM.defaultValue();
+        metricGroup.gauge(MetricNames.KEY_STATE_RESTORE_DURATION, () -> restoreDuration);
     }
 
     @VisibleForTesting
@@ -324,7 +326,12 @@ public class RocksDBKeyedStateBackendBuilder<K> extends AbstractKeyedStateBacken
                                 kvStateInformation,
                                 registeredPQStates,
                                 ttlCompactFiltersManager);
+
+                long startTimeMillis = System.currentTimeMillis();
                 RocksDBRestoreResult restoreResult = restoreOperation.restore();
+                restoreDuration = System.currentTimeMillis() - startTimeMillis;
+                logger.info(
+                        "Finished to restore rocksdb keyed state, duration: {}ms", restoreDuration);
                 db = restoreResult.getDb();
                 defaultColumnFamilyHandle = restoreResult.getDefaultColumnFamilyHandle();
                 nativeMetricMonitor = restoreResult.getNativeMetricMonitor();

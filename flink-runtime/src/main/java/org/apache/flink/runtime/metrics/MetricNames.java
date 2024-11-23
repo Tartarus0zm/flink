@@ -72,6 +72,11 @@ public class MetricNames {
     public static final String CHECKPOINT_STATE_SIZE = "checkpointBytesStateSize";
     public static final String BYTES_PROCESSED_DURING_ALIGNMENT =
             "checkpointBytesBufferedInAlignment";
+
+    // checkpoint restore
+    public static final String KEY_STATE_RESTORE_DURATION = "keyedStateRestoreDuration";
+    public static final String OPERATOR_STATE_RESTORE_DURATION = "operatorStateRestoreDuration";
+
     public static final String INITIALIZATION_TIME = "initializationTime";
 
     public static final String START_WORKER_FAILURE_RATE = "startWorkFailure" + SUFFIX_RATE;

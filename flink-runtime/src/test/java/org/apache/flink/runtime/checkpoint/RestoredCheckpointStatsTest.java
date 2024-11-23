@@ -50,6 +50,7 @@ public class RestoredCheckpointStatsTest {
         assertEquals(checkpointId, restored.getCheckpointId());
         assertEquals(props, restored.getProperties());
         assertEquals(restoreTimestamp, restored.getRestoreTimestamp());
+        assertEquals(0, restored.getRestoreDuration());
         assertEquals(externalPath, restored.getExternalPath());
     }
 }

@@ -21,6 +21,7 @@ package org.apache.flink.runtime.state.heap;
 import org.apache.flink.api.common.ExecutionConfig;
 import org.apache.flink.api.common.typeutils.TypeSerializer;
 import org.apache.flink.core.fs.CloseableRegistry;
+import org.apache.flink.runtime.metrics.MetricNames;
 import org.apache.flink.runtime.query.TaskKvStateRegistry;
 import org.apache.flink.runtime.state.AbstractKeyedStateBackendBuilder;
 import org.apache.flink.runtime.state.BackendBuildingException;
@@ -51,8 +52,10 @@ import static org.apache.flink.runtime.state.SnapshotExecutionType.SYNCHRONOUS;
 public class HeapKeyedStateBackendBuilder<K> extends AbstractKeyedStateBackendBuilder<K> {
     /** The configuration of local recovery. */
     private final LocalRecoveryConfig localRecoveryConfig;
+
     /** Factory for state that is organized as priority queue. */
     private final HeapPriorityQueueSetFactory priorityQueueSetFactory;
+
     /** Whether asynchronous snapshot is enabled. */
     private final boolean asynchronousSnapshots;
 
@@ -86,6 +89,12 @@ public class HeapKeyedStateBackendBuilder<K> extends AbstractKeyedStateBackendBu
         this.localRecoveryConfig = localRecoveryConfig;
         this.priorityQueueSetFactory = priorityQueueSetFactory;
         this.asynchronousSnapshots = asynchronousSnapshots;
+
+        if (latencyTrackingStateConfig.isEnabled()) {
+            latencyTrackingStateConfig
+                    .getMetricGroup()
+                    .gauge(MetricNames.KEY_STATE_RESTORE_DURATION, () -> restoreDuration);
+        }
     }
 
     @Override
@@ -166,8 +175,12 @@ public class HeapKeyedStateBackendBuilder<K> extends AbstractKeyedStateBackendBu
                             keyContext);
         }
         try {
+            long startTimeMillis = System.currentTimeMillis();
             restoreOperation.restore();
-            logger.info("Finished to build heap keyed state-backend.");
+            restoreDuration = System.currentTimeMillis() - startTimeMillis;
+            logger.info(
+                    "Finished to build heap keyed state-backend. state restore duration: {}ms",
+                    restoreDuration);
         } catch (Exception e) {
             throw new BackendBuildingException("Failed when trying to restore heap backend", e);
         }

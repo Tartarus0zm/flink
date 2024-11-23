@@ -38,6 +38,9 @@ public class RestoredCheckpointStats implements Serializable {
     /** Timestamp when the checkpoint was restored at the coordinator. */
     private final long restoreTimestamp;
 
+    /** Duration when the checkpoint was restored at the coordinator. */
+    private final long restoreDuration;
+
     /** Optional external path. */
     @Nullable private final String externalPath;
 
@@ -54,10 +57,19 @@ public class RestoredCheckpointStats implements Serializable {
             CheckpointProperties props,
             long restoreTimestamp,
             @Nullable String externalPath) {
+        this(checkpointId, props, restoreTimestamp, 0, externalPath);
+    }
 
+    public RestoredCheckpointStats(
+            long checkpointId,
+            CheckpointProperties props,
+            long restoreTimestamp,
+            long restoreDuration,
+            @Nullable String externalPath) {
         this.checkpointId = checkpointId;
         this.props = checkNotNull(props, "Checkpoint Properties");
         this.restoreTimestamp = restoreTimestamp;
+        this.restoreDuration = restoreDuration;
         this.externalPath = externalPath;
     }
 
@@ -86,6 +98,15 @@ public class RestoredCheckpointStats implements Serializable {
      */
     public long getRestoreTimestamp() {
         return restoreTimestamp;
+    }
+
+    /**
+     * Returns the duration when the checkpoint was restored.
+     *
+     * @return Duration when the checkpoint was restored.
+     */
+    public long getRestoreDuration() {
+        return restoreDuration;
     }
 
     /**

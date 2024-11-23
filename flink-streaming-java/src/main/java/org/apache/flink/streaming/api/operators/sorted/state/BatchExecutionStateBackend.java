@@ -69,7 +69,8 @@ public class BatchExecutionStateBackend implements StateBackend {
                         env.getExecutionConfig(),
                         false,
                         stateHandles,
-                        cancelStreamRegistry)
+                        cancelStreamRegistry,
+                        env.getMetricGroup())
                 .build();
     }
 }

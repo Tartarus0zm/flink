@@ -210,7 +210,8 @@ public class CheckpointFailureManagerITCase extends TestLogger {
                     env.getExecutionConfig(),
                     true,
                     stateHandles,
-                    cancelStreamRegistry) {
+                    cancelStreamRegistry,
+                    env.getMetricGroup()) {
                 @Override
                 @SuppressWarnings("unchecked")
                 public DefaultOperatorStateBackend build() {

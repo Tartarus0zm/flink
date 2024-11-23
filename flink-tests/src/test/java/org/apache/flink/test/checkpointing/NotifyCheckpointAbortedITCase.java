@@ -418,7 +418,8 @@ public class NotifyCheckpointAbortedITCase extends TestLogger {
                                 env.getExecutionConfig(),
                                 false,
                                 stateHandles,
-                                cancelStreamRegistry)
+                                cancelStreamRegistry,
+                                env.getMetricGroup())
                         .build();
             }
         }

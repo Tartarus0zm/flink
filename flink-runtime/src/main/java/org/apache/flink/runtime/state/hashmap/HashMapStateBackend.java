@@ -156,7 +156,8 @@ public class HashMapStateBackend extends AbstractStateBackend implements Configu
                         env.getExecutionConfig(),
                         true,
                         stateHandles,
-                        cancelStreamRegistry)
+                        cancelStreamRegistry,
+                        env.getMetricGroup())
                 .build();
     }
 }

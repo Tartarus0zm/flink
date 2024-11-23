@@ -1845,7 +1845,8 @@ public class CheckpointCoordinator {
                 return OptionalLong.of(OperatorCoordinator.NO_CHECKPOINT);
             }
 
-            LOG.info("Restoring job {} from {}.", job, latest);
+            long restoreStartTimeMillis = System.currentTimeMillis();
+            LOG.info("Restoring job {} from {} at {}.", job, latest, restoreStartTimeMillis);
 
             this.forceFullSnapshot = latest.getProperties().isUnclaimed();
 
@@ -1888,6 +1889,7 @@ public class CheckpointCoordinator {
                             latest.getCheckpointID(),
                             latest.getProperties(),
                             restoreTimestamp,
+                            restoreTimestamp - restoreStartTimeMillis,
                             latest.getExternalPointer());
 
             statsTracker.reportRestoredCheckpoint(restored);

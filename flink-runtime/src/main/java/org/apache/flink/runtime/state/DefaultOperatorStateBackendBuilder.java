@@ -20,7 +20,12 @@ package org.apache.flink.runtime.state;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.ExecutionConfig;
 import org.apache.flink.core.fs.CloseableRegistry;
+import org.apache.flink.metrics.MetricGroup;
+import org.apache.flink.runtime.metrics.MetricNames;
 import org.apache.flink.util.IOUtils;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.Collection;
 import java.util.HashMap;
@@ -37,26 +42,38 @@ public class DefaultOperatorStateBackendBuilder
         implements StateBackendBuilder<DefaultOperatorStateBackend, BackendBuildingException> {
     /** The user code classloader. */
     @VisibleForTesting protected final ClassLoader userClassloader;
+
     /** The execution configuration. */
     @VisibleForTesting protected final ExecutionConfig executionConfig;
+
     /** Flag to de/activate asynchronous snapshots. */
     @VisibleForTesting protected final boolean asynchronousSnapshots;
+
     /** State handles for restore. */
     @VisibleForTesting protected final Collection<OperatorStateHandle> restoreStateHandles;
 
     @VisibleForTesting protected final CloseableRegistry cancelStreamRegistry;
+
+    protected long restoreDuration;
+
+    private static final Logger LOG =
+            LoggerFactory.getLogger(DefaultOperatorStateBackendBuilder.class);
 
     public DefaultOperatorStateBackendBuilder(
             ClassLoader userClassloader,
             ExecutionConfig executionConfig,
             boolean asynchronousSnapshots,
             Collection<OperatorStateHandle> stateHandles,
-            CloseableRegistry cancelStreamRegistry) {
+            CloseableRegistry cancelStreamRegistry,
+            MetricGroup metricGroup) {
         this.userClassloader = userClassloader;
         this.executionConfig = executionConfig;
         this.asynchronousSnapshots = asynchronousSnapshots;
         this.restoreStateHandles = stateHandles;
         this.cancelStreamRegistry = cancelStreamRegistry;
+        if (metricGroup != null) {
+            metricGroup.gauge(MetricNames.OPERATOR_STATE_RESTORE_DURATION, () -> restoreDuration);
+        }
     }
 
     @Override
@@ -77,7 +94,10 @@ public class DefaultOperatorStateBackendBuilder
                         registeredBroadcastStates,
                         restoreStateHandles);
         try {
+            long startTimeMillis = System.currentTimeMillis();
             restoreOperation.restore();
+            restoreDuration = System.currentTimeMillis() - startTimeMillis;
+            LOG.info("Operator state restore duration : {} ms", restoreDuration);
         } catch (Exception e) {
             IOUtils.closeQuietly(cancelStreamRegistryForBackend);
             throw new BackendBuildingException(
