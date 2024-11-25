@@ -58,6 +58,9 @@ public class ExecutionFailureHandler {
     /** Number of all restarts happened since this job is submitted. */
     private long numberOfRestarts;
 
+    /** Last gain ${@link #numberOfRestarts},which is used to calculate the increment */
+    private long lastNumberOfRestarts = 0L;
+
     private final Context taskFailureCtx;
     private final Context globalFailureCtx;
     private final Collection<FailureEnricher> failureEnrichers;
@@ -204,5 +207,11 @@ public class ExecutionFailureHandler {
 
     public long getNumberOfRestarts() {
         return numberOfRestarts;
+    }
+
+    public long getNumberOfIncrementRestarts() {
+        final long numberOfIncrementRestarts = Math.max(numberOfRestarts - lastNumberOfRestarts, 0);
+        lastNumberOfRestarts = numberOfRestarts;
+        return numberOfIncrementRestarts;
     }
 }

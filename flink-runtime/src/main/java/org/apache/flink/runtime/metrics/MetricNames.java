@@ -52,6 +52,7 @@ public class MetricNames {
     public static final String NUM_PENDING_TASK_MANAGERS = "numPendingTaskManagers";
     public static final String NUM_TASKS = "numTasks";
 
+    public static final String NUM_INCREMENT_RESTARTS = "numIncrementRestarts";
     public static final String NUM_RESTARTS = "numRestarts";
 
     @Deprecated public static final String FULL_RESTARTS = "fullRestarts";

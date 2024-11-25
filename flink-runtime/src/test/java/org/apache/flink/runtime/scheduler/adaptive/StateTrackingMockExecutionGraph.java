@@ -337,6 +337,19 @@ class StateTrackingMockExecutionGraph implements ExecutionGraph {
     }
 
     @Override
+    public long getFirstRunningTimestamp() {
+        return -1;
+    }
+
+    @Override
+    public long getTotalRestartingMilliseconds() {
+        return -1;
+    }
+
+    @Override
+    public void setLastRestartingTimestamp() {}
+
+    @Override
     public Map<String, OptionalFailure<Accumulator<?, ?>>> aggregateUserAccumulators() {
         throw new UnsupportedOperationException();
     }

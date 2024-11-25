@@ -137,6 +137,12 @@ public interface ExecutionGraph extends AccessExecutionGraph {
      */
     IntermediateResultPartition getResultPartitionOrThrow(final IntermediateResultPartitionID id);
 
+    long getFirstRunningTimestamp();
+
+    long getTotalRestartingMilliseconds();
+
+    void setLastRestartingTimestamp();
+
     /**
      * Merges all accumulator results from the tasks previously executed in the Executions.
      *

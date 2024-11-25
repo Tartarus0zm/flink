@@ -69,6 +69,8 @@ import org.apache.flink.runtime.executiongraph.TaskExecutionStateTransition;
 import org.apache.flink.runtime.executiongraph.failover.FailureHandlingResult;
 import org.apache.flink.runtime.executiongraph.failover.ResultPartitionAvailabilityChecker;
 import org.apache.flink.runtime.executiongraph.metrics.DownTimeGauge;
+import org.apache.flink.runtime.executiongraph.metrics.TotalRestartTimeGauge;
+import org.apache.flink.runtime.executiongraph.metrics.TotalUpTimeGauge;
 import org.apache.flink.runtime.executiongraph.metrics.UpTimeGauge;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionType;
@@ -603,6 +605,12 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
 
     protected abstract long getNumberOfRestarts();
 
+    protected abstract long getNumberOfIncrementRestarts();
+
+    protected void setLastRestartingTimestamp() {
+        executionGraph.setLastRestartingTimestamp();
+    }
+
     protected abstract void restartTasksWithDelay(
             final FailureHandlingResult failureHandlingResult);
 
@@ -767,10 +775,12 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
                 jobManagerJobMetricGroup,
                 executionGraph,
                 this::getNumberOfRestarts,
+                this::getNumberOfIncrementRestarts,
                 deploymentStateTimeMetrics,
                 executionGraph::registerJobStatusListener,
                 executionGraph.getStatusTimestamp(JobStatus.INITIALIZING),
-                jobStatusMetricsSettings);
+                jobStatusMetricsSettings,
+                executionGraph);
         operatorCoordinatorHandler.startAllOperatorCoordinators();
         startSchedulingInternal();
     }
@@ -779,14 +789,22 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
             MetricGroup metrics,
             JobStatusProvider jobStatusProvider,
             Gauge<Long> numberOfRestarts,
+            Gauge<Long> numberOfIncrementRestarts,
             DeploymentStateTimeMetrics deploymentTimeMetrics,
             Consumer<JobStatusListener> jobStatusListenerRegistrar,
             long initializationTimestamp,
-            MetricOptions.JobStatusMetricsSettings jobStatusMetricsSettings) {
+            MetricOptions.JobStatusMetricsSettings jobStatusMetricsSettings,
+            ExecutionGraph executionGraph) {
         metrics.gauge(DownTimeGauge.METRIC_NAME, new DownTimeGauge(jobStatusProvider));
         metrics.gauge(UpTimeGauge.METRIC_NAME, new UpTimeGauge(jobStatusProvider));
         metrics.gauge(MetricNames.NUM_RESTARTS, numberOfRestarts::getValue);
+        metrics.gauge(MetricNames.NUM_INCREMENT_RESTARTS, numberOfIncrementRestarts::getValue);
         metrics.gauge(MetricNames.FULL_RESTARTS, numberOfRestarts::getValue);
+        if (executionGraph != null) {
+            metrics.gauge(
+                    TotalRestartTimeGauge.METRIC_NAME, new TotalRestartTimeGauge(executionGraph));
+            metrics.gauge(TotalUpTimeGauge.METRIC_NAME, new TotalUpTimeGauge(executionGraph));
+        }
 
         final JobStatusMetrics jobStatusMetrics =
                 new JobStatusMetrics(initializationTimestamp, jobStatusMetricsSettings);

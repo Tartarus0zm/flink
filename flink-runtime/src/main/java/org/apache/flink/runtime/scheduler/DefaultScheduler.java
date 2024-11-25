@@ -280,6 +280,11 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
     }
 
     @Override
+    protected long getNumberOfIncrementRestarts() {
+        return executionFailureHandler.getNumberOfIncrementRestarts();
+    }
+
+    @Override
     protected void cancelAllPendingSlotRequestsInternal() {
         getSchedulingTopology()
                 .getVertices()
@@ -624,6 +629,7 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
     private void addVerticesToRestartPending(final Set<ExecutionVertexID> verticesToRestart) {
         verticesWaitingForRestart.addAll(verticesToRestart);
         transitionExecutionGraphState(JobStatus.RUNNING, JobStatus.RESTARTING);
+        setLastRestartingTimestamp();
     }
 
     private void removeVerticesFromRestartPending(final Set<ExecutionVertexID> verticesToRestart) {

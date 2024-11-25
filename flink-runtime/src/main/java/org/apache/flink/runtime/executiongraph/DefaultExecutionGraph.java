@@ -309,6 +309,17 @@ public class DefaultExecutionGraph implements ExecutionGraph, InternalExecutionG
     private KafkaJobExceptionSender exceptionSender;
     private final JobExceptionInfo jobFailureInfo;
 
+    /** Job first running timestamp. */
+    private long firstRunningTimestamp = -1;
+
+    private long totalRunningTimestamp = -1;
+
+    /** Job last restarting timestamp. */
+    private long lastRestartingTimeStamp = -1;
+
+    /** Job total restarting time in milliseconds. */
+    private long totalRestartingMilliseconds = 0;
+
     // --------------------------------------------------------------------------------------------
     //   Constructors
     // --------------------------------------------------------------------------------------------
@@ -631,6 +642,56 @@ public class DefaultExecutionGraph implements ExecutionGraph, InternalExecutionG
     @Override
     public void setJsonPlan(String jsonPlan) {
         this.jsonPlan = jsonPlan;
+    }
+
+    @Override
+    public long getFirstRunningTimestamp() {
+        return firstRunningTimestamp;
+    }
+
+    @Override
+    public long getTotalRestartingMilliseconds() {
+        return totalRestartingMilliseconds;
+    }
+
+    private void updateTotalRunningTimestamp() {
+        for (Execution execution : currentExecutions.values()) {
+            if (!execution.getState().equals(ExecutionState.RUNNING)) {
+                return;
+            }
+        }
+        totalRunningTimestamp = System.currentTimeMillis();
+        LOG.info("Job {} ({}) switched to total RUNNING.", getJobName(), getJobID());
+        updateTotalRestartingTime();
+        setFirstRunningTimestamp();
+    }
+
+    /**
+     * If the {@link JobStatus} changes to {@link JobStatus#RESTARTING} several times before all
+     * task running, only the earliest one will be recorded.
+     */
+    public void setLastRestartingTimestamp() {
+        if (lastRestartingTimeStamp < 0) {
+            lastRestartingTimeStamp = getStatusTimestamp(JobStatus.RESTARTING);
+        }
+    }
+
+    private void updateTotalRestartingTime() {
+        if (lastRestartingTimeStamp > 0) {
+            totalRestartingMilliseconds += totalRunningTimestamp - lastRestartingTimeStamp;
+            lastRestartingTimeStamp = -1;
+        }
+    }
+
+    private void setFirstRunningTimestamp() {
+        if (firstRunningTimestamp < 0) {
+            this.firstRunningTimestamp = getAllTasksRunningTimestamp();
+        }
+    }
+
+    /** Returns the timestamp when all tasks have been running */
+    private long getAllTasksRunningTimestamp() {
+        return totalRunningTimestamp;
     }
 
     @Override
@@ -1443,7 +1504,11 @@ public class DefaultExecutionGraph implements ExecutionGraph, InternalExecutionG
                 return attempt.switchToRecovering();
 
             case RUNNING:
-                return attempt.switchToRunning();
+                boolean success = attempt.switchToRunning();
+                if (success) {
+                    updateTotalRunningTimestamp();
+                }
+                return success;
 
             case FINISHED:
                 // this deserialization is exception-free

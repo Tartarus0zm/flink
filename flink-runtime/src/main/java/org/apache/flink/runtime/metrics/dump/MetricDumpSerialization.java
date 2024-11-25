@@ -274,6 +274,7 @@ public class MetricDumpSerialization {
 
     private static void serializeGauge(
             DataOutput out, QueryScopeInfo info, String name, Gauge<?> gauge) throws IOException {
+
         Object value = gauge.getValue();
         if (value == null) {
             throw new NullPointerException("Value returned by gauge " + name + " was null.");
