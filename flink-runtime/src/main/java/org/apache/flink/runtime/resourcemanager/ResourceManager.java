@@ -106,7 +106,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static org.apache.flink.util.Preconditions.checkNotNull;
-import static org.apache.flink.util.Preconditions.checkState;
 
 /**
  * ResourceManager implementation. The resource manager is responsible for resource de-/allocation
@@ -941,7 +940,10 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
 
     @VisibleForTesting
     String getNodeIdOfTaskManager(ResourceID taskManagerId) {
-        checkState(taskExecutors.containsKey(taskManagerId));
+        if (!taskExecutors.containsKey(taskManagerId)) {
+            log.error("Try to get nodeId of an unregistered taskManager {}", taskManagerId);
+            return BlockedNode.UNKNOWN_NODE;
+        }
         return taskExecutors.get(taskManagerId).getNodeId();
     }
 

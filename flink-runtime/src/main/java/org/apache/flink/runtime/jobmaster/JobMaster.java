@@ -156,7 +156,6 @@ import java.util.stream.Collectors;
 
 import static org.apache.flink.runtime.checkpoint.TaskStateSnapshot.deserializeTaskStateSnapshot;
 import static org.apache.flink.util.Preconditions.checkNotNull;
-import static org.apache.flink.util.Preconditions.checkState;
 
 /**
  * JobMaster implementation. The job master is responsible for the execution of a single {@link
@@ -1759,7 +1758,10 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
     }
 
     private String getNodeIdOfTaskManager(ResourceID taskManagerId) {
-        checkState(registeredTaskManagers.containsKey(taskManagerId));
+        if (!registeredTaskManagers.containsKey(taskManagerId)) {
+            log.error("Try to get nodeId of an unregistered taskManager {}", taskManagerId);
+            return BlockedNode.UNKNOWN_NODE;
+        }
         return registeredTaskManagers.get(taskManagerId).getTaskManagerLocation().getNodeId();
     }
 

@@ -733,7 +733,9 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
         restartTasksWithDelay(
                 FailureHandlingResult.restartable(
                         null,
-                        new FlinkException("Evict the task for it deployed on blocked resource"),
+                        new FlinkException(
+                                "Evict the task for it deployed on blocked resources: "
+                                        + resourceIds),
                         System.currentTimeMillis(),
                         CompletableFuture.completedFuture(Collections.emptyMap()),
                         executionsToRestart,

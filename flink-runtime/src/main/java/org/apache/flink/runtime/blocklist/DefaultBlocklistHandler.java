@@ -168,9 +168,11 @@ public class DefaultBlocklistHandler implements BlocklistHandler, AutoCloseable 
                         blocklistTracker.getAllBlockedNodes());
             } else {
                 log.info(
-                        "Newly added {} blocked nodes. Evicted {} blocked nodes. Total {} blocked nodes currently.",
+                        "Newly added {} blocked nodes. Evicted {} blocked nodes, details: {}."
+                                + " Total {} blocked nodes currently.",
                         newlyAddedNodes.size(),
                         evictedNodes.size(),
+                        evictedNodes,
                         blocklistTracker.getAllBlockedNodes().size());
             }
 
@@ -206,16 +208,21 @@ public class DefaultBlocklistHandler implements BlocklistHandler, AutoCloseable 
         if (!allTaskManagers.isEmpty()) {
             if (log.isDebugEnabled()) {
                 log.debug(
-                        "Blocklist listener: \nNewly added {} blocked task managers, details: {}."
-                                + " Total {} blocked task managers currently, details: {}.",
+                        "Blocklist listener: \nReceived {} blocked task managers, details: {}."
+                                + " Total {} blocked task managers currently, details: {}."
+                                + " Total {} blocked nodes currently, details: {}.",
                         allTaskManagers.size(),
                         allTaskManagers,
+                        blocklistTracker.getAllBlockedTaskManagers().size(),
+                        blocklistTracker.getAllBlockedTaskManagers(),
                         blocklistTracker.getAllBlockedNodes().size(),
                         blocklistTracker.getAllBlockedNodes());
             } else {
                 log.info(
-                        "Newly added {} blocked task managers. Total {} blocked task managers currently.",
+                        "Received {} blocked task managers. Total {} blocked task managers currently."
+                                + " Total {} blocked nodes currently.",
                         allTaskManagers.size(),
+                        blocklistTracker.getAllBlockedTaskManagers().size(),
                         blocklistTracker.getAllBlockedNodes().size());
             }
 
@@ -238,14 +245,10 @@ public class DefaultBlocklistHandler implements BlocklistHandler, AutoCloseable 
         }
 
         if (!evictedNodes.isEmpty()) {
-            if (log.isDebugEnabled()) {
-                log.debug(
-                        "Add {} newly evicted nodes currently, details: {}.",
-                        evictedNodes.size(),
-                        evictedNodes);
-            } else {
-                log.info("Add {} newly evicted nodes currently.", evictedNodes.size());
-            }
+            log.warn(
+                    "Add {} newly evicted nodes currently, details: {}.",
+                    evictedNodes.size(),
+                    evictedNodes);
 
             blocklistContext.blockResources(evictedNodes);
         }

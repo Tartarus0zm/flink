@@ -28,6 +28,8 @@ public class BlockedNode implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
+    public static final String UNKNOWN_NODE = "UNKNOWN";
+
     private final String nodeId;
 
     private final String cause;

@@ -86,8 +86,11 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
     private AddStatus tryAddOrMerge(BlockedNode newNode) {
         checkNotNull(newNode);
         final String nodeId = newNode.getNodeId();
-        final BlockedNode existingNode = blockedNodes.get(nodeId);
+        if (BlockedNode.UNKNOWN_NODE.equals(nodeId)) {
+            return AddStatus.NONE;
+        }
 
+        final BlockedNode existingNode = blockedNodes.get(nodeId);
         if (existingNode == null) {
             if (nodeNumberReachMax(newNode.getBlockedType(), null)) {
                 newNode.setBlockedType(BlocklistContext.BlockedType.PENDING);

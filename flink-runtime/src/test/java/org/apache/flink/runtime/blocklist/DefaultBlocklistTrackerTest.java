@@ -97,6 +97,12 @@ class DefaultBlocklistTrackerTest {
         assertThat(blocklistTracker.getAllBlockedNodes())
                 .containsExactlyInAnyOrder(
                         blockedNode1, blockedNode4Update, blockedNode2Update, blockedNode3Update);
+
+        // Add UNKNOWN node
+        BlockedNode unknownNode = new BlockedNode(BlockedNode.UNKNOWN_NODE, "cause1", 0L);
+        result = blocklistTracker.addNewBlockedNodes(Collections.singletonList(unknownNode));
+        assertThat(result.getNewlyAddedNodes()).hasSize(0);
+        assertThat(result.getMergedNodes()).hasSize(0);
     }
 
     @Test
