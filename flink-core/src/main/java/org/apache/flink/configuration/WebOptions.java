@@ -211,6 +211,14 @@ public class WebOptions {
                     .withDescription(
                             "Timeout for asynchronous operations by the web monitor in milliseconds.");
 
+    /** Timeout for asynchronous operations of metrics updating on web UI in milliseconds. */
+    public static final ConfigOption<Long> METRICS_UPDATE_TIMEOUT =
+            key("web.metrics.fetch.timeout")
+                    .longType()
+                    .defaultValue(30L * 1000L)
+                    .withDescription(
+                            "Timeout for asynchronous operations of metrics updating on web UI in milliseconds.");
+
     // ------------------------------------------------------------------------
 
     /** Not meant to be instantiated. */
