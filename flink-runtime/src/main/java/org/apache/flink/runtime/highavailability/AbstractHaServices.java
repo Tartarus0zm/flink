@@ -332,8 +332,15 @@ public abstract class AbstractHaServices implements HighAvailabilityServices {
 
     @Override
     public boolean jobManagerHasLeadership(JobID jobId) {
-        return leaderElectionService.hasLeadership(
-                getLeaderPathForJobManager(jobId),
-                leaderElectionService.getLeaderSessionID(getLeaderPathForJobManager(jobId)));
+        try {
+            return leaderElectionService
+                    .hasLeadershipAsync(
+                            getLeaderPathForJobManager(jobId),
+                            leaderElectionService.getLeaderSessionID(
+                                    getLeaderPathForJobManager(jobId)))
+                    .get();
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
     }
 }
