@@ -221,7 +221,7 @@ class PekkoUtilsTest {
         final Config config =
                 PekkoUtils.getConfig(configuration, new HostAndPort("localhost", 31337));
 
-        assertThat(config.getString("pekko.remote.startup-timeout")).isEqualTo("1000ms");
+        assertThat(config.getString("pekko.remote.classic.startup-timeout")).isEqualTo("1000ms");
     }
 
     @Test
