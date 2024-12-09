@@ -20,6 +20,8 @@ package org.apache.flink.connector.kafka.sink;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.common.PartitionInfo;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -33,6 +35,7 @@ import java.util.Properties;
  * org.apache.kafka.clients.producer.ProducerRecord}.
  */
 public class DefaultKafkaSinkContext implements KafkaRecordSerializationSchema.KafkaSinkContext {
+    private static final Logger LOG = LoggerFactory.getLogger(DefaultKafkaSinkContext.class);
 
     private final int subtaskId;
     private final int numberOfParallelInstances;
@@ -61,7 +64,22 @@ public class DefaultKafkaSinkContext implements KafkaRecordSerializationSchema.K
     @Override
     public int[] getPartitionsForTopic(String topic) {
         if (needUpdate) {
-            cachedPartitions.clear();
+            try {
+                // Occasional Kafka DNS resolution failure in flink on k8s scenario
+                int[] partitions = fetchPartitionsForTopic(topic);
+                cachedPartitions.clear();
+                cachedPartitions.put(topic, partitions);
+            } catch (Exception kafkaException) {
+                if (cachedPartitions.containsKey(topic)) {
+                    // Reuse the cache, don't update it yet.
+                    LOG.warn(
+                            "Kafka writer partition discovery fail for topic {}, skip it!",
+                            topic,
+                            kafkaException);
+                } else {
+                    throw kafkaException;
+                }
+            }
             needUpdate = false;
         }
         return cachedPartitions.computeIfAbsent(topic, this::fetchPartitionsForTopic);
