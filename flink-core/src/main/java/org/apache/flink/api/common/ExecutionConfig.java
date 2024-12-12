@@ -38,6 +38,7 @@ import org.apache.flink.configuration.RestartStrategyOptions;
 import org.apache.flink.configuration.StateChangelogOptions;
 import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.configuration.description.InlineElement;
+import org.apache.flink.util.FlinkRuntimeException;
 import org.apache.flink.util.Preconditions;
 
 import com.esotericsoftware.kryo.Serializer;
@@ -456,8 +457,16 @@ public class ExecutionConfig implements Serializable, Archiveable<ArchivedExecut
     @PublicEvolving
     public void setRestartStrategy(
             RestartStrategies.RestartStrategyConfiguration restartStrategyConfiguration) {
-        this.restartStrategyConfiguration =
-                Preconditions.checkNotNull(restartStrategyConfiguration);
+        if (configuration.get(RestartStrategyOptions.ENABLE_CONFIG_STRATEGY_THOUGH_SDK)) {
+            this.restartStrategyConfiguration =
+                    Preconditions.checkNotNull(restartStrategyConfiguration);
+        } else {
+            throw new FlinkRuntimeException(
+                    "Flink 不建议您直接通过 Java SDK 配置重启策略, 因为配置重启策略会影响 Flink 本身"
+                            + " SLA 保障相关特性. Flink 已为您配置了默认的基于 failure rate 的重启策略, 若您坚持"
+                            + "配置自定义的重启策略, 可以参考 https://nightlies.apache.org/flink/flink-docs-master/zh/docs/ops/state/task_failure_recovery/#restart-strategies "
+                            + "将其配置在作业运行参数中.");
+        }
     }
 
     /**

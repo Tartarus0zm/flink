@@ -101,6 +101,13 @@ public class RestartStrategyOptions {
                                             code("1 s"))
                                     .build());
 
+    public static final ConfigOption<Boolean> ENABLE_CONFIG_STRATEGY_THOUGH_SDK =
+            ConfigOptions.key(RESTART_STRATEGY_CONFIG_PREFIX + ".config-through-sdk.enable")
+                    .booleanType()
+                    .defaultValue(true)
+                    .withDescription(
+                            "Whether allow user to config the restart strategy through SDK.");
+
     public static final ConfigOption<Integer> RESTART_STRATEGY_FIXED_DELAY_ATTEMPTS =
             ConfigOptions.key(RESTART_STRATEGY_CONFIG_PREFIX + ".fixed-delay.attempts")
                     .intType()
