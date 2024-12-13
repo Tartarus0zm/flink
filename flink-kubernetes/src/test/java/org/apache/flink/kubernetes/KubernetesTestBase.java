@@ -28,7 +28,6 @@ import org.apache.flink.core.testutils.CommonTestUtils;
 import org.apache.flink.kubernetes.configuration.KubernetesConfigOptions;
 import org.apache.flink.kubernetes.configuration.KubernetesDeploymentTarget;
 import org.apache.flink.kubernetes.kubeclient.Fabric8FlinkKubeClient;
-import org.apache.flink.kubernetes.kubeclient.FlinkKubeClient;
 import org.apache.flink.kubernetes.utils.Constants;
 import org.apache.flink.runtime.clusterframework.BootstrapTools;
 import org.apache.flink.util.concurrent.Executors;
@@ -73,7 +72,7 @@ public class KubernetesTestBase {
 
     protected NamespacedKubernetesClient kubeClient;
 
-    protected FlinkKubeClient flinkKubeClient;
+    protected Fabric8FlinkKubeClient flinkKubeClient;
 
     protected void setupFlinkConfig() {
         flinkConfig.setString(KubernetesConfigOptions.NAMESPACE, NAMESPACE);

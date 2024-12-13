@@ -123,6 +123,10 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
         this.masterResourceRef = new AtomicReference<>();
     }
 
+    public NamespacedKubernetesClient getInternalClient() {
+        return internalClient;
+    }
+
     @Override
     public <T extends HasMetadata> void createJobManagerComponent(
             FlinkJobManagerSpecification<T> kubernetesJMSpec) {
@@ -413,7 +417,7 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
             throw new FlinkRuntimeException(
                     String.format("Pod template file %s does not exist.", file));
         }
-        return new KubernetesPod(this.internalClient.pods().load(file).get());
+        return new KubernetesPod(this.internalClient.pods().load(file).item());
     }
 
     @Override
@@ -482,7 +486,7 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
                                                             .editFirstPath()
                                                             .editBackend()
                                                             .editServicePort()
-                                                            .withIntVal(targetPort)
+                                                            .withValue(targetPort)
                                                             .endServicePort()
                                                             .endBackend()
                                                             .endPath()

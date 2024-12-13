@@ -70,7 +70,6 @@ import static org.apache.flink.core.testutils.FlinkAssertions.anyCauseMatches;
 import static org.apache.flink.core.testutils.FlinkAssertions.assertThatChainOfCauses;
 import static org.apache.flink.kubernetes.utils.Constants.CONFIG_FILE_LOG4J_NAME;
 import static org.apache.flink.kubernetes.utils.Constants.CONFIG_FILE_LOGBACK_NAME;
-import static org.apache.flink.kubernetes.utils.Constants.KUBERNETES_ZERO_RESOURCE_VERSION;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
@@ -110,6 +109,7 @@ public class Fabric8FlinkKubeClientTest extends KubernetesClientTestBase {
     protected void setupFlinkConfig() {
         super.setupFlinkConfig();
 
+        flinkConfig.set(KubernetesConfigOptions.USE_LOCAL_CONFIG, true);
         flinkConfig.set(DeploymentOptions.TARGET, KubernetesDeploymentTarget.SESSION.getName());
         flinkConfig.set(
                 KubernetesConfigOptions.CONTAINER_IMAGE_PULL_POLICY, CONTAINER_IMAGE_PULL_POLICY);
@@ -466,8 +466,15 @@ public class Fabric8FlinkKubeClientTest extends KubernetesClientTestBase {
 
     @Test
     void testWatchPodsAndDoCallback() throws Exception {
-        mockPodEventWithLabels(
-                NAMESPACE, TASKMANAGER_POD_NAME, KUBERNETES_ZERO_RESOURCE_VERSION, TESTING_LABELS);
+        final Pod pod =
+                new PodBuilder()
+                        .withNewMetadata()
+                        .withNamespace(NAMESPACE)
+                        .withName(TASKMANAGER_POD_NAME)
+                        .withLabels(TESTING_LABELS)
+                        .withResourceVersion("5668")
+                        .endMetadata()
+                        .build();
         // the count latch for events.
         CompletableFuture<Action> podAddedAction = new CompletableFuture();
         CompletableFuture<Action> podDeletedAction = new CompletableFuture();
@@ -480,6 +487,10 @@ public class Fabric8FlinkKubeClientTest extends KubernetesClientTestBase {
                                 (ignore) -> podModifiedAction.complete(Action.MODIFIED))
                         .build();
         this.flinkKubeClient.watchPodsAndDoCallback(TESTING_LABELS, watchCallbackHandler);
+        Pod newPod = this.flinkKubeClient.getInternalClient().resource(pod).create();
+        newPod.getMetadata().setAnnotations(TESTING_LABELS);
+        this.flinkKubeClient.getInternalClient().resource(newPod).update();
+        this.flinkKubeClient.getInternalClient().resource(newPod).delete();
         assertThat(podAddedAction.get()).isEqualTo(Action.ADDED);
         assertThat(podDeletedAction.get()).isEqualTo(Action.DELETED);
         assertThat(podModifiedAction.get()).isEqualTo(Action.MODIFIED);

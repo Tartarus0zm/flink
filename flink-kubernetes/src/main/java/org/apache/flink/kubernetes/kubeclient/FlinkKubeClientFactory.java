@@ -100,12 +100,19 @@ public class FlinkKubeClientFactory {
                     flinkConfig.getString(KubernetesConfigOptions.ROUTER_ADDRESS));
         }
 
+        boolean isUJobMode =
+                flinkConfig
+                        .get(KubernetesConfigOptions.JOB_MANAGER_COMPONENT_TYPE)
+                        .equals(KubernetesConfigOptions.JobManagerComponentType.UnitedJob);
+
         KwaiKubeClientFactory kwaiKubeClientFactory = new KwaiKubeClientFactory();
-        kwaiKubeClientFactory.init(config, false);
+        kwaiKubeClientFactory.init(
+                config, flinkConfig.getBoolean(KubernetesConfigOptions.USE_LOCAL_CONFIG));
         return (NamespacedKubernetesClient)
                 kwaiKubeClientFactory.getKubernetesClient(
                         flinkConfig.getString(KubernetesConfigOptions.AVAILABILITY_ZONE),
-                        flinkConfig.getString(KubernetesConfigOptions.QUEUE));
+                        flinkConfig.getString(KubernetesConfigOptions.QUEUE),
+                        isUJobMode);
     }
 
     /**

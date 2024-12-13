@@ -82,6 +82,9 @@ class KubernetesClusterClientFactoryTest {
         if (namespace != null) {
             configuration.setString(KubernetesConfigOptions.NAMESPACE, namespace);
         }
+        configuration.setBoolean(KubernetesConfigOptions.USE_LOCAL_CONFIG, true);
+        configuration.set(KubernetesConfigOptions.AVAILABILITY_ZONE, "test-az");
+        configuration.set(KubernetesConfigOptions.QUEUE, "test-queue");
 
         final ClusterClientServiceLoader serviceLoader = new DefaultClusterClientServiceLoader();
         final ClusterClientFactory<String> factory =

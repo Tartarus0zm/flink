@@ -121,12 +121,7 @@ public class KubernetesLeaderElector {
         cancelCurrentLeaderElectionSession();
 
         currentLeaderElectionSession =
-                FutureUtils.supplyAsync(
-                        () -> {
-                            new LeaderElector(kubernetesClient, leaderElectionConfig).run();
-                            return null;
-                        },
-                        executorService);
+                new LeaderElector(kubernetesClient, leaderElectionConfig, executorService).start();
 
         LOG.info(
                 "Triggered leader election on lock {}.", leaderElectionConfig.getLock().describe());

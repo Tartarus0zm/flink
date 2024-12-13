@@ -239,6 +239,9 @@ public class KubernetesConfigOptions {
     public static final ConfigOption<String> AVAILABILITY_ZONE =
             key("kubernetes.availability-zone").stringType().noDefaultValue();
 
+    public static final ConfigOption<Boolean> USE_LOCAL_CONFIG =
+            key("kubernetes.use-local-config").booleanType().defaultValue(false);
+
     public static final ConfigOption<String> QUEUE =
             key("kubernetes.queue").stringType().noDefaultValue();
 
