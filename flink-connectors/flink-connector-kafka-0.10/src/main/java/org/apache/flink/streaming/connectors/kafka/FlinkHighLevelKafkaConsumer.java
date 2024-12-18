@@ -14,7 +14,7 @@ import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.api.java.typeutils.ResultTypeQueryable;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.metrics.Counter;
-import org.apache.flink.runtime.metrics.RecordLatency;
+import org.apache.flink.runtime.metrics.IntervalRecordLatency;
 import org.apache.flink.runtime.state.CheckpointListener;
 import org.apache.flink.runtime.state.FunctionInitializationContext;
 import org.apache.flink.runtime.state.FunctionSnapshotContext;
@@ -105,7 +105,7 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
 
 	private KafkaConsumer<byte[], byte[]> consumer;
 
-	private RecordLatency kafkaToFlinkRecordLatency;
+	private IntervalRecordLatency kafkaToFlinkRecordLatency;
 
 	/** Counter for successful Kafka offset commits. */
 	private transient Counter successfulCommits;
@@ -160,7 +160,7 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
 
 		kafkaToFlinkRecordLatency = getRuntimeContext().getMetricGroup().gauge(
 			KafkaConsumerMetricConstants.KAFKA_TO_FLINK_RECORD_LATENCY,
-			new RecordLatency(128));
+			new IntervalRecordLatency(128));
 		successfulCommits = getRuntimeContext().getMetricGroup().counter(COMMITS_SUCCEEDED_METRICS_COUNTER);
 		failedCommits = getRuntimeContext().getMetricGroup().counter(COMMITS_FAILED_METRICS_COUNTER);
 

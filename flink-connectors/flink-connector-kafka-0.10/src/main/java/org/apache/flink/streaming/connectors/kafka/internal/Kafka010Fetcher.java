@@ -24,8 +24,8 @@ import org.apache.flink.api.common.io.ratelimiting.FlinkConnectorRateLimiter;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.runtime.metrics.IncrementRecordLatency;
 import org.apache.flink.runtime.metrics.IncrementRecordLatencyDistributions;
+import org.apache.flink.runtime.metrics.IntervalRecordLatency;
 import org.apache.flink.runtime.metrics.MetricNames;
-import org.apache.flink.runtime.metrics.RecordLatency;
 import org.apache.flink.streaming.api.functions.source.SourceFunction.SourceContext;
 import org.apache.flink.streaming.api.operators.StreamingRuntimeContext;
 import org.apache.flink.streaming.connectors.kafka.ExtractTimestampFunction;
@@ -69,7 +69,7 @@ import static org.apache.flink.util.Preconditions.checkState;
 @Internal
 public class Kafka010Fetcher<T> extends Kafka09Fetcher<T> {
 
-	private RecordLatency kafkaToFlinkRecordLatency;
+	private IntervalRecordLatency kafkaToFlinkRecordLatency;
 	private long emitCounter = 0;
 
 	private KafkaSourceMetricConfig<T> kafkaSourceMetricConfig = null;
@@ -157,7 +157,7 @@ public class Kafka010Fetcher<T> extends Kafka09Fetcher<T> {
 	private void registerKafkaSourceMetric(MetricGroup subtaskMetricGroup, KafkaSourceMetricConfig<T> kafkaSourceMetricConfig) {
 		this.kafkaToFlinkRecordLatency = subtaskMetricGroup.gauge(
 			KafkaConsumerMetricConstants.KAFKA_TO_FLINK_RECORD_LATENCY,
-			new RecordLatency(128));
+			new IntervalRecordLatency(128));
 
 		if (kafkaSourceMetricConfig != null) {
 			int sampleNumberPerMinute = kafkaSourceMetricConfig.getSampleNumberPerMinute();
