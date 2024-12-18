@@ -1230,9 +1230,6 @@ public class ExecutionConfig implements Serializable, Archiveable<ArchivedExecut
                 .ifPresent(
                         s -> {
                             this.setRestartStrategy(configuration);
-                            // reset RestartStrategies for backward compatibility
-                            this.setRestartStrategy(
-                                    new RestartStrategies.FallbackRestartStrategyConfiguration());
                         });
         configuration
                 .getOptional(PipelineOptions.KRYO_DEFAULT_SERIALIZERS)
@@ -1265,6 +1262,9 @@ public class ExecutionConfig implements Serializable, Archiveable<ArchivedExecut
             }
         }
         this.configuration.addAll(Configuration.fromMap(restartStrategyEntries));
+        // reset RestartStrategies for backward compatibility
+        this.restartStrategyConfiguration =
+                new RestartStrategies.FallbackRestartStrategyConfiguration();
     }
 
     /**

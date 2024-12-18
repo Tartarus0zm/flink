@@ -18,6 +18,7 @@
 
 package org.apache.flink.runtime.rest.messages.taskmanager;
 
+import org.apache.flink.configuration.ConfigConstants;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.instance.HardwareDescription;
@@ -40,7 +41,10 @@ import org.apache.flink.shaded.jackson2.com.fasterxml.jackson.databind.annotatio
 import javax.annotation.Nullable;
 
 import java.io.Serializable;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.Objects;
+import java.util.Optional;
 
 /** Base class containing information for a {@link TaskExecutor}. */
 public class TaskManagerInfo implements ResponseBody, Serializable {
@@ -68,6 +72,16 @@ public class TaskManagerInfo implements ResponseBody, Serializable {
     public static final String FIELD_NAME_MEMORY = "memoryConfiguration";
 
     public static final String FIELD_NAME_BLOCKED = "blocked";
+
+    public static final String FIELD_NAME_SYS_LAB_ONLINE_DIAGNOSIS = "sysLabOnlineDiagnosis";
+
+    public static final String FIELD_NAME_TASK_MANAGER_LOGS = "taskManagerLogs";
+
+    private static final String ENV_SYS_LAB_SERVICE_DEFAULT = "data_arch";
+
+    // config for syslab
+    private static final String ENV_NAME_KUBERNETES_NAMESPACE = "K8S_NAMESPACE";
+    private static final String ENV_KUBERNETES_NAMESPACE_DEFAULT = "dataarch-flink";
 
     private static final long serialVersionUID = 1L;
 
@@ -109,6 +123,12 @@ public class TaskManagerInfo implements ResponseBody, Serializable {
     @JsonInclude(Include.NON_DEFAULT)
     private final boolean blocked;
 
+    @JsonProperty(FIELD_NAME_SYS_LAB_ONLINE_DIAGNOSIS)
+    private final String sysLabOnlineDiagnosisUrl;
+
+    @JsonProperty(FIELD_NAME_TASK_MANAGER_LOGS)
+    private final String taskManagerLogs;
+
     @JsonCreator
     // blocked is Nullable since Jackson will assign null if the field is absent while parsing
     public TaskManagerInfo(
@@ -138,6 +158,23 @@ public class TaskManagerInfo implements ResponseBody, Serializable {
         this.hardwareDescription = Preconditions.checkNotNull(hardwareDescription);
         this.memoryConfiguration = Preconditions.checkNotNull(memoryConfiguration);
         this.blocked = (blocked != null) && blocked;
+        this.sysLabOnlineDiagnosisUrl =
+                "https://syslab.corp.kuaishou.com/jvmDiag/"
+                        + "onlineDiagnosis/diagPanel?service="
+                        + Optional.ofNullable(System.getenv(ConfigConstants.ENV_K8S_SYSLAB_SERVICE))
+                                .orElse(ENV_SYS_LAB_SERVICE_DEFAULT)
+                        + "&runEnv=phy&node=flink_"
+                        + getHostByFlinkAddress()
+                        + "&filter="
+                        + resourceId.getResourceIdString();
+        this.taskManagerLogs =
+                "https://themis-log.corp.kuaishou.com/job/log?url=http://"
+                        + getHostByFlinkAddress()
+                        + ":9316/node/podlogs?podName="
+                        + resourceId.getResourceIdString()
+                        + "&namespace="
+                        + Optional.ofNullable(System.getenv(ENV_NAME_KUBERNETES_NAMESPACE))
+                                .orElse(ENV_KUBERNETES_NAMESPACE_DEFAULT);
     }
 
     public TaskManagerInfo(
@@ -226,6 +263,16 @@ public class TaskManagerInfo implements ResponseBody, Serializable {
     @JsonIgnore
     public boolean getBlocked() {
         return blocked;
+    }
+
+    private String getHostByFlinkAddress() {
+        try {
+            URI uri = new URI(this.address);
+            return uri.getHost();
+        } catch (URISyntaxException e) {
+            // ignore
+        }
+        return "UNKNOWN_HOST";
     }
 
     @Override

@@ -3669,6 +3669,12 @@
               },
               "blocked" : {
                 "type" : "boolean"
+              },
+              "sysLabOnlineDiagnosis" : {
+                "type" : "string"
+              },
+              "taskManagerLogs" : {
+                "type" : "string"
               }
             }
           }
@@ -3931,6 +3937,12 @@
               }
             }
           }
+        },
+        "sysLabOnlineDiagnosis" : {
+          "type" : "string"
+        },
+        "taskManagerLogs" : {
+          "type" : "string"
         }
       }
     }

@@ -25,6 +25,7 @@ export interface TaskManagerDetail {
   path: string;
   dataPort: number;
   timeSinceLastHeartbeat: number;
+  taskManagerLogs: string;
   slotsNumber: number;
   freeSlots: number;
   hardware: Hardware;
@@ -65,6 +66,8 @@ export interface TaskManagersItem {
   path: string;
   dataPort: number;
   timeSinceLastHeartbeat: number;
+  taskManagerLogs: string;
+  sysLabOnlineDiagnosis: string;
   slotsNumber: number;
   freeSlots: number;
   hardware: Hardware;

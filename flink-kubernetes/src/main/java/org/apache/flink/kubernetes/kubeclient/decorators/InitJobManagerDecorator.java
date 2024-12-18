@@ -52,6 +52,10 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
 /** An initializer for the JobManager {@link org.apache.flink.kubernetes.kubeclient.FlinkPod}. */
 public class InitJobManagerDecorator extends AbstractKubernetesStepDecorator {
 
+    // config for syslab
+    private static final String CONFIG_NAME_SYS_LAB_SERVICE = "kwai.syslab.service";
+    private static final String CONFIG_SYS_LAB_SERVICE_DEFAULT = "data_arch";
+
     private final KubernetesJobManagerParameters kubernetesJobManagerParameters;
     private final Configuration flinkConfig;
 
@@ -178,6 +182,12 @@ public class InitJobManagerDecorator extends AbstractKubernetesStepDecorator {
                                                 kubernetesJobManagerParameters
                                                         .getJobManagerMemoryMB())
                                         .getBytes()))
+                .endEnv()
+                .addNewEnv()
+                .withName(ConfigConstants.ENV_K8S_SYSLAB_SERVICE)
+                .withValue(
+                        flinkConfig.getString(
+                                CONFIG_NAME_SYS_LAB_SERVICE, CONFIG_SYS_LAB_SERVICE_DEFAULT))
                 .endEnv();
         getFlinkLogDirEnv().ifPresent(mainContainerBuilder::addToEnv);
         return mainContainerBuilder.build();
