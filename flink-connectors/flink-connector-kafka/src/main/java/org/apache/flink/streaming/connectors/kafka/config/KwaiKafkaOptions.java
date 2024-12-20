@@ -84,4 +84,12 @@ public class KwaiKafkaOptions {
                     .booleanType()
                     .defaultValue(true)
                     .withDescription("Whether to check kafka consumer groupId's prefix 'flink-'.");
+
+    public static final ConfigOption<Duration> KWAI_KAFKA_START_TURN_BACK_TIME =
+            ConfigOptions.key("kwai.kafka.start.turn-back-time")
+                    .durationType()
+                    .noDefaultValue()
+                    .withDescription(
+                            "When user set StartFromTimestamp and set this option, "
+                                    + "the timestamp will be reset to current timestamp - this option.");
 }

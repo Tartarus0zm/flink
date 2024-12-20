@@ -18,10 +18,16 @@
 
 package org.apache.flink.connector.kafka.source.enumerator.initializer;
 
+import org.apache.flink.configuration.GlobalConfiguration;
+import org.apache.flink.streaming.connectors.kafka.config.KwaiKafkaOptions;
+
 import org.apache.kafka.clients.consumer.OffsetAndTimestamp;
 import org.apache.kafka.clients.consumer.OffsetResetStrategy;
 import org.apache.kafka.common.TopicPartition;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
+import java.time.Duration;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
@@ -35,10 +41,15 @@ import java.util.Map;
  */
 class TimestampOffsetsInitializer implements OffsetsInitializer {
     private static final long serialVersionUID = 2932230571773627233L;
+    private static final Logger LOG = LoggerFactory.getLogger(TimestampOffsetsInitializer.class);
     private final long startingTimestamp;
+    private final Duration turnBackTime;
 
     TimestampOffsetsInitializer(long startingTimestamp) {
         this.startingTimestamp = startingTimestamp;
+        turnBackTime =
+                GlobalConfiguration.loadConfiguration()
+                        .get(KwaiKafkaOptions.KWAI_KAFKA_START_TURN_BACK_TIME);
     }
 
     @Override
@@ -55,7 +66,20 @@ class TimestampOffsetsInitializer implements OffsetsInitializer {
         // We need to get the latest offsets before querying offsets by time to ensure that
         // no message is going to be missed.
         Map<TopicPartition, Long> endOffsets = partitionOffsetsRetriever.endOffsets(partitions);
-        partitions.forEach(tp -> startingTimestamps.put(tp, startingTimestamp));
+        long currentStartupOffsetsTimestamp;
+        if (turnBackTime != null && turnBackTime.toMillis() > 0) {
+            currentStartupOffsetsTimestamp = System.currentTimeMillis() - turnBackTime.toMillis();
+            LOG.warn(
+                    "Turn back time is enabled, timestamp reset from {} to {}",
+                    startingTimestamp,
+                    currentStartupOffsetsTimestamp);
+        } else {
+            currentStartupOffsetsTimestamp = startingTimestamp;
+            LOG.warn(
+                    "Turn back time is disabled, start from timestamp {}",
+                    currentStartupOffsetsTimestamp);
+        }
+        partitions.forEach(tp -> startingTimestamps.put(tp, currentStartupOffsetsTimestamp));
         Map<TopicPartition, OffsetAndTimestamp> topicPartitionOffsetAndTimestampMap =
                 partitionOffsetsRetriever.offsetsForTimes(startingTimestamps);
 
@@ -74,5 +98,13 @@ class TimestampOffsetsInitializer implements OffsetsInitializer {
     @Override
     public OffsetResetStrategy getAutoOffsetResetStrategy() {
         return OffsetResetStrategy.LATEST;
+    }
+
+    @Override
+    public boolean isDynamicStartOffset() {
+        if (turnBackTime != null && turnBackTime.toMillis() > 0) {
+            return true;
+        }
+        return false;
     }
 }

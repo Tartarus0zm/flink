@@ -68,6 +68,11 @@ public interface OffsetsInitializer extends Serializable {
      */
     OffsetResetStrategy getAutoOffsetResetStrategy();
 
+    /** if TimestampOffsetsInitializer, maybe enable turn back time. */
+    default boolean isDynamicStartOffset() {
+        return false;
+    }
+
     /**
      * An interface that provides necessary information to the {@link OffsetsInitializer} to get the
      * initial offsets of the Kafka partitions.

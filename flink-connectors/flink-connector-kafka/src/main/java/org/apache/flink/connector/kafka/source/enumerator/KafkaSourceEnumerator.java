@@ -106,6 +106,7 @@ public class KafkaSourceEnumerator
     // this flag will be marked as true if initial partitions are discovered after enumerator starts
     private boolean initialDiscoveryFinished;
     private final int partitionSampleNum;
+    private final Set<Integer> splitsBackReaders;
 
     public KafkaSourceEnumerator(
             KafkaSubscriber subscriber,
@@ -152,6 +153,7 @@ public class KafkaSourceEnumerator
         this.unassignedInitialPartitions =
                 new HashSet<>(kafkaSourceEnumState.unassignedInitialPartitions());
         this.initialDiscoveryFinished = kafkaSourceEnumState.initialDiscoveryFinished();
+        this.splitsBackReaders = new HashSet<>();
     }
 
     /**
@@ -200,7 +202,7 @@ public class KafkaSourceEnumerator
     @Override
     public void addSplitsBack(List<KafkaPartitionSplit> splits, int subtaskId) {
         addPartitionSplitChangeToPendingAssignments(splits);
-
+        splitsBackReaders.add(subtaskId);
         // If the failed subtask has already restarted, we need to assign pending splits to it
         if (context.registeredReaders().containsKey(subtaskId)) {
             assignPendingPartitionSplits(Collections.singleton(subtaskId));
@@ -499,13 +501,17 @@ public class KafkaSourceEnumerator
                     pendingPartitionSplitAssignment.remove(pendingReader);
 
             if (pendingAssignmentForReader != null && !pendingAssignmentForReader.isEmpty()) {
+                // adjust start offset
+                final Set<KafkaPartitionSplit> finalPendingAssignmentForReader =
+                        adjustSplitStartOffset(pendingAssignmentForReader, pendingReader);
+
                 // Put pending assignment into incremental assignment
                 incrementalAssignment
                         .computeIfAbsent(pendingReader, (ignored) -> new ArrayList<>())
-                        .addAll(pendingAssignmentForReader);
+                        .addAll(finalPendingAssignmentForReader);
 
                 // Mark pending partitions as already assigned
-                pendingAssignmentForReader.forEach(
+                finalPendingAssignmentForReader.forEach(
                         split -> {
                             assignedPartitions.add(split.getTopicPartition());
                             unassignedInitialPartitions.remove(split.getTopicPartition());
@@ -529,6 +535,38 @@ public class KafkaSourceEnumerator
                     consumerGroupId);
             pendingReaders.forEach(context::signalNoMoreSplits);
         }
+        splitsBackReaders.removeAll(pendingReaders);
+    }
+
+    private Set<KafkaPartitionSplit> adjustSplitStartOffset(
+            Set<KafkaPartitionSplit> pendingAssignmentForReader, int reader) {
+        // only split reassign need adjust start offset
+        if (startingOffsetInitializer.isDynamicStartOffset()
+                && splitsBackReaders.contains(reader)) {
+            OffsetsInitializer.PartitionOffsetsRetriever offsetsRetriever = getOffsetsRetriever();
+            Set<TopicPartition> tmpUnassignedInitialPartitions =
+                    pendingAssignmentForReader.stream()
+                            .map(KafkaPartitionSplit::getTopicPartition)
+                            .collect(Collectors.toSet());
+            final Map<TopicPartition, Long> startingOffsets =
+                    startingOffsetInitializer.getPartitionOffsets(
+                            tmpUnassignedInitialPartitions, offsetsRetriever);
+            Set<KafkaPartitionSplit> newPendingAssignmentForReader = new HashSet<>();
+            pendingAssignmentForReader.stream()
+                    .forEach(
+                            split -> {
+                                long stopOffset =
+                                        split.getStoppingOffset()
+                                                .orElse(KafkaPartitionSplit.NO_STOPPING_OFFSET);
+                                newPendingAssignmentForReader.add(
+                                        new KafkaPartitionSplit(
+                                                split.getTopicPartition(),
+                                                startingOffsets.get(split.getTopicPartition()),
+                                                stopOffset));
+                            });
+            return newPendingAssignmentForReader;
+        }
+        return pendingAssignmentForReader;
     }
 
     private void checkReaderRegistered(int readerId) {
