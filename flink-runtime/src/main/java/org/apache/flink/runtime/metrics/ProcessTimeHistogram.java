@@ -87,11 +87,7 @@ public class ProcessTimeHistogram implements Histogram {
                                     MAX_RECORDS_TO_SKIP,
                                     Math.max(
                                             MIN_RECORDS_TO_SKIP,
-                                            (int)
-                                                    Math.ceil(
-                                                            interval
-                                                                    * Time.NANOS_PER_MILLISECOND
-                                                                    / avgDuration)));
+                                            (int) Math.ceil(interval / avgDuration)));
             recordsSkipped = 0;
         }
     }
