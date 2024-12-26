@@ -21,6 +21,7 @@ package org.apache.flink.kubernetes.kubeclient.decorators;
 import org.apache.flink.kubernetes.kubeclient.FlinkPod;
 import org.apache.flink.kubernetes.kubeclient.parameters.AbstractKubernetesParameters;
 import org.apache.flink.kubernetes.utils.Constants;
+import org.apache.flink.runtime.util.HadoopUtils;
 import org.apache.flink.util.FileUtils;
 
 import io.fabric8.kubernetes.api.model.ConfigMap;
@@ -34,11 +35,13 @@ import io.fabric8.kubernetes.api.model.Pod;
 import io.fabric8.kubernetes.api.model.PodBuilder;
 import io.fabric8.kubernetes.api.model.Volume;
 import io.fabric8.kubernetes.api.model.VolumeBuilder;
+import org.apache.hadoop.conf.Configuration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -165,8 +168,25 @@ public class HadoopConfMountDecorator extends AbstractKubernetesStepDecorator {
         }
 
         final Map<String, String> data = new HashMap<>();
+        Configuration flinkHadoopConfiguration = new Configuration();
+        boolean foundHadoopConfiguration =
+                HadoopUtils.extractFlinkHadoopConf(
+                        kubernetesParameters.getFlinkConfiguration(),
+                        flinkHadoopConfiguration,
+                        false);
         for (File file : hadoopConfigurationFileItems) {
-            data.put(file.getName(), FileUtils.readFileUtf8(file));
+            String fileContext = FileUtils.readFileUtf8(file);
+            if (foundHadoopConfiguration && file.getName().contains("core-site.xml")) {
+                LOG.info(
+                        "Found flink hadoop configuration and add them to hadoop configmap core-site.xml");
+                flinkHadoopConfiguration.addResource(
+                        new org.apache.hadoop.fs.Path(file.getAbsolutePath()));
+                StringWriter stringWriter = new StringWriter();
+                flinkHadoopConfiguration.writeXml(stringWriter);
+                fileContext = stringWriter.toString();
+                foundHadoopConfiguration = false;
+            }
+            data.put(file.getName(), fileContext);
         }
 
         final ConfigMap hadoopConfigMap =

@@ -119,6 +119,22 @@ public class HadoopUtils {
 
         // Approach 4: Flink configuration
         // add all configuration key with prefix 'flink.hadoop.' in flink conf to hadoop conf
+        foundHadoopConfiguration =
+                extractFlinkHadoopConf(flinkConfiguration, result, foundHadoopConfiguration);
+
+        if (!foundHadoopConfiguration) {
+            LOG.warn(
+                    "Could not find Hadoop configuration via any of the supported methods "
+                            + "(Flink configuration, environment variables).");
+        }
+
+        return result;
+    }
+
+    public static boolean extractFlinkHadoopConf(
+            org.apache.flink.configuration.Configuration flinkConfiguration,
+            Configuration result,
+            boolean foundHadoopConfiguration) {
         for (String key : flinkConfiguration.keySet()) {
             for (String prefix : FLINK_CONFIG_PREFIXES) {
                 if (key.startsWith(prefix)) {
@@ -134,14 +150,7 @@ public class HadoopUtils {
                 }
             }
         }
-
-        if (!foundHadoopConfiguration) {
-            LOG.warn(
-                    "Could not find Hadoop configuration via any of the supported methods "
-                            + "(Flink configuration, environment variables).");
-        }
-
-        return result;
+        return foundHadoopConfiguration;
     }
 
     public static boolean isKerberosSecurityEnabled(UserGroupInformation ugi) {
