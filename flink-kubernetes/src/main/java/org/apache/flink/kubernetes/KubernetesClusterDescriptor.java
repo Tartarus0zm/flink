@@ -118,7 +118,10 @@ public class KubernetesClusterDescriptor implements ClusterDescriptor<String> {
                         new ClusterRetrieveException(
                                 "Could not get the rest endpoint of " + clusterId));
             }
-            if (configuration.contains(KubernetesConfigOptions.INGRESS_PATH_PREFIX)) {
+            if (configuration.contains(KubernetesConfigOptions.INGRESS_PATH_PREFIX)
+                    && !KubernetesConfigOptions.JobManagerComponentType.UnitedJob.equals(
+                            configuration.get(
+                                    KubernetesConfigOptions.JOB_MANAGER_COMPONENT_TYPE))) {
                 String urlPrefix =
                         "/"
                                 + configuration.get(KubernetesConfigOptions.INGRESS_PATH_PREFIX)

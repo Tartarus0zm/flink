@@ -201,11 +201,8 @@ public class KubernetesResourceManagerDriver
         if (isTaskGroupMode) {
             this.taskGroupReconcileCheck =
                     getMainThreadExecutor()
-                            .scheduleWithFixedDelay(
-                                    () ->
-                                            getMainThreadExecutor()
-                                                    .execute(this::reconcileTaskGroupResource),
-                                    taskGroupConciliationInterval.toMilliseconds(),
+                            .schedule(
+                                    this::reconcileTaskGroupResource,
                                     taskGroupConciliationInterval.toMilliseconds(),
                                     TimeUnit.MILLISECONDS);
         }
@@ -236,7 +233,17 @@ public class KubernetesResourceManagerDriver
     }
 
     public void reconcileTaskGroupResource() {
+        LOG.debug("Reconciling task group resource.");
         if (!taskGroupNeedUpdate) {
+            LOG.info(
+                    "Nothing to reconcile, start in next {}",
+                    taskGroupConciliationInterval.toMilliseconds());
+            this.taskGroupReconcileCheck =
+                    getMainThreadExecutor()
+                            .schedule(
+                                    this::reconcileTaskGroupResource,
+                                    taskGroupConciliationInterval.toMilliseconds(),
+                                    TimeUnit.MILLISECONDS);
             return;
         }
 
@@ -280,7 +287,7 @@ public class KubernetesResourceManagerDriver
                                             CompletableFuture<KubernetesWorkerNode> future =
                                                     requestResourceFutures.get(
                                                             taskGroup.getName() + "-" + index);
-                                            if (future.isCancelled()) {
+                                            if (future != null && future.isCancelled()) {
                                                 stopPod(taskGroup.getName() + "-" + index);
                                                 log.info(
                                                         "pod {} is cancelled before create pod finish, stop it.",
@@ -333,6 +340,13 @@ public class KubernetesResourceManagerDriver
                 });
         taskGroupNeedUpdate = false;
         podsToReconcile.clear();
+
+        this.taskGroupReconcileCheck =
+                getMainThreadExecutor()
+                        .schedule(
+                                this::reconcileTaskGroupResource,
+                                taskGroupConciliationInterval.toMilliseconds(),
+                                TimeUnit.MILLISECONDS);
     }
 
     @Override
@@ -576,9 +590,6 @@ public class KubernetesResourceManagerDriver
     }
 
     private void recoverWorkerNodesFromPreviousAttempts() throws ResourceManagerException {
-        if (isTaskGroupMode) {
-            return;
-        }
         List<KubernetesPod> podList =
                 flinkKubeClient.getPodsWithLabels(
                         KubernetesUtils.getTaskManagerSelectors(clusterId));
@@ -770,7 +781,7 @@ public class KubernetesResourceManagerDriver
                             }
                         });
         if (isTaskGroupMode) {
-            long index = Long.parseLong(podName.split("-")[3]);
+            long index = Long.parseLong(podName.substring(podName.lastIndexOf('-') + 1));
             activePods.remove(index);
         }
     }

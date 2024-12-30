@@ -19,6 +19,7 @@
 package org.apache.flink.kubernetes.taskmanager;
 
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.configuration.TaskManagerOptionsInternal;
 import org.apache.flink.kubernetes.utils.Constants;
 import org.apache.flink.runtime.entrypoint.FlinkParseException;
@@ -58,6 +59,14 @@ public class KubernetesTaskExecutorRunner {
                             + "which is used to identify the node where the task manager is located.",
                     Constants.ENV_FLINK_POD_NODE_ID);
             configuration.setString(TaskManagerOptionsInternal.TASK_MANAGER_NODE_ID, nodeId);
+
+            final String resourceID = System.getenv().get(Constants.ENV_FLINK_POD_NAME);
+            Preconditions.checkArgument(
+                    resourceID != null,
+                    "Pod name variable %s not set",
+                    Constants.ENV_FLINK_POD_NAME);
+            configuration.set(TaskManagerOptions.TASK_MANAGER_RESOURCE_ID, resourceID);
+
         } catch (FlinkParseException fpe) {
             LOG.error("Could not load the configuration.", fpe);
             System.exit(TaskManagerRunner.FAILURE_EXIT_CODE);

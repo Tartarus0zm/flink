@@ -202,6 +202,9 @@ public class KubernetesJobManagerFactory {
                                         kubernetesJobManagerParameters.getClusterId()))
                         .withLabels(kubernetesJobManagerParameters.getLabels())
                         .withAnnotations(kubernetesJobManagerParameters.getAnnotations())
+                        .addToAnnotations(
+                                Constants.JOB_SCHEDULE_POLICY_NAME,
+                                kubernetesJobManagerParameters.getClusterId())
                         .build();
         UnitedJobSpec unitedJobSpec = new UnitedJobSpec();
         unitedJobSpec.setManagerTemplate(

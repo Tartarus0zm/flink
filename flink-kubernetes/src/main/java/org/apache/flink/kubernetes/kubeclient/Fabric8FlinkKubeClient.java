@@ -19,6 +19,7 @@
 package org.apache.flink.kubernetes.kubeclient;
 
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.RestOptions;
 import org.apache.flink.kubernetes.configuration.KubernetesConfigOptions;
 import org.apache.flink.kubernetes.configuration.KubernetesLeaderElectionConfiguration;
 import org.apache.flink.kubernetes.kubeclient.decorators.ExternalServiceDecorator;
@@ -33,12 +34,14 @@ import org.apache.flink.kubernetes.kubeclient.resources.KubernetesService;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesTaskGroup;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesWatch;
 import org.apache.flink.kubernetes.kubeclient.services.ServiceType;
+import org.apache.flink.kubernetes.utils.Constants;
 import org.apache.flink.kubernetes.utils.KubernetesUtils;
 import org.apache.flink.runtime.persistence.PossibleInconsistentStateException;
 import org.apache.flink.util.CollectionUtil;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.ExecutorUtils;
 import org.apache.flink.util.FlinkRuntimeException;
+import org.apache.flink.util.StringUtils;
 import org.apache.flink.util.concurrent.FutureUtils;
 
 import io.fabric8.kubernetes.api.model.ConfigMap;
@@ -93,6 +96,7 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
     private final boolean isTaskGroupMode;
     // save the master deployment atomic reference for setting owner reference of task manager pods
     private final AtomicReference<HasMetadata> masterResourceRef;
+    private final Configuration flinkConfig;
 
     public Fabric8FlinkKubeClient(
             Configuration flinkConfig,
@@ -121,6 +125,7 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
                         .get(KubernetesConfigOptions.JOB_MANAGER_COMPONENT_TYPE)
                         .equals(KubernetesConfigOptions.JobManagerComponentType.UnitedJob);
         this.masterResourceRef = new AtomicReference<>();
+        this.flinkConfig = flinkConfig;
     }
 
     public NamespacedKubernetesClient getInternalClient() {
@@ -209,11 +214,30 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
 
     @Override
     public Optional<Endpoint> getRestEndpoint(String clusterId) {
+        if (isTaskGroupMode) {
+            int restPort = this.flinkConfig.getInteger(RestOptions.PORT);
+            Map<String, String> unitedJobLabels =
+                    getOrRequestMasterResource().getMetadata().getLabels();
+            String restAddress =
+                    unitedJobLabels.getOrDefault(
+                            Constants.LABEL_COMPONENT_AM_IP,
+                            flinkConfig.getString(RestOptions.ADDRESS));
+            restPort =
+                    Integer.parseInt(
+                            unitedJobLabels.getOrDefault(
+                                    Constants.LABEL_COMPONENT_AM_PORT, String.valueOf(restPort)));
+            if (StringUtils.isNullOrWhitespaceOnly(restAddress) || restPort <= 0) {
+                return Optional.empty();
+            }
+            return Optional.of(new Endpoint(restAddress, restPort));
+        }
+
         Optional<KubernetesService> restService =
                 getService(ExternalServiceDecorator.getExternalServiceName(clusterId));
         if (!restService.isPresent()) {
             return Optional.empty();
         }
+
         final Service service = restService.get().getInternalResource();
 
         final KubernetesConfigOptions.ServiceExposedType serviceExposedType =

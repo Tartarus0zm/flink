@@ -588,6 +588,7 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
     @Override
     public CompletableFuture<Acknowledge> declareRequiredResources(
             JobMasterId jobMasterId, ResourceRequirements resourceRequirements, Time timeout) {
+        log.info("RM receive the required resources. {}", resourceRequirements);
         final JobID jobId = resourceRequirements.getJobId();
         final JobManagerRegistration jobManagerRegistration = jobManagerRegistrations.get(jobId);
 
