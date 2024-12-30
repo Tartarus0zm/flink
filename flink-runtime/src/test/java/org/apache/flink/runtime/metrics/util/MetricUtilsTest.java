@@ -243,6 +243,75 @@ public class MetricUtilsTest extends TestLogger {
         }
     }
 
+    @Test
+    public void testTruncateOperatorName() {
+        // test operator name is null
+        Assert.assertEquals(MetricUtils.truncateOperatorName(null), null);
+        // test operator name length less than 80
+        final String operatorNameLess = "testOperatorName";
+        Assert.assertEquals(MetricUtils.truncateOperatorName(operatorNameLess), operatorNameLess);
+        // test operator name length less than 80 and end with : Writer
+        final String operatorNameLessEndWithWriter = "testOperatorName: Writer";
+        Assert.assertEquals(
+                MetricUtils.truncateOperatorName(operatorNameLessEndWithWriter),
+                operatorNameLessEndWithWriter);
+        // test operator name length less than 80 and end with : Committer
+        final String operatorNameLessEndWithCommitter = "testOperatorName: Committer";
+        Assert.assertEquals(
+                MetricUtils.truncateOperatorName(operatorNameLessEndWithCommitter),
+                operatorNameLessEndWithCommitter);
+        // test operator name length less than 80 and contains with : Writer
+        final String operatorNameLessAndContainsWriter = "test: WriterOperatorName";
+        Assert.assertEquals(
+                MetricUtils.truncateOperatorName(operatorNameLessAndContainsWriter),
+                operatorNameLessAndContainsWriter);
+        // test operator name length less than 80 and contains with : Committer
+        final String operatorNameLessAndContainsCommitter = "test: CommitterOperatorName";
+        Assert.assertEquals(
+                MetricUtils.truncateOperatorName(operatorNameLessAndContainsCommitter),
+                operatorNameLessAndContainsCommitter);
+
+        // test operator name length more than 80
+        final String operatorNameMore =
+                "testLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongOperatorName";
+        final String expectedOperatorNameMore =
+                "testLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLong";
+        Assert.assertEquals(
+                MetricUtils.truncateOperatorName(operatorNameMore), expectedOperatorNameMore);
+
+        // test operator name length more than 80 and end with : Writer
+        final String operatorNameMoreEndWithWriter =
+                "testLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongOperatorName: Writer";
+        final String expectedOperatorNameMoreEndWithWriter =
+                "testLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLong: Writer";
+        Assert.assertEquals(
+                MetricUtils.truncateOperatorName(operatorNameMoreEndWithWriter),
+                expectedOperatorNameMoreEndWithWriter);
+
+        // test operator name length more than 80 and end with : Committer
+        final String operatorNameMoreEndWithCommitter =
+                "testLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongOperatorName: Committer";
+        final String expectedOperatorNameMoreEndWithCommitter =
+                "testLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongL: Committer";
+        Assert.assertEquals(
+                MetricUtils.truncateOperatorName(operatorNameMoreEndWithCommitter),
+                expectedOperatorNameMoreEndWithCommitter);
+
+        // test operator name length more than 80 and contains with : Writer
+        final String operatorNameMoreAndContainsWriter =
+                "testLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLong: WriterOperatorName";
+        Assert.assertEquals(
+                MetricUtils.truncateOperatorName(operatorNameMoreAndContainsWriter),
+                expectedOperatorNameMore);
+
+        // test operator name length more than 80 and contains with : Committer
+        final String operatorNameMoreAndContainsCommitter =
+                "testLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLong: CommitterOperatorName";
+        Assert.assertEquals(
+                MetricUtils.truncateOperatorName(operatorNameMoreAndContainsCommitter),
+                expectedOperatorNameMore);
+    }
+
     // --------------- utility methods and classes ---------------
 
     /**

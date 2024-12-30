@@ -19,6 +19,7 @@
 package org.apache.flink.runtime.metrics.groups;
 
 import org.apache.flink.api.common.JobID;
+import org.apache.flink.configuration.ConfigConstants;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.MetricOptions;
 import org.apache.flink.metrics.Metric;
@@ -213,9 +214,9 @@ public class TaskMetricGroupTest extends TestLogger {
                 taskMetricGroup.getOrAddOperator(originalName);
 
         String storedName = operatorMetricGroup.getScopeComponents()[0];
-        Assert.assertEquals(TaskMetricGroup.METRICS_OPERATOR_NAME_MAX_LENGTH, storedName.length());
+        Assert.assertEquals(ConfigConstants.METRICS_OPERATOR_NAME_MAX_LENGTH, storedName.length());
         Assert.assertEquals(
-                originalName.substring(0, TaskMetricGroup.METRICS_OPERATOR_NAME_MAX_LENGTH),
+                originalName.substring(0, ConfigConstants.METRICS_OPERATOR_NAME_MAX_LENGTH),
                 storedName);
         registry.closeAsync().get();
     }
