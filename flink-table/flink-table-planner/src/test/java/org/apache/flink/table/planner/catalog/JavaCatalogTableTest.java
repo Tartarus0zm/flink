@@ -156,8 +156,8 @@ public class JavaCatalogTableTest extends TableTestBase {
         testUtil.verifyExecPlan(table);
     }
 
-    @TestTemplate
-    void testTimeAttributeOfView() {
+    @Test
+    public void testTimeAttributeOfView() {
         if (!streamingMode) {
             // time attributes not supported in batch
             return;
@@ -176,6 +176,50 @@ public class JavaCatalogTableTest extends TableTestBase {
                         + "     TIMECOL => DESCRIPTOR(ts),\n"
                         + "     SIZE => INTERVAL '10' MINUTES))\n"
                         + "GROUP BY window_start, window_end");
+    }
+
+    @Test
+    public void testTimeAttributeOfViewSelect() {
+        if (!streamingMode) {
+            // time attributes not supported in batch
+            return;
+        }
+        TableTestUtil testUtil = getTestUtil();
+        TableEnvironment tableEnvironment = testUtil.getTableEnv();
+        tableEnvironment.registerCatalog("cat", new CustomCatalog("cat"));
+        tableEnvironment.executeSql(
+                "CREATE TABLE `cat`.`default`.`t`("
+                        + " order_id INT, "
+                        + " customer_id INT, "
+                        + " product_id INT, "
+                        + " product_ids ARRAY<INT>, "
+                        + " ts TIMESTAMP_LTZ(3), WATERMARK FOR ts AS ts) "
+                        + "WITH ('connector' = 'datagen')");
+        tableEnvironment.executeSql(
+                "CREATE VIEW `cat`.`default`.v AS "
+                        + "SELECT `o`.`order_id`, `o`.`customer_id`, `pids`.`product_id`, `o`.`ts`\n"
+                        + "FROM `cat`.`default`.`t` AS `o`\n"
+                        + "CROSS JOIN UNNEST(`o`.`product_ids`) AS `pids` (`product_id`)");
+        testUtil.verifyExecPlan("SELECT * FROM `cat`.`default`.v");
+    }
+
+    @Test
+    public void testShowCreateViewUsesCorrectColumnNames() {
+        TableTestUtil testUtil = getTestUtil();
+        TableEnvironment tableEnvironment = testUtil.getTableEnv();
+        tableEnvironment.registerCatalog("cat", new CustomCatalog("cat"));
+        tableEnvironment.executeSql(
+                "CREATE VIEW `cat`.`default`.v (`customer_id`, `product_id`) AS " + "SELECT 1, 1");
+        String result =
+                tableEnvironment
+                        .executeSql("SHOW CREATE VIEW `cat`.`default`.v")
+                        .collect()
+                        .next()
+                        .getFieldAs(0);
+        assertThat(result)
+                .isEqualTo(
+                        "CREATE VIEW `cat`.`default`.`v`(`customer_id`, `product_id`) as\n"
+                                + "SELECT 1, 1");
     }
 
     private static class CustomCatalog extends GenericInMemoryCatalog {
