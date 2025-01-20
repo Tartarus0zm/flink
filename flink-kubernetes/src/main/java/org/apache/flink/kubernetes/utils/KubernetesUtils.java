@@ -167,17 +167,6 @@ public class KubernetesUtils {
     }
 
     /**
-     * Get {@link vo.io.kwai.batch.v1alpha1.TaskGroup} selectors for the current Flink cluster.
-     *
-     * @return Task manager labels.
-     */
-    public static Map<String, String> getTaskGroupSelectors(String clusterId) {
-        final Map<String, String> labels = getCommonLabels(clusterId);
-        labels.put(Constants.LABEL_COMPONENT_KEY, Constants.LABEL_COMPONENT_TASK_GROUP);
-        return Collections.unmodifiableMap(labels);
-    }
-
-    /**
      * Get task manager selectors for the current Flink cluster. They could be used to watch the
      * pods status.
      *

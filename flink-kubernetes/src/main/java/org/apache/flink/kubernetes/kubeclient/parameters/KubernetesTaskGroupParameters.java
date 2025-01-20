@@ -66,7 +66,7 @@ public class KubernetesTaskGroupParameters extends AbstractKubernetesParameters 
     }
 
     public Map<String, String> getSelectors() {
-        return KubernetesUtils.getTaskGroupSelectors(getClusterId());
+        return KubernetesUtils.getTaskManagerSelectors(getClusterId());
     }
 
     @Override

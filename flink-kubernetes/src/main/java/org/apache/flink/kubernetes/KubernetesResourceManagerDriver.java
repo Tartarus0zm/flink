@@ -625,7 +625,7 @@ public class KubernetesResourceManagerDriver
 
         List<KubernetesTaskGroup> taskGroupsWithLabels =
                 flinkKubeClient.getTaskGroupsWithLabels(
-                        KubernetesUtils.getTaskGroupSelectors(clusterId));
+                        KubernetesUtils.getTaskManagerSelectors(clusterId));
 
         Preconditions.checkState(
                 taskGroupsWithLabels.size() <= 1,
@@ -638,7 +638,8 @@ public class KubernetesResourceManagerDriver
                     taskGroupsWithLabels.get(0));
             taskGroups.put(taskExecutorProcessSpec, taskGroupsWithLabels.get(0));
             activePods.clear();
-            activePods.addAll(recoverActivePods(taskGroupsWithLabels.get(0).getIndexNumbers()));
+            activePods.addAll(
+                    recoverActivePods(taskGroupsWithLabels.get(0).getCreatedIndexNumbers()));
         }
     }
 

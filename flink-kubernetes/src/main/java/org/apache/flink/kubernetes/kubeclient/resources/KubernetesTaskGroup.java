@@ -45,6 +45,10 @@ public class KubernetesTaskGroup extends KubernetesResource<TaskGroup> {
         return (PodTemplateSpec) getInternalResource().getSpec().getTemplate().getValue();
     }
 
+    public List<String> getCreatedIndexNumbers() {
+        return getInternalResource().getStatus().getCreatedIndexNumbers();
+    }
+
     @Override
     public String toString() {
         return "TaskGroup{" + getName() + "," + getIndexNumbers() + "}";
