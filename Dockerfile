@@ -26,7 +26,6 @@ ENV PATH=$FLINK_HOME/bin:$HADOOP_HOME/bin:$PATH
 ENV HADOOP_COMMON_HOME=/software/clients/hadoop
 ENV LD_LIBRARY_PATH=$HADOOP_COMMON_HOME/lib/native
 ENV MALLOC_ARENA_MAX=4
-ENV MALLOC_CONF=tcache:true,dirty_decay_ms:10000,muzzy_decay_ms:10000,narenas:3
 
 # Install Flink
 ADD flink-dist/target/flink-*-SNAPSHOT-bin/flink-* $FLINK_HOME
