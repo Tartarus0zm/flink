@@ -1002,7 +1002,7 @@ public class Task
 
         File parentDir = new File(System.getenv("PWD") + "/" + DOWNLOAD_FILE_DIR);
         if (!parentDir.exists()) {
-            Preconditions.checkState(parentDir.mkdirs());
+            Preconditions.checkState(parentDir.mkdirs() || parentDir.exists());
         }
 
         return KubernetesCommonUtils.isKubernetesExecutionMode(taskManagerConfig.getConfiguration())

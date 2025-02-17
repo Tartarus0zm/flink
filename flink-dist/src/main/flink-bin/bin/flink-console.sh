@@ -60,30 +60,13 @@ initKwsEnv() {
         region_path="${KWS_CONFIG_AUTH_PATH[$region]}"
         echo "The request url: $KWS_AUTH_ADDRESS$region_path"
 
-        response=""
-        retry=0
-        code_regex='"code":([0-9]+)'
-        code="-1"
         # Send a POST request to get the kws sign
-        while [[ $retry -lt 3 ]]; do
-            response=$(curl -s -X POST -H "Content-Type: application/json; charset=utf-8" -d "$request_body" "$KWS_AUTH_ADDRESS$region_path")
-            echo "response $retry: $response"
-            if [[ $response =~ $code_regex ]]; then
-                code=${BASH_REMATCH[1]}
-                if [ "$code" = "0" ]; then
-                    break
-                fi
-            fi
-            sleep 0.5
-            retry=$((retry+1))
-        done
+        response=$(postRequest "application/json; charset=utf-8" "$request_body" "$KWS_AUTH_ADDRESS$region_path" 3 0.5)
 
         credential_regex='"credential":"([^"]*)"'
         credential=""
-        if [[ "$code" = "0" ]]; then
-            if [[ $response =~ $credential_regex ]]; then
-                credential=${BASH_REMATCH[1]}
-            fi
+        if [[ $response =~ $credential_regex ]]; then
+            credential=${BASH_REMATCH[1]}
         fi
 
         export KWS_SERVICE_CREDENTIAL="$credential"

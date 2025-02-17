@@ -620,6 +620,49 @@ public class KubernetesConfigOptions {
                             Constants.CONFIG_FILE_LOG4J_CONSOLE_NAME)
                     .withDescription("The config files name of log needed by job");
 
+    public static final ConfigOption<String> RESTART_POLICY_OF_UNITED_JOB =
+            key("kubernetes.jobmanager.united-job.restart-policy")
+                    .stringType()
+                    .defaultValue(Constants.RESTART_POLICY_OF_NEVER)
+                    .withDescription(
+                            "The restart policy of united-job which control how to restart the jobmanager when it exit");
+
+    public static final ConfigOption<Boolean> JOB_MANAGER_LIVENESS_PROBE_ENABLE =
+            key("kubernetes.jobmanager.liveness-probe.enable")
+                    .booleanType()
+                    .defaultValue(true)
+                    .withDescription(
+                            "Whether enable the liveness probe to detect and restart the suspended jobmanager");
+
+    public static final ConfigOption<Integer> JOB_MANAGER_LIVENESS_PROBE_INITIAL_DELAY_SECONDS =
+            key("kubernetes.jobmanager.liveness-probe.initial-delay-seconds")
+                    .intType()
+                    .defaultValue(60)
+                    .withDescription(
+                            "Number of seconds after the container has started before startup, liveness or readiness probes are initiated.");
+
+    public static final ConfigOption<Integer> JOB_MANAGER_LIVENESS_PROBE_PERIOD_SECONDS =
+            key("kubernetes.jobmanager.liveness-probe.period-seconds")
+                    .intType()
+                    .defaultValue(20)
+                    .withDescription(
+                            "How often (in seconds) to perform the probe. "
+                                    + "If the value of periodSeconds is greater than initialDelaySeconds then the initialDelaySeconds will be ignored.");
+
+    public static final ConfigOption<Integer> JOB_MANAGER_LIVENESS_PROBE_TIMEOUT_SECONDS =
+            key("kubernetes.jobmanager.liveness-probe.timeout-seconds")
+                    .intType()
+                    .defaultValue(3)
+                    .withDescription("Number of seconds after which the probe times out.");
+
+    public static final ConfigOption<Integer> JOB_MANAGER_LIVENESS_PROBE_FAILURE_THRESHOLD =
+            key("kubernetes.jobmanager.liveness-probe.failure-threshold")
+                    .intType()
+                    .defaultValue(12)
+                    .withDescription(
+                            "After a probe fails failureThreshold times in a row, "
+                                    + "Kubernetes considers that the overall check has failed: the container is not ready/healthy/live.");
+
     private static String getDefaultFlinkImage() {
         // The default container image that ties to the exact needed versions of both Flink and
         // Scala.

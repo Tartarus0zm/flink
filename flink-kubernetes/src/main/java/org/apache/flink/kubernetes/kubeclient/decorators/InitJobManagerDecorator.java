@@ -95,6 +95,7 @@ public class InitJobManagerDecorator extends AbstractKubernetesStepDecorator {
                 .withServiceAccountName(serviceAccountName)
                 .withHostNetwork(kubernetesJobManagerParameters.isHostNetworkEnabled())
                 .withDnsPolicy(dnsPolicy)
+                .withRestartPolicy(kubernetesJobManagerParameters.getRestartPolicy())
                 .endSpec();
 
         // Merge fields

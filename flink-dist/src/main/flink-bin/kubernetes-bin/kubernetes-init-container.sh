@@ -37,22 +37,8 @@ getFileFromCacheAgent() {
         request_body="{\"applicationId\":\"$app_id\",\"podName\":\"$_FLINK_POD_NAME\",\"user\":\"$HADOOP_USER_NAME\",\"storeType\":\"$CACHE_AGENT_STORE_TYPE\",\"visibility\":\"$CACHE_AGENT_VISIBILITY\",\"requestUrl\":\"$request_url\",\"checkSum\":\"$checksum\",\"linkName\":\"$jar_name\",\"targetDir\":\"$LOCAL_DIRS\",\"resourceType\":\"$CACHE_AGENT_RESOURCE_TYPE\"}"
         echo "request body: $request_body"
 
-        code_regex='"code":([0-9]+)'
-        code="-1"
         # Send a POST request to get the kws sign
-        echo curl -X POST -H "Content-Type: $CACHE_AGENT_HTTP_REQUEST_PROPERTY" -d "$request_body" "$CACHE_AGENT_ADDRESS"
-        while [[ $retry -lt "$CACHE_AGENT_HTTP_RETRY_TIMES" ]]; do
-            response=$(curl -X POST -H "Content-Type: $CACHE_AGENT_HTTP_REQUEST_PROPERTY" -d "$request_body" "$CACHE_AGENT_ADDRESS")
-            echo "response $retry: $response"
-            if [[ $response =~ $code_regex ]]; then
-                code=${BASH_REMATCH[1]}
-                if [ "$code" = "0" ]; then
-                    break
-                fi
-            fi
-            sleep 0.5
-            retry=$((retry + 1))
-        done
+        postRequest "$CACHE_AGENT_HTTP_REQUEST_PROPERTY" "$request_body" "$CACHE_AGENT_ADDRESS" "$CACHE_AGENT_HTTP_RETRY_TIMES" 0.5
     done
 }
 

@@ -219,36 +219,16 @@ class KubernetesJobManagerFactoryTest extends KubernetesJobManagerTestBase {
                         .getTemplate()
                         .getSpec();
 
-        assertThat(resultPodSpec.getContainers()).hasSize(1);
-        assertThat(resultPodSpec.getServiceAccountName()).isEqualTo(SERVICE_ACCOUNT_NAME);
-        assertThat(resultPodSpec.getVolumes()).hasSize(3);
-
-        final Container resultedMainContainer = resultPodSpec.getContainers().get(0);
-        assertThat(resultedMainContainer.getName()).isEqualTo(Constants.MAIN_CONTAINER_NAME);
-        assertThat(resultedMainContainer.getImage()).isEqualTo(CONTAINER_IMAGE);
-        assertThat(resultedMainContainer.getImagePullPolicy())
-                .isEqualTo(CONTAINER_IMAGE_PULL_POLICY.name());
-
-        assertThat(resultedMainContainer.getEnv()).hasSize(6);
-        assertThat(resultedMainContainer.getEnv().stream())
-                .anyMatch(envVar -> envVar.getName().equals("key1"));
-
-        assertThat(resultedMainContainer.getPorts()).hasSize(3);
-
-        final Map<String, Quantity> requests = resultedMainContainer.getResources().getRequests();
-        assertThat(requests.get("cpu").getAmount()).isEqualTo(Double.toString(JOB_MANAGER_CPU));
-        assertThat(requests.get("memory").getAmount())
-                .isEqualTo(String.valueOf(JOB_MANAGER_MEMORY));
-
-        assertThat(resultedMainContainer.getCommand()).hasSize(2);
-        // The args list is [bash, -c, 'java -classpath $FLINK_CLASSPATH ...'].
-        assertThat(resultedMainContainer.getArgs()).hasSize(3);
-
-        assertThat(resultedMainContainer.getVolumeMounts()).hasSize(3);
+        assertThat(resultPodSpec.getRestartPolicy()).isEqualTo(Constants.RESTART_POLICY_OF_ALWAYS);
+        checkPodSpec(resultPodSpec);
     }
 
     @Test
     void testUnitedPodSpec() throws IOException {
+        flinkConfig.set(
+                KubernetesConfigOptions.JOB_MANAGER_COMPONENT_TYPE,
+                KubernetesConfigOptions.JobManagerComponentType.UnitedJob);
+
         this.kubernetesUnitedJobSpecification =
                 KubernetesJobManagerFactory.buildKubernetesUnitedJobSpecification(
                         new FlinkPod.Builder().build(), kubernetesJobManagerParameters);
@@ -261,9 +241,19 @@ class KubernetesJobManagerFactoryTest extends KubernetesJobManagerTestBase {
                                         .getValue())
                         .getSpec();
 
+        assertThat(resultPodSpec.getRestartPolicy()).isEqualTo(Constants.RESTART_POLICY_OF_NEVER);
+        checkPodSpec(resultPodSpec);
+
+        flinkConfig.set(
+                KubernetesConfigOptions.JOB_MANAGER_COMPONENT_TYPE,
+                KubernetesConfigOptions.JobManagerComponentType.Deployment);
+    }
+
+    private static void checkPodSpec(PodSpec resultPodSpec) {
         assertThat(resultPodSpec.getContainers()).hasSize(1);
         assertThat(resultPodSpec.getServiceAccountName()).isEqualTo(SERVICE_ACCOUNT_NAME);
         assertThat(resultPodSpec.getVolumes()).hasSize(3);
+        assertThat(resultPodSpec.getDnsPolicy()).isEqualTo(Constants.DNS_POLICY_DEFAULT);
 
         final Container resultedMainContainer = resultPodSpec.getContainers().get(0);
         assertThat(resultedMainContainer.getName()).isEqualTo(Constants.MAIN_CONTAINER_NAME);
@@ -287,36 +277,6 @@ class KubernetesJobManagerFactoryTest extends KubernetesJobManagerTestBase {
         assertThat(resultedMainContainer.getArgs()).hasSize(3);
 
         assertThat(resultedMainContainer.getVolumeMounts()).hasSize(3);
-    }
-
-    private static void checkPodSpec(PodSpec resultPodSpec) {
-        assertThat(resultPodSpec.getContainers()).hasSize(1);
-        assertThat(resultPodSpec.getServiceAccountName()).isEqualTo(SERVICE_ACCOUNT_NAME);
-        assertThat(resultPodSpec.getVolumes()).hasSize(1);
-
-        final Container resultedMainContainer = resultPodSpec.getContainers().get(0);
-        assertThat(resultedMainContainer.getName()).isEqualTo(Constants.MAIN_CONTAINER_NAME);
-        assertThat(resultedMainContainer.getImage()).isEqualTo(CONTAINER_IMAGE);
-        assertThat(resultedMainContainer.getImagePullPolicy())
-                .isEqualTo(CONTAINER_IMAGE_PULL_POLICY.name());
-
-        assertThat(resultedMainContainer.getEnv()).hasSize(6);
-        assertThat(
-                        resultedMainContainer.getEnv().stream()
-                                .anyMatch(envVar -> envVar.getName().equals("key1")))
-                .isTrue();
-
-        assertThat(resultedMainContainer.getPorts()).hasSize(3);
-
-        final Map<String, Quantity> requests = resultedMainContainer.getResources().getRequests();
-        assertThat(requests.get("cpu").getAmount()).isEqualTo(Double.toString(JOB_MANAGER_CPU));
-        assertThat(requests.get("memory").getAmount())
-                .isEqualTo(String.valueOf(JOB_MANAGER_MEMORY));
-
-        assertThat(resultedMainContainer.getCommand()).hasSize(2);
-        assertThat(resultedMainContainer.getArgs()).hasSize(4);
-
-        assertThat(resultedMainContainer.getVolumeMounts()).hasSize(1);
     }
 
     @Test

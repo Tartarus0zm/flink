@@ -20,6 +20,7 @@ package org.apache.flink.kubernetes;
 
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.BlobServerOptions;
+import org.apache.flink.configuration.ConfigConstants;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.GlobalConfiguration;
 import org.apache.flink.configuration.JobManagerOptions;
@@ -58,8 +59,10 @@ import org.apache.flink.runtime.resourcemanager.exceptions.ResourceManagerExcept
 import org.apache.flink.runtime.util.ResourceManagerUtils;
 import org.apache.flink.runtime.util.config.memory.ProcessMemoryUtils;
 import org.apache.flink.util.ExceptionUtils;
+import org.apache.flink.util.FileUtils;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.Preconditions;
+import org.apache.flink.util.StringUtils;
 import org.apache.flink.util.concurrent.FutureUtils;
 
 import io.fabric8.kubernetes.client.KubernetesClientException;
@@ -69,6 +72,7 @@ import org.slf4j.LoggerFactory;
 import javax.annotation.Nullable;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -197,6 +201,7 @@ public class KubernetesResourceManagerDriver
         updateUnitedJobLabelForExposeRestService();
         recoverTaskGroupsFromPreviousAttempts();
         recoverWorkerNodesFromPreviousAttempts();
+        persistRestPortOnDisk();
 
         if (isTaskGroupMode) {
             this.taskGroupReconcileCheck =
@@ -209,9 +214,32 @@ public class KubernetesResourceManagerDriver
         this.running = true;
     }
 
+    /**
+     * Persist rest port to local for other application can get it.
+     *
+     * @throws IOException \
+     */
+    private void persistRestPortOnDisk() throws IOException {
+        final String localDirs = System.getenv(ConfigConstants.ENV_K8S_LOCAL_DIRS);
+        if (StringUtils.isNullOrWhitespaceOnly(localDirs)) {
+            LOG.warn("Kubernetes local directory is empty. Skipping persist.");
+            return;
+        }
+
+        int restPort = flinkConfig.getInteger(RestOptions.PORT);
+        File restPortFile = new File(localDirs + File.separator + Constants.REST_PORT_LOCAL_FILE);
+
+        if (restPortFile.exists()) {
+            restPortFile.delete();
+        }
+        restPortFile.createNewFile();
+        FileUtils.writeFileUtf8(restPortFile, Integer.toString(restPort));
+    }
+
     private void updateUnitedJobLabelForExposeRestService() {
         Map<String, String> labels = new HashMap<>();
         int restPort = ResourceManagerUtils.parseRestBindPortFromWebInterfaceUrl(webInterfaceUrl);
+        flinkConfig.setInteger(RestOptions.PORT, restPort);
         labels.put(LABEL_COMPONENT_AM_POD_NAME, AM_POD_NAME);
         labels.put(LABEL_COMPONENT_AM_IP, AM_POD_IP);
         labels.put(LABEL_COMPONENT_AM_PORT, String.valueOf(restPort));
@@ -372,12 +400,29 @@ public class KubernetesResourceManagerDriver
 
         try {
             flinkKubeClient.close();
+            deleteRestPortOnDisk();
         } catch (Exception e) {
             exception = ExceptionUtils.firstOrSuppressed(e, exception);
         }
 
         if (exception != null) {
             throw exception;
+        }
+    }
+
+    private void deleteRestPortOnDisk() {
+        final String localDirs = System.getenv(ConfigConstants.ENV_K8S_LOCAL_DIRS);
+        if (StringUtils.isNullOrWhitespaceOnly(localDirs)) {
+            LOG.warn("Kubernetes local directory is empty. Skipping delete rest port.");
+            return;
+        }
+
+        File restPortFile = new File(localDirs + File.separator + Constants.REST_PORT_LOCAL_FILE);
+        if (restPortFile.exists()) {
+            LOG.info(
+                    "Deleting rest port file {} when stopping kubernetes resource manager driver",
+                    restPortFile.getAbsolutePath());
+            restPortFile.delete();
         }
     }
 
@@ -659,7 +704,6 @@ public class KubernetesResourceManagerDriver
 
         if (flinkConfig.getString(KubernetesConfigOptions.INGRESS_PATH_PREFIX) != null) {
             // update ingress service port
-            flinkConfig.setInteger(RestOptions.PORT, restPort);
             flinkKubeClient
                     .updateIngressServicePort(IngressDecorator.getIngressName(clusterId), restPort)
                     .get();

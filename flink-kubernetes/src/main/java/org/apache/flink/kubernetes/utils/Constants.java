@@ -109,6 +109,7 @@ public class Constants {
     public static final int MAXIMUM_CHARACTERS_OF_CLUSTER_ID = 45;
 
     public static final String RESTART_POLICY_OF_NEVER = "Never";
+    public static final String RESTART_POLICY_OF_ALWAYS = "Always";
 
     // Constants for Kubernetes high availability
     public static final String LEADER_ADDRESS_KEY = "address";
@@ -136,6 +137,9 @@ public class Constants {
     public static final String KUBERNETES_INIT_CONTAINER_SCRIPT_PATH =
             DEFAULT_FLINK_BIN_DIR + "/kubernetes-init-container.sh";
 
+    public static final String KUBERNETES_LIVENESS_PROBE_SCRIPT_PATH =
+            DEFAULT_FLINK_BIN_DIR + "/kubernetes-liveness-probe.sh";
+
     public static final String ENV_TM_JVM_MEM_OPTS = "FLINK_TM_JVM_MEM_OPTS";
 
     // "resourceVersion="0" is any resource version.It saves time to access etcd and improves
@@ -153,4 +157,6 @@ public class Constants {
     public static final String LABEL_COMPONENT_AM_PORT = "kwai.io/am-ui-port";
     public static final String LABEL_COMPONENT_AM_IP = "kwai.io/am-ui-ip";
     public static final String LABEL_COMPONENT_AM_POD_NAME = "kwai.io/am-pod-name";
+
+    public static final String REST_PORT_LOCAL_FILE = "rest-port";
 }

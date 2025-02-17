@@ -186,6 +186,7 @@ CACHE_AGENT_STORE_TYPE_BLOBSTORE="BLOBSTORE"                    # File stored as
 CACHE_AGENT_STORE_TYPE_HDFS="HDFS"                              # File stored as a hdfs file
 # Kwai kws kauth path to request
 declare -A DEFAULT_KWS_AUTH_PATH=(["HB1"]="/rest/platformSecurity/buildCredential" ["HB2"]="/rest/hb2/platformSecurity/buildCredential" ["HN1"]="/rest/hn/platformSecurity/buildCredential" ["SGP"]="/rest/sgp/platformSecurity/buildCredential")
+DEFAULT_JOB_MANAGER_LIVENESS_PROBE_TIMEOUT_SECONDS=3
 
 ########################################################################################################################
 # CONFIG KEYS: The default values can be overwritten by the following keys in conf/flink-conf.yaml
@@ -225,6 +226,7 @@ KEY_CACHE_AGENT_REQUEST_PROPERTY="cache-agent.http.request.property"
 KEY_CACHE_AGENT_HTTP_RETRY_TIMES="cache-agent.http.retry.times"
 KEY_JOB_BLOB_JARS="pipeline.blob-jars"
 KEY_JOB_HDFS_JARS="pipeline.hdfs-jars"
+KEY_JOB_MANAGER_LIVENESS_PROBE_TIMEOUT_SECONDS="kubernetes.jobmanager.liveness-probe.timeout-seconds"
 
 ########################################################################################################################
 # PATHS AND CONFIG
@@ -552,6 +554,10 @@ if [ -z "$JOB_JARS" ]; then
     JOB_JARS=$(readFromConfig ${KEY_JOB_JARS} "" "$YAML_CONF")
 fi
 
+if [ -z "$JOB_MANAGER_LIVENESS_PROBE_TIMEOUT_SECONDS" ]; then
+    JOB_MANAGER_LIVENESS_PROBE_TIMEOUT_SECONDS=$(readFromConfig ${KEY_JOB_MANAGER_LIVENESS_PROBE_TIMEOUT_SECONDS} "$DEFAULT_JOB_MANAGER_LIVENESS_PROBE_TIMEOUT_SECONDS" "$YAML_CONF")
+fi
+
 # Auxiliary function which extracts the name of host from a line which
 # also potentially includes topology information and the taskManager type
 extractHostName() {
@@ -735,3 +741,32 @@ parseJmArgsAndExportLogs() {
 parseTmArgsAndExportLogs() {
   parseResourceParamsAndExportLogs GET_TM_RESOURCE_PARAMS "$@"
 }
+
+postRequest() {
+    local request_property=$1
+    local request_body=$2
+    local request_url=$3
+    local retry_times=$4
+    local sleep_interval=$5
+
+    echo curl -X POST -H "Content-Type: $request_property" -d "$request_body" "$request_url"
+    code_regex='"code":([0-9]+)'
+    code="-1"
+    retry=0
+    while [[ $retry -lt "$retry_times" ]]; do
+        response=$(curl -X POST -H "Content-Type: $request_property" -d "$request_body" "$request_url")
+        echo "response $retry: $response"
+        if [[ $response =~ $code_regex ]]; then
+            code=${BASH_REMATCH[1]}
+            if [ "$code" = "0" ]; then
+                break
+            fi
+        fi
+        sleep "$sleep_interval"
+        retry=$((retry + 1))
+    done
+
+    return "$response"
+}
+
+

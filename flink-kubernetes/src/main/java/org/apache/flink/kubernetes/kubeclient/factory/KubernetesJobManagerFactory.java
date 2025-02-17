@@ -35,6 +35,7 @@ import org.apache.flink.kubernetes.kubeclient.decorators.InternalServiceDecorato
 import org.apache.flink.kubernetes.kubeclient.decorators.JobSchedulePolicyJobManagerDecorator;
 import org.apache.flink.kubernetes.kubeclient.decorators.KerberosMountDecorator;
 import org.apache.flink.kubernetes.kubeclient.decorators.KubernetesStepDecorator;
+import org.apache.flink.kubernetes.kubeclient.decorators.LivenessProbeJobManagerDecorator;
 import org.apache.flink.kubernetes.kubeclient.decorators.MountSecretsDecorator;
 import org.apache.flink.kubernetes.kubeclient.decorators.PodTemplateMountDecorator;
 import org.apache.flink.kubernetes.kubeclient.parameters.KubernetesJobManagerParameters;
@@ -137,6 +138,8 @@ public class KubernetesJobManagerFactory {
                                 new ExternalServiceDecorator(kubernetesJobManagerParameters),
                                 new IngressDecorator(kubernetesJobManagerParameters),
                                 new JobSchedulePolicyJobManagerDecorator(
+                                        kubernetesJobManagerParameters),
+                                new LivenessProbeJobManagerDecorator(
                                         kubernetesJobManagerParameters)));
 
         Configuration configuration = kubernetesJobManagerParameters.getFlinkConfiguration();

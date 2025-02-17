@@ -18,6 +18,7 @@
 
 package org.apache.flink.kubernetes.kubeclient.parameters;
 
+import org.apache.flink.configuration.ConfigOption;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.DeploymentOptionsInternal;
 import org.apache.flink.kubernetes.configuration.KubernetesConfigOptions;
@@ -209,5 +210,21 @@ public abstract class AbstractKubernetesParameters implements KubernetesParamete
 
     public List<String> getLogsFileName() {
         return flinkConfig.get(KubernetesConfigOptions.LOGS_FILE_NAME);
+    }
+
+    public boolean isUJob() {
+        return flinkConfig
+                .get(KubernetesConfigOptions.JOB_MANAGER_COMPONENT_TYPE)
+                .equals(KubernetesConfigOptions.JobManagerComponentType.UnitedJob);
+    }
+
+    public String getRestartPolicy() {
+        return isUJob()
+                ? flinkConfig.getString(KubernetesConfigOptions.RESTART_POLICY_OF_UNITED_JOB)
+                : Constants.RESTART_POLICY_OF_ALWAYS;
+    }
+
+    public Integer getIntegerFromConfig(ConfigOption<Integer> key) {
+        return flinkConfig.getInteger(key);
     }
 }

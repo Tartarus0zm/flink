@@ -15,6 +15,10 @@
           <option name="issueRegexp" value="#(\d+)" />
           <option name="linkRegexp" value="https://github.com/apache/flink/pull/$1" />
         </IssueNavigationLink>
+        <IssueNavigationLink>
+          <option name="issueRegexp" value="T(\d+)" />
+          <option name="linkRegexp" value="https://team.corp.kuaishou.com/web/task/T$1" />
+        </IssueNavigationLink>
       </list>
     </option>
   </component>
