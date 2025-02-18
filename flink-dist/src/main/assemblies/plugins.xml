@@ -32,6 +32,13 @@
 		<!-- Metrics -->
 
 		<file>
+			<source>../flink-metrics/flink-metrics-kafka-gateway/target/flink-metrics-kafka-gateway-${project.version}.jar</source>
+			<outputDirectory>plugins/metrics-kafka-gateway/</outputDirectory>
+			<destName>flink-metrics-kafka-gateway.jar</destName>
+			<fileMode>0644</fileMode>
+		</file>
+
+		<file>
 			<source>../flink-metrics/flink-metrics-jmx/target/flink-metrics-jmx-${project.version}.jar</source>
 			<outputDirectory>plugins/metrics-jmx/</outputDirectory>
 			<destName>flink-metrics-jmx.jar</destName>
