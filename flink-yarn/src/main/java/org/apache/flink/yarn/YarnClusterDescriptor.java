@@ -31,6 +31,7 @@ import org.apache.flink.client.program.ClusterClientProvider;
 import org.apache.flink.client.program.rest.RestClusterClient;
 import org.apache.flink.configuration.ConfigConstants;
 import org.apache.flink.configuration.ConfigKeys;
+import org.apache.flink.configuration.ConfigOption;
 import org.apache.flink.configuration.ConfigUtils;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.CoreOptions;
@@ -1162,11 +1163,17 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
 	private List<Path> getRemoteSharedPaths(Configuration configuration) throws IOException, FlinkException {
 		final List<Path> providedLibDirs = new ArrayList<>();
 
+		if (configuration.contains(YarnConfigOptions.PROVIDED_LIB_DIRS_BENCHMARK)) {
+			configuration.set(YarnConfigOptions.PROVIDED_LIB_DIRS, configuration.get(YarnConfigOptions.PROVIDED_LIB_DIRS_BENCHMARK));
+		}
+
 		providedLibDirs.addAll(ConfigUtils.decodeListFromConfig(
 			configuration, YarnConfigOptions.PROVIDED_LIB_DIRS, Path::new));
+		LOG.info("Provided lib dirs after 'yarn.provided.lib.dirs': {}", providedLibDirs);
 
 		providedLibDirs.addAll(ConfigUtils.decodeListFromConfig(
 			configuration, PipelineOptions.REMOTE_JARS, Path::new));
+		LOG.info("Provided lib dirs after 'pipeline.remote-jars': {}", providedLibDirs);
 
 		for (Path path : providedLibDirs) {
 			if (!Utils.isRemotePath(path.toString())) {

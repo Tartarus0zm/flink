@@ -271,6 +271,15 @@ public class YarnConfigOptions {
 				"they doesn't need to be downloaded every time for each application. An example could be " +
 				"hdfs://$namenode_address/path/of/flink/lib");
 
+	public static final ConfigOption<List<String>> PROVIDED_LIB_DIRS_BENCHMARK =
+		key("yarn.provided.benchmark.lib.dirs")
+			.stringType()
+			.asList()
+			.noDefaultValue()
+			.withDescription("A semicolon-separated list of pre-provided library directories, similar to yarn.provided.lib.dirs. " +
+				"This parameter should only be assigned when used for Flink benchmark testing.");
+
+
 	public static final ConfigOption<Long> SLOW_CONTAINER_CHECK_SEC =
 		key("yarn.slow-container.check.sec")
 			.defaultValue(60L)
