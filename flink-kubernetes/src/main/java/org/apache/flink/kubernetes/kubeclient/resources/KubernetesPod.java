@@ -19,15 +19,26 @@
 package org.apache.flink.kubernetes.kubeclient.resources;
 
 import org.apache.flink.annotation.VisibleForTesting;
+import org.apache.flink.kubernetes.KubernetesResourceManagerDriver;
+import org.apache.flink.runtime.resourcemanager.exceptions.ResourceManagerException;
 
 import io.fabric8.kubernetes.api.model.ContainerStateTerminated;
 import io.fabric8.kubernetes.api.model.Pod;
 
 import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /** Represent KubernetesPod resource in kubernetes. */
 public class KubernetesPod extends KubernetesResource<Pod> {
+
+    /**
+     * This pattern should be updated when {@link
+     * KubernetesResourceManagerDriver#TASK_MANAGER_POD_FORMAT} changed.
+     */
+    private static final Pattern TASK_MANAGER_POD_PATTERN =
+            Pattern.compile("\\S+-taskmanager-([\\d]+)-([\\d]+)");
 
     public KubernetesPod(Pod pod) {
         super(pod);
@@ -101,6 +112,16 @@ public class KubernetesPod extends KubernetesResource<Pod> {
                             getInternalResource().getStatus().getMessage()));
         }
         return sb.toString();
+    }
+
+    public long getIndex() throws ResourceManagerException {
+        Matcher matcher = TASK_MANAGER_POD_PATTERN.matcher(getName());
+        if (matcher.find()) {
+            return Long.parseLong(matcher.group(2));
+        } else {
+            throw new ResourceManagerException(
+                    "Error to parse KubernetesWorkerNode index from " + getName() + ".");
+        }
     }
 
     /** The phase of a Pod, high-level summary of where the Pod is in its lifecycle. */

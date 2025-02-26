@@ -63,4 +63,14 @@ public class KubernetesWorkerNode implements ResourceIDRetrievable {
                     "Error to parse KubernetesWorkerNode from " + resourceID + ".");
         }
     }
+
+    public long getIndex() throws ResourceManagerException {
+        Matcher matcher = TASK_MANAGER_POD_PATTERN.matcher(resourceID.toString());
+        if (matcher.find()) {
+            return Long.parseLong(matcher.group(2));
+        } else {
+            throw new ResourceManagerException(
+                    "Error to parse KubernetesWorkerNode index from " + resourceID + ".");
+        }
+    }
 }

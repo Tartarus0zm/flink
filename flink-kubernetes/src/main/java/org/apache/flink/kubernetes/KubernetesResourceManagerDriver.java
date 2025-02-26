@@ -142,7 +142,7 @@ public class KubernetesResourceManagerDriver
 
     private final boolean isTaskGroupMode;
 
-    private boolean taskGroupNeedUpdate;
+    private boolean taskGroupUpdateTaskScheduled;
 
     private final TaskExecutorProcessSpec taskExecutorProcessSpec;
 
@@ -164,7 +164,7 @@ public class KubernetesResourceManagerDriver
         this.taskGroups = new HashMap<>();
         this.activePods = new ArrayList<>();
         this.podsToReconcile = new ArrayList<>();
-        this.taskGroupNeedUpdate = false;
+        this.taskGroupUpdateTaskScheduled = false;
         this.taskGroupConciliationInterval =
                 Time.milliseconds(
                         flinkConfig
@@ -202,15 +202,6 @@ public class KubernetesResourceManagerDriver
         recoverTaskGroupsFromPreviousAttempts();
         recoverWorkerNodesFromPreviousAttempts();
         persistRestPortOnDisk();
-
-        if (isTaskGroupMode) {
-            this.taskGroupReconcileCheck =
-                    getMainThreadExecutor()
-                            .schedule(
-                                    this::reconcileTaskGroupResource,
-                                    taskGroupConciliationInterval.toMilliseconds(),
-                                    TimeUnit.MILLISECONDS);
-        }
         this.running = true;
     }
 
@@ -261,20 +252,7 @@ public class KubernetesResourceManagerDriver
     }
 
     public void reconcileTaskGroupResource() {
-        LOG.debug("Reconciling task group resource.");
-        if (!taskGroupNeedUpdate) {
-            LOG.debug(
-                    "Nothing to reconcile, start in next {}",
-                    taskGroupConciliationInterval.toMilliseconds());
-            this.taskGroupReconcileCheck =
-                    getMainThreadExecutor()
-                            .schedule(
-                                    this::reconcileTaskGroupResource,
-                                    taskGroupConciliationInterval.toMilliseconds(),
-                                    TimeUnit.MILLISECONDS);
-            return;
-        }
-
+        LOG.info("Reconciling task group resource.");
         KubernetesTaskGroup taskGroup =
                 Preconditions.checkNotNull(taskGroups.get(taskExecutorProcessSpec));
 
@@ -381,15 +359,8 @@ public class KubernetesResourceManagerDriver
                                         return null;
                                     }));
                 });
-        taskGroupNeedUpdate = false;
         podsToReconcile.clear();
-
-        this.taskGroupReconcileCheck =
-                getMainThreadExecutor()
-                        .schedule(
-                                this::reconcileTaskGroupResource,
-                                taskGroupConciliationInterval.toMilliseconds(),
-                                TimeUnit.MILLISECONDS);
+        taskGroupUpdateTaskScheduled = false;
     }
 
     @Override
@@ -577,8 +548,6 @@ public class KubernetesResourceManagerDriver
                 "Currently the fine-grained resource management is not supported, "
                         + "and there should be one and only one task group in the cluster.");
 
-        taskGroupNeedUpdate = true;
-
         Long newPod = currentMaxPodId++;
 
         final CompletableFuture<KubernetesWorkerNode> requestResourceFuture =
@@ -589,13 +558,23 @@ public class KubernetesResourceManagerDriver
         activePods.add(newPod);
         podsToReconcile.add(newPod);
 
+        if (!taskGroupUpdateTaskScheduled) {
+            taskGroupUpdateTaskScheduled = true;
+            this.taskGroupReconcileCheck =
+                    getMainThreadExecutor()
+                            .schedule(
+                                    this::reconcileTaskGroupResource,
+                                    taskGroupConciliationInterval.toMilliseconds(),
+                                    TimeUnit.MILLISECONDS);
+            log.info("Begin schedule reconciliation task for TaskGroup {}.", taskGroup.getName());
+        }
+
         log.info(
                 "Will update TaskGroup with name {} in next reconciliation period and request numbers {} new maxPodId {}, number of pending pod requests {}.",
                 taskGroup.getName(),
                 1,
                 currentMaxPodId - 1,
                 requestResourceFutures.size());
-
         return requestResourceFuture;
     }
 
@@ -616,6 +595,13 @@ public class KubernetesResourceManagerDriver
         final String podName = worker.getResourceID().toString();
 
         log.info("Stopping TaskManager pod {}.", podName);
+        if (isTaskGroupMode) {
+            try {
+                activePods.remove(worker.getIndex());
+            } catch (ResourceManagerException e) {
+                log.error("Failed to remove pod index {} from task group indexes.", podName, e);
+            }
+        }
 
         stopPod(podName);
     }
@@ -825,6 +811,14 @@ public class KubernetesResourceManagerDriver
 
         getResourceEventHandler()
                 .onWorkerTerminated(new ResourceID(podName), pod.getTerminatedDiagnostics());
+        if (isTaskGroupMode) {
+            try {
+                activePods.remove(pod.getIndex());
+                log.debug("TaskManager pod {} is removed from task group.", podName);
+            } catch (ResourceManagerException e) {
+                log.error("Failed to remove pod index {} from task group indexes.", podName, e);
+            }
+        }
         stopPod(podName);
     }
 
@@ -840,10 +834,6 @@ public class KubernetesResourceManagerDriver
                                         throwable);
                             }
                         });
-        if (isTaskGroupMode) {
-            long index = Long.parseLong(podName.substring(podName.lastIndexOf('-') + 1));
-            activePods.remove(index);
-        }
     }
 
     private Optional<KubernetesWatch> watchTaskManagerPods() throws Exception {
