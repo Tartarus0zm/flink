@@ -51,6 +51,10 @@ public class KubernetesTaskGroup extends KubernetesResource<TaskGroup> {
 
     @Override
     public String toString() {
-        return "TaskGroup{" + getName() + "," + getIndexNumbers() + "}";
+        return "TaskGroup: "
+                + getName()
+                + System.lineSeparator()
+                + "   indexNumber: "
+                + getIndexNumbers();
     }
 }

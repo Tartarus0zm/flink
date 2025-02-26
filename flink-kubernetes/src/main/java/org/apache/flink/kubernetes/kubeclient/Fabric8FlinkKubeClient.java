@@ -554,15 +554,12 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
 
                     if (LOG.isDebugEnabled()) {
                         LOG.debug(
-                                "Start to creating taskgroup with metadata {}{}with spec {}",
-                                taskGroup.getInternalResource().getMetadata(),
+                                "Start to creating taskgroup with spec {}{}",
                                 System.lineSeparator(),
-                                taskGroup.getInternalResource().getSpec());
+                                KubernetesUtils.tryToGetPrettyPrintYaml(
+                                        taskGroup.getInternalResource()));
                     } else {
-                        LOG.info(
-                                "Start to creating taskgroup {} with index {}",
-                                taskGroup.getName(),
-                                taskGroup.getIndexNumbers());
+                        LOG.info("Start to creating taskgroup {}", taskGroup);
                     }
 
                     internalClient
