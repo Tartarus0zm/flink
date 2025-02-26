@@ -263,7 +263,7 @@ public class KubernetesResourceManagerDriver
     public void reconcileTaskGroupResource() {
         LOG.debug("Reconciling task group resource.");
         if (!taskGroupNeedUpdate) {
-            LOG.info(
+            LOG.debug(
                     "Nothing to reconcile, start in next {}",
                     taskGroupConciliationInterval.toMilliseconds());
             this.taskGroupReconcileCheck =
@@ -277,6 +277,21 @@ public class KubernetesResourceManagerDriver
 
         KubernetesTaskGroup taskGroup =
                 Preconditions.checkNotNull(taskGroups.get(taskExecutorProcessSpec));
+
+        podsToReconcile.removeIf(
+                index -> {
+                    CompletableFuture<KubernetesWorkerNode> future =
+                            requestResourceFutures.get(taskGroup.getName() + "-" + index);
+                    if (future != null && future.isCancelled()) {
+                        log.info(
+                                "Pod {} is cancelled before create task-group, just remove it from indexes.",
+                                taskGroup.getName() + "-" + index);
+                        activePods.remove(index);
+                        return true;
+                    }
+                    return false;
+                });
+
         taskGroup.setIndexNumbers(generateCurrentTaskGroupIndices());
 
         log.info(
@@ -318,7 +333,7 @@ public class KubernetesResourceManagerDriver
                                             if (future != null && future.isCancelled()) {
                                                 stopPod(taskGroup.getName() + "-" + index);
                                                 log.info(
-                                                        "pod {} is cancelled before create pod finish, stop it.",
+                                                        "Pod {} is cancelled before create pod finish, stop it.",
                                                         taskGroup.getName() + "-" + index);
                                             } else {
                                                 log.info(
