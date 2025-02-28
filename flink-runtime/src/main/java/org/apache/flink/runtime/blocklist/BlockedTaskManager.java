@@ -39,6 +39,8 @@ public class BlockedTaskManager implements Serializable {
 
     private BlocklistContext.BlockedType blockedType;
 
+    private final boolean shouldUpdateBlocklist;
+
     @VisibleForTesting
     public BlockedTaskManager(
             String nodeId, ResourceID resourceId, String cause, long endTimestamp) {
@@ -51,11 +53,22 @@ public class BlockedTaskManager implements Serializable {
             String cause,
             long endTimestamp,
             BlocklistContext.BlockedType blockedType) {
+        this(nodeId, resourceId, cause, endTimestamp, blockedType, true);
+    }
+
+    public BlockedTaskManager(
+            String nodeId,
+            ResourceID resourceId,
+            String cause,
+            long endTimestamp,
+            BlocklistContext.BlockedType blockedType,
+            boolean shouldUpdateBlocklist) {
         this.nodeId = nodeId;
         this.resourceId = resourceId;
         this.cause = cause;
         this.endTimestamp = endTimestamp;
         this.blockedType = blockedType;
+        this.shouldUpdateBlocklist = shouldUpdateBlocklist;
     }
 
     public String getNodeId() {
@@ -80,6 +93,10 @@ public class BlockedTaskManager implements Serializable {
 
     public void setBlockedType(BlocklistContext.BlockedType blockedType) {
         this.blockedType = blockedType;
+    }
+
+    public boolean shouldUpdateBlocklist() {
+        return shouldUpdateBlocklist;
     }
 
     @Override

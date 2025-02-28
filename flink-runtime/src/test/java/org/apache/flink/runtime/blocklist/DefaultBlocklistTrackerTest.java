@@ -483,6 +483,58 @@ class DefaultBlocklistTrackerTest {
     }
 
     @Test
+    void testAddNewBlockedTaskManagers_taskManagerNotUpgrading() {
+        BlockedTaskManager blockedTaskManager1 =
+                new BlockedTaskManager(
+                        "node1",
+                        new ResourceID("tm1"),
+                        "cause1",
+                        1L,
+                        BlocklistContext.BlockedType.FORBID_ALLOCATE,
+                        false);
+        BlockedTaskManager blockedTaskManager2 =
+                new BlockedTaskManager(
+                        "node1",
+                        new ResourceID("tm1"),
+                        "cause1",
+                        2L,
+                        BlocklistContext.BlockedType.PENDING,
+                        false);
+        BlockedTaskManager blockedTaskManager3 =
+                new BlockedTaskManager(
+                        "node1",
+                        new ResourceID("tm2"),
+                        "cause1",
+                        3L,
+                        BlocklistContext.BlockedType.PENDING,
+                        false);
+
+        // Set taskmanager evict threshold to 3
+        DefaultBlocklistTracker blocklistTracker =
+                new DefaultBlocklistTracker(
+                        new Configuration()
+                                .set(BlocklistOptions.RESOURCE_MIN_MERGE_INTERVAL, Duration.ZERO)
+                                .set(BlocklistOptions.TASKMANAGER_EVICT_THRESHOLD, 3));
+
+        blocklistTracker.addNewBlockedTaskManagers(Collections.singletonList(blockedTaskManager1));
+        assertThat(blocklistTracker.getAllBlockedTaskManagers()).hasSize(1);
+        assertThat(blocklistTracker.getAllBlockedTaskManagers())
+                .containsExactly(blockedTaskManager1);
+
+        // no blocked nodes
+        blocklistTracker.addNewBlockedTaskManagers(Collections.singletonList(blockedTaskManager2));
+        assertThat(blocklistTracker.getAllBlockedTaskManagers()).hasSize(1);
+        assertThat(blocklistTracker.getAllBlockedTaskManagers())
+                .containsExactly(blockedTaskManager2);
+        assertThat(blocklistTracker.getAllBlockedNodes()).hasSize(0);
+
+        // no blocked nodes
+        blocklistTracker.addNewBlockedTaskManagers(Collections.singletonList(blockedTaskManager3));
+        assertThat(blocklistTracker.getAllBlockedTaskManagers()).hasSize(2);
+        assertThat(blocklistTracker.getAllBlockedNodes()).hasSize(0);
+    }
+
+    @Test
     void testRemoveTimeoutNodes() {
         BlockedNode blockedNode1 = new BlockedNode("node1", "cause1", 1L);
         BlockedNode blockedNode2 = new BlockedNode("node2", "cause1", 2L);

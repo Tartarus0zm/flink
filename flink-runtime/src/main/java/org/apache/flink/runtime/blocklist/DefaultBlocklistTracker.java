@@ -275,6 +275,10 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
 
     private Optional<BlockedNode> processNewBlockedTaskManager(
             BlockedTaskManager blockedTaskManager) {
+        if (!blockedTaskManager.shouldUpdateBlocklist()) {
+            return Optional.empty();
+        }
+
         int tmReportTimes =
                 taskManagerReportTimes.getOrDefault(blockedTaskManager.getResourceId(), 0) + 1;
         taskManagerReportTimes.put(blockedTaskManager.getResourceId(), tmReportTimes);

@@ -687,7 +687,8 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
                                                                     + blocklistTimeoutDuration
                                                                             .toMillis(),
                                                             BlocklistContext.BlockedType
-                                                                    .FORBID_ALLOCATE))
+                                                                    .FORBID_ALLOCATE,
+                                                            false))
                                     .map(taskManagersToBlocked::add);
                         }
                     }
