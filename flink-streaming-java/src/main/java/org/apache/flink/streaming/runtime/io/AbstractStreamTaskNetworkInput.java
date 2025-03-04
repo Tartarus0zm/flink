@@ -20,6 +20,7 @@ package org.apache.flink.streaming.runtime.io;
 import org.apache.flink.api.common.typeutils.TypeSerializer;
 import org.apache.flink.runtime.checkpoint.channel.InputChannelInfo;
 import org.apache.flink.runtime.event.AbstractEvent;
+import org.apache.flink.runtime.io.network.api.ChannelUnavailableEvent;
 import org.apache.flink.runtime.io.network.api.EndOfData;
 import org.apache.flink.runtime.io.network.api.EndOfPartitionEvent;
 import org.apache.flink.runtime.io.network.api.serialization.RecordDeserializer;
@@ -32,6 +33,9 @@ import org.apache.flink.streaming.runtime.streamrecord.StreamElement;
 import org.apache.flink.streaming.runtime.streamrecord.StreamElementSerializer;
 import org.apache.flink.streaming.runtime.tasks.StreamTask.CanEmitBatchOfRecordsChecker;
 import org.apache.flink.streaming.runtime.watermarkstatus.StatusWatermarkValve;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -51,6 +55,7 @@ import static org.apache.flink.util.Preconditions.checkState;
 public abstract class AbstractStreamTaskNetworkInput<
                 T, R extends RecordDeserializer<DeserializationDelegate<StreamElement>>>
         implements StreamTaskInput<T> {
+    private static final Logger LOG = LoggerFactory.getLogger(AbstractStreamTaskNetworkInput.class);
     protected final CheckpointedInputGate checkpointedInputGate;
     protected final DeserializationDelegate<StreamElement> deserializationDelegate;
     protected final TypeSerializer<T> inputSerializer;
@@ -183,6 +188,11 @@ public abstract class AbstractStreamTaskNetworkInput<
             if (checkpointedInputGate.allChannelsRecovered()) {
                 return DataInputStatus.END_OF_RECOVERY;
             }
+        } else if (event.getClass() == ChannelUnavailableEvent.class) {
+            LOG.info(
+                    "Receive ChannelUnavailableEvent and clear channel {}",
+                    bufferOrEvent.getChannelInfo());
+            clearDeserializer(bufferOrEvent.getChannelInfo());
         }
         return DataInputStatus.MORE_AVAILABLE;
     }
@@ -229,6 +239,14 @@ public abstract class AbstractStreamTaskNetworkInput<
             // recycle buffers and clear the deserializer.
             deserializer.clear();
             recordDeserializers.remove(channelInfo);
+        }
+    }
+
+    protected void clearDeserializer(InputChannelInfo channelInfo) {
+        R deserializer = recordDeserializers.get(channelInfo);
+        if (deserializer != null) {
+            // recycle buffers and clear the deserializer.
+            deserializer.clear();
         }
     }
 }

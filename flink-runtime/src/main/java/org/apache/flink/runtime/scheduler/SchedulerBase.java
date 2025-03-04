@@ -140,6 +140,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
+import static org.apache.flink.configuration.ExecutionOptions.GREYSCALE_UPDATE_FORCE_RESTART_WORKER;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 import static org.apache.flink.util.Preconditions.checkState;
 
@@ -195,6 +196,8 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
     private final boolean jobRecoveryEnabled;
 
     protected boolean isAllTasksRunningOrFinished = false;
+
+    private final boolean alwaysRestartTaskManager;
 
     public SchedulerBase(
             final Logger log,
@@ -275,6 +278,9 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
         this.vertexEndOfDataListener = new VertexEndOfDataListener(executionGraph);
         this.jobRecoveryEnabled =
                 jobMasterConfiguration.getBoolean(ExecutionOptions.JOB_RECOVERY_ENABLED);
+
+        this.alwaysRestartTaskManager =
+                jobMasterConfiguration.get(GREYSCALE_UPDATE_FORCE_RESTART_WORKER);
     }
 
     private void shutDownCheckpointServices(JobStatus jobStatus) {
@@ -671,7 +677,9 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
                     for (int index : indices) {
                         executionsToRestart.add(new ExecutionVertexID(jobVertexID, index));
                         JobGreyscaleUpgradeInfos.UpgradeInfo old = jobVertex.getUpgradeInfos(index);
-                        if ((old == null && diffWithOrigin) || diffWithOld(configs, userJar, old)) {
+                        if ((old == null && diffWithOrigin)
+                                || diffWithOld(configs, userJar, old)
+                                || alwaysRestartTaskManager) {
                             Optional.ofNullable(
                                             jobVertex
                                                     .getTaskVertices()[index]

@@ -361,19 +361,26 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
                     if (error.cause.getClass() == PartitionNotFoundException.class) {
                         inputChannel.onFailedPartitionRequest();
                     } else {
-                        inputChannel.onError(
-                                new RemoteTransportException(
-                                        "Error at remote task manager '"
-                                                + remoteAddr
-                                                + " [ "
-                                                + connectionID
-                                                        .getResourceID()
-                                                        .getStringWithMetadata()
-                                                + " ] "
-                                                + "'.",
-                                        remoteAddr,
-                                        connectionID,
-                                        error.cause));
+                        if (approximateLocalRecovery) {
+                            LOG.info(
+                                    "Found inactive input channel {} for remoteAddr {} when approximate local recovery.",
+                                    inputChannel,
+                                    remoteAddr);
+                        } else {
+                            inputChannel.onError(
+                                    new RemoteTransportException(
+                                            "Error at remote task manager '"
+                                                    + remoteAddr
+                                                    + " [ "
+                                                    + connectionID
+                                                            .getResourceID()
+                                                            .getStringWithMetadata()
+                                                    + " ] "
+                                                    + "'.",
+                                            remoteAddr,
+                                            connectionID,
+                                            error.cause));
+                        }
                     }
                 }
             }

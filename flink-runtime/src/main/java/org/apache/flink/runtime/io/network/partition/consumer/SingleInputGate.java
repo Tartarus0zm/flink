@@ -982,7 +982,7 @@ public class SingleInputGate extends IndexedInputGate {
             return Optional.empty();
         }
         final BufferAndAvailability bufferAndAvailability = bufferAndAvailabilityOpt.get();
-        if (bufferAndAvailability.moreAvailable()) {
+        if (bufferAndAvailability.moreAvailable() && !bufferAndAvailability.channelUnavailable()) {
             // enqueue the inputChannel at the end to avoid starvation
             queueChannelUnsafe(inputChannel, bufferAndAvailability.morePriorityEvents());
         }

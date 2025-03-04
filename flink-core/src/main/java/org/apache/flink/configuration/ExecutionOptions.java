@@ -45,6 +45,12 @@ public class ExecutionOptions {
                             "Runtime execution mode of DataStream programs. Among other things, "
                                     + "this controls task scheduling, network shuffle behavior, and time semantics.");
 
+    public static final ConfigOption<Boolean> GREYSCALE_UPDATE_FORCE_RESTART_WORKER =
+            ConfigOptions.key("execution.greyscale-update.force-restart-worker")
+                    .booleanType()
+                    .defaultValue(false)
+                    .withDescription("Always restart the task manager in greyscale update.");
+
     public static final ConfigOption<BatchShuffleMode> BATCH_SHUFFLE_MODE =
             ConfigOptions.key("execution.batch-shuffle-mode")
                     .enumType(BatchShuffleMode.class)
