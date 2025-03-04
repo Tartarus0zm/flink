@@ -44,6 +44,7 @@ import org.apache.flink.util.FlinkRuntimeException;
 import org.apache.flink.util.StringUtils;
 import org.apache.flink.util.concurrent.FutureUtils;
 
+import com.google.gson.Gson;
 import io.fabric8.kubernetes.api.model.ConfigMap;
 import io.fabric8.kubernetes.api.model.HasMetadata;
 import io.fabric8.kubernetes.api.model.IntOrString;
@@ -67,6 +68,7 @@ import vo.io.kwai.batch.v1alpha1.UnitedJob;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -283,6 +285,7 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
                     .cascading(true)
                     .delete();
         }
+        LOG.info("Stopped and cleaned up cluster {}", clusterId);
     }
 
     @Override
@@ -649,5 +652,34 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
                                 .resources(JobSchedulePolicy.class)
                                 .createOrReplace(kubernetesJobSchedulePolicy.getInternalResource()),
                 kubeClientExecutorService);
+    }
+
+    @Override
+    public void deregisterUnitedJob(String clusterId, String finalState, String diagnostics) {
+        Optional<UnitedJob> optionalUnitedJob = getUnitedJob();
+        if (!optionalUnitedJob.isPresent()) {
+            LOG.error("Deregister united-job {} failed, job not found", clusterId);
+            return;
+        }
+
+        optionalUnitedJob.ifPresent(
+                unitedJob -> {
+                    Map<String, String> finalStateMap = new HashMap<>();
+                    finalStateMap.put(
+                            Constants.ANNOTATION_UNITED_JOB_FINAL_STATE_PHASE, finalState);
+                    finalStateMap.put(
+                            Constants.ANNOTATION_UNITED_JOB_FINAL_STATE_MESSAGE, diagnostics);
+                    String finalStateJson = new Gson().toJson(finalStateMap);
+                    unitedJob
+                            .getMetadata()
+                            .getAnnotations()
+                            .put(Constants.ANNOTATION_KEY_UNITED_JOB_FINAL_STATE, finalStateJson);
+                    LOG.info(
+                            "Update united-job {} final state to {}, annotations {}",
+                            clusterId,
+                            finalStateJson,
+                            unitedJob.getMetadata().getAnnotations());
+                    internalClient.resources(UnitedJob.class).withName(clusterId).patch(unitedJob);
+                });
     }
 }

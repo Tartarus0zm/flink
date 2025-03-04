@@ -416,10 +416,19 @@ public class KubernetesResourceManagerDriver
     public void deregisterApplication(
             ApplicationStatus finalStatus, @Nullable String optionalDiagnostics) {
         log.info(
-                "Deregistering Flink Kubernetes cluster, clusterId: {}, diagnostics: {}",
+                "Deregistering Flink Kubernetes cluster, clusterId: {}, diagnostics: {}, finalStatus: {}, isTaskGroup: {}",
                 clusterId,
-                optionalDiagnostics == null ? "" : optionalDiagnostics);
-        flinkKubeClient.stopAndCleanupCluster(clusterId);
+                optionalDiagnostics == null ? "" : optionalDiagnostics,
+                finalStatus.getUnitedJobState(),
+                isTaskGroupMode);
+
+        String unitedJobState = finalStatus.getUnitedJobState();
+        if (!isTaskGroupMode
+                || unitedJobState.equals(ApplicationStatus.UNKNOWN.getUnitedJobState())) {
+            flinkKubeClient.stopAndCleanupCluster(clusterId);
+        } else {
+            flinkKubeClient.deregisterUnitedJob(clusterId, unitedJobState, optionalDiagnostics);
+        }
     }
 
     @Override

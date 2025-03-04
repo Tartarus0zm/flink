@@ -152,8 +152,13 @@ public class Constants {
     public static final String ENV_FLINK_POD_NAME = ConfigConstants.ENV_K8S_POD_NAME;
     public static final String KIND_INGRESS = "Ingress";
 
+    // Annotations
     public static final String JOB_SCHEDULE_POLICY_NAME = "kwai.io/job-schedule-policy-name";
+    public static final String ANNOTATION_KEY_UNITED_JOB_FINAL_STATE = "kwai.io/job-force-abort";
+    public static final String ANNOTATION_UNITED_JOB_FINAL_STATE_PHASE = "phase";
+    public static final String ANNOTATION_UNITED_JOB_FINAL_STATE_MESSAGE = "message";
 
+    // Label
     public static final String LABEL_COMPONENT_AM_PORT = "kwai.io/am-ui-port";
     public static final String LABEL_COMPONENT_AM_IP = "kwai.io/am-ui-ip";
     public static final String LABEL_COMPONENT_AM_POD_NAME = "kwai.io/am-pod-name";

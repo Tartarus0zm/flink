@@ -221,6 +221,16 @@ public interface FlinkKubeClient extends UnitedFlinkKubeClient, AutoCloseable {
     CompletableFuture<Void> updateJobSchedulePolicy(
             KubernetesJobSchedulePolicy kubernetesJobSchedulePolicy);
 
+    /**
+     * Stop cluster and clean up all resources, include services, auxiliary services and all running
+     * pods.
+     *
+     * @param clusterId cluster id
+     * @param finalState the state of the job exit
+     * @param diagnostics the diagnostics information
+     */
+    void deregisterUnitedJob(String clusterId, String finalState, String diagnostics);
+
     /** Callback handler for kubernetes resources. */
     interface WatchCallbackHandler<T> {
 

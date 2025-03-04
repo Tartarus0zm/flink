@@ -27,16 +27,16 @@ import org.apache.flink.shaded.guava31.com.google.common.collect.EnumBiMap;
 public enum ApplicationStatus {
 
     /** Application finished successfully. */
-    SUCCEEDED(0),
+    SUCCEEDED(0, "Succeeded"),
 
     /** Application encountered an unrecoverable failure or error. */
-    FAILED(1443),
+    FAILED(1443, "Failed"),
 
     /** Application was canceled or killed on request. */
-    CANCELED(0),
+    CANCELED(0, "Killed"),
 
     /** Application status is not known. */
-    UNKNOWN(1445);
+    UNKNOWN(1445, "Unknown");
 
     // ------------------------------------------------------------------------
 
@@ -53,8 +53,11 @@ public enum ApplicationStatus {
     /** The associated process exit code. */
     private final int processExitCode;
 
-    ApplicationStatus(int exitCode) {
+    private final String unitedJobState;
+
+    ApplicationStatus(int exitCode, String unitedJobState) {
         this.processExitCode = exitCode;
+        this.unitedJobState = unitedJobState;
     }
 
     /**
@@ -88,5 +91,9 @@ public enum ApplicationStatus {
         }
 
         return JOB_STATUS_APPLICATION_STATUS_BI_MAP.inverse().get(this);
+    }
+
+    public String getUnitedJobState() {
+        return unitedJobState;
     }
 }

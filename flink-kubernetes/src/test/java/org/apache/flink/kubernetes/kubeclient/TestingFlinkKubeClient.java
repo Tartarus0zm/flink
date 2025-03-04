@@ -262,6 +262,11 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
         return updateJobSchedulePolicyFunction.apply(kubernetesJobSchedulePolicy);
     }
 
+    @Override
+    public void deregisterUnitedJob(String clusterId, String finalState, String diagnostics) {
+        throw new UnsupportedOperationException();
+    }
+
     public static Builder builder() {
         return new Builder();
     }

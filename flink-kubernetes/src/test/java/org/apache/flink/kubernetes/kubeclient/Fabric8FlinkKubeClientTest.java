@@ -38,6 +38,7 @@ import org.apache.flink.kubernetes.kubeclient.resources.KubernetesConfigMap;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesPod;
 import org.apache.flink.kubernetes.kubeclient.united.KubernetesUnitedJobSpecification;
 import org.apache.flink.kubernetes.utils.Constants;
+import org.apache.flink.runtime.clusterframework.ApplicationStatus;
 import org.apache.flink.runtime.persistence.PossibleInconsistentStateException;
 import org.apache.flink.util.concurrent.ExecutorThreadFactory;
 
@@ -719,5 +720,24 @@ public class Fabric8FlinkKubeClientTest extends KubernetesClientTestBase {
 
         testOwnerReferenceSetting(resultUnitedJobs.get(0), resultedConfigMaps);
         testOwnerReferenceSetting(resultUnitedJobs.get(0), resultedServices);
+    }
+
+    @Test
+    void testDeleteUnitedJob() {
+        flinkKubeClient.createJobManagerComponent(kubernetesUnitedJobSpecification);
+        List<UnitedJob> resultUnitedJobs = kubeClient.resources(UnitedJob.class).list().getItems();
+        assertThat(resultUnitedJobs).hasSize(1);
+
+        flinkKubeClient.deregisterUnitedJob(
+                resultUnitedJobs.get(0).getMetadata().getName(),
+                ApplicationStatus.SUCCEEDED.getUnitedJobState(),
+                "The united-job finished");
+
+        resultUnitedJobs = kubeClient.resources(UnitedJob.class).list().getItems();
+        assertThat(resultUnitedJobs).hasSize(1);
+        assertThat(resultUnitedJobs.get(0).getMetadata().getAnnotations())
+                .containsEntry(
+                        Constants.ANNOTATION_KEY_UNITED_JOB_FINAL_STATE,
+                        "{\"phase\":\"Succeeded\",\"message\":\"The united-job finished\"}");
     }
 }
