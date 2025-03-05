@@ -30,6 +30,10 @@ public class KubernetesJobSchedulePolicy extends KubernetesResource<JobScheduleP
         super(internalResource);
     }
 
+    public String getName() {
+        return getInternalResource().getMetadata().getName();
+    }
+
     public Set<String> getExcludeNodes() {
         return new HashSet<>(getInternalResource().getSpec().getExcludeNodes());
     }

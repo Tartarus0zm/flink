@@ -35,6 +35,7 @@ import org.apache.flink.kubernetes.kubeclient.decorators.InternalServiceDecorato
 import org.apache.flink.kubernetes.kubeclient.factory.KubernetesJobManagerFactory;
 import org.apache.flink.kubernetes.kubeclient.parameters.KubernetesJobManagerParameters;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesConfigMap;
+import org.apache.flink.kubernetes.kubeclient.resources.KubernetesJobSchedulePolicy;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesPod;
 import org.apache.flink.kubernetes.kubeclient.united.KubernetesUnitedJobSpecification;
 import org.apache.flink.kubernetes.utils.Constants;
@@ -42,6 +43,7 @@ import org.apache.flink.runtime.clusterframework.ApplicationStatus;
 import org.apache.flink.runtime.persistence.PossibleInconsistentStateException;
 import org.apache.flink.util.concurrent.ExecutorThreadFactory;
 
+import com.kuaishou.dataarch.kawi.client.JobSchedulePolicyOperation;
 import io.fabric8.kubernetes.api.model.ConfigMap;
 import io.fabric8.kubernetes.api.model.ConfigMapBuilder;
 import io.fabric8.kubernetes.api.model.HasMetadata;
@@ -52,10 +54,12 @@ import io.fabric8.kubernetes.api.model.Service;
 import io.fabric8.kubernetes.api.model.apps.Deployment;
 import io.fabric8.kubernetes.client.Watcher.Action;
 import org.junit.jupiter.api.Test;
+import vo.io.kwai.batch.v1alpha1.JobSchedulePolicy;
 import vo.io.kwai.batch.v1alpha1.UnitedJob;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -739,5 +743,44 @@ public class Fabric8FlinkKubeClientTest extends KubernetesClientTestBase {
                 .containsEntry(
                         Constants.ANNOTATION_KEY_UNITED_JOB_FINAL_STATE,
                         "{\"phase\":\"Succeeded\",\"message\":\"The united-job finished\"}");
+    }
+
+    @Test
+    void testAddLabelsToUnitedJob() throws Exception {
+        flinkKubeClient.createJobManagerComponent(kubernetesUnitedJobSpecification);
+        List<UnitedJob> items = kubeClient.resources(UnitedJob.class).list().getItems();
+        String key = "update-labels";
+        String value = "true";
+
+        assertThat(items).hasSize(1);
+        assertThat(items.get(0).getMetadata().getLabels()).doesNotContainKey(key);
+
+        flinkKubeClient.addLabelsToUnitedJob(Collections.singletonMap(key, value)).get();
+
+        items = kubeClient.resources(UnitedJob.class).list().getItems();
+        assertThat(items).hasSize(1);
+        assertThat(items.get(0).getMetadata().getLabels()).containsEntry(key, value);
+    }
+
+    @Test
+    void testUpdateJobSchedulePolicy() throws Exception {
+        JobSchedulePolicy jobSchedulePolicy =
+                JobSchedulePolicyOperation.createJobSchedulePolicy(CLUSTER_ID);
+
+        kubeClient.resource(jobSchedulePolicy).create();
+        List<JobSchedulePolicy> jobSchedulePolicies =
+                kubeClient.resources(JobSchedulePolicy.class).list().getItems();
+
+        assertThat(jobSchedulePolicies).hasSize(1);
+        assertThat(jobSchedulePolicies.get(0).getSpec().getExcludeNodes()).isEmpty();
+
+        jobSchedulePolicy.getSpec().getExcludeNodes().add("node1");
+        flinkKubeClient
+                .updateJobSchedulePolicy(new KubernetesJobSchedulePolicy(jobSchedulePolicy))
+                .get();
+
+        jobSchedulePolicies = kubeClient.resources(JobSchedulePolicy.class).list().getItems();
+        assertThat(jobSchedulePolicies).hasSize(1);
+        assertThat(jobSchedulePolicies.get(0).getSpec().getExcludeNodes()).contains("node1");
     }
 }

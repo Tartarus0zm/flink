@@ -59,6 +59,7 @@ import io.fabric8.kubernetes.api.model.networking.v1beta1.Ingress;
 import io.fabric8.kubernetes.api.model.networking.v1beta1.IngressBuilder;
 import io.fabric8.kubernetes.client.KubernetesClientException;
 import io.fabric8.kubernetes.client.NamespacedKubernetesClient;
+import io.fabric8.kubernetes.client.dsl.EditReplacePatchable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import vo.io.kwai.batch.v1alpha1.JobSchedulePolicy;
@@ -145,7 +146,16 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
                 "Start to create k8s resource with spec {}{}",
                 System.lineSeparator(),
                 KubernetesUtils.tryToGetPrettyPrintYaml(jobManager));
-        T createdJobManager = internalClient.resource(jobManager).createOrReplace();
+        T createdJobManager =
+                internalClient
+                        .resource(jobManager)
+                        .createOr(
+                                ignore -> {
+                                    LOG.error(
+                                            "Failed to create k8s jobmanager {}",
+                                            jobManager.getMetadata().getName());
+                                    return (T) getOrRequestMasterResource();
+                                });
         masterResourceRef.compareAndSet(null, checkNotNull(createdJobManager));
 
         // Note that we should use the uid of the created Deployment for the OwnerReference.
@@ -153,7 +163,19 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
 
         accompanyingResources.forEach(
                 accompanyingResource ->
-                        this.internalClient.resource(accompanyingResource).createOrReplace());
+                        this.internalClient
+                                .resource(accompanyingResource)
+                                .createOr(
+                                        accompanyingResourcesOperation -> {
+                                            LOG.warn(
+                                                    "Failed to create accompanying resource {}, try to patch it",
+                                                    accompanyingResource.getKind()
+                                                            + ": "
+                                                            + accompanyingResource
+                                                                    .getMetadata()
+                                                                    .getName());
+                                            return accompanyingResourcesOperation.patch();
+                                        }));
     }
 
     @Override
@@ -172,9 +194,7 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
                             KubernetesUtils.tryToGetPrettyPrintYaml(
                                     kubernetesPod.getInternalResource()));
 
-                    this.internalClient
-                            .resource(kubernetesPod.getInternalResource())
-                            .createOrReplace();
+                    this.internalClient.resource(kubernetesPod.getInternalResource()).create();
                 },
                 kubeClientExecutorService);
     }
@@ -557,17 +577,17 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
 
                     if (LOG.isDebugEnabled()) {
                         LOG.debug(
-                                "Start to creating taskgroup with spec {}{}",
+                                "Start to creating or updating taskgroup with spec {}{}",
                                 System.lineSeparator(),
                                 KubernetesUtils.tryToGetPrettyPrintYaml(
                                         taskGroup.getInternalResource()));
                     } else {
-                        LOG.info("Start to creating taskgroup {}", taskGroup);
+                        LOG.info("Start to creating or updating taskgroup {}", taskGroup);
                     }
 
                     internalClient
-                            .resources(TaskGroup.class)
-                            .createOrReplace(taskGroup.getInternalResource());
+                            .resource(taskGroup.getInternalResource())
+                            .createOr(EditReplacePatchable::patch);
                 },
                 kubeClientExecutorService);
     }
@@ -629,17 +649,13 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
                         getUnitedJob()
                                 .ifPresent(
                                         unitedJob -> {
-                                            Map<String, String> updateLabels =
-                                                    unitedJob.getMetadata().getLabels();
-                                            updateLabels.putAll(labels);
-                                            unitedJob.getMetadata().setLabels(updateLabels);
+                                            unitedJob.getMetadata().getLabels().putAll(labels);
                                             LOG.info(
                                                     "Update united-job {} labels to {}",
                                                     unitedJob.getMetadata().getName(),
-                                                    updateLabels);
-                                            internalClient
-                                                    .resources(UnitedJob.class)
-                                                    .createOrReplace(unitedJob);
+                                                    unitedJob.getMetadata().getLabels());
+
+                                            internalClient.resource(unitedJob).patch();
                                         }));
     }
 
@@ -650,7 +666,8 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
                 () ->
                         internalClient
                                 .resources(JobSchedulePolicy.class)
-                                .createOrReplace(kubernetesJobSchedulePolicy.getInternalResource()),
+                                .withName(kubernetesJobSchedulePolicy.getName())
+                                .patch(kubernetesJobSchedulePolicy.getInternalResource()),
                 kubeClientExecutorService);
     }
 

@@ -91,19 +91,25 @@ public class DefaultBlocklistHandler implements BlocklistHandler, AutoCloseable 
         Collection<BlockedNode> removedNodes =
                 blocklistTracker.removeTimeoutNodes(System.currentTimeMillis());
         if (!removedNodes.isEmpty()) {
+            Collection<BlockedNode> allBlockedNodes = blocklistTracker.getAllBlockedNodes();
             if (log.isDebugEnabled()) {
                 log.debug(
-                        "Remove {} timeout blocked nodes, details {}. "
-                                + "Total {} blocked nodes currently, details: {}.",
+                        "Remove {} timeout blocked nodes, details {}.{}"
+                                + "     Total {} blocked nodes currently, details: {}.",
                         removedNodes.size(),
                         removedNodes,
-                        blocklistTracker.getAllBlockedNodes().size(),
-                        blocklistTracker.getAllBlockedNodes());
+                        System.lineSeparator(),
+                        allBlockedNodes.size(),
+                        allBlockedNodes);
             } else {
                 log.info(
-                        "Remove {} timeout blocked nodes. Total {} blocked nodes currently.",
+                        "Remove {} timeout blocked nodes {}. Total {} blocked nodes currently {}.",
                         removedNodes.size(),
-                        blocklistTracker.getAllBlockedNodes().size());
+                        removedNodes.stream()
+                                .map(BlockedNode::getNodeId)
+                                .collect(Collectors.toList()),
+                        allBlockedNodes.size(),
+                        blocklistTracker.getAllBlockedNodeIds());
             }
             blocklistContext.unblockResources(removedNodes);
         }
@@ -114,20 +120,35 @@ public class DefaultBlocklistHandler implements BlocklistHandler, AutoCloseable 
         Collection<BlockedTaskManager> removedTimeoutTaskManagers =
                 blocklistTracker.removeTimeoutTaskManagers(System.currentTimeMillis());
         if (!removedTimeoutTaskManagers.isEmpty()) {
+            Collection<BlockedNode> allBlockedNodes = blocklistTracker.getAllBlockedNodes();
+            Collection<BlockedTaskManager> allBlockedTaskManagers =
+                    blocklistTracker.getAllBlockedTaskManagers();
             if (log.isDebugEnabled()) {
                 log.debug(
-                        "Remove {} timeout blocked taskmanagers, details {}. "
-                                + "Total {} blocked taskmanagers currently, details: {}.",
+                        "Remove {} timeout blocked taskmanagers, details {}. {}"
+                                + "     Total {} blocked taskmanagers currently, details: {}.{}"
+                                + "     Total {} blocked nodes currently {}.",
                         removedTimeoutTaskManagers.size(),
                         removedTimeoutTaskManagers,
-                        blocklistTracker.getAllBlockedNodes().size(),
-                        blocklistTracker.getAllBlockedNodes());
+                        System.lineSeparator(),
+                        allBlockedTaskManagers.size(),
+                        allBlockedTaskManagers,
+                        System.lineSeparator(),
+                        allBlockedNodes.size(),
+                        allBlockedNodes);
             } else {
                 log.info(
-                        "Remove {} timeout blocked taskmanagers. Total {} blocked taskmanagers currently.",
+                        "Remove {} timeout blocked taskmanagers {}. Total {} blocked taskmanagers currently {}. Total {} blocked nodes currently {}",
                         removedTimeoutTaskManagers.size(),
-                        blocklistTracker.getAllBlockedNodes().size());
+                        removedTimeoutTaskManagers.stream()
+                                .map(BlockedTaskManager::getResourceId)
+                                .collect(Collectors.toList()),
+                        allBlockedTaskManagers.size(),
+                        blocklistTracker.getAllBlockedTaskManagerResourceIds(),
+                        allBlockedNodes.size(),
+                        blocklistTracker.getAllBlockedNodeIds());
             }
+
             blocklistContext.unblockTaskManagers(removedTimeoutTaskManagers);
         }
     }
@@ -155,25 +176,35 @@ public class DefaultBlocklistHandler implements BlocklistHandler, AutoCloseable 
                         .collect(Collectors.toList());
 
         if (!newlyBlockedNodes.isEmpty()) {
+            Collection<BlockedNode> allBlockedNodes = blocklistTracker.getAllBlockedNodes();
             if (log.isDebugEnabled()) {
                 log.debug(
+                        "Newly added {} blocked nodes, details: {}.{}"
+                                + " Evict {} blocked nodes currently, details: {}.{}"
+                                + " Total {} blocked nodes currently, details: {}.",
+                        newlyAddedNodes.size(),
+                        newlyAddedNodes,
+                        System.lineSeparator(),
+                        evictedNodes.size(),
+                        evictedNodes,
+                        System.lineSeparator(),
+                        allBlockedNodes.size(),
+                        allBlockedNodes);
+            } else {
+                log.info(
                         "Newly added {} blocked nodes, details: {}."
                                 + " Evict {} blocked nodes currently, details: {}."
                                 + " Total {} blocked nodes currently, details: {}.",
                         newlyAddedNodes.size(),
-                        newlyAddedNodes,
+                        newlyAddedNodes.stream()
+                                .map(BlockedNode::getNodeId)
+                                .collect(Collectors.toList()),
                         evictedNodes.size(),
-                        evictedNodes,
-                        blocklistTracker.getAllBlockedNodes().size(),
-                        blocklistTracker.getAllBlockedNodes());
-            } else {
-                log.info(
-                        "Newly added {} blocked nodes. Evicted {} blocked nodes, details: {}."
-                                + " Total {} blocked nodes currently.",
-                        newlyAddedNodes.size(),
-                        evictedNodes.size(),
-                        evictedNodes,
-                        blocklistTracker.getAllBlockedNodes().size());
+                        evictedNodes.stream()
+                                .map(BlockedNode::getNodeId)
+                                .collect(Collectors.toList()),
+                        allBlockedNodes.size(),
+                        blocklistTracker.getAllBlockedNodeIds());
             }
 
             blocklistListeners.forEach(listener -> listener.notifyNewBlockedNodes(allNodes));
@@ -199,48 +230,54 @@ public class DefaultBlocklistHandler implements BlocklistHandler, AutoCloseable 
         Collection<BlockedTaskManager> newlyBlockedTaskManagers =
                 Stream.concat(newlyAddedTaskManagers.stream(), evictedTaskManagers.stream())
                         .collect(Collectors.toSet());
-        Collection<BlockedTaskManager> allTaskManagers =
+        Collection<BlockedTaskManager> allAddedTaskManagers =
                 Stream.concat(
                                 newlyAddedTaskManagers.stream(),
                                 result.getMergedTaskManagers().stream())
                         .collect(Collectors.toList());
 
-        if (!allTaskManagers.isEmpty()) {
+        if (!allAddedTaskManagers.isEmpty()) {
+            Collection<BlockedNode> allBlockedNodes = blocklistTracker.getAllBlockedNodes();
+            Collection<BlockedTaskManager> allBlockedTaskManagers =
+                    blocklistTracker.getAllBlockedTaskManagers();
             if (log.isDebugEnabled()) {
                 log.debug(
-                        "Blocklist listener: \nReceived {} blocked task managers, details: {}."
-                                + " Total {} blocked task managers currently, details: {}."
+                        "Blocklist listener: {}     Received {} blocked task managers, details: {}.{}"
+                                + " Total {} blocked task managers currently, details: {}.{}"
                                 + " Total {} blocked nodes currently, details: {}.",
-                        allTaskManagers.size(),
-                        allTaskManagers,
-                        blocklistTracker.getAllBlockedTaskManagers().size(),
-                        blocklistTracker.getAllBlockedTaskManagers(),
-                        blocklistTracker.getAllBlockedNodes().size(),
-                        blocklistTracker.getAllBlockedNodes());
+                        System.lineSeparator(),
+                        allAddedTaskManagers.size(),
+                        allAddedTaskManagers,
+                        System.lineSeparator(),
+                        allBlockedTaskManagers.size(),
+                        allBlockedTaskManagers,
+                        System.lineSeparator(),
+                        allBlockedNodes.size(),
+                        allBlockedNodes);
             } else {
                 log.info(
-                        "Received {} blocked task managers. Total {} blocked task managers currently."
-                                + " Total {} blocked nodes currently.",
-                        allTaskManagers.size(),
-                        blocklistTracker.getAllBlockedTaskManagers().size(),
-                        blocklistTracker.getAllBlockedNodes().size());
+                        "Blocklist listener: Received {} blocked task managers, details: {}."
+                                + " Total {} blocked task managers currently, details: {}."
+                                + " Total {} blocked nodes currently, details: {}.",
+                        allAddedTaskManagers.size(),
+                        allAddedTaskManagers.stream()
+                                .map(BlockedTaskManager::getResourceId)
+                                .collect(Collectors.toList()),
+                        allBlockedTaskManagers.size(),
+                        blocklistTracker.getAllBlockedTaskManagerResourceIds(),
+                        allBlockedNodes.size(),
+                        blocklistTracker.getAllBlockedNodeIds());
             }
 
             blocklistListeners.forEach(
-                    listener -> listener.notifyNewBlockedTaskManagers(allTaskManagers));
+                    listener -> listener.notifyNewBlockedTaskManagers(allAddedTaskManagers));
         }
 
         if (!newlyBlockedTaskManagers.isEmpty()) {
-            if (log.isDebugEnabled()) {
-                log.debug(
-                        "Add {} newly blocked task managers to blocklist context currently, details: {}.",
-                        newlyBlockedTaskManagers.size(),
-                        newlyBlockedTaskManagers);
-            } else {
-                log.info(
-                        "Add {} newly blocked managers to blocklist context currently.",
-                        newlyBlockedTaskManagers.size());
-            }
+            log.info(
+                    "Add {} newly blocked task managers to blocklist context currently, details: {}.",
+                    newlyBlockedTaskManagers.size(),
+                    newlyBlockedTaskManagers);
             blocklistContext.blockTaskManagers(newlyBlockedTaskManagers);
         }
 
