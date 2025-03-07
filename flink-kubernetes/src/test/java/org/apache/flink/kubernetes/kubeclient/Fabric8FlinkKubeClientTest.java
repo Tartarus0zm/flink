@@ -37,6 +37,7 @@ import org.apache.flink.kubernetes.kubeclient.parameters.KubernetesJobManagerPar
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesConfigMap;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesJobSchedulePolicy;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesPod;
+import org.apache.flink.kubernetes.kubeclient.resources.KubernetesTaskGroup;
 import org.apache.flink.kubernetes.kubeclient.united.KubernetesUnitedJobSpecification;
 import org.apache.flink.kubernetes.utils.Constants;
 import org.apache.flink.runtime.clusterframework.ApplicationStatus;
@@ -47,6 +48,8 @@ import com.kuaishou.dataarch.kawi.client.JobSchedulePolicyOperation;
 import io.fabric8.kubernetes.api.model.ConfigMap;
 import io.fabric8.kubernetes.api.model.ConfigMapBuilder;
 import io.fabric8.kubernetes.api.model.HasMetadata;
+import io.fabric8.kubernetes.api.model.ObjectMeta;
+import io.fabric8.kubernetes.api.model.ObjectMetaBuilder;
 import io.fabric8.kubernetes.api.model.OwnerReference;
 import io.fabric8.kubernetes.api.model.Pod;
 import io.fabric8.kubernetes.api.model.PodBuilder;
@@ -55,6 +58,8 @@ import io.fabric8.kubernetes.api.model.apps.Deployment;
 import io.fabric8.kubernetes.client.Watcher.Action;
 import org.junit.jupiter.api.Test;
 import vo.io.kwai.batch.v1alpha1.JobSchedulePolicy;
+import vo.io.kwai.batch.v1alpha1.TaskGroup;
+import vo.io.kwai.batch.v1alpha1.TaskGroupSpec;
 import vo.io.kwai.batch.v1alpha1.UnitedJob;
 
 import java.util.ArrayList;
@@ -782,5 +787,39 @@ public class Fabric8FlinkKubeClientTest extends KubernetesClientTestBase {
         jobSchedulePolicies = kubeClient.resources(JobSchedulePolicy.class).list().getItems();
         assertThat(jobSchedulePolicies).hasSize(1);
         assertThat(jobSchedulePolicies.get(0).getSpec().getExcludeNodes()).contains("node1");
+
+        jobSchedulePolicies.get(0).getSpec().setExcludeNodes(new ArrayList<>());
+        flinkKubeClient
+                .updateJobSchedulePolicy(
+                        new KubernetesJobSchedulePolicy(jobSchedulePolicies.get(0)))
+                .get();
+
+        jobSchedulePolicies = kubeClient.resources(JobSchedulePolicy.class).list().getItems();
+        assertThat(jobSchedulePolicies).hasSize(1);
+        assertThat(jobSchedulePolicies.get(0).getSpec().getExcludeNodes()).isEmpty();
+    }
+
+    @Test
+    void testGetTaskGroup() throws ExecutionException, InterruptedException {
+        flinkKubeClient.createJobManagerComponent(kubernetesUnitedJobSpecification);
+
+        Optional<KubernetesTaskGroup> taskGroup = flinkKubeClient.getTaskGroup(CLUSTER_ID);
+        assertThat(taskGroup).isNotPresent();
+
+        flinkKubeClient.createTaskGroup(buildKubernetesTaskGroup()).get();
+        Optional<KubernetesTaskGroup> taskGroupCreate = flinkKubeClient.getTaskGroup(CLUSTER_ID);
+        assertThat(taskGroupCreate).isPresent();
+    }
+
+    private KubernetesTaskGroup buildKubernetesTaskGroup() {
+        TaskGroup taskGroup = new TaskGroup();
+        ObjectMeta taskGroupMetadata =
+                new ObjectMetaBuilder().withName(CLUSTER_ID).withLabels(TESTING_LABELS).build();
+        TaskGroupSpec taskGroupSpec = new TaskGroupSpec();
+        taskGroupSpec.setIndexNumbers(new ArrayList<>());
+
+        taskGroup.setMetadata(taskGroupMetadata);
+        taskGroup.setSpec(taskGroupSpec);
+        return new KubernetesTaskGroup(taskGroup);
     }
 }

@@ -113,4 +113,15 @@ public class BlockedNode implements Serializable {
                 + blockedType
                 + "}";
     }
+
+    public String toStringWithoutCause() {
+        return "BlockedNode{"
+                + "id:"
+                + nodeId
+                + ", blockedType:"
+                + blockedType
+                + ", endTimestamp:"
+                + endTimestamp
+                + "}";
+    }
 }

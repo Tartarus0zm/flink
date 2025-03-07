@@ -810,13 +810,13 @@ public class Execution
                         } else {
                             consumer.sendUpdatePartitionInfoRpcCall(
                                     Collections.singleton(partitionInfo));
-                            LOG.info(
+                            LOG.debug(
                                     "{} notify {} when partitionInfo change.",
                                     getVertex().getTaskNameWithSubtaskIndex(),
                                     consumer.getVertex().getTaskNameWithSubtaskIndex());
                         }
                     } else {
-                        LOG.warn(
+                        LOG.debug(
                                 "The task {} is {} when upper task {}'s partitions changes.",
                                 consumer.getVertex().getTaskNameWithSubtaskIndex(),
                                 consumerState,

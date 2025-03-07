@@ -135,4 +135,17 @@ public class BlockedTaskManager implements Serializable {
                 + blockedType
                 + "}";
     }
+
+    public String toStringWithoutCause() {
+        return "BlockedTaskManager{"
+                + "nodeId="
+                + nodeId
+                + ", resourceId="
+                + resourceId
+                + ", blockedType="
+                + blockedType
+                + ", endTimestamp="
+                + endTimestamp
+                + "}";
+    }
 }

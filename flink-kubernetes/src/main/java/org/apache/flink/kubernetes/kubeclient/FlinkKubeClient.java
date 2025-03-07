@@ -216,7 +216,7 @@ public interface FlinkKubeClient extends UnitedFlinkKubeClient, AutoCloseable {
      */
     CompletableFuture<Void> updateIngressServicePort(String ingressName, int targetPort);
 
-    KubernetesJobSchedulePolicy getJobSchedulePolicy(String clusterId);
+    Optional<KubernetesJobSchedulePolicy> getJobSchedulePolicy(String clusterId);
 
     CompletableFuture<Void> updateJobSchedulePolicy(
             KubernetesJobSchedulePolicy kubernetesJobSchedulePolicy);

@@ -76,7 +76,8 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
     private final Function<String, KubernetesConfigMapSharedWatcher>
             createConfigMapSharedWatcherFunction;
 
-    private final Function<String, KubernetesJobSchedulePolicy> getJobSchedulePolicyFunction;
+    private final Function<String, Optional<KubernetesJobSchedulePolicy>>
+            getJobSchedulePolicyFunction;
     private final Function<KubernetesJobSchedulePolicy, CompletableFuture<Void>>
             updateJobSchedulePolicyFunction;
 
@@ -102,7 +103,7 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
                             KubernetesLeaderElector>
                     createLeaderElectorFunction,
             Function<String, KubernetesConfigMapSharedWatcher> createConfigMapSharedWatcherFunction,
-            Function<String, KubernetesJobSchedulePolicy> getJobSchedulePolicyFunction,
+            Function<String, Optional<KubernetesJobSchedulePolicy>> getJobSchedulePolicyFunction,
             Function<KubernetesJobSchedulePolicy, CompletableFuture<Void>>
                     updateJobSchedulePolicyFunction) {
 
@@ -237,7 +238,7 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
     }
 
     @Override
-    public KubernetesJobSchedulePolicy getJobSchedulePolicy(String clusterId) {
+    public Optional<KubernetesJobSchedulePolicy> getJobSchedulePolicy(String clusterId) {
         return getJobSchedulePolicyFunction.apply(clusterId);
     }
 
@@ -308,10 +309,11 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
         private Function<String, KubernetesConfigMapSharedWatcher>
                 createConfigMapSharedWatcherFunction = TestingKubernetesConfigMapSharedWatcher::new;
 
-        private Function<String, KubernetesJobSchedulePolicy> getJobSchedulePolicyFunction =
-                (ignore) -> {
-                    throw new UnsupportedOperationException();
-                };
+        private Function<String, Optional<KubernetesJobSchedulePolicy>>
+                getJobSchedulePolicyFunction =
+                        (ignore) -> {
+                            throw new UnsupportedOperationException();
+                        };
         private Function<KubernetesJobSchedulePolicy, CompletableFuture<Void>>
                 updateJobSchedulePolicyFunction =
                         (ignore) -> {
@@ -408,7 +410,8 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
         }
 
         public Builder setGetJobSchedulePolicyFunction(
-                Function<String, KubernetesJobSchedulePolicy> getJobSchedulePolicyFunction) {
+                Function<String, Optional<KubernetesJobSchedulePolicy>>
+                        getJobSchedulePolicyFunction) {
             this.getJobSchedulePolicyFunction = getJobSchedulePolicyFunction;
             return this;
         }

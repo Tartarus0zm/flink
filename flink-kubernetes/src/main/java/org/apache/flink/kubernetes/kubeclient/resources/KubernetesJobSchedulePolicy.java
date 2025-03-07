@@ -22,6 +22,7 @@ import vo.io.kwai.batch.v1alpha1.JobSchedulePolicy;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 /** Represent JobSchedulePolicy resource in kubernetes. */
@@ -35,10 +36,14 @@ public class KubernetesJobSchedulePolicy extends KubernetesResource<JobScheduleP
     }
 
     public Set<String> getExcludeNodes() {
-        return new HashSet<>(getInternalResource().getSpec().getExcludeNodes());
+        List<String> excludeNodes = getInternalResource().getSpec().getExcludeNodes();
+        return excludeNodes != null ? new HashSet<>(excludeNodes) : new HashSet<>();
     }
 
     public void setExcludeNodes(Set<String> blockedNodes) {
-        getInternalResource().getSpec().setExcludeNodes(new ArrayList<>(blockedNodes));
+        getInternalResource()
+                .getSpec()
+                .setExcludeNodes(
+                        blockedNodes != null ? new ArrayList<>(blockedNodes) : new ArrayList<>());
     }
 }

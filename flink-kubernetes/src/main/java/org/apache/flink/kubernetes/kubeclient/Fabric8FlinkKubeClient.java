@@ -59,7 +59,6 @@ import io.fabric8.kubernetes.api.model.networking.v1beta1.Ingress;
 import io.fabric8.kubernetes.api.model.networking.v1beta1.IngressBuilder;
 import io.fabric8.kubernetes.client.KubernetesClientException;
 import io.fabric8.kubernetes.client.NamespacedKubernetesClient;
-import io.fabric8.kubernetes.client.dsl.EditReplacePatchable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import vo.io.kwai.batch.v1alpha1.JobSchedulePolicy;
@@ -168,13 +167,13 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
                                 .createOr(
                                         accompanyingResourcesOperation -> {
                                             LOG.warn(
-                                                    "Failed to create accompanying resource {}, try to patch it",
+                                                    "Failed to create accompanying resource {}, try to update it",
                                                     accompanyingResource.getKind()
                                                             + ": "
                                                             + accompanyingResource
                                                                     .getMetadata()
                                                                     .getName());
-                                            return accompanyingResourcesOperation.patch();
+                                            return accompanyingResourcesOperation.update();
                                         }));
     }
 
@@ -585,9 +584,13 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
                         LOG.info("Start to creating or updating taskgroup {}", taskGroup);
                     }
 
-                    internalClient
-                            .resource(taskGroup.getInternalResource())
-                            .createOr(EditReplacePatchable::patch);
+                    Optional<KubernetesTaskGroup> taskGroupFromServer =
+                            getTaskGroup(taskGroup.getName());
+                    if (taskGroupFromServer.isPresent()) {
+                        internalClient.resource(taskGroup.getInternalResource()).update();
+                    } else {
+                        internalClient.resource(taskGroup.getInternalResource()).create();
+                    }
                 },
                 kubeClientExecutorService);
     }
@@ -610,9 +613,16 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
     }
 
     @Override
-    public KubernetesJobSchedulePolicy getJobSchedulePolicy(String clusterId) {
-        return new KubernetesJobSchedulePolicy(
-                internalClient.resources(JobSchedulePolicy.class).withName(clusterId).get());
+    public Optional<KubernetesJobSchedulePolicy> getJobSchedulePolicy(String clusterId) {
+        JobSchedulePolicy jobSchedulePolicy =
+                internalClient.resources(JobSchedulePolicy.class).withName(clusterId).get();
+
+        if (jobSchedulePolicy == null) {
+            LOG.warn("JobSchedulePolicy {} not exist", clusterId);
+            return Optional.empty();
+        }
+
+        return Optional.of(new KubernetesJobSchedulePolicy(jobSchedulePolicy));
     }
 
     @Override
@@ -665,9 +675,8 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
         return CompletableFuture.runAsync(
                 () ->
                         internalClient
-                                .resources(JobSchedulePolicy.class)
-                                .withName(kubernetesJobSchedulePolicy.getName())
-                                .patch(kubernetesJobSchedulePolicy.getInternalResource()),
+                                .resource(kubernetesJobSchedulePolicy.getInternalResource())
+                                .update(),
                 kubeClientExecutorService);
     }
 

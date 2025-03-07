@@ -204,7 +204,9 @@ public class DefaultBlocklistHandler implements BlocklistHandler, AutoCloseable 
                                 .map(BlockedNode::getNodeId)
                                 .collect(Collectors.toList()),
                         allBlockedNodes.size(),
-                        blocklistTracker.getAllBlockedNodeIds());
+                        allBlockedNodes.stream()
+                                .map(BlockedNode::toStringWithoutCause)
+                                .collect(Collectors.toList()));
             }
 
             blocklistListeners.forEach(listener -> listener.notifyNewBlockedNodes(allNodes));
@@ -264,9 +266,13 @@ public class DefaultBlocklistHandler implements BlocklistHandler, AutoCloseable 
                                 .map(BlockedTaskManager::getResourceId)
                                 .collect(Collectors.toList()),
                         allBlockedTaskManagers.size(),
-                        blocklistTracker.getAllBlockedTaskManagerResourceIds(),
+                        allBlockedTaskManagers.stream()
+                                .map(BlockedTaskManager::toStringWithoutCause)
+                                .collect(Collectors.toList()),
                         allBlockedNodes.size(),
-                        blocklistTracker.getAllBlockedNodeIds());
+                        allBlockedNodes.stream()
+                                .map(BlockedNode::toStringWithoutCause)
+                                .collect(Collectors.toList()));
             }
 
             blocklistListeners.forEach(

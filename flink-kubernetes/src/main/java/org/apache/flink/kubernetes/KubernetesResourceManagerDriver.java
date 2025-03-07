@@ -288,7 +288,7 @@ public class KubernetesResourceManagerDriver
                         (ignore, exception) -> {
                             if (exception != null) {
                                 log.warn(
-                                        "Could not create taskGroup {}, exception: {}",
+                                        "Could not create task-group {}, exception: {}",
                                         taskGroup.getName(),
                                         exception);
                                 diffPods.forEach(
@@ -553,7 +553,7 @@ public class KubernetesResourceManagerDriver
                         });
 
         Preconditions.checkState(
-                taskGroups.keySet().size() == 1,
+                taskGroups.size() == 1,
                 "Currently the fine-grained resource management is not supported, "
                         + "and there should be one and only one task group in the cluster.");
 
@@ -588,14 +588,30 @@ public class KubernetesResourceManagerDriver
     }
 
     private void updateBlockedNodes() {
-        KubernetesJobSchedulePolicy kubernetesJobSchedulePolicy =
-                flinkKubeClient.getJobSchedulePolicy(clusterId);
-        if (!kubernetesJobSchedulePolicy
-                .getExcludeNodes()
-                .equals(getBlockedNodeRetriever().getAllBlockedNodeIds())) {
-            kubernetesJobSchedulePolicy.setExcludeNodes(
-                    getBlockedNodeRetriever().getAllBlockedNodeIds());
-            flinkKubeClient.updateJobSchedulePolicy(kubernetesJobSchedulePolicy);
+        try {
+            Optional<KubernetesJobSchedulePolicy> optionalKubernetesJobSchedulePolicy =
+                    flinkKubeClient.getJobSchedulePolicy(clusterId);
+            if (!optionalKubernetesJobSchedulePolicy.isPresent()) {
+                log.error("Kubernetes job schedule policy {} not found.", clusterId);
+                return;
+            }
+
+            KubernetesJobSchedulePolicy kubernetesJobSchedulePolicy =
+                    optionalKubernetesJobSchedulePolicy.get();
+
+            if (!kubernetesJobSchedulePolicy
+                    .getExcludeNodes()
+                    .equals(getBlockedNodeRetriever().getAllBlockedNodeIds())) {
+                kubernetesJobSchedulePolicy.setExcludeNodes(
+                        getBlockedNodeRetriever().getAllBlockedNodeIds());
+                log.info(
+                        "Update exclude nodes for job-schedule-policy {} to {}",
+                        clusterId,
+                        kubernetesJobSchedulePolicy.getExcludeNodes());
+                flinkKubeClient.updateJobSchedulePolicy(kubernetesJobSchedulePolicy).get();
+            }
+        } catch (Exception e) {
+            log.error("Failed to update exclude nodes for job-schedule-policy {}.", clusterId, e);
         }
     }
 

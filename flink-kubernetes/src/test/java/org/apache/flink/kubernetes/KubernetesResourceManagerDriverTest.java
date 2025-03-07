@@ -51,6 +51,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -375,6 +376,7 @@ class KubernetesResourceManagerDriverTest
                             assertThat(
                                             flinkKubeClient
                                                     .getJobSchedulePolicy(CLUSTER_ID)
+                                                    .get()
                                                     .getExcludeNodes())
                                     .containsExactlyInAnyOrder("node1", "node2", "node3");
                             blockedNodes.remove("node1");
@@ -387,6 +389,7 @@ class KubernetesResourceManagerDriverTest
                             assertThat(
                                             flinkKubeClient
                                                     .getJobSchedulePolicy(CLUSTER_ID)
+                                                    .get()
                                                     .getExcludeNodes())
                                     .containsExactlyInAnyOrder("node2", "node3");
                         });
@@ -452,7 +455,8 @@ class KubernetesResourceManagerDriverTest
                                     stopPodFuture.complete(podName);
                                     return FutureUtils.completedVoidFuture();
                                 })
-                        .setGetJobSchedulePolicyFunction((ignore) -> kubernetesJobSchedulePolicy)
+                        .setGetJobSchedulePolicyFunction(
+                                (ignore) -> Optional.ofNullable(kubernetesJobSchedulePolicy))
                         .setUpdateJobSchedulePolicyFunction(
                                 (updateJobSchedulePolicy) -> {
                                     kubernetesJobSchedulePolicy = updateJobSchedulePolicy;

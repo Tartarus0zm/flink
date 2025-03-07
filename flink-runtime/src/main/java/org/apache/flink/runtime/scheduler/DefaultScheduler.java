@@ -23,7 +23,6 @@ import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.Configuration;
-import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.core.failure.FailureEnricher;
 import org.apache.flink.core.failure.FailureEnricher.Context;
 import org.apache.flink.runtime.blocklist.BlockedTaskManager;
@@ -133,8 +132,6 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
     protected final ExecutionDeployer executionDeployer;
 
     protected final FailoverStrategy failoverStrategy;
-
-    private final boolean retrieveTaskManagerHostName;
 
     protected final JobRecoveryHandler jobRecoveryHandler;
 
@@ -254,9 +251,6 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
                         rpcTimeout,
                         this::startReserveAllocation,
                         mainThreadExecutor);
-
-        this.retrieveTaskManagerHostName =
-                jobMasterConfiguration.getBoolean(JobManagerOptions.RETRIEVE_TASK_MANAGER_HOSTNAME);
 
         this.jobRecoveryHandler = jobRecoveryHandler;
         this.restartStrategyOnResultConsumable =
@@ -503,15 +497,9 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
                     // Special handling TransportException for blocking peer to peer node
                     if (transportException.isPresent()) {
                         ConnectionID connectionID = transportException.get().getConnectionID();
-                        TaskManagerLocation.HostNameSupplier hostNameSupplier =
-                                retrieveTaskManagerHostName
-                                        ? new TaskManagerLocation.DefaultHostNameSupplier(
-                                                connectionID.getAddress().getAddress())
-                                        : new TaskManagerLocation.IpOnlyHostNameSupplier(
-                                                connectionID.getAddress().getAddress());
                         blockedTaskManagers.add(
                                 new BlockedTaskManager(
-                                        hostNameSupplier.getHostName(),
+                                        connectionID.getAddress().getHostString(),
                                         connectionID.getResourceID(),
                                         cause,
                                         endTimeStamp,
