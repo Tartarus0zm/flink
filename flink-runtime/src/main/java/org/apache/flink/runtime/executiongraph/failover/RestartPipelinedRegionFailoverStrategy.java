@@ -207,6 +207,11 @@ public class RestartPipelinedRegionFailoverStrategy implements FailoverStrategy 
         return !globalFailureRecords.check();
     }
 
+    @Override
+    public void resetGlobalFailureChecker() {
+        globalFailureRecords.reset();
+    }
+
     /**
      * All 'involved' regions are proposed to be restarted. The 'involved' regions are calculated
      * with rules below: 1. The region containing the failed task is always involved 2. If an input

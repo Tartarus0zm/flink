@@ -65,6 +65,10 @@ public class RateChecker {
         }
     }
 
+    public void reset() {
+        timestampsDeque.clear();
+    }
+
     private boolean isTimestampsQueueFull() {
         return timestampsDeque.size() >= maxTimes;
     }

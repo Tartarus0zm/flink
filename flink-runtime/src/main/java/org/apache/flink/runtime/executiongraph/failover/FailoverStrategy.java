@@ -40,6 +40,8 @@ public interface FailoverStrategy {
         return false;
     }
 
+    default void resetGlobalFailureChecker() {}
+
     // ------------------------------------------------------------------------
     //  factory
     // ------------------------------------------------------------------------

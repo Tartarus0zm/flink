@@ -116,6 +116,7 @@ public class ExecutionFailureHandler {
                                 .size()
                 && failoverStrategy.needGlobalFailure()) {
             // fallback to global failure
+            failoverStrategy.resetGlobalFailureChecker();
             return handleFailure(failedExecution, cause, timestamp, tasksNeedingRestart, true);
         } else {
             return handleFailure(failedExecution, cause, timestamp, tasksNeedingRestart, false);

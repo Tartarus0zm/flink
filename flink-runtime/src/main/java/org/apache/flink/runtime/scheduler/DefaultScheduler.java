@@ -710,6 +710,9 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
                                 executionVertex.getID(),
                                 new FlinkException(
                                         "Get all tasks that need to be restarted due to the restart of a task on blocked resource.")));
+                if (failoverStrategy.needGlobalFailure()) {
+                    failoverStrategy.resetGlobalFailureChecker();
+                }
             }
         }
 
