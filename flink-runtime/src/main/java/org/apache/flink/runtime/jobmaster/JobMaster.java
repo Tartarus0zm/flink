@@ -699,16 +699,28 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
     @Override
     public CompletableFuture<Acknowledge> disconnectTaskManager(
             final ResourceID resourceID, final Exception cause, boolean releaseTasks) {
+        boolean hasLeaderShip;
+        try {
+            hasLeaderShip =
+                    highAvailabilityServices
+                            .getJobManagerLeaderElection(jobGraph.getJobID())
+                            .hasLeadership(getFencingToken().toUUID());
+        } catch (Exception e) {
+            log.error("Could not fetch leader information.", e);
+
+            hasLeaderShip = false;
+        }
         log.info(
-                "Disconnect TaskExecutor {} with releasing tasks {}, because: {}",
+                "Disconnect TaskExecutor {} with releasing tasks {} has leadership {}, because: {}",
                 resourceID.getStringWithMetadata(),
                 releaseTasks,
+                hasLeaderShip,
                 cause.getMessage(),
                 ExceptionUtils.returnExceptionIfUnexpected(cause.getCause()));
         ExceptionUtils.logExceptionIfExcepted(cause.getCause(), log);
 
         taskManagerHeartbeatManager.unmonitorTarget(resourceID);
-        if (releaseTasks) {
+        if (hasLeaderShip || releaseTasks) {
             slotPoolService.releaseTaskManager(resourceID, cause);
         }
         partitionTracker.stopTrackingPartitionsFor(resourceID);
