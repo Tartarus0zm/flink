@@ -145,6 +145,11 @@ final class TestingDeclarativeSlotPool implements DeclarativeSlotPool {
     }
 
     @Override
+    public void increaseStandbyResourceRequirementsBy(ResourceCounter increment) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public void setResourceRequirements(ResourceCounter resourceRequirements) {
         setResourceRequirementsConsumer.accept(resourceRequirements);
     }

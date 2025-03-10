@@ -310,6 +310,30 @@ class SlotSharingExecutionSlotAllocator implements ExecutionSlotAllocator {
         }
     }
 
+    @Override
+    public void setTaskRestartingOfSlotRequestId(
+            ExecutionAttemptID executionAttemptId, boolean taskRestarting) {
+        ExecutionVertexID executionVertexId = executionAttemptId.getExecutionVertexId();
+        ExecutionSlotSharingGroup executionSlotSharingGroup =
+                slotSharingStrategy.getExecutionSlotSharingGroup(executionVertexId);
+        checkNotNull(
+                executionSlotSharingGroup,
+                "Failed to call SlotRequestId#setTaskRestarting caused by no ExecutionSlotSharingGroup for ExecutionVertexID "
+                        + executionAttemptId);
+        SharedSlot slot = sharedSlots.get(executionSlotSharingGroup);
+        if (slot != null) {
+            LOG.debug(
+                    "Set taskRestarting of SlotRequestId {} to {}",
+                    slot.getPhysicalSlotRequestId(),
+                    taskRestarting);
+            slot.getPhysicalSlotRequestId().setTaskRestarting(taskRestarting);
+        } else {
+            LOG.debug(
+                    "Failed to call SlotRequestId#setTaskRestarting caused by no SharedSlot for ExecutionSlotSharingGroup of ExecutionVertexID {}",
+                    executionAttemptId);
+        }
+    }
+
     protected Map<ExecutionVertexID, SlotExecutionVertexAssignment>
             allocateLogicalSlotsFromSharedSlots(
                     Map<ExecutionSlotSharingGroup, SharedSlot> slots,

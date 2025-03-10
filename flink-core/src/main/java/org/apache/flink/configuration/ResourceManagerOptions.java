@@ -25,6 +25,8 @@ import org.apache.flink.configuration.description.TextElement;
 
 import java.time.Duration;
 
+import static org.apache.flink.configuration.ConfigOptions.key;
+
 /** The set of configuration options relating to the ResourceManager. */
 @PublicEvolving
 public class ResourceManagerOptions {
@@ -282,6 +284,13 @@ public class ResourceManagerOptions {
                                     + " resource manager will handle new resource requests by requesting new workers."
                                     + " If you would like to reuse the previous workers as much as possible, you should"
                                     + " configure a longer timeout time to wait for previous workers to register.");
+
+    public static final ConfigOption<Duration> RESOURCE_RELEASE_TIMEOUT =
+            key("resourcemanager.resource-release.timeout")
+                    .durationType()
+                    .defaultValue(Duration.ofSeconds(60))
+                    .withDescription(
+                            "The timeout to re-check whether to release redundant resources.");
 
     // ---------------------------------------------------------------------------------------------
 

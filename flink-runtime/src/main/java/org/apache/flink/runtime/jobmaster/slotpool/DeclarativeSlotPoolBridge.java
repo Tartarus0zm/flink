@@ -391,9 +391,15 @@ public class DeclarativeSlotPoolBridge extends DeclarativeSlotPoolService implem
         final PendingRequest pendingRequest = pendingRequests.remove(slotRequestId);
 
         if (pendingRequest != null) {
-            getDeclarativeSlotPool()
-                    .decreaseResourceRequirementsBy(
-                            ResourceCounter.withResource(pendingRequest.getResourceProfile(), 1));
+            ResourceCounter previouslyPendingRequirement =
+                    ResourceCounter.withResource(pendingRequest.getResourceProfile(), 1);
+            if (!slotRequestId.isTaskRestarting()) {
+                getDeclarativeSlotPool()
+                        .decreaseResourceRequirementsBy(previouslyPendingRequirement);
+            } else {
+                getDeclarativeSlotPool()
+                        .increaseStandbyResourceRequirementsBy(previouslyPendingRequirement);
+            }
             pendingRequest.failRequest(
                     new FlinkException(
                             String.format(
@@ -407,12 +413,24 @@ public class DeclarativeSlotPoolBridge extends DeclarativeSlotPoolService implem
                 ResourceCounter previouslyFulfilledRequirement =
                         getDeclarativeSlotPool()
                                 .freeReservedSlot(allocationId, cause, getRelativeTimeMillis());
-                getDeclarativeSlotPool()
-                        .decreaseResourceRequirementsBy(previouslyFulfilledRequirement);
+                if (!slotRequestId.isTaskRestarting()) {
+                    getDeclarativeSlotPool()
+                            .decreaseResourceRequirementsBy(previouslyFulfilledRequirement);
+                } else {
+                    getDeclarativeSlotPool()
+                            .increaseStandbyResourceRequirementsBy(previouslyFulfilledRequirement);
+                }
             } else {
                 log.debug(
                         "Could not find slot which has fulfilled slot request {}. Ignoring the release operation.",
                         slotRequestId);
+            }
+
+            if (slotRequestId.isTaskRestarting()) {
+                log.debug(
+                        "Task is restarting, not decreasing resource requirements but increase standby resource requirements. {}",
+                        slotRequestId);
+                slotRequestId.setTaskRestarting(false);
             }
         }
     }

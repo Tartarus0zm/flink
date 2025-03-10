@@ -64,4 +64,13 @@ public interface ExecutionSlotAllocator {
             throws Exception {
         throw new UnsupportedOperationException("Not properly implemented.");
     }
+
+    /**
+     * Set the {@link org.apache.flink.runtime.jobmaster.SlotRequestId#setTaskRestarting(boolean)}.
+     *
+     * @param executionAttemptId identifying the {@link Execution} of which the slot request should
+     *     be stamped.
+     */
+    default void setTaskRestartingOfSlotRequestId(
+            ExecutionAttemptID executionAttemptId, boolean taskRestarting) {}
 }

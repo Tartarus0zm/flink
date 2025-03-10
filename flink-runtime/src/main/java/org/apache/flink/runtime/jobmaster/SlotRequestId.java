@@ -36,14 +36,30 @@ public final class SlotRequestId extends AbstractID {
 
     private static final long serialVersionUID = -6072105912250154283L;
 
+    // Indicates whether the task deployed in the slot is being restarted. If the task is being
+    //  restarted, the slot will not be released
+    private boolean taskRestarting = false;
+
     public SlotRequestId(long lowerPart, long upperPart) {
         super(lowerPart, upperPart);
     }
 
     public SlotRequestId() {}
 
+    public boolean isTaskRestarting() {
+        return taskRestarting;
+    }
+
+    public void setTaskRestarting(boolean taskRestarting) {
+        this.taskRestarting = taskRestarting;
+    }
+
     @Override
     public String toString() {
-        return "SlotRequestId{" + super.toString() + '}';
+        return "SlotRequestId {ID: "
+                + super.toString()
+                + ", taskRestarting: "
+                + taskRestarting
+                + '}';
     }
 }

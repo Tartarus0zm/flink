@@ -652,6 +652,9 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
     }
 
     private CompletableFuture<?> cancelTasksAsync(final Set<ExecutionVertexID> verticesToRestart) {
+        // Set the restarting flag to true to avoid that the resource declaration decrease
+        setTaskRestartingBeforeCancelTask(verticesToRestart);
+
         // clean up all the related pending requests to avoid that immediately returned slot
         // is used to fulfill the pending requests of these tasks
         cancelAllPendingSlotRequestsForVertices(verticesToRestart);
@@ -686,6 +689,18 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
         getExecutionVertex(executionVertexId)
                 .getCurrentExecutions()
                 .forEach(e -> executionSlotAllocator.cancel(e.getAttemptId()));
+    }
+
+    private void setTaskRestartingBeforeCancelTask(final Set<ExecutionVertexID> executionVertices) {
+        executionVertices.forEach(
+                executionVertexId ->
+                        getExecutionVertex(executionVertexId)
+                                .getCurrentExecutions()
+                                .forEach(
+                                        e ->
+                                                executionSlotAllocator
+                                                        .setTaskRestartingOfSlotRequestId(
+                                                                e.getAttemptId(), true)));
     }
 
     private Execution getCurrentExecutionOfVertex(ExecutionVertexID executionVertexId) {

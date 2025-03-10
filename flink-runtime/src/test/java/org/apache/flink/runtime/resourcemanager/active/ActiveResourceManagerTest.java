@@ -296,6 +296,8 @@ public class ActiveResourceManagerTest extends TestLogger {
                                                                                     Collections
                                                                                             .emptySet()))))
                                     .get(TIMEOUT_SEC, TimeUnit.SECONDS);
+                            assertThat(pendingRequestFuture.isCancelled(), is(false));
+                            Thread.sleep(2000L);
                             assertThat(releaseCount.get(), is(1));
                             assertThat(pendingRequestFuture.isCancelled(), is(true));
 
@@ -311,6 +313,8 @@ public class ActiveResourceManagerTest extends TestLogger {
                                                                                     Collections
                                                                                             .emptySet()))))
                                     .get(TIMEOUT_SEC, TimeUnit.SECONDS);
+                            assertThat(releaseCount.get(), is(1));
+                            Thread.sleep(2000L);
                             assertThat(releaseCount.get(), is(2));
                             assertThat(releaseResourceFutures.get(1).get(), is(startingResource));
 
@@ -326,6 +330,8 @@ public class ActiveResourceManagerTest extends TestLogger {
                                                                                     Collections
                                                                                             .emptySet()))))
                                     .get(TIMEOUT_SEC, TimeUnit.SECONDS);
+                            assertThat(releaseCount.get(), is(2));
+                            Thread.sleep(2000L);
                             assertThat(releaseCount.get(), is(3));
                             assertThat(releaseResourceFutures.get(2).get(), is(normalResource));
                         });
@@ -1145,6 +1151,7 @@ public class ActiveResourceManagerTest extends TestLogger {
     private static class Context {
 
         final Configuration flinkConfig = new Configuration();
+        final Duration delayReleaseResourceTimeout = Duration.ofSeconds(1);
         final TestingResourceManagerDriver.Builder driverBuilder =
                 new TestingResourceManagerDriver.Builder();
         final TestingSlotManagerBuilder slotManagerBuilder = new TestingSlotManagerBuilder();
@@ -1161,6 +1168,8 @@ public class ActiveResourceManagerTest extends TestLogger {
         }
 
         void runTest(RunnableWithException testMethod) throws Exception {
+            flinkConfig.set(
+                    ResourceManagerOptions.RESOURCE_RELEASE_TIMEOUT, delayReleaseResourceTimeout);
             fatalErrorHandler = new TestingFatalErrorHandler();
             resourceManager =
                     createAndStartResourceManager(

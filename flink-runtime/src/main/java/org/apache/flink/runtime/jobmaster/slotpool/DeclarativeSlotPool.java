@@ -57,6 +57,13 @@ public interface DeclarativeSlotPool {
     void decreaseResourceRequirementsBy(ResourceCounter decrement);
 
     /**
+     * Increases the standby resource requirements by increment.
+     *
+     * @param increment increment by which to increase the standby resource requirements
+     */
+    void increaseStandbyResourceRequirementsBy(ResourceCounter increment);
+
+    /**
      * Sets the resource requirements to the given resourceRequirements.
      *
      * @param resourceRequirements new resource requirements

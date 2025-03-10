@@ -23,6 +23,7 @@ import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.AkkaOptions;
 import org.apache.flink.configuration.BlocklistOptions;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.ResourceManagerOptions;
 import org.apache.flink.runtime.blocklist.BlockedTaskManager;
 import org.apache.flink.runtime.blocklist.BlocklistContext;
 import org.apache.flink.runtime.blocklist.BlocklistHandler;
@@ -133,6 +134,10 @@ public class ActiveResourceManager<WorkerType extends ResourceIDRetrievable>
     /** ResourceDeclaration of {@link SlotManager}. */
     private Collection<ResourceDeclaration> resourceDeclarations;
 
+    private boolean delayReleaseResource;
+
+    private final Duration delayReleaseResourceTimeout;
+
     public ActiveResourceManager(
             ResourceManagerDriver<WorkerType> resourceManagerDriver,
             Configuration flinkConfig,
@@ -188,6 +193,9 @@ public class ActiveResourceManager<WorkerType extends ResourceIDRetrievable>
         this.previousWorkerRecoverTimeout = previousWorkerRecoverTimeout;
         this.readyToServeFuture = new CompletableFuture<>();
         this.resourceDeclarations = new HashSet<>();
+        this.delayReleaseResource = true;
+        this.delayReleaseResourceTimeout =
+                flinkConfig.get(ResourceManagerOptions.RESOURCE_RELEASE_TIMEOUT);
     }
 
     // ------------------------------------------------------------------------
@@ -361,6 +369,20 @@ public class ActiveResourceManager<WorkerType extends ResourceIDRetrievable>
                                 resourceDeclaration.getUnwantedWorkers(),
                                 releaseOrRequestWorkerNumber);
 
+                if (delayReleaseResource && remainingReleasingWorkerNumber > 0) {
+                    log.info(
+                            "Delay release resource after {} ms to checkResourceDeclarations again",
+                            delayReleaseResourceTimeout.toMillis());
+                    scheduleRunAsync(
+                            () -> {
+                                delayReleaseResource = false;
+                                checkResourceDeclarations();
+                            },
+                            delayReleaseResourceTimeout.toMillis(),
+                            TimeUnit.MILLISECONDS);
+                    return;
+                }
+
                 if (remainingReleasingWorkerNumber > 0) {
                     // release not allocated workers
                     remainingReleasingWorkerNumber =
@@ -386,6 +408,7 @@ public class ActiveResourceManager<WorkerType extends ResourceIDRetrievable>
                                     remainingReleasingWorkerNumber);
                 }
 
+                delayReleaseResource = true;
                 checkState(
                         remainingReleasingWorkerNumber == 0,
                         "there are no more workers to release");

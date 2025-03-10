@@ -100,6 +100,8 @@ public class DefaultDeclarativeSlotPool implements DeclarativeSlotPool {
 
     private ResourceCounter fulfilledResourceRequirements;
 
+    private ResourceCounter standbyResourceRequirements;
+
     private NewSlotsListener newSlotsListener = NoOpNewSlotsListener.INSTANCE;
 
     private final RequirementMatcher requirementMatcher = new DefaultRequirementMatcher();
@@ -119,6 +121,7 @@ public class DefaultDeclarativeSlotPool implements DeclarativeSlotPool {
         this.totalResourceRequirements = ResourceCounter.empty();
         this.fulfilledResourceRequirements = ResourceCounter.empty();
         this.slotToRequirementProfileMappings = new HashMap<>();
+        this.standbyResourceRequirements = ResourceCounter.empty();
     }
 
     @Override
@@ -126,7 +129,26 @@ public class DefaultDeclarativeSlotPool implements DeclarativeSlotPool {
         if (increment.isEmpty()) {
             return;
         }
-        totalResourceRequirements = totalResourceRequirements.add(increment);
+        increment
+                .getResourcesWithCount()
+                .forEach(
+                        resourceProfile -> {
+                            if (standbyResourceRequirements.getResourceCount(
+                                            resourceProfile.getKey())
+                                    >= resourceProfile.getValue()) {
+                                log.debug(
+                                        "Subtract standby resource requirements by {}.", increment);
+                                standbyResourceRequirements =
+                                        standbyResourceRequirements.subtract(
+                                                resourceProfile.getKey(),
+                                                resourceProfile.getValue());
+                            } else {
+                                totalResourceRequirements =
+                                        totalResourceRequirements.add(
+                                                resourceProfile.getKey(),
+                                                resourceProfile.getValue());
+                            }
+                        });
 
         declareResourceRequirements();
     }
@@ -142,6 +164,14 @@ public class DefaultDeclarativeSlotPool implements DeclarativeSlotPool {
     }
 
     @Override
+    public void increaseStandbyResourceRequirementsBy(ResourceCounter increment) {
+        if (increment.isEmpty()) {
+            return;
+        }
+        standbyResourceRequirements = standbyResourceRequirements.add(increment);
+    }
+
+    @Override
     public void setResourceRequirements(ResourceCounter resourceRequirements) {
         totalResourceRequirements = resourceRequirements;
 
@@ -152,12 +182,14 @@ public class DefaultDeclarativeSlotPool implements DeclarativeSlotPool {
         final Collection<ResourceRequirement> resourceRequirements = getResourceRequirements();
 
         log.debug(
-                "Declare new resource requirements for job {}.{}\trequired resources: {}{}\tacquired resources: {}",
+                "Declare new resource requirements for job {}.{}\trequired resources: {}{}\tacquired resources: {}{}\tstandby resources: {}",
                 jobId,
                 System.lineSeparator(),
                 resourceRequirements,
                 System.lineSeparator(),
-                fulfilledResourceRequirements);
+                fulfilledResourceRequirements,
+                System.lineSeparator(),
+                standbyResourceRequirements);
         notifyNewResourceRequirements.accept(resourceRequirements);
     }
 
