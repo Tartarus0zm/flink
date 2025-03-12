@@ -251,6 +251,13 @@ public class RestOptions {
                             "Time after which available stats are deprecated and need to be refreshed"
                                     + " (by resampling).  It can be specified using notation: \"30 s\", \"1 m\".");
 
+    @Documentation.Section(Documentation.Sections.EXPERT_REST)
+    public static final ConfigOption<Duration> MAX_SHUT_DOWN_TIME =
+            key("rest.shutdown-time.max")
+                    .durationType()
+                    .defaultValue(Duration.ofSeconds(120))
+                    .withDescription("Time after which we would force shut down the JobManager.");
+
     /** Number of samples to take to build a FlameGraph. */
     @Documentation.Section(Documentation.Sections.EXPERT_REST)
     public static final ConfigOption<Integer> FLAMEGRAPH_NUM_SAMPLES =

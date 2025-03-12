@@ -65,6 +65,7 @@ import java.net.InetSocketAddress;
 import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -81,6 +82,8 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+
+import static org.apache.flink.configuration.RestOptions.MAX_SHUT_DOWN_TIME;
 
 /** An abstract class for netty-based REST server endpoints. */
 public abstract class RestServerEndpoint implements RestService {
@@ -100,6 +103,8 @@ public abstract class RestServerEndpoint implements RestService {
     protected final Map<String, String> responseHeaders;
 
     private final CompletableFuture<Void> terminationFuture;
+
+    private final Duration shutdownTimeout;
 
     private List<Tuple2<RestHandlerSpecification, ChannelInboundHandler>> handlers;
     private ServerBootstrap bootstrap;
@@ -150,6 +155,7 @@ public abstract class RestServerEndpoint implements RestService {
         }
         inboundChannelHandlerFactories.sort(
                 Comparator.comparingInt(InboundChannelHandlerFactory::priority).reversed());
+        this.shutdownTimeout = configuration.get(MAX_SHUT_DOWN_TIME);
     }
 
     @VisibleForTesting
@@ -374,7 +380,12 @@ public abstract class RestServerEndpoint implements RestService {
 
             if (state == State.RUNNING) {
                 final CompletableFuture<Void> shutDownFuture =
-                        FutureUtils.composeAfterwards(closeHandlersAsync(), this::shutDownInternal);
+                        FutureUtils.orTimeout(
+                                FutureUtils.composeAfterwards(
+                                        closeHandlersAsync(), this::shutDownInternal),
+                                shutdownTimeout.toMillis(),
+                                TimeUnit.MILLISECONDS,
+                                "Could not shut down the services");
 
                 shutDownFuture.whenComplete(
                         (Void ignored, Throwable throwable) -> {
