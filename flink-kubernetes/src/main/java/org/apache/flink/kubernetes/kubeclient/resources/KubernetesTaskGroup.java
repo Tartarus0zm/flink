@@ -25,8 +25,15 @@ import java.util.List;
 
 /** Represent TaskGroup resource in kubernetes. */
 public class KubernetesTaskGroup extends KubernetesResource<TaskGroup> {
+    private final boolean fromServer;
+
     public KubernetesTaskGroup(TaskGroup internalResource) {
+        this(internalResource, false);
+    }
+
+    public KubernetesTaskGroup(TaskGroup internalResource, boolean fromServer) {
         super(internalResource);
+        this.fromServer = fromServer;
     }
 
     public String getName() {
@@ -47,6 +54,10 @@ public class KubernetesTaskGroup extends KubernetesResource<TaskGroup> {
 
     public List<String> getCreatedIndexNumbers() {
         return getInternalResource().getStatus().getCreatedIndexNumbers();
+    }
+
+    public boolean isFromServer() {
+        return fromServer;
     }
 
     @Override

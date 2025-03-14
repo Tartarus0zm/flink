@@ -584,9 +584,7 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
                         LOG.info("Start to creating or updating taskgroup {}", taskGroup);
                     }
 
-                    Optional<KubernetesTaskGroup> taskGroupFromServer =
-                            getTaskGroup(taskGroup.getName());
-                    if (taskGroupFromServer.isPresent()) {
+                    if (taskGroup.isFromServer()) {
                         internalClient.resource(taskGroup.getInternalResource()).update();
                     } else {
                         internalClient.resource(taskGroup.getInternalResource()).create();
@@ -603,7 +601,7 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
             LOG.warn("TaskGroup {} not exist", taskGroupName);
             return Optional.empty();
         }
-        return Optional.of(new KubernetesTaskGroup(taskGroup));
+        return Optional.of(new KubernetesTaskGroup(taskGroup, true));
     }
 
     @Override
@@ -649,7 +647,9 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
         if (CollectionUtil.isNullOrEmpty(taskGroupList)) {
             return Collections.emptyList();
         }
-        return taskGroupList.stream().map(KubernetesTaskGroup::new).collect(Collectors.toList());
+        return taskGroupList.stream()
+                .map(taskGroup -> new KubernetesTaskGroup(taskGroup, true))
+                .collect(Collectors.toList());
     }
 
     @Override

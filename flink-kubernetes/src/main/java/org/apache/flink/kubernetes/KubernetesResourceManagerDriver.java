@@ -254,7 +254,14 @@ public class KubernetesResourceManagerDriver
     public void reconcileTaskGroupResource() {
         LOG.info("Reconciling task group resource.");
         KubernetesTaskGroup taskGroup =
-                Preconditions.checkNotNull(taskGroups.get(taskExecutorProcessSpec));
+                Preconditions.checkNotNull(
+                        taskGroups.computeIfPresent(
+                                taskExecutorProcessSpec,
+                                (key, oldValue) -> {
+                                    Optional<KubernetesTaskGroup> kubernetesTaskGroup =
+                                            flinkKubeClient.getTaskGroup(oldValue.getName());
+                                    return kubernetesTaskGroup.orElse(oldValue);
+                                }));
 
         podsToReconcile.removeIf(
                 index -> {
