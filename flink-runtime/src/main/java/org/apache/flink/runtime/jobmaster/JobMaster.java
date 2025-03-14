@@ -701,10 +701,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
             final ResourceID resourceID, final Exception cause, boolean releaseTasks) {
         boolean hasLeaderShip;
         try {
-            hasLeaderShip =
-                    highAvailabilityServices
-                            .getJobManagerLeaderElection(jobGraph.getJobID())
-                            .hasLeadership(getFencingToken().toUUID());
+            hasLeaderShip = highAvailabilityServices.jobManagerHasLeadership(jobGraph.getJobID());
         } catch (Exception e) {
             log.error("Could not fetch leader information.", e);
 

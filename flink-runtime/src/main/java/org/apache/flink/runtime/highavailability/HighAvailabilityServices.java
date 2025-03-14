@@ -191,6 +191,10 @@ public interface HighAvailabilityServices
         return getWebMonitorLeaderRetriever();
     }
 
+    default boolean jobManagerHasLeadership(JobID jobId) {
+        return true;
+    }
+
     // ------------------------------------------------------------------------
     //  Shutdown and Cleanup
     // ------------------------------------------------------------------------

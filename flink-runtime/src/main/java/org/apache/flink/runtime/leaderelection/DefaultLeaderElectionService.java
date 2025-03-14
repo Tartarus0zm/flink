@@ -361,7 +361,7 @@ public class DefaultLeaderElectionService extends DefaultLeaderElection.ParentSe
     }
 
     @Override
-    protected boolean hasLeadership(String componentId, UUID leaderSessionId) {
+    public boolean hasLeadership(String componentId, UUID leaderSessionId) {
         synchronized (lock) {
             if (leaderElectionDriver != null) {
                 if (leaderContenderRegistry.containsKey(componentId)) {

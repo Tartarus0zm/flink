@@ -132,21 +132,23 @@ public class DefaultDeclarativeSlotPool implements DeclarativeSlotPool {
         increment
                 .getResourcesWithCount()
                 .forEach(
-                        resourceProfile -> {
-                            if (standbyResourceRequirements.getResourceCount(
-                                            resourceProfile.getKey())
-                                    >= resourceProfile.getValue()) {
-                                log.debug(
-                                        "Subtract standby resource requirements by {}.", increment);
+                        resourceProfileEntry -> {
+                            int standbyResourceCount =
+                                    standbyResourceRequirements.getResourceCount(
+                                            resourceProfileEntry.getKey());
+                            if (standbyResourceCount > 0) {
                                 standbyResourceRequirements =
                                         standbyResourceRequirements.subtract(
-                                                resourceProfile.getKey(),
-                                                resourceProfile.getValue());
-                            } else {
+                                                resourceProfileEntry.getKey(),
+                                                resourceProfileEntry.getValue());
+                            }
+
+                            if (resourceProfileEntry.getValue() > standbyResourceCount) {
                                 totalResourceRequirements =
                                         totalResourceRequirements.add(
-                                                resourceProfile.getKey(),
-                                                resourceProfile.getValue());
+                                                resourceProfileEntry.getKey(),
+                                                resourceProfileEntry.getValue()
+                                                        - standbyResourceCount);
                             }
                         });
 

@@ -329,4 +329,11 @@ public abstract class AbstractHaServices implements HighAvailabilityServices {
      *     path in Zookeeper.
      */
     protected abstract String getLeaderPathForRestServer();
+
+    @Override
+    public boolean jobManagerHasLeadership(JobID jobId) {
+        return leaderElectionService.hasLeadership(
+                getLeaderPathForJobManager(jobId),
+                leaderElectionService.getLeaderSessionID(getLeaderPathForJobManager(jobId)));
+    }
 }
