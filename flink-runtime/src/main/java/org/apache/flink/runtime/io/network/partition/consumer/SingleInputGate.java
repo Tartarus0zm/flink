@@ -704,6 +704,36 @@ public class SingleInputGate extends IndexedInputGate {
             LOG.warn(
                     "Upper task's ExecutionAttemptID {} doesn't change. No need to update input channel.",
                     resultPartitionID.getProducerId());
+        } else if (current instanceof RecoveredInputChannel) {
+            LOG.info(
+                    "For {} in recovering, new partitionId is {}, ConnectionID is {}, local is {}.",
+                    owningTaskName,
+                    partitionID,
+                    connectionID,
+                    isLocal);
+            RecoveredInputChannel newChannel;
+            if (isLocal) {
+                checkNotNull(resultPartitionManager);
+                newChannel =
+                        current.toLocalRecoveredInputChannel(
+                                resultPartitionManager, taskEventPublisher, resultPartitionID);
+            } else {
+                checkNotNull(connectionManager);
+                newChannel =
+                        current.toRemoteRecoveredInputChannel(
+                                connectionManager,
+                                resultPartitionID,
+                                networkBuffersPerChannel,
+                                connectionID);
+            }
+            current.releaseAllResources();
+
+            inputChannels.put(subpartitionInfo, newChannel);
+            channels[current.getChannelIndex()] = newChannel;
+
+            Preconditions.checkState(
+                    !requestedPartitionsFlag,
+                    "Should not request partition for recovered channel.");
         } else {
             LOG.info(
                     "For {}, new partitionId is {}, ConnectionID is {}, local is {}.",

@@ -256,11 +256,26 @@ public abstract class InputChannel {
         throw new UnsupportedOperationException("Cannot convert to RemoteInputChannel.");
     }
 
+    RemoteRecoveredInputChannel toRemoteRecoveredInputChannel(
+            ConnectionManager connectionManager,
+            ResultPartitionID partitionId,
+            int networkBuffersPerChannel,
+            ConnectionID producerAddress) {
+        throw new UnsupportedOperationException("Cannot convert to RemoteRecoveredInputChannel.");
+    }
+
     LocalInputChannel toLocalInputChannel(
             ResultPartitionManager partitionManager,
             TaskEventPublisher taskEventPublisher,
             ResultPartitionID partitionId) {
         throw new UnsupportedOperationException("Cannot convert to LocalInputChannel.");
+    }
+
+    LocalRecoveredInputChannel toLocalRecoveredInputChannel(
+            ResultPartitionManager partitionManager,
+            TaskEventPublisher taskEventPublisher,
+            ResultPartitionID partitionId) {
+        throw new UnsupportedOperationException("Cannot convert to LocalRecoveredInputChannel.");
     }
 
     // ------------------------------------------------------------------------

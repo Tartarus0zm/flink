@@ -18,6 +18,8 @@
 
 package org.apache.flink.runtime.io.network.partition.consumer;
 
+import org.apache.flink.runtime.io.network.ConnectionID;
+import org.apache.flink.runtime.io.network.ConnectionManager;
 import org.apache.flink.runtime.io.network.TaskEventPublisher;
 import org.apache.flink.runtime.io.network.metrics.InputChannelMetrics;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
@@ -32,6 +34,7 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
 public class LocalRecoveredInputChannel extends RecoveredInputChannel {
     private final ResultPartitionManager partitionManager;
     private final TaskEventPublisher taskEventPublisher;
+    private final InputChannelMetrics metrics;
 
     LocalRecoveredInputChannel(
             SingleInputGate inputGate,
@@ -57,6 +60,7 @@ public class LocalRecoveredInputChannel extends RecoveredInputChannel {
 
         this.partitionManager = checkNotNull(partitionManager);
         this.taskEventPublisher = checkNotNull(taskEventPublisher);
+        this.metrics = checkNotNull(metrics);
     }
 
     @Override
@@ -73,5 +77,42 @@ public class LocalRecoveredInputChannel extends RecoveredInputChannel {
                 numBytesIn,
                 numBuffersIn,
                 channelStateWriter);
+    }
+
+    @Override
+    LocalRecoveredInputChannel toLocalRecoveredInputChannel(
+            ResultPartitionManager partitionManager,
+            TaskEventPublisher taskEventPublisher,
+            ResultPartitionID partitionId) {
+        return new LocalRecoveredInputChannel(
+                inputGate,
+                getChannelIndex(),
+                partitionId,
+                consumedSubpartitionIndex,
+                partitionManager,
+                taskEventPublisher,
+                initialBackoff,
+                maxBackoff,
+                networkBuffersPerChannel,
+                metrics);
+    }
+
+    @Override
+    RemoteRecoveredInputChannel toRemoteRecoveredInputChannel(
+            ConnectionManager connectionManager,
+            ResultPartitionID partitionId,
+            int networkBuffersPerChannel,
+            ConnectionID producerAddress) {
+        return new RemoteRecoveredInputChannel(
+                inputGate,
+                getChannelIndex(),
+                partitionId,
+                consumedSubpartitionIndex,
+                checkNotNull(producerAddress),
+                connectionManager,
+                initialBackoff,
+                maxBackoff,
+                networkBuffersPerChannel,
+                metrics);
     }
 }
