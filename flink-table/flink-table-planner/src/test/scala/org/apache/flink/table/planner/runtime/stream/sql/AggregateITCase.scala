@@ -41,7 +41,7 @@ import org.apache.flink.table.planner.utils.DateTimeTestUtil.{localDate, localDa
 import org.apache.flink.table.runtime.functions.aggregate.{ListAggWithRetractAggFunction, ListAggWsWithRetractAggFunction}
 import org.apache.flink.table.runtime.typeutils.BigDecimalTypeInfo
 import org.apache.flink.types.Row
-
+import org.assertj.core.api.Assertions
 import org.junit._
 import org.junit.Assert.assertEquals
 import org.junit.runner.RunWith
@@ -49,8 +49,7 @@ import org.junit.runners.Parameterized
 
 import java.lang.{Integer => JInt, Long => JLong}
 import java.math.{BigDecimal => JBigDecimal}
-
-import scala.collection.{mutable, Seq}
+import scala.collection.{Seq, mutable}
 import scala.math.BigDecimal.double2bigDecimal
 import scala.util.Random
 
@@ -1641,6 +1640,26 @@ class AggregateITCase(aggMode: AggMode, miniBatch: MiniBatchMode, backend: State
       "5,195,1,5,2,1",
       "6,333,1,6,2,2")
     assertEquals(expected.sorted, sink.getRetractResults.sorted)
+  }
+
+  @Test
+  def testAggFilterReferenceFirstColumn(): Unit = {
+    val t = failingDataSource(TestData.tupleData3).toTable(tEnv).as("a", "b", "c")
+    tEnv.createTemporaryView("MyTable", t)
+
+    val sqlQuery =
+      s"""
+         |SELECT
+         |  COUNT(*) filter (where a < 10)
+         |FROM MyTable
+       """.stripMargin
+
+    val sink = new TestingRetractSink
+    val result = tEnv.sqlQuery(sqlQuery).toRetractStream[Row]
+    result.addSink(sink).setParallelism(1)
+    env.execute()
+    val expected = List("9")
+    Assertions.assertThat(sink.getRetractResults.sorted).isEqualTo(expected.sorted)
   }
 
   @Test
