@@ -72,6 +72,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
 
 /**
  * Interface for scheduling Flink jobs.
@@ -309,4 +310,14 @@ public interface SchedulerNG extends GlobalFailureHandler, AutoCloseableAsync {
     default Map<OperatorID, Boolean> getCoordinatorRecoverableMap() {
         throw new UnsupportedOperationException("Not implemented yet.");
     }
+
+    /**
+     * Delay checking and set the execution state of the lost resource to the final state.
+     *
+     * @param resourceID ID of the lost resource
+     * @param cause lost cause
+     * @param hasLeaderShip check whether the leader is lost
+     */
+    default void delayCheckExecutionStateTerminal(
+            ResourceID resourceID, Exception cause, Function<JobID, Boolean> hasLeaderShip) {}
 }

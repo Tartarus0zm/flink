@@ -696,6 +696,14 @@ public class JobManagerOptions {
                     .withDescription(
                             "Controls how long an detected slow node should be blocked for.");
 
+    /** Controls how long to check the execution state is terminal on lost resource. */
+    public static final ConfigOption<Duration> TIMEOUT_CHECK_EXECUTION_STATE_ON_LOST_RESOURCE =
+            key("jobmanager.shceduler.timeout-check-execution-state-on-lost-resource")
+                    .durationType()
+                    .defaultValue(Duration.ofMinutes(1))
+                    .withDescription(
+                            "Controls how long to check the execution state is terminal on lost resource.");
+
     /**
      * The JobManager's ResourceID. If not configured, the ResourceID will be generated randomly.
      */

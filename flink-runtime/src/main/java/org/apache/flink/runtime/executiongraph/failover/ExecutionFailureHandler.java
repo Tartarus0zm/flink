@@ -172,7 +172,8 @@ public class ExecutionFailureHandler {
                     true);
         }
 
-        boolean isNewAttempt = restartBackoffTimeStrategy.notifyFailure(cause);
+        boolean isNewAttempt =
+                failedExecution == null || restartBackoffTimeStrategy.notifyFailure(cause);
         if (restartBackoffTimeStrategy.canRestart()) {
             if (isNewAttempt) {
                 numberOfRestarts++;
@@ -214,5 +215,30 @@ public class ExecutionFailureHandler {
         final long numberOfIncrementRestarts = Math.max(numberOfRestarts - lastNumberOfRestarts, 0);
         lastNumberOfRestarts = numberOfRestarts;
         return numberOfIncrementRestarts;
+    }
+
+    /**
+     * Return result of failure handling. Can be a set of task vertices to restart and a delay of
+     * the restarting. Or that the failure is not recoverable and the reason for it.
+     *
+     * @param tasksNeedingRestart set of task vertices to restart
+     * @param cause of the task failure
+     * @param timestamp of the task failure
+     * @return result of the failure handling
+     */
+    public FailureHandlingResult buildFailureHandlingResultWithTasks(
+            final Set<ExecutionVertexID> tasksNeedingRestart, Throwable cause, long timestamp) {
+        if (tasksNeedingRestart.size()
+                        == IterableUtils.toStream(schedulingTopology.getVertices())
+                                .map(SchedulingExecutionVertex::getId)
+                                .collect(Collectors.toSet())
+                                .size()
+                && failoverStrategy.needGlobalFailure()) {
+            // fallback to global failure
+            failoverStrategy.resetGlobalFailureChecker();
+            return handleFailure(null, cause, timestamp, tasksNeedingRestart, true);
+        } else {
+            return handleFailure(null, cause, timestamp, tasksNeedingRestart, false);
+        }
     }
 }

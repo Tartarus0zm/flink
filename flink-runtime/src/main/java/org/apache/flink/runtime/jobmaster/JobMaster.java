@@ -699,14 +699,13 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
     @Override
     public CompletableFuture<Acknowledge> disconnectTaskManager(
             final ResourceID resourceID, final Exception cause, boolean releaseTasks) {
-        boolean hasLeaderShip;
+        boolean hasLeaderShip = true;
         try {
             hasLeaderShip = highAvailabilityServices.jobManagerHasLeadership(jobGraph.getJobID());
         } catch (Exception e) {
             log.error("Could not fetch leader information.", e);
-
-            hasLeaderShip = false;
         }
+
         log.info(
                 "Disconnect TaskExecutor {} with releasing tasks {} has leadership {}, because: {}",
                 resourceID.getStringWithMetadata(),
@@ -2076,6 +2075,8 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
 
         private void handleTaskManagerConnectionLoss(ResourceID resourceID, Exception cause) {
             validateRunsInMainThread();
+            schedulerNG.delayCheckExecutionStateTerminal(
+                    resourceID, cause, highAvailabilityServices::jobManagerHasLeadership);
             blocklistHandler.addNewBlockedTaskManagers(
                     Collections.singleton(
                             new BlockedTaskManager(

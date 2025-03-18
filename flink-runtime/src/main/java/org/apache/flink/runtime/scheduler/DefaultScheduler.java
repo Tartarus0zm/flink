@@ -23,6 +23,7 @@ import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.core.failure.FailureEnricher;
 import org.apache.flink.core.failure.FailureEnricher.Context;
 import org.apache.flink.runtime.blocklist.BlockedTaskManager;
@@ -83,6 +84,7 @@ import org.slf4j.Logger;
 
 import javax.annotation.Nullable;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -96,6 +98,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static org.apache.flink.util.Preconditions.checkNotNull;
@@ -138,6 +141,8 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
     protected final FailoverStrategy restartStrategyOnResultConsumable;
 
     protected final FailoverStrategy restartStrategyNotOnResultConsumable;
+
+    private final Duration delayCheckExecutionStateTimeout;
 
     protected DefaultScheduler(
             final Logger log,
@@ -262,6 +267,9 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
         this.restartStrategyNotOnResultConsumable =
                 new RestartPipelinedRegionFailoverStrategy.Factory()
                         .create(getSchedulingTopology(), ignored -> true, jobMasterConfiguration);
+        this.delayCheckExecutionStateTimeout =
+                jobMasterConfiguration.get(
+                        JobManagerOptions.TIMEOUT_CHECK_EXECUTION_STATE_ON_LOST_RESOURCE);
     }
 
     // ------------------------------------------------------------------------
@@ -566,6 +574,13 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
     }
 
     protected void restartTasksWithDelay(final FailureHandlingResult failureHandlingResult) {
+        if (!failureHandlingResult.canRestart()) {
+            log.warn(
+                    "The failure handling result was not restartable.",
+                    failureHandlingResult.getError());
+            return;
+        }
+
         final Set<ExecutionVertexID> verticesToRestart =
                 failureHandlingResult.getVerticesToRestart();
 
@@ -718,16 +733,14 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
                 continue;
             }
 
-            if (resourceIds.contains(
-                    executionVertex.getCurrentAssignedResourceLocation().getResourceID())) {
+            if (executionVertex.getCurrentAssignedResourceLocation() != null
+                    && resourceIds.contains(
+                            executionVertex.getCurrentAssignedResourceLocation().getResourceID())) {
                 executionsToRestart.addAll(
                         failoverStrategy.getTasksNeedingRestart(
                                 executionVertex.getID(),
                                 new FlinkException(
                                         "Get all tasks that need to be restarted due to the restart of a task on blocked resource.")));
-                if (failoverStrategy.needGlobalFailure()) {
-                    failoverStrategy.resetGlobalFailureChecker();
-                }
             }
         }
 
@@ -737,17 +750,72 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
         }
 
         restartTasksWithDelay(
-                FailureHandlingResult.restartable(
-                        null,
+                executionFailureHandler.buildFailureHandlingResultWithTasks(
+                        executionsToRestart,
                         new FlinkException(
                                 "Evict the task for it deployed on blocked resources: "
                                         + resourceIds),
-                        System.currentTimeMillis(),
-                        CompletableFuture.completedFuture(Collections.emptyMap()),
-                        executionsToRestart,
-                        0,
-                        false,
-                        true));
+                        System.currentTimeMillis()));
+    }
+
+    @Override
+    public void delayCheckExecutionStateTerminal(
+            ResourceID resourceID, Exception cause, Function<JobID, Boolean> hasLeaderShip) {
+        Set<Execution> needCheckExecutions = new HashSet<>();
+        for (ExecutionVertex executionVertex : getExecutionGraph().getAllExecutionVertices()) {
+            if (needCheckExecutions.contains(executionVertex.getCurrentExecutionAttempt())) {
+                continue;
+            }
+
+            if (executionVertex.getCurrentAssignedResourceLocation() != null
+                    && resourceID.equals(
+                            executionVertex.getCurrentAssignedResourceLocation().getResourceID())
+                    && !executionVertex.getExecutionState().isTerminal()) {
+                needCheckExecutions.add(executionVertex.getCurrentExecutionAttempt());
+            }
+        }
+
+        delayExecutor.schedule(
+                () -> {
+                    CompletableFuture.runAsync(
+                            () -> {
+                                try {
+                                    if (!hasLeaderShip.apply(getJobGraph().getJobID())) {
+                                        log.error(
+                                                "The leader is lost, stop to check the execution state, job id {}.",
+                                                getJobGraph().getJobID());
+                                        return;
+                                    }
+                                } catch (Exception e) {
+                                    log.error(
+                                            "Could not fetch leader information when checking the execution state, job id {}.",
+                                            getJobGraph().getJobID(),
+                                            e);
+                                }
+
+                                needCheckExecutions.forEach(
+                                        oldExecution -> {
+                                            Execution newExecution =
+                                                    oldExecution
+                                                            .getVertex()
+                                                            .getCurrentExecutionAttempt();
+                                            if (oldExecution
+                                                            .getAttemptId()
+                                                            .equals(newExecution.getAttemptId())
+                                                    && !newExecution.getState().isTerminal()) {
+                                                log.error(
+                                                        "The execution {} state is not terminal where deployed on a lost resource {}.",
+                                                        newExecution,
+                                                        resourceID,
+                                                        cause);
+                                                newExecution.fail(cause);
+                                            }
+                                        });
+                            },
+                            getMainThreadExecutor());
+                },
+                delayCheckExecutionStateTimeout.toMillis(),
+                TimeUnit.MILLISECONDS);
     }
 
     // ------------------------------------------------------------------------

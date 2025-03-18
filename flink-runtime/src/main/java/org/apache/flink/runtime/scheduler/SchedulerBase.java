@@ -711,11 +711,11 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
                 .getAllExecutionVertices()
                 .forEach(
                         executionVertex -> {
-                            if (taskManagerIdsToBlocked.contains(
-                                    executionVertex
-                                            .getCurrentExecutionAttempt()
-                                            .getAssignedResourceLocation()
-                                            .getResourceID())) {
+                            if (executionVertex.getCurrentAssignedResourceLocation() != null
+                                    && taskManagerIdsToBlocked.contains(
+                                            executionVertex
+                                                    .getCurrentAssignedResourceLocation()
+                                                    .getResourceID())) {
                                 executionsToRestart.add(executionVertex.getID());
                             }
                         });
