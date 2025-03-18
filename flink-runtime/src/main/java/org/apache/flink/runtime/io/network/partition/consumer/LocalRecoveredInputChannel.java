@@ -84,17 +84,22 @@ public class LocalRecoveredInputChannel extends RecoveredInputChannel {
             ResultPartitionManager partitionManager,
             TaskEventPublisher taskEventPublisher,
             ResultPartitionID partitionId) {
-        return new LocalRecoveredInputChannel(
-                inputGate,
-                getChannelIndex(),
-                partitionId,
-                consumedSubpartitionIndex,
-                partitionManager,
-                taskEventPublisher,
-                initialBackoff,
-                maxBackoff,
-                networkBuffersPerChannel,
-                metrics);
+        LocalRecoveredInputChannel channel =
+                new LocalRecoveredInputChannel(
+                        inputGate,
+                        getChannelIndex(),
+                        partitionId,
+                        consumedSubpartitionIndex,
+                        partitionManager,
+                        taskEventPublisher,
+                        initialBackoff,
+                        maxBackoff,
+                        networkBuffersPerChannel,
+                        metrics);
+        if (channelStateWriter != null) {
+            channel.setChannelStateWriter(channelStateWriter);
+        }
+        return channel;
     }
 
     @Override
@@ -103,16 +108,21 @@ public class LocalRecoveredInputChannel extends RecoveredInputChannel {
             ResultPartitionID partitionId,
             int networkBuffersPerChannel,
             ConnectionID producerAddress) {
-        return new RemoteRecoveredInputChannel(
-                inputGate,
-                getChannelIndex(),
-                partitionId,
-                consumedSubpartitionIndex,
-                checkNotNull(producerAddress),
-                connectionManager,
-                initialBackoff,
-                maxBackoff,
-                networkBuffersPerChannel,
-                metrics);
+        RemoteRecoveredInputChannel channel =
+                new RemoteRecoveredInputChannel(
+                        inputGate,
+                        getChannelIndex(),
+                        partitionId,
+                        consumedSubpartitionIndex,
+                        checkNotNull(producerAddress),
+                        connectionManager,
+                        initialBackoff,
+                        maxBackoff,
+                        networkBuffersPerChannel,
+                        metrics);
+        if (channelStateWriter != null) {
+            channel.setChannelStateWriter(channelStateWriter);
+        }
+        return channel;
     }
 }
