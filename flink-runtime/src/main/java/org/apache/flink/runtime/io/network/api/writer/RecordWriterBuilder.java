@@ -31,6 +31,12 @@ public class RecordWriterBuilder<T extends IOReadableWritable> {
 
 	private String taskName = "test";
 
+	private boolean enableSerializationInLocalTransfer = true;
+
+	private boolean localTransferWithDeepCopy = true;
+
+	private int recordSizeEstimationInterval = 120000;
+
 	public RecordWriterBuilder<T> setChannelSelector(ChannelSelector<T> selector) {
 		this.selector = selector;
 		return this;
@@ -46,11 +52,26 @@ public class RecordWriterBuilder<T extends IOReadableWritable> {
 		return this;
 	}
 
+	public RecordWriterBuilder<T> enableSerializationInLocalTransfer(boolean enableSerializationInLocalTransfer) {
+		this.enableSerializationInLocalTransfer = enableSerializationInLocalTransfer;
+		return this;
+	}
+
+	public RecordWriterBuilder<T> setLocalTransferWithDeepCopy(boolean localTransferWithDeepCopy) {
+		this.localTransferWithDeepCopy = localTransferWithDeepCopy;
+		return this;
+	}
+
+	public RecordWriterBuilder<T> setRecordSizeEstimationInterval(int recordSizeEstimationInterval) {
+		this.recordSizeEstimationInterval = recordSizeEstimationInterval;
+		return this;
+	}
+
 	public RecordWriter<T> build(ResultPartitionWriter writer) {
 		if (selector.isBroadcast()) {
-			return new BroadcastRecordWriter<>(writer, timeout, taskName);
+			return new BroadcastRecordWriter<>(writer, timeout, taskName, recordSizeEstimationInterval);
 		} else {
-			return new ChannelSelectorRecordWriter<>(writer, selector, timeout, taskName);
+			return new ChannelSelectorRecordWriter<>(writer, selector, timeout, taskName, enableSerializationInLocalTransfer, localTransferWithDeepCopy, recordSizeEstimationInterval);
 		}
 	}
 }

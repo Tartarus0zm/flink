@@ -28,6 +28,7 @@ import org.apache.flink.runtime.io.network.api.serialization.RecordDeserializer;
 import org.apache.flink.runtime.io.network.api.serialization.RecordDeserializer.DeserializationResult;
 import org.apache.flink.runtime.io.network.api.serialization.SpillingAdaptiveSpanningRecordDeserializer;
 import org.apache.flink.runtime.io.network.buffer.Buffer;
+import org.apache.flink.runtime.io.network.buffer.DirectHeapBuffer;
 import org.apache.flink.runtime.io.network.buffer.UnavailableBuffer;
 import org.apache.flink.runtime.io.network.partition.consumer.BufferOrEvent;
 import org.apache.flink.runtime.plugable.DeserializationDelegate;
@@ -125,7 +126,14 @@ public final class StreamTaskNetworkInput<T> implements StreamTaskInput<T> {
 			// get the stream element from the deserializer
 			if (currentRecordDeserializer != null) {
 				DeserializationResult result = currentRecordDeserializer.getNextRecord(deserializationDelegate);
-				if (result.isBufferConsumed()) {
+
+				if (result.equals(DeserializationResult.DIRECT_BUFFER)) {
+					DirectHeapBuffer buffer = (DirectHeapBuffer) currentRecordDeserializer.getCurrentBuffer();
+					buffer.recycleBuffer();
+					currentRecordDeserializer = null;
+					processElement((StreamElement) (buffer.getRecord()), output);
+					return InputStatus.MORE_AVAILABLE;
+				} else if (result.isBufferConsumed()) {
 					currentRecordDeserializer.getCurrentBuffer().recycleBuffer();
 					currentRecordDeserializer = null;
 				}

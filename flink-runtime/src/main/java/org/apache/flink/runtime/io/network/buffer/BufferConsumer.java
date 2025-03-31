@@ -77,7 +77,7 @@ public class BufferConsumer implements Closeable {
 		checkState(isFinished(), "BufferConsumer with static size must be finished after construction!");
 	}
 
-	private BufferConsumer(Buffer buffer, BufferBuilder.PositionMarker currentWriterPosition, int currentReaderPosition) {
+	public BufferConsumer(Buffer buffer, BufferBuilder.PositionMarker currentWriterPosition, int currentReaderPosition) {
 		this.buffer = checkNotNull(buffer);
 		this.writerPosition = new CachedPositionMarker(checkNotNull(currentWriterPosition));
 		checkArgument(currentReaderPosition <= writerPosition.getCached(), "Reader position larger than writer position");
@@ -94,6 +94,10 @@ public class BufferConsumer implements Closeable {
 	 */
 	public boolean isFinished() {
 		return writerPosition.isFinished();
+	}
+
+	public Buffer getBuffer() {
+		return buffer;
 	}
 
 	/**

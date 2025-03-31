@@ -78,7 +78,7 @@ public class PipelinedSubpartitionWithReadViewTest {
 			NoOpFileChannelManager.INSTANCE,
 			compressionEnabled,
 			BUFFER_SIZE);
-		subpartition = new PipelinedSubpartition(0, parent);
+		subpartition = new PipelinedSubpartition(0, parent, 64 * 1024);
 		availablityListener = new AwaitableBufferAvailablityListener();
 		readView = subpartition.createReadView(availablityListener);
 	}

@@ -60,4 +60,6 @@ public interface ResultSubpartitionView {
 	boolean isAvailable();
 
 	int unsynchronizedGetNumberOfQueuedBuffers();
+
+	default void notifyLocalTransport() {}
 }

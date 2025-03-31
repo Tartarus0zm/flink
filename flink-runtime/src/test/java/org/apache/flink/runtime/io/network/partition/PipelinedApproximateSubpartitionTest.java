@@ -60,7 +60,7 @@ public class PipelinedApproximateSubpartitionTest extends PipelinedSubpartitionT
 	PipelinedApproximateSubpartition getSubpartition() throws IOException {
 		final ResultPartition parent = createResultPartition();
 
-		return new PipelinedApproximateSubpartition(0, parent);
+		return new PipelinedApproximateSubpartition(0, parent, 64 * 1024);
 	}
 
 	private BufferBuilder createBufferBuilder() {

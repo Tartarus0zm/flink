@@ -49,6 +49,10 @@ public class SerializationDelegate<T> implements IOReadableWritable {
 		return this.instance;
 	}
 
+	public T deepCopy() {
+		return this.serializer.copy(this.instance);
+	}
+
 	@Override
 	public void write(DataOutputView out) throws IOException {
 		this.serializer.serialize(this.instance, out);

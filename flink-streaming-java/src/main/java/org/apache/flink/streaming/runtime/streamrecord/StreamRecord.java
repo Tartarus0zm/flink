@@ -149,6 +149,13 @@ public final class StreamRecord<T> extends StreamElement {
 		return copy;
 	}
 
+	public StreamRecord<T> copy() {
+		StreamRecord<T> copy = new StreamRecord<>(value);
+		copy.timestamp = this.timestamp;
+		copy.hasTimestamp = this.hasTimestamp;
+		return copy;
+	}
+
 	/**
 	 * Copies this record into the new stream record. Uses the copied value as the value for the new
 	 * record, i.e., only copies timestamp fields.

@@ -77,6 +77,8 @@ public class NettyShuffleEnvironmentConfiguration {
 	/** The maximum number of tpc connections between taskmanagers for data communication. */
 	private final int maxNumberOfConnections;
 
+	private final int maxBufferSizeInLocalTransport;
+
 	public NettyShuffleEnvironmentConfiguration(
 			int numNetworkBuffers,
 			int networkBufferSize,
@@ -92,7 +94,8 @@ public class NettyShuffleEnvironmentConfiguration {
 			boolean forcePartitionReleaseOnConsumption,
 			boolean blockingShuffleCompressionEnabled,
 			String compressionCodec,
-			int maxNumberOfConnections) {
+			int maxNumberOfConnections,
+			int maxBufferSizeInLocalTransport) {
 
 		this.numNetworkBuffers = numNetworkBuffers;
 		this.networkBufferSize = networkBufferSize;
@@ -109,6 +112,7 @@ public class NettyShuffleEnvironmentConfiguration {
 		this.blockingShuffleCompressionEnabled = blockingShuffleCompressionEnabled;
 		this.compressionCodec = Preconditions.checkNotNull(compressionCodec);
 		this.maxNumberOfConnections = maxNumberOfConnections;
+		this.maxBufferSizeInLocalTransport = maxBufferSizeInLocalTransport;
 	}
 
 	// ------------------------------------------------------------------------
@@ -143,6 +147,10 @@ public class NettyShuffleEnvironmentConfiguration {
 
 	public NettyConfig nettyConfig() {
 		return nettyConfig;
+	}
+
+	public int maxBufferSizeInLocalTransport() {
+		return maxBufferSizeInLocalTransport;
 	}
 
 	public boolean isNetworkDetailedMetrics() {
@@ -230,6 +238,8 @@ public class NettyShuffleEnvironmentConfiguration {
 				configuration.getInteger(
 					NettyShuffleEnvironmentOptions.MAX_NUM_TCP_CONNECTIONS));
 
+		int maxBufferSizeInLocalTransport = configuration.get(NettyShuffleEnvironmentOptions.LOCAL_TRANSPORT_MAX_BUFFER_SIZE);
+
 		return new NettyShuffleEnvironmentConfiguration(
 			numberOfNetworkBuffers,
 			pageSize,
@@ -245,7 +255,8 @@ public class NettyShuffleEnvironmentConfiguration {
 			forcePartitionReleaseOnConsumption,
 			blockingShuffleCompressionEnabled,
 			compressionCodec,
-			maxNumConnections);
+			maxNumConnections,
+			maxBufferSizeInLocalTransport);
 	}
 
 	/**

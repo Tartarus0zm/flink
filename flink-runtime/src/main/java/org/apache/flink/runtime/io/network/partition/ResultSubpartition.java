@@ -106,6 +106,14 @@ public abstract class ResultSubpartition {
 	@VisibleForTesting
 	abstract int getBuffersInBacklog();
 
+	void notifyLocalTransport() {
+		throw new UnsupportedOperationException();
+	}
+
+	public boolean isLocalTransport() {
+		return false;
+	}
+
 	/**
 	 * Makes a best effort to get the current size of the queue.
 	 * This method must not acquire locks or interfere with the task and network threads in

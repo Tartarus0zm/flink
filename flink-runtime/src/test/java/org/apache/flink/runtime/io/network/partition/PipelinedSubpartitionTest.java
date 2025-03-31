@@ -77,7 +77,7 @@ public class PipelinedSubpartitionTest extends SubpartitionTestBase {
 	PipelinedSubpartition createSubpartition() {
 		final ResultPartition parent = PartitionTestUtils.createPartition();
 
-		return new PipelinedSubpartition(0, parent);
+		return new PipelinedSubpartition(0, parent, 64 * 1024);
 	}
 
 	@Override

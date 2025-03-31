@@ -84,6 +84,11 @@ public class ConsumableNotifyingResultPartitionWriterDecorator implements Result
 	}
 
 	@Override
+	public boolean isSubPartitionLocal(int index) {
+		return partitionWriter.isSubPartitionLocal(index);
+	}
+
+	@Override
 	public void setup() throws IOException {
 		partitionWriter.setup();
 	}

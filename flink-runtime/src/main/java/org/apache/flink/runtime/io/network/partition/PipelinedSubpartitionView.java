@@ -97,4 +97,9 @@ class PipelinedSubpartitionView implements ResultSubpartitionView {
 				parent.index,
 				parent.parent.getPartitionId());
 	}
+
+	@Override
+	public void notifyLocalTransport() {
+		parent.notifyLocalTransport();
+	}
 }

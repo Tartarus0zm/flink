@@ -75,7 +75,7 @@ public class InputGateFairnessTest {
 		final PipelinedSubpartition[] sources = new PipelinedSubpartition[numberOfChannels];
 
 		for (int i = 0; i < numberOfChannels; i++) {
-			PipelinedSubpartition partition = new PipelinedSubpartition(0, resultPartition);
+			PipelinedSubpartition partition = new PipelinedSubpartition(0, resultPartition, 64 * 1024);
 
 			for (int p = 0; p < buffersPerChannel; p++) {
 				partition.add(bufferConsumer.copy(), -1);
@@ -129,7 +129,7 @@ public class InputGateFairnessTest {
 			final PipelinedSubpartition[] sources = new PipelinedSubpartition[numberOfChannels];
 
 			for (int i = 0; i < numberOfChannels; i++) {
-				sources[i] = new PipelinedSubpartition(0, resultPartition);
+				sources[i] = new PipelinedSubpartition(0, resultPartition, 64 * 1024);
 			}
 
 			// ----- create reading side -----

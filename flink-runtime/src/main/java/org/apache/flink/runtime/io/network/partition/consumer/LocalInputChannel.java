@@ -140,6 +140,9 @@ public class LocalInputChannel extends InputChannel implements BufferAvailabilit
 					// make the subpartition view visible
 					this.subpartitionView = subpartitionView;
 
+					// Notify the upstream the data transport is local
+					subpartitionView.notifyLocalTransport();
+
 					// check if the channel was released in the meantime
 					if (isReleased) {
 						subpartitionView.releaseAllResources();

@@ -56,8 +56,9 @@ public final class BroadcastRecordWriter<T extends IOReadableWritable> extends R
 	BroadcastRecordWriter(
 			ResultPartitionWriter writer,
 			long timeout,
-			String taskName) {
-		super(writer, timeout, taskName);
+			String taskName,
+			int recordSizeEstimationInterval) {
+		super(writer, timeout, taskName, true, true, recordSizeEstimationInterval);
 	}
 
 	@Override
@@ -147,6 +148,11 @@ public final class BroadcastRecordWriter<T extends IOReadableWritable> extends R
 		}
 
 		this.bufferBuilder = bufferBuilder;
+	}
+
+	@Override
+	void addBufferConsumer(BufferConsumer bufferConsumer, int subpartitionIndex) throws IOException {
+		throw new UnsupportedOperationException();
 	}
 
 	@Override

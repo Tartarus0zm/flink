@@ -153,6 +153,11 @@ public class ResultPartition implements ResultPartitionWriter, BufferPoolOwner {
 	}
 
 	@Override
+	public boolean isSubPartitionLocal(int index) {
+		return subpartitions[index].isLocalTransport();
+	}
+
+	@Override
 	public int getNumberOfSubpartitions() {
 		return subpartitions.length;
 	}

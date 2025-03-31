@@ -34,7 +34,8 @@ public interface RecordDeserializer<T extends IOReadableWritable> {
 	enum DeserializationResult {
 		PARTIAL_RECORD(false, true),
 		INTERMEDIATE_RECORD_FROM_BUFFER(true, false),
-		LAST_RECORD_FROM_BUFFER(true, true);
+		LAST_RECORD_FROM_BUFFER(true, true),
+		DIRECT_BUFFER(true, true);
 
 		private final boolean isFullRecord;
 

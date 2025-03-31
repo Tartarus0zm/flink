@@ -140,7 +140,8 @@ public class NettyShuffleEnvironmentBuilder {
 				false,
 				blockingShuffleCompressionEnabled,
 				compressionCodec,
-				maxNumberOfConnections),
+				maxNumberOfConnections,
+				64 * 1024),
 			taskManagerLocation,
 			new TaskEventDispatcher(),
 			metricGroup);

@@ -102,6 +102,10 @@ import java.util.concurrent.Future;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static org.apache.flink.configuration.NettyShuffleEnvironmentOptions.ENABLE_LOCAL_TRANSPORT_SERIALIZATION;
+import static org.apache.flink.configuration.NettyShuffleEnvironmentOptions.LOCAL_TRANSPORT_DEEP_COPY;
+import static org.apache.flink.configuration.NettyShuffleEnvironmentOptions.LOCAL_TRANSPORT_RECORD_SIZE_ESTIMATION_INTERVAL;
+
 /**
  * Base class for all streaming tasks. A task is the unit of local processing that is deployed
  * and executed by the TaskManagers. Each task runs one or more {@link StreamOperator}s which form
@@ -1574,6 +1578,9 @@ public abstract class StreamTask<OUT, OP extends StreamOperator<OUT>>
 			.setChannelSelector(outputPartitioner)
 			.setTimeout(bufferTimeout)
 			.setTaskName(taskName)
+			.enableSerializationInLocalTransfer(environment.getTaskManagerInfo().getConfiguration().get(ENABLE_LOCAL_TRANSPORT_SERIALIZATION))
+			.setLocalTransferWithDeepCopy(environment.getTaskManagerInfo().getConfiguration().get(LOCAL_TRANSPORT_DEEP_COPY))
+			.setRecordSizeEstimationInterval(environment.getTaskManagerInfo().getConfiguration().get(LOCAL_TRANSPORT_RECORD_SIZE_ESTIMATION_INTERVAL))
 			.build(bufferWriter);
 		output.setMetricGroup(environment.getMetricGroup().getIOMetricGroup());
 		return output;

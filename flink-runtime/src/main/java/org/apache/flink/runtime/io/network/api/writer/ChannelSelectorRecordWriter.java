@@ -22,6 +22,10 @@ import org.apache.flink.configuration.GlobalConfiguration;
 import org.apache.flink.configuration.KwaiOptions;
 import org.apache.flink.core.io.IOReadableWritable;
 import org.apache.flink.runtime.io.network.buffer.BufferBuilder;
+import org.apache.flink.runtime.io.network.buffer.BufferConsumer;
+import org.apache.flink.runtime.io.network.buffer.DirectHeapBuffer;
+import org.apache.flink.runtime.plugable.SerializationDelegate;
+import org.openjdk.jol.vm.VM;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -55,8 +59,11 @@ public final class ChannelSelectorRecordWriter<T extends IOReadableWritable> ext
 			ResultPartitionWriter writer,
 			ChannelSelector<T> channelSelector,
 			long timeout,
-			String taskName) {
-		super(writer, timeout, taskName);
+			String taskName,
+			boolean enableSerializationInLocalTransfer,
+			boolean localTransferWithDeepCopy,
+			int recordSizeEstimationInterval) {
+		super(writer, timeout, taskName, enableSerializationInLocalTransfer, localTransferWithDeepCopy, recordSizeEstimationInterval);
 
 		this.channelSelector = checkNotNull(channelSelector);
 		this.channelSelector.setup(numberOfChannels);
@@ -98,7 +105,21 @@ public final class ChannelSelectorRecordWriter<T extends IOReadableWritable> ext
 
 		boolean pruneAfterCopying = false;
 		for (int targetChannel = 0; targetChannel < numberOfChannels; targetChannel++) {
-			if (copyFromSerializerToTargetChannel(targetChannel)) {
+			if (targetPartition.isSubPartitionLocal(targetChannel)
+				&& record instanceof SerializationDelegate
+				&& !enableSerializationInLocalTransfer) {
+
+				Object originRecord = ((SerializationDelegate<?>) record).getInstance();
+
+				BufferConsumer bufferConsumer = new BufferConsumer(
+					new DirectHeapBuffer(originRecord, 0),
+					() -> 0,
+					0);
+				addBufferConsumer(bufferConsumer, targetChannel);
+				if (flushAlways) {
+					flushTargetPartition(targetChannel);
+				}
+			} else if (copyFromSerializerToTargetChannel(targetChannel)) {
 				pruneAfterCopying = true;
 			}
 		}
@@ -127,6 +148,11 @@ public final class ChannelSelectorRecordWriter<T extends IOReadableWritable> ext
 	void addBufferConsumer(BufferBuilder bufferBuilder, int partialRecordLength, int subpartitionIndex) throws IOException {
 		targetPartition.addBufferConsumer(bufferBuilder.createBufferConsumerFromBeginning(), partialRecordLength, subpartitionIndex);
 		bufferBuilders[subpartitionIndex] = bufferBuilder;
+	}
+
+	@Override
+	void addBufferConsumer(BufferConsumer bufferConsumer, int subpartitionIndex) throws IOException {
+		targetPartition.addBufferConsumer(bufferConsumer, 0, subpartitionIndex);
 	}
 
 	@Override

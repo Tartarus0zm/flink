@@ -138,6 +138,26 @@ public class NettyShuffleEnvironmentOptions {
 			.defaultValue("1gb")
 			.withDescription("Maximum memory size for network buffers.");
 
+	public static final ConfigOption<Boolean> ENABLE_LOCAL_TRANSPORT_SERIALIZATION =
+		key("taskmanager.network.local-transport.serialization")
+			.defaultValue(true)
+			.withDescription("Enable local transport serialization.");
+
+	public static final ConfigOption<Boolean> LOCAL_TRANSPORT_DEEP_COPY =
+		key("taskmanager.network.local-transport.deep-copy")
+			.defaultValue(true)
+			.withDescription("Use local transport serialization.");
+
+	public static final ConfigOption<Integer> LOCAL_TRANSPORT_MAX_BUFFER_SIZE =
+		key("taskmanager.network.local-transport.max-buffer")
+			.defaultValue(64 * 1024)
+			.withDescription("Max buffer size for local transport.");
+
+	public static final ConfigOption<Integer> LOCAL_TRANSPORT_RECORD_SIZE_ESTIMATION_INTERVAL =
+		key("taskmanager.network.record-size-estimation.interval.ms")
+			.defaultValue(120000)
+			.withDescription("Interval for record size estimation.");
+
 	/**
 	 * Number of network buffers to use for each outgoing/incoming channel (subpartition/input channel).
 	 *

@@ -19,22 +19,26 @@ import static org.apache.flink.util.Preconditions.checkState;
 public class PipelinedApproximateSubpartition extends PipelinedSubpartition {
 	protected static final Logger LOG = LoggerFactory.getLogger(PipelinedApproximateSubpartition.class);
 
-	@GuardedBy("buffers")
+	@GuardedBy("lock")
 	private boolean cleanupPartialRecord = false;
 
-	public PipelinedApproximateSubpartition(int index, ResultPartition parent) {
-		super(index, parent);
+	public PipelinedApproximateSubpartition(int index, ResultPartition parent, int maxBufferSizeInLocalTransport) {
+		super(index, parent, maxBufferSizeInLocalTransport);
 	}
 
 	@Override
 	public PipelinedSubpartitionView createReadView(BufferAvailabilityListener availabilityListener) throws IOException {
 		final boolean notifyDataAvailable;
-		synchronized (buffers) {
+
+		lock.lock();
+		try {
 			checkState(!isReleased);
 
 			releaseView();
 			readView = new PipelinedApproximateSubpartitionView(this, availabilityListener);
 			notifyDataAvailable = !buffers.isEmpty();
+		} finally {
+			lock.unlock();
 		}
 
 		if (notifyDataAvailable) {

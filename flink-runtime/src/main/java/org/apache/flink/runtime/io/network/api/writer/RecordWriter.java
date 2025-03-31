@@ -29,9 +29,12 @@ import org.apache.flink.runtime.io.network.api.serialization.RecordSerializer;
 import org.apache.flink.runtime.io.network.api.serialization.SpanningRecordSerializer;
 import org.apache.flink.runtime.io.network.buffer.BufferBuilder;
 import org.apache.flink.runtime.io.network.buffer.BufferConsumer;
+import org.apache.flink.runtime.io.network.buffer.DirectHeapBuffer;
 import org.apache.flink.runtime.metrics.groups.TaskIOMetricGroup;
+import org.apache.flink.runtime.plugable.SerializationDelegate;
 import org.apache.flink.util.XORShiftRandom;
 
+import org.openjdk.jol.info.GraphLayout;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -78,7 +81,11 @@ public abstract class RecordWriter<T extends IOReadableWritable> implements Avai
 
 	private Counter numBuffersOut = new SimpleCounter();
 
-	private final boolean flushAlways;
+	protected final boolean flushAlways;
+
+	private long estimateRecordSize = -1;
+	private long lastEstimationTime = -1;
+	private final int recordSizeEstimationInterval;
 
 	/** The thread that periodically flushes the output, to give an upper latency bound. */
 	@Nullable
@@ -87,9 +94,19 @@ public abstract class RecordWriter<T extends IOReadableWritable> implements Avai
 	/** To avoid synchronization overhead on the critical path, best-effort error tracking is enough here.*/
 	private Throwable flusherException;
 
-	RecordWriter(ResultPartitionWriter writer, long timeout, String taskName) {
+	protected final boolean enableSerializationInLocalTransfer;
+	protected final boolean localTransferWithDeepCopy;
+
+	RecordWriter(ResultPartitionWriter writer, long timeout, String taskName, boolean enableSerializationInLocalTransfer, boolean localTransferWithDeepCopy, int recordSizeEstimationInterval) {
 		this.targetPartition = writer;
 		this.numberOfChannels = writer.getNumberOfSubpartitions();
+		this.enableSerializationInLocalTransfer = enableSerializationInLocalTransfer;
+		this.localTransferWithDeepCopy = localTransferWithDeepCopy;
+		this.recordSizeEstimationInterval = recordSizeEstimationInterval;
+
+		if (!this.enableSerializationInLocalTransfer) {
+			LOG.info("Transfer local data without serialization, deep copy enabled {}.", localTransferWithDeepCopy);
+		}
 
 		this.serializer = new SpanningRecordSerializer<T>();
 
@@ -110,11 +127,43 @@ public abstract class RecordWriter<T extends IOReadableWritable> implements Avai
 	protected void emit(T record, int targetChannel) throws IOException, InterruptedException {
 		checkErroneous();
 
-		serializer.serializeRecord(record);
+		if (targetPartition.isSubPartitionLocal(targetChannel)
+			&& record instanceof SerializationDelegate
+			&& this instanceof ChannelSelectorRecordWriter
+			&& !enableSerializationInLocalTransfer) {
+			Object originRecord;
 
-		// Make sure we don't hold onto the large intermediate serialization buffer for too long
-		if (copyFromSerializerToTargetChannel(targetChannel)) {
-			serializer.prune();
+			if (localTransferWithDeepCopy) {
+				originRecord = ((SerializationDelegate<?>) record).deepCopy();
+			} else {
+				originRecord = ((SerializationDelegate<?>) record).getInstance();
+			}
+
+			if (estimateRecordSize < 0) {
+				estimateRecordSize = GraphLayout.parseInstance(originRecord).totalSize();
+				lastEstimationTime = System.currentTimeMillis();
+				LOG.debug("Estimated record size is {}", estimateRecordSize);
+			}
+
+			BufferConsumer bufferConsumer = new BufferConsumer(
+				new DirectHeapBuffer(originRecord, (int) estimateRecordSize),
+				() -> 0,
+				0);
+			addBufferConsumer(bufferConsumer, targetChannel);
+			if (flushAlways) {
+				flushTargetPartition(targetChannel);
+			}
+
+			if (System.currentTimeMillis() - lastEstimationTime > recordSizeEstimationInterval) {
+				estimateRecordSize = -1;
+			}
+		} else {
+			serializer.serializeRecord(record);
+
+			// Make sure we don't hold onto the large intermediate serialization buffer for too long
+			if (copyFromSerializerToTargetChannel(targetChannel)) {
+				serializer.prune();
+			}
 		}
 	}
 
@@ -229,6 +278,8 @@ public abstract class RecordWriter<T extends IOReadableWritable> implements Avai
 	 * It is separated from getBufferBuilder and requestNewBufferBuilder. The function should be used after them.
 	 */
 	abstract void addBufferConsumer(BufferBuilder bufferBuilder, int partialRecordLength, int subpartitionIndex) throws IOException;
+
+	abstract void addBufferConsumer(BufferConsumer bufferConsumer, int subpartitionIndex) throws IOException;
 
 	/**
 	 * Marks the current {@link BufferBuilder} as finished if present and clears the state for next one.

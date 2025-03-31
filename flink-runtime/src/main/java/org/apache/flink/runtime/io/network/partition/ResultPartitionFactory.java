@@ -64,6 +64,8 @@ public class ResultPartitionFactory {
 
 	private final String compressionCodec;
 
+	private final int maxBufferSizeInLocalTransport;
+
 	public ResultPartitionFactory(
 		ResultPartitionManager partitionManager,
 		FileChannelManager channelManager,
@@ -74,7 +76,8 @@ public class ResultPartitionFactory {
 		int networkBufferSize,
 		boolean forcePartitionReleaseOnConsumption,
 		boolean blockingShuffleCompressionEnabled,
-		String compressionCodec) {
+		String compressionCodec,
+		int maxBufferSizeInLocalTransport) {
 
 		this.partitionManager = partitionManager;
 		this.channelManager = channelManager;
@@ -86,6 +89,7 @@ public class ResultPartitionFactory {
 		this.forcePartitionReleaseOnConsumption = forcePartitionReleaseOnConsumption;
 		this.blockingShuffleCompressionEnabled = blockingShuffleCompressionEnabled;
 		this.compressionCodec = compressionCodec;
+		this.maxBufferSizeInLocalTransport = maxBufferSizeInLocalTransport;
 	}
 
 	public ResultPartition create(
@@ -158,8 +162,8 @@ public class ResultPartitionFactory {
 		} else {
 			for (int i = 0; i < subpartitions.length; i++) {
 				subpartitions[i] = (type == ResultPartitionType.PIPELINED_APPROXIMATE)
-					? new PipelinedApproximateSubpartition(i, partition)
-					: new PipelinedSubpartition(i, partition);
+					? new PipelinedApproximateSubpartition(i, partition, maxBufferSizeInLocalTransport)
+					: new PipelinedSubpartition(i, partition, maxBufferSizeInLocalTransport);
 			}
 		}
 	}

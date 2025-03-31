@@ -146,7 +146,7 @@ public class BufferBuilder {
 	 * has finished. Value {@code Integer.MIN_VALUE} represents finished empty buffer.
 	 */
 	@ThreadSafe
-	interface PositionMarker {
+	public interface PositionMarker {
 		int FINISHED_EMPTY = Integer.MIN_VALUE;
 
 		int get();
