@@ -36,6 +36,13 @@ public class KwaiOptions {
 			.withDescription("When it is Rebalance/Rescale policy, " +
 				"whether to choose the channel with the least amount of data to write out data.");
 
+	public static final ConfigOption<Boolean> KWAI_AUTO_RESCALE_PARTITIONER_ENABLED =
+		key("kwai.flink.auto.rescale.partitioner.enable")
+			.booleanType()
+			.defaultValue(false)
+			.withDescription("Parallelism of upstream and downstream operators is multiplicative, " +
+				"whether to use rescale instead of rebalance partitioner.");
+
 	public static final ConfigOption<Boolean> KWAI_ROCKSDB_LOCAL_DIR_UNDER_CONTAINER =
 		key("kwai.rocksdb.local.dir.under.container")
 			.booleanType()

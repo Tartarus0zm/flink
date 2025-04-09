@@ -31,6 +31,8 @@ import org.apache.flink.api.java.functions.KeySelector;
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.api.java.tuple.Tuple3;
 import org.apache.flink.api.java.typeutils.MissingTypeInfo;
+import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.GlobalConfiguration;
 import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.jobgraph.SavepointRestoreSettings;
 import org.apache.flink.runtime.jobgraph.ScheduleMode;
@@ -43,6 +45,7 @@ import org.apache.flink.streaming.api.operators.StreamOperatorFactory;
 import org.apache.flink.streaming.api.transformations.ShuffleMode;
 import org.apache.flink.streaming.runtime.partitioner.ForwardPartitioner;
 import org.apache.flink.streaming.runtime.partitioner.RebalancePartitioner;
+import org.apache.flink.streaming.runtime.partitioner.RescalePartitioner;
 import org.apache.flink.streaming.runtime.partitioner.StreamPartitioner;
 import org.apache.flink.streaming.runtime.tasks.OneInputStreamTask;
 import org.apache.flink.streaming.runtime.tasks.SourceStreamTask;
@@ -64,6 +67,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import static org.apache.flink.configuration.KwaiOptions.KWAI_AUTO_RESCALE_PARTITIONER_ENABLED;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
 /**
@@ -114,12 +118,15 @@ public class StreamGraph implements Pipeline {
 	protected Map<Integer, Long> vertexIDtoLoopTimeout;
 	private StateBackend stateBackend;
 	private Set<Tuple2<StreamNode, StreamNode>> iterationSourceSinkPairs;
+	// the configuration for the Flink runtime
+	private Configuration flinkConfig;
 
 	public StreamGraph(ExecutionConfig executionConfig, CheckpointConfig checkpointConfig, SavepointRestoreSettings savepointRestoreSettings) {
 		this.executionConfig = checkNotNull(executionConfig);
 		this.checkpointConfig = checkNotNull(checkpointConfig);
 		this.savepointRestoreSettings = checkNotNull(savepointRestoreSettings);
-
+		LOG.warn("Kwai Flink load config from client.");
+		flinkConfig = GlobalConfiguration.loadConfiguration();
 		// create an empty new stream graph.
 		clear();
 	}
@@ -506,7 +513,21 @@ public class StreamGraph implements Pipeline {
 			if (partitioner == null && upstreamNode.getParallelism() == downstreamNode.getParallelism()) {
 				partitioner = new ForwardPartitioner<Object>();
 			} else if (partitioner == null) {
-				partitioner = new RebalancePartitioner<Object>();
+				if (flinkConfig.getBoolean(KWAI_AUTO_RESCALE_PARTITIONER_ENABLED)) {
+					int max = Math.max(downstreamNode.getParallelism(), upstreamNode.getParallelism());
+					int min = Math.min(downstreamNode.getParallelism(), upstreamNode.getParallelism());
+					if (max % min == 0) {
+						LOG.warn("Kwai Flink opts: Parallelism of upstream and downstream operators is multiplicative. " +
+							"use rescale partitioner. [{}, {}]", min, max);
+						partitioner = new RescalePartitioner<Object>();
+					} else {
+						LOG.warn("Kwai Flink opts: Parallelism of upstream and downstream operators is not multiplicative. " +
+							"use rebalance partitioner. [{}, {}]", min, max);
+						partitioner = new RebalancePartitioner<Object>();
+					}
+				} else {
+					partitioner = new RebalancePartitioner<Object>();
+				}
 			}
 
 			if (partitioner instanceof ForwardPartitioner) {
