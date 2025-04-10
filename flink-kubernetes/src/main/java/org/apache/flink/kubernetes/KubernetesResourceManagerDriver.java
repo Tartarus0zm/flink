@@ -58,6 +58,7 @@ import org.apache.flink.runtime.resourcemanager.active.ResourceManagerDriver;
 import org.apache.flink.runtime.resourcemanager.exceptions.ResourceManagerException;
 import org.apache.flink.runtime.util.ResourceManagerUtils;
 import org.apache.flink.runtime.util.config.memory.ProcessMemoryUtils;
+import org.apache.flink.util.CollectionUtil;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FileUtils;
 import org.apache.flink.util.FlinkException;
@@ -646,25 +647,21 @@ public class KubernetesResourceManagerDriver
         return activePods.stream().map(String::valueOf).collect(Collectors.toList());
     }
 
-    private List<Long> recoverActivePods(List<String> indices) {
-        List<Long> result = new ArrayList<>();
+    private void recoverMaxPodId(List<String> indices) {
+        if (CollectionUtil.isNullOrEmpty(indices)) {
+            return;
+        }
+
         indices.forEach(
                 index -> {
                     if (index.contains("-")) {
                         String[] parts = index.split("-");
                         Preconditions.checkState(parts.length == 2);
-                        long begin = Long.parseLong(parts[0]);
-                        long end = Long.parseLong(parts[1]);
-                        currentMaxPodId = Math.max(currentMaxPodId, end + 1);
-                        for (long i = begin; i <= end; ++i) {
-                            result.add(i);
-                        }
+                        currentMaxPodId = Math.max(currentMaxPodId, Long.parseLong(parts[1]) + 1);
                     } else {
-                        result.add(Long.parseLong(index));
                         currentMaxPodId = Math.max(currentMaxPodId, Long.parseLong(index) + 1);
                     }
                 });
-        return result;
     }
 
     private void recoverWorkerNodesFromPreviousAttempts() throws ResourceManagerException {
@@ -672,6 +669,9 @@ public class KubernetesResourceManagerDriver
                 flinkKubeClient.getPodsWithLabels(
                         KubernetesUtils.getTaskManagerSelectors(clusterId));
         final List<KubernetesWorkerNode> recoveredWorkers = new ArrayList<>();
+        Preconditions.checkState(
+                activePods.isEmpty(),
+                "Active pods should be empty before recover pods from server.");
 
         for (KubernetesPod pod : podList) {
             final KubernetesWorkerNode worker =
@@ -685,6 +685,7 @@ public class KubernetesResourceManagerDriver
                 stopPod(pod.getName());
             } else {
                 recoveredWorkers.add(worker);
+                activePods.add(worker.getIndex());
             }
         }
 
@@ -711,13 +712,21 @@ public class KubernetesResourceManagerDriver
                 taskGroupsWithLabels.toString());
 
         if (!taskGroupsWithLabels.isEmpty()) {
-            LOG.info(
-                    "Recovering task groups from previous attempts. {}",
-                    taskGroupsWithLabels.get(0));
             taskGroups.put(taskExecutorProcessSpec, taskGroupsWithLabels.get(0));
-            activePods.clear();
-            activePods.addAll(
-                    recoverActivePods(taskGroupsWithLabels.get(0).getCreatedIndexNumbers()));
+            recoverMaxPodId(taskGroupsWithLabels.get(0).getCreatedIndexNumbers());
+
+            if (log.isDebugEnabled()) {
+                log.debug(
+                        "Recovered max pod number {} from previous attempts task-group {}.",
+                        currentMaxPodId,
+                        KubernetesUtils.tryToGetPrettyPrintYaml(
+                                taskGroupsWithLabels.get(0).getInternalResource()));
+            } else {
+                log.info(
+                        "Recovered max pod number {} from previous attempts task-group {}.",
+                        currentMaxPodId,
+                        taskGroupsWithLabels.get(0));
+            }
         }
     }
 

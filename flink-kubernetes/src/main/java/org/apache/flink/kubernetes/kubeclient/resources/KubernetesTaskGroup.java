@@ -21,7 +21,11 @@ package org.apache.flink.kubernetes.kubeclient.resources;
 import io.fabric8.kubernetes.api.model.PodTemplateSpec;
 import vo.io.kwai.batch.v1alpha1.TaskGroup;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 /** Represent TaskGroup resource in kubernetes. */
 public class KubernetesTaskGroup extends KubernetesResource<TaskGroup> {
@@ -53,7 +57,17 @@ public class KubernetesTaskGroup extends KubernetesResource<TaskGroup> {
     }
 
     public List<String> getCreatedIndexNumbers() {
-        return getInternalResource().getStatus().getCreatedIndexNumbers();
+        return Optional.ofNullable(
+                        fromServer
+                                ? getInternalResource().getStatus().getCreatedIndexNumbers()
+                                : null)
+                .orElseGet(ArrayList::new);
+    }
+
+    public Map<String, List<String>> getTaskStatus() {
+        return Optional.ofNullable(
+                        fromServer ? getInternalResource().getStatus().getTaskStatus() : null)
+                .orElseGet(HashMap::new);
     }
 
     public boolean isFromServer() {
@@ -65,7 +79,13 @@ public class KubernetesTaskGroup extends KubernetesResource<TaskGroup> {
         return "TaskGroup: "
                 + getName()
                 + System.lineSeparator()
-                + "   indexNumber: "
-                + getIndexNumbers();
+                + "    indexNumber: "
+                + getIndexNumbers()
+                + System.lineSeparator()
+                + "    CreatedIndexNumbers: "
+                + getCreatedIndexNumbers()
+                + System.lineSeparator()
+                + "    TaskStatus: "
+                + getTaskStatus();
     }
 }
