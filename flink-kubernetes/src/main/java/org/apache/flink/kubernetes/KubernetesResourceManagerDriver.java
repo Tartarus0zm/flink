@@ -566,15 +566,18 @@ public class KubernetesResourceManagerDriver
                         + "and there should be one and only one task group in the cluster.");
 
         Long newPod = currentMaxPodId++;
-
         final CompletableFuture<KubernetesWorkerNode> requestResourceFuture =
                 new CompletableFuture<>();
 
         requestResourceFutures.put(taskGroup.getName() + "-" + newPod, requestResourceFuture);
-
         activePods.add(newPod);
         podsToReconcile.add(newPod);
 
+        delayReconcileTaskGroup();
+        return requestResourceFuture;
+    }
+
+    private void delayReconcileTaskGroup() {
         if (!taskGroupUpdateTaskScheduled) {
             taskGroupUpdateTaskScheduled = true;
             this.taskGroupReconcileCheck =
@@ -583,16 +586,16 @@ public class KubernetesResourceManagerDriver
                                     this::reconcileTaskGroupResource,
                                     taskGroupConciliationInterval.toMilliseconds(),
                                     TimeUnit.MILLISECONDS);
-            log.info("Begin schedule reconciliation task for TaskGroup {}.", taskGroup.getName());
+            log.info(
+                    "Begin schedule task for reconciling TaskGroup, new maxPodId {}, number of pending pod requests {}.",
+                    currentMaxPodId - 1,
+                    requestResourceFutures.size());
+        } else {
+            log.info(
+                    "Will update TaskGroup next reconciliation period new maxPodId {}, number of pending pod requests {}.",
+                    currentMaxPodId - 1,
+                    requestResourceFutures.size());
         }
-
-        log.info(
-                "Will update TaskGroup with name {} in next reconciliation period and request numbers {} new maxPodId {}, number of pending pod requests {}.",
-                taskGroup.getName(),
-                1,
-                currentMaxPodId - 1,
-                requestResourceFutures.size());
-        return requestResourceFuture;
     }
 
     private void updateBlockedNodes() {
@@ -631,6 +634,7 @@ public class KubernetesResourceManagerDriver
         if (isTaskGroupMode) {
             try {
                 activePods.remove(worker.getIndex());
+                delayReconcileTaskGroup();
             } catch (ResourceManagerException e) {
                 log.error("Failed to remove pod index {} from task group indexes.", podName, e);
             }
@@ -855,6 +859,7 @@ public class KubernetesResourceManagerDriver
         if (isTaskGroupMode) {
             try {
                 activePods.remove(pod.getIndex());
+                delayReconcileTaskGroup();
                 log.debug("TaskManager pod {} is removed from task group.", podName);
             } catch (ResourceManagerException e) {
                 log.error("Failed to remove pod index {} from task group indexes.", podName, e);
