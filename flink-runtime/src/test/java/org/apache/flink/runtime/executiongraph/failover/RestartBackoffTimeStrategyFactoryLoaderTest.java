@@ -277,8 +277,9 @@ class RestartBackoffTimeStrategyFactoryLoaderTest {
 
         FixedDelayRestartBackoffTimeStrategy fixedDelayStrategy =
                 (FixedDelayRestartBackoffTimeStrategy) strategy;
+        fixedDelayStrategy.notifyFailure(new RuntimeException("Test exception"));
         assertThat(RestartBackoffTimeStrategyFactoryLoader.DEFAULT_RESTART_DELAY)
-                .isEqualTo(fixedDelayStrategy.getBackoffTime());
+                .isGreaterThanOrEqualTo(fixedDelayStrategy.getBackoffTime());
         assertThat(RestartBackoffTimeStrategyFactoryLoader.DEFAULT_RESTART_ATTEMPTS)
                 .isEqualTo(fixedDelayStrategy.getMaxNumberRestartAttempts());
     }

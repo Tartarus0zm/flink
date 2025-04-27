@@ -18,16 +18,23 @@
 
 package org.apache.flink.runtime.executiongraph.failover;
 
+import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.RestartStrategyOptions;
+import org.apache.flink.util.clock.Clock;
+import org.apache.flink.util.clock.SystemClock;
 
 import static org.apache.flink.util.Preconditions.checkArgument;
+import static org.apache.flink.util.Preconditions.checkNotNull;
+import static org.apache.flink.util.Preconditions.checkState;
 
 /**
  * Restart strategy which tries to restart a fixed number of times with a fixed backoff time in
  * between.
  */
 public class FixedDelayRestartBackoffTimeStrategy implements RestartBackoffTimeStrategy {
+
+    private static final long DEFAULT_NEXT_RESTART_TIMESTAMP = Integer.MIN_VALUE;
 
     private final int maxNumberRestartAttempts;
 
@@ -37,7 +44,12 @@ public class FixedDelayRestartBackoffTimeStrategy implements RestartBackoffTimeS
 
     private int currentRestartAttempt;
 
-    FixedDelayRestartBackoffTimeStrategy(int maxNumberRestartAttempts, long backoffTimeMS) {
+    private final Clock clock;
+
+    private long nextRestartTimestamp;
+
+    FixedDelayRestartBackoffTimeStrategy(
+            Clock clock, int maxNumberRestartAttempts, long backoffTimeMS) {
         checkArgument(
                 maxNumberRestartAttempts >= 0,
                 "Maximum number of restart attempts must be at least 0.");
@@ -48,6 +60,9 @@ public class FixedDelayRestartBackoffTimeStrategy implements RestartBackoffTimeS
         this.backoffTimeMS = backoffTimeMS;
         this.currentRestartAttempt = 0;
         this.strategyString = generateStrategyString();
+
+        this.clock = checkNotNull(clock);
+        this.nextRestartTimestamp = DEFAULT_NEXT_RESTART_TIMESTAMP;
     }
 
     @Override
@@ -57,7 +72,10 @@ public class FixedDelayRestartBackoffTimeStrategy implements RestartBackoffTimeS
 
     @Override
     public long getBackoffTime() {
-        return backoffTimeMS;
+        checkState(
+                nextRestartTimestamp != DEFAULT_NEXT_RESTART_TIMESTAMP,
+                "Please call notifyFailure first.");
+        return Math.max(0, nextRestartTimestamp - clock.absoluteTimeMillis());
     }
 
     public int getMaxNumberRestartAttempts() {
@@ -66,6 +84,12 @@ public class FixedDelayRestartBackoffTimeStrategy implements RestartBackoffTimeS
 
     @Override
     public boolean notifyFailure(Throwable cause) {
+        long now = clock.absoluteTimeMillis();
+        // Merge multiple failures into one attempt if there are tasks will be restarted later.
+        if (now <= nextRestartTimestamp) {
+            return false;
+        }
+        nextRestartTimestamp = now + backoffTimeMS;
         currentRestartAttempt++;
         return true;
     }
@@ -103,12 +127,19 @@ public class FixedDelayRestartBackoffTimeStrategy implements RestartBackoffTimeS
     public static class FixedDelayRestartBackoffTimeStrategyFactory
             implements RestartBackoffTimeStrategy.Factory {
 
+        private final Clock clock;
         private final int maxNumberRestartAttempts;
-
         private final long backoffTimeMS;
 
         public FixedDelayRestartBackoffTimeStrategyFactory(
                 int maxNumberRestartAttempts, long backoffTimeMS) {
+            this(SystemClock.getInstance(), maxNumberRestartAttempts, backoffTimeMS);
+        }
+
+        @VisibleForTesting
+        FixedDelayRestartBackoffTimeStrategyFactory(
+                Clock clock, int maxNumberRestartAttempts, long backoffTimeMS) {
+            this.clock = clock;
             this.maxNumberRestartAttempts = maxNumberRestartAttempts;
             this.backoffTimeMS = backoffTimeMS;
         }
@@ -116,7 +147,7 @@ public class FixedDelayRestartBackoffTimeStrategy implements RestartBackoffTimeS
         @Override
         public RestartBackoffTimeStrategy create() {
             return new FixedDelayRestartBackoffTimeStrategy(
-                    maxNumberRestartAttempts, backoffTimeMS);
+                    clock, maxNumberRestartAttempts, backoffTimeMS);
         }
     }
 }

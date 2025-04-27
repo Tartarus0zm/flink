@@ -28,9 +28,12 @@ import java.util.Deque;
 
 import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
+import static org.apache.flink.util.Preconditions.checkState;
 
 /** Restart strategy which can restart when failure rate is not exceeded. */
 public class FailureRateRestartBackoffTimeStrategy implements RestartBackoffTimeStrategy {
+
+    private static final long DEFAULT_NEXT_RESTART_TIMESTAMP = Integer.MIN_VALUE;
 
     private final long failuresIntervalMS;
 
@@ -43,6 +46,8 @@ public class FailureRateRestartBackoffTimeStrategy implements RestartBackoffTime
     private final String strategyString;
 
     private final Clock clock;
+
+    private long nextRestartTimestamp;
 
     FailureRateRestartBackoffTimeStrategy(
             Clock clock, int maxFailuresPerInterval, long failuresIntervalMS, long backoffTimeMS) {
@@ -59,6 +64,7 @@ public class FailureRateRestartBackoffTimeStrategy implements RestartBackoffTime
         this.failureTimestamps = new ArrayDeque<>(maxFailuresPerInterval);
         this.strategyString = generateStrategyString();
         this.clock = checkNotNull(clock);
+        this.nextRestartTimestamp = DEFAULT_NEXT_RESTART_TIMESTAMP;
     }
 
     @Override
@@ -75,15 +81,23 @@ public class FailureRateRestartBackoffTimeStrategy implements RestartBackoffTime
 
     @Override
     public long getBackoffTime() {
-        return backoffTimeMS;
+        checkState(
+                nextRestartTimestamp != DEFAULT_NEXT_RESTART_TIMESTAMP,
+                "Please call notifyFailure first.");
+        return Math.max(0, nextRestartTimestamp - clock.absoluteTimeMillis());
     }
 
     @Override
     public boolean notifyFailure(Throwable cause) {
+        Long now = clock.absoluteTimeMillis();
+        if (now <= nextRestartTimestamp) {
+            return false;
+        }
+        nextRestartTimestamp = now + backoffTimeMS;
         if (isFailureTimestampsQueueFull()) {
             failureTimestamps.remove();
         }
-        failureTimestamps.add(clock.absoluteTimeMillis());
+        failureTimestamps.add(now);
         return true;
     }
 
@@ -92,7 +106,7 @@ public class FailureRateRestartBackoffTimeStrategy implements RestartBackoffTime
         return strategyString;
     }
 
-    private boolean isFailureTimestampsQueueFull() {
+    public boolean isFailureTimestampsQueueFull() {
         return failureTimestamps.size() > maxFailuresPerInterval;
     }
 

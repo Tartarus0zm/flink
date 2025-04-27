@@ -173,7 +173,7 @@ public class ExecutionFailureHandler {
         }
 
         boolean isNewAttempt =
-                failedExecution == null || restartBackoffTimeStrategy.notifyFailure(cause);
+                restartBackoffTimeStrategy.notifyFailure(cause) || failedExecution == null;
         if (restartBackoffTimeStrategy.canRestart()) {
             if (isNewAttempt) {
                 numberOfRestarts++;
