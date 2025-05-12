@@ -37,8 +37,11 @@ import io.fabric8.kubernetes.api.model.EnvVarSourceBuilder;
 import io.fabric8.kubernetes.api.model.PodBuilder;
 import io.fabric8.kubernetes.api.model.ResourceRequirements;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -162,6 +165,7 @@ public class InitTaskManagerDecorator extends AbstractKubernetesStepDecorator {
         mainContainerBuilder
                 .addAllToPorts(getContainerPorts())
                 .addAllToEnv(getCustomizedEnvs())
+                .addAllToEnv(getYarnEnvs())
                 .addNewEnv()
                 .withName(ENV_FLINK_POD_NODE_ID)
                 .withValueFrom(
@@ -206,6 +210,34 @@ public class InitTaskManagerDecorator extends AbstractKubernetesStepDecorator {
                         .withName(Constants.TASK_MANAGER_RPC_PORT_NAME)
                         .withContainerPort(kubernetesTaskManagerParameters.getRPCPort())
                         .build());
+    }
+
+    private List<EnvVar> getYarnEnvs() {
+        final Map<String, String> sourceEnvs = kubernetesTaskManagerParameters.getEnvironments();
+        List<EnvVar> resultEnvVars = new ArrayList<>();
+
+        Map<String, String> keyRenameMap = new HashMap<>();
+        keyRenameMap.put("K8S_CLUSTER_NAME", "KUAISHOU_BIGDATA_CLUSTERNAME");
+        keyRenameMap.put("KUAISHOU_BIGDATA_QUEUENAME", "KUAISHOU_BIGDATA_YARN_QUEUE");
+        keyRenameMap.put("KUAISHOU_BIGDATA_APPNAME", "KUAISHOU_BIGDATA_APPNAME");
+        keyRenameMap.put("ENV_KUAISHOU_BIGDATA_APPNAME", "ENV_KUAISHOU_BIGDATA_APPNAME");
+        keyRenameMap.put("KUAISHOU_FLINK_APP_OWNERS", "KUAISHOU_FLINK_APP_OWNERS");
+        keyRenameMap.put("KUAISHOU_BIGDATA_APPID", "KUAISHOU_BIGDATA_APPID");
+        keyRenameMap.put("HADOOP_USER_NAME", "KUAISHOU_BIGDATA_USERNAME");
+        keyRenameMap.put("KUAISHOU_BIGDATA_APPTYPE", "KUAISHOU_BIGDATA_APPTYPE");
+
+        for (Map.Entry<String, String> mappingEntry : keyRenameMap.entrySet()) {
+            String originalKey = mappingEntry.getKey();
+            String newKeyForEnvVar = mappingEntry.getValue();
+
+            if (sourceEnvs.containsKey(originalKey)) {
+                String originalValue = sourceEnvs.get(originalKey);
+                if (originalValue != null && !originalValue.isEmpty()) {
+                    resultEnvVars.add(new EnvVar(newKeyForEnvVar, originalValue, null));
+                }
+            }
+        }
+        return resultEnvVars;
     }
 
     private List<EnvVar> getCustomizedEnvs() {
