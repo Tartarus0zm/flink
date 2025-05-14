@@ -30,8 +30,6 @@ import org.apache.flink.core.fs.FileSystemSafetyNet;
 import org.apache.flink.core.fs.Path;
 import org.apache.flink.core.security.FlinkSecurityManager;
 import org.apache.flink.runtime.accumulators.AccumulatorRegistry;
-import org.apache.flink.runtime.blob.BlobKey;
-import org.apache.flink.runtime.blob.CacheAgentBlobKey;
 import org.apache.flink.runtime.blob.PermanentBlobKey;
 import org.apache.flink.runtime.broadcast.BroadcastVariableManager;
 import org.apache.flink.runtime.checkpoint.CheckpointException;
@@ -41,7 +39,6 @@ import org.apache.flink.runtime.checkpoint.CheckpointOptions;
 import org.apache.flink.runtime.checkpoint.CheckpointStoreUtil;
 import org.apache.flink.runtime.checkpoint.channel.ChannelStateWriteRequestExecutorFactory;
 import org.apache.flink.runtime.client.CacheAgentClient;
-import org.apache.flink.runtime.client.CacheAgentUtils;
 import org.apache.flink.runtime.client.ClientUtils;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.deployment.InputGateDeploymentDescriptor;
@@ -89,7 +86,6 @@ import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FatalExitExceptionHandler;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.FlinkRuntimeException;
-import org.apache.flink.util.KubernetesCommonUtils;
 import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.SerializedValue;
 import org.apache.flink.util.TaskManagerExceptionUtils;
@@ -98,18 +94,15 @@ import org.apache.flink.util.WrappingRuntimeException;
 import org.apache.flink.util.concurrent.FutureUtils;
 import org.apache.flink.util.function.RunnableWithException;
 
-import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
-import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
-import java.net.MalformedURLException;
 import java.net.URL;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -125,9 +118,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReferenceFieldUpdater;
 import java.util.function.Consumer;
-import java.util.stream.Collectors;
 
-import static org.apache.flink.configuration.TaskManagerOptions.DOWNLOAD_FILE_DIR;
 import static org.apache.flink.runtime.metrics.MetricNames.TASK_CPU_USAGE;
 import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
@@ -967,113 +958,12 @@ public class Task
                 ClientUtils.getUserArtifactsFromConfig(taskManagerConfig.getConfiguration());
 
         LOG.info("Prepare the user custom artifacts {}", userArtifacts);
-        List<String> localArtifacts = checkAndDownloadUserArtifacts(userArtifacts);
-        addUserArtifactsToClasspath(localArtifacts);
-    }
-
-    private void addUserArtifactsToClasspath(List<String> userArtifacts) {
-        if (userArtifacts == null || userArtifacts.isEmpty()) {
-            return;
-        }
-        for (String filePath : userArtifacts) {
-            if (StringUtils.isEmpty(filePath)) {
-                continue;
-            }
-
-            try {
-                File localFile = new File(filePath);
-                if (localFile.isFile() && localFile.exists()) {
-                    requiredClasspaths.add(localFile.toURI().toURL());
-                    LOG.info("Add user artifact: {}, url: {}", filePath, localFile.toURI().toURL());
-                } else {
-                    LOG.warn("{} is not a file or doesn't exist", filePath);
-                }
-            } catch (MalformedURLException e) {
-                LOG.error("Local file can't cast to URL file: {}", filePath);
-                throw new IllegalArgumentException("Invalid URL", e);
-            }
-        }
-    }
-
-    private List<String> checkAndDownloadUserArtifacts(List<String> userArtifacts) {
-        if (userArtifacts == null || userArtifacts.isEmpty()) {
-            return userArtifacts;
-        }
-
-        File parentDir = new File(System.getenv("PWD") + "/" + DOWNLOAD_FILE_DIR);
-        if (!parentDir.exists()) {
-            Preconditions.checkState(parentDir.mkdirs() || parentDir.exists());
-        }
-
-        return KubernetesCommonUtils.isKubernetesExecutionMode(taskManagerConfig.getConfiguration())
-                ? getFileFromCacheAgent(userArtifacts, parentDir)
-                : getFileFromLocal(userArtifacts, parentDir);
-    }
-
-    private List<String> getFileFromLocal(List<String> userArtifacts, File parentDir) {
-        List<String> artifacts;
-        if (userArtifacts == null || userArtifacts.isEmpty()) {
-            artifacts = Collections.emptyList();
-        } else {
-            artifacts =
-                    userArtifacts.stream()
-                            .map(
-                                    userArtifact -> {
-                                        String remoteFile =
-                                                ClientUtils.extractUserJarsFromArtifact(
-                                                        userArtifact);
-                                        File localfile =
-                                                new File(parentDir, new File(remoteFile).getName());
-                                        if (!localfile.exists()) {
-                                            LOG.error(
-                                                    "Failed to get file {} from local for remote file {}",
-                                                    localfile,
-                                                    remoteFile);
-                                            throw new RuntimeException(
-                                                    String.format(
-                                                            "Failed to get file %s from local for remote file %s",
-                                                            localfile, remoteFile));
-                                        }
-
-                                        return localfile.getAbsolutePath();
-                                    })
-                            .collect(Collectors.toList());
-        }
-
-        return artifacts;
-    }
-
-    private List<String> getFileFromCacheAgent(List<String> userArtifacts, File parentDir) {
-        Preconditions.checkState(
-                KubernetesCommonUtils.isKubernetesExecutionMode(
-                        taskManagerConfig.getConfiguration()));
-
-        List<String> artifacts;
-        if (userArtifacts == null || userArtifacts.isEmpty()) {
-            artifacts = Collections.emptyList();
-        } else {
-            artifacts =
-                    userArtifacts.stream()
-                            .map(
-                                    userArtifact -> {
-                                        BlobKey blobKey =
-                                                CacheAgentUtils.extractCacheAgentBlobKey(
-                                                        userArtifact,
-                                                        taskManagerConfig.getConfiguration());
-                                        File localfile =
-                                                new File(parentDir + "/" + blobKey.getFileName());
-
-                                        if (!localfile.exists()) {
-                                            cacheAgentClient.getFileFromCacheAgent(
-                                                    localfile, (CacheAgentBlobKey) blobKey);
-                                        }
-
-                                        return localfile.getAbsolutePath();
-                                    })
-                            .collect(Collectors.toList());
-        }
-
-        return artifacts;
+        List<String> localArtifacts =
+                ClientUtils.checkAndDownloadUserArtifacts(
+                        userArtifacts, taskManagerConfig.getConfiguration(), LOG);
+        List<URL> userArtifactsClasspath =
+                ClientUtils.addUserArtifactsToClasspath(localArtifacts, LOG);
+        requiredClasspaths.addAll(userArtifactsClasspath);
     }
 
     private void restoreAndInvoke(TaskInvokable finalInvokable) throws Exception {

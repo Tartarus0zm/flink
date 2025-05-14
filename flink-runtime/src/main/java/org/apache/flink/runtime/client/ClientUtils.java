@@ -27,6 +27,7 @@ import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.core.fs.Path;
 import org.apache.flink.runtime.blob.BlobClient;
 import org.apache.flink.runtime.blob.BlobKey;
+import org.apache.flink.runtime.blob.CacheAgentBlobKey;
 import org.apache.flink.runtime.blob.PermanentBlobKey;
 import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.util.CollectionUtil;
@@ -35,9 +36,13 @@ import org.apache.flink.util.KubernetesCommonUtils;
 import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.function.SupplierWithException;
 
+import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 
+import java.io.File;
 import java.io.IOException;
+import java.net.MalformedURLException;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -45,6 +50,7 @@ import java.util.List;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
+import static org.apache.flink.configuration.TaskManagerOptions.DOWNLOAD_FILE_DIR;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
 /** Contains utility methods for clients. */
@@ -249,5 +255,113 @@ public enum ClientUtils {
         checkNotNull(artifact);
         String[] splits = artifact.split(BlobKey.BLOB_FILE_NAME_SPLITTER);
         return splits[0];
+    }
+
+    public static List<String> checkAndDownloadUserArtifacts(
+            List<String> userArtifacts, Configuration configuration, Logger log) {
+        if (userArtifacts == null || userArtifacts.isEmpty()) {
+            return userArtifacts;
+        }
+
+        File parentDir = new File(System.getenv("PWD") + "/" + DOWNLOAD_FILE_DIR);
+        if (!parentDir.exists()) {
+            Preconditions.checkState(parentDir.mkdirs() || parentDir.exists());
+        }
+
+        return KubernetesCommonUtils.isKubernetesExecutionMode(configuration)
+                ? getFileFromCacheAgent(userArtifacts, parentDir, configuration)
+                : getFileFromLocal(userArtifacts, parentDir, log);
+    }
+
+    private static List<String> getFileFromLocal(
+            List<String> userArtifacts, File parentDir, Logger log) {
+        List<String> artifacts;
+        if (userArtifacts == null || userArtifacts.isEmpty()) {
+            artifacts = Collections.emptyList();
+        } else {
+            artifacts =
+                    userArtifacts.stream()
+                            .map(
+                                    userArtifact -> {
+                                        String remoteFile =
+                                                ClientUtils.extractUserJarsFromArtifact(
+                                                        userArtifact);
+                                        File localfile =
+                                                new File(parentDir, new File(remoteFile).getName());
+                                        if (!localfile.exists()) {
+                                            log.error(
+                                                    "Failed to get file {} from local for remote file {}",
+                                                    localfile,
+                                                    remoteFile);
+                                            throw new RuntimeException(
+                                                    String.format(
+                                                            "Failed to get file %s from local for remote file %s",
+                                                            localfile, remoteFile));
+                                        }
+
+                                        return localfile.getAbsolutePath();
+                                    })
+                            .collect(Collectors.toList());
+        }
+
+        return artifacts;
+    }
+
+    private static List<String> getFileFromCacheAgent(
+            List<String> userArtifacts, File parentDir, Configuration configuration) {
+        Preconditions.checkState(KubernetesCommonUtils.isKubernetesExecutionMode(configuration));
+
+        CacheAgentClient cacheAgentClient = CacheAgentClient.getCacheAgentClient(configuration);
+        List<String> artifacts;
+        if (userArtifacts == null || userArtifacts.isEmpty()) {
+            artifacts = Collections.emptyList();
+        } else {
+            artifacts =
+                    userArtifacts.stream()
+                            .map(
+                                    userArtifact -> {
+                                        BlobKey blobKey =
+                                                CacheAgentUtils.extractCacheAgentBlobKey(
+                                                        userArtifact, configuration);
+                                        File localfile =
+                                                new File(parentDir + "/" + blobKey.getFileName());
+
+                                        if (!localfile.exists()) {
+                                            cacheAgentClient.getFileFromCacheAgent(
+                                                    localfile, (CacheAgentBlobKey) blobKey);
+                                        }
+
+                                        return localfile.getAbsolutePath();
+                                    })
+                            .collect(Collectors.toList());
+        }
+
+        return artifacts;
+    }
+
+    public static List<URL> addUserArtifactsToClasspath(List<String> userArtifacts, Logger log) {
+        if (userArtifacts == null || userArtifacts.isEmpty()) {
+            return new ArrayList<>();
+        }
+        List<URL> userArtifactsClasspath = new ArrayList<>();
+        for (String filePath : userArtifacts) {
+            if (StringUtils.isEmpty(filePath)) {
+                continue;
+            }
+
+            try {
+                File localFile = new File(filePath);
+                if (localFile.isFile() && localFile.exists()) {
+                    userArtifactsClasspath.add(localFile.toURI().toURL());
+                    log.info("Add user artifact: {}, url: {}", filePath, localFile.toURI().toURL());
+                } else {
+                    log.warn("{} is not a file or doesn't exist", filePath);
+                }
+            } catch (MalformedURLException e) {
+                log.error("Local file can't cast to URL file: {}", filePath);
+                throw new IllegalArgumentException("Invalid URL", e);
+            }
+        }
+        return userArtifactsClasspath;
     }
 }
