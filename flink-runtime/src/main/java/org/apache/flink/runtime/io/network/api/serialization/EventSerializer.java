@@ -25,6 +25,7 @@ import org.apache.flink.core.memory.MemorySegment;
 import org.apache.flink.core.memory.MemorySegmentFactory;
 import org.apache.flink.runtime.checkpoint.CheckpointOptions;
 import org.apache.flink.runtime.checkpoint.CheckpointType;
+import org.apache.flink.runtime.checkpoint.PeriodicSavepointType;
 import org.apache.flink.runtime.checkpoint.SavepointType;
 import org.apache.flink.runtime.checkpoint.SnapshotType;
 import org.apache.flink.runtime.event.AbstractEvent;
@@ -44,6 +45,7 @@ import org.apache.flink.runtime.io.network.buffer.FreeingBufferRecycler;
 import org.apache.flink.runtime.io.network.buffer.NetworkBuffer;
 import org.apache.flink.runtime.io.network.partition.consumer.EndOfChannelStateEvent;
 import org.apache.flink.runtime.state.CheckpointStorageLocationReference;
+import org.apache.flink.util.FlinkRuntimeException;
 import org.apache.flink.util.InstantiationUtil;
 
 import java.io.IOException;
@@ -90,6 +92,8 @@ public class EventSerializer {
     private static final byte CHECKPOINT_TYPE_SAVEPOINT_TERMINATE = 3;
 
     private static final byte CHECKPOINT_TYPE_FULL_CHECKPOINT = 4;
+
+    private static final byte CHECKPOINT_TYPE_PERIODIC_SAVEPOINT = 5;
 
     private static final byte SAVEPOINT_FORMAT_CANONICAL = 0;
     private static final byte SAVEPOINT_FORMAT_NATIVE = 1;
@@ -277,29 +281,35 @@ public class EventSerializer {
 
     private static void encodeSavepointType(SnapshotType snapshotType, ByteBuffer buf)
             throws IOException {
-        SavepointType savepointType = (SavepointType) snapshotType;
-        switch (savepointType.getPostCheckpointAction()) {
-            case NONE:
-                buf.put(CHECKPOINT_TYPE_SAVEPOINT);
-                break;
-            case SUSPEND:
-                buf.put(CHECKPOINT_TYPE_SAVEPOINT_SUSPEND);
-                break;
-            case TERMINATE:
-                buf.put(CHECKPOINT_TYPE_SAVEPOINT_TERMINATE);
-                break;
-            default:
-                throw new IOException("Unknown savepoint type: " + snapshotType);
-        }
-        switch (savepointType.getFormatType()) {
-            case CANONICAL:
-                buf.put(SAVEPOINT_FORMAT_CANONICAL);
-                break;
-            case NATIVE:
-                buf.put(SAVEPOINT_FORMAT_NATIVE);
-                break;
-            default:
-                throw new IOException("Unknown savepoint format type: " + snapshotType);
+        if (snapshotType instanceof SavepointType) {
+            SavepointType savepointType = (SavepointType) snapshotType;
+            switch (savepointType.getPostCheckpointAction()) {
+                case NONE:
+                    buf.put(CHECKPOINT_TYPE_SAVEPOINT);
+                    break;
+                case SUSPEND:
+                    buf.put(CHECKPOINT_TYPE_SAVEPOINT_SUSPEND);
+                    break;
+                case TERMINATE:
+                    buf.put(CHECKPOINT_TYPE_SAVEPOINT_TERMINATE);
+                    break;
+                default:
+                    throw new IOException("Unknown savepoint type: " + snapshotType);
+            }
+            switch (savepointType.getFormatType()) {
+                case CANONICAL:
+                    buf.put(SAVEPOINT_FORMAT_CANONICAL);
+                    break;
+                case NATIVE:
+                    buf.put(SAVEPOINT_FORMAT_NATIVE);
+                    break;
+                default:
+                    throw new IOException("Unknown savepoint format type: " + snapshotType);
+            }
+        } else if (snapshotType instanceof PeriodicSavepointType) {
+            buf.put(CHECKPOINT_TYPE_PERIODIC_SAVEPOINT);
+        } else {
+            throw new FlinkRuntimeException("Unknown savepoint type: " + snapshotType);
         }
     }
 
@@ -319,6 +329,8 @@ public class EventSerializer {
                 || checkpointTypeCode == CHECKPOINT_TYPE_SAVEPOINT_SUSPEND
                 || checkpointTypeCode == CHECKPOINT_TYPE_SAVEPOINT_TERMINATE) {
             snapshotType = decodeSavepointType(checkpointTypeCode, buffer);
+        } else if (checkpointTypeCode == CHECKPOINT_TYPE_PERIODIC_SAVEPOINT) {
+            snapshotType = PeriodicSavepointType.INSTANCE;
         } else {
             throw new IOException("Unknown checkpoint type code: " + checkpointTypeCode);
         }

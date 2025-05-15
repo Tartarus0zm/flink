@@ -384,7 +384,11 @@ public class FsStateBackend extends AbstractFileStateBackend implements Configur
      */
     private FsStateBackend(
             FsStateBackend original, ReadableConfig configuration, ClassLoader classLoader) {
-        super(original.getCheckpointPath(), original.getSavepointPath(), configuration);
+        super(
+                original.getCheckpointPath(),
+                original.getSavepointPath(),
+                original.getPeriodicSavepointPath(),
+                configuration);
 
         if (getValidFileStateThreshold(original.fileStateThreshold) >= 0) {
             this.fileStateThreshold = original.fileStateThreshold;
@@ -534,6 +538,7 @@ public class FsStateBackend extends AbstractFileStateBackend implements Configur
         return new FsCheckpointStorageAccess(
                 getCheckpointPath(),
                 getSavepointPath(),
+                getPeriodicSavepointPath(),
                 jobId,
                 getMinFileSizeThreshold(),
                 getWriteBufferSize());
@@ -612,6 +617,8 @@ public class FsStateBackend extends AbstractFileStateBackend implements Configur
                 + getCheckpointPath()
                 + "', savepoints: '"
                 + getSavepointPath()
+                + "', periodicSavepoints: '"
+                + getPeriodicSavepointPath()
                 + ", fileStateThreshold: "
                 + fileStateThreshold
                 + ")";

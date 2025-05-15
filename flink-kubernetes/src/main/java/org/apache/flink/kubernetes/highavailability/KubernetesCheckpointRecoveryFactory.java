@@ -81,6 +81,7 @@ public class KubernetesCheckpointRecoveryFactory implements CheckpointRecoveryFa
     public CompletedCheckpointStore createRecoveredCompletedCheckpointStore(
             JobID jobID,
             int maxNumberOfCheckpointsToRetain,
+            int maxNumberOfPeriodicSavepointsToRetain,
             SharedStateRegistryFactory sharedStateRegistryFactory,
             Executor ioExecutor,
             RestoreMode restoreMode)
@@ -95,6 +96,7 @@ public class KubernetesCheckpointRecoveryFactory implements CheckpointRecoveryFa
                 configMapName,
                 lockIdentity,
                 maxNumberOfCheckpointsToRetain,
+                maxNumberOfPeriodicSavepointsToRetain,
                 sharedStateRegistryFactory,
                 ioExecutor,
                 restoreMode);

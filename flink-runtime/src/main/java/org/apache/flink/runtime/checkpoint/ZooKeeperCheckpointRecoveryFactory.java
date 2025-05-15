@@ -51,6 +51,7 @@ public class ZooKeeperCheckpointRecoveryFactory implements CheckpointRecoveryFac
     public CompletedCheckpointStore createRecoveredCompletedCheckpointStore(
             JobID jobId,
             int maxNumberOfCheckpointsToRetain,
+            int maxNumberOfPeriodicSavepointsToRetain,
             SharedStateRegistryFactory sharedStateRegistryFactory,
             Executor ioExecutor,
             RestoreMode restoreMode)
@@ -61,6 +62,7 @@ public class ZooKeeperCheckpointRecoveryFactory implements CheckpointRecoveryFac
                         client, ZooKeeperUtils.getPathForJob(jobId)),
                 config,
                 maxNumberOfCheckpointsToRetain,
+                maxNumberOfPeriodicSavepointsToRetain,
                 sharedStateRegistryFactory,
                 ioExecutor,
                 executor,

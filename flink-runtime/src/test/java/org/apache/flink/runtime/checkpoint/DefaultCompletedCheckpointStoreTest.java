@@ -393,6 +393,7 @@ public class DefaultCompletedCheckpointStoreTest extends TestLogger {
                 };
         return new DefaultCompletedCheckpointStore<>(
                 toRetain,
+                1,
                 stateHandleStore,
                 checkpointStoreUtil,
                 DefaultCompletedCheckpointStoreUtils.retrieveCompletedCheckpoints(

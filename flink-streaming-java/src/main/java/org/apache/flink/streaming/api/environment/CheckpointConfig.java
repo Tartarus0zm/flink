@@ -653,6 +653,18 @@ public class CheckpointConfig implements java.io.Serializable {
         return configuration.get(ExecutionCheckpointingOptions.ALIGNED_CHECKPOINT_TIMEOUT);
     }
 
+    public long getPeriodicSavepointInterval() {
+        return configuration
+                .getOptional(CheckpointingOptions.PERIODIC_SAVEPOINT_INTERVAL)
+                .map(Duration::toMillis)
+                .orElse(-1L);
+    }
+
+    public void setPeriodicSavepointInterval(Duration periodicSavepointInterval) {
+        configuration.set(
+                CheckpointingOptions.PERIODIC_SAVEPOINT_INTERVAL, periodicSavepointInterval);
+    }
+
     /**
      * Only relevant if {@link ExecutionCheckpointingOptions.ENABLE_UNALIGNED} is enabled.
      *
@@ -959,6 +971,9 @@ public class CheckpointConfig implements java.io.Serializable {
         configuration
                 .getOptional(CheckpointingOptions.CHECKPOINT_STORAGE)
                 .ifPresent(ignored -> this.storage = null);
+        configuration
+                .getOptional(CheckpointingOptions.PERIODIC_SAVEPOINT_INTERVAL)
+                .ifPresent(this::setPeriodicSavepointInterval);
     }
 
     /**

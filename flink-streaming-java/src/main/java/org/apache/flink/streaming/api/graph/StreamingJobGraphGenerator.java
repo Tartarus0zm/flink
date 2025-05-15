@@ -2047,6 +2047,7 @@ public class StreamingJobGraphGenerator {
                                         cfg.getAlignedCheckpointTimeout().toMillis())
                                 .setEnableCheckpointsAfterTasksFinish(
                                         streamGraph.isEnableCheckpointsAfterTasksFinish())
+                                .setPeriodicSavepointInterval(cfg.getPeriodicSavepointInterval())
                                 .build(),
                         serializedStateBackend,
                         streamGraph

@@ -238,6 +238,8 @@ class SourceOperatorStreamTaskTest extends SourceStreamTaskTestBase {
 
             int expectedEvents =
                     checkpointOptions.getCheckpointType().isSavepoint()
+                                    && checkpointOptions.getCheckpointType()
+                                            instanceof SavepointType
                                     && ((SavepointType) checkpointOptions.getCheckpointType())
                                             .isSynchronous()
                             ? numEventsBeforeCheckpoint

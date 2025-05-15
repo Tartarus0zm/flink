@@ -23,6 +23,8 @@ import org.apache.flink.annotation.docs.Documentation;
 import org.apache.flink.configuration.description.Description;
 import org.apache.flink.configuration.description.TextElement;
 
+import java.time.Duration;
+
 import static org.apache.flink.configuration.ConfigOptions.key;
 
 /** A collection of all configuration options that relate to checkpoints and savepoints. */
@@ -254,4 +256,26 @@ public class CheckpointingOptions {
                     .booleanType()
                     .defaultValue(false)
                     .withDescription("Flag to enable approximate local recovery.");
+
+    public static final ConfigOption<String> PERIODIC_SAVEPOINT_DIRECTORY =
+            ConfigOptions.key("state.periodic-savepoints.dir")
+                    .noDefaultValue()
+                    .withDescription(
+                            "The directory for periodic savepoints. "
+                                    + "If not set, flink will not do savepoints periodically.");
+
+    public static final ConfigOption<Duration> PERIODIC_SAVEPOINT_INTERVAL =
+            ConfigOptions.key("state.periodic-savepoints.interval")
+                    .durationType()
+                    .noDefaultValue()
+                    .withDescription(
+                            "The interval for the consecutive savepoints. "
+                                    + "It should be bigger than checkpoint interval if set.");
+
+    public static final ConfigOption<Integer> PERIODIC_SAVEPOINT_NUM =
+            ConfigOptions.key("state.periodic-savepoints.num-retained")
+                    .defaultValue(1)
+                    .withDescription(
+                            "The maximum number of periodic savepoints to retain."
+                                    + " If periodic savepoint is disable, it is reset to 0 in runtime.");
 }

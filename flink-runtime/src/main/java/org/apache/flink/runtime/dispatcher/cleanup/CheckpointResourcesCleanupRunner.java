@@ -145,6 +145,8 @@ public class CheckpointResourcesCleanupRunner implements JobManagerRunner {
                 getJobID(),
                 DefaultCompletedCheckpointStoreUtils.getMaximumNumberOfRetainedCheckpoints(
                         jobManagerConfiguration, LOG),
+                DefaultCompletedCheckpointStoreUtils.getMaximumNumberOfRetainedSavepoints(
+                        jobManagerConfiguration, LOG),
                 sharedStateRegistryFactory,
                 cleanupExecutor,
                 // Using RestoreMode.CLAIM to be able to discard shared state, if any.

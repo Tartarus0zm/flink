@@ -77,6 +77,23 @@ public class DefaultCompletedCheckpointStoreUtils {
         return maxNumberOfCheckpointsToRetain;
     }
 
+    public static int getMaximumNumberOfRetainedSavepoints(Configuration config, Logger logger) {
+        int maxNumberOfPeriodicSavepointsToRetain =
+                config.getInteger(CheckpointingOptions.PERIODIC_SAVEPOINT_NUM);
+        if (maxNumberOfPeriodicSavepointsToRetain <= 0) {
+            // warning and use 1 as the default value if the setting in
+            // state.checkpoints.max-retained-checkpoints is not greater than 0.
+            logger.warn(
+                    "The setting for '{} : {}' is invalid. Using default value of {}",
+                    CheckpointingOptions.PERIODIC_SAVEPOINT_NUM.key(),
+                    maxNumberOfPeriodicSavepointsToRetain,
+                    CheckpointingOptions.PERIODIC_SAVEPOINT_NUM.defaultValue());
+
+            return CheckpointingOptions.PERIODIC_SAVEPOINT_NUM.defaultValue();
+        }
+        return maxNumberOfPeriodicSavepointsToRetain;
+    }
+
     /**
      * Fetch all {@link CompletedCheckpoint completed checkpoints} from an {@link StateHandleStore
      * external store}. This method is intended for retrieving an initial state of {@link

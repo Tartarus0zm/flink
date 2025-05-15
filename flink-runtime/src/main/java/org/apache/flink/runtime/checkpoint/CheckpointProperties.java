@@ -179,6 +179,10 @@ public class CheckpointProperties implements Serializable {
         return checkpointType.isSavepoint();
     }
 
+    public boolean isPeriodicSavepoint() {
+        return checkpointType instanceof PeriodicSavepointType;
+    }
+
     /**
      * Returns whether the checkpoint properties describe a synchronous savepoint/checkpoint.
      *
@@ -186,7 +190,9 @@ public class CheckpointProperties implements Serializable {
      *     </code> otherwise.
      */
     public boolean isSynchronous() {
-        return isSavepoint() && ((SavepointType) checkpointType).isSynchronous();
+        return isSavepoint()
+                && checkpointType instanceof SavepointType
+                && ((SavepointType) checkpointType).isSynchronous();
     }
 
     // ------------------------------------------------------------------------

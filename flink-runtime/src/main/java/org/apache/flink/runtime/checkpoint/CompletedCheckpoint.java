@@ -239,6 +239,10 @@ public class CompletedCheckpoint implements Serializable, Checkpoint {
         return result;
     }
 
+    public boolean isPeriodicSavepoint() {
+        return props.isPeriodicSavepoint();
+    }
+
     // ------------------------------------------------------------------------
     //  Shared State
     // ------------------------------------------------------------------------

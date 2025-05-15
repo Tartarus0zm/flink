@@ -86,6 +86,8 @@ public final class SchedulerUtils {
                 jobId,
                 DefaultCompletedCheckpointStoreUtils.getMaximumNumberOfRetainedCheckpoints(
                         jobManagerConfig, log),
+                DefaultCompletedCheckpointStoreUtils.getMaximumNumberOfRetainedSavepoints(
+                        jobManagerConfig, log),
                 SharedStateRegistry.DEFAULT_FACTORY,
                 ioExecutor,
                 restoreMode);

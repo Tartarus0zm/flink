@@ -112,6 +112,7 @@ public class StandaloneCompletedCheckpointStore extends AbstractCompleteCheckpoi
                 CheckpointSubsumeHelper.subsume(
                                 checkpoints,
                                 maxNumberOfCheckpointsToRetain,
+                                0,
                                 (cc) -> {
                                     cc.markAsDiscardedOnSubsume();
                                     checkpointsCleaner.addSubsumedCheckpoint(cc);

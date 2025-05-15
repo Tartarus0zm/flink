@@ -24,6 +24,7 @@ import org.apache.flink.runtime.checkpoint.CheckpointType;
 import org.apache.flink.runtime.checkpoint.CompletedCheckpointStats;
 import org.apache.flink.runtime.checkpoint.FailedCheckpointStats;
 import org.apache.flink.runtime.checkpoint.PendingCheckpointStats;
+import org.apache.flink.runtime.checkpoint.PeriodicSavepointType;
 import org.apache.flink.runtime.checkpoint.SavepointType;
 import org.apache.flink.runtime.checkpoint.SnapshotType;
 import org.apache.flink.runtime.checkpoint.TaskStateStats;
@@ -344,6 +345,9 @@ public class CheckpointStatistics implements ResponseBody {
         if (snapshotType instanceof SavepointType) {
             savepointFormat = ((SavepointType) snapshotType).getFormatType().name();
         }
+        if (snapshotType instanceof PeriodicSavepointType) {
+            savepointFormat = ((PeriodicSavepointType) snapshotType).getFormatType().name();
+        }
         if (checkpointStats instanceof CompletedCheckpointStats) {
             final CompletedCheckpointStats completedCheckpointStats =
                     ((CompletedCheckpointStats) checkpointStats);
@@ -437,12 +441,18 @@ public class CheckpointStatistics implements ResponseBody {
 
         public static RestAPICheckpointType valueOf(
                 SnapshotType checkpointType, boolean isUnalignedCheckpoint) {
-            if (checkpointType.isSavepoint()) {
+            if (checkpointType.isSavepoint() && checkpointType instanceof SavepointType) {
                 Preconditions.checkArgument(
                         !isUnalignedCheckpoint,
                         "Currently the savepoint doesn't support unaligned checkpoint.");
                 SavepointType savepointType = (SavepointType) checkpointType;
                 return savepointType.isSynchronous() ? SYNC_SAVEPOINT : SAVEPOINT;
+            }
+            if (checkpointType.isSavepoint() && checkpointType instanceof PeriodicSavepointType) {
+                Preconditions.checkArgument(
+                        !isUnalignedCheckpoint,
+                        "Currently the savepoint doesn't support unaligned checkpoint.");
+                return SAVEPOINT;
             }
             if (isUnalignedCheckpoint) {
                 return UNALIGNED_CHECKPOINT;

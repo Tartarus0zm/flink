@@ -174,6 +174,7 @@ public class JobManagerCheckpointStorage
                 ExternalizedSnapshotLocation.newBuilder()
                         .withCheckpointPath(original.location.getBaseCheckpointPath())
                         .withSavepointPath(original.location.getBaseSavepointPath())
+                        .withPeriodicSavepointPath(original.location.getBasePeriodicSavepointPath())
                         .withConfiguration(config)
                         .build();
     }

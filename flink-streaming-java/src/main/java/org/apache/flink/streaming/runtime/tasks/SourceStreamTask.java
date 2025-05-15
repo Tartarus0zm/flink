@@ -287,7 +287,9 @@ public class SourceStreamTask<
     }
 
     private boolean isSynchronousSavepoint(SnapshotType snapshotType) {
-        return snapshotType.isSavepoint() && ((SavepointType) snapshotType).isSynchronous();
+        return snapshotType.isSavepoint()
+                && snapshotType instanceof SavepointType
+                && ((SavepointType) snapshotType).isSynchronous();
     }
 
     private CompletableFuture<Boolean> triggerStopWithSavepointAsync(

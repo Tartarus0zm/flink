@@ -45,6 +45,8 @@ public class FsCheckpointStorageAccess extends AbstractFsCheckpointStorageAccess
 
     private final Path checkpointsDirectory;
 
+    private final Path periodicSavepointPath;
+
     private final Path sharedStateDirectory;
 
     private final Path taskOwnedStateDirectory;
@@ -67,6 +69,26 @@ public class FsCheckpointStorageAccess extends AbstractFsCheckpointStorageAccess
                 checkpointBaseDirectory.getFileSystem(),
                 checkpointBaseDirectory,
                 defaultSavepointDirectory,
+                null,
+                jobId,
+                fileSizeThreshold,
+                writeBufferSize);
+    }
+
+    public FsCheckpointStorageAccess(
+            Path checkpointBaseDirectory,
+            @Nullable Path defaultSavepointDirectory,
+            @Nullable Path periodicSavepointPath,
+            JobID jobId,
+            int fileSizeThreshold,
+            int writeBufferSize)
+            throws IOException {
+
+        this(
+                checkpointBaseDirectory.getFileSystem(),
+                checkpointBaseDirectory,
+                defaultSavepointDirectory,
+                periodicSavepointPath,
                 jobId,
                 fileSizeThreshold,
                 writeBufferSize);
@@ -76,6 +98,25 @@ public class FsCheckpointStorageAccess extends AbstractFsCheckpointStorageAccess
             FileSystem fs,
             Path checkpointBaseDirectory,
             @Nullable Path defaultSavepointDirectory,
+            JobID jobId,
+            int fileSizeThreshold,
+            int writeBufferSize)
+            throws IOException {
+        this(
+                fs,
+                checkpointBaseDirectory,
+                defaultSavepointDirectory,
+                null,
+                jobId,
+                fileSizeThreshold,
+                writeBufferSize);
+    }
+
+    public FsCheckpointStorageAccess(
+            FileSystem fs,
+            Path checkpointBaseDirectory,
+            @Nullable Path defaultSavepointDirectory,
+            @Nullable Path periodicSavepointPath,
             JobID jobId,
             int fileSizeThreshold,
             int writeBufferSize)
@@ -92,6 +133,7 @@ public class FsCheckpointStorageAccess extends AbstractFsCheckpointStorageAccess
         this.taskOwnedStateDirectory =
                 new Path(checkpointsDirectory, CHECKPOINT_TASK_OWNED_STATE_DIR);
         this.fileSizeThreshold = fileSizeThreshold;
+        this.periodicSavepointPath = periodicSavepointPath;
         this.writeBufferSize = writeBufferSize;
     }
 
@@ -109,6 +151,11 @@ public class FsCheckpointStorageAccess extends AbstractFsCheckpointStorageAccess
     @Override
     public boolean supportsHighlyAvailableStorage() {
         return true;
+    }
+
+    @Override
+    public String getPeriodicSavepointPath() {
+        return periodicSavepointPath != null ? periodicSavepointPath.toString() : null;
     }
 
     @Override

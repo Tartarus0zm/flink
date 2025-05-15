@@ -615,6 +615,7 @@ class CheckpointResourcesCleanupRunnerTest {
         public CompletedCheckpointStore createRecoveredCompletedCheckpointStore(
                 JobID jobId,
                 int maxNumberOfCheckpointsToRetain,
+                int maxNumberOfPeriodicSavepointsToRetain,
                 SharedStateRegistryFactory sharedStateRegistryFactory,
                 Executor ioExecutor,
                 RestoreMode restoreMode)

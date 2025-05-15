@@ -100,6 +100,7 @@ public class EmbeddedCompletedCheckpointStore extends AbstractCompleteCheckpoint
                 CheckpointSubsumeHelper.subsume(
                                 checkpoints,
                                 maxRetainedCheckpoints,
+                                0,
                                 cc -> {
                                     cc.markAsDiscardedOnSubsume();
                                     checkpointsCleaner.addSubsumedCheckpoint(cc);

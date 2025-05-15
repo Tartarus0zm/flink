@@ -195,7 +195,9 @@ public class SourceOperatorStreamTask<T> extends StreamTask<T, SourceOperator<T,
     }
 
     private boolean isSynchronous(SnapshotType checkpointType) {
-        return checkpointType.isSavepoint() && ((SavepointType) checkpointType).isSynchronous();
+        return checkpointType.isSavepoint()
+                && checkpointType instanceof SavepointType
+                && ((SavepointType) checkpointType).isSynchronous();
     }
 
     private CompletableFuture<Boolean> triggerStopWithSavepointAsync(

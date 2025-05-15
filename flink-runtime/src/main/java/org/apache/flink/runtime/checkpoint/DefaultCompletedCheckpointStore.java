@@ -65,6 +65,8 @@ public class DefaultCompletedCheckpointStore<R extends ResourceVersion<R>>
     /** The maximum number of checkpoints to retain (at least 1). */
     private final int maxNumberOfCheckpointsToRetain;
 
+    private final int maxNumberOfPeriodicSavepointsToRetain;
+
     /**
      * Local copy of the completed checkpoints in state handle store. This is restored from state
      * handle store when recovering and is maintained in parallel to the state in state handle store
@@ -91,6 +93,7 @@ public class DefaultCompletedCheckpointStore<R extends ResourceVersion<R>>
      */
     public DefaultCompletedCheckpointStore(
             int maxNumberOfCheckpointsToRetain,
+            int maxNumberOfPeriodicSavepointsToRetain,
             StateHandleStore<CompletedCheckpoint, R> stateHandleStore,
             CheckpointStoreUtil completedCheckpointStoreUtil,
             Collection<CompletedCheckpoint> completedCheckpoints,
@@ -99,6 +102,9 @@ public class DefaultCompletedCheckpointStore<R extends ResourceVersion<R>>
         super(sharedStateRegistry);
         checkArgument(maxNumberOfCheckpointsToRetain >= 1, "Must retain at least one checkpoint.");
         this.maxNumberOfCheckpointsToRetain = maxNumberOfCheckpointsToRetain;
+        checkArgument(
+                maxNumberOfPeriodicSavepointsToRetain >= 1, "Must retain at least one checkpoint.");
+        this.maxNumberOfPeriodicSavepointsToRetain = maxNumberOfPeriodicSavepointsToRetain;
         this.checkpointStateHandleStore = checkNotNull(stateHandleStore);
         this.completedCheckpoints = new ArrayDeque<>(maxNumberOfCheckpointsToRetain + 1);
         this.completedCheckpoints.addAll(completedCheckpoints);
@@ -142,6 +148,7 @@ public class DefaultCompletedCheckpointStore<R extends ResourceVersion<R>>
                 CheckpointSubsumeHelper.subsume(
                         completedCheckpoints,
                         maxNumberOfCheckpointsToRetain,
+                        maxNumberOfPeriodicSavepointsToRetain,
                         completedCheckpoint -> {
                             tryRemove(completedCheckpoint.getCheckpointID());
                             checkpointsCleaner.addSubsumedCheckpoint(completedCheckpoint);

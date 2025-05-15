@@ -21,6 +21,7 @@ package org.apache.flink.runtime.checkpoint;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.java.tuple.Tuple2;
+import org.apache.flink.configuration.CheckpointingOptions;
 import org.apache.flink.core.execution.CheckpointType;
 import org.apache.flink.core.execution.SavepointFormatType;
 import org.apache.flink.runtime.checkpoint.FinishedTaskStateProvider.PartialFinishingNotSupportedByStateException;
@@ -82,6 +83,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiFunction;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
@@ -259,6 +261,12 @@ public class CheckpointCoordinator {
 
     private boolean forceFullSnapshot;
 
+    private final String periodicSavepointPath;
+    private final long periodicSavepointInterval;
+    private final CheckpointProperties savepointProperties;
+    private final AtomicLong latestSavepointTriggerTime =
+            new AtomicLong(System.currentTimeMillis());
+
     // --------------------------------------------------------------------------------------------
 
     public CheckpointCoordinator(
@@ -369,6 +377,24 @@ public class CheckpointCoordinator {
             throw new FlinkRuntimeException(
                     "Failed to create checkpoint storage at checkpoint coordinator side.", e);
         }
+
+        this.periodicSavepointPath = checkpointStorageView.getPeriodicSavepointPath();
+        this.periodicSavepointInterval = chkConfig.getPeriodicSavepointInterval();
+        checkArgument(
+                periodicSavepointInterval < 0
+                        || !StringUtils.isNullOrWhitespaceOnly(periodicSavepointPath),
+                "If enable periodic savepoint, set "
+                        + CheckpointingOptions.PERIODIC_SAVEPOINT_DIRECTORY);
+        this.savepointProperties =
+                new CheckpointProperties(
+                        checkpointProperties.forceCheckpoint(),
+                        PeriodicSavepointType.INSTANCE,
+                        checkpointProperties.discardOnSubsumed(),
+                        checkpointProperties.discardOnJobFinished(),
+                        checkpointProperties.discardOnJobCancelled(),
+                        checkpointProperties.discardOnJobFailed(),
+                        checkpointProperties.discardOnJobSuspended(),
+                        checkpointProperties.isUnclaimed());
 
         try {
             // Make sure the checkpoint ID enumerator is running. Possibly
@@ -2124,6 +2150,7 @@ public class CheckpointCoordinator {
             stopCheckpointScheduler();
 
             periodicScheduling = true;
+            latestSavepointTriggerTime.set(System.currentTimeMillis());
             scheduleTriggerWithDelay(clock.relativeTimeMillis(), getRandomInitDelay());
         }
     }
@@ -2180,7 +2207,8 @@ public class CheckpointCoordinator {
     private void cancelPeriodicTrigger() {
         if (currentPeriodicTrigger != null) {
             nextCheckpointTriggeringRelativeTime = Long.MAX_VALUE;
-            currentPeriodicTriggerFuture.cancel(false);
+            boolean result = currentPeriodicTriggerFuture.cancel(false);
+            LOG.info("The result of cancelling currentPeriodicTrigger is {}.", result);
             currentPeriodicTrigger = null;
             currentPeriodicTriggerFuture = null;
         }
@@ -2270,10 +2298,26 @@ public class CheckpointCoordinator {
                 }
             }
 
-            try {
-                triggerCheckpoint(checkpointProperties, null, true);
-            } catch (Exception e) {
-                LOG.error("Exception while triggering checkpoint for job {}.", job, e);
+            if (isCheckpointSchedulerEnabled) {
+                try {
+                    long currentTimestamp = System.currentTimeMillis();
+                    if (periodicSavepointInterval > 0
+                            && currentTimestamp - latestSavepointTriggerTime.get()
+                                    >= periodicSavepointInterval) {
+                        latestSavepointTriggerTime.set(currentTimestamp);
+                        triggerCheckpoint(savepointProperties, periodicSavepointPath, true);
+                    } else {
+                        triggerCheckpoint(checkpointProperties, null, true);
+                    }
+                } catch (Exception e) {
+                    LOG.error("Exception while triggering checkpoint for job {}.", job, e);
+                }
+            } else {
+                LOG.warn(
+                        "The checkpoint scheduler is disabled when triggering the checkpoint, "
+                                + "triggerRequestQueued: {}, periodicScheduling: {}.",
+                        requestDecider.getTriggerRequestQueue(),
+                        periodicScheduling);
             }
         }
     }

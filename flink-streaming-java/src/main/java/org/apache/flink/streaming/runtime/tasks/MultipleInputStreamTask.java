@@ -240,7 +240,9 @@ public class MultipleInputStreamTask<OUT>
     }
 
     private boolean isSynchronous(SnapshotType snapshotType) {
-        return snapshotType.isSavepoint() && ((SavepointType) snapshotType).isSynchronous();
+        return snapshotType.isSavepoint()
+                && snapshotType instanceof SavepointType
+                && ((SavepointType) snapshotType).isSynchronous();
     }
 
     private CompletableFuture<Boolean> triggerSourcesCheckpointAsync(

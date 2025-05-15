@@ -49,6 +49,7 @@ public class PerJobCheckpointRecoveryTest extends TestLogger {
                 factory.createRecoveredCompletedCheckpointStore(
                         firstJobId,
                         1,
+                        1,
                         SharedStateRegistry.DEFAULT_FACTORY,
                         Executors.directExecutor(),
                         RestoreMode.DEFAULT));
@@ -57,6 +58,7 @@ public class PerJobCheckpointRecoveryTest extends TestLogger {
                 () ->
                         factory.createRecoveredCompletedCheckpointStore(
                                 firstJobId,
+                                1,
                                 1,
                                 SharedStateRegistry.DEFAULT_FACTORY,
                                 Executors.directExecutor(),
@@ -68,6 +70,7 @@ public class PerJobCheckpointRecoveryTest extends TestLogger {
                 factory.createRecoveredCompletedCheckpointStore(
                         secondJobId,
                         1,
+                        1,
                         SharedStateRegistry.DEFAULT_FACTORY,
                         Executors.directExecutor(),
                         RestoreMode.DEFAULT));
@@ -76,6 +79,7 @@ public class PerJobCheckpointRecoveryTest extends TestLogger {
                 () ->
                         factory.createRecoveredCompletedCheckpointStore(
                                 secondJobId,
+                                1,
                                 1,
                                 SharedStateRegistry.DEFAULT_FACTORY,
                                 Executors.directExecutor(),

@@ -173,7 +173,12 @@ public abstract class AbstractFsCheckpointStorageAccess implements CheckpointSto
 
         Exception latestException = null;
         for (int attempt = 0; attempt < 10; attempt++) {
-            final Path path = new Path(savepointBasePath, FileUtils.getRandomFilename(prefix));
+            final Path path =
+                    new Path(
+                            savepointBasePath,
+                            FileUtils.getRandomFilename(prefix)
+                                    + CHECKPOINT_DIR_PREFIX
+                                    + checkpointId);
 
             try {
                 if (fs.mkdirs(path)) {

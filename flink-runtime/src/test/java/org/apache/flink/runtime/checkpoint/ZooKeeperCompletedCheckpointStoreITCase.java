@@ -87,6 +87,7 @@ public class ZooKeeperCompletedCheckpointStoreITCase extends CompletedCheckpoint
                         new TestingRetrievableStateStorageHelper<>());
         return new DefaultCompletedCheckpointStore<>(
                 maxNumberOfCheckpointsToRetain,
+                1,
                 checkpointsInZooKeeper,
                 checkpointStoreUtil,
                 DefaultCompletedCheckpointStoreUtils.retrieveCompletedCheckpoints(

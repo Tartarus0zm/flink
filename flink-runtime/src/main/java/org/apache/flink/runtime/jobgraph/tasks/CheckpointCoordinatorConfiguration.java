@@ -26,6 +26,8 @@ import org.apache.flink.util.Preconditions;
 import java.io.Serializable;
 import java.util.Objects;
 
+import static org.apache.flink.util.Preconditions.checkArgument;
+
 /**
  * Configuration settings for the {@link CheckpointCoordinator}. This includes the checkpoint
  * interval, the checkpoint timeout, the pause between checkpoints, the maximum number of concurrent
@@ -71,6 +73,8 @@ public class CheckpointCoordinatorConfiguration implements Serializable {
 
     private final boolean enableCheckpointsAfterTasksFinish;
 
+    private final long periodicSavepointInterval;
+
     /** @deprecated use {@link #builder()}. */
     @Deprecated
     @VisibleForTesting
@@ -96,7 +100,8 @@ public class CheckpointCoordinatorConfiguration implements Serializable {
                 isUnalignedCheckpoint,
                 0,
                 checkpointIdOfIgnoredInFlightData,
-                false);
+                false,
+                -1);
     }
 
     private CheckpointCoordinatorConfiguration(
@@ -111,11 +116,18 @@ public class CheckpointCoordinatorConfiguration implements Serializable {
             boolean isUnalignedCheckpointsEnabled,
             long alignedCheckpointTimeout,
             long checkpointIdOfIgnoredInFlightData,
-            boolean enableCheckpointsAfterTasksFinish) {
+            boolean enableCheckpointsAfterTasksFinish,
+            long periodicSavepointInterval) {
 
         if (checkpointIntervalDuringBacklog < MINIMAL_CHECKPOINT_TIME) {
             // interval of max value means disable periodic checkpoint
             checkpointIntervalDuringBacklog = DISABLED_CHECKPOINT_INTERVAL;
+        }
+
+        if (periodicSavepointInterval > 0 && checkpointInterval != Long.MAX_VALUE) {
+            checkArgument(
+                    periodicSavepointInterval > checkpointInterval,
+                    "When enable periodic savepoint, its interval should be bigger than checkpoint's");
         }
 
         // sanity checks
@@ -142,6 +154,7 @@ public class CheckpointCoordinatorConfiguration implements Serializable {
         this.alignedCheckpointTimeout = alignedCheckpointTimeout;
         this.checkpointIdOfIgnoredInFlightData = checkpointIdOfIgnoredInFlightData;
         this.enableCheckpointsAfterTasksFinish = enableCheckpointsAfterTasksFinish;
+        this.periodicSavepointInterval = periodicSavepointInterval;
     }
 
     public long getCheckpointInterval() {
@@ -183,6 +196,10 @@ public class CheckpointCoordinatorConfiguration implements Serializable {
         return isExactlyOnce;
     }
 
+    public long getPeriodicSavepointInterval() {
+        return periodicSavepointInterval;
+    }
+
     public int getTolerableCheckpointFailureNumber() {
         return tolerableCheckpointFailureNumber;
     }
@@ -222,7 +239,8 @@ public class CheckpointCoordinatorConfiguration implements Serializable {
                 && checkpointRetentionPolicy == that.checkpointRetentionPolicy
                 && tolerableCheckpointFailureNumber == that.tolerableCheckpointFailureNumber
                 && checkpointIdOfIgnoredInFlightData == that.checkpointIdOfIgnoredInFlightData
-                && enableCheckpointsAfterTasksFinish == that.enableCheckpointsAfterTasksFinish;
+                && enableCheckpointsAfterTasksFinish == that.enableCheckpointsAfterTasksFinish
+                && periodicSavepointInterval == that.periodicSavepointInterval;
     }
 
     @Override
@@ -238,7 +256,8 @@ public class CheckpointCoordinatorConfiguration implements Serializable {
                 alignedCheckpointTimeout,
                 tolerableCheckpointFailureNumber,
                 checkpointIdOfIgnoredInFlightData,
-                enableCheckpointsAfterTasksFinish);
+                enableCheckpointsAfterTasksFinish,
+                periodicSavepointInterval);
     }
 
     @Override
@@ -266,6 +285,8 @@ public class CheckpointCoordinatorConfiguration implements Serializable {
                 + checkpointIdOfIgnoredInFlightData
                 + ", enableCheckpointsAfterTasksFinish="
                 + enableCheckpointsAfterTasksFinish
+                + ", periodicSavepointInterval="
+                + periodicSavepointInterval
                 + '}';
     }
 
@@ -288,6 +309,7 @@ public class CheckpointCoordinatorConfiguration implements Serializable {
         private long alignedCheckpointTimeout = 0;
         private long checkpointIdOfIgnoredInFlightData;
         private boolean enableCheckpointsAfterTasksFinish;
+        private long periodicSavepointInterval = -1;
 
         public CheckpointCoordinatorConfiguration build() {
             return new CheckpointCoordinatorConfiguration(
@@ -302,7 +324,8 @@ public class CheckpointCoordinatorConfiguration implements Serializable {
                     isUnalignedCheckpointsEnabled,
                     alignedCheckpointTimeout,
                     checkpointIdOfIgnoredInFlightData,
-                    enableCheckpointsAfterTasksFinish);
+                    enableCheckpointsAfterTasksFinish,
+                    periodicSavepointInterval);
         }
 
         public CheckpointCoordinatorConfigurationBuilder setCheckpointInterval(
@@ -373,6 +396,12 @@ public class CheckpointCoordinatorConfiguration implements Serializable {
         public CheckpointCoordinatorConfigurationBuilder setEnableCheckpointsAfterTasksFinish(
                 boolean enableCheckpointsAfterTasksFinish) {
             this.enableCheckpointsAfterTasksFinish = enableCheckpointsAfterTasksFinish;
+            return this;
+        }
+
+        public CheckpointCoordinatorConfigurationBuilder setPeriodicSavepointInterval(
+                long periodicSavepointInterval) {
+            this.periodicSavepointInterval = periodicSavepointInterval;
             return this;
         }
     }

@@ -35,6 +35,7 @@ public interface CheckpointRecoveryFactory {
      *
      * @param jobId Job ID to recover checkpoints for
      * @param maxNumberOfCheckpointsToRetain Maximum number of checkpoints to retain
+     * @param maxNumberOfPeriodicSavepointsToRetain Maximum number of savepoints to retain
      * @param sharedStateRegistryFactory Simple factory to produce {@link SharedStateRegistry}
      *     objects.
      * @param ioExecutor Executor used to run (async) deletes.
@@ -44,6 +45,7 @@ public interface CheckpointRecoveryFactory {
     CompletedCheckpointStore createRecoveredCompletedCheckpointStore(
             JobID jobId,
             int maxNumberOfCheckpointsToRetain,
+            int maxNumberOfPeriodicSavepointsToRetain,
             SharedStateRegistryFactory sharedStateRegistryFactory,
             Executor ioExecutor,
             RestoreMode restoreMode)

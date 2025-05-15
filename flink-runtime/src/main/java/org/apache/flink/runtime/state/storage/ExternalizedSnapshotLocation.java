@@ -46,6 +46,8 @@ class ExternalizedSnapshotLocation implements Serializable {
     /** The path where savepoints will be stored, or null, if none has been configured. */
     @Nullable private Path baseSavepointPath;
 
+    @Nullable private Path basePeriodicSavepointPath;
+
     @Nullable
     Path getBaseCheckpointPath() {
         return baseCheckpointPath;
@@ -54,6 +56,11 @@ class ExternalizedSnapshotLocation implements Serializable {
     @Nullable
     Path getBaseSavepointPath() {
         return baseSavepointPath;
+    }
+
+    @Nullable
+    Path getBasePeriodicSavepointPath() {
+        return basePeriodicSavepointPath;
     }
 
     private ExternalizedSnapshotLocation() {}
@@ -67,6 +74,8 @@ class ExternalizedSnapshotLocation implements Serializable {
 
         @Nullable Path baseSavepointPath;
 
+        @Nullable private Path basePeriodicSavepointPath;
+
         ReadableConfig config = new Configuration();
 
         Builder withCheckpointPath(@Nullable Path baseCheckpointPath) {
@@ -76,6 +85,11 @@ class ExternalizedSnapshotLocation implements Serializable {
 
         Builder withSavepointPath(@Nullable Path baseSavepointPath) {
             this.baseSavepointPath = baseSavepointPath;
+            return this;
+        }
+
+        Builder withPeriodicSavepointPath(@Nullable Path basePeriodicSavepointPath) {
+            this.basePeriodicSavepointPath = basePeriodicSavepointPath;
             return this;
         }
 
@@ -98,6 +112,12 @@ class ExternalizedSnapshotLocation implements Serializable {
                                     baseSavepointPath,
                                     config,
                                     CheckpointingOptions.SAVEPOINT_DIRECTORY));
+            location.basePeriodicSavepointPath =
+                    validatePath(
+                            parameterOrConfigured(
+                                    basePeriodicSavepointPath,
+                                    config,
+                                    CheckpointingOptions.PERIODIC_SAVEPOINT_DIRECTORY));
             return location;
         }
     }
@@ -158,7 +178,7 @@ class ExternalizedSnapshotLocation implements Serializable {
 
     @Override
     public int hashCode() {
-        return Objects.hash(baseCheckpointPath, baseSavepointPath);
+        return Objects.hash(baseCheckpointPath, baseSavepointPath, basePeriodicSavepointPath);
     }
 
     @Override
@@ -171,6 +191,7 @@ class ExternalizedSnapshotLocation implements Serializable {
         }
         ExternalizedSnapshotLocation that = (ExternalizedSnapshotLocation) other;
         return Objects.equals(baseCheckpointPath, that.baseCheckpointPath)
-                && Objects.equals(baseSavepointPath, that.baseSavepointPath);
+                && Objects.equals(baseSavepointPath, that.baseSavepointPath)
+                && Objects.equals(basePeriodicSavepointPath, that.basePeriodicSavepointPath);
     }
 }

@@ -31,6 +31,7 @@ import org.apache.flink.core.fs.CloseableRegistry;
 import org.apache.flink.runtime.checkpoint.CheckpointException;
 import org.apache.flink.runtime.checkpoint.CheckpointFailureReason;
 import org.apache.flink.runtime.checkpoint.CheckpointOptions;
+import org.apache.flink.runtime.checkpoint.PeriodicSavepointType;
 import org.apache.flink.runtime.checkpoint.SavepointType;
 import org.apache.flink.runtime.checkpoint.SnapshotType;
 import org.apache.flink.runtime.state.AbstractKeyedStateBackend;
@@ -297,7 +298,12 @@ public class StreamOperatorStateHandler {
 
     private boolean isCanonicalSavepoint(SnapshotType snapshotType) {
         return snapshotType.isSavepoint()
-                && ((SavepointType) snapshotType).getFormatType() == SavepointFormatType.CANONICAL;
+                && ((snapshotType instanceof SavepointType
+                                && ((SavepointType) snapshotType).getFormatType()
+                                        == SavepointFormatType.CANONICAL)
+                        || (snapshotType instanceof PeriodicSavepointType
+                                && ((PeriodicSavepointType) snapshotType).getFormatType()
+                                        == SavepointFormatType.CANONICAL));
     }
 
     @Nonnull

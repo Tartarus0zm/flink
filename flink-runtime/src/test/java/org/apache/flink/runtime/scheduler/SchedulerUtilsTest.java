@@ -132,6 +132,7 @@ public class SchedulerUtilsTest extends TestLogger {
             public CompletedCheckpointStore createRecoveredCompletedCheckpointStore(
                     JobID jobId,
                     int maxNumberOfCheckpointsToRetain,
+                    int maxNumberOfPeriodicSavepointsToRetain,
                     SharedStateRegistryFactory sharedStateRegistryFactory,
                     Executor ioExecutor,
                     RestoreMode restoreMode) {

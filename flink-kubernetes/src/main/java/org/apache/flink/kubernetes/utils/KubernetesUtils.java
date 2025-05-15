@@ -332,6 +332,7 @@ public class KubernetesUtils {
             String configMapName,
             @Nullable String lockIdentity,
             int maxNumberOfCheckpointsToRetain,
+            int maxNumberOfPeriodicSavepointsToRetain,
             SharedStateRegistryFactory sharedStateRegistryFactory,
             Executor ioExecutor,
             RestoreMode restoreMode)
@@ -355,6 +356,7 @@ public class KubernetesUtils {
 
         return new DefaultCompletedCheckpointStore<>(
                 maxNumberOfCheckpointsToRetain,
+                maxNumberOfPeriodicSavepointsToRetain,
                 stateHandleStore,
                 KubernetesCheckpointStoreUtil.INSTANCE,
                 checkpoints,

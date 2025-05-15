@@ -198,6 +198,7 @@ class ZooKeeperCompletedCheckpointStoreTest {
                         client, "/checkpoints", new TestingRetrievableStateStorageHelper<>());
         return new DefaultCompletedCheckpointStore<>(
                 1,
+                1,
                 checkpointsInZooKeeper,
                 zooKeeperCheckpointStoreUtil,
                 Collections.emptyList(),

@@ -47,18 +47,42 @@ class CheckpointSubsumeHelper {
     private static final Logger LOG = LoggerFactory.getLogger(CheckpointSubsumeHelper.class);
 
     public static Optional<CompletedCheckpoint> subsume(
-            Deque<CompletedCheckpoint> checkpoints, int numRetain, SubsumeAction subsumeAction)
+            Deque<CompletedCheckpoint> checkpoints,
+            int numCheckpointRetain,
+            int numSavepointRetain,
+            SubsumeAction subsumeAction)
             throws Exception {
-        if (checkpoints.isEmpty() || checkpoints.size() <= numRetain) {
+        if (checkpoints.isEmpty()) {
             return Optional.empty();
         }
+
+        int periodicSavepointNum =
+                (int) checkpoints.stream().filter(CompletedCheckpoint::isPeriodicSavepoint).count();
+        int periodicSavepointNumToRemove = periodicSavepointNum - numSavepointRetain;
+        int checkpointNumToRemove = checkpoints.size() - periodicSavepointNum - numCheckpointRetain;
+
+        if (periodicSavepointNumToRemove <= 0 && checkpointNumToRemove <= 0) {
+            return Optional.empty();
+        }
+
         CompletedCheckpoint latest = checkpoints.peekLast();
         Optional<CompletedCheckpoint> lastSubsumedCheckpoint = Optional.empty();
         Optional<CompletedCheckpoint> latestNotSavepoint = getLatestNotSavepoint(checkpoints);
         Iterator<CompletedCheckpoint> iterator = checkpoints.iterator();
-        while (checkpoints.size() > numRetain && iterator.hasNext()) {
+        while ((periodicSavepointNumToRemove > 0 || checkpointNumToRemove > 0)
+                && iterator.hasNext()) {
             CompletedCheckpoint next = iterator.next();
-            if (canSubsume(next, latest, latestNotSavepoint)) {
+            if (next.isPeriodicSavepoint()) {
+                if (periodicSavepointNumToRemove > 0) {
+                    iterator.remove();
+                    periodicSavepointNumToRemove--;
+                    try {
+                        subsumeAction.subsume(next);
+                    } catch (Exception e) {
+                        LOG.warn("Fail to subsume the old savepoint.", e);
+                    }
+                }
+            } else if (canSubsume(next, latest, latestNotSavepoint)) {
                 // always return the subsumed checkpoint with larger checkpoint id.
                 if (!lastSubsumedCheckpoint.isPresent()
                         || next.getCheckpointID()
@@ -66,6 +90,7 @@ class CheckpointSubsumeHelper {
                     lastSubsumedCheckpoint = Optional.of(next);
                 }
                 iterator.remove();
+                checkpointNumToRemove--;
                 try {
                     subsumeAction.subsume(next);
                 } catch (Exception e) {

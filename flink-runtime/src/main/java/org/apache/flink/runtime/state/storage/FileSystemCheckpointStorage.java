@@ -261,6 +261,7 @@ public class FileSystemCheckpointStorage
                 ExternalizedSnapshotLocation.newBuilder()
                         .withCheckpointPath(original.location.getBaseCheckpointPath())
                         .withSavepointPath(original.location.getBaseSavepointPath())
+                        .withPeriodicSavepointPath(original.location.getBasePeriodicSavepointPath())
                         .withConfiguration(configuration)
                         .build();
     }
@@ -319,6 +320,7 @@ public class FileSystemCheckpointStorage
         return new FsCheckpointStorageAccess(
                 location.getBaseCheckpointPath(),
                 location.getBaseSavepointPath(),
+                location.getBasePeriodicSavepointPath(),
                 jobId,
                 getMinFileSizeThreshold(),
                 getWriteBufferSize());

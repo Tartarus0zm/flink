@@ -99,4 +99,8 @@ public interface CheckpointStorageCoordinatorView {
      */
     CheckpointStorageLocation initializeLocationForSavepoint(
             long checkpointId, @Nullable String externalLocationPointer) throws IOException;
+
+    default String getPeriodicSavepointPath() {
+        return null;
+    }
 }

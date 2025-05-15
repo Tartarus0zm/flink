@@ -24,6 +24,7 @@ import org.apache.flink.api.common.operators.ProcessingTimeService.ProcessingTim
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.TaskManagerOptions;
+import org.apache.flink.core.execution.SavepointFormatType;
 import org.apache.flink.core.fs.AutoCloseableRegistry;
 import org.apache.flink.core.fs.CloseableRegistry;
 import org.apache.flink.core.security.FlinkSecurityManager;
@@ -35,6 +36,7 @@ import org.apache.flink.runtime.checkpoint.CheckpointMetaData;
 import org.apache.flink.runtime.checkpoint.CheckpointMetricsBuilder;
 import org.apache.flink.runtime.checkpoint.CheckpointOptions;
 import org.apache.flink.runtime.checkpoint.CheckpointType;
+import org.apache.flink.runtime.checkpoint.PeriodicSavepointType;
 import org.apache.flink.runtime.checkpoint.SavepointType;
 import org.apache.flink.runtime.checkpoint.SnapshotType;
 import org.apache.flink.runtime.checkpoint.channel.ChannelStateWriter;
@@ -1345,7 +1347,9 @@ public abstract class StreamTask<OUT, OP extends StreamOperator<OUT>>
     }
 
     private boolean isSynchronous(SnapshotType checkpointType) {
-        return checkpointType.isSavepoint() && ((SavepointType) checkpointType).isSynchronous();
+        return checkpointType.isSavepoint()
+                && checkpointType instanceof SavepointType
+                && ((SavepointType) checkpointType).isSynchronous();
     }
 
     private void checkForcedFullSnapshotSupport(CheckpointOptions checkpointOptions) {
@@ -1361,12 +1365,17 @@ public abstract class StreamTask<OUT, OP extends StreamOperator<OUT>>
                             RestoreMode.CLAIM,
                             RestoreMode.LEGACY));
         } else if (checkpointOptions.getCheckpointType().isSavepoint()) {
-            SavepointType savepointType = (SavepointType) checkpointOptions.getCheckpointType();
-            if (!stateBackend.supportsSavepointFormat(savepointType.getFormatType())) {
+            SavepointFormatType savepointFormatType =
+                    checkpointOptions.getCheckpointType() instanceof SavepointType
+                            ? ((SavepointType) checkpointOptions.getCheckpointType())
+                                    .getFormatType()
+                            : ((PeriodicSavepointType) checkpointOptions.getCheckpointType())
+                                    .getFormatType();
+            if (!stateBackend.supportsSavepointFormat(savepointFormatType)) {
                 throw new IllegalStateException(
                         String.format(
                                 "Configured state backend (%s) does not support %s savepoints",
-                                stateBackend, savepointType.getFormatType()));
+                                stateBackend, savepointFormatType));
             }
         }
     }
