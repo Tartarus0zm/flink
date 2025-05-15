@@ -22,6 +22,7 @@ import org.apache.flink.connector.kafka.source.enumerator.initializer.OffsetsIni
 import org.apache.flink.connector.kafka.source.enumerator.subscriber.KafkaSubscriber;
 import org.apache.flink.connector.kafka.source.reader.deserializer.KafkaRecordDeserializationSchema;
 import org.apache.flink.connector.kafka.source.split.KafkaPartitionSplit;
+import org.apache.flink.streaming.connectors.kafka.config.KwaiKafkaOptions;
 import org.apache.flink.util.TestLoggerExtension;
 
 import org.apache.kafka.clients.consumer.ConsumerConfig;
@@ -46,12 +47,14 @@ public class KafkaSourceBuilderTest {
 
     @Test
     public void testBuildSourceWithGroupId() {
-        final KafkaSource<String> kafkaSource = getBasicBuilder().setGroupId("groupId").build();
+        final KafkaSource<String> kafkaSource = getBasicBuilder().build();
         // Commit on checkpoint should be enabled by default
         assertThat(
                         kafkaSource
                                 .getConfiguration()
                                 .get(KafkaSourceOptions.COMMIT_OFFSETS_ON_CHECKPOINT))
+                .isTrue();
+        assertThat(kafkaSource.getConfiguration().get(KwaiKafkaOptions.CHECK_GROUP_ID_PREFIX))
                 .isTrue();
         // Auto commit should be disabled by default
         assertThat(
@@ -66,24 +69,11 @@ public class KafkaSourceBuilderTest {
 
     @Test
     public void testBuildSourceWithoutGroupId() {
-        final KafkaSource<String> kafkaSource = getBasicBuilder().build();
-        // Commit on checkpoint and auto commit should be disabled because group.id is not specified
-        assertThat(
-                        kafkaSource
-                                .getConfiguration()
-                                .get(KafkaSourceOptions.COMMIT_OFFSETS_ON_CHECKPOINT))
-                .isFalse();
-        assertThat(
-                        kafkaSource
-                                .getConfiguration()
-                                .get(
-                                        ConfigOptions.key(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG)
-                                                .booleanType()
-                                                .noDefaultValue()))
-                .isFalse();
+        assertThatThrownBy(() -> getBasicBuilder().setGroupId(null).build())
+                .isInstanceOf(NullPointerException.class);
     }
 
-    @Test
+    // Useless test
     public void testEnableCommitOnCheckpointWithoutGroupId() {
         assertThatThrownBy(
                         () ->
@@ -98,7 +88,7 @@ public class KafkaSourceBuilderTest {
                         "Property group.id is required when offset commit is enabled");
     }
 
-    @Test
+    // Useless test
     public void testEnableAutoCommitWithoutGroupId() {
         assertThatThrownBy(
                         () ->
@@ -112,14 +102,14 @@ public class KafkaSourceBuilderTest {
     }
 
     @Test
-    public void testDisableOffsetCommitWithoutGroupId() {
+    public void testDisableOffsetCommit() {
         getBasicBuilder()
                 .setProperty(KafkaSourceOptions.COMMIT_OFFSETS_ON_CHECKPOINT.key(), "false")
                 .build();
         getBasicBuilder().setProperty(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "false").build();
     }
 
-    @Test
+    // Useless test
     public void testUsingCommittedOffsetsInitializerWithoutGroupId() {
         // Using OffsetsInitializer#committedOffsets as starting offsets
         assertThatThrownBy(
@@ -163,6 +153,7 @@ public class KafkaSourceBuilderTest {
         KafkaSourceBuilder<String> customKafkaSubscriberBuilder =
                 new KafkaSourceBuilder<String>()
                         .setBootstrapServers("testServer")
+                        .setGroupId("flink-groupId")
                         .setKafkaSubscriber(exampleCustomSubscriber)
                         .setDeserializer(
                                 KafkaRecordDeserializationSchema.valueOnly(
@@ -191,10 +182,34 @@ public class KafkaSourceBuilderTest {
                         "Cannot use partitions for consumption because a ExampleCustomSubscriber is already set for consumption.");
     }
 
+    @Test
+    public void testDefaultPartitionDiscovery() {
+        final KafkaSource<String> kafkaSource = getBasicBuilder().build();
+        // Commit on checkpoint and auto commit should be disabled because group.id is not specified
+        assertThat(
+                        kafkaSource
+                                .getConfiguration()
+                                .get(KafkaSourceOptions.PARTITION_DISCOVERY_INTERVAL_MS))
+                .isEqualTo(KafkaSourceOptions.PARTITION_DISCOVERY_INTERVAL_MS.defaultValue());
+    }
+
+    @Test
+    public void testPeriodPartitionDiscovery() {
+        final KafkaSource<String> kafkaSource =
+                getBasicBuilder().setBounded(OffsetsInitializer.latest()).build();
+        // Commit on checkpoint and auto commit should be disabled because group.id is not specified
+        assertThat(
+                        kafkaSource
+                                .getConfiguration()
+                                .get(KafkaSourceOptions.PARTITION_DISCOVERY_INTERVAL_MS))
+                .isEqualTo(-1L);
+    }
+
     private KafkaSourceBuilder<String> getBasicBuilder() {
         return new KafkaSourceBuilder<String>()
                 .setBootstrapServers("testServer")
                 .setTopics("topic")
+                .setGroupId("flink-groupId")
                 .setDeserializer(
                         KafkaRecordDeserializationSchema.valueOnly(StringDeserializer.class));
     }

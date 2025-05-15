@@ -49,7 +49,6 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 import static org.apache.flink.util.Preconditions.checkNotNull;
-import static org.apache.flink.util.Preconditions.checkState;
 
 /**
  * The builder class for {@link KafkaSource} to make it easier for the users to construct a {@link
@@ -482,10 +481,9 @@ public class KafkaSourceBuilder<OUT> {
                 true);
 
         // If the source is bounded, do not run periodic partition discovery.
-        maybeOverride(
-                KafkaSourceOptions.PARTITION_DISCOVERY_INTERVAL_MS.key(),
-                "-1",
-                boundedness == Boundedness.BOUNDED);
+        if (boundedness == Boundedness.BOUNDED) {
+            maybeOverride(KafkaSourceOptions.PARTITION_DISCOVERY_INTERVAL_MS.key(), "-1", true);
+        }
 
         // If the client id prefix is not set, reuse the consumer group id as the client id prefix,
         // or generate a random string if consumer group id is not specified.
@@ -529,12 +527,8 @@ public class KafkaSourceBuilder<OUT> {
                 "No subscribe mode is specified, "
                         + "should be one of topics, topic pattern and partition set.");
         checkNotNull(deserializationSchema, "Deserialization schema is required but not provided.");
-        // Check consumer group ID
-        checkState(
-                props.containsKey(ConsumerConfig.GROUP_ID_CONFIG),
-                String.format(
-                        "Property %s is required when offset commit is enabled",
-                        ConsumerConfig.GROUP_ID_CONFIG));
+
+        // Check consumer group ID prefix
         if (GlobalConfiguration.loadConfiguration()
                 .getBoolean(KwaiKafkaOptions.CHECK_GROUP_ID_PREFIX)) {
             Preconditions.checkArgument(
