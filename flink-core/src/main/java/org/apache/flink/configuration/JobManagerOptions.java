@@ -438,6 +438,15 @@ public class JobManagerOptions {
                     .defaultValue(HeartbeatManagerOptions.HEARTBEAT_TIMEOUT.defaultValue())
                     .withDescription("The timeout in milliseconds for a idle slot in Slot Pool.");
 
+    /** The timeout for a free slot rematch pending request after failed to match in Slot Pool. */
+    @Documentation.Section(Documentation.Sections.EXPERT_SCHEDULING)
+    public static final ConfigOption<Duration> SLOT_MATCH_TIMEOUT =
+            key("slot.match.timeout")
+                    .durationType()
+                    .defaultValue(Duration.ofMinutes(1))
+                    .withDescription(
+                            "The timeout for a free slot rematch pending request after failed to match in Slot Pool.");
+
     /** Config parameter determining the scheduling strategy. */
     @Deprecated
     @Documentation.ExcludeFromDocumentation(
@@ -462,8 +471,8 @@ public class JobManagerOptions {
     public static final ConfigOption<String> DEFAULT_SCHEDULER_SCHEDULING_STRATEGY =
             key("jobmanager.default-scheduler.scheduling-strategy")
                     .stringType()
-                    .defaultValue("task-balance")
-                    .withDeprecatedKeys("jobmanager.scheduler.scheduling-strategy")
+                    .defaultValue(ScheduleStrategy.TASK_BALANCE.getConfig())
+                    .withDeprecatedKeys(SCHEDULING_STRATEGY.key())
                     .withDescription(
                             Description.builder()
                                     .text(
@@ -473,6 +482,32 @@ public class JobManagerOptions {
                                                     "'default': flink default PipelinedRegionScheduler,"),
                                             text("'task-balance': kwai task balance scheduling."))
                                     .build());
+
+    /** The scheduling strategy type is used to schedule tasks. */
+    public enum ScheduleStrategy {
+        DEFAULT("default"),
+        LEGACY("legacy"),
+        TASK_BALANCE("task-balance");
+
+        private final String config;
+
+        ScheduleStrategy(String config) {
+            this.config = config;
+        }
+
+        public String getConfig() {
+            return config;
+        }
+
+        public static ScheduleStrategy fromString(String config) {
+            for (ScheduleStrategy strategy : ScheduleStrategy.values()) {
+                if (strategy.getConfig().equalsIgnoreCase(config)) {
+                    return strategy;
+                }
+            }
+            return DEFAULT;
+        }
+    }
 
     /** Config parameter determining the scheduler implementation. */
     @Documentation.Section({

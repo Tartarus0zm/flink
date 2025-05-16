@@ -24,6 +24,7 @@ import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.JobManagerOptions;
+import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.core.failure.FailureEnricher;
 import org.apache.flink.core.failure.FailureEnricher.Context;
 import org.apache.flink.runtime.blocklist.BlockedTaskManager;
@@ -61,6 +62,7 @@ import org.apache.flink.runtime.jobmanager.scheduler.CoLocationGroup;
 import org.apache.flink.runtime.jobmanager.scheduler.SlotSharingGroup;
 import org.apache.flink.runtime.jobmanager.slots.TaskManagerGateway;
 import org.apache.flink.runtime.jobmaster.LogicalSlot;
+import org.apache.flink.runtime.jobmaster.slotpool.RequestSlotMatchingStrategy;
 import org.apache.flink.runtime.metrics.groups.JobManagerJobMetricGroup;
 import org.apache.flink.runtime.scheduler.exceptionhistory.FailureHandlingResultSnapshot;
 import org.apache.flink.runtime.scheduler.strategy.ConsumedPartitionGroup;
@@ -144,6 +146,10 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 
     private final Duration delayCheckExecutionStateTimeout;
 
+    final RequestSlotMatchingStrategy requestSlotMatchingStrategy;
+
+    private final int numSlotsPerTaskManager;
+
     protected DefaultScheduler(
             final Logger log,
             final JobGraph jobGraph,
@@ -171,7 +177,8 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
             final VertexParallelismStore vertexParallelismStore,
             final ExecutionDeployer.Factory executionDeployerFactory,
             final BlocklistOperations blocklistOperations,
-            final JobRecoveryHandler jobRecoveryHandler)
+            final JobRecoveryHandler jobRecoveryHandler,
+            final RequestSlotMatchingStrategy requestSlotMatchingStrategy)
             throws Exception {
 
         super(
@@ -237,6 +244,8 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
                         taskFailureCtx,
                         globalFailureCtx);
 
+        this.numSlotsPerTaskManager = jobMasterConfiguration.get(TaskManagerOptions.NUM_TASK_SLOTS);
+        this.requestSlotMatchingStrategy = Preconditions.checkNotNull(requestSlotMatchingStrategy);
         this.schedulingStrategy =
                 schedulingStrategyFactory.createInstance(this, getSchedulingTopology());
 
@@ -924,6 +933,16 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
         @Override
         public Set<AllocationID> getReservedAllocations() {
             return reservedAllocationRefCounters.keySet();
+        }
+
+        @Override
+        public int getNumSlotsPerTaskManager() {
+            return numSlotsPerTaskManager;
+        }
+
+        @Override
+        public RequestSlotMatchingStrategy getRequestSlotMatchingStrategy() {
+            return requestSlotMatchingStrategy;
         }
     }
 

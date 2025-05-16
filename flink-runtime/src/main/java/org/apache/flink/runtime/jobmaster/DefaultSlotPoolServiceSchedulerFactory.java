@@ -174,6 +174,8 @@ public final class DefaultSlotPoolServiceSchedulerFactory
                             + JobManagerOptions.HYBRID_PARTITION_DATA_CONSUME_CONSTRAINT.key());
         }
 
+        Duration slotMatchTimeout = configuration.get(JobManagerOptions.SLOT_MATCH_TIMEOUT);
+
         switch (schedulerType) {
             case Default:
                 schedulerNGFactory = new DefaultSchedulerFactory();
@@ -183,7 +185,8 @@ public final class DefaultSlotPoolServiceSchedulerFactory
                                 rpcTimeout,
                                 slotIdleTimeout,
                                 batchSlotTimeout,
-                                getRequestSlotMatchingStrategy(configuration, jobType));
+                                getRequestSlotMatchingStrategy(configuration, jobType),
+                                slotMatchTimeout);
                 break;
             case Adaptive:
                 schedulerNGFactory = getAdaptiveSchedulerFactoryFromConfiguration(configuration);
@@ -199,7 +202,8 @@ public final class DefaultSlotPoolServiceSchedulerFactory
                                 rpcTimeout,
                                 slotIdleTimeout,
                                 batchSlotTimeout,
-                                getRequestSlotMatchingStrategy(configuration, jobType));
+                                getRequestSlotMatchingStrategy(configuration, jobType),
+                                slotMatchTimeout);
                 break;
             default:
                 throw new IllegalArgumentException(

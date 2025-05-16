@@ -45,21 +45,6 @@ public class EvenlySpreadOutTaskExecutionSlotAllocatorFactory
             boolean slotWillBeOccupiedIndefinitely,
             PhysicalSlotRequestBulkChecker bulkChecker,
             Time allocationTimeout,
-            Configuration flinkConfig) {
-        this(
-                slotProvider,
-                slotWillBeOccupiedIndefinitely,
-                bulkChecker,
-                allocationTimeout,
-                flinkConfig,
-                new TaskBalanceSlotSharingStrategy.Factory());
-    }
-
-    EvenlySpreadOutTaskExecutionSlotAllocatorFactory(
-            PhysicalSlotProvider slotProvider,
-            boolean slotWillBeOccupiedIndefinitely,
-            PhysicalSlotRequestBulkChecker bulkChecker,
-            Time allocationTimeout,
             Configuration flinkConfig,
             SlotSharingStrategy.Factory slotSharingStrategyFactory) {
         this.slotProvider = slotProvider;
@@ -76,7 +61,8 @@ public class EvenlySpreadOutTaskExecutionSlotAllocatorFactory
                 slotSharingStrategyFactory.create(
                         context.getSchedulingTopology(),
                         context.getLogicalSlotSharingGroups(),
-                        context.getCoLocationGroups());
+                        context.getCoLocationGroups(),
+                        context.getNumSlotsPerTaskManager());
         SyncPreferredLocationsRetriever preferredLocationsRetriever =
                 new DefaultSyncPreferredLocationsRetriever(context, context);
         SharedSlotProfileRetrieverFactory sharedSlotProfileRetrieverFactory =
@@ -92,6 +78,7 @@ public class EvenlySpreadOutTaskExecutionSlotAllocatorFactory
                 bulkChecker,
                 allocationTimeout,
                 context::getResourceProfile,
-                flinkConfig.getInteger(TaskManagerOptions.NUM_TASK_SLOTS));
+                flinkConfig.getInteger(TaskManagerOptions.NUM_TASK_SLOTS),
+                context.getRequestSlotMatchingStrategy());
     }
 }

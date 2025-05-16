@@ -24,6 +24,7 @@ import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.jobmanager.scheduler.CoLocationGroup;
 import org.apache.flink.runtime.jobmanager.scheduler.SlotSharingGroup;
+import org.apache.flink.runtime.jobmaster.slotpool.RequestSlotMatchingStrategy;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 import org.apache.flink.runtime.scheduler.strategy.SchedulingTopology;
 
@@ -80,4 +81,8 @@ interface ExecutionSlotAllocationContext extends InputsLocationsRetriever, State
      * @return all reserved allocations
      */
     Set<AllocationID> getReservedAllocations();
+
+    int getNumSlotsPerTaskManager();
+
+    RequestSlotMatchingStrategy getRequestSlotMatchingStrategy();
 }

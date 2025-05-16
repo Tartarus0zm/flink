@@ -18,7 +18,11 @@
 
 package org.apache.flink.runtime.jobmaster.slotpool;
 
+import org.apache.flink.runtime.jobmaster.SlotRequestId;
+
 import java.util.Collection;
+import java.util.List;
+import java.util.Set;
 
 /** Strategy to match slot requests to slots. */
 public interface RequestSlotMatchingStrategy {
@@ -32,6 +36,12 @@ public interface RequestSlotMatchingStrategy {
      */
     Collection<RequestSlotMatch> matchRequestsAndSlots(
             Collection<? extends PhysicalSlot> slots, Collection<PendingRequest> pendingRequests);
+
+    void notifySlotArrangementAdvice(List<Set<SlotRequestId>> slotArrangement);
+
+    void notifyDeleteSlotArrangementAdvice(Set<SlotRequestId> slotArrangement);
+
+    default void notifySlotAdvice(boolean slotAdvice) {}
 
     /** Result class representing matches. */
     final class RequestSlotMatch {

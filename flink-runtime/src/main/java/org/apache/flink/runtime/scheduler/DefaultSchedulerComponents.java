@@ -46,7 +46,6 @@ import java.util.function.Consumer;
  */
 public class DefaultSchedulerComponents {
     private static final Logger LOG = LoggerFactory.getLogger(DefaultSchedulerComponents.class);
-    private static final String TASK_BALANCE_SCHEDULING = "task-balance";
 
     private final SchedulingStrategyFactory schedulingStrategyFactory;
     private final Consumer<ComponentMainThreadExecutor> startUpAction;
@@ -80,18 +79,8 @@ public class DefaultSchedulerComponents {
             final Configuration jobMasterConfiguration,
             final SlotPool slotPool,
             final Time slotRequestTimeout) {
-        final String schedulingStrategy =
-                jobMasterConfiguration.getString(
-                        JobManagerOptions.DEFAULT_SCHEDULER_SCHEDULING_STRATEGY);
-        LOG.info(
-                "Using scheduling strategy {} for creating scheduler components.",
-                schedulingStrategy);
-        final boolean isTaskBalance = TASK_BALANCE_SCHEDULING.equalsIgnoreCase(schedulingStrategy);
-        return isTaskBalance
-                ? createTaskBalanceSchedulerComponents(
-                        jobType, jobMasterConfiguration, slotPool, slotRequestTimeout)
-                : createPipelinedRegionSchedulerComponents(
-                        jobType, jobMasterConfiguration, slotPool, slotRequestTimeout);
+        return createPipelinedRegionSchedulerComponents(
+                jobType, jobMasterConfiguration, slotPool, slotRequestTimeout);
     }
 
     private static DefaultSchedulerComponents createPipelinedRegionSchedulerComponents(
@@ -108,42 +97,59 @@ public class DefaultSchedulerComponents {
                         slotPool, SystemClock.getInstance());
         final PhysicalSlotProvider physicalSlotProvider =
                 new PhysicalSlotProviderImpl(slotSelectionStrategy, slotPool);
+        final String schedulingStrategy =
+                jobMasterConfiguration.getString(
+                        JobManagerOptions.DEFAULT_SCHEDULER_SCHEDULING_STRATEGY);
+        LOG.info(
+                "Using scheduling strategy {} for creating scheduler components.",
+                schedulingStrategy);
+
         final ExecutionSlotAllocatorFactory allocatorFactory =
-                new SlotSharingExecutionSlotAllocatorFactory(
+                getExecutionSlotAllocatorFactory(
+                        jobType,
+                        jobMasterConfiguration,
+                        slotRequestTimeout,
                         physicalSlotProvider,
-                        jobType == JobType.STREAMING,
                         bulkChecker,
-                        slotRequestTimeout);
+                        schedulingStrategy);
         return new DefaultSchedulerComponents(
                 new PipelinedRegionSchedulingStrategy.Factory(),
                 bulkChecker::start,
                 allocatorFactory);
     }
 
-    private static DefaultSchedulerComponents createTaskBalanceSchedulerComponents(
-            final JobType jobType,
-            final Configuration jobMasterConfiguration,
-            final SlotPool slotPool,
-            final Time slotRequestTimeout) {
+    private static ExecutionSlotAllocatorFactory getExecutionSlotAllocatorFactory(
+            JobType jobType,
+            Configuration jobMasterConfiguration,
+            Time slotRequestTimeout,
+            PhysicalSlotProvider physicalSlotProvider,
+            PhysicalSlotRequestBulkChecker bulkChecker,
+            String schedulingStrategy) {
+        final ExecutionSlotAllocatorFactory allocatorFactory;
 
-        final SlotSelectionStrategy slotSelectionStrategy =
-                SlotSelectionStrategyUtils.selectSlotSelectionStrategy(
-                        jobType, jobMasterConfiguration);
-        final PhysicalSlotRequestBulkChecker bulkChecker =
-                PhysicalSlotRequestBulkCheckerImpl.createFromSlotPool(
-                        slotPool, SystemClock.getInstance());
-        final PhysicalSlotProvider physicalSlotProvider =
-                new PhysicalSlotProviderImpl(slotSelectionStrategy, slotPool);
-        final ExecutionSlotAllocatorFactory allocatorFactory =
-                new EvenlySpreadOutTaskExecutionSlotAllocatorFactory(
-                        physicalSlotProvider,
-                        jobType == JobType.STREAMING,
-                        bulkChecker,
-                        slotRequestTimeout,
-                        jobMasterConfiguration);
-        return new DefaultSchedulerComponents(
-                new PipelinedRegionSchedulingStrategy.Factory(),
-                bulkChecker::start,
-                allocatorFactory);
+        switch (JobManagerOptions.ScheduleStrategy.fromString(schedulingStrategy)) {
+            case TASK_BALANCE:
+                allocatorFactory =
+                        new EvenlySpreadOutTaskExecutionSlotAllocatorFactory(
+                                physicalSlotProvider,
+                                jobType == JobType.STREAMING,
+                                bulkChecker,
+                                slotRequestTimeout,
+                                jobMasterConfiguration,
+                                new TaskBalanceSlotSharingStrategy.Factory());
+                break;
+            case DEFAULT:
+            case LEGACY:
+            default:
+                allocatorFactory =
+                        new SlotSharingExecutionSlotAllocatorFactory(
+                                physicalSlotProvider,
+                                jobType == JobType.STREAMING,
+                                bulkChecker,
+                                slotRequestTimeout,
+                                new LocalInputPreferredSlotSharingStrategy.Factory());
+                break;
+        }
+        return allocatorFactory;
     }
 }

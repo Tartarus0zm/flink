@@ -24,19 +24,24 @@ import org.apache.flink.util.clock.Clock;
 
 import javax.annotation.Nonnull;
 
+import java.time.Duration;
+
 /** Factory for {@link DeclarativeSlotPoolBridge}. */
 public class DeclarativeSlotPoolBridgeServiceFactory extends AbstractSlotPoolServiceFactory {
 
     private final RequestSlotMatchingStrategy requestSlotMatchingStrategy;
+    private final Duration slotMatchTimeout;
 
     public DeclarativeSlotPoolBridgeServiceFactory(
             @Nonnull Clock clock,
             @Nonnull Time rpcTimeout,
             @Nonnull Time slotIdleTimeout,
             @Nonnull Time batchSlotTimeout,
-            @Nonnull RequestSlotMatchingStrategy requestSlotMatchingStrategy) {
+            @Nonnull RequestSlotMatchingStrategy requestSlotMatchingStrategy,
+            Duration slotMatchTimeout) {
         super(clock, rpcTimeout, slotIdleTimeout, batchSlotTimeout);
         this.requestSlotMatchingStrategy = requestSlotMatchingStrategy;
+        this.slotMatchTimeout = slotMatchTimeout;
     }
 
     @Nonnull
@@ -50,6 +55,7 @@ public class DeclarativeSlotPoolBridgeServiceFactory extends AbstractSlotPoolSer
                 rpcTimeout,
                 slotIdleTimeout,
                 batchSlotTimeout,
-                requestSlotMatchingStrategy);
+                requestSlotMatchingStrategy,
+                slotMatchTimeout);
     }
 }

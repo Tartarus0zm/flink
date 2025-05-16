@@ -18,10 +18,14 @@
 
 package org.apache.flink.runtime.jobmaster.slotpool;
 
+import org.apache.flink.runtime.jobmaster.SlotRequestId;
+
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Iterator;
 import java.util.LinkedList;
+import java.util.List;
+import java.util.Set;
 
 /**
  * Simple implementation of the {@link RequestSlotMatchingStrategy} that matches the pending
@@ -29,6 +33,8 @@ import java.util.LinkedList;
  */
 public enum SimpleRequestSlotMatchingStrategy implements RequestSlotMatchingStrategy {
     INSTANCE;
+
+    private static final List<Set<SlotRequestId>> slotArrangements = new ArrayList<>();
 
     @Override
     public Collection<RequestSlotMatch> matchRequestsAndSlots(
@@ -52,6 +58,16 @@ public enum SimpleRequestSlotMatchingStrategy implements RequestSlotMatchingStra
         }
 
         return resultingMatches;
+    }
+
+    @Override
+    public void notifySlotArrangementAdvice(List<Set<SlotRequestId>> slotArrangement) {
+        slotArrangements.addAll(slotArrangement);
+    }
+
+    @Override
+    public void notifyDeleteSlotArrangementAdvice(Set<SlotRequestId> slotArrangement) {
+        slotArrangements.remove(slotArrangement);
     }
 
     @Override

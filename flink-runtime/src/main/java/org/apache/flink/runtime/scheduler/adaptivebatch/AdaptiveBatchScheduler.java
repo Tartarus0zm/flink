@@ -66,6 +66,7 @@ import org.apache.flink.runtime.jobgraph.jsonplan.JsonPlanGenerator;
 import org.apache.flink.runtime.jobgraph.topology.DefaultLogicalResult;
 import org.apache.flink.runtime.jobgraph.topology.DefaultLogicalTopology;
 import org.apache.flink.runtime.jobgraph.topology.DefaultLogicalVertex;
+import org.apache.flink.runtime.jobmaster.slotpool.RequestSlotMatchingStrategy;
 import org.apache.flink.runtime.metrics.groups.JobManagerJobMetricGroup;
 import org.apache.flink.runtime.scheduler.DefaultExecutionDeployer;
 import org.apache.flink.runtime.scheduler.DefaultScheduler;
@@ -167,7 +168,8 @@ public class AdaptiveBatchScheduler extends DefaultScheduler {
             final BlocklistOperations blocklistOperations,
             final HybridPartitionDataConsumeConstraint hybridPartitionDataConsumeConstraint,
             final Map<JobVertexID, ForwardGroup> forwardGroupsByJobVertexId,
-            final BatchJobRecoveryHandler jobRecoveryHandler)
+            final BatchJobRecoveryHandler jobRecoveryHandler,
+            final RequestSlotMatchingStrategy requestSlotMatchingStrategy)
             throws Exception {
 
         super(
@@ -198,7 +200,8 @@ public class AdaptiveBatchScheduler extends DefaultScheduler {
                         jobGraph.getVertices(), defaultMaxParallelism),
                 new DefaultExecutionDeployer.Factory(),
                 blocklistOperations,
-                jobRecoveryHandler);
+                jobRecoveryHandler,
+                requestSlotMatchingStrategy);
 
         this.logicalTopology = DefaultLogicalTopology.fromJobGraph(jobGraph);
 

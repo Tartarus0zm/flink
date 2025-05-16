@@ -31,6 +31,7 @@ import org.apache.flink.util.clock.SystemClock;
 
 import javax.annotation.Nullable;
 
+import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 
 /** Builder for a {@link DeclarativeSlotPoolBridge}. */
@@ -41,6 +42,7 @@ public class DeclarativeSlotPoolBridgeBuilder {
             Time.milliseconds(JobManagerOptions.SLOT_IDLE_TIMEOUT.defaultValue());
     private Time idleSlotTimeout = TestingUtils.infiniteTime();
     private Clock clock = SystemClock.getInstance();
+    private Duration slotMatchTimeout = JobManagerOptions.SLOT_MATCH_TIMEOUT.defaultValue();
 
     @Nullable
     private ResourceManagerGateway resourceManagerGateway = new TestingResourceManagerGateway();
@@ -88,7 +90,8 @@ public class DeclarativeSlotPoolBridgeBuilder {
                 TestingUtils.infiniteTime(),
                 idleSlotTimeout,
                 batchSlotTimeout,
-                requestSlotMatchingStrategy);
+                requestSlotMatchingStrategy,
+                slotMatchTimeout);
     }
 
     public DeclarativeSlotPoolBridge buildAndStart(

@@ -69,7 +69,7 @@ public class MergingSharedSlotProfileRetrieverTest extends TestLogger {
 
         SlotProfile slotProfile =
                 sharedSlotProfileRetriever.getSlotProfile(
-                        new ExecutionSlotSharingGroup(), ResourceProfile.ZERO);
+                        new ExecutionSlotSharingGroup(), ResourceProfile.ZERO, false);
 
         assertThat(slotProfile.getTaskResourceProfile(), is(ResourceProfile.ZERO));
         assertThat(slotProfile.getPhysicalSlotResourceProfile(), is(ResourceProfile.ZERO));
@@ -215,7 +215,7 @@ public class MergingSharedSlotProfileRetrieverTest extends TestLogger {
                 .limit(executionSlotSharingGroupSize)
                 .forEach(executionSlotSharingGroup::addVertex);
         return sharedSlotProfileRetriever.getSlotProfile(
-                executionSlotSharingGroup, resourceProfile);
+                executionSlotSharingGroup, resourceProfile, false);
     }
 
     private static TaskManagerLocation createTaskManagerLocation() {

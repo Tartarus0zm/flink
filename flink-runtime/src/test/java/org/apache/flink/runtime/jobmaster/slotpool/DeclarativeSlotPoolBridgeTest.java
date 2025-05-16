@@ -20,6 +20,7 @@ package org.apache.flink.runtime.jobmaster.slotpool;
 
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.time.Time;
+import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.core.testutils.FlinkMatchers;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
@@ -39,6 +40,8 @@ import org.apache.flink.util.clock.SystemClock;
 import org.apache.flink.util.concurrent.FutureUtils;
 
 import org.junit.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized;
 
@@ -82,6 +85,7 @@ public class DeclarativeSlotPoolBridgeTest extends TestLogger {
     }
 
     @Test
+    @Execution(ExecutionMode.SAME_THREAD)
     public void testSlotOffer() throws Exception {
         final SlotRequestId slotRequestId = new SlotRequestId();
         final AllocationID expectedAllocationId = new AllocationID();
@@ -99,6 +103,7 @@ public class DeclarativeSlotPoolBridgeTest extends TestLogger {
                     declarativeSlotPoolBridge.requestNewAllocatedSlot(
                             slotRequestId, ResourceProfile.UNKNOWN, null);
 
+            requestSlotMatchingStrategy.notifySlotAdvice(false);
             declarativeSlotPoolBridge.newSlotsAreAvailable(Collections.singleton(allocatedSlot));
 
             slotAllocationFuture.join();
@@ -291,7 +296,8 @@ public class DeclarativeSlotPoolBridgeTest extends TestLogger {
                 rpcTimeout,
                 Time.seconds(20),
                 Time.seconds(20),
-                requestSlotMatchingStrategy);
+                requestSlotMatchingStrategy,
+                JobManagerOptions.SLOT_MATCH_TIMEOUT.defaultValue());
     }
 
     static PhysicalSlot createAllocatedSlot(AllocationID allocationID) {

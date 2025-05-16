@@ -29,6 +29,7 @@ import org.apache.flink.runtime.jobmaster.SlotRequestId;
 import org.apache.flink.runtime.jobmaster.slotpool.DummyPayload;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotRequest;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotRequestBulkChecker;
+import org.apache.flink.runtime.jobmaster.slotpool.SimpleRequestSlotMatchingStrategy;
 import org.apache.flink.runtime.scheduler.SharedSlotProfileRetriever.SharedSlotProfileRetrieverFactory;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 import org.apache.flink.runtime.taskexecutor.TaskExecutionInfo;
@@ -286,7 +287,8 @@ public class ExecutionSlotAllocatorTestingUtils extends TestLogger {
                                     sharedSlotProfileRetrieverFactory,
                                     bulkChecker,
                                     ALLOCATION_TIMEOUT,
-                                    executionVertexID -> RESOURCE_PROFILE);
+                                    executionVertexID -> RESOURCE_PROFILE,
+                                    SimpleRequestSlotMatchingStrategy.INSTANCE);
                 } else if (clazz.equals(EvenlySpreadOutTaskExecutionSlotAllocator.class)) {
                     allocator =
                             new EvenlySpreadOutTaskExecutionSlotAllocator(
@@ -297,7 +299,8 @@ public class ExecutionSlotAllocatorTestingUtils extends TestLogger {
                                     bulkChecker,
                                     ALLOCATION_TIMEOUT,
                                     executionVertexID -> RESOURCE_PROFILE,
-                                    3);
+                                    3,
+                                    SimpleRequestSlotMatchingStrategy.INSTANCE);
                 } else {
                     throw new RuntimeException(
                             "unknown type ExecutionSlotAllocator " + clazz.getName());
@@ -328,6 +331,11 @@ public class ExecutionSlotAllocatorTestingUtils extends TestLogger {
         @Override
         public Set<ExecutionSlotSharingGroup> getExecutionSlotSharingGroups() {
             return new HashSet<>(executionSlotSharingGroups.values());
+        }
+
+        @Override
+        public List<Set<ExecutionSlotSharingGroup>> getExecutionSlotSharingGroupsByTaskManager() {
+            return Collections.singletonList(new HashSet<>(executionSlotSharingGroups.values()));
         }
 
         protected static TestingSlotSharingStrategy createWithGroupsAndResources(
@@ -361,7 +369,7 @@ public class ExecutionSlotAllocatorTestingUtils extends TestLogger {
         @Override
         public SharedSlotProfileRetriever createFromBulk(Set<ExecutionVertexID> bulk) {
             askedBulks.add(bulk);
-            return (group, resourceProfile) -> {
+            return (group, resourceProfile, slotAdvice) -> {
                 askedGroups.add(group);
                 return SlotProfileTestingUtils.noLocality(resourceProfile);
             };

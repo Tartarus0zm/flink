@@ -39,6 +39,9 @@ import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.jobmaster.ExecutionDeploymentTracker;
 import org.apache.flink.runtime.jobmaster.event.FileSystemJobEventStore;
 import org.apache.flink.runtime.jobmaster.event.JobEventManager;
+import org.apache.flink.runtime.jobmaster.slotpool.DeclarativeSlotPoolBridge;
+import org.apache.flink.runtime.jobmaster.slotpool.PreferredAllocationRequestSlotMatchingStrategy;
+import org.apache.flink.runtime.jobmaster.slotpool.RequestSlotMatchingStrategy;
 import org.apache.flink.runtime.jobmaster.slotpool.SlotPool;
 import org.apache.flink.runtime.jobmaster.slotpool.SlotPoolService;
 import org.apache.flink.runtime.metrics.groups.JobManagerJobMetricGroup;
@@ -90,6 +93,15 @@ public class DefaultSchedulerFactory implements SchedulerNGFactory {
                                 () ->
                                         new IllegalStateException(
                                                 "The DefaultScheduler requires a SlotPool."));
+
+        final RequestSlotMatchingStrategy requestSlotMatchingStrategy;
+        if (slotPoolService instanceof DeclarativeSlotPoolBridge) {
+            requestSlotMatchingStrategy =
+                    ((DeclarativeSlotPoolBridge) slotPoolService).getRequestSlotMatchingStrategy();
+        } else {
+            log.error("This should only occur in testing environment.");
+            requestSlotMatchingStrategy = PreferredAllocationRequestSlotMatchingStrategy.INSTANCE;
+        }
 
         final DefaultSchedulerComponents schedulerComponents =
                 createSchedulerComponents(
@@ -174,7 +186,8 @@ public class DefaultSchedulerFactory implements SchedulerNGFactory {
                 computeVertexParallelismStore(jobGraph),
                 new DefaultExecutionDeployer.Factory(),
                 blocklistOperations,
-                jobRecoveryHandler);
+                jobRecoveryHandler,
+                requestSlotMatchingStrategy);
     }
 
     @Override

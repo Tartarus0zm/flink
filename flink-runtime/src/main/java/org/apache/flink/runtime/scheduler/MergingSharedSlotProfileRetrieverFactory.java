@@ -90,12 +90,14 @@ class MergingSharedSlotProfileRetrieverFactory
          *
          * @param executionSlotSharingGroup executions sharing the slot.
          * @param physicalSlotResourceProfile {@link ResourceProfile} of the slot.
+         * @param slotAdvice whether enable the slot advice with execution slot sharing group.
          * @return {@link SlotProfile} to allocate for the {@code executionSlotSharingGroup}.
          */
         @Override
         public SlotProfile getSlotProfile(
                 ExecutionSlotSharingGroup executionSlotSharingGroup,
-                ResourceProfile physicalSlotResourceProfile) {
+                ResourceProfile physicalSlotResourceProfile,
+                boolean slotAdvice) {
             Collection<AllocationID> priorAllocations = new HashSet<>();
             Collection<TaskManagerLocation> preferredLocations = new ArrayList<>();
             for (ExecutionVertexID execution : executionSlotSharingGroup.getExecutionVertexIds()) {
@@ -110,7 +112,8 @@ class MergingSharedSlotProfileRetrieverFactory
                     physicalSlotResourceProfile,
                     preferredLocations,
                     priorAllocations,
-                    reservedAllocationIds);
+                    reservedAllocationIds,
+                    slotAdvice ? executionSlotSharingGroup : null);
         }
     }
 }

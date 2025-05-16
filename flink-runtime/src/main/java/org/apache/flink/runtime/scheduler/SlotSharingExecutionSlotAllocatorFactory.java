@@ -35,19 +35,6 @@ public class SlotSharingExecutionSlotAllocatorFactory implements ExecutionSlotAl
 
     private final SlotSharingStrategy.Factory slotSharingStrategyFactory;
 
-    public SlotSharingExecutionSlotAllocatorFactory(
-            PhysicalSlotProvider slotProvider,
-            boolean slotWillBeOccupiedIndefinitely,
-            PhysicalSlotRequestBulkChecker bulkChecker,
-            Time allocationTimeout) {
-        this(
-                slotProvider,
-                slotWillBeOccupiedIndefinitely,
-                bulkChecker,
-                allocationTimeout,
-                new LocalInputPreferredSlotSharingStrategy.Factory());
-    }
-
     SlotSharingExecutionSlotAllocatorFactory(
             PhysicalSlotProvider slotProvider,
             boolean slotWillBeOccupiedIndefinitely,
@@ -67,7 +54,8 @@ public class SlotSharingExecutionSlotAllocatorFactory implements ExecutionSlotAl
                 slotSharingStrategyFactory.create(
                         context.getSchedulingTopology(),
                         context.getLogicalSlotSharingGroups(),
-                        context.getCoLocationGroups());
+                        context.getCoLocationGroups(),
+                        context.getNumSlotsPerTaskManager());
         SyncPreferredLocationsRetriever preferredLocationsRetriever =
                 new DefaultSyncPreferredLocationsRetriever(context, context);
         SharedSlotProfileRetrieverFactory sharedSlotProfileRetrieverFactory =
@@ -82,6 +70,7 @@ public class SlotSharingExecutionSlotAllocatorFactory implements ExecutionSlotAl
                 sharedSlotProfileRetrieverFactory,
                 bulkChecker,
                 allocationTimeout,
-                context::getResourceProfile);
+                context::getResourceProfile,
+                context.getRequestSlotMatchingStrategy());
     }
 }

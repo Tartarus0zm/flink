@@ -19,6 +19,7 @@
 package org.apache.flink.runtime.jobmaster.slotpool;
 
 import org.apache.flink.api.common.JobID;
+import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutorServiceAdapter;
@@ -57,7 +58,8 @@ public class DeclarativeSlotPoolBridgePreferredAllocationsTest {
                         TestingUtils.infiniteTime(),
                         TestingUtils.infiniteTime(),
                         TestingUtils.infiniteTime(),
-                        PreferredAllocationRequestSlotMatchingStrategy.INSTANCE);
+                        PreferredAllocationRequestSlotMatchingStrategy.INSTANCE,
+                        JobManagerOptions.SLOT_MATCH_TIMEOUT.defaultValue());
 
         declarativeSlotPoolBridge.start(
                 JobMasterId.generate(),

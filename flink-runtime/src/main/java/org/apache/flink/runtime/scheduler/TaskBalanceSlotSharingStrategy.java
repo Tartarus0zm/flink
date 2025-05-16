@@ -18,6 +18,7 @@
 
 package org.apache.flink.runtime.scheduler;
 
+import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.runtime.instance.SlotSharingGroupId;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobmanager.scheduler.CoLocationConstraint;
@@ -33,6 +34,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -60,17 +62,32 @@ public class TaskBalanceSlotSharingStrategy
     private final Map<ExecutionVertexID, ExecutionSlotSharingGroup> executionSlotSharingGroupMap;
     private final Set<SlotSharingGroup> logicalSlotSharingGroups;
     private final Set<CoLocationGroup> coLocationGroups;
+    private final List<Set<ExecutionSlotSharingGroup>> essgGroupByTM = new ArrayList<>();
+    private final int numSlotsPerTaskManager;
 
+    @VisibleForTesting
     TaskBalanceSlotSharingStrategy(
             final SchedulingTopology topology,
             final Set<SlotSharingGroup> logicalSlotSharingGroups,
             final Set<CoLocationGroup> coLocationGroups) {
+        this(topology, logicalSlotSharingGroups, coLocationGroups, 1);
+    }
+
+    TaskBalanceSlotSharingStrategy(
+            final SchedulingTopology topology,
+            final Set<SlotSharingGroup> logicalSlotSharingGroups,
+            final Set<CoLocationGroup> coLocationGroups,
+            final int numSlotsPerTaskManager) {
         this.logicalSlotSharingGroups = checkNotNull(logicalSlotSharingGroups);
         this.coLocationGroups = checkNotNull(coLocationGroups);
         this.executionSlotSharingGroupMap =
                 new ExecutionSlotSharingGroupBuilder(
-                                topology, logicalSlotSharingGroups, coLocationGroups)
+                                topology,
+                                logicalSlotSharingGroups,
+                                coLocationGroups,
+                                numSlotsPerTaskManager)
                         .build();
+        this.numSlotsPerTaskManager = numSlotsPerTaskManager;
     }
 
     @Override
@@ -85,11 +102,19 @@ public class TaskBalanceSlotSharingStrategy
     }
 
     @Override
+    public List<Set<ExecutionSlotSharingGroup>> getExecutionSlotSharingGroupsByTaskManager() {
+        return Collections.unmodifiableList(essgGroupByTM);
+    }
+
+    @Override
     public void notifySchedulingTopologyUpdated(
             SchedulingTopology schedulingTopology, List<ExecutionVertexID> newExecutionVertices) {
         final Map<ExecutionVertexID, ExecutionSlotSharingGroup> newMap =
                 new TaskBalanceSlotSharingStrategy.ExecutionSlotSharingGroupBuilder(
-                                schedulingTopology, logicalSlotSharingGroups, coLocationGroups)
+                                schedulingTopology,
+                                logicalSlotSharingGroups,
+                                coLocationGroups,
+                                numSlotsPerTaskManager)
                         .build();
 
         for (ExecutionVertexID vertexId : newMap.keySet()) {
@@ -111,10 +136,11 @@ public class TaskBalanceSlotSharingStrategy
         public TaskBalanceSlotSharingStrategy create(
                 final SchedulingTopology topology,
                 final Set<SlotSharingGroup> logicalSlotSharingGroups,
-                final Set<CoLocationGroup> coLocationGroups) {
+                final Set<CoLocationGroup> coLocationGroups,
+                final int numSlotsPerTaskManager) {
 
             return new TaskBalanceSlotSharingStrategy(
-                    topology, logicalSlotSharingGroups, coLocationGroups);
+                    topology, logicalSlotSharingGroups, coLocationGroups, numSlotsPerTaskManager);
         }
     }
 
@@ -137,12 +163,15 @@ public class TaskBalanceSlotSharingStrategy
         private final Map<ExecutionSlotSharingGroup, Set<JobVertexID>> assignedJobVerticesForGroups;
 
         private final Map<SlotSharingGroupId, Integer> numExecutionSlotSharingGroups;
+        private final int numSlotsPerTaskManager;
 
         private ExecutionSlotSharingGroupBuilder(
                 final SchedulingTopology topology,
                 final Set<SlotSharingGroup> logicalSlotSharingGroups,
-                final Set<CoLocationGroup> coLocationGroups) {
+                final Set<CoLocationGroup> coLocationGroups,
+                final int numSlotsPerTaskManager) {
 
+            this.numSlotsPerTaskManager = numSlotsPerTaskManager;
             this.topology = checkNotNull(topology);
 
             this.slotSharingGroupMap = new HashMap<>();

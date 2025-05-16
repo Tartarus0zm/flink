@@ -51,8 +51,10 @@ import org.apache.flink.runtime.jobgraph.forwardgroup.ForwardGroupComputeUtil;
 import org.apache.flink.runtime.jobmaster.ExecutionDeploymentTracker;
 import org.apache.flink.runtime.jobmaster.event.FileSystemJobEventStore;
 import org.apache.flink.runtime.jobmaster.event.JobEventManager;
+import org.apache.flink.runtime.jobmaster.slotpool.DeclarativeSlotPoolBridge;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotProvider;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotProviderImpl;
+import org.apache.flink.runtime.jobmaster.slotpool.RequestSlotMatchingStrategy;
 import org.apache.flink.runtime.jobmaster.slotpool.SlotPool;
 import org.apache.flink.runtime.jobmaster.slotpool.SlotPoolService;
 import org.apache.flink.runtime.jobmaster.slotpool.SlotSelectionStrategy;
@@ -129,6 +131,10 @@ public class AdaptiveBatchSchedulerFactory implements SchedulerNGFactory {
                                         new IllegalStateException(
                                                 "The AdaptiveBatchScheduler requires a SlotPool."));
 
+        Preconditions.checkState(slotPoolService instanceof DeclarativeSlotPoolBridge);
+        final RequestSlotMatchingStrategy requestSlotMatchingStrategy =
+                ((DeclarativeSlotPoolBridge) slotPoolService).getRequestSlotMatchingStrategy();
+
         final ExecutionSlotAllocatorFactory allocatorFactory =
                 createExecutionSlotAllocatorFactory(jobMasterConfiguration, slotPool);
 
@@ -190,7 +196,8 @@ public class AdaptiveBatchSchedulerFactory implements SchedulerNGFactory {
                 DefaultVertexParallelismAndInputInfosDecider.from(
                         getDefaultMaxParallelism(jobMasterConfiguration, executionConfig),
                         jobMasterConfiguration),
-                jobRecoveryHandler);
+                jobRecoveryHandler,
+                requestSlotMatchingStrategy);
     }
 
     @VisibleForTesting
@@ -219,7 +226,8 @@ public class AdaptiveBatchSchedulerFactory implements SchedulerNGFactory {
             RestartBackoffTimeStrategy restartBackoffTimeStrategy,
             ScheduledExecutor delayExecutor,
             VertexParallelismAndInputInfosDecider vertexParallelismAndInputInfosDecider,
-            BatchJobRecoveryHandler jobRecoveryHandler)
+            BatchJobRecoveryHandler jobRecoveryHandler,
+            RequestSlotMatchingStrategy requestSlotMatchingStrategy)
             throws Exception {
 
         checkState(
@@ -290,7 +298,8 @@ public class AdaptiveBatchSchedulerFactory implements SchedulerNGFactory {
                 blocklistOperations,
                 hybridPartitionDataConsumeConstraint,
                 forwardGroupsByJobVertexId,
-                jobRecoveryHandler);
+                jobRecoveryHandler,
+                requestSlotMatchingStrategy);
     }
 
     public static InputConsumableDecider.Factory loadInputConsumableDeciderFactory(

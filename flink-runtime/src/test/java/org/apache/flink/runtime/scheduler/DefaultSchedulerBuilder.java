@@ -46,6 +46,7 @@ import org.apache.flink.runtime.io.network.partition.NoOpJobMasterPartitionTrack
 import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobmaster.DefaultExecutionDeploymentTracker;
+import org.apache.flink.runtime.jobmaster.slotpool.PreferredAllocationRequestSlotMatchingStrategy;
 import org.apache.flink.runtime.metrics.groups.JobManagerJobMetricGroup;
 import org.apache.flink.runtime.metrics.groups.UnregisteredMetricGroups;
 import org.apache.flink.runtime.scheduler.adaptivebatch.AdaptiveBatchScheduler;
@@ -341,7 +342,8 @@ public class DefaultSchedulerBuilder {
                 computeVertexParallelismStore(jobGraph),
                 executionDeployerFactory,
                 blocklistOperations,
-                jobRecoveryHandler);
+                jobRecoveryHandler,
+                PreferredAllocationRequestSlotMatchingStrategy.INSTANCE);
     }
 
     public AdaptiveBatchScheduler buildAdaptiveBatchJobScheduler() throws Exception {
@@ -392,7 +394,8 @@ public class DefaultSchedulerBuilder {
                 vertexParallelismAndInputInfosDecider,
                 jobRecoveryHandler instanceof BatchJobRecoveryHandler
                         ? (BatchJobRecoveryHandler) jobRecoveryHandler
-                        : new DummyBatchJobRecoveryHandler());
+                        : new DummyBatchJobRecoveryHandler(),
+                PreferredAllocationRequestSlotMatchingStrategy.INSTANCE);
     }
 
     private ExecutionGraphFactory createExecutionGraphFactory(boolean isDynamicGraph) {
