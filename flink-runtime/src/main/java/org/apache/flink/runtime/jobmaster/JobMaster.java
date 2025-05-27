@@ -702,6 +702,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
         boolean hasLeaderShip = true;
         try {
             hasLeaderShip = highAvailabilityServices.jobManagerHasLeadership(jobGraph.getJobID());
+            releaseTasks |= hasLeaderShip;
         } catch (Exception e) {
             log.error("Could not fetch leader information.", e);
         }
@@ -716,8 +717,10 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
         ExceptionUtils.logExceptionIfExcepted(cause.getCause(), log);
 
         taskManagerHeartbeatManager.unmonitorTarget(resourceID);
-        if (hasLeaderShip || releaseTasks) {
+        if (releaseTasks) {
             slotPoolService.releaseTaskManager(resourceID, cause);
+            schedulerNG.delayCheckExecutionStateTerminal(
+                    resourceID, cause, highAvailabilityServices::jobManagerHasLeadership);
         }
         partitionTracker.stopTrackingPartitionsFor(resourceID);
 
@@ -2075,8 +2078,6 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
 
         private void handleTaskManagerConnectionLoss(ResourceID resourceID, Exception cause) {
             validateRunsInMainThread();
-            schedulerNG.delayCheckExecutionStateTerminal(
-                    resourceID, cause, highAvailabilityServices::jobManagerHasLeadership);
             blocklistHandler.addNewBlockedTaskManagers(
                     Collections.singleton(
                             new BlockedTaskManager(
