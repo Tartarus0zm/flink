@@ -213,7 +213,10 @@ abstract class KafkaAsyncWriterBase<IN> implements SinkWriter<IN>, CheckpointedF
         if (disabledMetrics) {
             return;
         }
-        final MetricGroup kafkaMetricGroup = metricGroup.addGroup(KAFKA_PRODUCER_METRIC_NAME);
+        final MetricGroup kafkaMetricGroup =
+                metricGroup
+                        .addGroup(kafkaSinkContext.getParallelInstanceId())
+                        .addGroup(KAFKA_PRODUCER_METRIC_NAME);
         producer.metrics().entrySet().forEach(initMetric(kafkaMetricGroup));
     }
 
