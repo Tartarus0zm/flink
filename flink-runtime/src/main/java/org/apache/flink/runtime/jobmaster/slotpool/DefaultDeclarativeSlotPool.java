@@ -630,10 +630,10 @@ public class DefaultDeclarativeSlotPool implements DeclarativeSlotPool {
                 slots,
                 taskManagerLocation);
 
-        for (SlotOffer slotOffer : slots) {
-            increaseResourceRequirementsBy(
-                    ResourceCounter.withResource(slotOffer.getResourceProfile(), 1));
-        }
+        // TODO adaptive for fine-grained slot sharing group
+        slots.stream()
+                .map(slotOffer -> ResourceCounter.withResource(ResourceProfile.UNKNOWN, 1))
+                .forEach(this::increaseResourceRequirementsBy);
 
         List<AllocatedSlot> allocatedSlots = new ArrayList<>();
         for (SlotOffer slotOffer : slots) {
