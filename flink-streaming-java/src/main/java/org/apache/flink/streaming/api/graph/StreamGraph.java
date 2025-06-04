@@ -55,6 +55,7 @@ import org.apache.flink.streaming.runtime.partitioner.ForwardForConsecutiveHashP
 import org.apache.flink.streaming.runtime.partitioner.ForwardForUnspecifiedPartitioner;
 import org.apache.flink.streaming.runtime.partitioner.ForwardPartitioner;
 import org.apache.flink.streaming.runtime.partitioner.RebalancePartitioner;
+import org.apache.flink.streaming.runtime.partitioner.RescalePartitioner;
 import org.apache.flink.streaming.runtime.partitioner.StreamPartitioner;
 import org.apache.flink.streaming.runtime.tasks.MultipleInputStreamTask;
 import org.apache.flink.streaming.runtime.tasks.OneInputStreamTask;
@@ -79,6 +80,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import static org.apache.flink.configuration.KwaiOptions.KWAI_AUTO_RESCALE_PARTITIONER_ENABLED;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
 /**
@@ -675,7 +677,27 @@ public class StreamGraph implements Pipeline {
             partitioner =
                     dynamic ? new ForwardForUnspecifiedPartitioner<>() : new ForwardPartitioner<>();
         } else if (partitioner == null) {
-            partitioner = new RebalancePartitioner<Object>();
+            if (jobConfiguration.getBoolean(KWAI_AUTO_RESCALE_PARTITIONER_ENABLED)) {
+                int max = Math.max(downstreamNode.getParallelism(), upstreamNode.getParallelism());
+                int min = Math.min(downstreamNode.getParallelism(), upstreamNode.getParallelism());
+                if (max % min == 0) {
+                    LOG.warn(
+                            "Kwai Flink opts: Parallelism of upstream and downstream operators is multiplicative. "
+                                    + "use rescale partitioner. [{}, {}]",
+                            min,
+                            max);
+                    partitioner = new RescalePartitioner<Object>();
+                } else {
+                    LOG.warn(
+                            "Kwai Flink opts: Parallelism of upstream and downstream operators is not multiplicative. "
+                                    + "use rebalance partitioner. [{}, {}]",
+                            min,
+                            max);
+                    partitioner = new RebalancePartitioner<Object>();
+                }
+            } else {
+                partitioner = new RebalancePartitioner<Object>();
+            }
         }
 
         if (partitioner instanceof ForwardPartitioner) {

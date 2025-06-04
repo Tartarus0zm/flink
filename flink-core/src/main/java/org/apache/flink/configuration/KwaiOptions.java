@@ -148,4 +148,12 @@ public class KwaiOptions {
                     .defaultValue(5)
                     .withDescription(
                             "When the adaptive partitioner is turned on, it continuously looks for N channels and finds the one with the lowest load.");
+
+    public static final ConfigOption<Boolean> KWAI_AUTO_RESCALE_PARTITIONER_ENABLED =
+            key("kwai.flink.auto.rescale.partitioner.enable")
+                    .booleanType()
+                    .defaultValue(false)
+                    .withDescription(
+                            "Parallelism of upstream and downstream operators is multiplicative, "
+                                    + "whether to use rescale instead of rebalance partitioner.");
 }
