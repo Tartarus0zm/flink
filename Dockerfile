@@ -16,7 +16,7 @@
 # limitations under the License.
 ###############################################################################
 
-FROM registry-internal.corp.kuaishou.com/dataarch_k8s/flink-kbox1.17-2.5.2-client-v63-datalake:flink-v0.11
+FROM registry-internal.corp.kuaishou.com/dataarch_k8s/flink-kbox1.17-2.5.2-client-v63-datalake:flink-v0.12
 
 # Prepare environment
 ENV FLINK_INSTALL_PATH=/opt
