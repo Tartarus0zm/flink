@@ -18,6 +18,7 @@
 
 package org.apache.flink.runtime.io.network.partition;
 
+import org.apache.flink.configuration.NettyShuffleEnvironmentOptions;
 import org.apache.flink.core.memory.MemorySegment;
 import org.apache.flink.core.memory.MemorySegmentFactory;
 import org.apache.flink.runtime.checkpoint.CheckpointOptions;
@@ -517,18 +518,30 @@ public class PipelinedSubpartitionTest extends SubpartitionTestBase {
     public static PipelinedSubpartition createPipelinedSubpartition() {
         final ResultPartition parent = PartitionTestUtils.createPartition();
 
-        return new PipelinedSubpartition(0, 2, parent);
+        return new PipelinedSubpartition(
+                0,
+                2,
+                parent,
+                NettyShuffleEnvironmentOptions.LOCAL_TRANSPORT_MAX_BUFFER_SIZE.defaultValue());
     }
 
     public static PipelinedSubpartition createPipelinedSubpartition(ResultPartition parent) {
-        return new PipelinedSubpartition(0, 2, parent);
+        return new PipelinedSubpartition(
+                0,
+                2,
+                parent,
+                NettyShuffleEnvironmentOptions.LOCAL_TRANSPORT_MAX_BUFFER_SIZE.defaultValue());
     }
 
     private static class FailurePipelinedSubpartition extends PipelinedSubpartition {
 
         FailurePipelinedSubpartition(
                 int index, int receiverExclusiveBuffersPerChannel, ResultPartition parent) {
-            super(index, receiverExclusiveBuffersPerChannel, parent);
+            super(
+                    index,
+                    receiverExclusiveBuffersPerChannel,
+                    parent,
+                    NettyShuffleEnvironmentOptions.LOCAL_TRANSPORT_MAX_BUFFER_SIZE.defaultValue());
         }
 
         @Override

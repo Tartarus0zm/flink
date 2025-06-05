@@ -26,6 +26,7 @@ import org.apache.flink.runtime.checkpoint.CheckpointException;
 import org.apache.flink.runtime.event.AbstractEvent;
 import org.apache.flink.runtime.io.AvailabilityProvider;
 import org.apache.flink.runtime.metrics.groups.TaskIOMetricGroup;
+import org.apache.flink.runtime.plugable.SerializationDelegate;
 import org.apache.flink.util.XORShiftRandom;
 
 import org.slf4j.Logger;
@@ -79,11 +80,22 @@ public abstract class RecordWriter<T extends IOReadableWritable> implements Avai
     private int volatileFlusherExceptionCheckSkipCount;
     private static final int VOLATILE_FLUSHER_EXCEPTION_MAX_CHECK_SKIP_COUNT = 100;
 
-    RecordWriter(ResultPartitionWriter writer, long timeout, String taskName) {
+    protected final boolean enableSerializationInLocalTransfer;
+
+    RecordWriter(
+            ResultPartitionWriter writer,
+            long timeout,
+            String taskName,
+            boolean enableSerializationInLocalTransfer) {
         this.targetPartition = writer;
         this.numberOfChannels = writer.getNumberOfSubpartitions();
 
         this.serializer = new DataOutputSerializer(128);
+
+        this.enableSerializationInLocalTransfer = enableSerializationInLocalTransfer;
+        if (!this.enableSerializationInLocalTransfer) {
+            LOG.info("Transfer local data without serialization.");
+        }
 
         checkArgument(timeout >= ExecutionOptions.DISABLED_NETWORK_BUFFER_TIMEOUT);
         this.flushAlways = (timeout == ExecutionOptions.FLUSH_AFTER_EVERY_RECORD);
@@ -104,7 +116,14 @@ public abstract class RecordWriter<T extends IOReadableWritable> implements Avai
     protected void emit(T record, int targetSubpartition) throws IOException {
         checkErroneous();
 
-        targetPartition.emitRecord(serializeRecord(serializer, record), targetSubpartition);
+        if (targetPartition.isSubPartitionLocal(targetSubpartition)
+                && record instanceof SerializationDelegate
+                && this instanceof ChannelSelectorRecordWriter
+                && !enableSerializationInLocalTransfer) {
+            targetPartition.emitRecord(record, targetSubpartition);
+        } else {
+            targetPartition.emitRecord(serializeRecord(serializer, record), targetSubpartition);
+        }
 
         if (flushAlways) {
             targetPartition.flush(targetSubpartition);

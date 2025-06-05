@@ -18,6 +18,7 @@
 
 package org.apache.flink.runtime.io.network.partition;
 
+import org.apache.flink.configuration.NettyShuffleEnvironmentOptions;
 import org.apache.flink.core.fs.CloseableRegistry;
 import org.apache.flink.runtime.checkpoint.CheckpointOptions;
 import org.apache.flink.runtime.checkpoint.CheckpointType;
@@ -86,7 +87,13 @@ public class PipelinedSubpartitionWithReadViewTest {
     @Before
     public void before() throws IOException {
         setup(ResultPartitionType.PIPELINED);
-        subpartition = new PipelinedSubpartition(0, 2, resultPartition);
+        subpartition =
+                new PipelinedSubpartition(
+                        0,
+                        2,
+                        resultPartition,
+                        NettyShuffleEnvironmentOptions.LOCAL_TRANSPORT_MAX_BUFFER_SIZE
+                                .defaultValue());
         availablityListener = new AwaitableBufferAvailablityListener();
         readView = subpartition.createReadView(availablityListener);
     }

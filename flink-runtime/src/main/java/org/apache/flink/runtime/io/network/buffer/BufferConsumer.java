@@ -78,6 +78,10 @@ public class BufferConsumer implements Closeable {
         return writerPosition.isFinished();
     }
 
+    public Buffer getBuffer() {
+        return buffer;
+    }
+
     /**
      * @return sliced {@link Buffer} containing the not yet consumed data. Returned {@link Buffer}
      *     shares the reference counter with the parent {@link BufferConsumer} - in order to recycle

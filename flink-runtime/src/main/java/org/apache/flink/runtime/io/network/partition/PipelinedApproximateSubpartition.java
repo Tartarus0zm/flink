@@ -38,12 +38,15 @@ public class PipelinedApproximateSubpartition extends PipelinedSubpartition {
     private static final Logger LOG =
             LoggerFactory.getLogger(PipelinedApproximateSubpartition.class);
 
-    @GuardedBy("buffers")
+    @GuardedBy("lock")
     private boolean isPartialBufferCleanupRequired = false;
 
     PipelinedApproximateSubpartition(
-            int index, int receiverExclusiveBuffersPerChannel, ResultPartition parent) {
-        super(index, receiverExclusiveBuffersPerChannel, parent);
+            int index,
+            int receiverExclusiveBuffersPerChannel,
+            ResultPartition parent,
+            int maxBufferSizeInLocalTransport) {
+        super(index, receiverExclusiveBuffersPerChannel, parent, maxBufferSizeInLocalTransport);
     }
 
     /**
@@ -57,7 +60,8 @@ public class PipelinedApproximateSubpartition extends PipelinedSubpartition {
     @Override
     public PipelinedSubpartitionView createReadView(
             BufferAvailabilityListener availabilityListener) {
-        synchronized (buffers) {
+        lock.lock();
+        try {
             checkState(!isReleased);
 
             releaseView();
@@ -69,6 +73,8 @@ public class PipelinedApproximateSubpartition extends PipelinedSubpartition {
                     parent.getPartitionId());
 
             readView = new PipelinedApproximateSubpartitionView(this, availabilityListener);
+        } finally {
+            lock.unlock();
         }
 
         return readView;
@@ -84,7 +90,7 @@ public class PipelinedApproximateSubpartition extends PipelinedSubpartition {
     }
 
     private void releaseView() {
-        assert Thread.holdsLock(buffers);
+        assert lock.isHeldByCurrentThread();
         if (readView != null) {
             // upon reconnecting, two netty threads may require the same view to release
             LOG.debug(

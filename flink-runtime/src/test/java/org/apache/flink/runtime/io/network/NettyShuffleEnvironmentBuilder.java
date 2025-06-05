@@ -19,6 +19,7 @@
 package org.apache.flink.runtime.io.network;
 
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.NettyShuffleEnvironmentOptions;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.io.network.netty.NettyConfig;
@@ -97,6 +98,13 @@ public class NettyShuffleEnvironmentBuilder {
     private int hybridShuffleSpilledIndexSegmentSize = 256;
 
     private TieredStorageConfiguration tieredStorageConfiguration = null;
+
+    private int recordSizeEstimationInterval = 0;
+
+    private boolean localTransferWithDeepCopy = false;
+
+    private int maxBufferSizeInLocalTransport =
+            NettyShuffleEnvironmentOptions.LOCAL_TRANSPORT_MAX_BUFFER_SIZE.defaultValue();
 
     public NettyShuffleEnvironmentBuilder setTaskManagerLocation(ResourceID taskManagerLocation) {
         this.taskManagerLocation = taskManagerLocation;
@@ -266,7 +274,10 @@ public class NettyShuffleEnvironmentBuilder {
                         maxOverdraftBuffersPerGate,
                         hybridShuffleSpilledIndexSegmentSize,
                         hybridShuffleNumRetainedInMemoryRegionsMax,
-                        tieredStorageConfiguration),
+                        tieredStorageConfiguration,
+                        recordSizeEstimationInterval,
+                        localTransferWithDeepCopy,
+                        maxBufferSizeInLocalTransport),
                 taskManagerLocation,
                 new TaskEventDispatcher(),
                 resultPartitionManager,

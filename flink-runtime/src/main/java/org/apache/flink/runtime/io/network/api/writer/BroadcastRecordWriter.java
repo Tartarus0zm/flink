@@ -32,8 +32,12 @@ import java.io.IOException;
  */
 public final class BroadcastRecordWriter<T extends IOReadableWritable> extends RecordWriter<T> {
 
-    BroadcastRecordWriter(ResultPartitionWriter writer, long timeout, String taskName) {
-        super(writer, timeout, taskName);
+    BroadcastRecordWriter(
+            ResultPartitionWriter writer,
+            long timeout,
+            String taskName,
+            boolean enableSerializationInLocalTransfer) {
+        super(writer, timeout, taskName, enableSerializationInLocalTransfer);
     }
 
     @Override

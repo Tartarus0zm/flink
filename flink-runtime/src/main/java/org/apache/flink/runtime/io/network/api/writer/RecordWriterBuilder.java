@@ -20,6 +20,7 @@ package org.apache.flink.runtime.io.network.api.writer;
 
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.NettyShuffleEnvironmentOptions;
 import org.apache.flink.core.io.IOReadableWritable;
 
 /** Utility class to encapsulate the logic of building a {@link RecordWriter} instance. */
@@ -32,6 +33,9 @@ public class RecordWriterBuilder<T extends IOReadableWritable> {
     private String taskName = "test";
 
     private final Configuration config;
+
+    private boolean enableSerializationInLocalTransfer =
+            NettyShuffleEnvironmentOptions.ENABLE_LOCAL_TRANSPORT_SERIALIZATION.defaultValue();
 
     @VisibleForTesting
     public RecordWriterBuilder() {
@@ -57,11 +61,24 @@ public class RecordWriterBuilder<T extends IOReadableWritable> {
         return this;
     }
 
+    public RecordWriterBuilder<T> enableSerializationInLocalTransfer(
+            boolean enableSerializationInLocalTransfer) {
+        this.enableSerializationInLocalTransfer = enableSerializationInLocalTransfer;
+        return this;
+    }
+
     public RecordWriter<T> build(ResultPartitionWriter writer) {
         if (selector.isBroadcast()) {
-            return new BroadcastRecordWriter<>(writer, timeout, taskName);
+            return new BroadcastRecordWriter<>(
+                    writer, timeout, taskName, enableSerializationInLocalTransfer);
         } else {
-            return new ChannelSelectorRecordWriter<>(writer, selector, timeout, taskName, config);
+            return new ChannelSelectorRecordWriter<>(
+                    writer,
+                    selector,
+                    timeout,
+                    taskName,
+                    config,
+                    enableSerializationInLocalTransfer);
         }
     }
 }

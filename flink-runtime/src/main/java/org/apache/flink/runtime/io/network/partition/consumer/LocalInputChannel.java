@@ -145,6 +145,8 @@ public class LocalInputChannel extends InputChannel implements BufferAvailabilit
                         throw new IOException("Error requesting subpartition.");
                     }
 
+                    subpartitionView.notifyLocalTransport();
+
                     // make the subpartition view visible
                     this.subpartitionView = subpartitionView;
 

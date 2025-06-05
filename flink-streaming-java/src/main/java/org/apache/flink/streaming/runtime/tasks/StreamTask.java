@@ -143,6 +143,7 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
+import static org.apache.flink.configuration.NettyShuffleEnvironmentOptions.ENABLE_LOCAL_TRANSPORT_SERIALIZATION;
 import static org.apache.flink.configuration.TaskManagerOptions.BUFFER_DEBLOAT_PERIOD;
 import static org.apache.flink.util.ExceptionUtils.firstOrSuppressed;
 import static org.apache.flink.util.Preconditions.checkState;
@@ -1731,6 +1732,11 @@ public abstract class StreamTask<OUT, OP extends StreamOperator<OUT>>
                         .setChannelSelector(outputPartitioner)
                         .setTimeout(bufferTimeout)
                         .setTaskName(taskNameWithSubtask)
+                        .enableSerializationInLocalTransfer(
+                                environment
+                                        .getTaskManagerInfo()
+                                        .getConfiguration()
+                                        .get(ENABLE_LOCAL_TRANSPORT_SERIALIZATION))
                         .build(bufferWriter);
         output.setMetricGroup(environment.getMetricGroup().getIOMetricGroup());
         return output;

@@ -59,6 +59,11 @@ public interface ResultPartitionWriter extends AutoCloseable, AvailabilityProvid
     /** Writes the given serialized record to the target subpartition. */
     void emitRecord(ByteBuffer record, int targetSubpartition) throws IOException;
 
+    /** Writes the given record to the target subpartition. */
+    default <T> void emitRecord(T record, int targetSubpartition) throws IOException {
+        throw new UnsupportedOperationException("Only support local transport now");
+    }
+
     /**
      * Writes the given serialized record to all subpartitions. One can also achieve the same effect
      * by emitting the same record to all subpartitions one by one, however, this method can have
@@ -142,4 +147,14 @@ public interface ResultPartitionWriter extends AutoCloseable, AvailabilityProvid
      * pool.
      */
     void close() throws Exception;
+
+    /**
+     * Whether the subpartition is local transport.
+     *
+     * @param index the subpartition index
+     * @return /
+     */
+    default boolean isSubPartitionLocal(int index) {
+        return false;
+    }
 }

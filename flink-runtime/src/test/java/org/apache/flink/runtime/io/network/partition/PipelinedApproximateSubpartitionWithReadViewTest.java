@@ -18,6 +18,8 @@
 
 package org.apache.flink.runtime.io.network.partition;
 
+import org.apache.flink.configuration.NettyShuffleEnvironmentOptions;
+
 import org.junit.Before;
 import org.junit.Test;
 
@@ -38,7 +40,13 @@ public class PipelinedApproximateSubpartitionWithReadViewTest
     @Override
     public void before() throws IOException {
         setup(ResultPartitionType.PIPELINED_APPROXIMATE);
-        subpartition = new PipelinedApproximateSubpartition(0, 2, resultPartition);
+        subpartition =
+                new PipelinedApproximateSubpartition(
+                        0,
+                        2,
+                        resultPartition,
+                        NettyShuffleEnvironmentOptions.LOCAL_TRANSPORT_MAX_BUFFER_SIZE
+                                .defaultValue());
         availablityListener = new AwaitableBufferAvailablityListener();
         readView = subpartition.createReadView(availablityListener);
     }

@@ -114,7 +114,9 @@ public class PipelinedResultPartition extends BufferWritingResultPartition
             int numTargetKeyGroups,
             ResultPartitionManager partitionManager,
             @Nullable BufferCompressor bufferCompressor,
-            SupplierWithException<BufferPool, IOException> bufferPoolFactory) {
+            SupplierWithException<BufferPool, IOException> bufferPoolFactory,
+            int recordSizeEstimationInterval,
+            boolean localTransferWithDeepCopy) {
 
         super(
                 owningTaskName,
@@ -125,7 +127,9 @@ public class PipelinedResultPartition extends BufferWritingResultPartition
                 numTargetKeyGroups,
                 partitionManager,
                 bufferCompressor,
-                bufferPoolFactory);
+                bufferPoolFactory,
+                recordSizeEstimationInterval,
+                localTransferWithDeepCopy);
 
         this.allRecordsProcessedSubpartitions = new boolean[subpartitions.length];
         this.numNotAllRecordsProcessedSubpartitions = subpartitions.length;

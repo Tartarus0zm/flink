@@ -20,6 +20,7 @@ package org.apache.flink.runtime.checkpoint.channel;
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.runtime.io.network.buffer.Buffer;
 import org.apache.flink.runtime.io.network.buffer.BufferBuilder;
+import org.apache.flink.runtime.io.network.buffer.DirectHeapBuffer;
 import org.apache.flink.util.Preconditions;
 
 import org.apache.flink.shaded.netty4.io.netty.buffer.ByteBuf;
@@ -160,6 +161,9 @@ class ChannelStateSerializerImpl implements ChannelStateSerializer {
     public void writeData(DataOutputStream stream, Buffer... flinkBuffers) throws IOException {
         stream.writeInt(getSize(flinkBuffers));
         for (Buffer buffer : flinkBuffers) {
+            if (buffer instanceof DirectHeapBuffer) {
+                continue;
+            }
             ByteBuf nettyByteBuf = buffer.asByteBuf();
             nettyByteBuf.getBytes(nettyByteBuf.readerIndex(), stream, nettyByteBuf.readableBytes());
         }

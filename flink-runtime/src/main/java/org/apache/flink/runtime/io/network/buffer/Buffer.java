@@ -253,9 +253,15 @@ public interface Buffer {
                         .append(", size=")
                         .append(getSize());
         if (includeHash) {
-            byte[] bytes = new byte[getSize()];
-            readOnlySlice().asByteBuf().readBytes(bytes);
-            prettyString.append(", hash=").append(Arrays.hashCode(bytes));
+            if (this instanceof DirectHeapBuffer) {
+                prettyString
+                        .append(", hash=")
+                        .append(((DirectHeapBuffer) this).getRecord().hashCode());
+            } else {
+                byte[] bytes = new byte[getSize()];
+                readOnlySlice().asByteBuf().readBytes(bytes);
+                prettyString.append(", hash=").append(Arrays.hashCode(bytes));
+            }
         }
         return prettyString.append("}").toString();
     }
@@ -314,6 +320,7 @@ public interface Buffer {
         private final boolean isEvent;
         private final boolean isBlockingUpstream;
         private final boolean hasPriority;
+
         /**
          * If buffer (currently only Events are supported in that case) requires announcement, it's
          * arrival in the {@link

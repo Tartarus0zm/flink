@@ -28,7 +28,9 @@ import org.apache.flink.runtime.io.network.api.serialization.EventSerializer;
 import org.apache.flink.runtime.io.network.buffer.Buffer;
 import org.apache.flink.runtime.io.network.buffer.BufferConsumer;
 import org.apache.flink.runtime.io.network.buffer.BufferConsumerWithPartialRecordLength;
+import org.apache.flink.runtime.io.network.buffer.DirectHeapBuffer;
 import org.apache.flink.runtime.io.network.logger.NetworkActionsLogger;
+import org.apache.flink.util.FlinkRuntimeException;
 
 import org.apache.flink.shaded.guava31.com.google.common.collect.Iterators;
 
@@ -44,6 +46,10 @@ import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.Condition;
+import java.util.concurrent.locks.ReentrantLock;
 
 import static java.util.Objects.requireNonNull;
 import static org.apache.flink.util.Preconditions.checkArgument;
@@ -86,7 +92,7 @@ public class PipelinedSubpartition extends ResultSubpartition implements Channel
             new PrioritizedDeque<>();
 
     /** The number of non-event buffers currently in this subpartition. */
-    @GuardedBy("buffers")
+    @GuardedBy("lock")
     private int buffersInBacklog;
 
     /** The read view to consume this subpartition. */
@@ -95,7 +101,7 @@ public class PipelinedSubpartition extends ResultSubpartition implements Channel
     /** Flag indicating whether the subpartition has been finished. */
     private boolean isFinished;
 
-    @GuardedBy("buffers")
+    @GuardedBy("lock")
     private boolean flushRequested;
 
     /** Flag indicating whether the subpartition has been released. */
@@ -113,35 +119,50 @@ public class PipelinedSubpartition extends ResultSubpartition implements Channel
     private int bufferSize = Integer.MAX_VALUE;
 
     /** The channelState Future of unaligned checkpoint. */
-    @GuardedBy("buffers")
+    @GuardedBy("lock")
     private CompletableFuture<List<Buffer>> channelStateFuture;
 
     /**
      * It is the checkpointId corresponding to channelStateFuture. And It should be always update
      * with {@link #channelStateFuture}.
      */
-    @GuardedBy("buffers")
+    @GuardedBy("lock")
     private long channelStateCheckpointId;
 
     /**
      * Whether this subpartition is blocked (e.g. by exactly once checkpoint) and is waiting for
      * resumption.
      */
-    @GuardedBy("buffers")
+    @GuardedBy("lock")
     boolean isBlocked = false;
 
     int sequenceNumber = 0;
 
+    // The lock which guards the access to the buffers.
+    protected final ReentrantLock lock = new ReentrantLock();
+
+    private boolean localTransport = false;
+
+    private final int maxBufferSizeInLocalTransport;
+
+    private final AtomicInteger currentSize = new AtomicInteger(0);
+
+    private final Condition notFull = lock.newCondition();
+
     // ------------------------------------------------------------------------
 
     PipelinedSubpartition(
-            int index, int receiverExclusiveBuffersPerChannel, ResultPartition parent) {
+            int index,
+            int receiverExclusiveBuffersPerChannel,
+            ResultPartition parent,
+            int maxBufferSizeInLocalTransport) {
         super(index, parent);
 
         checkArgument(
                 receiverExclusiveBuffersPerChannel >= 0,
                 "Buffers per channel must be non-negative.");
         this.receiverExclusiveBuffersPerChannel = receiverExclusiveBuffersPerChannel;
+        this.maxBufferSizeInLocalTransport = maxBufferSizeInLocalTransport;
     }
 
     @Override
@@ -171,49 +192,77 @@ public class PipelinedSubpartition extends ResultSubpartition implements Channel
     private int add(BufferConsumer bufferConsumer, int partialRecordLength, boolean finish) {
         checkNotNull(bufferConsumer);
 
-        final boolean notifyDataAvailable;
+        boolean notifyDataAvailable = false;
         int prioritySequenceNumber = DEFAULT_PRIORITY_SEQUENCE_NUMBER;
-        int newBufferSize;
-        synchronized (buffers) {
-            if (isFinished || isReleased) {
-                bufferConsumer.close();
-                return ADD_BUFFER_ERROR_CODE;
+        int newBufferSize = 0;
+        while (true) {
+            lock.lock();
+            boolean canAddBuffer;
+            try {
+                if (isFinished || isReleased) {
+                    bufferConsumer.close();
+                    return ADD_BUFFER_ERROR_CODE;
+                }
+
+                if (bufferConsumer.getBuffer() instanceof DirectHeapBuffer
+                        && currentSize.get() > maxBufferSizeInLocalTransport) {
+                    LOG.debug(
+                            "Current buffer size {} wait for downstream to consume.",
+                            currentSize.get());
+                    canAddBuffer = notFull.await(500, TimeUnit.MILLISECONDS);
+                    notifyDataAvailable = true;
+                } else {
+                    canAddBuffer = true;
+                }
+
+                if (canAddBuffer) {
+                    // Add the bufferConsumer and update the stats
+                    if (addBuffer(bufferConsumer, partialRecordLength)) {
+                        prioritySequenceNumber = sequenceNumber;
+                    }
+                    updateStatistics(bufferConsumer);
+                    increaseBuffersInBacklog(bufferConsumer);
+                    notifyDataAvailable = finish || shouldNotifyDataAvailable();
+
+                    isFinished |= finish;
+                    newBufferSize = bufferSize;
+                }
+            } catch (InterruptedException e) {
+                throw new FlinkRuntimeException(e);
+            } finally {
+                lock.unlock();
             }
 
-            // Add the bufferConsumer and update the stats
-            if (addBuffer(bufferConsumer, partialRecordLength)) {
-                prioritySequenceNumber = sequenceNumber;
+            notifyPriorityEvent(prioritySequenceNumber);
+            if (notifyDataAvailable) {
+                notifyDataAvailable();
             }
-            updateStatistics(bufferConsumer);
-            increaseBuffersInBacklog(bufferConsumer);
-            notifyDataAvailable = finish || shouldNotifyDataAvailable();
 
-            isFinished |= finish;
-            newBufferSize = bufferSize;
+            if (canAddBuffer) {
+                break;
+            }
         }
-
-        notifyPriorityEvent(prioritySequenceNumber);
-        if (notifyDataAvailable) {
-            notifyDataAvailable();
-        }
-
         return newBufferSize;
     }
 
-    @GuardedBy("buffers")
-    private boolean addBuffer(BufferConsumer bufferConsumer, int partialRecordLength) {
-        assert Thread.holdsLock(buffers);
+    @GuardedBy("lock")
+    private boolean addBuffer(BufferConsumer bufferConsumer, int partialRecordLength)
+            throws InterruptedException {
+        assert lock.isHeldByCurrentThread();
         if (bufferConsumer.getDataType().hasPriority()) {
             return processPriorityBuffer(bufferConsumer, partialRecordLength);
         } else if (Buffer.DataType.TIMEOUTABLE_ALIGNED_CHECKPOINT_BARRIER
                 == bufferConsumer.getDataType()) {
             processTimeoutableCheckpointBarrier(bufferConsumer);
+        } else if (bufferConsumer.getBuffer() instanceof DirectHeapBuffer
+                && bufferConsumer.getBuffer().getSize() > 0) {
+            currentSize.addAndGet(bufferConsumer.getBuffer().getSize());
         }
         buffers.add(new BufferConsumerWithPartialRecordLength(bufferConsumer, partialRecordLength));
         return false;
     }
 
-    @GuardedBy("buffers")
+    @GuardedBy("lock")
     private boolean processPriorityBuffer(BufferConsumer bufferConsumer, int partialRecordLength) {
         buffers.addPriorityElement(
                 new BufferConsumerWithPartialRecordLength(bufferConsumer, partialRecordLength));
@@ -248,14 +297,14 @@ public class PipelinedSubpartition extends ResultSubpartition implements Channel
     }
 
     // It is just called after add priorityEvent.
-    @GuardedBy("buffers")
+    @GuardedBy("lock")
     private boolean needNotifyPriorityEvent() {
-        assert Thread.holdsLock(buffers);
+        assert lock.isHeldByCurrentThread();
         // if subpartition is blocked then downstream doesn't expect any notifications
         return buffers.getNumPriorityElements() == 1 && !isBlocked;
     }
 
-    @GuardedBy("buffers")
+    @GuardedBy("lock")
     private void processTimeoutableCheckpointBarrier(BufferConsumer bufferConsumer) {
         CheckpointBarrier barrier = parseAndCheckTimeoutableCheckpointBarrier(bufferConsumer);
         channelStateWriter.addOutputDataFuture(
@@ -265,9 +314,9 @@ public class PipelinedSubpartition extends ResultSubpartition implements Channel
                 createChannelStateFuture(barrier.getId()));
     }
 
-    @GuardedBy("buffers")
+    @GuardedBy("lock")
     private CompletableFuture<List<Buffer>> createChannelStateFuture(long checkpointId) {
-        assert Thread.holdsLock(buffers);
+        assert lock.isHeldByCurrentThread();
         if (channelStateFuture != null) {
             completeChannelStateFuture(
                     null,
@@ -283,9 +332,9 @@ public class PipelinedSubpartition extends ResultSubpartition implements Channel
         return channelStateFuture;
     }
 
-    @GuardedBy("buffers")
+    @GuardedBy("lock")
     private void completeChannelStateFuture(List<Buffer> channelResult, Throwable e) {
-        assert Thread.holdsLock(buffers);
+        assert lock.isHeldByCurrentThread();
         if (e != null) {
             channelStateFuture.completeExceptionally(e);
         } else {
@@ -294,9 +343,9 @@ public class PipelinedSubpartition extends ResultSubpartition implements Channel
         channelStateFuture = null;
     }
 
-    @GuardedBy("buffers")
+    @GuardedBy("lock")
     private boolean isChannelStateFutureAvailable(long checkpointId) {
-        assert Thread.holdsLock(buffers);
+        assert lock.isHeldByCurrentThread();
         return channelStateFuture != null && channelStateCheckpointId == checkpointId;
     }
 
@@ -314,7 +363,8 @@ public class PipelinedSubpartition extends ResultSubpartition implements Channel
     @Override
     public void alignedBarrierTimeout(long checkpointId) throws IOException {
         int prioritySequenceNumber = DEFAULT_PRIORITY_SEQUENCE_NUMBER;
-        synchronized (buffers) {
+        lock.lock();
+        try {
             // The checkpoint barrier has sent to downstream, so nothing to do.
             if (!isChannelStateFutureAvailable(checkpointId)) {
                 return;
@@ -334,6 +384,8 @@ public class PipelinedSubpartition extends ResultSubpartition implements Channel
 
             // 2. complete the channelStateFuture
             completeChannelStateFuture(inflightBuffers, null);
+        } finally {
+            lock.unlock();
         }
 
         // 3. notify downstream read barrier, it must be called outside the buffers_lock to avoid
@@ -343,14 +395,17 @@ public class PipelinedSubpartition extends ResultSubpartition implements Channel
 
     @Override
     public void abortCheckpoint(long checkpointId, CheckpointException cause) {
-        synchronized (buffers) {
+        lock.lock();
+        try {
             if (isChannelStateFutureAvailable(checkpointId)) {
                 completeChannelStateFuture(null, cause);
             }
+        } finally {
+            lock.unlock();
         }
     }
 
-    @GuardedBy("buffers")
+    @GuardedBy("lock")
     private boolean findInflightBuffersAndMakeBarrierToPriority(
             long checkpointId, List<Buffer> inflightBuffers) throws IOException {
         // 1. record the buffers before barrier as inflightBuffers
@@ -421,7 +476,8 @@ public class PipelinedSubpartition extends ResultSubpartition implements Channel
         // view reference accessible outside the lock, but assigned inside the locked scope
         final PipelinedSubpartitionView view;
 
-        synchronized (buffers) {
+        lock.lock();
+        try {
             if (isReleased) {
                 return;
             }
@@ -443,6 +499,8 @@ public class PipelinedSubpartition extends ResultSubpartition implements Channel
 
             // Make sure that no further buffers are added to the subpartition
             isReleased = true;
+        } finally {
+            lock.unlock();
         }
 
         LOG.debug("{}: Released {}.", parent.getOwningTaskName(), this);
@@ -454,7 +512,8 @@ public class PipelinedSubpartition extends ResultSubpartition implements Channel
 
     @Nullable
     BufferAndBacklog pollBuffer() {
-        synchronized (buffers) {
+        lock.lock();
+        try {
             if (isBlocked) {
                 return null;
             }
@@ -474,20 +533,43 @@ public class PipelinedSubpartition extends ResultSubpartition implements Channel
                         == bufferConsumer.getDataType()) {
                     completeTimeoutableCheckpointBarrier(bufferConsumer);
                 }
-                buffer = buildSliceBuffer(bufferConsumerWithPartialRecordLength);
-
-                checkState(
-                        bufferConsumer.isFinished() || buffers.size() == 1,
-                        "When there are multiple buffers, an unfinished bufferConsumer can not be at the head of the buffers queue.");
+                boolean shouldFinished = false;
+                buffer = bufferConsumer.getBuffer();
+                boolean isDirectHeapBuffer = buffer instanceof DirectHeapBuffer;
+                if (!isDirectHeapBuffer) {
+                    buffer = buildSliceBuffer(bufferConsumerWithPartialRecordLength);
+                    if (!bufferConsumer.isFinished() && buffers.size() != 1) {
+                        LOG.debug(
+                                "When there are multiple buffers, an unfinished buffer consumer can not be at the head of the buffers queue,"
+                                        + " unless the next buffer is direct heap buffer.");
+                        shouldFinished = true;
+                    }
+                }
 
                 if (buffers.size() == 1) {
                     // turn off flushRequested flag if we drained all the available data
                     flushRequested = false;
                 }
 
-                if (bufferConsumer.isFinished()) {
+                if (bufferConsumer.isFinished() || isDirectHeapBuffer || shouldFinished) {
                     requireNonNull(buffers.poll()).getBufferConsumer().close();
                     decreaseBuffersInBacklogUnsafe(bufferConsumer.isBuffer());
+                    if (shouldFinished) {
+                        checkState(
+                                requireNonNull(buffers.peek()).getBufferConsumer().getBuffer()
+                                        instanceof DirectHeapBuffer,
+                                "The next buffer of an unfinished buffer should be direct heap.");
+                    }
+                }
+
+                if (isDirectHeapBuffer) {
+                    int remain = currentSize.addAndGet(-buffer.getSize());
+                    checkState(remain >= 0);
+                    if (remain <= maxBufferSizeInLocalTransport) {
+                        LOG.trace("Current buffer size {} signal the upstream to continue", remain);
+                        notFull.signalAll();
+                    }
+                    break;
                 }
 
                 // if we have an empty finished buffer and the exclusive credit is 0, we just return
@@ -500,7 +582,7 @@ public class PipelinedSubpartition extends ResultSubpartition implements Channel
                     break;
                 }
 
-                if (buffer.readableBytes() > 0) {
+                if (buffer.readableBytes() > 0 || shouldFinished) {
                     break;
                 }
                 buffer.recycleBuffer();
@@ -534,10 +616,12 @@ public class PipelinedSubpartition extends ResultSubpartition implements Channel
                     getBuffersInBacklogUnsafe(),
                     isDataAvailableUnsafe() ? getNextBufferTypeUnsafe() : Buffer.DataType.NONE,
                     sequenceNumber++);
+        } finally {
+            lock.unlock();
         }
     }
 
-    @GuardedBy("buffers")
+    @GuardedBy("lock")
     private void completeTimeoutableCheckpointBarrier(BufferConsumer bufferConsumer) {
         CheckpointBarrier barrier = parseAndCheckTimeoutableCheckpointBarrier(bufferConsumer);
         if (!isChannelStateFutureAvailable(barrier.getId())) {
@@ -548,10 +632,13 @@ public class PipelinedSubpartition extends ResultSubpartition implements Channel
     }
 
     void resumeConsumption() {
-        synchronized (buffers) {
+        lock.lock();
+        try {
             checkState(isBlocked, "Should be blocked by checkpoint.");
 
             isBlocked = false;
+        } finally {
+            lock.unlock();
         }
     }
 
@@ -567,7 +654,8 @@ public class PipelinedSubpartition extends ResultSubpartition implements Channel
     @Override
     public PipelinedSubpartitionView createReadView(
             BufferAvailabilityListener availabilityListener) {
-        synchronized (buffers) {
+        lock.lock();
+        try {
             checkState(!isReleased);
             checkState(
                     readView == null,
@@ -583,6 +671,8 @@ public class PipelinedSubpartition extends ResultSubpartition implements Channel
                     parent.getPartitionId());
 
             readView = new PipelinedSubpartitionView(this, availabilityListener);
+        } finally {
+            lock.unlock();
         }
 
         return readView;
@@ -590,7 +680,8 @@ public class PipelinedSubpartition extends ResultSubpartition implements Channel
 
     public ResultSubpartitionView.AvailabilityWithBacklog getAvailabilityAndBacklog(
             int numCreditsAvailable) {
-        synchronized (buffers) {
+        lock.lock();
+        try {
             boolean isAvailable;
             if (numCreditsAvailable > 0) {
                 isAvailable = isDataAvailableUnsafe();
@@ -599,18 +690,20 @@ public class PipelinedSubpartition extends ResultSubpartition implements Channel
             }
             return new ResultSubpartitionView.AvailabilityWithBacklog(
                     isAvailable, getBuffersInBacklogUnsafe());
+        } finally {
+            lock.unlock();
         }
     }
 
-    @GuardedBy("buffers")
+    @GuardedBy("lock")
     private boolean isDataAvailableUnsafe() {
-        assert Thread.holdsLock(buffers);
+        assert lock.isHeldByCurrentThread();
 
         return !isBlocked && (flushRequested || getNumberOfFinishedBuffers() > 0);
     }
 
     private Buffer.DataType getNextBufferTypeUnsafe() {
-        assert Thread.holdsLock(buffers);
+        assert lock.isHeldByCurrentThread();
 
         final BufferConsumerWithPartialRecordLength first = buffers.peek();
         return first != null ? first.getBufferConsumer().getDataType() : Buffer.DataType.NONE;
@@ -620,8 +713,11 @@ public class PipelinedSubpartition extends ResultSubpartition implements Channel
 
     @Override
     public int getNumberOfQueuedBuffers() {
-        synchronized (buffers) {
+        lock.lock();
+        try {
             return buffers.size();
+        } finally {
+            lock.unlock();
         }
     }
 
@@ -630,9 +726,22 @@ public class PipelinedSubpartition extends ResultSubpartition implements Channel
         if (desirableNewBufferSize < 0) {
             throw new IllegalArgumentException("New buffer size can not be less than zero");
         }
-        synchronized (buffers) {
+        lock.lock();
+        try {
             bufferSize = desirableNewBufferSize;
+        } finally {
+            lock.unlock();
         }
+    }
+
+    @Override
+    boolean isLocalTransport() {
+        return localTransport;
+    }
+
+    @Override
+    void notifyLocalTransport() {
+        localTransport = true;
     }
 
     // ------------------------------------------------------------------------
@@ -644,11 +753,14 @@ public class PipelinedSubpartition extends ResultSubpartition implements Channel
         final boolean finished;
         final boolean hasReadView;
 
-        synchronized (buffers) {
+        lock.lock();
+        try {
             numBuffers = getTotalNumberOfBuffersUnsafe();
             numBytes = getTotalNumberOfBytesUnsafe();
             finished = isFinished;
             hasReadView = readView != null;
+        } finally {
+            lock.unlock();
         }
 
         return String.format(
@@ -671,7 +783,8 @@ public class PipelinedSubpartition extends ResultSubpartition implements Channel
     @Override
     public void flush() {
         final boolean notifyDataAvailable;
-        synchronized (buffers) {
+        lock.lock();
+        try {
             if (buffers.isEmpty() || flushRequested) {
                 return;
             }
@@ -681,6 +794,8 @@ public class PipelinedSubpartition extends ResultSubpartition implements Channel
                     buffers.size() == 1 && buffers.peek().getBufferConsumer().isDataAvailable();
             notifyDataAvailable = !isBlocked && isDataAvailableInUnfinishedBuffer;
             flushRequested = buffers.size() > 1 || isDataAvailableInUnfinishedBuffer;
+        } finally {
+            lock.unlock();
         }
         if (notifyDataAvailable) {
             notifyDataAvailable();
@@ -709,9 +824,9 @@ public class PipelinedSubpartition extends ResultSubpartition implements Channel
         totalNumberOfBytes += buffer.getSize();
     }
 
-    @GuardedBy("buffers")
+    @GuardedBy("lock")
     private void decreaseBuffersInBacklogUnsafe(boolean isBuffer) {
-        assert Thread.holdsLock(buffers);
+        assert lock.isHeldByCurrentThread();
         if (isBuffer) {
             buffersInBacklog--;
         }
@@ -721,9 +836,9 @@ public class PipelinedSubpartition extends ResultSubpartition implements Channel
      * Increases the number of non-event buffers by one after adding a non-event buffer into this
      * subpartition.
      */
-    @GuardedBy("buffers")
+    @GuardedBy("lock")
     private void increaseBuffersInBacklog(BufferConsumer buffer) {
-        assert Thread.holdsLock(buffers);
+        assert lock.isHeldByCurrentThread();
 
         if (buffer != null && buffer.isBuffer()) {
             buffersInBacklog++;
@@ -747,7 +862,7 @@ public class PipelinedSubpartition extends ResultSubpartition implements Channel
         }
     }
 
-    @GuardedBy("buffers")
+    @GuardedBy("lock")
     private boolean shouldNotifyDataAvailable() {
         // Notify only when we added first finished buffer.
         return readView != null
@@ -771,7 +886,7 @@ public class PipelinedSubpartition extends ResultSubpartition implements Channel
     }
 
     private int getNumberOfFinishedBuffers() {
-        assert Thread.holdsLock(buffers);
+        assert lock.isHeldByCurrentThread();
 
         // NOTE: isFinished() is not guaranteed to provide the most up-to-date state here
         // worst-case: a single finished buffer sits around until the next flush() call

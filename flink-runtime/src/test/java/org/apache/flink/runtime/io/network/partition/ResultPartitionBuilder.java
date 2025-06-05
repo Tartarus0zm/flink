@@ -18,6 +18,7 @@
 
 package org.apache.flink.runtime.io.network.partition;
 
+import org.apache.flink.configuration.NettyShuffleEnvironmentOptions;
 import org.apache.flink.runtime.io.disk.BatchShuffleReadBufferPool;
 import org.apache.flink.runtime.io.disk.FileChannelManager;
 import org.apache.flink.runtime.io.disk.NoOpFileChannelManager;
@@ -256,7 +257,11 @@ public class ResultPartitionBuilder {
                         maxOverdraftBuffersPerGate,
                         hybridShuffleSpilledIndexRegionGroupSize,
                         hybridShuffleNumRetainedInMemoryRegionsMax,
-                        Optional.empty());
+                        Optional.empty(),
+                        0,
+                        false,
+                        NettyShuffleEnvironmentOptions.LOCAL_TRANSPORT_MAX_BUFFER_SIZE
+                                .defaultValue());
 
         SupplierWithException<BufferPool, IOException> factory =
                 bufferPoolFactory.orElseGet(

@@ -116,6 +116,12 @@ public class NettyShuffleEnvironmentConfiguration {
 
     private final TieredStorageConfiguration tieredStorageConfiguration;
 
+    private final int recordSizeEstimationInterval;
+
+    private final boolean localTransferWithDeepCopy;
+
+    private final int maxBufferSizeInLocalTransport;
+
     public NettyShuffleEnvironmentConfiguration(
             int numNetworkBuffers,
             int networkBufferSize,
@@ -141,7 +147,10 @@ public class NettyShuffleEnvironmentConfiguration {
             int maxOverdraftBuffersPerGate,
             int hybridShuffleSpilledIndexRegionGroupSize,
             long hybridShuffleNumRetainedInMemoryRegionsMax,
-            @Nullable TieredStorageConfiguration tieredStorageConfiguration) {
+            @Nullable TieredStorageConfiguration tieredStorageConfiguration,
+            int recordSizeEstimationInterval,
+            boolean localTransferWithDeepCopy,
+            int maxBufferSizeInLocalTransport) {
 
         this.numNetworkBuffers = numNetworkBuffers;
         this.networkBufferSize = networkBufferSize;
@@ -169,6 +178,9 @@ public class NettyShuffleEnvironmentConfiguration {
         this.hybridShuffleNumRetainedInMemoryRegionsMax =
                 hybridShuffleNumRetainedInMemoryRegionsMax;
         this.tieredStorageConfiguration = tieredStorageConfiguration;
+        this.recordSizeEstimationInterval = recordSizeEstimationInterval;
+        this.localTransferWithDeepCopy = localTransferWithDeepCopy;
+        this.maxBufferSizeInLocalTransport = maxBufferSizeInLocalTransport;
     }
 
     // ------------------------------------------------------------------------
@@ -275,6 +287,18 @@ public class NettyShuffleEnvironmentConfiguration {
 
     public TieredStorageConfiguration getTieredStorageConfiguration() {
         return tieredStorageConfiguration;
+    }
+
+    public int getRecordSizeEstimationInterval() {
+        return recordSizeEstimationInterval;
+    }
+
+    public boolean isLocalTransferWithDeepCopy() {
+        return localTransferWithDeepCopy;
+    }
+
+    public int getMaxBufferSizeInLocalTransport() {
+        return maxBufferSizeInLocalTransport;
     }
 
     // ------------------------------------------------------------------------
@@ -413,6 +437,18 @@ public class NettyShuffleEnvironmentConfiguration {
                                             NETWORK_HYBRID_SHUFFLE_REMOTE_STORAGE_BASE_PATH))
                             .build();
         }
+        int recordSizeEstimationInterval =
+                configuration.getInteger(
+                        NettyShuffleEnvironmentOptions
+                                .LOCAL_TRANSPORT_RECORD_SIZE_ESTIMATION_INTERVAL);
+
+        boolean localTransferWithDeepCopy =
+                configuration.getBoolean(NettyShuffleEnvironmentOptions.LOCAL_TRANSPORT_DEEP_COPY);
+
+        int maxBufferSizeInLocalTransport =
+                configuration.getInteger(
+                        NettyShuffleEnvironmentOptions.LOCAL_TRANSPORT_MAX_BUFFER_SIZE);
+
         return new NettyShuffleEnvironmentConfiguration(
                 numberOfNetworkBuffers,
                 pageSize,
@@ -438,7 +474,10 @@ public class NettyShuffleEnvironmentConfiguration {
                 maxOverdraftBuffersPerGate,
                 hybridShuffleSpilledIndexSegmentSize,
                 hybridShuffleNumRetainedInMemoryRegionsMax,
-                tieredStorageConfiguration);
+                tieredStorageConfiguration,
+                recordSizeEstimationInterval,
+                localTransferWithDeepCopy,
+                maxBufferSizeInLocalTransport);
     }
 
     /**

@@ -167,7 +167,7 @@ public class BufferBuilder implements AutoCloseable {
      * empty buffer.
      */
     @ThreadSafe
-    interface PositionMarker {
+    public interface PositionMarker {
         int FINISHED_EMPTY = Integer.MIN_VALUE;
 
         int get();

@@ -87,6 +87,12 @@ public class ResultPartitionFactory {
 
     private final Optional<TieredResultPartitionFactory> tieredStorage;
 
+    private final int recordSizeEstimationInterval;
+
+    private final boolean localTransferWithDeepCopy;
+
+    private final int maxBufferSizeInLocalTransport;
+
     public ResultPartitionFactory(
             ResultPartitionManager partitionManager,
             FileChannelManager channelManager,
@@ -106,7 +112,10 @@ public class ResultPartitionFactory {
             int maxOverdraftBuffersPerGate,
             int hybridShuffleSpilledIndexRegionGroupSize,
             long hybridShuffleNumRetainedInMemoryRegionsMax,
-            Optional<TieredResultPartitionFactory> tieredStorage) {
+            Optional<TieredResultPartitionFactory> tieredStorage,
+            int recordSizeEstimationInterval,
+            boolean localTransferWithDeepCopy,
+            int maxBufferSizeInLocalTransport) {
 
         this.partitionManager = partitionManager;
         this.channelManager = channelManager;
@@ -128,6 +137,9 @@ public class ResultPartitionFactory {
         this.hybridShuffleNumRetainedInMemoryRegionsMax =
                 hybridShuffleNumRetainedInMemoryRegionsMax;
         this.tieredStorage = tieredStorage;
+        this.recordSizeEstimationInterval = recordSizeEstimationInterval;
+        this.localTransferWithDeepCopy = localTransferWithDeepCopy;
+        this.maxBufferSizeInLocalTransport = maxBufferSizeInLocalTransport;
     }
 
     public ResultPartition create(
@@ -176,17 +188,25 @@ public class ResultPartitionFactory {
                             maxParallelism,
                             partitionManager,
                             bufferCompressor,
-                            bufferPoolFactory);
+                            bufferPoolFactory,
+                            recordSizeEstimationInterval,
+                            localTransferWithDeepCopy);
 
             for (int i = 0; i < subpartitions.length; i++) {
                 if (type == ResultPartitionType.PIPELINED_APPROXIMATE) {
                     subpartitions[i] =
                             new PipelinedApproximateSubpartition(
-                                    i, configuredNetworkBuffersPerChannel, pipelinedPartition);
+                                    i,
+                                    configuredNetworkBuffersPerChannel,
+                                    pipelinedPartition,
+                                    maxBufferSizeInLocalTransport);
                 } else {
                     subpartitions[i] =
                             new PipelinedSubpartition(
-                                    i, configuredNetworkBuffersPerChannel, pipelinedPartition);
+                                    i,
+                                    configuredNetworkBuffersPerChannel,
+                                    pipelinedPartition,
+                                    maxBufferSizeInLocalTransport);
                 }
             }
 

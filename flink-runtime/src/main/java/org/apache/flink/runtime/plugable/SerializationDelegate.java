@@ -54,6 +54,10 @@ public class SerializationDelegate<T> implements IOReadableWritable {
         this.serializer.serialize(this.instance, out);
     }
 
+    public T deepCopy() {
+        return this.serializer.copy(this.instance);
+    }
+
     @Override
     public void read(DataInputView in) throws IOException {
         throw new IllegalStateException("Deserialization method called on SerializationDelegate.");

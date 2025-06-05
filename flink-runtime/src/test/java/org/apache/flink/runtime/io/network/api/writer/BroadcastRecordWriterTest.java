@@ -62,7 +62,7 @@ public class BroadcastRecordWriterTest extends RecordWriterTest {
 
         final ResultPartition partition = createResultPartition(bufferSize, numberOfChannels);
         final BroadcastRecordWriter<SerializationTestType> writer =
-                new BroadcastRecordWriter<>(partition, -1, "test");
+                new BroadcastRecordWriter<>(partition, -1, "test", false);
         final RecordDeserializer<SerializationTestType> deserializer =
                 new SpillingAdaptiveSpanningRecordDeserializer<>(
                         new String[] {tempFolder.getRoot().getAbsolutePath()});
@@ -126,7 +126,7 @@ public class BroadcastRecordWriterTest extends RecordWriterTest {
         ResultPartition partition = createResultPartition(2 * recordSize, numberOfChannels);
         BufferPool bufferPool = partition.getBufferPool();
         BroadcastRecordWriter<SerializationTestType> writer =
-                new BroadcastRecordWriter<>(partition, -1, "test");
+                new BroadcastRecordWriter<>(partition, -1, "test", false);
 
         // force materialization of both buffers for easier availability tests
         List<Buffer> buffers =

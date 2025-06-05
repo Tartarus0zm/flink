@@ -26,9 +26,13 @@ import org.apache.flink.runtime.io.network.buffer.BufferBuilder;
 import org.apache.flink.runtime.io.network.buffer.BufferCompressor;
 import org.apache.flink.runtime.io.network.buffer.BufferConsumer;
 import org.apache.flink.runtime.io.network.buffer.BufferPool;
+import org.apache.flink.runtime.io.network.buffer.DirectHeapBuffer;
 import org.apache.flink.runtime.metrics.TimerGauge;
 import org.apache.flink.runtime.metrics.groups.TaskIOMetricGroup;
+import org.apache.flink.runtime.plugable.SerializationDelegate;
 import org.apache.flink.util.function.SupplierWithException;
+
+import org.openjdk.jol.info.GraphLayout;
 
 import javax.annotation.Nullable;
 
@@ -67,6 +71,12 @@ public abstract class BufferWritingResultPartition extends ResultPartition {
 
     private long totalWrittenBytes;
 
+    private long estimateRecordSize = -1;
+    private long lastEstimationTime = -1;
+
+    private final int recordSizeEstimationInterval;
+    private final boolean localTransferWithDeepCopy;
+
     public BufferWritingResultPartition(
             String owningTaskName,
             int partitionIndex,
@@ -77,6 +87,32 @@ public abstract class BufferWritingResultPartition extends ResultPartition {
             ResultPartitionManager partitionManager,
             @Nullable BufferCompressor bufferCompressor,
             SupplierWithException<BufferPool, IOException> bufferPoolFactory) {
+        this(
+                owningTaskName,
+                partitionIndex,
+                partitionId,
+                partitionType,
+                subpartitions,
+                numTargetKeyGroups,
+                partitionManager,
+                bufferCompressor,
+                bufferPoolFactory,
+                0,
+                false);
+    }
+
+    public BufferWritingResultPartition(
+            String owningTaskName,
+            int partitionIndex,
+            ResultPartitionID partitionId,
+            ResultPartitionType partitionType,
+            ResultSubpartition[] subpartitions,
+            int numTargetKeyGroups,
+            ResultPartitionManager partitionManager,
+            @Nullable BufferCompressor bufferCompressor,
+            SupplierWithException<BufferPool, IOException> bufferPoolFactory,
+            int recordSizeEstimationInterval,
+            boolean localTransferWithDeepCopy) {
 
         super(
                 owningTaskName,
@@ -91,6 +127,10 @@ public abstract class BufferWritingResultPartition extends ResultPartition {
 
         this.subpartitions = checkNotNull(subpartitions);
         this.unicastBufferBuilders = new BufferBuilder[subpartitions.length];
+        this.recordSizeEstimationInterval = recordSizeEstimationInterval;
+        this.localTransferWithDeepCopy = localTransferWithDeepCopy;
+
+        LOG.info("Using local transfer with deep copy {}.", localTransferWithDeepCopy);
     }
 
     @Override
@@ -167,6 +207,37 @@ public abstract class BufferWritingResultPartition extends ResultPartition {
         }
 
         // partial buffer, full record
+    }
+
+    @Override
+    public <T> void emitRecord(T record, int targetSubpartition) throws IOException {
+        checkState(isSubPartitionLocal(targetSubpartition));
+        checkState(record instanceof SerializationDelegate);
+
+        Object originalRecord;
+        if (localTransferWithDeepCopy) {
+            originalRecord = ((SerializationDelegate<?>) record).deepCopy();
+        } else {
+            originalRecord = ((SerializationDelegate<?>) record).getInstance();
+        }
+
+        if (estimateRecordSize < 0) {
+            estimateRecordSize = GraphLayout.parseInstance(originalRecord).totalSize();
+            lastEstimationTime = System.currentTimeMillis();
+            LOG.debug("Estimated record size is {}", estimateRecordSize);
+        }
+
+        BufferConsumer bufferConsumer =
+                new BufferConsumer(
+                        new DirectHeapBuffer(originalRecord, (int) estimateRecordSize),
+                        (int) estimateRecordSize);
+        addToSubpartition(targetSubpartition, bufferConsumer, 0);
+
+        finishDirectBuffer(bufferConsumer, targetSubpartition);
+
+        if (System.currentTimeMillis() - lastEstimationTime > recordSizeEstimationInterval) {
+            estimateRecordSize = -1;
+        }
     }
 
     @Override
@@ -288,6 +359,14 @@ public abstract class BufferWritingResultPartition extends ResultPartition {
         super.close();
     }
 
+    @Override
+    public boolean isSubPartitionLocal(int index) {
+        checkArgument(
+                index >= 0 && index < subpartitions.length,
+                "Result subpartition index out of range");
+        return subpartitions[index].isLocalTransport();
+    }
+
     private BufferBuilder appendUnicastDataForNewRecord(
             final ByteBuffer record, final int targetSubpartition) throws IOException {
         if (targetSubpartition < 0 || targetSubpartition > unicastBufferBuilders.length) {
@@ -321,7 +400,10 @@ public abstract class BufferWritingResultPartition extends ResultPartition {
     protected int addToSubpartition(
             int targetSubpartition, BufferConsumer bufferConsumer, int partialRecordLength)
             throws IOException {
-        totalWrittenBytes += bufferConsumer.getWrittenBytes();
+        totalWrittenBytes +=
+                bufferConsumer.getBuffer() instanceof DirectHeapBuffer
+                        ? bufferConsumer.getBuffer().getSize()
+                        : bufferConsumer.getWrittenBytes();
         return subpartitions[targetSubpartition].add(bufferConsumer, partialRecordLength);
     }
 
@@ -427,6 +509,21 @@ public abstract class BufferWritingResultPartition extends ResultPartition {
             return bufferBuilder;
         } catch (InterruptedException e) {
             throw new IOException("Interrupted while waiting for buffer");
+        }
+    }
+
+    /**
+     * Updates the bytes of the direct buffer.
+     *
+     * @param bufferConsumer /
+     * @param targetSubpartition /
+     */
+    private void finishDirectBuffer(BufferConsumer bufferConsumer, int targetSubpartition) {
+        if (!bufferConsumer.isRecycled()) {
+            resultPartitionBytes.inc(targetSubpartition, bufferConsumer.getBuffer().getSize());
+            numBytesOut.inc(bufferConsumer.getBuffer().getSize());
+            numBuffersOut.inc();
+            bufferConsumer.close();
         }
     }
 

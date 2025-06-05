@@ -125,6 +125,20 @@ public abstract class ResultSubpartition {
 
     public abstract void bufferSize(int desirableNewBufferSize);
 
+    /**
+     * Whether the subpartition is local transport.
+     *
+     * @return /
+     */
+    boolean isLocalTransport() {
+        return false;
+    }
+
+    /** Notify the subpartition that it is used for local transport. */
+    void notifyLocalTransport() {
+        throw new UnsupportedOperationException();
+    }
+
     // ------------------------------------------------------------------------
 
     /**

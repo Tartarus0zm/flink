@@ -462,6 +462,34 @@ public class NettyShuffleEnvironmentOptions {
                                     + " to a smaller value before you "
                                     + "enable tcp connection reuse.");
 
+    /** Enable local transport serialization. */
+    public static final ConfigOption<Boolean> ENABLE_LOCAL_TRANSPORT_SERIALIZATION =
+            key("taskmanager.network.local-transport.serialization")
+                    .booleanType()
+                    .defaultValue(true)
+                    .withDescription("Enable local transport serialization.");
+
+    /** Enable local transport deep copy. */
+    public static final ConfigOption<Boolean> LOCAL_TRANSPORT_DEEP_COPY =
+            key("taskmanager.network.local-transport.deep-copy")
+                    .booleanType()
+                    .defaultValue(true)
+                    .withDescription("Enable local transport deep copy.");
+
+    /** Max buffer size for local transport. */
+    public static final ConfigOption<Integer> LOCAL_TRANSPORT_MAX_BUFFER_SIZE =
+            key("taskmanager.network.local-transport.max-buffer")
+                    .intType()
+                    .defaultValue(64 * 1024)
+                    .withDescription("Max buffer size for local transport.");
+
+    /** Interval for record size estimation in local transport. */
+    public static final ConfigOption<Integer> LOCAL_TRANSPORT_RECORD_SIZE_ESTIMATION_INTERVAL =
+            key("taskmanager.network.record-size-estimation.interval.ms")
+                    .intType()
+                    .defaultValue(120000)
+                    .withDescription("Interval for record size estimation in local transport.");
+
     // ------------------------------------------------------------------------
     //  Netty Options
     // ------------------------------------------------------------------------

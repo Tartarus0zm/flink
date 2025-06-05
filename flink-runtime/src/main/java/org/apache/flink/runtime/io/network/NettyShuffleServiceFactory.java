@@ -234,7 +234,10 @@ public class NettyShuffleServiceFactory
                         config.getMaxOverdraftBuffersPerGate(),
                         config.getHybridShuffleSpilledIndexRegionGroupSize(),
                         config.getHybridShuffleNumRetainedInMemoryRegionsMax(),
-                        tieredResultPartitionFactory);
+                        tieredResultPartitionFactory,
+                        config.getRecordSizeEstimationInterval(),
+                        config.isLocalTransferWithDeepCopy(),
+                        config.getMaxBufferSizeInLocalTransport());
 
         SingleInputGateFactory singleInputGateFactory =
                 new SingleInputGateFactory(

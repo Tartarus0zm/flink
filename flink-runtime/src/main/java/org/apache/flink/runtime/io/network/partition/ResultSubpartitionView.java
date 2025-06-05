@@ -88,6 +88,8 @@ public interface ResultSubpartitionView {
      */
     default void notifyRequiredSegmentId(int segmentId) {}
 
+    default void notifyLocalTransport() {}
+
     /**
      * Availability of the {@link ResultSubpartitionView} and the backlog in the corresponding
      * {@link ResultSubpartition}.

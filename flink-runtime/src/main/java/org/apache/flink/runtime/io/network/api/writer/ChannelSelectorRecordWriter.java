@@ -54,8 +54,9 @@ public final class ChannelSelectorRecordWriter<T extends IOReadableWritable>
             ChannelSelector<T> channelSelector,
             long timeout,
             String taskName,
-            Configuration config) {
-        super(writer, timeout, taskName);
+            Configuration config,
+            boolean enableSerializationInLocalTransfer) {
+        super(writer, timeout, taskName, enableSerializationInLocalTransfer);
 
         this.channelSelector = checkNotNull(channelSelector);
         this.channelSelector.setup(numberOfChannels);

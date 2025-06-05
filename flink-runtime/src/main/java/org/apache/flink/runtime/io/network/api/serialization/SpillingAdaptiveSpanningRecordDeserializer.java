@@ -21,12 +21,15 @@ package org.apache.flink.runtime.io.network.api.serialization;
 import org.apache.flink.core.io.IOReadableWritable;
 import org.apache.flink.core.memory.MemorySegment;
 import org.apache.flink.runtime.io.network.buffer.Buffer;
+import org.apache.flink.runtime.io.network.buffer.DirectHeapBuffer;
+import org.apache.flink.runtime.plugable.DeserializationDelegate;
 import org.apache.flink.util.CloseableIterator;
 
 import javax.annotation.Nullable;
 
 import java.io.IOException;
 
+import static org.apache.flink.runtime.io.network.api.serialization.RecordDeserializer.DeserializationResult.DIRECT_BUFFER;
 import static org.apache.flink.runtime.io.network.api.serialization.RecordDeserializer.DeserializationResult.INTERMEDIATE_RECORD_FROM_BUFFER;
 import static org.apache.flink.runtime.io.network.api.serialization.RecordDeserializer.DeserializationResult.LAST_RECORD_FROM_BUFFER;
 import static org.apache.flink.runtime.io.network.api.serialization.RecordDeserializer.DeserializationResult.PARTIAL_RECORD;
@@ -64,6 +67,9 @@ public class SpillingAdaptiveSpanningRecordDeserializer<T extends IOReadableWrit
     @Override
     public void setNextBuffer(Buffer buffer) throws IOException {
         currentBuffer = buffer;
+        if (currentBuffer instanceof DirectHeapBuffer) {
+            return;
+        }
 
         int offset = buffer.getMemorySegmentOffset();
         MemorySegment segment = buffer.getMemorySegment();
@@ -99,7 +105,12 @@ public class SpillingAdaptiveSpanningRecordDeserializer<T extends IOReadableWrit
     }
 
     private DeserializationResult readNextRecord(T target) throws IOException {
-        if (nonSpanningWrapper.hasCompleteLength()) {
+        if (currentBuffer instanceof DirectHeapBuffer
+                && target instanceof DeserializationDelegate) {
+            ((DeserializationDelegate) target)
+                    .setInstance(((DirectHeapBuffer) currentBuffer).getRecord());
+            return DIRECT_BUFFER;
+        } else if (nonSpanningWrapper.hasCompleteLength()) {
             return readNonSpanningRecord(target);
 
         } else if (nonSpanningWrapper.hasRemaining()) {
