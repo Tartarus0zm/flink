@@ -22,17 +22,22 @@ import org.apache.flink.configuration.ConfigOption;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.DeploymentOptionsInternal;
 import org.apache.flink.kubernetes.configuration.KubernetesConfigOptions;
+import org.apache.flink.kubernetes.kubeclient.FlinkPod;
 import org.apache.flink.kubernetes.utils.Constants;
 import org.apache.flink.kubernetes.utils.KubernetesUtils;
 
 import io.fabric8.kubernetes.api.model.LocalObjectReference;
+import io.fabric8.kubernetes.api.model.VolumeMount;
 import org.apache.commons.lang3.StringUtils;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import static org.apache.flink.kubernetes.configuration.KubernetesConfigOptions.CONTAINER_IMAGE_PULL_SECRETS;
 import static org.apache.flink.kubernetes.utils.Constants.CONFIG_FILE_LOG4J_NAME;
@@ -226,5 +231,23 @@ public abstract class AbstractKubernetesParameters implements KubernetesParamete
 
     public Integer getIntegerFromConfig(ConfigOption<Integer> key) {
         return flinkConfig.getInteger(key);
+    }
+
+    public List<VolumeMount> getVolumeMountsFromMainContainer(FlinkPod flinkPod) {
+        List<String> initContainerVolumes =
+                new ArrayList<>(
+                        Arrays.asList(
+                                Constants.FLINK_CONF_VOLUME,
+                                Constants.FLINK_APP_DIR_VOLUME,
+                                Constants.FLINK_LOG_DIR_VOLUME));
+        List<String> addVolumes =
+                flinkConfig.get(KubernetesConfigOptions.INIT_CONTAINER_ARTIFACT_ADD_VOLUMES);
+        if (addVolumes != null) {
+            initContainerVolumes.addAll(addVolumes);
+        }
+
+        return flinkPod.getMainContainer().getVolumeMounts().stream()
+                .filter(volumeMount -> initContainerVolumes.contains(volumeMount.getName()))
+                .collect(Collectors.toList());
     }
 }

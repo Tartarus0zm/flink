@@ -25,10 +25,13 @@ import org.apache.flink.kubernetes.configuration.KubernetesConfigOptions;
 import org.apache.flink.kubernetes.utils.KubernetesUtils;
 import org.apache.flink.runtime.clusterframework.ContaineredTaskManagerParameters;
 
+import io.fabric8.kubernetes.api.model.EnvVar;
+
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
@@ -92,6 +95,12 @@ public class KubernetesTaskManagerParameters extends AbstractKubernetesParameter
     @Override
     public Map<String, String> getEnvironments() {
         return this.containeredTaskManagerParameters.taskManagerEnv();
+    }
+
+    public List<EnvVar> getCustomizedEnvs() {
+        return getEnvironments().entrySet().stream()
+                .map(kv -> new EnvVar(kv.getKey(), kv.getValue(), null))
+                .collect(Collectors.toList());
     }
 
     @Override

@@ -20,11 +20,14 @@ package org.apache.flink.runtime.minicluster;
 
 import org.apache.flink.configuration.BlocklistOptions;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.configuration.RestOptions;
 import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.util.Preconditions;
 
 import javax.annotation.Nullable;
+
+import java.time.Duration;
 
 import static org.apache.flink.runtime.minicluster.RpcServiceSharing.SHARED;
 
@@ -132,6 +135,9 @@ public class TestingMiniClusterConfiguration extends MiniClusterConfiguration {
             modifiedConfiguration.setInteger(
                     RestOptions.PORT, modifiedConfiguration.getInteger(RestOptions.PORT, 0));
             modifiedConfiguration.setBoolean(BlocklistOptions.BLOCKLIST_ENABLED, false);
+            modifiedConfiguration.set(
+                    JobManagerOptions.TIMEOUT_CHECK_EXECUTION_STATE_ON_LOST_RESOURCE,
+                    Duration.ofSeconds(1));
 
             return new TestingMiniClusterConfiguration(
                     modifiedConfiguration,

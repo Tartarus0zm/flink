@@ -363,4 +363,15 @@ public class PipelineOptions {
                     .defaultValues("opt/connectors/flink-connector-kafka.jar")
                     .withDescription(
                             "The flink artifacts relative path that needs to be added to the classpath for application mode.");
+
+    /**
+     * Whether to add user artifacts {@link TaskManagerOptions#BLOB_JARS} to the classpath for
+     * application mode.
+     */
+    public static final ConfigOption<Boolean> APPLICATION_CLASSPATH_USER_ARTIFACTS_ENABLED =
+            ConfigOptions.key("pipeline.application-classpath.user-artifacts-enabled")
+                    .booleanType()
+                    .defaultValue(false)
+                    .withDescription(
+                            "Whether to add user artifacts to the classpath for application mode.");
 }

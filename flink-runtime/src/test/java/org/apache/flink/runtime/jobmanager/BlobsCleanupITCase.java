@@ -102,7 +102,7 @@ public class BlobsCleanupITCase extends TestLogger {
                         new MiniClusterResourceConfiguration.Builder()
                                 .setNumberSlotsPerTaskManager(2)
                                 .setNumberTaskManagers(1)
-                                .setConfiguration(configuration)
+                                .setConfiguration(cfg)
                                 .build());
 
         miniClusterResource.before();

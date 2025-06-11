@@ -164,7 +164,7 @@ public class InitTaskManagerDecorator extends AbstractKubernetesStepDecorator {
         // Merge fields
         mainContainerBuilder
                 .addAllToPorts(getContainerPorts())
-                .addAllToEnv(getCustomizedEnvs())
+                .addAllToEnv(kubernetesTaskManagerParameters.getCustomizedEnvs())
                 .addAllToEnv(getYarnEnvs())
                 .addNewEnv()
                 .withName(ENV_FLINK_POD_NODE_ID)
@@ -238,12 +238,6 @@ public class InitTaskManagerDecorator extends AbstractKubernetesStepDecorator {
             }
         }
         return resultEnvVars;
-    }
-
-    private List<EnvVar> getCustomizedEnvs() {
-        return kubernetesTaskManagerParameters.getEnvironments().entrySet().stream()
-                .map(kv -> new EnvVar(kv.getKey(), kv.getValue(), null))
-                .collect(Collectors.toList());
     }
 
     private Optional<EnvVar> getFlinkLogDirEnv() {

@@ -67,6 +67,7 @@ import org.apache.flink.util.concurrent.ScheduledExecutorServiceAdapter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.time.Duration;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
@@ -315,6 +316,9 @@ public class DefaultSchedulerBuilder {
     }
 
     public DefaultScheduler build() throws Exception {
+        jobMasterConfiguration.set(
+                JobManagerOptions.TIMEOUT_CHECK_EXECUTION_STATE_ON_LOST_RESOURCE,
+                Duration.ofSeconds(1));
         return new DefaultScheduler(
                 log,
                 jobGraph,
@@ -366,6 +370,9 @@ public class DefaultSchedulerBuilder {
                     JobManagerOptions.HYBRID_PARTITION_DATA_CONSUME_CONSTRAINT,
                     hybridPartitionDataConsumeConstraint);
         }
+        jobMasterConfiguration.set(
+                JobManagerOptions.TIMEOUT_CHECK_EXECUTION_STATE_ON_LOST_RESOURCE,
+                Duration.ofSeconds(1));
 
         return AdaptiveBatchSchedulerFactory.createScheduler(
                 log,

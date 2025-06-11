@@ -21,6 +21,7 @@ import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.runtime.blob.BlobServer;
 import org.apache.flink.runtime.blob.VoidBlobStore;
 import org.apache.flink.runtime.checkpoint.StandaloneCheckpointRecoveryFactory;
@@ -44,6 +45,8 @@ import org.junit.BeforeClass;
 import org.junit.Rule;
 import org.junit.rules.TemporaryFolder;
 import org.junit.rules.TestName;
+
+import java.time.Duration;
 
 /** Abstract test for the {@link Dispatcher} component. */
 public class AbstractDispatcherTest extends TestLogger {
@@ -98,6 +101,9 @@ public class AbstractDispatcherTest extends TestLogger {
         haServices.setJobResultStore(new EmbeddedJobResultStore());
 
         configuration = new Configuration();
+        configuration.set(
+                JobManagerOptions.TIMEOUT_CHECK_EXECUTION_STATE_ON_LOST_RESOURCE,
+                Duration.ofSeconds(1));
         blobServer =
                 new BlobServer(configuration, temporaryFolder.newFolder(), new VoidBlobStore());
     }

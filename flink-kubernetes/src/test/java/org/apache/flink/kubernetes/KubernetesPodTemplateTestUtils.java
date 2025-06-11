@@ -74,14 +74,17 @@ public class KubernetesPodTemplateTestUtils {
         return new File(podTemplateUrl.getPath());
     }
 
-    public static Container createInitContainer() {
+    public static Container createInitContainer(String component) {
         return new ContainerBuilder()
                 .withName(Constants.KUBERNETES_INIT_CONTAINER_ARTIFACT)
                 .withImage(CONTAINER_IMAGE)
                 .withImagePullPolicy(
                         KubernetesConfigOptions.ImagePullPolicy.IfNotPresent.toString())
                 .withCommand(KubernetesConfigOptions.KUBERNETES_ENTRY_PATH.defaultValue())
-                .withArgs("bash", "-c", Constants.KUBERNETES_INIT_CONTAINER_SCRIPT_PATH)
+                .withArgs(
+                        "bash",
+                        "-c",
+                        Constants.KUBERNETES_INIT_CONTAINER_SCRIPT_PATH + " " + component)
                 .addNewEnv()
                 .withName(Constants.ENV_FLINK_POD_NAME)
                 .withValueFrom(

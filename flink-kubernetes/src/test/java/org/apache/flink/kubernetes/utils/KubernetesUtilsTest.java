@@ -140,7 +140,9 @@ class KubernetesUtilsTest extends KubernetesTestBase {
                         KubernetesPodTemplateTestUtils.TESTING_MAIN_CONTAINER_NAME);
         assertThat(flinkPod.getPodWithoutMainContainer().getSpec().getInitContainers()).hasSize(1);
         assertThat(flinkPod.getPodWithoutMainContainer().getSpec().getInitContainers().get(0))
-                .isEqualTo(KubernetesPodTemplateTestUtils.createInitContainer());
+                .isEqualTo(
+                        KubernetesPodTemplateTestUtils.createInitContainer(
+                                Constants.LABEL_COMPONENT_JOB_MANAGER));
     }
 
     @Test

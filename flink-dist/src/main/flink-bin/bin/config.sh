@@ -187,6 +187,7 @@ CACHE_AGENT_STORE_TYPE_HDFS="HDFS"                              # File stored as
 # Kwai kws kauth path to request
 declare -A DEFAULT_KWS_AUTH_PATH=(["HB1"]="/rest/platformSecurity/buildCredential" ["HB2"]="/rest/hb2/platformSecurity/buildCredential" ["HN1"]="/rest/hn/platformSecurity/buildCredential" ["SGP"]="/rest/sgp/platformSecurity/buildCredential")
 DEFAULT_JOB_MANAGER_LIVENESS_PROBE_TIMEOUT_SECONDS=3
+DEFAULT_APPLICATION_CLASSPATH_USER_ARTIFACTS_ENABLED="false"
 
 ########################################################################################################################
 # CONFIG KEYS: The default values can be overwritten by the following keys in conf/flink-conf.yaml
@@ -227,6 +228,9 @@ KEY_CACHE_AGENT_HTTP_RETRY_TIMES="cache-agent.http.retry.times"
 KEY_JOB_BLOB_JARS="pipeline.blob-jars"
 KEY_JOB_HDFS_JARS="pipeline.hdfs-jars"
 KEY_JOB_MANAGER_LIVENESS_PROBE_TIMEOUT_SECONDS="kubernetes.jobmanager.liveness-probe.timeout-seconds"
+KEY_APPLICATION_CLASSPATH_USER_ARTIFACTS_ENABLED="pipeline.application-classpath.user-artifacts-enabled"
+KEY_USER_BLOB_JARS="taskmanager.user-blob-jars"
+KEY_USER_HDFS_JARS="taskmanager.user-hdfs-jars"
 
 ########################################################################################################################
 # PATHS AND CONFIG
@@ -495,6 +499,7 @@ if [ -z "${APP_DIR}" ]; then
 
     if [[ -z "$LOCAL_DIRS" && -n "${APP_DIR}" ]]; then
         LOCAL_DIRS="$APP_DIR/appcache"
+        USER_JARS_DIR="$APP_DIR/$_FLINK_POD_NAME/hdfs-files"
     fi
 fi
 
@@ -556,6 +561,22 @@ fi
 
 if [ -z "$JOB_MANAGER_LIVENESS_PROBE_TIMEOUT_SECONDS" ]; then
     JOB_MANAGER_LIVENESS_PROBE_TIMEOUT_SECONDS=$(readFromConfig ${KEY_JOB_MANAGER_LIVENESS_PROBE_TIMEOUT_SECONDS} "$DEFAULT_JOB_MANAGER_LIVENESS_PROBE_TIMEOUT_SECONDS" "$YAML_CONF")
+fi
+
+if [ -z "$APPLICATION_CLASSPATH_USER_ARTIFACTS_ENABLED" ]; then
+    APPLICATION_CLASSPATH_USER_ARTIFACTS_ENABLED=$(readFromConfig ${KEY_APPLICATION_CLASSPATH_USER_ARTIFACTS_ENABLED} "$DEFAULT_APPLICATION_CLASSPATH_USER_ARTIFACTS_ENABLED" "$YAML_CONF")
+fi
+
+if [[ "$APPLICATION_CLASSPATH_USER_ARTIFACTS_ENABLED" = "true" && -z "$USER_JARS" ]]; then
+    if [ "$CACHE_AGENT_STORE_TYPE" = "$CACHE_AGENT_STORE_TYPE_BLOBSTORE" ]; then
+        USER_JARS=$(readFromConfig ${KEY_USER_BLOB_JARS} "" "$YAML_CONF")
+    else
+        USER_JARS=$(readFromConfig ${KEY_USER_HDFS_JARS} "" "$YAML_CONF")
+    fi
+fi
+
+if [[ "$APPLICATION_CLASSPATH_USER_ARTIFACTS_ENABLED" = "true" && -z "$USER_JARS_CLASSPATH" ]]; then
+    USER_JARS_CLASSPATH="$LOCAL_DIRS:$USER_JARS_DIR"
 fi
 
 # Auxiliary function which extracts the name of host from a line which
@@ -767,6 +788,37 @@ postRequest() {
     done
 
     return "$response"
+}
+
+getHdfsFileCheckSum() {
+    local hdfs_url=$1
+    local result=$(hdfs dfs -checksum "$hdfs_url" | grep -oE '[0-9a-f]{56}' | cut -c 25-)
+    (echo >&2 hdfs dfs -checksum "$hdfs_url" "result checksum: $result")
+    echo "$result"
+}
+
+getFileFromCacheAgent() {
+    local job_files=$1
+    local target_dir=$2
+    retry=0
+    IFS=',' read -ra jobJarArtifacts <<<"$job_files"
+    for jobJarArtifact in "${jobJarArtifacts[@]}"; do
+        IFS='@' read -r request_url checksum <<<"$jobJarArtifact"
+        if [ "$CACHE_AGENT_STORE_TYPE" = "$CACHE_AGENT_STORE_TYPE_HDFS" ]; then
+            checksum=$(getHdfsFileCheckSum "$request_url")
+        fi
+        jar_name=$(basename "$request_url")
+        if [[ -e "$target_dir/$jar_name" ]]; then
+            echo "The file already exists $target_dir/$jar_name"
+            continue
+        fi
+        app_id=$(echo "$_FLINK_POD_NAME" | grep -o 'application-[0-9]\+-[0-9]\+')
+        request_body="{\"applicationId\":\"$app_id\",\"podName\":\"$_FLINK_POD_NAME\",\"user\":\"$HADOOP_USER_NAME\",\"storeType\":\"$CACHE_AGENT_STORE_TYPE\",\"visibility\":\"$CACHE_AGENT_VISIBILITY\",\"requestUrl\":\"$request_url\",\"checkSum\":\"$checksum\",\"linkName\":\"$jar_name\",\"targetDir\":\"$target_dir\",\"resourceType\":\"$CACHE_AGENT_RESOURCE_TYPE\"}"
+        echo "request body: $request_body"
+
+        # Send a POST request to get the kws sign
+        postRequest "$CACHE_AGENT_HTTP_REQUEST_PROPERTY" "$request_body" "$CACHE_AGENT_ADDRESS" "$CACHE_AGENT_HTTP_RETRY_TIMES" 0.5
+    done
 }
 
 

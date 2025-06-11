@@ -18,6 +18,7 @@
 package org.apache.flink.runtime.jobmaster.utils;
 
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.core.failure.FailureEnricher;
 import org.apache.flink.runtime.blocklist.BlocklistHandler;
 import org.apache.flink.runtime.blocklist.NoOpBlocklistHandler;
@@ -50,6 +51,7 @@ import org.apache.flink.runtime.scheduler.ExecutionGraphInfo;
 import org.apache.flink.runtime.shuffle.ShuffleMaster;
 import org.apache.flink.runtime.shuffle.ShuffleTestUtils;
 
+import java.time.Duration;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.concurrent.CompletableFuture;
@@ -189,6 +191,9 @@ public class JobMasterBuilder {
     }
 
     public JobMaster createJobMaster() throws Exception {
+        configuration.set(
+                JobManagerOptions.TIMEOUT_CHECK_EXECUTION_STATE_ON_LOST_RESOURCE,
+                Duration.ofSeconds(1));
         final JobMasterConfiguration jobMasterConfiguration =
                 JobMasterConfiguration.fromConfiguration(configuration);
 

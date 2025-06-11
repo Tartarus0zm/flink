@@ -89,7 +89,8 @@ public abstract class KubernetesFactoryWithPodTemplateTestBase extends Kubernete
                 .containsExactly(
                         // The expected init container is defined in the
                         // test/resources/testing-pod-template.yaml.
-                        KubernetesPodTemplateTestUtils.createInitContainer());
+                        KubernetesPodTemplateTestUtils.createInitContainer(
+                                Constants.LABEL_COMPONENT_JOB_MANAGER));
     }
 
     @Test

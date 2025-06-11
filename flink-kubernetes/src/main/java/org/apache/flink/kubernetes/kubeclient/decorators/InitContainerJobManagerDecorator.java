@@ -29,12 +29,8 @@ import io.fabric8.kubernetes.api.model.Container;
 import io.fabric8.kubernetes.api.model.ContainerBuilder;
 import io.fabric8.kubernetes.api.model.EnvVarSourceBuilder;
 import io.fabric8.kubernetes.api.model.PodBuilder;
-import io.fabric8.kubernetes.api.model.VolumeMount;
 
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
-import java.util.stream.Collectors;
 
 import static org.apache.flink.kubernetes.utils.Constants.API_VERSION;
 import static org.apache.flink.util.Preconditions.checkNotNull;
@@ -94,7 +90,8 @@ public class InitContainerJobManagerDecorator extends AbstractKubernetesStepDeco
                 .withImagePullPolicy(imagePullPolicy)
                 .withCommand(kubernetesJobManagerParameters.getContainerEntrypoint())
                 .withArgs(getInitCommandArgs())
-                .addAllToVolumeMounts(getVolumeMountsFromMainContainer(flinkPod))
+                .addAllToVolumeMounts(
+                        kubernetesJobManagerParameters.getVolumeMountsFromMainContainer(flinkPod))
                 .addAllToEnv(kubernetesJobManagerParameters.getCustomizedEnvVars())
                 .addNewEnv()
                 .withName(Constants.ENV_FLINK_POD_NAME)
@@ -106,28 +103,10 @@ public class InitContainerJobManagerDecorator extends AbstractKubernetesStepDeco
                 .build();
     }
 
-    private List<VolumeMount> getVolumeMountsFromMainContainer(FlinkPod flinkPod) {
-        List<String> initContainerVolumes =
-                new ArrayList<>(
-                        Arrays.asList(
-                                Constants.FLINK_CONF_VOLUME,
-                                Constants.FLINK_APP_DIR_VOLUME,
-                                Constants.FLINK_LOG_DIR_VOLUME));
-        List<String> addVolumes =
-                kubernetesJobManagerParameters
-                        .getFlinkConfiguration()
-                        .get(KubernetesConfigOptions.INIT_CONTAINER_ARTIFACT_ADD_VOLUMES);
-        if (addVolumes != null) {
-            initContainerVolumes.addAll(addVolumes);
-        }
-
-        return flinkPod.getMainContainer().getVolumeMounts().stream()
-                .filter(volumeMount -> initContainerVolumes.contains(volumeMount.getName()))
-                .collect(Collectors.toList());
-    }
-
     private List<String> getInitCommandArgs() {
         return KubernetesUtils.getStartCommandWithBashWrapper(
-                Constants.KUBERNETES_INIT_CONTAINER_SCRIPT_PATH);
+                Constants.KUBERNETES_INIT_CONTAINER_SCRIPT_PATH
+                        + " "
+                        + Constants.LABEL_COMPONENT_JOB_MANAGER);
     }
 }

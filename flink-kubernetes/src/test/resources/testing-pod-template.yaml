@@ -33,7 +33,7 @@ spec:
       imagePullPolicy: IfNotPresent
       # Use wget or other tools to get user jars from remote storage
       command: [ "/bin/tini", "--" ]
-      args: [ 'bash', '-c', "/opt/flink/bin/kubernetes-init-container.sh"]
+      args: [ 'bash', '-c', "/opt/flink/bin/kubernetes-init-container.sh jobmanager"]
       env:
         - name: _FLINK_POD_NAME
           valueFrom:

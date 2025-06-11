@@ -92,7 +92,9 @@ public class InitContainerJobManagerDecoratorTest extends KubernetesJobManagerTe
         assertThat(initContainer.getArgs())
                 .isEqualTo(
                         KubernetesUtils.getStartCommandWithBashWrapper(
-                                Constants.KUBERNETES_INIT_CONTAINER_SCRIPT_PATH));
+                                Constants.KUBERNETES_INIT_CONTAINER_SCRIPT_PATH
+                                        + " "
+                                        + Constants.LABEL_COMPONENT_JOB_MANAGER));
     }
 
     @Test

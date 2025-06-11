@@ -250,6 +250,10 @@ public class MiniClusterConfiguration {
                 }
             }
 
+            modifiedConfiguration.set(
+                    JobManagerOptions.TIMEOUT_CHECK_EXECUTION_STATE_ON_LOST_RESOURCE,
+                    Duration.ofSeconds(1));
+
             return new MiniClusterConfiguration(
                     modifiedConfiguration,
                     numTaskManagers,

@@ -16,31 +16,7 @@
 #  See the License for the specific language governing permissions and
 # limitations under the License.
 ################################################################################
-
-getHdfsFileCheckSum() {
-    local hdfs_url=$1
-    local result=$(hdfs dfs -checksum "$hdfs_url" | grep -oE '[0-9a-f]{56}' | cut -c 25-)
-    (echo >&2 hdfs dfs -checksum "$hdfs_url" "result checksum: $result")
-    echo "$result"
-}
-
-getFileFromCacheAgent() {
-    retry=0
-    IFS=',' read -ra jobJarArtifacts <<<"$JOB_JARS"
-    for jobJarArtifact in "${jobJarArtifacts[@]}"; do
-        IFS='@' read -r request_url checksum <<<"$jobJarArtifact"
-        if [ "$CACHE_AGENT_STORE_TYPE" = "$CACHE_AGENT_STORE_TYPE_HDFS" ]; then
-            checksum=$(getHdfsFileCheckSum "$request_url")
-        fi
-        jar_name=$(basename "$request_url")
-        app_id=$(echo "$_FLINK_POD_NAME" | grep -o 'application-[0-9]\+-[0-9]\+')
-        request_body="{\"applicationId\":\"$app_id\",\"podName\":\"$_FLINK_POD_NAME\",\"user\":\"$HADOOP_USER_NAME\",\"storeType\":\"$CACHE_AGENT_STORE_TYPE\",\"visibility\":\"$CACHE_AGENT_VISIBILITY\",\"requestUrl\":\"$request_url\",\"checkSum\":\"$checksum\",\"linkName\":\"$jar_name\",\"targetDir\":\"$LOCAL_DIRS\",\"resourceType\":\"$CACHE_AGENT_RESOURCE_TYPE\"}"
-        echo "request body: $request_body"
-
-        # Send a POST request to get the kws sign
-        postRequest "$CACHE_AGENT_HTTP_REQUEST_PROPERTY" "$request_body" "$CACHE_AGENT_ADDRESS" "$CACHE_AGENT_HTTP_RETRY_TIMES" 0.5
-    done
-}
+USAGE="Usage: kubernetes-init-container.sh jobmanger|taskmanager"
 
 bin=$(dirname "$0")
 bin=$(
@@ -48,7 +24,11 @@ bin=$(
     pwd
 )
 
-export CLUSTER_COMPONENT=jobmanager
+export CLUSTER_COMPONENT=$1
+if [[ "$CLUSTER_COMPONENT" != "jobmanager" && "$CLUSTER_COMPONENT" != "taskmanager" ]]; then
+    echo "Unknown cluster component $CLUSTER_COMPONENT. $USAGE"
+    exit 1
+fi
 
 . "$bin"/config.sh
 
@@ -62,15 +42,26 @@ FLINK_LOG_PREFIX="${FLINK_LOG_DIR}/init-container"
 out="${FLINK_LOG_PREFIX}.out"
 
 if [ "${STD_REDIRECT_TO_FILE}" == "true" ]; then
-  # disable console appender to avoid redundant logs in out file
-  log_setting=("-Dconsole.log.level=OFF" "${log_setting[@]}")
-  exec 1>"${out}" 2>&1
+    # disable console appender to avoid redundant logs in out file
+    log_setting=("-Dconsole.log.level=OFF" "${log_setting[@]}")
+    exec 1>"${out}" 2>&1
 fi
 
-mkdir -p "${LOCAL_DIRS}"
-echo "mkdir appcache dir $LOCAL_DIRS"
+if [ ! -d "$LOCAL_DIRS" ]; then
+    mkdir -p "$LOCAL_DIRS"
+    echo "mkdir appcache dir $LOCAL_DIRS"
+fi
 
-getFileFromCacheAgent
+getFileFromCacheAgent "$JOB_JARS" "$LOCAL_DIRS"
+
+if [ "$APPLICATION_CLASSPATH_USER_ARTIFACTS_ENABLED" = "true" ]; then
+    if [ ! -d "$USER_JARS_DIR" ]; then
+        mkdir -p "$USER_JARS_DIR"
+        echo "mkdir user jars dir $USER_JARS_DIR"
+    fi
+
+    getFileFromCacheAgent "$USER_JARS" "$USER_JARS_DIR"
+fi
 
 if [[ $INIT_CONTAINER_PROCESS_MODE = "DEBUG" ]]; then
     echo "DEBUG mode"

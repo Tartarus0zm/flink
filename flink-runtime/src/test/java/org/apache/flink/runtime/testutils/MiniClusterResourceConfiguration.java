@@ -22,11 +22,14 @@ import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.AkkaOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.HighAvailabilityOptions;
+import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.configuration.UnmodifiableConfiguration;
 import org.apache.flink.runtime.highavailability.nonha.embedded.HaLeadershipControl;
 import org.apache.flink.runtime.minicluster.MiniCluster;
 import org.apache.flink.runtime.minicluster.RpcServiceSharing;
 import org.apache.flink.util.Preconditions;
+
+import java.time.Duration;
 
 /** Mini cluster resource configuration object. */
 public class MiniClusterResourceConfiguration {
@@ -134,6 +137,9 @@ public class MiniClusterResourceConfiguration {
         }
 
         public MiniClusterResourceConfiguration build() {
+            configuration.set(
+                    JobManagerOptions.TIMEOUT_CHECK_EXECUTION_STATE_ON_LOST_RESOURCE,
+                    Duration.ofSeconds(1));
             return new MiniClusterResourceConfiguration(
                     configuration,
                     numberTaskManagers,
