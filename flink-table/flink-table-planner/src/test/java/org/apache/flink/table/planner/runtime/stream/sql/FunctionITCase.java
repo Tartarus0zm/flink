@@ -31,6 +31,7 @@ import org.apache.flink.table.api.Table;
 import org.apache.flink.table.api.TableEnvironment;
 import org.apache.flink.table.api.TableResult;
 import org.apache.flink.table.api.ValidationException;
+import org.apache.flink.table.api.config.TableConfigOptions;
 import org.apache.flink.table.api.dataview.MapView;
 import org.apache.flink.table.catalog.Catalog;
 import org.apache.flink.table.catalog.CatalogFunction;
@@ -53,12 +54,15 @@ import org.apache.flink.table.types.inference.TypeInference;
 import org.apache.flink.table.types.inference.TypeStrategies;
 import org.apache.flink.table.types.logical.RawType;
 import org.apache.flink.types.Row;
+import org.apache.flink.types.RowKind;
+import org.apache.flink.util.CloseableIterator;
 import org.apache.flink.util.CollectionUtil;
 import org.apache.flink.util.FlinkRuntimeException;
 import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.StringUtils;
 import org.apache.flink.util.UserClassLoaderJarTestUtils;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -67,9 +71,12 @@ import java.math.BigDecimal;
 import java.nio.ByteBuffer;
 import java.time.DayOfWeek;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Random;
@@ -1165,6 +1172,53 @@ public class FunctionITCase extends StreamingTestBase {
     }
 
     @Test
+    public void testSumAggregateFunction() throws Exception {
+        tEnv().getConfig()
+                .set(
+                        TableConfigOptions
+                                .KWAI_TABLE_CONF_FLINK_SQL_FUNCTION_SIGNATURE_VERIFICATION,
+                        false);
+        final List<Row> sourceData =
+                Arrays.asList(Row.of(1), Row.of(2), Row.of(3), Row.of(4), Row.of(5), Row.of(6));
+
+        TestCollectionTableFactory.reset();
+        TestCollectionTableFactory.initData(sourceData);
+        String ddl =
+                "CREATE TABLE SourceTable(\n"
+                        + "\t\ta INT NOT NULL"
+                        + ") WITH (\n"
+                        + "\t'connector' = 'COLLECTION',\n"
+                        + "  'bounded' = 'false'\n"
+                        + ")";
+        tEnv().executeSql(ddl);
+        tEnv().createTemporaryFunction(
+                        "SumObjectAggregateFunction", SumObjectAggregateFunction.class);
+
+        String sql =
+                "SELECT a%2, SumObjectAggregateFunction(a) as sum_result FROM SourceTable GROUP BY a%2";
+        TableResult tableResult = tEnv().executeSql(sql);
+
+        Map<Object, Row> latestByKey = new HashMap<>();
+
+        for (CloseableIterator<Row> it = tableResult.collect(); it.hasNext(); ) {
+            Row row = it.next();
+            if (row.getKind() == RowKind.UPDATE_AFTER) {
+                Object key = row.getField(0);
+                latestByKey.put(key, row);
+            }
+        }
+
+        List<Row> finalResult = new ArrayList<>(latestByKey.values());
+
+        List<Row> expected =
+                Arrays.asList(
+                        Row.ofKind(RowKind.UPDATE_AFTER, 0, 12),
+                        Row.ofKind(RowKind.UPDATE_AFTER, 1, 9));
+
+        assertThat(finalResult).containsExactlyInAnyOrderElementsOf(expected);
+    }
+
+    @Test
     public void testLookupTableFunction() throws ExecutionException, InterruptedException {
         final List<Row> sourceData = Arrays.asList(Row.of("Bob"), Row.of("Alice"));
 
@@ -1360,9 +1414,301 @@ public class FunctionITCase extends StreamingTestBase {
                 "drop function lowerUdf");
     }
 
+    @Test
+    public void testUdfWithObjectParameter() {
+        tEnv().getConfig()
+                .set(
+                        TableConfigOptions
+                                .KWAI_TABLE_CONF_FLINK_SQL_FUNCTION_SIGNATURE_VERIFICATION,
+                        false);
+        List<Row> sourceData =
+                Arrays.asList(
+                        Row.of(1, "1000"),
+                        Row.of(2, "1"),
+                        Row.of(3, "2000"),
+                        Row.of(1, "2"),
+                        Row.of(2, "3000"));
+        TestCollectionTableFactory.reset();
+        TestCollectionTableFactory.initData(sourceData);
+
+        String ddl =
+                "CREATE TABLE SourceTable(\n"
+                        + "\t\ta INT NOT NULL,\n"
+                        + "  \tb STRING NOT NULL\n"
+                        + ") WITH (\n"
+                        + "\t'connector' = 'COLLECTION',\n"
+                        + "  'bounded' = 'false'\n"
+                        + ")";
+        tEnv().executeSql(ddl);
+        tEnv().createTemporarySystemFunction("FlexibleParamSum", FlexibleParamSum.class);
+        tEnv().createTemporarySystemFunction(
+                        "FlexibleParamSumObject", FlexibleParamSumObject.class);
+        tEnv().createTemporarySystemFunction("FlexibleParamSumHint", FlexibleParamSumHint.class);
+        String sql =
+                "select a, b, FlexibleParamSum(a, b, 'ssss') as c, "
+                        + "FlexibleParamSumObject(a, b, 'ssss') as d, "
+                        + "FlexibleParamSumHint(a, b, 'ssss') as e from SourceTable";
+        final List<Row> expectedRows =
+                Arrays.asList(
+                        Row.of(1, "1000", 1005, 1005, 1005),
+                        Row.of(2, "1", 7, 7, 7),
+                        Row.of(3, "2000", 2007, 2007, 2007),
+                        Row.of(1, "2", 7, 7, 7),
+                        Row.of(2, "3000", 3006, 3006, 3006));
+        TableResult tableResult = tEnv().executeSql(sql);
+        final List<Row> actualRows = CollectionUtil.iteratorToList(tableResult.collect());
+        assertThat(actualRows).isEqualTo(expectedRows);
+    }
+
+    @Test
+    public void testUdfWithObjectMapParameter() {
+        tEnv().getConfig()
+                .set(
+                        TableConfigOptions
+                                .KWAI_TABLE_CONF_FLINK_SQL_FUNCTION_SIGNATURE_VERIFICATION,
+                        false);
+        List<Row> sourceData =
+                Arrays.asList(
+                        Row.of(1, "1000"),
+                        Row.of(2, "1"),
+                        Row.of(3, "2000"),
+                        Row.of(1, "2"),
+                        Row.of(2, "3000"));
+        TestCollectionTableFactory.reset();
+        TestCollectionTableFactory.initData(sourceData);
+        final List<Row> expectedRows =
+                Arrays.asList(
+                        Row.of(1, "1000", 1004),
+                        Row.of(2, "1", 6),
+                        Row.of(3, "2000", 2006),
+                        Row.of(1, "2", 6),
+                        Row.of(2, "3000", 3005));
+        String ddl =
+                "CREATE TABLE SourceTable(\n"
+                        + "\t\ta INT NOT NULL,\n"
+                        + "  \tb STRING NOT NULL\n"
+                        + ") WITH (\n"
+                        + "\t'connector' = 'COLLECTION',\n"
+                        + "  'bounded' = 'false'\n"
+                        + ")";
+        tEnv().executeSql(ddl);
+        tEnv().createTemporarySystemFunction("FlexibleMapParamSum", FlexibleMapParamSum.class);
+        tEnv().createTemporarySystemFunction("StrToMapTransform", StrToMapTransform.class);
+        String str = "{\"1\":4, \"2\":2, \"3\":3}";
+        String sql =
+                "SELECT a, b, FlexibleMapParamSum(a, b, StrToMapTransform('"
+                        + str
+                        + "')) FROM SourceTable";
+        TableResult tableResult = tEnv().executeSql(sql);
+        final List<Row> actualRows = CollectionUtil.iteratorToList(tableResult.collect());
+        assertThat(actualRows).isEqualTo(expectedRows);
+    }
+
+    @Test
+    public void testTempCatalogFunctionsUsingObjectMap() {
+        tEnv().getConfig()
+                .set(
+                        TableConfigOptions
+                                .KWAI_TABLE_CONF_FLINK_SQL_FUNCTION_SIGNATURE_VERIFICATION,
+                        false);
+        List<Row> sourceData =
+                Arrays.asList(
+                        Row.of(1, "1000"),
+                        Row.of(2, "1"),
+                        Row.of(3, "2000"),
+                        Row.of(1, "2"),
+                        Row.of(2, "3000"));
+        TestCollectionTableFactory.reset();
+        TestCollectionTableFactory.initData(sourceData);
+        final List<Row> expectedRows =
+                Arrays.asList(
+                        Row.of(1, "1000", 1004),
+                        Row.of(2, "1", 6),
+                        Row.of(3, "2000", 2006),
+                        Row.of(1, "2", 6),
+                        Row.of(2, "3000", 3005));
+        String ddl =
+                "CREATE TABLE SourceTable(\n"
+                        + "\t\ta INT NOT NULL,\n"
+                        + "  \tb STRING NOT NULL\n"
+                        + ") WITH (\n"
+                        + "\t'connector' = 'COLLECTION',\n"
+                        + "  'bounded' = 'false'\n"
+                        + ")";
+        tEnv().executeSql(ddl);
+        tEnv().createTemporaryFunction("FlexibleMapParamSum", FlexibleMapParamSum.class);
+        tEnv().createTemporaryFunction("StrToMapTransform", StrToMapTransform.class);
+        String str = "{\"1\":4, \"2\":2, \"3\":3}";
+        String sql =
+                "SELECT a, b, FlexibleMapParamSum(a, b, StrToMapTransform('"
+                        + str
+                        + "')) FROM SourceTable";
+        TableResult tableResult = tEnv().executeSql(sql);
+        final List<Row> actualRows = CollectionUtil.iteratorToList(tableResult.collect());
+        assertThat(actualRows).isEqualTo(expectedRows);
+    }
+
+    @Test
+    public void testDynamicTableObjectFunction() throws Exception {
+        tEnv().getConfig()
+                .set(
+                        TableConfigOptions
+                                .KWAI_TABLE_CONF_FLINK_SQL_FUNCTION_SIGNATURE_VERIFICATION,
+                        false);
+        final List<Row> expectedRows =
+                Arrays.asList(
+                        Row.of("Test is a String"),
+                        Row.of("42 is a Integer"),
+                        Row.of("Test2 is a String"));
+        TestCollectionTableFactory.reset();
+
+        tEnv().createTemporaryFunction(
+                        "DynamicObjectTableFunction", DynamicObjectTableFunction.class);
+        TableResult tableResult =
+                tEnv().executeSql(
+                                "SELECT T1.s FROM TABLE(DynamicObjectTableFunction('Test')) AS T1(s) "
+                                        + "UNION ALL "
+                                        + "SELECT T2.i FROM TABLE(DynamicObjectTableFunction(42)) AS T2(i)"
+                                        + "UNION ALL "
+                                        + "SELECT T3.i FROM TABLE(DynamicObjectTableFunction('Test2')) AS T3(i)");
+        final List<Row> actualRows = CollectionUtil.iteratorToList(tableResult.collect());
+        assertThat(actualRows).isEqualTo(expectedRows);
+    }
+
+    @Test
+    public void testCustomFunctionCompositionWithAggregation() throws Exception {
+        tEnv().getConfig()
+                .set(
+                        TableConfigOptions
+                                .KWAI_TABLE_CONF_FLINK_SQL_FUNCTION_SIGNATURE_VERIFICATION,
+                        false);
+
+        List<Row> sourceData =
+                Arrays.asList(
+                        Row.of(1, "1", "{\"a\":1,\"b\":2}"),
+                        Row.of(10, "10", "{\"x\":10,\"y\":20,\"z\":30}"),
+                        Row.of(100, "100", "{\"k1\":1,\"k2\":2}"));
+
+        TestCollectionTableFactory.reset();
+        TestCollectionTableFactory.initData(sourceData);
+
+        String ddl =
+                "CREATE TABLE SourceTable(\n"
+                        + "   a INT NOT NULL,\n"
+                        + "   b STRING NOT NULL,\n"
+                        + "   jsonMap STRING NOT NULL\n"
+                        + ") WITH (\n"
+                        + "    'connector' = 'COLLECTION',\n"
+                        + "    'bounded' = 'false'\n"
+                        + ")";
+        tEnv().executeSql(ddl);
+
+        tEnv().createTemporaryFunction(
+                        "DynamicObjectTableFunction", DynamicObjectTableFunction.class);
+        tEnv().createTemporaryFunction("StrToMapTransform", StrToMapTransform.class);
+        tEnv().createTemporaryFunction("FlexibleMapParamSum", FlexibleMapParamSum.class);
+        tEnv().createTemporaryFunction(
+                        "SumObjectAggregateFunction", SumObjectAggregateFunction.class);
+
+        String sql =
+                "SELECT kind_desc, SumObjectAggregateFunction(sumVal) AS agg_sumVal "
+                        + "FROM ( "
+                        + "    SELECT "
+                        + "        T.dtf_result AS kind_desc, "
+                        + "        FlexibleMapParamSum(SourceTable.a, SourceTable.b, StrToMapTransform(SourceTable.jsonMap)) AS sumVal "
+                        + "    FROM SourceTable, LATERAL TABLE(DynamicObjectTableFunction(SourceTable.a)) AS T(dtf_result) "
+                        + ") "
+                        + "GROUP BY kind_desc";
+
+        TableResult tableResult = tEnv().executeSql(sql);
+        List<Row> actual = CollectionUtil.iteratorToList(tableResult.collect());
+        List<Row> expected =
+                Arrays.asList(
+                        Row.of("1 is a Integer", 4),
+                        Row.of("10 is a Integer", 23),
+                        Row.of("100 is a Integer", 202));
+
+        assertThat(actual).containsExactlyInAnyOrderElementsOf(expected);
+    }
+
     // --------------------------------------------------------------------------------------------
     // Test functions
     // --------------------------------------------------------------------------------------------
+
+    /**
+     * A user-defined scalar function that sums an integer and a string representation of an
+     * integer, and then adds a value based on the third parameter's type.
+     */
+    public static class FlexibleParamSum extends ScalarFunction {
+        public int eval(int a, String b, Object c) {
+            if (c instanceof Integer) {
+                return a + Integer.parseInt(b) + (Integer) c;
+            } else {
+                return a + Integer.parseInt(b) + c.toString().length();
+            }
+        }
+    }
+
+    /**
+     * A user-defined scalar function that sums an integer and a string representation of an
+     * integer, and then adds a value based on the third parameter's type. The third parameter is
+     * annotated with {@code @DataTypeHint(inputGroup = InputGroup.ANY)} to indicate that it can
+     * accept any data type.
+     */
+    public static class FlexibleParamSumObject extends ScalarFunction {
+        public int eval(int a, String b, @DataTypeHint(inputGroup = InputGroup.ANY) Object c) {
+            if (c instanceof Integer) {
+                return a + Integer.parseInt(b) + (Integer) c;
+            } else {
+                return a + Integer.parseInt(b) + c.toString().length();
+            }
+        }
+    }
+
+    /**
+     * A user-defined scalar function that sums an integer and a string representation of an
+     * integer, and then adds a value based on the third parameter's type. This class uses
+     * {@code @FunctionHint} annotations to provide type hints for different input and output types.
+     */
+    @FunctionHint(
+            input = {@DataTypeHint("INT"), @DataTypeHint("STRING"), @DataTypeHint("INT")},
+            output = @DataTypeHint("INT"))
+    @FunctionHint(
+            input = {@DataTypeHint("INT"), @DataTypeHint("STRING"), @DataTypeHint("STRING")},
+            output = @DataTypeHint("INT"))
+    public static class FlexibleParamSumHint extends ScalarFunction {
+        public int eval(int a, String b, Object c) {
+            if (c instanceof Integer) {
+                return a + Integer.parseInt(b) + (Integer) c;
+            } else {
+                return a + Integer.parseInt(b) + c.toString().length();
+            }
+        }
+    }
+
+    /** A user-defined scalar function that converts a JSON string to a map of key-value pairs. */
+    public static class StrToMapTransform extends ScalarFunction {
+        private static final ObjectMapper objectMapper = new ObjectMapper();
+
+        public Map<String, Object> eval(String jsonStr) {
+            try {
+                Map<String, Object> resultMap = objectMapper.readValue(jsonStr, Map.class);
+                return resultMap;
+            } catch (Exception e) {
+                throw new RuntimeException("Failed to parse JSON string to Map", e);
+            }
+        }
+    }
+
+    /**
+     * A user-defined scalar function that sums an integer, a string representation of an integer,
+     * and the size of a map.
+     */
+    public static class FlexibleMapParamSum extends ScalarFunction {
+        public int eval(int a, String b, Map<String, Object> map) {
+            return a + Integer.parseInt(b) + map.size();
+        }
+    }
 
     /** A function to convert boolean to int. */
     public static class BoolToInt extends ScalarFunction {
@@ -1505,6 +1851,18 @@ public class FunctionITCase extends StreamingTestBase {
                 collect(null);
             } else {
                 collect(i);
+            }
+        }
+    }
+
+    /** Dynamic table function that returns different results based on the input object type. */
+    public static class DynamicObjectTableFunction extends TableFunction<Object> {
+        public void eval(Object s) {
+            if (s instanceof Integer) {
+                collect(s + " is a Integer");
+            }
+            if (s instanceof String) {
+                collect(s + " is a String");
             }
         }
     }
@@ -1666,6 +2024,41 @@ public class FunctionITCase extends StreamingTestBase {
                     .map(Objects::toString)
                     .sorted()
                     .collect(Collectors.joining(", "));
+        }
+    }
+
+    /** An accumulator class used to store the accumulated sum. */
+    public static class SumAccumulator {
+        public int sum = 0;
+    }
+
+    /**
+     * Accumulates a new value into the accumulator.
+     *
+     * <p>If the value is a `Number`, it converts the value to an integer and adds it to the sum. If
+     * the value is a `String`, it calculates the length of the string and adds it to the sum.
+     *
+     * <p>The accumulator object The value to be accumulated
+     */
+    public static class SumObjectAggregateFunction
+            extends AggregateFunction<Object, SumAccumulator> {
+
+        @Override
+        public Integer getValue(SumAccumulator accumulator) {
+            return accumulator.sum;
+        }
+
+        @Override
+        public SumAccumulator createAccumulator() {
+            return new SumAccumulator();
+        }
+
+        public void accumulate(SumAccumulator acc, Object value) {
+            if (value instanceof Number) {
+                acc.sum += ((Number) value).intValue();
+            } else if (value instanceof String) {
+                acc.sum += value.toString().length();
+            }
         }
     }
 

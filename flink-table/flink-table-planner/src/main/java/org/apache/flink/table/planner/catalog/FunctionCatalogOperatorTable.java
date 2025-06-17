@@ -19,19 +19,25 @@
 package org.apache.flink.table.planner.catalog;
 
 import org.apache.flink.annotation.Internal;
+import org.apache.flink.configuration.Configuration;
 import org.apache.flink.table.api.ValidationException;
+import org.apache.flink.table.api.config.TableConfigOptions;
 import org.apache.flink.table.catalog.ContextResolvedFunction;
 import org.apache.flink.table.catalog.ContextResolvedProcedure;
 import org.apache.flink.table.catalog.DataTypeFactory;
 import org.apache.flink.table.catalog.FunctionCatalog;
 import org.apache.flink.table.catalog.UnresolvedIdentifier;
+import org.apache.flink.table.functions.AggregateFunction;
 import org.apache.flink.table.functions.AggregateFunctionDefinition;
 import org.apache.flink.table.functions.BuiltInFunctionDefinition;
 import org.apache.flink.table.functions.FunctionDefinition;
 import org.apache.flink.table.functions.FunctionIdentifier;
 import org.apache.flink.table.functions.FunctionKind;
+import org.apache.flink.table.functions.ScalarFunction;
 import org.apache.flink.table.functions.ScalarFunctionDefinition;
+import org.apache.flink.table.functions.TableFunction;
 import org.apache.flink.table.functions.TableFunctionDefinition;
+import org.apache.flink.table.functions.UserDefinedFunctionHelper;
 import org.apache.flink.table.planner.calcite.FlinkTypeFactory;
 import org.apache.flink.table.planner.calcite.RexFactory;
 import org.apache.flink.table.planner.functions.bridging.BridgingSqlAggFunction;
@@ -64,16 +70,19 @@ public class FunctionCatalogOperatorTable implements SqlOperatorTable {
     private final DataTypeFactory dataTypeFactory;
     private final FlinkTypeFactory typeFactory;
     private final RexFactory rexFactory;
+    private final Configuration configuration;
 
     public FunctionCatalogOperatorTable(
             FunctionCatalog functionCatalog,
             DataTypeFactory dataTypeFactory,
             FlinkTypeFactory typeFactory,
-            RexFactory rexFactory) {
+            RexFactory rexFactory,
+            Configuration configuration) {
         this.functionCatalog = functionCatalog;
         this.dataTypeFactory = dataTypeFactory;
         this.typeFactory = typeFactory;
         this.rexFactory = rexFactory;
+        this.configuration = configuration;
     }
 
     @Override
@@ -111,6 +120,10 @@ public class FunctionCatalogOperatorTable implements SqlOperatorTable {
             @Nullable SqlFunctionCategory category, ContextResolvedFunction resolvedFunction) {
         final FunctionDefinition definition = resolvedFunction.getDefinition();
         final FunctionIdentifier identifier = resolvedFunction.getIdentifier().orElse(null);
+        Boolean isSignatureVerificationCompatible =
+                configuration.get(
+                        TableConfigOptions
+                                .KWAI_TABLE_CONF_FLINK_SQL_FUNCTION_SIGNATURE_VERIFICATION);
         // legacy
         if (definition instanceof AggregateFunctionDefinition) {
             return convertAggregateFunction(identifier, (AggregateFunctionDefinition) definition);
@@ -122,7 +135,44 @@ public class FunctionCatalogOperatorTable implements SqlOperatorTable {
                 && category.isTableFunction()) {
             return convertTableFunction(identifier, (TableFunctionDefinition) definition);
         }
+
+        boolean isUserDefinedFunction = category == SqlFunctionCategory.USER_DEFINED_FUNCTION;
+        boolean isUserDefinedTableFunction =
+                category == SqlFunctionCategory.USER_DEFINED_TABLE_FUNCTION;
+        boolean isUserFunction =
+                category != null && !(definition instanceof BuiltInFunctionDefinition);
+
+        if (!isSignatureVerificationCompatible && isUserFunction) {
+            // Signature verification is explicitly disabled.
+            // Fallback to legacy logic to construct SQL functions.
+            if (definition instanceof ScalarFunction && isUserDefinedFunction) {
+                return convertScalarFunction(
+                        identifier,
+                        new ScalarFunctionDefinition(
+                                definition.toString(), (ScalarFunction) definition));
+            } else if (definition instanceof TableFunction && isUserDefinedTableFunction) {
+                return convertTableFunction(
+                        identifier,
+                        new TableFunctionDefinition(
+                                definition.toString(),
+                                (TableFunction) definition,
+                                UserDefinedFunctionHelper.getReturnTypeOfTableFunction(
+                                        (TableFunction) definition)));
+            } else if (definition instanceof AggregateFunction && isUserDefinedFunction) {
+                return convertAggregateFunction(
+                        identifier,
+                        new AggregateFunctionDefinition(
+                                definition.toString(),
+                                (AggregateFunction) definition,
+                                UserDefinedFunctionHelper.getReturnTypeOfAggregateFunction(
+                                        (AggregateFunction) definition),
+                                UserDefinedFunctionHelper.getAccumulatorTypeOfAggregateFunction(
+                                        (AggregateFunction) definition)));
+            }
+        }
+
         // new stack
+        // Default logic for signature verification
         return convertToBridgingSqlFunction(category, resolvedFunction);
     }
 

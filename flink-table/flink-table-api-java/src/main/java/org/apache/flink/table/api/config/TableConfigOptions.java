@@ -30,6 +30,7 @@ import org.apache.flink.table.catalog.Catalog;
 
 import java.util.List;
 
+import static org.apache.flink.configuration.ConfigConstants.KWAI_TABLE_CONF_PREFIX;
 import static org.apache.flink.configuration.ConfigOptions.key;
 import static org.apache.flink.configuration.description.TextElement.text;
 
@@ -124,6 +125,14 @@ public class TableConfigOptions {
                             "When printing the query results to the client console, this parameter determines the number of characters shown on screen before truncating. "
                                     + "This only applies to columns with variable-length types (e.g. CHAR, VARCHAR, STRING) in the streaming mode. "
                                     + "Fixed-length types are printed in the batch mode using a deterministic column width.");
+
+    @Documentation.TableOption(execMode = Documentation.ExecMode.BATCH_STREAMING)
+    public static final ConfigOption<Boolean>
+            KWAI_TABLE_CONF_FLINK_SQL_FUNCTION_SIGNATURE_VERIFICATION =
+                    key(KWAI_TABLE_CONF_PREFIX + "flink.sql.function.signature.verification")
+                            .defaultValue(true)
+                            .withDescription(
+                                    "Whether to enable signature verification for UDF/UDTF/UDAF.");
 
     // ------------------------------------------------------------------------------------------
     // Options for plan handling

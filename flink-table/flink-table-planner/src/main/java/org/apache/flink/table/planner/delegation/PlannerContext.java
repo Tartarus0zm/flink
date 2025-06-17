@@ -344,7 +344,8 @@ public class PlannerContext {
                         context.getFunctionCatalog(),
                         context.getCatalogManager().getDataTypeFactory(),
                         typeFactory,
-                        context.getRexFactory()),
+                        context.getRexFactory(),
+                        context.getTableConfig().getConfiguration()),
                 FlinkSqlOperatorTable.instance(context.isBatchMode()));
     }
 }
