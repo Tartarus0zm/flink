@@ -39,9 +39,9 @@
 
 		<!-- Table/SQL dependencies -->
 		<file>
-			<source>../flink-table/flink-table-planner/target/flink-table-planner_${scala.binary.version}-${project.version}.jar</source>
+			<source>../flink-table/flink-table-planner-loader/target/flink-table-planner-loader-${project.version}.jar</source>
 			<outputDirectory>opt/</outputDirectory>
-			<destName>flink-table-planner_${scala.binary.version}.jar</destName>
+			<destName>flink-table-planner-loader-${project.version}.jar</destName>
 			<fileMode>0644</fileMode>
 		</file>
 		<file>
