@@ -148,6 +148,7 @@ import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.FlinkExpectedException;
 import org.apache.flink.util.KubernetesCommonUtils;
+import org.apache.flink.util.KwaiConstants;
 import org.apache.flink.util.OptionalConsumer;
 import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.SerializedValue;
@@ -187,6 +188,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
@@ -315,6 +317,9 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 
     private final Map<JobID, ReusableTaskComponents> reusableTaskComponentsMap = new HashMap<>();
 
+    private static final boolean RETAIN_TM_ON_DEBUG =
+            Boolean.parseBoolean(System.getenv(KwaiConstants.ENV_KWAI_RETAIN_TM_ON_DEBUG));
+
     public TaskExecutor(
             RpcService rpcService,
             TaskManagerConfiguration taskManagerConfiguration,
@@ -390,6 +395,32 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
 
         this.sharedResources = taskExecutorServices.getSharedResources();
         this.shuffleDescriptorsCache = taskExecutorServices.getShuffleDescriptorCache();
+        if (RETAIN_TM_ON_DEBUG) {
+            detectMainThreadLive();
+            ScheduledExecutorService singleExecutor = Executors.newSingleThreadScheduledExecutor();
+            detectOtherThreadLive(singleExecutor);
+        }
+    }
+
+    private void detectOtherThreadLive(ScheduledExecutorService sampleExecutor) {
+        sampleExecutor.schedule(
+                () -> {
+                    log.debug("Detecting other thread live.");
+                    detectOtherThreadLive(sampleExecutor);
+                },
+                5,
+                TimeUnit.SECONDS);
+    }
+
+    private void detectMainThreadLive() {
+        getMainThreadExecutor()
+                .schedule(
+                        () -> {
+                            log.debug("Detecting main thread live.");
+                            detectMainThreadLive();
+                        },
+                        5,
+                        TimeUnit.SECONDS);
     }
 
     private HeartbeatManager<Void, TaskExecutorHeartbeatPayload>
@@ -2573,7 +2604,13 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
         }
 
         // The fatal error handler implementation should make sure that this call is non-blocking
-        fatalErrorHandler.onFatalError(t);
+        if (!RETAIN_TM_ON_DEBUG) {
+            fatalErrorHandler.onFatalError(t);
+        } else {
+            log.warn(
+                    "Fatal error occurred in TaskExecutor {}, but we are in debug mode, just lot it.",
+                    getAddress());
+        }
     }
 
     // ------------------------------------------------------------------------

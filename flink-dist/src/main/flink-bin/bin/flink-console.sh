@@ -228,21 +228,19 @@ initKwsEnv
 
 echo "Starting $SERVICE as a console application on host $HOSTNAME."
 echo "FLINK_ENV_JAVA_OPTS: $FLINK_ENV_JAVA_OPTS"
-echo "classpath: `manglePathList "$FLINK_TM_CLASSPATH:$SQL_GATEWAY_CLASSPATH:$INTERNAL_HADOOP_CLASSPATHS:$USER_JARS_CLASSPATH"`"
-echo "start command: " "$JAVA_RUN" $JVM_ARGS ${FLINK_ENV_JAVA_OPTS} "${log_setting[@]}" -classpath "`manglePathList "$FLINK_TM_CLASSPATH:$SQL_GATEWAY_CLASSPATH:$INTERNAL_HADOOP_CLASSPATHS:$USER_JARS_CLASSPATH"`" ${CLASS_TO_RUN} "${ARGS[@]}"
+
+all_classpath="$(manglePathList "$FLINK_TM_CLASSPATH:$SQL_GATEWAY_CLASSPATH:$INTERNAL_HADOOP_CLASSPATHS:$USER_JARS_CLASSPATH")"
+echo "classpath: $all_classpath"
+
+#start_command="$JAVA_RUN $JVM_ARGS $FLINK_ENV_JAVA_OPTS ${log_setting[*]} -classpath $all_classpath $CLASS_TO_RUN ${ARGS[*]}"
+start_command=("$JAVA_RUN" $JVM_ARGS ${FLINK_ENV_JAVA_OPTS} "${log_setting[@]}" -classpath "$all_classpath" "$CLASS_TO_RUN" "${ARGS[@]}")
+echo "start command: " "${start_command[@]}"
 
 if [[ $PROCESS_MODE = "DEBUG" ]]; then
     echo "DEBUG mode"
-    index_to_filter=0
-    if [[ $1 = "bash" && $2 = "-c" ]]; then
-        index_to_filter=3
-    fi
+    "${start_command[@]}" &
 
-    eval "$JAVA_RUN" $JVM_ARGS ${FLINK_ENV_JAVA_OPTS} "${log_setting[@]}" -classpath "$(manglePathList "$FLINK_TM_CLASSPATH:$SQL_GATEWAY_CLASSPATH:$INTERNAL_HADOOP_CLASSPATHS:$USER_JARS_CLASSPATH")" ${CLASS_TO_RUN} "${ARGS[@]:$index_to_filter}" &
-
-    while true; do
-        sleep 36000
-    done
+    tail -f /dev/null
 else
-    exec "$JAVA_RUN" $JVM_ARGS ${FLINK_ENV_JAVA_OPTS} "${log_setting[@]}" -classpath "$(manglePathList "$FLINK_TM_CLASSPATH:$SQL_GATEWAY_CLASSPATH:$INTERNAL_HADOOP_CLASSPATHS:$USER_JARS_CLASSPATH")" ${CLASS_TO_RUN} "${ARGS[@]}"
+    exec "${start_command[@]}"
 fi

@@ -86,5 +86,6 @@ public class KwaiConstants {
 
     public static final String ENV_KUAISHOU_APP_NAME = "KUAISHOU_BIGDATA_APPNAME";
     public static final String ENV_KWAI_CLUSTER = "kwai-cluster";
+    public static final String ENV_KWAI_RETAIN_TM_ON_DEBUG = "RETAIN_TM_ON_DEBUG";
     /** kwai env config end. */
 }

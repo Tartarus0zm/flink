@@ -90,6 +90,7 @@ class HeartbeatManagerSenderImpl<I, O> extends HeartbeatManagerImpl<I, O> implem
     }
 
     private void requestHeartbeat(HeartbeatMonitor<O> heartbeatMonitor) {
+        log.debug("Request heartbeat for {}.", heartbeatMonitor.getHeartbeatTargetId());
         O payload = getHeartbeatListener().retrievePayload(heartbeatMonitor.getHeartbeatTargetId());
         final HeartbeatTarget<O> heartbeatTarget = heartbeatMonitor.getHeartbeatTarget();
 
