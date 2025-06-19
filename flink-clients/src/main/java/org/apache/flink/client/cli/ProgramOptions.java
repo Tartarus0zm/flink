@@ -19,14 +19,18 @@
 package org.apache.flink.client.cli;
 
 import org.apache.flink.api.common.ExecutionConfig;
+import org.apache.flink.configuration.CacheAgentOptions;
 import org.apache.flink.configuration.ConfigUtils;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.CoreOptions;
 import org.apache.flink.configuration.DeploymentOptions;
+import org.apache.flink.configuration.GlobalConfiguration;
 import org.apache.flink.configuration.PipelineOptions;
 import org.apache.flink.runtime.jobgraph.SavepointRestoreSettings;
 
 import org.apache.commons.cli.CommandLine;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.net.MalformedURLException;
 import java.net.URL;
@@ -48,7 +52,7 @@ import static org.apache.flink.client.cli.ProgramOptionsUtils.isPythonEntryPoint
 
 /** Base class for command line options that refer to a JAR file program. */
 public class ProgramOptions extends CommandLineOptions {
-
+    private static final Logger LOG = LoggerFactory.getLogger(ProgramOptions.class);
     private String jarFilePath;
 
     protected String entryPointClass;
@@ -82,12 +86,24 @@ public class ProgramOptions extends CommandLineOptions {
 
         this.programArgs = extractProgramArgs(line);
 
+        Configuration configuration = GlobalConfiguration.loadConfiguration();
+        Boolean isUseBlob = configuration.get(CacheAgentOptions.BLOB_ENABLE);
+
         List<URL> classpaths = new ArrayList<URL>();
         if (line.hasOption(CLASSPATH_OPTION.getOpt())) {
             for (String path : line.getOptionValues(CLASSPATH_OPTION.getOpt())) {
                 try {
                     classpaths.add(new URL(path));
                 } catch (MalformedURLException e) {
+                    // Skip invalid classpath if blob is enabled and path contains a single "@",
+                    // A invalid BLOB path typically follows the format: ${blobKey}@${etag},
+                    // for example:
+                    // kwaistream/rc_udf/blob/-1/wangzilong06/20250616_150518/udf-signature-test-1.0-SNAPSHOT.jar@27995a47b293df3a89712c716690c78c-2
+                    // otherwise throw exception
+                    if (isUseBlob && path.split("@").length == 2) {
+                        LOG.warn("Skip invalid blob path: {}", path);
+                        continue;
+                    }
                     throw new CliArgsException("Bad syntax for classpath: " + path);
                 }
             }
