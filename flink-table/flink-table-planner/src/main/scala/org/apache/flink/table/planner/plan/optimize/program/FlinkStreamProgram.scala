@@ -18,7 +18,7 @@
 package org.apache.flink.table.planner.plan.optimize.program
 
 import org.apache.flink.configuration.ReadableConfig
-import org.apache.flink.table.api.config.OptimizerConfigOptions
+import org.apache.flink.table.api.config.{OptimizerConfigOptions, TableConfigOptions}
 import org.apache.flink.table.planner.plan.nodes.FlinkConventions
 import org.apache.flink.table.planner.plan.rules.FlinkStreamRuleSets
 import org.apache.flink.table.planner.plan.rules.logical.EventTimeTemporalJoinRewriteRule
@@ -43,7 +43,7 @@ object FlinkStreamProgram {
 
   def buildProgram(tableConfig: ReadableConfig): FlinkChainedProgram[StreamOptimizeContext] = {
     val chainedProgram = new FlinkChainedProgram[StreamOptimizeContext]()
-
+    val isEnableProjectMerge = tableConfig.get(TableConfigOptions.PROJECT_MERGE_ENABLED)
     // rewrite sub-queries to joins
     chainedProgram.addLast(
       SUBQUERY_REWRITE,
@@ -135,7 +135,7 @@ object FlinkStreamProgram {
       FlinkHepRuleSetProgramBuilder.newBuilder
         .setHepRulesExecutionType(HEP_RULES_EXECUTION_TYPE.RULE_SEQUENCE)
         .setHepMatchOrder(HepMatchOrder.BOTTOM_UP)
-        .add(FlinkStreamRuleSets.DEFAULT_REWRITE_RULES)
+        .add(FlinkStreamRuleSets.getDefaultRewriteRules(isEnableProjectMerge))
         .build()
     )
 
@@ -236,7 +236,7 @@ object FlinkStreamProgram {
       FlinkHepRuleSetProgramBuilder.newBuilder
         .setHepRulesExecutionType(HEP_RULES_EXECUTION_TYPE.RULE_COLLECTION)
         .setHepMatchOrder(HepMatchOrder.BOTTOM_UP)
-        .add(FlinkStreamRuleSets.PROJECT_RULES)
+        .add(FlinkStreamRuleSets.getProjectRules(isEnableProjectMerge))
         .build()
     )
 
@@ -244,7 +244,7 @@ object FlinkStreamProgram {
     chainedProgram.addLast(
       LOGICAL,
       FlinkVolcanoProgramBuilder.newBuilder
-        .add(FlinkStreamRuleSets.LOGICAL_OPT_RULES)
+        .add(FlinkStreamRuleSets.getLogicalOptRule(isEnableProjectMerge))
         .setRequiredOutputTraits(Array(FlinkConventions.LOGICAL))
         .build()
     )
@@ -258,7 +258,7 @@ object FlinkStreamProgram {
           FlinkHepRuleSetProgramBuilder.newBuilder
             .setHepRulesExecutionType(HEP_RULES_EXECUTION_TYPE.RULE_SEQUENCE)
             .setHepMatchOrder(HepMatchOrder.BOTTOM_UP)
-            .add(FlinkStreamRuleSets.LOGICAL_REWRITE)
+            .add(FlinkStreamRuleSets.getLogicalRewriteRules(isEnableProjectMerge))
             .build())
         .addProgram(
           FlinkHepRuleSetProgramBuilder.newBuilder
@@ -276,7 +276,7 @@ object FlinkStreamProgram {
     chainedProgram.addLast(
       PHYSICAL,
       FlinkVolcanoProgramBuilder.newBuilder
-        .add(FlinkStreamRuleSets.PHYSICAL_OPT_RULES)
+        .add(FlinkStreamRuleSets.getPhysicalOptRules(isEnableProjectMerge))
         .setRequiredOutputTraits(Array(FlinkConventions.STREAM_PHYSICAL))
         .build()
     )

@@ -134,6 +134,13 @@ public class TableConfigOptions {
                             .withDescription(
                                     "Whether to enable signature verification for UDF/UDTF/UDAF.");
 
+    @Documentation.TableOption(execMode = Documentation.ExecMode.STREAMING)
+    public static final ConfigOption<Boolean> PROJECT_MERGE_ENABLED =
+            key(KWAI_TABLE_CONF_PREFIX + "project.merge.enabled")
+                    .booleanType()
+                    .defaultValue(true)
+                    .withDescription("Whether to enable the rule of project merge");
+
     // ------------------------------------------------------------------------------------------
     // Options for plan handling
     // ------------------------------------------------------------------------------------------

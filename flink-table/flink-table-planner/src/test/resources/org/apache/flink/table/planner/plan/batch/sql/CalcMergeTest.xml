@@ -191,4 +191,87 @@ Calc(select=[a, c], where=[(CAST(c AS BIGINT) > 10)])
 ]]>
     </Resource>
   </TestCase>
+	<TestCase name="testCalcMergeWithProjectMerge">
+		<Resource name="sql">
+			<![CDATA[SELECT
+  a,
+  b,
+  c,
+  d,
+  CASE
+    WHEN d = 0 THEN TRUE
+    WHEN d = 1 THEN FALSE
+  END AS e
+FROM (
+  SELECT
+    a,
+    b,
+    c,
+    CASE
+      WHEN a % 2 = 0 THEN 0
+      ELSE 1
+    END AS d
+  FROM (
+    SELECT a, b, c
+    FROM MyTable
+  ) InnerLayer
+) MidLayer]]>
+		</Resource>
+		<Resource name="ast">
+			<![CDATA[
+LogicalProject(a=[$0], b=[$1], c=[$2], d=[$3], e=[OR(=($3, 0), AND(null, <>($3, 1)))])
++- LogicalProject(a=[$0], b=[$1], c=[$2], d=[CASE(=(MOD($0, 2), 0), 0, 1)])
+   +- LogicalProject(a=[$0], b=[$1], c=[$2])
+      +- LogicalTableScan(table=[[default_catalog, default_database, MyTable]])
+]]>
+		</Resource>
+		<Resource name="optimized exec plan">
+			<![CDATA[
+Calc(select=[a, b, c, CASE((MOD(a, 2) = 0), 0, 1) AS d, ((CASE((MOD(a, 2) = 0), 0, 1) = 0) OR (null:BOOLEAN AND (CASE((MOD(a, 2) = 0), 0, 1) <> 1))) AS e])
++- TableSourceScan(table=[[default_catalog, default_database, MyTable]], fields=[a, b, c])
+]]>
+		</Resource>
+	</TestCase>
+
+	<TestCase name="testCalcMergeWithoutProjectMerge">
+		<Resource name="sql">
+			<![CDATA[SELECT
+  a,
+  b,
+  c,
+  d,
+  CASE
+    WHEN d = 0 THEN TRUE
+    WHEN d = 1 THEN FALSE
+  END AS e
+FROM (
+  SELECT
+    a,
+    b,
+    c,
+    CASE
+      WHEN a % 2 = 0 THEN 0
+      ELSE 1
+    END AS d
+  FROM (
+    SELECT a, b, c
+    FROM MyTable
+  ) InnerLayer
+) MidLayer]]>
+		</Resource>
+		<Resource name="ast">
+			<![CDATA[
+LogicalProject(a=[$0], b=[$1], c=[$2], d=[$3], e=[OR(=($3, 0), AND(null, <>($3, 1)))])
++- LogicalProject(a=[$0], b=[$1], c=[$2], d=[CASE(=(MOD($0, 2), 0), 0, 1)])
+   +- LogicalProject(a=[$0], b=[$1], c=[$2])
+      +- LogicalTableScan(table=[[default_catalog, default_database, MyTable]])
+]]>
+		</Resource>
+		<Resource name="optimized exec plan">
+			<![CDATA[
+Calc(select=[a, b, c, CASE((MOD(a, 2) = 0), 0, 1) AS d, ((CASE((MOD(a, 2) = 0), 0, 1) = 0) OR (null:BOOLEAN AND (CASE((MOD(a, 2) = 0), 0, 1) <> 1))) AS e])
++- TableSourceScan(table=[[default_catalog, default_database, MyTable]], fields=[a, b, c])
+]]>
+		</Resource>
+	</TestCase>
 </Root>

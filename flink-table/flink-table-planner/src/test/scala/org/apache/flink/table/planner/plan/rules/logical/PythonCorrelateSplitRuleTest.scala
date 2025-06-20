@@ -39,7 +39,7 @@ class PythonCorrelateSplitRuleTest extends TableTestBase {
     programs.addLast(
       "logical",
       FlinkVolcanoProgramBuilder.newBuilder
-        .add(FlinkStreamRuleSets.LOGICAL_OPT_RULES)
+        .add(FlinkStreamRuleSets.getLogicalOptRule())
         .setRequiredOutputTraits(Array(FlinkConventions.LOGICAL))
         .build()
     )
@@ -48,7 +48,7 @@ class PythonCorrelateSplitRuleTest extends TableTestBase {
       FlinkHepRuleSetProgramBuilder.newBuilder
         .setHepRulesExecutionType(HEP_RULES_EXECUTION_TYPE.RULE_SEQUENCE)
         .setHepMatchOrder(HepMatchOrder.BOTTOM_UP)
-        .add(FlinkStreamRuleSets.LOGICAL_REWRITE)
+        .add(FlinkStreamRuleSets.getLogicalRewriteRules())
         .build()
     )
     util.replaceStreamProgram(programs)

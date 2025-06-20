@@ -47,7 +47,7 @@ class PythonMapMergeRuleTest extends TableTestBase {
       FlinkHepRuleSetProgramBuilder.newBuilder
         .setHepRulesExecutionType(HEP_RULES_EXECUTION_TYPE.RULE_SEQUENCE)
         .setHepMatchOrder(HepMatchOrder.BOTTOM_UP)
-        .add(FlinkStreamRuleSets.LOGICAL_REWRITE)
+        .add(FlinkStreamRuleSets.getLogicalRewriteRules())
         .build()
     )
     util.replaceBatchProgram(programs)

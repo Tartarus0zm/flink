@@ -18,6 +18,7 @@
 
 package org.apache.flink.table.planner.plan.common;
 
+import org.apache.flink.table.api.config.TableConfigOptions;
 import org.apache.flink.table.planner.runtime.utils.JavaUserDefinedScalarFunctions;
 import org.apache.flink.table.planner.utils.TableTestBase;
 import org.apache.flink.table.planner.utils.TableTestUtil;
@@ -112,5 +113,65 @@ public abstract class CalcMergeTestBase extends TableTestBase {
     public void testCalcMergeWithNonDeterministicNestedExpr() {
         util.verifyExecPlan(
                 "SELECT a, a1 FROM (SELECT a, substr(cast(random_udf(a) as varchar), 1, 2) AS a1 FROM MyTable) t WHERE a1 > '10'");
+    }
+
+    @Test
+    public void testCalcMergeWithProjectMerge() {
+        String sql =
+                "SELECT\n"
+                        + "  a,\n"
+                        + "  b,\n"
+                        + "  c,\n"
+                        + "  d,\n"
+                        + "  CASE\n"
+                        + "    WHEN d = 0 THEN TRUE\n"
+                        + "    WHEN d = 1 THEN FALSE\n"
+                        + "  END AS e\n"
+                        + "FROM (\n"
+                        + "  SELECT\n"
+                        + "    a,\n"
+                        + "    b,\n"
+                        + "    c,\n"
+                        + "    CASE\n"
+                        + "      WHEN a % 2 = 0 THEN 0\n"
+                        + "      ELSE 1\n"
+                        + "    END AS d\n"
+                        + "  FROM (\n"
+                        + "    SELECT a, b, c\n"
+                        + "    FROM MyTable\n"
+                        + "  ) InnerLayer\n"
+                        + ") MidLayer";
+        util.verifyExecPlan(sql);
+    }
+
+    @Test
+    public void testCalcMergeWithoutProjectMerge() {
+        // This setting has no effect in batch mode, so the plan remains unchanged.
+        util.getTableEnv().getConfig().set(TableConfigOptions.PROJECT_MERGE_ENABLED, false);
+        String sql =
+                "SELECT\n"
+                        + "  a,\n"
+                        + "  b,\n"
+                        + "  c,\n"
+                        + "  d,\n"
+                        + "  CASE\n"
+                        + "    WHEN d = 0 THEN TRUE\n"
+                        + "    WHEN d = 1 THEN FALSE\n"
+                        + "  END AS e\n"
+                        + "FROM (\n"
+                        + "  SELECT\n"
+                        + "    a,\n"
+                        + "    b,\n"
+                        + "    c,\n"
+                        + "    CASE\n"
+                        + "      WHEN a % 2 = 0 THEN 0\n"
+                        + "      ELSE 1\n"
+                        + "    END AS d\n"
+                        + "  FROM (\n"
+                        + "    SELECT a, b, c\n"
+                        + "    FROM MyTable\n"
+                        + "  ) InnerLayer\n"
+                        + ") MidLayer";
+        util.verifyExecPlan(sql);
     }
 }
