@@ -132,7 +132,8 @@ class UtilsTest {
         final org.apache.hadoop.conf.Configuration hdConf =
                 new org.apache.hadoop.conf.Configuration();
         hdConf.set(MiniDFSCluster.HDFS_MINIDFS_BASEDIR, tempDir.toAbsolutePath().toString());
-        try (final MiniDFSCluster hdfsCluster = new MiniDFSCluster.Builder(hdConf).build()) {
+        final MiniDFSCluster hdfsCluster = new MiniDFSCluster.Builder(hdConf).build();
+        try {
             final org.apache.hadoop.fs.Path hdfsRootPath =
                     new org.apache.hadoop.fs.Path(hdfsCluster.getURI());
             hdfsCluster.getFileSystem().mkdirs(new org.apache.hadoop.fs.Path(sharedLibPath));
@@ -149,6 +150,8 @@ class UtilsTest {
                             "The \"%s\" should be named with \"%s\".",
                             YarnConfigOptions.PROVIDED_USRLIB_DIR.key(),
                             ConfigConstants.DEFAULT_FLINK_USR_LIB_DIR);
+        } finally {
+            hdfsCluster.shutdown();
         }
     }
 
@@ -210,7 +213,7 @@ class UtilsTest {
     private static void verifyUnitResource(
             YarnConfiguration yarnConfig, int expectedMem, int expectedVcore) {
         final Resource unitResource = Utils.getUnitResource(yarnConfig);
-        assertThat(unitResource.getMemorySize()).isEqualTo(expectedMem);
+        assertThat(unitResource.getMemory()).isEqualTo(expectedMem);
         assertThat(unitResource.getVirtualCores()).isEqualTo(expectedVcore);
     }
 }

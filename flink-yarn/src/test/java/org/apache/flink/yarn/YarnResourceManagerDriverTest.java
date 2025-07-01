@@ -892,7 +892,7 @@ public class YarnResourceManagerDriverTest extends ResourceManagerDriverTestBase
             final Resource resource =
                     createTaskManagerContainerFuture.get(TIMEOUT_SEC, TimeUnit.SECONDS);
 
-            assertThat(resource.getMemorySize())
+            assertThat(resource.getMemory())
                     .isEqualTo(taskExecutorProcessSpec.getTotalProcessMemorySize().getMebiBytes());
             assertThat(resource.getVirtualCores())
                     .isEqualTo(taskExecutorProcessSpec.getCpuCores().getValue().intValue());

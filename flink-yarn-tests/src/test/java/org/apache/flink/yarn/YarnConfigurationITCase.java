@@ -141,10 +141,10 @@ class YarnConfigurationITCase extends YarnTestBase {
                             for (ContainerReport container : containers) {
                                 if (container.getContainerId().getId() == 1) {
                                     // this should be the application master
-                                    assertThat(container.getAllocatedResource().getMemorySize())
+                                    assertThat(container.getAllocatedResource().getMemory())
                                             .isEqualTo(masterMemory);
                                 } else {
-                                    assertThat(container.getAllocatedResource().getMemorySize())
+                                    assertThat(container.getAllocatedResource().getMemory())
                                             .isEqualTo(taskManagerMemory);
                                 }
                             }
