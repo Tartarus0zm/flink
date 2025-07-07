@@ -1350,11 +1350,14 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
      */
     @VisibleForTesting
     Path getStagingDir(FileSystem defaultFileSystem) throws IOException {
-        final String configuredStagingDir =
+        String configuredStagingDir =
                 flinkConfiguration.getString(YarnConfigOptions.STAGING_DIRECTORY);
         if (configuredStagingDir == null) {
             return defaultFileSystem.getHomeDirectory();
         }
+        String userName = UserGroupInformation.getCurrentUser().getUserName();
+        configuredStagingDir = configuredStagingDir + '/' + userName + '/';
+
         FileSystem stagingDirFs =
                 new Path(configuredStagingDir).getFileSystem(defaultFileSystem.getConf());
         return stagingDirFs.makeQualified(new Path(configuredStagingDir));

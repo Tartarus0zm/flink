@@ -262,6 +262,7 @@ public class YarnConfigOptions {
             key("yarn.staging-directory")
                     .stringType()
                     .noDefaultValue()
+                    .withDeprecatedKeys("flink.client.staging.base.dir")
                     .withDescription(
                             "Staging directory used to store YARN files while submitting applications. Per default, it uses the home directory of the configured file system.");
 
