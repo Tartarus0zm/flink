@@ -41,11 +41,13 @@ public class YarnResourceManagerDriverConfiguration {
     @Nullable private final String keytabPrinciple;
     @Nullable private final String krb5Path;
     @Nullable private final String yarnSiteXMLPath;
+    private final Map<String, String> env;
 
     public YarnResourceManagerDriverConfiguration(
             Map<String, String> env, String rpcAddress, @Nullable String webInterfaceUrl) {
         this.rpcAddress = Preconditions.checkNotNull(rpcAddress);
         this.webInterfaceUrl = webInterfaceUrl;
+        this.env = Preconditions.checkNotNull(env);
         this.yarnFiles = Preconditions.checkNotNull(env.get(YarnConfigKeys.FLINK_YARN_FILES));
         this.flinkClasspath =
                 Preconditions.checkNotNull(env.get(YarnConfigKeys.ENV_FLINK_CLASSPATH));
@@ -59,6 +61,10 @@ public class YarnResourceManagerDriverConfiguration {
         this.yarnSiteXMLPath = env.get(YarnConfigKeys.ENV_YARN_SITE_XML_PATH);
         this.currentDir =
                 Preconditions.checkNotNull(env.get(ApplicationConstants.Environment.PWD.key()));
+    }
+
+    public Map<String, String> getEnv() {
+        return env;
     }
 
     public String getRpcAddress() {

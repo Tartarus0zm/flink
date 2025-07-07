@@ -85,7 +85,27 @@ public class KwaiConstants {
     public static final String ENV_KUAISHOU_QUEUE = "KUAISHOU_BIGDATA_QUEUENAME";
 
     public static final String ENV_KUAISHOU_APP_NAME = "KUAISHOU_BIGDATA_APPNAME";
+
     public static final String ENV_KWAI_CLUSTER = "kwai-cluster";
+
     public static final String ENV_KWAI_RETAIN_TM_ON_DEBUG = "RETAIN_TM_ON_DEBUG";
+
+    public static final String ENV_KUAISHOU_BIGDATA_APPNAME = "ENV_KUAISHOU_BIGDATA_APPNAME";
+
+    public static final String ENV_KUAISHOU_USERNAME = "KUAISHOU_BIGDATA_USERNAME";
+
+    public static final String ENV_KUAISHOU_YARN_QUEUE = "KUAISHOU_BIGDATA_YARN_QUEUE";
+
+    public static final String ENV_K8S_CLUSTER_NAME = "K8S_CLUSTER_NAME";
+
+    public static final String ENV_KUAISHOU_BIGDATA_CLUSTERNAME = "KUAISHOU_BIGDATA_CLUSTERNAME";
+
+    public static final String ENV_KUAISHOU_APP_ID = "KUAISHOU_BIGDATA_APPID";
+
+    public static final String ENV_KUAISHOU_APPTYPE = "KUAISHOU_BIGDATA_APPTYPE";
+
+    public static final String ENV_KUAISHOU_HDFS_APPID = "KUAISHOU_HDFS_APPID";
+
+    public static final String ENV_KUAISHOU_BIGDATA_SERVICE_NAME = "KUAISHOU_BIGDATA_SERVICE_NAME";
     /** kwai env config end. */
 }

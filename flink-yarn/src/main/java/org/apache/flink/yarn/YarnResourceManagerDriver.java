@@ -558,6 +558,7 @@ public class YarnResourceManagerDriver extends AbstractResourceManagerDriver<Yar
                         taskManagerDynamicProperties,
                         currDir,
                         YarnTaskExecutorRunner.class,
+                        configuration.getEnv(),
                         log);
 
         taskExecutorLaunchContext.getEnvironment().put(ENV_FLINK_NODE_ID, host);

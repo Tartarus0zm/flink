@@ -62,6 +62,7 @@ import org.apache.flink.runtime.security.token.hadoop.KerberosLoginProvider;
 import org.apache.flink.runtime.util.HadoopUtils;
 import org.apache.flink.util.CollectionUtil;
 import org.apache.flink.util.FlinkException;
+import org.apache.flink.util.KwaiConstants;
 import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.ShutdownHookUtil;
 import org.apache.flink.util.StringUtils;
@@ -117,6 +118,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.net.URI;
 import java.net.URLDecoder;
+import java.net.URLEncoder;
 import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
 import java.util.Collection;
@@ -1976,6 +1978,31 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
         env.put(
                 YarnConfigKeys.ENV_HADOOP_USER_NAME,
                 UserGroupInformation.getCurrentUser().getUserName());
+
+        // Kwai Env
+        if (this.yarnQueue != null) {
+            env.put(
+                    KwaiConstants.ENV_KUAISHOU_YARN_QUEUE,
+                    URLEncoder.encode(this.yarnQueue, "utf-8"));
+        }
+
+        if (this.customName != null) {
+            env.put(
+                    KwaiConstants.ENV_KUAISHOU_APP_NAME,
+                    URLEncoder.encode(this.customName, "utf-8"));
+            env.put(
+                    KwaiConstants.ENV_KUAISHOU_BIGDATA_APPNAME,
+                    URLEncoder.encode(this.customName, "utf-8"));
+            env.put(
+                    KwaiConstants.ENV_KUAISHOU_BIGDATA_SERVICE_NAME,
+                    URLEncoder.encode(this.customName, "utf-8"));
+        }
+
+        env.put(KwaiConstants.ENV_KUAISHOU_HDFS_APPID, appIdStr);
+        env.put(
+                KwaiConstants.ENV_KUAISHOU_USERNAME,
+                UserGroupInformation.getCurrentUser().getUserName());
+
         // set classpath from YARN configuration
         Utils.setupYarnClassPath(this.yarnConfiguration, env);
         return env;

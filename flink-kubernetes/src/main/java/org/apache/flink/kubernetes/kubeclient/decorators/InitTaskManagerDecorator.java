@@ -27,6 +27,7 @@ import org.apache.flink.kubernetes.kubeclient.parameters.KubernetesTaskManagerPa
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesToleration;
 import org.apache.flink.kubernetes.utils.Constants;
 import org.apache.flink.kubernetes.utils.KubernetesUtils;
+import org.apache.flink.util.KwaiConstants;
 
 import io.fabric8.kubernetes.api.model.Container;
 import io.fabric8.kubernetes.api.model.ContainerBuilder;
@@ -217,14 +218,10 @@ public class InitTaskManagerDecorator extends AbstractKubernetesStepDecorator {
         List<EnvVar> resultEnvVars = new ArrayList<>();
 
         Map<String, String> keyRenameMap = new HashMap<>();
-        keyRenameMap.put("K8S_CLUSTER_NAME", "KUAISHOU_BIGDATA_CLUSTERNAME");
-        keyRenameMap.put("KUAISHOU_BIGDATA_QUEUENAME", "KUAISHOU_BIGDATA_YARN_QUEUE");
-        keyRenameMap.put("KUAISHOU_BIGDATA_APPNAME", "KUAISHOU_BIGDATA_APPNAME");
-        keyRenameMap.put("ENV_KUAISHOU_BIGDATA_APPNAME", "ENV_KUAISHOU_BIGDATA_APPNAME");
-        keyRenameMap.put("KUAISHOU_FLINK_APP_OWNERS", "KUAISHOU_FLINK_APP_OWNERS");
-        keyRenameMap.put("KUAISHOU_BIGDATA_APPID", "KUAISHOU_BIGDATA_APPID");
-        keyRenameMap.put("HADOOP_USER_NAME", "KUAISHOU_BIGDATA_USERNAME");
-        keyRenameMap.put("KUAISHOU_BIGDATA_APPTYPE", "KUAISHOU_BIGDATA_APPTYPE");
+        keyRenameMap.put(
+                KwaiConstants.ENV_K8S_CLUSTER_NAME, KwaiConstants.ENV_KUAISHOU_BIGDATA_CLUSTERNAME);
+        keyRenameMap.put(KwaiConstants.ENV_KUAISHOU_QUEUE, KwaiConstants.ENV_KUAISHOU_YARN_QUEUE);
+        keyRenameMap.put(ConfigConstants.ENV_HADOOP_USER_NAME, KwaiConstants.ENV_KUAISHOU_USERNAME);
 
         for (Map.Entry<String, String> mappingEntry : keyRenameMap.entrySet()) {
             String originalKey = mappingEntry.getKey();

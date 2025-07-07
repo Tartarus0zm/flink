@@ -24,6 +24,7 @@ import org.apache.flink.configuration.ConfigUtils;
 import org.apache.flink.runtime.clusterframework.BootstrapTools;
 import org.apache.flink.runtime.clusterframework.ContaineredTaskManagerParameters;
 import org.apache.flink.runtime.util.HadoopUtils;
+import org.apache.flink.util.KwaiConstants;
 import org.apache.flink.util.StringUtils;
 import org.apache.flink.util.function.FunctionWithException;
 import org.apache.flink.yarn.configuration.YarnConfigOptions;
@@ -56,6 +57,8 @@ import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.UnsupportedEncodingException;
+import java.net.URLDecoder;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -266,6 +269,7 @@ public final class Utils {
      *     TaskExecutors based on client uploaded Flink config.
      * @param workingDirectory The current application master container's working directory.
      * @param taskManagerMainClass The class with the main method.
+     * @param env
      * @param log The logger.
      * @return The launch context for the TaskManager processes.
      * @throws Exception Thrown if the launch context could not be created, for example if the
@@ -279,6 +283,7 @@ public final class Utils {
             String taskManagerDynamicProperties,
             String workingDirectory,
             Class<?> taskManagerMainClass,
+            Map<String, String> env,
             Logger log)
             throws Exception {
 
@@ -427,6 +432,8 @@ public final class Utils {
             containerEnv.put(YarnConfigKeys.KEYTAB_PRINCIPAL, keytabPrincipal);
         }
 
+        containerEnv.putAll(getKwaiEnv(yarnConfig, env));
+
         ctx.setEnvironment(containerEnv);
 
         setAclsFor(ctx, flinkConfig);
@@ -469,6 +476,46 @@ public final class Utils {
         }
 
         return ctx;
+    }
+
+    static Map<String, String> getKwaiEnv(Configuration yarnConfig, Map<String, String> masterEnv) {
+        Map<String, String> newEnv = new HashMap<>();
+        try {
+            String clusterNamePath = yarnConfig.get("fs.defaultFS", "");
+            if (clusterNamePath != null && !clusterNamePath.isEmpty()) {
+                String clusterName = new Path(clusterNamePath).toUri().getAuthority();
+                if (clusterName != null) {
+                    newEnv.put(
+                            KwaiConstants.ENV_KUAISHOU_BIGDATA_CLUSTERNAME,
+                            URLDecoder.decode(clusterName, "utf-8"));
+                }
+            }
+            String queue = masterEnv.get(KwaiConstants.ENV_KUAISHOU_YARN_QUEUE);
+            if (queue != null) {
+                newEnv.put(
+                        KwaiConstants.ENV_KUAISHOU_YARN_QUEUE, URLDecoder.decode(queue, "utf-8"));
+            }
+            String appName = masterEnv.get(KwaiConstants.ENV_KUAISHOU_BIGDATA_APPNAME);
+            if (appName != null) {
+                newEnv.put(
+                        KwaiConstants.ENV_KUAISHOU_APP_NAME, URLDecoder.decode(appName, "utf-8"));
+                newEnv.put(
+                        KwaiConstants.ENV_KUAISHOU_BIGDATA_APPNAME,
+                        URLDecoder.decode(appName, "utf-8"));
+            }
+        } catch (UnsupportedEncodingException ue) {
+            LOG.error(
+                    "CreateTaskExecutorContext getKuaishouEnv urldecode got UnsupportedEncodingException",
+                    ue);
+        }
+        newEnv.put(
+                KwaiConstants.ENV_KUAISHOU_APP_ID,
+                checkNotNull(masterEnv.get(YarnConfigKeys.ENV_APP_ID)));
+        newEnv.put(
+                KwaiConstants.ENV_KUAISHOU_USERNAME,
+                checkNotNull(masterEnv.get(YarnConfigKeys.ENV_HADOOP_USER_NAME)));
+        newEnv.put(KwaiConstants.ENV_KUAISHOU_APPTYPE, "FLINK");
+        return newEnv;
     }
 
     static boolean isRemotePath(String path) throws IOException {

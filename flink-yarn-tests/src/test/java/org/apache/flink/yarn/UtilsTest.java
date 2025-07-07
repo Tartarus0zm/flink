@@ -148,6 +148,7 @@ class UtilsTest {
                             "",
                             workingDirectory,
                             taskManagerMainClass,
+                            systemEnv,
                             LOG);
         } finally {
             CommonTestUtils.setEnv(originalEnv);
