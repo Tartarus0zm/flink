@@ -21,6 +21,8 @@ package org.apache.flink.api.java.hadoop.mapred.utils;
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.configuration.ConfigConstants;
 import org.apache.flink.configuration.GlobalConfiguration;
+import org.apache.flink.configuration.KwaiOptions;
+import org.apache.flink.util.FileUtils;
 
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.mapred.JobConf;
@@ -31,6 +33,8 @@ import java.io.File;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Objects;
+
+import static org.apache.flink.configuration.ConfigConstants.KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME;
 
 /** Utility class to work with Apache Hadoop MapRed classes. */
 @Internal
@@ -115,6 +119,16 @@ public final class HadoopUtils {
                 }
             }
         }
+
+        if (flinkConfiguration.getBoolean(KwaiOptions.KWAI_FLINK_CLIENT_UPLOAD_HADOOP_CONF)
+                && FileUtils.fileExistInClassPath(
+                        KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME, HadoopUtils.class)) {
+            retConf.addResource(KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME);
+            LOG.info(
+                    "Kwai Flink: filesystems add resource {}",
+                    KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME);
+        }
+
         return retConf;
     }
 

@@ -727,6 +727,14 @@ public final class FileUtils {
         return new ArrayList<>(resultFiles);
     }
 
+    public static boolean fileExistInClassPath(String fileName, Class<?> clazz) {
+        URL filePathURL = clazz.getClassLoader().getResource(fileName);
+        if (filePathURL != null) {
+            return new File(filePathURL.getFile()).exists();
+        }
+        return false;
+    }
+
     private static final class FilterFileVisitor extends SimpleFileVisitor<java.nio.file.Path> {
 
         private final Predicate<java.nio.file.Path> fileFilter;

@@ -26,6 +26,7 @@ import org.apache.flink.util.IOUtils;
 import org.apache.flink.util.function.FunctionUtils;
 import org.apache.flink.yarn.configuration.YarnConfigOptions;
 
+import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.FileStatus;
 import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.fs.LocatedFileStatus;
@@ -43,6 +44,7 @@ import org.slf4j.LoggerFactory;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -190,6 +192,22 @@ class YarnApplicationFileUploader implements AutoCloseable {
         addToEnvShipResourceList(whetherToAddToEnvShipResourceList, descriptor);
         localResources.put(key, descriptor.toLocalResource());
         return descriptor;
+    }
+
+    Path uploadHadoopConfigurationToRemote(
+            final Configuration configuration, final String relativeDstPath, final String key)
+            throws IOException {
+        final Path applicationDir = getApplicationDirPath(homeDir, applicationId);
+        final String suffix = (relativeDstPath.isEmpty() ? "" : relativeDstPath + "/") + key;
+        final Path dst = new Path(applicationDir, suffix);
+        try (OutputStream out = fileSystem.create(dst)) {
+            configuration.writeXml(out);
+            LOG.info("Kwai Flink: wrote hadoop conf to {}", dst);
+        } catch (IOException e) {
+            LOG.error("Kwai Flink: write hadoop conf to {} failed!", dst, e);
+            throw e;
+        }
+        return dst;
     }
 
     Tuple2<Path, Long> uploadLocalFileToRemote(

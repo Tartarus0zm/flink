@@ -23,6 +23,7 @@ import org.apache.flink.client.cli.CliFrontend;
 import org.apache.flink.configuration.ConfigConstants;
 import org.apache.flink.configuration.GlobalConfiguration;
 import org.apache.flink.configuration.JobManagerOptions;
+import org.apache.flink.configuration.KwaiOptions;
 import org.apache.flink.core.testutils.CommonTestUtils;
 import org.apache.flink.runtime.clusterframework.BootstrapTools;
 import org.apache.flink.util.ExceptionUtils;
@@ -287,6 +288,7 @@ public abstract class YarnTestBase {
         }
 
         flinkConfiguration = new org.apache.flink.configuration.Configuration(globalConfiguration);
+        flinkConfiguration.setBoolean(KwaiOptions.KWAI_FLINK_CLIENT_UPLOAD_HADOOP_CONF, false);
     }
 
     /** Sleep a bit between the tests (we are re-using the YARN cluster for the tests). */
@@ -401,6 +403,7 @@ public abstract class YarnTestBase {
     @Nonnull
     YarnClusterDescriptor createYarnClusterDescriptor(
             org.apache.flink.configuration.Configuration flinkConfiguration) {
+        flinkConfiguration.setBoolean(KwaiOptions.KWAI_FLINK_CLIENT_UPLOAD_HADOOP_CONF, false);
         final YarnClusterDescriptor yarnClusterDescriptor =
                 createYarnClusterDescriptorWithoutLibDir(flinkConfiguration);
         yarnClusterDescriptor.addShipFiles(Collections.singletonList(flinkLibFolder));

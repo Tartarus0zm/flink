@@ -26,6 +26,7 @@ import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.CoreOptions;
 import org.apache.flink.configuration.DeploymentOptions;
 import org.apache.flink.configuration.IllegalConfigurationException;
+import org.apache.flink.configuration.KwaiOptions;
 import org.apache.flink.configuration.PipelineOptions;
 import org.apache.flink.configuration.ResourceManagerOptions;
 import org.apache.flink.core.testutils.CommonTestUtils;
@@ -741,6 +742,7 @@ class YarnClusterDescriptorTest {
         flinkConfig.set(
                 PipelineOptions.JARS, Collections.singletonList("file:///path/of/user.jar"));
         flinkConfig.set(DeploymentOptions.TARGET, YarnDeploymentTarget.SESSION.getName());
+        flinkConfig.setBoolean(KwaiOptions.KWAI_FLINK_CLIENT_UPLOAD_HADOOP_CONF, false);
         try (final YarnClusterDescriptor yarnClusterDescriptor =
                 createYarnClusterDescriptor(flinkConfig)) {
             assertThrows(
@@ -789,6 +791,7 @@ class YarnClusterDescriptorTest {
                 PipelineOptions.JARS,
                 Arrays.asList("local:///path/of/user.jar", "local:///user2.jar"));
         flinkConfig.set(DeploymentOptions.TARGET, YarnDeploymentTarget.APPLICATION.getName());
+        flinkConfig.setBoolean(KwaiOptions.KWAI_FLINK_CLIENT_UPLOAD_HADOOP_CONF, false);
         try (final YarnClusterDescriptor yarnClusterDescriptor =
                 createYarnClusterDescriptor(flinkConfig)) {
             assertThrows(
@@ -805,6 +808,7 @@ class YarnClusterDescriptorTest {
     }
 
     private YarnClusterDescriptor createYarnClusterDescriptor(Configuration configuration) {
+        configuration.setBoolean(KwaiOptions.KWAI_FLINK_CLIENT_UPLOAD_HADOOP_CONF, false);
         YarnTestUtils.configureLogFile(configuration, temporaryFolder.toFile().getAbsolutePath());
 
         return YarnClusterDescriptorBuilder.newBuilder(yarnClient, true)

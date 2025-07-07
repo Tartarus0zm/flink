@@ -1794,6 +1794,8 @@ public final class ConfigConstants {
     public static final String WRITER_NAME = "Writer";
     public static final int METRICS_OPERATOR_NAME_MAX_LENGTH = 80;
 
+    public static final String KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME = "flink-hadoop.xml";
+
     /** Not instantiable. */
     private ConfigConstants() {}
 }

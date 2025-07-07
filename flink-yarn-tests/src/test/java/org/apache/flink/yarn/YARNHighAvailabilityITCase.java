@@ -27,6 +27,7 @@ import org.apache.flink.client.program.rest.RestClusterClient;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.HighAvailabilityOptions;
 import org.apache.flink.configuration.JobManagerOptions;
+import org.apache.flink.configuration.KwaiOptions;
 import org.apache.flink.configuration.MemorySize;
 import org.apache.flink.configuration.RestartStrategyOptions;
 import org.apache.flink.configuration.TaskManagerOptions;
@@ -337,6 +338,7 @@ class YARNHighAvailabilityITCase extends YarnTestBase {
         flinkConfiguration.setString(RestartStrategyOptions.RESTART_STRATEGY, "fixed-delay");
         flinkConfiguration.setInteger(
                 RestartStrategyOptions.RESTART_STRATEGY_FIXED_DELAY_ATTEMPTS, Integer.MAX_VALUE);
+        flinkConfiguration.setBoolean(KwaiOptions.KWAI_FLINK_CLIENT_UPLOAD_HADOOP_CONF, false);
 
         return createYarnClusterDescriptor(flinkConfiguration);
     }

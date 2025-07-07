@@ -156,4 +156,11 @@ public class KwaiOptions {
                     .withDescription(
                             "Parallelism of upstream and downstream operators is multiplicative, "
                                     + "whether to use rescale instead of rebalance partitioner.");
+
+    public static final ConfigOption<Boolean> KWAI_FLINK_CLIENT_UPLOAD_HADOOP_CONF =
+            ConfigOptions.key("kwai.flink.client.upload.hadoop.conf")
+                    .booleanType()
+                    .defaultValue(true)
+                    .withDescription(
+                            "Whether to upload Hadoop configuration to cluster from client.");
 }

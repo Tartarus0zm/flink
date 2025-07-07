@@ -38,6 +38,7 @@ import org.apache.flink.configuration.CoreOptions;
 import org.apache.flink.configuration.HighAvailabilityOptions;
 import org.apache.flink.configuration.IllegalConfigurationException;
 import org.apache.flink.configuration.JobManagerOptions;
+import org.apache.flink.configuration.KwaiOptions;
 import org.apache.flink.configuration.MemorySize;
 import org.apache.flink.configuration.PipelineOptions;
 import org.apache.flink.configuration.ResourceManagerOptions;
@@ -1072,6 +1073,27 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
             for (String userClassPath : userClassPaths) {
                 classPathBuilder.append(userClassPath).append(File.pathSeparator);
             }
+        }
+
+        // Upload Hadoop configuration
+        if (configuration.getBoolean(KwaiOptions.KWAI_FLINK_CLIENT_UPLOAD_HADOOP_CONF)) {
+            Path remoteHadoopConfFile =
+                    fileUploader.uploadHadoopConfigurationToRemote(
+                            yarnConfiguration,
+                            "",
+                            ConfigConstants.KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME);
+
+            fileUploader.registerSingleLocalResource(
+                    ConfigConstants.KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME,
+                    remoteHadoopConfFile,
+                    "",
+                    LocalResourceType.FILE,
+                    true,
+                    true);
+
+            classPathBuilder
+                    .append(ConfigConstants.KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME)
+                    .append(File.pathSeparator);
         }
 
         // To support Yarn Secure Integration Test Scenario
