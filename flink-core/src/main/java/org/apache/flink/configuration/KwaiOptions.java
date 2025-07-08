@@ -163,4 +163,11 @@ public class KwaiOptions {
                     .defaultValue(true)
                     .withDescription(
                             "Whether to upload Hadoop configuration to cluster from client.");
+
+    public static final ConfigOption<String> KWAI_FLINK_DOCUMENT =
+            ConfigOptions.key("kwai.flink.document")
+                    .stringType()
+                    .defaultValue(
+                            "https://docs.corp.kuaishou.com/k/home/VNyfSmvKp7tE/fcADuRjM2JhdUyX-9kVickJBw#section=h.thefvz9q09lk")
+                    .withDescription("Kwai Flink helpful guide document for user.");
 }

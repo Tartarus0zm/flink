@@ -21,6 +21,7 @@ package org.apache.flink.yarn;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.GlobalConfiguration;
+import org.apache.flink.configuration.KwaiOptions;
 import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.configuration.TaskManagerOptionsInternal;
 import org.apache.flink.runtime.clusterframework.ApplicationStatus;
@@ -42,7 +43,6 @@ import org.apache.flink.yarn.configuration.YarnResourceManagerDriverConfiguratio
 
 import org.apache.hadoop.yarn.api.protocolrecords.RegisterApplicationMasterResponse;
 import org.apache.hadoop.yarn.api.records.Container;
-import org.apache.hadoop.yarn.api.records.ContainerExitStatus;
 import org.apache.hadoop.yarn.api.records.ContainerId;
 import org.apache.hadoop.yarn.api.records.ContainerLaunchContext;
 import org.apache.hadoop.yarn.api.records.ContainerStatus;
@@ -129,6 +129,8 @@ public class YarnResourceManagerDriver extends AbstractResourceManagerDriver<Yar
 
     private volatile boolean isRunning = false;
 
+    private final String kwaiFlinkDocument;
+
     public YarnResourceManagerDriver(
             Configuration flinkConfig,
             YarnResourceManagerDriverConfiguration configuration,
@@ -169,6 +171,7 @@ public class YarnResourceManagerDriver extends AbstractResourceManagerDriver<Yar
         this.yarnResourceManagerClientFactory = yarnResourceManagerClientFactory;
         this.yarnNodeManagerClientFactory = yarnNodeManagerClientFactory;
         this.trackerOfReleasedResources = new Phaser();
+        this.kwaiFlinkDocument = flinkConfig.getString(KwaiOptions.KWAI_FLINK_DOCUMENT);
     }
 
     // ------------------------------------------------------------------------
@@ -670,7 +673,9 @@ public class YarnResourceManagerDriver extends AbstractResourceManagerDriver<Yar
                             getResourceEventHandler()
                                     .onWorkerTerminated(
                                             new ResourceID(containerId),
-                                            getContainerCompletedCause(containerStatus));
+                                            getContainerCompletedCause(containerStatus)
+                                                    + ", 详细解释参考文档: "
+                                                    + kwaiFlinkDocument);
                         }
                     });
         }
@@ -776,52 +781,11 @@ public class YarnResourceManagerDriver extends AbstractResourceManagerDriver<Yar
     }
 
     public static String getContainerCompletedCause(ContainerStatus containerStatus) {
-        final String completeContainerMessage;
-        switch (containerStatus.getExitStatus()) {
-            case ContainerExitStatus.SUCCESS:
-                completeContainerMessage =
-                        String.format(
-                                "Container %s exited normally. Diagnostics: %s",
-                                containerStatus.getContainerId().toString(),
-                                containerStatus.getDiagnostics());
-                break;
-            case ContainerExitStatus.PREEMPTED:
-                completeContainerMessage =
-                        String.format(
-                                "Container %s was preempted by yarn. Diagnostics: %s",
-                                containerStatus.getContainerId().toString(),
-                                containerStatus.getDiagnostics());
-                break;
-            case ContainerExitStatus.INVALID:
-                completeContainerMessage =
-                        String.format(
-                                "Container %s was invalid. Diagnostics: %s",
-                                containerStatus.getContainerId().toString(),
-                                containerStatus.getDiagnostics());
-                break;
-            case ContainerExitStatus.ABORTED:
-                completeContainerMessage =
-                        String.format(
-                                "Container %s killed by YARN, either due to being released by the application or being 'lost' due to node failures etc. Diagnostics: %s",
-                                containerStatus.getContainerId().toString(),
-                                containerStatus.getDiagnostics());
-                break;
-            case ContainerExitStatus.DISKS_FAILED:
-                completeContainerMessage =
-                        String.format(
-                                "Container %s is failed because threshold number of the nodemanager-local-directories or"
-                                        + " threshold number of the nodemanager-log-directories have become bad. Diagnostics: %s",
-                                containerStatus.getContainerId().toString(),
-                                containerStatus.getDiagnostics());
-                break;
-            default:
-                completeContainerMessage =
-                        String.format(
-                                "Container %s marked as failed.\n Exit code:%s.\n Diagnostics:%s",
-                                containerStatus.getContainerId().toString(),
-                                containerStatus.getExitStatus(),
-                                containerStatus.getDiagnostics());
-        }
-        return completeContainerMessage;
+        return String.format(
+                KwaiContainerExitStatus.getContainerExitStatusByExitCode(
+                                containerStatus.getExitStatus())
+                        .getDescriptionFormat(),
+                containerStatus.getContainerId().toString(),
+                containerStatus.getDiagnostics());
     }
 }

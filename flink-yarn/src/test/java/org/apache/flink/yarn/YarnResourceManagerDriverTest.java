@@ -1042,8 +1042,8 @@ public class YarnResourceManagerDriverTest extends ResourceManagerDriverTestBase
         testingGetContainerCompletedCause(
                 containerStatus,
                 String.format(
-                        "Container %s marked as failed.\n Exit code:%s.",
-                        containerStatus.getContainerId(), containerStatus.getExitStatus()));
+                        "Container %s exited. Diagnostics: %s",
+                        containerStatus.getContainerId(), containerStatus.getDiagnostics()));
     }
 
     private ContainerStatus createCompletedContainerStatusForUnknownCause() {
