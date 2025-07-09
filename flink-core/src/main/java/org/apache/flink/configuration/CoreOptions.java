@@ -29,7 +29,6 @@ import org.apache.flink.util.ArrayUtils;
 import org.apache.flink.shaded.guava31.com.google.common.collect.Iterables;
 
 import java.util.List;
-import java.util.Map;
 
 import static org.apache.flink.configuration.ConfigConstants.KWAI_TABLE_CONF_PREFIX;
 import static org.apache.flink.configuration.ConfigOptions.key;
@@ -512,28 +511,4 @@ public class CoreOptions {
                             .defaultValue(false)
                             .withDescription(
                                     "Flink sql enable reuse function result to improve performance");
-
-    /** The address to request kws credential. */
-    public static final ConfigOption<String> KWS_KAUTH_ADDRESS =
-            key("kwai.kws.kauth.address")
-                    .stringType()
-                    .defaultValue("http://kauth-server.internal")
-                    .withDescription("The address to request kws credential");
-
-    /** Whether job should fast fail, when generate kws credential got exception. */
-    public static final ConfigOption<Boolean> FAST_FAIL_ON_KWS_ERROR =
-            key("kwai.kws.kauth.fast-fail")
-                    .booleanType()
-                    .defaultValue(true)
-                    .withDeprecatedKeys("kwai.kws.kauth.fast-fail-on-credential-error")
-                    .withDescription(
-                            "Whether job should fast fail, when generate kws credential got exception");
-
-    /** The path of kauth for request kws credential. */
-    public static final ConfigOption<Map<String, String>> KWS_KAUTH_PATH =
-            key("kwai.kws.kuath.path")
-                    .mapType()
-                    .noDefaultValue()
-                    .withDescription(
-                            "The path of kauth for request kws credential. eg: TWS1:/rest/tws1/path,TWS2:/rest/tws2/path");
 }

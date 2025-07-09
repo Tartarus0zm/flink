@@ -107,5 +107,15 @@ public class KwaiConstants {
     public static final String ENV_KUAISHOU_HDFS_APPID = "KUAISHOU_HDFS_APPID";
 
     public static final String ENV_KUAISHOU_BIGDATA_SERVICE_NAME = "KUAISHOU_BIGDATA_SERVICE_NAME";
+
+    public static final String ENV_SWITCH_KWS_ENABLE = "SWITCH_KWS_ENABLE";
+
+    public static final String ENV_KWS_SERVICE_CREDENTIAL = "KWS_SERVICE_CREDENTIAL";
+
+    public static final String ENV_KWS_SERVICE_CATALOG = "KWS_SERVICE_CATALOG";
+
+    public static final String ENV_KWS_SERVICE_NAME = "KWS_SERVICE_NAME";
+
+    public static final String ENV_KWS_SERVICE_REGION = "KWS_SERVICE_REGION";
     /** kwai env config end. */
 }

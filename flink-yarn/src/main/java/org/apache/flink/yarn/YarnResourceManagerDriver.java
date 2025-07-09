@@ -36,11 +36,16 @@ import org.apache.flink.runtime.resourcemanager.exceptions.ResourceManagerExcept
 import org.apache.flink.runtime.util.ResourceManagerUtils;
 import org.apache.flink.runtime.webmonitor.history.HistoryServerUtils;
 import org.apache.flink.util.ExceptionUtils;
+import org.apache.flink.util.HttpUtils;
+import org.apache.flink.util.KwaiConstants;
 import org.apache.flink.util.Preconditions;
+import org.apache.flink.util.StringUtils;
 import org.apache.flink.util.concurrent.FutureUtils;
 import org.apache.flink.yarn.configuration.YarnConfigOptions;
 import org.apache.flink.yarn.configuration.YarnResourceManagerDriverConfiguration;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import org.apache.hadoop.yarn.api.protocolrecords.RegisterApplicationMasterResponse;
 import org.apache.hadoop.yarn.api.records.Container;
 import org.apache.hadoop.yarn.api.records.ContainerId;
@@ -60,10 +65,12 @@ import org.apache.hadoop.yarn.exceptions.YarnException;
 import javax.annotation.Nullable;
 
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.URL;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -75,6 +82,7 @@ import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Phaser;
 import java.util.stream.Collectors;
 
@@ -131,6 +139,12 @@ public class YarnResourceManagerDriver extends AbstractResourceManagerDriver<Yar
 
     private final String kwaiFlinkDocument;
 
+    /** Cache KWS_SERVICE_CREDENTIAL of ip for reducing visit kauth. */
+    private final Map<String, String> hostKwsCredential;
+
+    /** The request kauth path of region used for get kws token. */
+    private final Map<String, String> kwsRegionPath;
+
     public YarnResourceManagerDriver(
             Configuration flinkConfig,
             YarnResourceManagerDriverConfiguration configuration,
@@ -172,6 +186,11 @@ public class YarnResourceManagerDriver extends AbstractResourceManagerDriver<Yar
         this.yarnNodeManagerClientFactory = yarnNodeManagerClientFactory;
         this.trackerOfReleasedResources = new Phaser();
         this.kwaiFlinkDocument = flinkConfig.getString(KwaiOptions.KWAI_FLINK_DOCUMENT);
+        this.hostKwsCredential = new ConcurrentHashMap<>();
+        this.kwsRegionPath = new HashMap<>(KwaiOptions.DEFAULT_REGION_KWS_PATH_MAP);
+        this.kwsRegionPath.putAll(
+                Optional.ofNullable(flinkConfig.get(KwaiOptions.KWS_KAUTH_PATH))
+                        .orElse(Collections.emptyMap()));
     }
 
     // ------------------------------------------------------------------------
@@ -564,8 +583,81 @@ public class YarnResourceManagerDriver extends AbstractResourceManagerDriver<Yar
                         configuration.getEnv(),
                         log);
 
+        // Decide whether to call kws logic
+        if (Boolean.parseBoolean(
+                taskExecutorLaunchContext
+                        .getEnvironment()
+                        .get(KwaiConstants.ENV_SWITCH_KWS_ENABLE))) {
+            taskExecutorLaunchContext
+                    .getEnvironment()
+                    .put(
+                            KwaiConstants.ENV_KWS_SERVICE_CREDENTIAL,
+                            getKWSCredential(
+                                    flinkConfig, host, taskExecutorLaunchContext.getEnvironment()));
+        }
         taskExecutorLaunchContext.getEnvironment().put(ENV_FLINK_NODE_ID, host);
         return taskExecutorLaunchContext;
+    }
+
+    private String getKWSCredential(Configuration flinkConfig, String host, Map<String, String> env)
+            throws Exception {
+        if (hostKwsCredential.containsKey(host)) {
+            return hostKwsCredential.get(host);
+        }
+        String credential = "";
+        try {
+            String catalog = env.get(KwaiConstants.ENV_KWS_SERVICE_CATALOG);
+            String sn = env.get(KwaiConstants.ENV_KWS_SERVICE_NAME);
+            if (StringUtils.isNullOrWhitespaceOnly(catalog)
+                    || StringUtils.isNullOrWhitespaceOnly(sn)) {
+                log.warn("setup kws environment, catalog or sn is empty.");
+                return credential;
+            }
+            String platform = "FLINK";
+            String ip = InetAddress.getByName(host).getHostAddress();
+
+            // generate payload
+            JsonObject jsonPayLoad = new JsonObject();
+            jsonPayLoad.addProperty("catalog", catalog);
+            jsonPayLoad.addProperty("sn", sn);
+            jsonPayLoad.addProperty("platform", platform);
+            jsonPayLoad.addProperty("ip", ip);
+            String requestBody = jsonPayLoad.toString();
+            String response =
+                    HttpUtils.sendPost(
+                            flinkConfig.getString(KwaiOptions.KWS_KAUTH_ADDRESS)
+                                    + kwsRegionPath.getOrDefault(
+                                            env.get(KwaiConstants.ENV_KWS_SERVICE_REGION),
+                                            KwaiOptions.DEFAULT_REGION_KWS_PATH),
+                            requestBody);
+            log.debug("Host {} request kauth response:{}", host, response);
+            credential = resolveCredential(response);
+            log.debug("Host {} kws credential:{}", host, credential);
+            hostKwsCredential.put(host, credential);
+        } catch (Exception e) {
+            if (flinkConfig.get(KwaiOptions.FAST_FAIL_ON_KWS_ERROR)) {
+                log.error("generate kws credential env got exception", e);
+                throw e;
+            } else {
+                log.warn("skip kws credential generate exception", e);
+            }
+        }
+        return credential;
+    }
+
+    public String resolveCredential(String response) throws Exception {
+        String credential;
+        JsonObject responseJson = new JsonParser().parse(response).getAsJsonObject();
+        int responseCode = responseJson.get("code").getAsInt();
+        String msg = responseJson.get("msg").getAsString();
+        if (responseCode == 0) {
+            credential = responseJson.get("data").getAsJsonObject().get("credential").getAsString();
+        } else {
+            log.warn("kauth response code is:{}, error msg:{}", responseCode, msg);
+            throw new Exception(
+                    "kauth response has error, code is:" + responseCode + ", error msg:" + msg);
+        }
+        return credential;
     }
 
     @VisibleForTesting

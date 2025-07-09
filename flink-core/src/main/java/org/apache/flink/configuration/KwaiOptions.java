@@ -170,4 +170,48 @@ public class KwaiOptions {
                     .defaultValue(
                             "https://docs.corp.kuaishou.com/k/home/VNyfSmvKp7tE/fcADuRjM2JhdUyX-9kVickJBw#section=h.thefvz9q09lk")
                     .withDescription("Kwai Flink helpful guide document for user.");
+
+    // KWS
+    /** The address to request kws credential. */
+    public static final ConfigOption<String> KWS_KAUTH_ADDRESS =
+            key("kwai.kws.kauth.address")
+                    .stringType()
+                    .defaultValue("http://kauth-server.internal")
+                    .withDescription("The address to request kws credential");
+
+    /** Whether job should fast fail, when generate kws credential got exception. */
+    public static final ConfigOption<Boolean> FAST_FAIL_ON_KWS_ERROR =
+            key("kwai.kws.kauth.fast-fail")
+                    .booleanType()
+                    .defaultValue(true)
+                    .withDeprecatedKeys("kwai.kws.kauth.fast-fail-on-credential-error")
+                    .withDescription(
+                            "Whether job should fast fail, when generate kws credential got exception");
+
+    public static final String DEFAULT_REGION_KWS_PATH = "/rest/platformSecurity/buildCredential";
+    public static final Map<String, String> DEFAULT_REGION_KWS_PATH_MAP =
+            new HashMap<String, String>() {
+                {
+                    put(Region.HB1.name(), DEFAULT_REGION_KWS_PATH);
+                    put(Region.HB2.name(), DEFAULT_REGION_KWS_PATH.replace("/rest", "/rest/hb2"));
+                    put(Region.SGP.name(), DEFAULT_REGION_KWS_PATH.replace("/rest", "/rest/sgp"));
+                    put(Region.HN1.name(), DEFAULT_REGION_KWS_PATH.replace("/rest", "/rest/hn"));
+                }
+            };
+
+    /** The incremental path of kauth for request kws credential. */
+    public static final ConfigOption<Map<String, String>> KWS_KAUTH_PATH =
+            key("kwai.kws.kuath.path")
+                    .mapType()
+                    .noDefaultValue()
+                    .withDescription(
+                            "The path of kauth for request kws credential. eg: TWS1:/rest/tws1/path,TWS2:/rest/tws2/path");
+
+    /** The region of host. */
+    public enum Region {
+        HB1,
+        HB2,
+        SGP,
+        HN1
+    }
 }
