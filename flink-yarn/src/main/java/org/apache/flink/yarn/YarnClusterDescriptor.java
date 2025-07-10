@@ -1984,6 +1984,7 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
             env.put(
                     KwaiConstants.ENV_KUAISHOU_YARN_QUEUE,
                     URLEncoder.encode(this.yarnQueue, "utf-8"));
+            env.put(KwaiConstants.ENV_KUAISHOU_QUEUE, URLEncoder.encode(this.yarnQueue, "utf-8"));
         }
 
         if (this.customName != null) {
@@ -2002,6 +2003,11 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
         env.put(
                 KwaiConstants.ENV_KUAISHOU_USERNAME,
                 UserGroupInformation.getCurrentUser().getUserName());
+
+        String cluster = yarnConfiguration.get(YarnConfigKeys.KEY_CLUSTER_ID);
+        if (!StringUtils.isNullOrWhitespaceOnly(cluster)) {
+            env.put(KwaiConstants.ENV_KUAISHOU_BIGDATA_CLUSTERNAME, cluster);
+        }
 
         // set classpath from YARN configuration
         Utils.setupYarnClassPath(this.yarnConfiguration, env);

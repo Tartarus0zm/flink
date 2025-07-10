@@ -50,6 +50,11 @@ public class YarnConfigKeys {
 
     // ------------------------------------------------------------------------
 
+    // ------------------------------------------------------------------------
+    //  Configs
+    // ------------------------------------------------------------------------
+    public static final String KEY_CLUSTER_ID = "yarn.resourcemanager.cluster-id";
+
     /** Private constructor to prevent instantiation. */
     private YarnConfigKeys() {}
 }

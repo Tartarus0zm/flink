@@ -18,12 +18,12 @@
 
 package org.apache.flink.runtime;
 
-import org.apache.flink.configuration.ConfigConstants;
 import org.apache.flink.util.KwaiConstants;
 
 import com.google.gson.annotations.SerializedName;
 
 import java.io.Serializable;
+import java.util.Map;
 
 /**
  * Include job failure info and checkpoint failure info which need to be sent to kafka topic for
@@ -49,18 +49,19 @@ public class JobExceptionInfo implements Serializable {
     private long checkpointId;
     private String checkpointFailureReason;
     private String checkpointException;
+    private static final Map<String, String> env = System.getenv();
 
     public JobExceptionInfo(String jobId) {
         // The cluster is like flink_lt, zey-realtime, pg-realtime and so on.
-        this.cluster = getOrDefault(KwaiConstants.ENV_KWAI_CLUSTER);
+        this.cluster = getOrDefault(KwaiConstants.ENV_KUAISHOU_BIGDATA_CLUSTERNAME);
         this.queue = getOrDefault(KwaiConstants.ENV_KUAISHOU_QUEUE);
         this.appName = getOrDefault(KwaiConstants.ENV_KUAISHOU_APP_NAME);
-        this.appId = getOrDefault(ConfigConstants.ENV_K8S_APP_ID);
+        this.appId = getOrDefault(KwaiConstants.ENV_KUAISHOU_APP_ID);
         this.jobId = jobId;
     }
 
     private String getOrDefault(String key) {
-        return System.getenv().getOrDefault(key, "");
+        return env.getOrDefault(key, "");
     }
 
     public void resetJobInfo(

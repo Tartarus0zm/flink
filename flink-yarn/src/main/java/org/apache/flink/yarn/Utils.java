@@ -481,14 +481,9 @@ public final class Utils {
     static Map<String, String> getKwaiEnv(Configuration yarnConfig, Map<String, String> masterEnv) {
         Map<String, String> newEnv = new HashMap<>();
         try {
-            String clusterNamePath = yarnConfig.get("fs.defaultFS", "");
-            if (clusterNamePath != null && !clusterNamePath.isEmpty()) {
-                String clusterName = new Path(clusterNamePath).toUri().getAuthority();
-                if (clusterName != null) {
-                    newEnv.put(
-                            KwaiConstants.ENV_KUAISHOU_BIGDATA_CLUSTERNAME,
-                            URLDecoder.decode(clusterName, "utf-8"));
-                }
+            String clusterName = yarnConfig.get(YarnConfigKeys.KEY_CLUSTER_ID);
+            if (!StringUtils.isNullOrWhitespaceOnly(clusterName)) {
+                newEnv.put(KwaiConstants.ENV_KUAISHOU_BIGDATA_CLUSTERNAME, clusterName);
             }
             String queue = masterEnv.get(KwaiConstants.ENV_KUAISHOU_YARN_QUEUE);
             if (queue != null) {
