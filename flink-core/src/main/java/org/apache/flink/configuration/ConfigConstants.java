@@ -1777,6 +1777,8 @@ public final class ConfigConstants {
     // The prefix indicates that the conf is used by user.
     public static final String DEFAULT_DYNAMIC_CONF_PREFIX = "dynamic.conf";
 
+    public static final String ENV_PWD = "PWD";
+
     // ---------------------------- Encoding ------------------------------
 
     public static final Charset DEFAULT_CHARSET = StandardCharsets.UTF_8;

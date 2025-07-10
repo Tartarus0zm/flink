@@ -31,6 +31,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.util.Optional;
 
 /**
  * Global configuration object for Flink. Similar to Java properties configuration objects it
@@ -85,8 +86,10 @@ public final class GlobalConfiguration {
      * @return Returns the loaded global configuration with dynamic properties
      */
     public static Configuration loadConfiguration(Configuration dynamicProperties) {
-        final String configDir = System.getenv(ConfigConstants.ENV_FLINK_CONF_DIR);
-        if (configDir == null) {
+        final String configDir =
+                Optional.ofNullable(System.getenv(ConfigConstants.ENV_FLINK_CONF_DIR))
+                        .orElse(System.getenv(ConfigConstants.ENV_PWD));
+        if (configDir == null || !new File(configDir, FLINK_CONF_FILENAME).exists()) {
             return new Configuration(dynamicProperties);
         }
 
