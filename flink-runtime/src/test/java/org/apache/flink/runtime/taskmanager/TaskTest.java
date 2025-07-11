@@ -26,6 +26,7 @@ import org.apache.flink.runtime.checkpoint.CheckpointFailureReason;
 import org.apache.flink.runtime.checkpoint.CheckpointMetaData;
 import org.apache.flink.runtime.checkpoint.CheckpointOptions;
 import org.apache.flink.runtime.checkpoint.CheckpointType;
+import org.apache.flink.runtime.client.ClientUtils;
 import org.apache.flink.runtime.deployment.InputGateDeploymentDescriptor;
 import org.apache.flink.runtime.deployment.ResultPartitionDeploymentDescriptor;
 import org.apache.flink.runtime.deployment.TaskDeploymentDescriptorFactory.ShuffleDescriptorAndIndex;
@@ -141,9 +142,7 @@ public class TaskTest extends TestLogger {
 
     @Test
     public void testSupportUserArtifacts() throws Exception {
-        final File file =
-                new File(
-                        System.getenv("PWD") + "/" + TaskManagerOptions.DOWNLOAD_FILE_DIR, "a.jar");
+        final File file = new File(ClientUtils.USER_JARS_DIR, "a.jar");
         if (file.exists()) {
             Assertions.assertThat(file.delete()).isTrue();
         }

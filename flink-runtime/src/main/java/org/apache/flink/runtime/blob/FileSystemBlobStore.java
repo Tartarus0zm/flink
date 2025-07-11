@@ -25,6 +25,8 @@ import org.apache.flink.core.fs.FSDataOutputStream;
 import org.apache.flink.core.fs.FileSystem;
 import org.apache.flink.core.fs.Path;
 import org.apache.flink.runtime.client.CacheAgentClient;
+import org.apache.flink.runtime.client.ClientUtils;
+import org.apache.flink.util.KubernetesCommonUtils;
 
 import org.apache.flink.shaded.guava31.com.google.common.io.Files;
 
@@ -62,6 +64,8 @@ public class FileSystemBlobStore implements BlobStoreService {
 
     private final CacheAgentClient cacheAgentClient;
 
+    private final boolean isKubernetesExecutionMode;
+
     @VisibleForTesting
     public FileSystemBlobStore(FileSystem fileSystem, String storagePath) throws IOException {
         this(fileSystem, storagePath, new Configuration());
@@ -73,6 +77,8 @@ public class FileSystemBlobStore implements BlobStoreService {
         this.fileSystem = checkNotNull(fileSystem);
         this.basePath = checkNotNull(storagePath) + "/" + BLOB_PATH_NAME;
         this.cacheAgentClient = CacheAgentClient.getCacheAgentClient(flinkConfig);
+        this.isKubernetesExecutionMode =
+                KubernetesCommonUtils.isKubernetesExecutionMode(flinkConfig);
     }
 
     private void createBasePathIfNeeded() throws IOException {
@@ -105,7 +111,10 @@ public class FileSystemBlobStore implements BlobStoreService {
     @Override
     public boolean get(JobID jobId, BlobKey blobKey, File localFile) throws IOException {
         if (blobKey.getType() == BlobKey.BlobType.CACHE_AGENT_BLOB) {
-            return cacheAgentClient.getFileFromCacheAgent(localFile, (CacheAgentBlobKey) blobKey);
+            return isKubernetesExecutionMode
+                    ? cacheAgentClient.getFileFromCacheAgent(localFile, (CacheAgentBlobKey) blobKey)
+                    : ClientUtils.getFileFromBlobPath(
+                            ((CacheAgentBlobKey) blobKey).getRemoteFilePath(), localFile, LOG);
         } else {
             return get(
                     BlobUtils.getStorageLocationPath(basePath, jobId, blobKey), localFile, blobKey);

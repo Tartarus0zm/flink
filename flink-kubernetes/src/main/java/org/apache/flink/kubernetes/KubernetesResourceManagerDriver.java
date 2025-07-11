@@ -216,7 +216,7 @@ public class KubernetesResourceManagerDriver
      * @throws IOException \
      */
     private void persistRestPortOnDisk() throws IOException {
-        final String localDirs = System.getenv(ConfigConstants.ENV_K8S_LOCAL_DIRS);
+        final String localDirs = System.getenv(ConfigConstants.ENV_LOCAL_DIRS);
         if (StringUtils.isNullOrWhitespaceOnly(localDirs)) {
             LOG.warn("Kubernetes local directory is empty. Skipping persist.");
             return;
@@ -409,7 +409,7 @@ public class KubernetesResourceManagerDriver
     }
 
     private void deleteRestPortOnDisk() {
-        final String localDirs = System.getenv(ConfigConstants.ENV_K8S_LOCAL_DIRS);
+        final String localDirs = System.getenv(ConfigConstants.ENV_LOCAL_DIRS);
         if (StringUtils.isNullOrWhitespaceOnly(localDirs)) {
             LOG.warn("Kubernetes local directory is empty. Skipping delete rest port.");
             return;

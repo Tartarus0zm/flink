@@ -121,6 +121,7 @@ import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -953,13 +954,18 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
         }
 
         // Upload and register user jars
-        final List<String> userClassPaths =
+        List<String> registeredUserJars =
                 fileUploader.registerMultipleLocalResources(
                         userJarFiles,
                         userJarInclusion == YarnConfigOptions.UserJarInclusion.DISABLED
-                                ? ConfigConstants.DEFAULT_FLINK_USR_LIB_DIR
+                                ? DEFAULT_FLINK_USR_LIB_DIR
                                 : Path.CUR_DIR,
                         LocalResourceType.FILE);
+        final List<String> userClassPaths =
+                configuration.getBoolean(
+                                PipelineOptions.APPLICATION_CLASSPATH_USER_ARTIFACTS_ENABLED)
+                        ? registeredUserJars
+                        : new ArrayList<>();
 
         // usrlib in remote will be used first.
         if (providedUsrLibDir.isPresent()) {

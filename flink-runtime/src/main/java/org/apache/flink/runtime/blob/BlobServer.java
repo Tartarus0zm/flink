@@ -25,6 +25,7 @@ import org.apache.flink.configuration.BlobServerOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.configuration.SecurityOptions;
+import org.apache.flink.runtime.client.ClientUtils;
 import org.apache.flink.runtime.dispatcher.cleanup.GloballyCleanableResource;
 import org.apache.flink.runtime.dispatcher.cleanup.LocallyCleanableResource;
 import org.apache.flink.runtime.net.SSLUtils;
@@ -526,7 +527,11 @@ public class BlobServer extends Thread
             File incomingFile = null;
             try {
                 incomingFile = createTemporaryFilename();
-                blobStore.get(jobId, blobKey, incomingFile);
+                if (!ClientUtils.getFileFromLocalDir(incomingFile, blobKey.getFileName(), LOG)
+                        && !ClientUtils.getFileFromLocalDir(
+                                incomingFile, localFile.getName(), LOG)) {
+                    blobStore.get(jobId, blobKey, incomingFile);
+                }
 
                 readWriteLock.writeLock().lock();
                 try {

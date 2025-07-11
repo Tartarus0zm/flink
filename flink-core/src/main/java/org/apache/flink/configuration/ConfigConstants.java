@@ -1189,11 +1189,8 @@ public final class ConfigConstants {
     // ---------------------------- Kubernetes -------------------------------
 
     public static final String ENV_K8S_APP_ID = "kwai-appId";
-
-    public static final String ENV_K8S_LOCAL_DIRS = "LOCAL_DIRS";
     public static final String ENV_K8S_POD_NAME = "_FLINK_POD_NAME";
     public static final String ENV_K8S_TOTAL_PROCESS_MEMORY = "TOTAL_PROCESS_MEMORY";
-
     public static final String ENV_K8S_SYSLAB_SERVICE = "_SYSLAB_SERVICE";
 
     // ------------------------------------------------------------------------
@@ -1778,6 +1775,8 @@ public final class ConfigConstants {
     public static final String DEFAULT_DYNAMIC_CONF_PREFIX = "dynamic.conf";
 
     public static final String ENV_PWD = "PWD";
+
+    public static final String ENV_LOCAL_DIRS = "LOCAL_DIRS";
 
     // ---------------------------- Encoding ------------------------------
 

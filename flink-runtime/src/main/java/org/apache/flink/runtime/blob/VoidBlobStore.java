@@ -21,6 +21,10 @@ package org.apache.flink.runtime.blob;
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.runtime.client.CacheAgentClient;
+import org.apache.flink.runtime.client.ClientUtils;
+import org.apache.flink.util.KubernetesCommonUtils;
+
+import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.io.IOException;
@@ -30,13 +34,17 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
 /** A blob store doing nothing. */
 public class VoidBlobStore implements BlobStoreService {
     private final CacheAgentClient cacheAgentClient;
+    private final boolean isKubernetesExecutionMode;
 
     public VoidBlobStore() {
         this.cacheAgentClient = null;
+        this.isKubernetesExecutionMode = false;
     }
 
     public VoidBlobStore(Configuration configuration) {
         this.cacheAgentClient = CacheAgentClient.getCacheAgentClient(configuration);
+        this.isKubernetesExecutionMode =
+                KubernetesCommonUtils.isKubernetesExecutionMode(configuration);
     }
 
     @Override
@@ -48,7 +56,12 @@ public class VoidBlobStore implements BlobStoreService {
     public boolean get(JobID jobId, BlobKey blobKey, File localFile) throws IOException {
         if (blobKey.getType() == BlobKey.BlobType.CACHE_AGENT_BLOB) {
             checkNotNull(cacheAgentClient);
-            return cacheAgentClient.getFileFromCacheAgent(localFile, (CacheAgentBlobKey) blobKey);
+            return isKubernetesExecutionMode
+                    ? cacheAgentClient.getFileFromCacheAgent(localFile, (CacheAgentBlobKey) blobKey)
+                    : ClientUtils.getFileFromBlobPath(
+                            ((CacheAgentBlobKey) blobKey).getRemoteFilePath(),
+                            localFile,
+                            LoggerFactory.getLogger(VoidBlobStore.class));
         }
         return false;
     }

@@ -20,10 +20,11 @@ package org.apache.flink.runtime.client;
 
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.java.tuple.Tuple2;
-import org.apache.flink.configuration.CacheAgentOptions;
+import org.apache.flink.configuration.ConfigConstants;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.PipelineOptions;
 import org.apache.flink.configuration.TaskManagerOptions;
+import org.apache.flink.core.fs.FileSystem;
 import org.apache.flink.core.fs.Path;
 import org.apache.flink.runtime.blob.BlobClient;
 import org.apache.flink.runtime.blob.BlobKey;
@@ -43,10 +44,13 @@ import java.io.File;
 import java.io.IOException;
 import java.net.MalformedURLException;
 import java.net.URL;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -56,6 +60,12 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
 /** Contains utility methods for clients. */
 public enum ClientUtils {
     ;
+
+    public static final String APP_DIR =
+            Optional.ofNullable(System.getenv(ConfigConstants.ENV_LOCAL_DIRS)).orElse("");
+    public static final String WORKING_DIR =
+            Optional.ofNullable(System.getenv(ConfigConstants.ENV_PWD)).orElse("");
+    public static final String USER_JARS_DIR = WORKING_DIR + "/" + DOWNLOAD_FILE_DIR;
 
     /**
      * Extracts all files required for the execution from the given {@link JobGraph} and uploads
@@ -193,8 +203,9 @@ public enum ClientUtils {
             Collection<String> preUploadFiles,
             Configuration configuration,
             Logger log) {
-        if (preUploadFiles == null
-                || !KubernetesCommonUtils.isKubernetesExecutionMode(configuration)) {
+        if (CollectionUtil.isNullOrEmpty(preUploadFiles)
+                || configuration.getBoolean(
+                        PipelineOptions.APPLICATION_CLASSPATH_USER_ARTIFACTS_ENABLED)) {
             return;
         }
 
@@ -221,13 +232,11 @@ public enum ClientUtils {
     }
 
     public static List<String> getPreUploadUserJars(Configuration configuration) {
-        List<String> userBlobJars = null;
-        if (KubernetesCommonUtils.isKubernetesExecutionMode(configuration)) {
-            if (configuration.getBoolean(CacheAgentOptions.BLOB_ENABLE)) {
-                userBlobJars = configuration.get(PipelineOptions.JOB_BLOB_JARS);
-            } else {
-                userBlobJars = configuration.get(PipelineOptions.JOB_HDFS_JARS);
-            }
+        List<String> userBlobJars;
+        if (CacheAgentUtils.isEnableKwaiBlobStore(configuration)) {
+            userBlobJars = configuration.get(PipelineOptions.JOB_BLOB_JARS);
+        } else {
+            userBlobJars = configuration.get(PipelineOptions.JOB_HDFS_JARS);
         }
         return (userBlobJars == null) ? Collections.emptyList() : userBlobJars;
     }
@@ -263,17 +272,17 @@ public enum ClientUtils {
             return userArtifacts;
         }
 
-        File parentDir = new File(System.getenv("PWD") + "/" + DOWNLOAD_FILE_DIR);
+        File parentDir = new File(USER_JARS_DIR);
         if (!parentDir.exists()) {
             Preconditions.checkState(parentDir.mkdirs() || parentDir.exists());
         }
 
         return KubernetesCommonUtils.isKubernetesExecutionMode(configuration)
                 ? getFileFromCacheAgent(userArtifacts, parentDir, configuration)
-                : getFileFromLocal(userArtifacts, parentDir, log);
+                : getFileFromLocalOrRemote(userArtifacts, parentDir, log);
     }
 
-    private static List<String> getFileFromLocal(
+    private static List<String> getFileFromLocalOrRemote(
             List<String> userArtifacts, File parentDir, Logger log) {
         List<String> artifacts;
         if (userArtifacts == null || userArtifacts.isEmpty()) {
@@ -288,15 +297,22 @@ public enum ClientUtils {
                                                         userArtifact);
                                         File localfile =
                                                 new File(parentDir, new File(remoteFile).getName());
-                                        if (!localfile.exists()) {
-                                            log.error(
-                                                    "Failed to get file {} from local for remote file {}",
-                                                    localfile,
-                                                    remoteFile);
+                                        try {
+                                            if (!localfile.exists()) {
+                                                boolean exists =
+                                                        getFileFromLocalDir(
+                                                                localfile,
+                                                                localfile.getName(),
+                                                                log);
+                                                if (!exists) {
+                                                    getFileFromBlobPath(remoteFile, localfile, log);
+                                                }
+                                            }
+                                        } catch (IOException e) {
                                             throw new RuntimeException(
-                                                    String.format(
-                                                            "Failed to get file %s from local for remote file %s",
-                                                            localfile, remoteFile));
+                                                    "Get file from local and remote failed, file: "
+                                                            + remoteFile,
+                                                    e);
                                         }
 
                                         return localfile.getAbsolutePath();
@@ -363,5 +379,93 @@ public enum ClientUtils {
             }
         }
         return userArtifactsClasspath;
+    }
+
+    /**
+     * Get file from local app dir and working dir.
+     *
+     * @param toFile the file to be got.
+     * @param fileName the file name to find.
+     * @return whether the file is got from local dir.
+     */
+    public static boolean getFileFromLocalDir(File toFile, String fileName, Logger log) {
+        if (toFile.exists()) {
+            log.info("Other task already download file {}", toFile.getAbsoluteFile());
+            return true;
+        } else if (!toFile.getParentFile().exists()) {
+            Preconditions.checkState(
+                    toFile.getParentFile().mkdirs() || toFile.getParentFile().exists());
+        }
+
+        try {
+            // First. Get file from working dir.
+            // Second. Then get file from app dir.
+            // Third. Then get file from user jar dir.
+            if (tryFindFile(toFile, new File(WORKING_DIR, fileName), log)
+                    || tryFindFile(toFile, new File(APP_DIR, fileName), log)
+                    || tryFindFile(toFile, new File(USER_JARS_DIR, fileName), log)) {
+                log.info("Get file {} from local dir successfully", fileName);
+                return true;
+            }
+        } catch (IOException e) {
+            log.error(
+                    "Failed to get file {} from local dir for exception: ",
+                    toFile.getAbsoluteFile(),
+                    e);
+        }
+        log.warn(
+                "Failed to find filename {} from local dir for file {}",
+                fileName,
+                toFile.getAbsoluteFile());
+        return false;
+    }
+
+    private static boolean tryFindFile(File toFile, File file, Logger log) throws IOException {
+        if (file.exists()) {
+            try {
+                log.info("Get the blob file {} from dir {}", toFile, file.getParent());
+                Files.createSymbolicLink(toFile.toPath(), file.toPath());
+                return toFile.exists();
+            } catch (FileAlreadyExistsException ignored) {
+                log.info("The blob file {} already exists in local dir", toFile);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static boolean getFileFromBlobPath(String fromBlobPath, File toFile, Logger log)
+            throws IOException {
+        checkNotNull(fromBlobPath, "Blob path");
+        checkNotNull(toFile, "File");
+
+        if (toFile.exists()) {
+            log.info("Other task already download file {}", toFile.getAbsoluteFile());
+            return true;
+        } else if (!toFile.getParentFile().exists()) {
+            Preconditions.checkState(
+                    toFile.getParentFile().mkdirs() || toFile.getParentFile().exists());
+        }
+
+        final Path fromPath = new Path(fromBlobPath);
+        FileSystem fileSystem = fromPath.getFileSystem();
+        if (!fileSystem.exists(fromPath)) {
+            log.error("The blob file {} does not exist", fromBlobPath);
+            return false;
+        }
+
+        try {
+            Files.copy(new File(fromBlobPath).toPath(), toFile.toPath());
+            if (toFile.exists()) {
+                log.info("Get the blob file {} from {} success", toFile, fromBlobPath);
+                return true;
+            }
+        } catch (FileAlreadyExistsException ignored) {
+            log.warn("The blob file {} already exists", fromBlobPath);
+            return true;
+        }
+
+        log.error("Failed to get file {} from {}", toFile, fromBlobPath);
+        return false;
     }
 }

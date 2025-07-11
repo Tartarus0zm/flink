@@ -19,13 +19,13 @@
 package org.apache.flink.client.cli;
 
 import org.apache.flink.api.common.ExecutionConfig;
-import org.apache.flink.configuration.CacheAgentOptions;
 import org.apache.flink.configuration.ConfigUtils;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.CoreOptions;
 import org.apache.flink.configuration.DeploymentOptions;
 import org.apache.flink.configuration.GlobalConfiguration;
 import org.apache.flink.configuration.PipelineOptions;
+import org.apache.flink.runtime.client.CacheAgentUtils;
 import org.apache.flink.runtime.jobgraph.SavepointRestoreSettings;
 
 import org.apache.commons.cli.CommandLine;
@@ -87,7 +87,7 @@ public class ProgramOptions extends CommandLineOptions {
         this.programArgs = extractProgramArgs(line);
 
         Configuration configuration = GlobalConfiguration.loadConfiguration();
-        Boolean isUseBlob = configuration.get(CacheAgentOptions.BLOB_ENABLE);
+        Boolean isUseBlob = CacheAgentUtils.isEnableKwaiBlobStore(configuration);
 
         List<URL> classpaths = new ArrayList<URL>();
         if (line.hasOption(CLASSPATH_OPTION.getOpt())) {

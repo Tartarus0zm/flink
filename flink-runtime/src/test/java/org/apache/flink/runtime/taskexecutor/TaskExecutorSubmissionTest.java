@@ -31,6 +31,7 @@ import org.apache.flink.runtime.blob.PermanentBlobKey;
 import org.apache.flink.runtime.blob.TestingJobPermanentBlobService;
 import org.apache.flink.runtime.blob.TestingTaskExecutorBlobService;
 import org.apache.flink.runtime.client.CacheAgentUtils;
+import org.apache.flink.runtime.client.ClientUtils;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.deployment.InputGateDeploymentDescriptor;
@@ -120,10 +121,7 @@ class TaskExecutorSubmissionTest {
         final String origin = "origin.jar@123445";
         final String update = "update.jar@adsfkewrasdv";
 
-        final File originFile =
-                new File(
-                        System.getenv("PWD") + "/" + TaskManagerOptions.DOWNLOAD_FILE_DIR,
-                        "origin.jar");
+        final File originFile = new File(ClientUtils.USER_JARS_DIR, "origin.jar");
 
         final Configuration config = new Configuration();
         config.set(CacheAgentOptions.BLOB_ENABLE, true);
@@ -189,14 +187,8 @@ class TaskExecutorSubmissionTest {
         final String origin = "origin.jar@123445";
         final String update = "update.jar@adsfkewrasdv";
 
-        final File originFile =
-                new File(
-                        System.getenv("PWD") + "/" + TaskManagerOptions.DOWNLOAD_FILE_DIR,
-                        "origin.jar");
-        final File updateFile =
-                new File(
-                        System.getenv("PWD") + "/" + TaskManagerOptions.DOWNLOAD_FILE_DIR,
-                        "update.jar");
+        final File originFile = new File(ClientUtils.USER_JARS_DIR, "origin.jar");
+        final File updateFile = new File(ClientUtils.USER_JARS_DIR, "update.jar");
 
         final Configuration config = new Configuration();
         config.set(CacheAgentOptions.BLOB_ENABLE, true);

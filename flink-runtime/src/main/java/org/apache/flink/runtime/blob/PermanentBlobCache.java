@@ -24,6 +24,7 @@ import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.configuration.BlobServerOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.MemorySize;
+import org.apache.flink.runtime.client.ClientUtils;
 import org.apache.flink.util.FileUtils;
 import org.apache.flink.util.Reference;
 
@@ -308,7 +309,9 @@ public class PermanentBlobCache extends AbstractBlobCache implements JobPermanen
         File incomingFile = createTemporaryFilename();
         try {
             try {
-                if (blobView.get(jobId, blobKey, incomingFile)) {
+                if (ClientUtils.getFileFromLocalDir(localFile, blobKey.getFileName(), log)
+                        || ClientUtils.getFileFromLocalDir(localFile, localFile.getName(), log)
+                        || blobView.get(jobId, blobKey, incomingFile)) {
                     // now move the temp file to our local cache atomically
                     readWriteLock.writeLock().lock();
                     try {

@@ -21,6 +21,7 @@ package org.apache.flink.runtime.blob;
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.configuration.BlobServerOptions;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.runtime.client.ClientUtils;
 import org.apache.flink.util.FileUtils;
 import org.apache.flink.util.Reference;
 import org.apache.flink.util.ShutdownHookUtil;
@@ -153,7 +154,9 @@ public abstract class AbstractBlobCache implements Closeable {
         File incomingFile = createTemporaryFilename();
         try {
             try {
-                if (blobView.get(jobId, blobKey, incomingFile)) {
+                if (ClientUtils.getFileFromLocalDir(localFile, blobKey.getFileName(), log)
+                        || ClientUtils.getFileFromLocalDir(localFile, localFile.getName(), log)
+                        || blobView.get(jobId, blobKey, incomingFile)) {
                     // now move the temp file to our local cache atomically
                     readWriteLock.writeLock().lock();
                     try {
