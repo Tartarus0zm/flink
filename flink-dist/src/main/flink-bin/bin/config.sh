@@ -576,7 +576,7 @@ if [[ "$APPLICATION_CLASSPATH_USER_ARTIFACTS_ENABLED" = "true" && -z "$USER_JARS
 fi
 
 if [[ "$APPLICATION_CLASSPATH_USER_ARTIFACTS_ENABLED" = "true" && -z "$USER_JARS_CLASSPATH" ]]; then
-    USER_JARS_CLASSPATH="$LOCAL_DIRS:$USER_JARS_DIR"
+    USER_JARS_CLASSPATH="$LOCAL_DIRS/*:$USER_JARS_DIR/*"
 fi
 
 # Auxiliary function which extracts the name of host from a line which
