@@ -48,6 +48,8 @@ public class YarnConfigKeys {
 
     public static final String LOCAL_RESOURCE_DESCRIPTOR_SEPARATOR = ";";
 
+    public static final String ENV_CONTAINER_ID = "CONTAINER_ID";
+
     // ------------------------------------------------------------------------
 
     // ------------------------------------------------------------------------

@@ -28,6 +28,7 @@ import org.apache.flink.configuration.SecurityOptions;
 import org.apache.flink.configuration.WebOptions;
 import org.apache.flink.runtime.clusterframework.BootstrapTools;
 import org.apache.flink.util.Preconditions;
+import org.apache.flink.util.StringUtils;
 import org.apache.flink.yarn.Utils;
 import org.apache.flink.yarn.YarnConfigKeys;
 import org.apache.flink.yarn.configuration.YarnConfigOptions;
@@ -102,6 +103,13 @@ public class YarnEntrypointUtils {
 
         final String localDirs = env.get(ApplicationConstants.Environment.LOCAL_DIRS.key());
         BootstrapTools.updateTmpDirectoriesInConfiguration(configuration, localDirs);
+
+        // Set JM ResourceID from the environment variable
+        if (!StringUtils.isNullOrWhitespaceOnly(env.get(YarnConfigKeys.ENV_CONTAINER_ID))) {
+            configuration.setString(
+                    JobManagerOptions.JOB_MANAGER_RESOURCE_ID,
+                    env.get(YarnConfigKeys.ENV_CONTAINER_ID));
+        }
 
         return configuration;
     }
