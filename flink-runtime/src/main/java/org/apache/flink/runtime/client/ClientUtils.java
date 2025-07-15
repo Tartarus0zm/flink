@@ -32,6 +32,7 @@ import org.apache.flink.runtime.blob.CacheAgentBlobKey;
 import org.apache.flink.runtime.blob.PermanentBlobKey;
 import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.util.CollectionUtil;
+import org.apache.flink.util.FileUtils;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.KubernetesCommonUtils;
 import org.apache.flink.util.Preconditions;
@@ -355,9 +356,9 @@ public enum ClientUtils {
         return artifacts;
     }
 
-    public static List<URL> addUserArtifactsToClasspath(List<String> userArtifacts, Logger log) {
+    public static List<URL> transformLocalFile2URLIfExist(List<String> userArtifacts, Logger log) {
         if (userArtifacts == null || userArtifacts.isEmpty()) {
-            return new ArrayList<>();
+            return Collections.emptyList();
         }
         List<URL> userArtifactsClasspath = new ArrayList<>();
         for (String filePath : userArtifacts) {
@@ -454,18 +455,28 @@ public enum ClientUtils {
             return false;
         }
 
-        try {
-            Files.copy(new File(fromBlobPath).toPath(), toFile.toPath());
-            if (toFile.exists()) {
-                log.info("Get the blob file {} from {} success", toFile, fromBlobPath);
-                return true;
-            }
-        } catch (FileAlreadyExistsException ignored) {
-            log.warn("The blob file {} already exists", fromBlobPath);
+        FileUtils.copy(fromPath, Path.fromLocalFile(toFile), true);
+        if (toFile.exists()) {
+            log.info("Get the blob file {} from {} success", toFile, fromBlobPath);
             return true;
         }
 
         log.error("Failed to get file {} from {}", toFile, fromBlobPath);
         return false;
+    }
+
+    public static List<URL> getUserArtifactsURLFromConfig(Configuration configuration, Logger log) {
+        if (configuration.getBoolean(
+                PipelineOptions.APPLICATION_CLASSPATH_USER_ARTIFACTS_ENABLED)) {
+            log.info("Using user artifacts from application classpath");
+            return Collections.emptyList();
+        }
+
+        List<String> userArtifacts = getUserArtifactsFromConfig(configuration);
+
+        log.info("Prepare the user custom artifacts {}", userArtifacts);
+        List<String> localArtifacts =
+                checkAndDownloadUserArtifacts(userArtifacts, configuration, log);
+        return transformLocalFile2URLIfExist(localArtifacts, log);
     }
 }

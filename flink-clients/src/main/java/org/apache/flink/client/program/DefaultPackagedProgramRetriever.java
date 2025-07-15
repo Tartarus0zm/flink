@@ -118,19 +118,14 @@ public class DefaultPackagedProgramRetriever implements PackagedProgramRetriever
                     prepareInternalClasspath(
                             configuration.get(
                                     PipelineOptions.APPLICATION_CLASSPATH_INTERNAL_ARTIFACTS));
-
-            List<String> userArtifacts = ClientUtils.getUserArtifactsFromConfig(configuration);
-            LOG.info("Prepare the user custom artifacts {}", userArtifacts);
-            List<String> localUserArtifacts =
-                    ClientUtils.checkAndDownloadUserArtifacts(userArtifacts, configuration, LOG);
+            List<URL> userArtifactsForClasspath =
+                    ClientUtils.getUserArtifactsURLFromConfig(configuration, LOG);
 
             final List<URL> classpaths = new ArrayList<>();
             classpaths.addAll(classpathsFromUserLibDir);
             classpaths.addAll(classpathsFromConfiguration);
             classpaths.addAll(classpathsFromInternalArtifacts);
-            List<URL> userArtifactsClasspath =
-                    ClientUtils.addUserArtifactsToClasspath(localUserArtifacts, LOG);
-            classpaths.addAll(userArtifactsClasspath);
+            classpaths.addAll(userArtifactsForClasspath);
             userClasspaths = Collections.unmodifiableList(classpaths);
         } catch (IOException e) {
             throw new FlinkException("An error occurred while extracting the user classpath.", e);

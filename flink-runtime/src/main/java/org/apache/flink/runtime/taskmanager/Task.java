@@ -663,7 +663,9 @@ public class Task
             LOG.debug("Creating FileSystem stream leak safety net for task {}", this);
             FileSystemSafetyNet.initializeSafetyNetForThread();
 
-            prepareUserArtifactsIfNeeded();
+            requiredClasspaths.addAll(
+                    ClientUtils.getUserArtifactsURLFromConfig(
+                            taskManagerConfig.getConfiguration(), LOG));
 
             // first of all, get a user-code classloader
             // this may involve downloading the job's JAR files and/or classes
@@ -951,19 +953,6 @@ public class Task
         }
 
         return t;
-    }
-
-    private void prepareUserArtifactsIfNeeded() {
-        List<String> userArtifacts =
-                ClientUtils.getUserArtifactsFromConfig(taskManagerConfig.getConfiguration());
-
-        LOG.info("Prepare the user custom artifacts {}", userArtifacts);
-        List<String> localArtifacts =
-                ClientUtils.checkAndDownloadUserArtifacts(
-                        userArtifacts, taskManagerConfig.getConfiguration(), LOG);
-        List<URL> userArtifactsClasspath =
-                ClientUtils.addUserArtifactsToClasspath(localArtifacts, LOG);
-        requiredClasspaths.addAll(userArtifactsClasspath);
     }
 
     private void restoreAndInvoke(TaskInvokable finalInvokable) throws Exception {

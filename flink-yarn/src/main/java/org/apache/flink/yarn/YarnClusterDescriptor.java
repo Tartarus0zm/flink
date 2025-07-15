@@ -47,6 +47,7 @@ import org.apache.flink.configuration.SecurityOptions;
 import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.core.plugin.PluginConfig;
 import org.apache.flink.core.plugin.PluginUtils;
+import org.apache.flink.runtime.client.ClientUtils;
 import org.apache.flink.runtime.clusterframework.BootstrapTools;
 import org.apache.flink.runtime.entrypoint.ClusterEntrypoint;
 import org.apache.flink.runtime.entrypoint.ClusterEntrypointUtils;
@@ -137,6 +138,7 @@ import static org.apache.flink.client.deployment.application.ApplicationConfigur
 import static org.apache.flink.configuration.ConfigConstants.DEFAULT_FLINK_USR_LIB_DIR;
 import static org.apache.flink.configuration.ConfigConstants.ENV_FLINK_LIB_DIR;
 import static org.apache.flink.configuration.ConfigConstants.ENV_FLINK_OPT_DIR;
+import static org.apache.flink.configuration.TaskManagerOptions.DOWNLOAD_FILE_DIR;
 import static org.apache.flink.runtime.entrypoint.component.FileJobGraphRetriever.JOB_GRAPH_FILE_PATH;
 import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
@@ -966,6 +968,21 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
                                 PipelineOptions.APPLICATION_CLASSPATH_USER_ARTIFACTS_ENABLED)
                         ? registeredUserJars
                         : new ArrayList<>();
+
+        // Register user-artifacts
+        List<String> userArtifacts = ClientUtils.getUserArtifactsFromConfig(configuration);
+        if (!CollectionUtil.isNullOrEmpty(userArtifacts)) {
+            List<String> registeredUserArtifacts =
+                    fileUploader.registerMultipleLocalResources(
+                            userArtifacts.stream().map(Path::new).collect(Collectors.toList()),
+                            Path.CUR_DIR + "/" + DOWNLOAD_FILE_DIR,
+                            LocalResourceType.FILE);
+
+            if (configuration.getBoolean(
+                    PipelineOptions.APPLICATION_CLASSPATH_USER_ARTIFACTS_ENABLED)) {
+                userClassPaths.addAll(registeredUserArtifacts);
+            }
+        }
 
         // usrlib in remote will be used first.
         if (providedUsrLibDir.isPresent()) {
