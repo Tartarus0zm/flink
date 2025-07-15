@@ -25,6 +25,7 @@ import org.apache.flink.api.common.TaskInfo;
 import org.apache.flink.api.common.cache.DistributedCache;
 import org.apache.flink.api.common.time.Deadline;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.PipelineOptions;
 import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.core.fs.FileSystemSafetyNet;
 import org.apache.flink.core.fs.Path;
@@ -105,10 +106,10 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.net.URL;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -362,7 +363,7 @@ public class Task
         this.jobConfiguration = jobInformation.getJobConfiguration();
         this.taskConfiguration = taskInformation.getTaskConfiguration();
         this.requiredJarFiles = jobInformation.getRequiredJarFileBlobKeys();
-        this.requiredClasspaths = new ArrayList<>(jobInformation.getRequiredClasspathURLs());
+        this.requiredClasspaths = new LinkedHashSet<>(jobInformation.getRequiredClasspathURLs());
         this.nameOfInvokableClass = taskInformation.getInvokableClassName();
         this.serializedExecutionConfig = jobInformation.getSerializedExecutionConfig();
 
@@ -666,6 +667,12 @@ public class Task
             requiredClasspaths.addAll(
                     ClientUtils.getUserArtifactsURLFromConfig(
                             taskManagerConfig.getConfiguration(), LOG));
+            requiredClasspaths.addAll(
+                    ClientUtils.prepareInternalClasspath(
+                            taskManagerConfig
+                                    .getConfiguration()
+                                    .get(PipelineOptions.APPLICATION_CLASSPATH_INTERNAL_ARTIFACTS),
+                            taskManagerConfig.getConfiguration()));
 
             // first of all, get a user-code classloader
             // this may involve downloading the job's JAR files and/or classes

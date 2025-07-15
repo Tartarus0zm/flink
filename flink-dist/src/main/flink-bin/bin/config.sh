@@ -258,6 +258,9 @@ SYMLINK_RESOLVED_BIN=`cd "$bin"; pwd -P`
 
 # Define the main directory of the flink installation
 # If config.sh is called by pyflink-shell.sh in python bin directory(pip installed), then do not need to set the FLINK_HOME here.
+if [[ -z "$FLINK_HOME" ]]; then
+    EXPORT_FLINK_HOME="true"
+fi
 if [ -z "$_FLINK_HOME_DETERMINED" ]; then
     FLINK_HOME=`dirname "$SYMLINK_RESOLVED_BIN"`
 fi
@@ -284,6 +287,9 @@ export FLINK_PLUGINS_DIR
 export FLINK_LIB_DIR
 # export /opt dir to access it for the SQL client
 export FLINK_OPT_DIR
+if [[ "$EXPORT_FLINK_HOME" == "true" ]]; then
+    export FLINK_HOME
+fi
 
 ########################################################################################################################
 # ENVIRONMENT VARIABLES

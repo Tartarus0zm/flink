@@ -40,6 +40,7 @@ import org.apache.flink.util.function.SupplierWithException;
 
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.io.IOException;
@@ -55,6 +56,8 @@ import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
+import static org.apache.flink.configuration.ConfigConstants.ENV_FLINK_HOME_DIR;
+import static org.apache.flink.configuration.ConfigConstants.ENV_FLINK_OPT_DIR;
 import static org.apache.flink.configuration.TaskManagerOptions.DOWNLOAD_FILE_DIR;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
@@ -67,6 +70,7 @@ public enum ClientUtils {
     public static final String WORKING_DIR =
             Optional.ofNullable(System.getenv(ConfigConstants.ENV_PWD)).orElse("");
     public static final String USER_JARS_DIR = WORKING_DIR + "/" + DOWNLOAD_FILE_DIR;
+    private static final Logger LOG = LoggerFactory.getLogger(ClientUtils.class);
 
     /**
      * Extracts all files required for the execution from the given {@link JobGraph} and uploads
@@ -478,5 +482,43 @@ public enum ClientUtils {
         List<String> localArtifacts =
                 checkAndDownloadUserArtifacts(userArtifacts, configuration, log);
         return transformLocalFile2URLIfExist(localArtifacts, log);
+    }
+
+    public static String getFlinkHome() {
+        final String flinkHome;
+        if (System.getenv(ENV_FLINK_HOME_DIR) != null) {
+            flinkHome = System.getenv(ENV_FLINK_HOME_DIR);
+        } else if (System.getenv(ENV_FLINK_OPT_DIR) != null) {
+            flinkHome = new File(System.getenv(ENV_FLINK_OPT_DIR)).getParent();
+        } else {
+            flinkHome = org.apache.hadoop.fs.Path.CUR_DIR;
+        }
+        return flinkHome;
+    }
+
+    public static List<URL> prepareInternalClasspath(
+            List<String> internalArtifacts, Configuration configuration) throws IOException {
+        LOG.info("Prepare the internal artifacts {} to classpath", internalArtifacts);
+
+        String flinkHome = getFlinkHome();
+        boolean usingClasspath =
+                configuration.getBoolean(
+                        PipelineOptions.APPLICATION_CLASSPATH_USER_ARTIFACTS_ENABLED);
+        if (StringUtils.isBlank(flinkHome) || usingClasspath) {
+            LOG.warn(
+                    "FLINK_HOME not set or using application classpath {}, please ensure it's run on test, k8s environment must have it.",
+                    usingClasspath);
+            return Collections.emptyList();
+        }
+
+        List<URL> resultClasspaths = new ArrayList<>();
+        for (String path :
+                FileUtils.getFilesFromLocal(
+                        internalArtifacts.stream()
+                                .map(artifact -> flinkHome + "/" + artifact)
+                                .collect(Collectors.toList()))) {
+            resultClasspaths.add(new File(path).toURI().toURL());
+        }
+        return resultClasspaths;
     }
 }

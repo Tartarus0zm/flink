@@ -21,6 +21,7 @@ package org.apache.flink.yarn;
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.client.deployment.ClusterDeploymentException;
 import org.apache.flink.configuration.ConfigConstants;
+import org.apache.flink.util.CollectionUtil;
 import org.apache.flink.util.FileUtils;
 import org.apache.flink.util.IOUtils;
 import org.apache.flink.util.function.FunctionUtils;
@@ -253,6 +254,9 @@ class YarnApplicationFileUploader implements AutoCloseable {
             final String localResourcesDirectory,
             final LocalResourceType resourceType)
             throws IOException {
+        if (CollectionUtil.isNullOrEmpty(shipFiles)) {
+            return Collections.emptyList();
+        }
 
         final List<Path> localPaths = new ArrayList<>();
         final List<Path> relativePaths = new ArrayList<>();
@@ -377,7 +381,9 @@ class YarnApplicationFileUploader implements AutoCloseable {
                     remotePaths.add(filePath);
                     envShipResourceList.add(descriptor);
 
-                    if (!isFlinkDistJar(filePath.getName()) && !isPlugin(filePath)) {
+                    if (!isFlinkDistJar(filePath.getName())
+                            && !isPlugin(filePath)
+                            && !isOpt(filePath)) {
                         classPaths.add(fileName);
                     } else if (isFlinkDistJar(filePath.getName())) {
                         flinkDist = descriptor;
@@ -453,6 +459,18 @@ class YarnApplicationFileUploader implements AutoCloseable {
         Path parent = path.getParent();
         while (parent != null) {
             if (ConfigConstants.DEFAULT_FLINK_PLUGINS_DIRS.equals(parent.getName())) {
+                return true;
+            }
+            parent = parent.getParent();
+        }
+
+        return false;
+    }
+
+    private static boolean isOpt(Path path) {
+        Path parent = path.getParent();
+        while (parent != null) {
+            if (ConfigConstants.DEFAULT_FLINK_OPT_DIR.equals(parent.getName())) {
                 return true;
             }
             parent = parent.getParent();

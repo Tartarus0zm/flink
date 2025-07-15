@@ -908,8 +908,17 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
             jobGraph.writeUserArtifactEntriesToConfiguration();
         }
 
+        Set<File> shipOnlyFiles = new HashSet<>();
+        Set<File> shipFlinkOptFiles = new HashSet<>();
+
         if (providedLibDirs == null || providedLibDirs.isEmpty()) {
             addLibFoldersToShipFiles(systemShipFiles);
+
+            // Plugin files only need to be shipped and should not be added to classpath.
+            addPluginsFoldersToShipFiles(shipOnlyFiles);
+
+            // Opt files
+            addInternalArtifactsToShipFiles(configuration, shipFlinkOptFiles);
         }
 
         // Register all files in provided lib dirs as local resources with public visibility
@@ -925,23 +934,47 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
         systemClassPaths.addAll(uploadedDependencies);
 
         // upload and register ship-only files
-        // Plugin files only need to be shipped and should not be added to classpath.
-        if (providedLibDirs == null || providedLibDirs.isEmpty()) {
-            Set<File> shipOnlyFiles = new HashSet<>();
-            addPluginsFoldersToShipFiles(shipOnlyFiles);
-            fileUploader.registerMultipleLocalResources(
-                    shipOnlyFiles.stream()
-                            .map(e -> new Path(e.toURI()))
-                            .collect(Collectors.toSet()),
-                    Path.CUR_DIR,
-                    LocalResourceType.FILE);
-        }
+        fileUploader.registerMultipleLocalResources(
+                shipOnlyFiles.stream().map(e -> new Path(e.toURI())).collect(Collectors.toSet()),
+                Path.CUR_DIR,
+                LocalResourceType.FILE);
 
         if (!shipArchives.isEmpty()) {
             fileUploader.registerMultipleLocalResources(
                     shipArchives.stream().map(e -> new Path(e.toURI())).collect(Collectors.toSet()),
                     Path.CUR_DIR,
                     LocalResourceType.ARCHIVE);
+        }
+
+        boolean userJarInApplicationClasspath =
+                configuration.getBoolean(
+                        PipelineOptions.APPLICATION_CLASSPATH_USER_ARTIFACTS_ENABLED);
+
+        if (!shipFlinkOptFiles.isEmpty()) {
+            LOG.info("Adding Flink options for the following files: {}", shipFlinkOptFiles);
+            String flinkHome = ClientUtils.getFlinkHome();
+            Map<String, List<File>> relativizeListPathMap =
+                    shipFlinkOptFiles.stream().collect(Collectors.groupingBy(File::getParent));
+
+            List<String> optFiles = new ArrayList<>();
+            for (Map.Entry<String, List<File>> pathListEntry : relativizeListPathMap.entrySet()) {
+                optFiles.addAll(
+                        fileUploader.registerMultipleLocalResources(
+                                pathListEntry.getValue().stream()
+                                        .map(e -> new Path(flinkHome, e.getPath()))
+                                        .collect(Collectors.toSet()),
+                                StringUtils.isNullOrWhitespaceOnly(pathListEntry.getKey())
+                                        ? Path.CUR_DIR
+                                        : pathListEntry.getKey(),
+                                LocalResourceType.FILE));
+            }
+
+            if (userJarInApplicationClasspath) {
+                systemClassPaths.addAll(optFiles);
+            }
+        } else if (userJarInApplicationClasspath) {
+            systemClassPaths.addAll(
+                    configuration.get(PipelineOptions.APPLICATION_CLASSPATH_INTERNAL_ARTIFACTS));
         }
 
         // only for application mode
@@ -964,22 +997,18 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
                                 : Path.CUR_DIR,
                         LocalResourceType.FILE);
         final List<String> userClassPaths =
-                configuration.getBoolean(
-                                PipelineOptions.APPLICATION_CLASSPATH_USER_ARTIFACTS_ENABLED)
-                        ? registeredUserJars
-                        : new ArrayList<>();
+                userJarInApplicationClasspath ? registeredUserJars : new ArrayList<>();
 
         // Register user-artifacts
         List<String> userArtifacts = ClientUtils.getUserArtifactsFromConfig(configuration);
         if (!CollectionUtil.isNullOrEmpty(userArtifacts)) {
             List<String> registeredUserArtifacts =
                     fileUploader.registerMultipleLocalResources(
-                            userArtifacts.stream().map(Path::new).collect(Collectors.toList()),
+                            userArtifacts.stream().map(Path::new).collect(Collectors.toSet()),
                             Path.CUR_DIR + "/" + DOWNLOAD_FILE_DIR,
                             LocalResourceType.FILE);
 
-            if (configuration.getBoolean(
-                    PipelineOptions.APPLICATION_CLASSPATH_USER_ARTIFACTS_ENABLED)) {
+            if (userJarInApplicationClasspath) {
                 userClassPaths.addAll(registeredUserArtifacts);
             }
         }
@@ -1832,6 +1861,22 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
                     "Environment variable '{}' not set and ship files have not been provided manually. "
                             + "Not shipping any library files.",
                     ENV_FLINK_LIB_DIR);
+        }
+    }
+
+    @VisibleForTesting
+    void addInternalArtifactsToShipFiles(
+            Configuration configuration, Collection<File> effectiveShipFiles) {
+        // Add application internal artifacts to the ship files, notice: now it's relative path
+        List<String> internalArtifacts =
+                configuration.get(PipelineOptions.APPLICATION_CLASSPATH_INTERNAL_ARTIFACTS);
+        if (!CollectionUtil.isNullOrEmpty(internalArtifacts)) {
+            internalArtifacts.forEach(pathStr -> effectiveShipFiles.add(new File(pathStr)));
+        } else if (shipFiles.isEmpty()) {
+            LOG.warn(
+                    "Internal artifacts '{}' not set and ship files have not been provided manually. "
+                            + "Not shipping any library files.",
+                    PipelineOptions.APPLICATION_CLASSPATH_INTERNAL_ARTIFACTS);
         }
     }
 
