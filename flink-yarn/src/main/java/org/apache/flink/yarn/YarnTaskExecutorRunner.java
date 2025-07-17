@@ -21,6 +21,7 @@ package org.apache.flink.yarn;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.configuration.AkkaOptions;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.PipelineOptions;
 import org.apache.flink.configuration.SecurityOptions;
 import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.configuration.TaskManagerOptionsInternal;
@@ -102,6 +103,11 @@ public class YarnTaskExecutorRunner {
         LOG.info("Current working/local Directory: {}", localDirs);
 
         BootstrapTools.updateTmpDirectoriesInConfiguration(configuration, localDirs);
+
+        // Set internal opt artifacts in classpath
+        configuration.set(
+                PipelineOptions.APPLICATION_CLASSPATH_INTERNAL_ARTIFACTS,
+                PipelineOptions.DEFAULT_APPLICATION_CLASSPATH_INTERNAL_OPT_ARTIFACTS);
 
         setupConfigurationFromVariables(configuration, currDir, variables);
     }

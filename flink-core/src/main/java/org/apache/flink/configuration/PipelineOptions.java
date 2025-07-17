@@ -360,9 +360,12 @@ public class PipelineOptions {
             ConfigOptions.key("pipeline.application-classpath.internal-artifacts")
                     .stringType()
                     .asList(',')
-                    .defaultValues("opt/connectors/flink-connector-kafka.jar")
+                    .noDefaultValue()
                     .withDescription(
                             "The flink artifacts relative path that needs to be added to the classpath for application mode.");
+
+    public static final List<String> DEFAULT_APPLICATION_CLASSPATH_INTERNAL_OPT_ARTIFACTS =
+            Collections.singletonList("opt/connectors/flink-connector-kafka.jar");
 
     /**
      * Whether to add user artifacts {@link TaskManagerOptions#BLOB_JARS} to the classpath for

@@ -19,6 +19,7 @@
 package org.apache.flink.kubernetes.taskmanager;
 
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.PipelineOptions;
 import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.configuration.TaskManagerOptionsInternal;
 import org.apache.flink.kubernetes.utils.Constants;
@@ -52,26 +53,32 @@ public class KubernetesTaskExecutorRunner {
 
         try {
             configuration = TaskManagerRunner.loadConfiguration(args);
-            final String nodeId = System.getenv().get(Constants.ENV_FLINK_POD_NODE_ID);
-            Preconditions.checkState(
-                    nodeId != null,
-                    "The environment variable %s is not set, "
-                            + "which is used to identify the node where the task manager is located.",
-                    Constants.ENV_FLINK_POD_NODE_ID);
-            configuration.setString(TaskManagerOptionsInternal.TASK_MANAGER_NODE_ID, nodeId);
-
-            final String resourceID = System.getenv().get(Constants.ENV_FLINK_POD_NAME);
-            Preconditions.checkArgument(
-                    resourceID != null,
-                    "Pod name variable %s not set",
-                    Constants.ENV_FLINK_POD_NAME);
-            configuration.set(TaskManagerOptions.TASK_MANAGER_RESOURCE_ID, resourceID);
-
+            setupAndModifyConfiguration(configuration);
         } catch (FlinkParseException fpe) {
             LOG.error("Could not load the configuration.", fpe);
             System.exit(TaskManagerRunner.FAILURE_EXIT_CODE);
         }
 
         TaskManagerRunner.runTaskManagerProcessSecurely(checkNotNull(configuration));
+    }
+
+    static void setupAndModifyConfiguration(Configuration configuration) {
+        final String nodeId = System.getenv().get(Constants.ENV_FLINK_POD_NODE_ID);
+        Preconditions.checkState(
+                nodeId != null,
+                "The environment variable %s is not set, "
+                        + "which is used to identify the node where the task manager is located.",
+                Constants.ENV_FLINK_POD_NODE_ID);
+        configuration.setString(TaskManagerOptionsInternal.TASK_MANAGER_NODE_ID, nodeId);
+
+        final String resourceID = System.getenv().get(Constants.ENV_FLINK_POD_NAME);
+        Preconditions.checkArgument(
+                resourceID != null, "Pod name variable %s not set", Constants.ENV_FLINK_POD_NAME);
+        configuration.set(TaskManagerOptions.TASK_MANAGER_RESOURCE_ID, resourceID);
+
+        // Set internal opt artifacts in classpath
+        configuration.set(
+                PipelineOptions.APPLICATION_CLASSPATH_INTERNAL_ARTIFACTS,
+                PipelineOptions.DEFAULT_APPLICATION_CLASSPATH_INTERNAL_OPT_ARTIFACTS);
     }
 }

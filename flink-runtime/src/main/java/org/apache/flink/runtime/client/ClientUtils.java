@@ -504,7 +504,9 @@ public enum ClientUtils {
         boolean usingClasspath =
                 configuration.getBoolean(
                         PipelineOptions.APPLICATION_CLASSPATH_USER_ARTIFACTS_ENABLED);
-        if (StringUtils.isBlank(flinkHome) || usingClasspath) {
+        if (CollectionUtil.isNullOrEmpty(internalArtifacts)
+                || StringUtils.isBlank(flinkHome)
+                || usingClasspath) {
             LOG.warn(
                     "FLINK_HOME not set or using application classpath {}, please ensure it's run on test, k8s environment must have it.",
                     usingClasspath);
