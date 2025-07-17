@@ -83,6 +83,9 @@ public class TaskManagerInfo implements ResponseBody, Serializable {
     private static final String ENV_NAME_KUBERNETES_NAMESPACE = "K8S_NAMESPACE";
     private static final String ENV_KUBERNETES_NAMESPACE_DEFAULT = "dataarch-flink";
 
+    private static final boolean IS_KUBERNETES_MODE =
+            System.getenv(ENV_NAME_KUBERNETES_NAMESPACE) != null;
+
     private static final long serialVersionUID = 1L;
 
     @JsonProperty(FIELD_NAME_RESOURCE_ID)
@@ -167,14 +170,7 @@ public class TaskManagerInfo implements ResponseBody, Serializable {
                         + getHostByFlinkAddress()
                         + "&filter="
                         + resourceId.getResourceIdString();
-        this.taskManagerLogs =
-                "https://themis-log.corp.kuaishou.com/job/log?url=http://"
-                        + getHostByFlinkAddress()
-                        + ":9316/node/podlogs?podName="
-                        + resourceId.getResourceIdString()
-                        + "&namespace="
-                        + Optional.ofNullable(System.getenv(ENV_NAME_KUBERNETES_NAMESPACE))
-                                .orElse(ENV_KUBERNETES_NAMESPACE_DEFAULT);
+        this.taskManagerLogs = constructTaskManagerLogs();
     }
 
     public TaskManagerInfo(
@@ -273,6 +269,22 @@ public class TaskManagerInfo implements ResponseBody, Serializable {
             // ignore
         }
         return "UNKNOWN_HOST";
+    }
+
+    private String constructTaskManagerLogs() {
+        String logPath =
+                IS_KUBERNETES_MODE ? ":9316/node/podlogs?podName=" : ":10042/node/containerlogs/";
+        String logSuffix =
+                IS_KUBERNETES_MODE
+                        ? "&namespace="
+                                + Optional.ofNullable(System.getenv(ENV_NAME_KUBERNETES_NAMESPACE))
+                                        .orElse(ENV_KUBERNETES_NAMESPACE_DEFAULT)
+                        : "";
+        return "https://themis-log.corp.kuaishou.com/job/log?url=http://"
+                + getHostByFlinkAddress()
+                + logPath
+                + resourceId.getResourceIdString()
+                + logSuffix;
     }
 
     @Override
