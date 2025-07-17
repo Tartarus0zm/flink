@@ -24,6 +24,7 @@ import org.apache.flink.configuration.ConfigOption;
 import org.apache.flink.configuration.ConfigOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.CoreOptions;
+import org.apache.flink.configuration.WebOptions;
 import org.apache.flink.runtime.entrypoint.parser.CommandLineOptions;
 import org.apache.flink.runtime.util.config.memory.ProcessMemoryUtils;
 import org.apache.flink.util.OperatingSystem;
@@ -53,6 +54,10 @@ public class BootstrapTools {
     /** Internal option which says if default value is used for {@link CoreOptions#TMP_DIRS}. */
     private static final ConfigOption<Boolean> USE_LOCAL_DEFAULT_TMP_DIRS =
             key("internal.io.tmpdirs.use-local-default").booleanType().defaultValue(false);
+
+    /** Internal option which says if default value is used for {@link WebOptions#TMP_DIR}. */
+    private static final ConfigOption<Boolean> USE_LOCAL_DEFAULT_WEB_TMP_DIRS =
+            key("internal.web.tmpdirs.use-local-default").booleanType().defaultValue(false);
 
     private static final Logger LOG = LoggerFactory.getLogger(BootstrapTools.class);
 
@@ -296,9 +301,19 @@ public class BootstrapTools {
                             + "specified in the Flink config: {}",
                     configuration.getValue(CoreOptions.TMP_DIRS));
         } else if (defaultDirs != null) {
-            LOG.info("Setting directories for temporary files to: {}", defaultDirs);
+            LOG.info("Setting directories for io temporary files to: {}", defaultDirs);
             configuration.setString(CoreOptions.TMP_DIRS, defaultDirs);
             configuration.setBoolean(USE_LOCAL_DEFAULT_TMP_DIRS, true);
+        }
+
+        if (configuration.contains(WebOptions.TMP_DIR)) {
+            LOG.info(
+                    "Overriding Fink's web.tmpdir with: {}",
+                    configuration.getValue(WebOptions.TMP_DIR));
+        } else if (defaultDirs != null) {
+            LOG.info("Setting directories for web temporary files to: {}", defaultDirs);
+            configuration.setString(WebOptions.TMP_DIR, defaultDirs);
+            configuration.setBoolean(USE_LOCAL_DEFAULT_WEB_TMP_DIRS, true);
         }
     }
 
@@ -314,6 +329,11 @@ public class BootstrapTools {
         if (clonedConfiguration.getBoolean(USE_LOCAL_DEFAULT_TMP_DIRS)) {
             clonedConfiguration.removeConfig(CoreOptions.TMP_DIRS);
             clonedConfiguration.removeConfig(USE_LOCAL_DEFAULT_TMP_DIRS);
+        }
+
+        if (clonedConfiguration.getBoolean(USE_LOCAL_DEFAULT_WEB_TMP_DIRS)) {
+            clonedConfiguration.removeConfig(WebOptions.TMP_DIR);
+            clonedConfiguration.removeConfig(USE_LOCAL_DEFAULT_WEB_TMP_DIRS);
         }
 
         return clonedConfiguration;
