@@ -233,7 +233,7 @@ class YarnClusterDescriptorTest {
             // logback only, with/out krb5
             cfg.set(
                     YarnConfigOptionsInternal.APPLICATION_LOG_CONFIG_FILE,
-                    YarnLogConfigUtil.CONFIG_FILE_LOGBACK_NAME);
+                    Collections.singletonList(YarnLogConfigUtil.CONFIG_FILE_LOGBACK_NAME));
             assertThat(
                             clusterDescriptor
                                     .setupApplicationMasterContainer(
@@ -254,7 +254,7 @@ class YarnClusterDescriptorTest {
 
             cfg.set(
                     YarnConfigOptionsInternal.APPLICATION_LOG_CONFIG_FILE,
-                    YarnLogConfigUtil.CONFIG_FILE_LOGBACK_NAME);
+                    Collections.singletonList(YarnLogConfigUtil.CONFIG_FILE_LOGBACK_NAME));
             assertThat(
                             clusterDescriptor
                                     .setupApplicationMasterContainer(
@@ -277,7 +277,7 @@ class YarnClusterDescriptorTest {
             // log4j, with/out krb5
             cfg.set(
                     YarnConfigOptionsInternal.APPLICATION_LOG_CONFIG_FILE,
-                    YarnLogConfigUtil.CONFIG_FILE_LOG4J_NAME);
+                    Collections.singletonList(YarnLogConfigUtil.CONFIG_FILE_LOG4J_NAME));
             assertThat(
                             clusterDescriptor
                                     .setupApplicationMasterContainer(
@@ -298,7 +298,7 @@ class YarnClusterDescriptorTest {
 
             cfg.set(
                     YarnConfigOptionsInternal.APPLICATION_LOG_CONFIG_FILE,
-                    YarnLogConfigUtil.CONFIG_FILE_LOG4J_NAME);
+                    Collections.singletonList(YarnLogConfigUtil.CONFIG_FILE_LOG4J_NAME));
             assertThat(
                             clusterDescriptor
                                     .setupApplicationMasterContainer(
@@ -321,7 +321,7 @@ class YarnClusterDescriptorTest {
             // logback, with/out krb5
             cfg.set(
                     YarnConfigOptionsInternal.APPLICATION_LOG_CONFIG_FILE,
-                    YarnLogConfigUtil.CONFIG_FILE_LOGBACK_NAME);
+                    Collections.singletonList(YarnLogConfigUtil.CONFIG_FILE_LOGBACK_NAME));
             assertThat(
                             clusterDescriptor
                                     .setupApplicationMasterContainer(
@@ -342,7 +342,7 @@ class YarnClusterDescriptorTest {
 
             cfg.set(
                     YarnConfigOptionsInternal.APPLICATION_LOG_CONFIG_FILE,
-                    YarnLogConfigUtil.CONFIG_FILE_LOGBACK_NAME);
+                    Collections.singletonList(YarnLogConfigUtil.CONFIG_FILE_LOGBACK_NAME));
             assertThat(
                             clusterDescriptor
                                     .setupApplicationMasterContainer(
@@ -370,7 +370,7 @@ class YarnClusterDescriptorTest {
             cfg.setString(CoreOptions.FLINK_JVM_OPTIONS, jvmOpts);
             cfg.set(
                     YarnConfigOptionsInternal.APPLICATION_LOG_CONFIG_FILE,
-                    YarnLogConfigUtil.CONFIG_FILE_LOGBACK_NAME);
+                    Collections.singletonList(YarnLogConfigUtil.CONFIG_FILE_LOGBACK_NAME));
             assertThat(
                             clusterDescriptor
                                     .setupApplicationMasterContainer(
@@ -392,7 +392,7 @@ class YarnClusterDescriptorTest {
 
             cfg.set(
                     YarnConfigOptionsInternal.APPLICATION_LOG_CONFIG_FILE,
-                    YarnLogConfigUtil.CONFIG_FILE_LOGBACK_NAME);
+                    Collections.singletonList(YarnLogConfigUtil.CONFIG_FILE_LOGBACK_NAME));
             assertThat(
                             clusterDescriptor
                                     .setupApplicationMasterContainer(
@@ -419,7 +419,7 @@ class YarnClusterDescriptorTest {
             cfg.setString(CoreOptions.FLINK_JM_JVM_OPTIONS, jmJvmOpts);
             cfg.set(
                     YarnConfigOptionsInternal.APPLICATION_LOG_CONFIG_FILE,
-                    YarnLogConfigUtil.CONFIG_FILE_LOG4J_NAME);
+                    Collections.singletonList(YarnLogConfigUtil.CONFIG_FILE_LOG4J_NAME));
             assertThat(
                             clusterDescriptor
                                     .setupApplicationMasterContainer(
@@ -442,7 +442,7 @@ class YarnClusterDescriptorTest {
 
             cfg.set(
                     YarnConfigOptionsInternal.APPLICATION_LOG_CONFIG_FILE,
-                    YarnLogConfigUtil.CONFIG_FILE_LOG4J_NAME);
+                    Collections.singletonList(YarnLogConfigUtil.CONFIG_FILE_LOG4J_NAME));
             assertThat(
                             clusterDescriptor
                                     .setupApplicationMasterContainer(
@@ -469,7 +469,7 @@ class YarnClusterDescriptorTest {
             // YarnClusterDescriptor
             cfg.set(
                     YarnConfigOptionsInternal.APPLICATION_LOG_CONFIG_FILE,
-                    YarnLogConfigUtil.CONFIG_FILE_LOGBACK_NAME);
+                    Collections.singletonList(YarnLogConfigUtil.CONFIG_FILE_LOGBACK_NAME));
             cfg.setString(
                     ConfigConstants.YARN_CONTAINER_START_COMMAND_TEMPLATE,
                     "%java% 1 %jvmmem% 2 %jvmopts% 3 %logging% 4 %class% 5 %args% 6 %redirects%");
@@ -502,7 +502,7 @@ class YarnClusterDescriptorTest {
 
             cfg.set(
                     YarnConfigOptionsInternal.APPLICATION_LOG_CONFIG_FILE,
-                    YarnLogConfigUtil.CONFIG_FILE_LOGBACK_NAME);
+                    Collections.singletonList(YarnLogConfigUtil.CONFIG_FILE_LOGBACK_NAME));
             cfg.setString(
                     ConfigConstants.YARN_CONTAINER_START_COMMAND_TEMPLATE,
                     "%java% %logging% %jvmopts% %jvmmem% %class% %args% %redirects%");

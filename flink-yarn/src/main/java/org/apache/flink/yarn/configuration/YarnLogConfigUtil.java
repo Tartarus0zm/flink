@@ -21,13 +21,17 @@ package org.apache.flink.yarn.configuration;
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.util.CollectionUtil;
 
 import org.apache.hadoop.yarn.api.ApplicationConstants;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
@@ -53,49 +57,55 @@ public class YarnLogConfigUtil {
                         file ->
                                 configuration.set(
                                         YarnConfigOptionsInternal.APPLICATION_LOG_CONFIG_FILE,
-                                        file.getPath()));
+                                        file.stream()
+                                                .map(File::getPath)
+                                                .collect(Collectors.toList())));
         return configuration;
     }
 
-    private static Optional<File> discoverLogConfigFile(final String configurationDirectory) {
-        Optional<File> logConfigFile = Optional.empty();
+    private static Optional<List<File>> discoverLogConfigFile(final String configurationDirectory) {
+        List<File> logConfigFile = new ArrayList<>();
 
         final File log4jFile =
                 new File(configurationDirectory + File.separator + CONFIG_FILE_LOG4J_NAME);
         if (log4jFile.exists()) {
-            logConfigFile = Optional.of(log4jFile);
+            LOG.info("Found log4j configuration file: {}", log4jFile.getPath());
+            logConfigFile.add(log4jFile);
         }
 
         final File logbackFile =
                 new File(configurationDirectory + File.separator + CONFIG_FILE_LOGBACK_NAME);
         if (logbackFile.exists()) {
-            if (logConfigFile.isPresent()) {
-                LOG.warn(
-                        "The configuration directory ('"
-                                + configurationDirectory
-                                + "') already contains a LOG4J config file."
-                                + "If you want to use logback, then please delete or rename the log configuration file.");
-            } else {
-                logConfigFile = Optional.of(logbackFile);
-            }
+            LOG.info("Found logback configuration file: {}", logbackFile.getPath());
+            logConfigFile.add(logbackFile);
         }
-        return logConfigFile;
+        return Optional.ofNullable(logConfigFile.isEmpty() ? null : logConfigFile);
     }
 
     public static String getLoggingYarnCommand(final Configuration configuration) {
         checkNotNull(configuration);
 
-        final String logConfigFilePath =
-                configuration.getString(YarnConfigOptionsInternal.APPLICATION_LOG_CONFIG_FILE);
-        if (logConfigFilePath == null) {
+        List<String> logConfigFilePath =
+                configuration.get(YarnConfigOptionsInternal.APPLICATION_LOG_CONFIG_FILE);
+        if (CollectionUtil.isNullOrEmpty(logConfigFilePath)) {
             return "";
         }
-
-        String logCommand = getLog4jCommand(logConfigFilePath);
-        if (logCommand.isEmpty()) {
-            logCommand = getLogBackCommand(logConfigFilePath);
+        StringBuilder logCommand =
+                new StringBuilder(
+                        "-Dlog.file=\""
+                                + ApplicationConstants.LOG_DIR_EXPANSION_VAR
+                                + "/jobmanager.log\"");
+        for (String path : logConfigFilePath) {
+            final String fileName = new File(path).getName();
+            if (fileName.endsWith(CONFIG_FILE_LOG4J_NAME)) {
+                logCommand.append(getLog4jCommand(path));
+            } else if (fileName.endsWith(CONFIG_FILE_LOGBACK_NAME)) {
+                logCommand.append(getLogBackCommand(path));
+            } else {
+                LOG.warn("Found unknown log configuration file: {}", path);
+            }
         }
-        return logCommand;
+        return logCommand.toString();
     }
 
     private static String getLogBackCommand(final String logConfigFilePath) {
@@ -104,12 +114,7 @@ public class YarnLogConfigUtil {
             return "";
         }
 
-        return new StringBuilder(
-                        "-Dlog.file=\""
-                                + ApplicationConstants.LOG_DIR_EXPANSION_VAR
-                                + "/jobmanager.log\"")
-                .append(" -Dlogback.configurationFile=file:" + CONFIG_FILE_LOGBACK_NAME)
-                .toString();
+        return " -Dlogback.configurationFile=file:" + CONFIG_FILE_LOGBACK_NAME;
     }
 
     private static String getLog4jCommand(final String logConfigFilePath) {
@@ -118,12 +123,9 @@ public class YarnLogConfigUtil {
             return "";
         }
 
-        return new StringBuilder(
-                        "-Dlog.file=\""
-                                + ApplicationConstants.LOG_DIR_EXPANSION_VAR
-                                + "/jobmanager.log\"")
-                .append(" -Dlog4j.configuration=file:" + CONFIG_FILE_LOG4J_NAME)
-                .append(" -Dlog4j.configurationFile=file:" + CONFIG_FILE_LOG4J_NAME)
-                .toString();
+        return " -Dlog4j.configuration=file:"
+                + CONFIG_FILE_LOG4J_NAME
+                + " -Dlog4j.configurationFile=file:"
+                + CONFIG_FILE_LOG4J_NAME;
     }
 }

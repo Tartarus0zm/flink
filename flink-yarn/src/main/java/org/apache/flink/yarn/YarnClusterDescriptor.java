@@ -848,10 +848,10 @@ public class YarnClusterDescriptor implements ClusterDescriptor<ApplicationId> {
             systemShipFiles.add(file.getAbsoluteFile());
         }
 
-        final String logConfigFilePath =
-                configuration.getString(YarnConfigOptionsInternal.APPLICATION_LOG_CONFIG_FILE);
-        if (logConfigFilePath != null) {
-            systemShipFiles.add(new File(logConfigFilePath));
+        List<String> logConfigFilePath =
+                configuration.get(YarnConfigOptionsInternal.APPLICATION_LOG_CONFIG_FILE);
+        if (!CollectionUtil.isNullOrEmpty(logConfigFilePath)) {
+            logConfigFilePath.forEach(path -> systemShipFiles.add(new File(path)));
         }
 
         // Set-up ApplicationSubmissionContext for the application
