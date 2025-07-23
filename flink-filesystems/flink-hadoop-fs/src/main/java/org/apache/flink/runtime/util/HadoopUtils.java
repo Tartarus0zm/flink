@@ -141,6 +141,8 @@ public class HadoopUtils {
                     KWAI_FLINK_CLIENT_HADOOP_CONFIG_FILE_NAME);
         }
 
+        HDFSUtils.initHdfsPortraitConfiguration(result, flinkConfiguration);
+
         return result;
     }
 

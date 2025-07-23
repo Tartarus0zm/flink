@@ -207,6 +207,63 @@ public class KwaiOptions {
                     .withDescription(
                             "The path of kauth for request kws credential. eg: TWS1:/rest/tws1/path,TWS2:/rest/tws2/path");
 
+    // ------------------------------------------------------------------------
+    //  HDFS Parameters
+    // ------------------------------------------------------------------------
+
+    public static final ConfigOption<Integer> KUAISHOU_JOB_PRIORITY =
+            key("kuaishou.bigdata.job.priority.v2")
+                    .intType()
+                    .defaultValue(2)
+                    .withDescription(
+                            "Job priority, values in (0,1,2,3). The value decide the speed of hdfs read and write and son on.");
+
+    public static final ConfigOption<Integer> KUAISHOU_HDFS_PRIORITY =
+            key("dfs.client.limiting.lease.priority")
+                    .intType()
+                    .defaultValue(2)
+                    .withDescription(
+                            "hdfs priority, values in (0,1,2,3). The value decide the speed of hdfs read and write and son on.");
+
+    public static final ConfigOption<String> KUAISHOU_HDFS_SOURCE_TYPE =
+            key("dfs.client.limiting.lease.source.type")
+                    .stringType()
+                    .defaultValue("FLINK")
+                    .withDescription("It represents the source of reading and writing HDFS.");
+
+    public static final ConfigOption<String> KUAISHOU_JOB_TYPE =
+            key("kuaishou.bigdata.job.type")
+                    .stringType()
+                    .defaultValue("FLINK-JOB")
+                    .withDescription(
+                            "It represents the role of reading and writing HDFS. The values can be FLINK-JOB,FLINK-HS");
+
+    public static final ConfigOption<String> KUAISHOU_HDFS_TAG =
+            key("dfs.client.limiting.lease.tag.name")
+                    .stringType()
+                    .defaultValue("FLINK-JOB")
+                    .withDescription(
+                            "It represents the role of reading and writing HDFS. The values can be FLINK-JOB,FLINK-HS");
+
+    public static final ConfigOption<String> KUAISHOU_HDFS_CONF_TENANT =
+            key("kuaishou.bigdata.job.tenant.name")
+                    .stringType()
+                    .noDefaultValue()
+                    .withDescription("It represents the hadoop user of reading and writing HDFS.");
+
+    public static final ConfigOption<String> KUAISHOU_HDFS_CONF_DAGID =
+            key("kuaishou.dataarch.hadoop.namenode-limit.dag.id")
+                    .stringType()
+                    .noDefaultValue()
+                    .withDescription(
+                            "It represents the appName or dagId of reading and writing HDFS.");
+
+    public static final ConfigOption<String> KUAISHOU_HDFS_CONF_APPID =
+            key("kuaishou.dataarch.hadoop.namenode-limit.application.id")
+                    .stringType()
+                    .noDefaultValue()
+                    .withDescription("It represents the appId of reading and writing HDFS.");
+
     /** The region of host. */
     public enum Region {
         HB1,
