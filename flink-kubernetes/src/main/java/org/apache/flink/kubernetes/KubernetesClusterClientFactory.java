@@ -24,11 +24,13 @@ import org.apache.flink.client.deployment.ClusterClientFactory;
 import org.apache.flink.configuration.ClusterOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.DeploymentOptions;
+import org.apache.flink.configuration.PipelineOptions;
 import org.apache.flink.kubernetes.configuration.KubernetesConfigOptions;
 import org.apache.flink.kubernetes.configuration.KubernetesDeploymentTarget;
 import org.apache.flink.kubernetes.kubeclient.FlinkKubeClientFactory;
 import org.apache.flink.kubernetes.utils.Constants;
 import org.apache.flink.util.AbstractID;
+import org.apache.flink.util.CollectionUtil;
 import org.apache.flink.util.KubernetesCommonUtils;
 import org.apache.flink.util.StringUtils;
 
@@ -72,6 +74,15 @@ public class KubernetesClusterClientFactory
                             + "/"
                             + clusterId);
         }
+
+        // Set Default internal opt artifacts in classpath
+        if (CollectionUtil.isNullOrEmpty(
+                configuration.get(PipelineOptions.APPLICATION_CLASSPATH_INTERNAL_ARTIFACTS))) {
+            configuration.set(
+                    PipelineOptions.APPLICATION_CLASSPATH_INTERNAL_ARTIFACTS,
+                    PipelineOptions.DEFAULT_APPLICATION_CLASSPATH_INTERNAL_OPT_ARTIFACTS);
+        }
+
         return new KubernetesClusterDescriptor(configuration, FlinkKubeClientFactory.getInstance());
     }
 

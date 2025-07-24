@@ -24,6 +24,8 @@ import org.apache.flink.client.deployment.ClusterClientFactory;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.DeploymentOptions;
 import org.apache.flink.configuration.DeploymentOptionsInternal;
+import org.apache.flink.configuration.PipelineOptions;
+import org.apache.flink.util.CollectionUtil;
 import org.apache.flink.yarn.configuration.YarnConfigOptions;
 import org.apache.flink.yarn.configuration.YarnDeploymentTarget;
 import org.apache.flink.yarn.configuration.YarnLogConfigUtil;
@@ -56,6 +58,14 @@ public class YarnClusterClientFactory
 
         final String configurationDirectory = configuration.get(DeploymentOptionsInternal.CONF_DIR);
         YarnLogConfigUtil.setLogConfigFileInConfig(configuration, configurationDirectory);
+
+        // Set Default internal opt artifacts in classpath
+        if (CollectionUtil.isNullOrEmpty(
+                configuration.get(PipelineOptions.APPLICATION_CLASSPATH_INTERNAL_ARTIFACTS))) {
+            configuration.set(
+                    PipelineOptions.APPLICATION_CLASSPATH_INTERNAL_ARTIFACTS,
+                    PipelineOptions.DEFAULT_APPLICATION_CLASSPATH_INTERNAL_OPT_ARTIFACTS);
+        }
 
         return getClusterDescriptor(configuration);
     }

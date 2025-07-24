@@ -188,6 +188,7 @@ CACHE_AGENT_STORE_TYPE_HDFS="HDFS"                              # File stored as
 declare -A DEFAULT_KWS_AUTH_PATH=(["HB1"]="/rest/platformSecurity/buildCredential" ["HB2"]="/rest/hb2/platformSecurity/buildCredential" ["HN1"]="/rest/hn/platformSecurity/buildCredential" ["SGP"]="/rest/sgp/platformSecurity/buildCredential")
 DEFAULT_JOB_MANAGER_LIVENESS_PROBE_TIMEOUT_SECONDS=3
 DEFAULT_APPLICATION_CLASSPATH_USER_ARTIFACTS_ENABLED="false"
+DEFAULT_APPLICATION_INTERNAL_OPT_ARTIFACTS="opt/connectors/flink-connector-kafka.jar"
 
 ########################################################################################################################
 # CONFIG KEYS: The default values can be overwritten by the following keys in conf/flink-conf.yaml
@@ -231,6 +232,7 @@ KEY_JOB_MANAGER_LIVENESS_PROBE_TIMEOUT_SECONDS="kubernetes.jobmanager.liveness-p
 KEY_APPLICATION_CLASSPATH_USER_ARTIFACTS_ENABLED="pipeline.application-classpath.user-artifacts-enabled"
 KEY_USER_BLOB_JARS="taskmanager.user-blob-jars"
 KEY_USER_HDFS_JARS="taskmanager.user-hdfs-jars"
+KEY_APPLICATION_INTERNAL_OPT_ARTIFACTS="pipeline.application-classpath.internal-artifacts"
 
 ########################################################################################################################
 # PATHS AND CONFIG
@@ -581,8 +583,19 @@ if [[ "$APPLICATION_CLASSPATH_USER_ARTIFACTS_ENABLED" = "true" && -z "$USER_JARS
     fi
 fi
 
+if [[ -z "$APPLICATION_INTERNAL_OPT_ARTIFACTS" ]]; then
+    APPLICATION_INTERNAL_OPT_ARTIFACTS=$(readFromConfig ${KEY_APPLICATION_INTERNAL_OPT_ARTIFACTS} "$DEFAULT_APPLICATION_INTERNAL_OPT_ARTIFACTS" "$YAML_CONF")
+fi
+
 if [[ "$APPLICATION_CLASSPATH_USER_ARTIFACTS_ENABLED" = "true" && -z "$USER_JARS_CLASSPATH" ]]; then
     USER_JARS_CLASSPATH="$LOCAL_DIRS/*:$USER_JARS_DIR/*"
+
+    # Add internal opt artifacts to classpath
+    IFS=',' read -r -a internal_opt_artifacts <<< "$APPLICATION_INTERNAL_OPT_ARTIFACTS"
+    for opt_file in "${internal_opt_artifacts[@]}"
+    do
+        USER_JARS_CLASSPATH="$USER_JARS_CLASSPATH:$FLINK_HOME_DIR_MANGLED/$opt_file"
+    done
 fi
 
 # Auxiliary function which extracts the name of host from a line which

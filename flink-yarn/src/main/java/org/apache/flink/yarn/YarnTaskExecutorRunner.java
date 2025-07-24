@@ -31,6 +31,7 @@ import org.apache.flink.runtime.taskexecutor.TaskManagerRunner;
 import org.apache.flink.runtime.util.EnvironmentInformation;
 import org.apache.flink.runtime.util.JvmShutdownSafeguard;
 import org.apache.flink.runtime.util.SignalHandler;
+import org.apache.flink.util.CollectionUtil;
 import org.apache.flink.util.Preconditions;
 
 import org.apache.hadoop.security.UserGroupInformation;
@@ -104,10 +105,13 @@ public class YarnTaskExecutorRunner {
 
         BootstrapTools.updateTmpDirectoriesInConfiguration(configuration, localDirs);
 
-        // Set internal opt artifacts in classpath
-        configuration.set(
-                PipelineOptions.APPLICATION_CLASSPATH_INTERNAL_ARTIFACTS,
-                PipelineOptions.DEFAULT_APPLICATION_CLASSPATH_INTERNAL_OPT_ARTIFACTS);
+        // Set Default internal opt artifacts in classpath
+        if (CollectionUtil.isNullOrEmpty(
+                configuration.get(PipelineOptions.APPLICATION_CLASSPATH_INTERNAL_ARTIFACTS))) {
+            configuration.set(
+                    PipelineOptions.APPLICATION_CLASSPATH_INTERNAL_ARTIFACTS,
+                    PipelineOptions.DEFAULT_APPLICATION_CLASSPATH_INTERNAL_OPT_ARTIFACTS);
+        }
 
         setupConfigurationFromVariables(configuration, currDir, variables);
     }

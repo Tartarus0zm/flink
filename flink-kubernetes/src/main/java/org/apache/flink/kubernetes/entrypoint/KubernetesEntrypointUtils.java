@@ -24,12 +24,14 @@ import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.GlobalConfiguration;
 import org.apache.flink.configuration.HighAvailabilityOptions;
 import org.apache.flink.configuration.JobManagerOptions;
+import org.apache.flink.configuration.PipelineOptions;
 import org.apache.flink.configuration.RestOptions;
 import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.kubernetes.KubernetesClusterDescriptor;
 import org.apache.flink.kubernetes.utils.Constants;
 import org.apache.flink.kubernetes.utils.KubernetesUtils;
 import org.apache.flink.runtime.jobmanager.HighAvailabilityMode;
+import org.apache.flink.util.CollectionUtil;
 import org.apache.flink.util.Preconditions;
 
 /** This class contains utility methods for the {@link KubernetesSessionClusterEntrypoint}. */
@@ -75,6 +77,14 @@ class KubernetesEntrypointUtils {
         configuration.setString(
                 JobManagerOptions.JOB_MANAGER_RESOURCE_ID,
                 System.getenv(Constants.ENV_FLINK_POD_NAME));
+
+        // Set Default internal opt artifacts in classpath
+        if (CollectionUtil.isNullOrEmpty(
+                configuration.get(PipelineOptions.APPLICATION_CLASSPATH_INTERNAL_ARTIFACTS))) {
+            configuration.set(
+                    PipelineOptions.APPLICATION_CLASSPATH_INTERNAL_ARTIFACTS,
+                    PipelineOptions.DEFAULT_APPLICATION_CLASSPATH_INTERNAL_OPT_ARTIFACTS);
+        }
 
         return configuration;
     }
