@@ -55,8 +55,10 @@ abstract class CommonPhysicalWindowTableFunction(
             hoppingWindow.getSlide.toMillis).asInstanceOf[Int]
           childRowCnt * windowsNum
         case cumulateWindow: CumulativeWindowSpec =>
-          val maxWindowsNum = (cumulateWindow.getMaxSize.toMillis /
-            cumulateWindow.getStep.toMillis).asInstanceOf[Int]
+          // because the max size of infinite cumulate window is Long.MAX_VALUE,
+          // so here we will not convert the result to Int to avoid overflow.
+          val maxWindowsNum = cumulateWindow.getMaxSize.toMillis /
+            cumulateWindow.getStep.toMillis
           childRowCnt * maxWindowsNum
         case windowSpec =>
           throw new TableException(s"Unknown window spec: ${windowSpec.getClass.getSimpleName}")

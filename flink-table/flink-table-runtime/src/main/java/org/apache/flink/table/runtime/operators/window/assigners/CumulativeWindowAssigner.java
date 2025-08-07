@@ -65,6 +65,19 @@ public class CumulativeWindowAssigner extends PanedWindowAssigner<TimeWindow>
         this.isEventTime = isEventTime;
     }
 
+    /**
+     * Returns the maximum size of an infinite cumulate window as a {@link Duration}. Because the
+     * max size of cumulate window should be an integer multiple of step, so here we set maxSize as
+     * the largest possible value that is an integer multiple of step.
+     *
+     * @param stepMills the step size in milliseconds
+     * @return the maximum window size as a {@link Duration}
+     */
+    public static Duration getInfiniteCumulateWindowMaxSize(long stepMills) {
+        long maxMultiples = Long.MAX_VALUE / stepMills;
+        return Duration.ofMillis(maxMultiples * stepMills);
+    }
+
     @Override
     public Collection<TimeWindow> assignWindows(RowData element, long timestamp) {
         List<TimeWindow> windows = new ArrayList<>();

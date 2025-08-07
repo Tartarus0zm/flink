@@ -735,6 +735,69 @@ class WindowAggregateITCase(
   }
 
   @Test
+  def testInfiniteEventTimeCumulateWindow(): Unit = {
+    // TODO: The infinite window will output an unlimited number of windows,
+    // so we cannot get a finite and deterministic result.
+    // Currently, we use a workaround by waiting for 5 seconds and verifying only the initial output.
+    // This makes the test a bit odd. In the future, we should refactor this test for better determinism.
+
+    val sql =
+      """
+        |SELECT
+        |  `name`,
+        |  window_start,
+        |  window_end,
+        |  COUNT(*),
+        |  SUM(`bigdec`),
+        |  MAX(`double`),
+        |  MIN(`float`),
+        |  COUNT(DISTINCT `string`),
+        |  concat_distinct_agg(`string`)
+        |FROM TABLE(
+        |   INFINITE_CUMULATE(
+        |     TABLE T1,
+        |     DESCRIPTOR(rowtime),
+        |     INTERVAL '5' SECOND))
+        |GROUP BY `name`, window_start, window_end
+      """.stripMargin
+
+    val sink = new TestingAppendSink
+    tEnv.sqlQuery(sql).toAppendStream[Row].addSink(sink)
+    env.executeAsync()
+
+    // the difference between infinite cumulate window and cumulate window is that
+    // not late event for infinite cumulate window, so the expected output is different
+    val expected = Seq(
+      "a,1970-01-01T00:00,2020-10-10T00:00:05,4,11.10,5.0,1.0,2,Hi|Comment#1",
+      "a,1970-01-01T00:00,2020-10-10T00:00:10,6,19.98,5.0,1.0,3,Hi|Comment#1|Comment#2",
+      "a,1970-01-01T00:00,2020-10-10T00:00:15,6,19.98,5.0,1.0,3,Hi|Comment#1|Comment#2",
+      "b,1970-01-01T00:00,2020-10-10T00:00:10,2,6.66,6.0,3.0,2,Hello|Hi",
+      "b,1970-01-01T00:00,2020-10-10T00:00:15,2,6.66,6.0,3.0,2,Hello|Hi",
+      "b,1970-01-01T00:00,2020-10-10T00:00:20,3,11.10,6.0,3.0,2,Hello|Hi",
+      "b,1970-01-01T00:00,2020-10-10T00:00:25,3,11.10,6.0,3.0,2,Hello|Hi",
+      "b,1970-01-01T00:00,2020-10-10T00:00:30,3,11.10,6.0,3.0,2,Hello|Hi",
+      "b,1970-01-01T00:00,2020-10-10T00:00:35,4,14.43,6.0,3.0,3,Hello|Hi|Comment#3",
+      "b,1970-01-01T00:00,2020-10-10T00:00:40,4,14.43,6.0,3.0,3,Hello|Hi|Comment#3",
+      "b,1970-01-01T00:00,2020-10-10T00:00:45,4,14.43,6.0,3.0,3,Hello|Hi|Comment#3",
+      "null,1970-01-01T00:00,2020-10-10T00:00:35,1,7.77,7.0,7.0,0,null",
+      "null,1970-01-01T00:00,2020-10-10T00:00:40,1,7.77,7.0,7.0,0,null",
+      "null,1970-01-01T00:00,2020-10-10T00:00:45,1,7.77,7.0,7.0,0,null"
+    )
+
+    // Wait for 5 seconds before assertion.
+    // Because infinite cumulate window cannot finish by itself (it has infinite slice to fire),
+    // so we wait for a while and then check the initial output.
+    Thread.sleep(5000)
+
+    val results = sink.getAppendResults
+    val aStrings = results.filter(_.startsWith("a,")).sorted.take(3)
+    val bStrings = results.filter(_.startsWith("b,")).sorted.take(8)
+    val nullStrings = results.filter(_.startsWith("null,")).sorted.take(3)
+    val actualResults = aStrings ++ bStrings ++ nullStrings
+    assertEquals(expected.sorted.mkString("\n"), actualResults.mkString("\n"))
+  }
+
+  @Test
   def testEventTimeCumulateWindowWithOffset(): Unit = {
     val sql =
       """

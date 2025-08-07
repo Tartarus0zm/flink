@@ -59,6 +59,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.apache.flink.table.data.TimestampData.fromEpochMillis;
+import static org.apache.flink.table.runtime.operators.window.assigners.CumulativeWindowAssigner.getInfiniteCumulateWindowMaxSize;
 import static org.apache.flink.table.runtime.util.StreamRecordUtils.insertRecord;
 import static org.apache.flink.table.runtime.util.TimeWindowUtil.toUtcTimestampMills;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -343,9 +344,23 @@ public class SlicingWindowAggOperatorTest {
 
     @Test
     public void testEventTimeCumulativeWindows() throws Exception {
-        final SliceAssigner assigner =
-                SliceAssigners.cumulative(
-                        2, shiftTimeZone, Duration.ofSeconds(3), Duration.ofSeconds(1));
+        testEventTimeCumulativeWindowsInternal(false);
+    }
+
+    @Test
+    public void testEventTimeInfiniteCumulativeWindows() throws Exception {
+        testEventTimeCumulativeWindowsInternal(true);
+    }
+
+    private void testEventTimeCumulativeWindowsInternal(boolean infinite) throws Exception {
+        Duration step = Duration.ofSeconds(1);
+        Duration maxSize =
+                infinite
+                        ? getInfiniteCumulateWindowMaxSize(step.toMillis())
+                        : Duration.ofSeconds(3);
+        long localZeroMills = infinite ? 0L : localMills(0L);
+
+        final SliceAssigner assigner = SliceAssigners.cumulative(2, shiftTimeZone, maxSize, step);
         final SumAndCountAggsFunction aggsFunction = new SumAndCountAggsFunction(assigner);
         SlicingWindowOperator<RowData, ?> operator =
                 SlicingWindowAggOperatorBuilder.builder()
@@ -378,14 +393,14 @@ public class SlicingWindowAggOperatorTest {
         testHarness.processElement(insertRecord("key2", 1, fromEpochMillis(1000L)));
 
         testHarness.processWatermark(new Watermark(999));
-        expectedOutput.add(insertRecord("key1", 3L, 3L, localMills(0L), localMills(1000L)));
+        expectedOutput.add(insertRecord("key1", 3L, 3L, localZeroMills, localMills(1000L)));
         expectedOutput.add(new Watermark(999));
         ASSERTER.assertOutputEqualsSorted(
                 "Output was not correct.", expectedOutput, testHarness.getOutput());
 
         testHarness.processWatermark(new Watermark(1999));
-        expectedOutput.add(insertRecord("key1", 3L, 3L, localMills(0L), localMills(2000L)));
-        expectedOutput.add(insertRecord("key2", 3L, 3L, localMills(0L), localMills(2000L)));
+        expectedOutput.add(insertRecord("key1", 3L, 3L, localZeroMills, localMills(2000L)));
+        expectedOutput.add(insertRecord("key2", 3L, 3L, localZeroMills, localMills(2000L)));
         expectedOutput.add(new Watermark(1999));
         ASSERTER.assertOutputEqualsSorted(
                 "Output was not correct.", expectedOutput, testHarness.getOutput());
@@ -411,14 +426,25 @@ public class SlicingWindowAggOperatorTest {
         ASSERTER.assertOutputEqualsSorted(
                 "Output was not correct.", expectedOutput, testHarness.getOutput());
         testHarness.processWatermark(new Watermark(2999));
-        expectedOutput.add(insertRecord("key1", 3L, 3L, localMills(0L), localMills(3000L)));
-        expectedOutput.add(insertRecord("key2", 5L, 5L, localMills(0L), localMills(3000L)));
+        expectedOutput.add(insertRecord("key1", 3L, 3L, localZeroMills, localMills(3000L)));
+        expectedOutput.add(insertRecord("key2", 5L, 5L, localZeroMills, localMills(3000L)));
         expectedOutput.add(new Watermark(2999));
         ASSERTER.assertOutputEqualsSorted(
                 "Output was not correct.", expectedOutput, testHarness.getOutput());
 
         testHarness.processWatermark(new Watermark(3999));
-        expectedOutput.add(insertRecord("key2", 1L, 1L, localMills(3000L), localMills(4000L)));
+
+        if (infinite) {
+            // infinite cumulative window will not open new windows, so the cumulative results will
+            // not be clear
+            expectedOutput.add(insertRecord("key1", 3L, 3L, localZeroMills, localMills(4000L)));
+            expectedOutput.add(insertRecord("key2", 6L, 6L, localZeroMills, localMills(4000L)));
+        } else {
+            // for normal cumulative window, [3000L, 6000L) is a new window, so the previous results
+            // will be cleared
+            expectedOutput.add(insertRecord("key2", 1L, 1L, localMills(3000L), localMills(4000L)));
+        }
+
         expectedOutput.add(new Watermark(3999));
         ASSERTER.assertOutputEqualsSorted(
                 "Output was not correct.", expectedOutput, testHarness.getOutput());
@@ -427,41 +453,82 @@ public class SlicingWindowAggOperatorTest {
         testHarness.processElement(insertRecord("key1", 2, fromEpochMillis(3500L)));
 
         testHarness.processWatermark(new Watermark(4999));
-        expectedOutput.add(insertRecord("key2", 1L, 1L, localMills(3000L), localMills(5000L)));
-        expectedOutput.add(insertRecord("key1", 2L, 1L, localMills(3000L), localMills(5000L)));
+
+        if (infinite) {
+            // infinite cumulative window will not open new windows, so the cumulative results will
+            // not be clear
+            expectedOutput.add(insertRecord("key1", 5L, 4L, localZeroMills, localMills(5000L)));
+            expectedOutput.add(insertRecord("key2", 6L, 6L, localZeroMills, localMills(5000L)));
+        } else {
+            // for normal cumulative window, [3000L, 6000L) is a new window, so the previous results
+            // will be cleared
+            expectedOutput.add(insertRecord("key2", 1L, 1L, localMills(3000L), localMills(5000L)));
+            expectedOutput.add(insertRecord("key1", 2L, 1L, localMills(3000L), localMills(5000L)));
+        }
+
         expectedOutput.add(new Watermark(4999));
         ASSERTER.assertOutputEqualsSorted(
                 "Output was not correct.", expectedOutput, testHarness.getOutput());
 
-        // late for all assigned windows, should be dropped
+        // late for all assigned windows, should be dropped for normal cumulative window, but will
+        // be kept for infinite cumulative window
         testHarness.processElement(insertRecord("key1", 1, fromEpochMillis(2999L)));
 
         testHarness.processWatermark(new Watermark(5999));
-        expectedOutput.add(insertRecord("key2", 1L, 1L, localMills(3000L), localMills(6000L)));
-        expectedOutput.add(insertRecord("key1", 2L, 1L, localMills(3000L), localMills(6000L)));
+
+        if (infinite) {
+            // for cumulative infinite window, all records are kept
+            expectedOutput.add(insertRecord("key1", 6L, 5L, localZeroMills, localMills(6000L)));
+            expectedOutput.add(insertRecord("key2", 6L, 6L, localZeroMills, localMills(6000L)));
+        } else {
+            // for normal cumulative window, late for all assigned windows, should be dropped
+            expectedOutput.add(insertRecord("key2", 1L, 1L, localMills(3000L), localMills(6000L)));
+            expectedOutput.add(insertRecord("key1", 2L, 1L, localMills(3000L), localMills(6000L)));
+        }
+
         expectedOutput.add(new Watermark(5999));
         ASSERTER.assertOutputEqualsSorted(
                 "Output was not correct.", expectedOutput, testHarness.getOutput());
 
-        // those don't have any effect...
+        // those don't have any effect for normal cumulate window...
         testHarness.processWatermark(new Watermark(6999));
         testHarness.processWatermark(new Watermark(7999));
-        expectedOutput.add(new Watermark(6999));
-        expectedOutput.add(new Watermark(7999));
 
+        if (infinite) {
+            expectedOutput.add(insertRecord("key1", 6L, 5L, localZeroMills, localMills(7000L)));
+            expectedOutput.add(insertRecord("key2", 6L, 6L, localZeroMills, localMills(7000L)));
+            expectedOutput.add(new Watermark(6999));
+
+            expectedOutput.add(insertRecord("key1", 6L, 5L, localZeroMills, localMills(8000L)));
+            expectedOutput.add(insertRecord("key2", 6L, 6L, localZeroMills, localMills(8000L)));
+            expectedOutput.add(new Watermark(7999));
+        } else {
+            expectedOutput.add(new Watermark(6999));
+            expectedOutput.add(new Watermark(7999));
+        }
         ASSERTER.assertOutputEqualsSorted(
                 "Output was not correct.", expectedOutput, testHarness.getOutput());
 
-        assertThat(operator.getNumLateRecordsDropped().getCount()).isEqualTo(1);
+        assertThat(operator.getNumLateRecordsDropped().getCount()).isEqualTo(infinite ? 0 : 1);
 
         testHarness.close();
     }
 
     @Test
     public void testProcessingTimeCumulativeWindows() throws Exception {
-        final SliceAssigner assigner =
-                SliceAssigners.cumulative(
-                        -1, shiftTimeZone, Duration.ofDays(1), Duration.ofHours(8));
+        testProcessingTimeCumulativeWindowsInternal(false);
+    }
+
+    @Test
+    public void testProcessingTimeInfiniteCumulativeWindows() throws Exception {
+        testProcessingTimeCumulativeWindowsInternal(true);
+    }
+
+    private void testProcessingTimeCumulativeWindowsInternal(boolean infinite) throws Exception {
+        Duration step = Duration.ofHours(8);
+        Duration maxSize =
+                infinite ? getInfiniteCumulateWindowMaxSize(step.toMillis()) : Duration.ofDays(1);
+        final SliceAssigner assigner = SliceAssigners.cumulative(-1, shiftTimeZone, maxSize, step);
         final SumAndCountAggsFunction aggsFunction = new SumAndCountAggsFunction(assigner);
         SlicingWindowOperator<RowData, ?> operator =
                 SlicingWindowAggOperatorBuilder.builder()
@@ -542,48 +609,112 @@ public class SlicingWindowAggOperatorTest {
 
         testHarness.setProcessingTime(epochMills(shiftTimeZone, "1970-01-03T08:00:00"));
 
-        expectedOutput.add(
-                insertRecord(
-                        "key1",
-                        2L,
-                        2L,
-                        epochMills(UTC_ZONE_ID, "1970-01-02T00:00:00"),
-                        epochMills(UTC_ZONE_ID, "1970-01-02T08:00:00")));
-        expectedOutput.add(
-                insertRecord(
-                        "key2",
-                        1L,
-                        1L,
-                        epochMills(UTC_ZONE_ID, "1970-01-02T00:00:00"),
-                        epochMills(UTC_ZONE_ID, "1970-01-02T08:00:00")));
-        expectedOutput.add(
-                insertRecord(
-                        "key1",
-                        2L,
-                        2L,
-                        epochMills(UTC_ZONE_ID, "1970-01-02T00:00:00"),
-                        epochMills(UTC_ZONE_ID, "1970-01-02T16:00:00")));
-        expectedOutput.add(
-                insertRecord(
-                        "key2",
-                        1L,
-                        1L,
-                        epochMills(UTC_ZONE_ID, "1970-01-02T00:00:00"),
-                        epochMills(UTC_ZONE_ID, "1970-01-02T16:00:00")));
-        expectedOutput.add(
-                insertRecord(
-                        "key1",
-                        2L,
-                        2L,
-                        epochMills(UTC_ZONE_ID, "1970-01-02T00:00:00"),
-                        epochMills(UTC_ZONE_ID, "1970-01-03T00:00:00")));
-        expectedOutput.add(
-                insertRecord(
-                        "key2",
-                        1L,
-                        1L,
-                        epochMills(UTC_ZONE_ID, "1970-01-02T00:00:00"),
-                        epochMills(UTC_ZONE_ID, "1970-01-03T00:00:00")));
+        if (infinite) {
+            // for infinite cumulative window, all records are kept
+            // 02T00:00:00 - 02T08:00:00
+            expectedOutput.add(
+                    insertRecord(
+                            "key2",
+                            4L,
+                            4L,
+                            epochMills(UTC_ZONE_ID, "1970-01-01T00:00:00"),
+                            epochMills(UTC_ZONE_ID, "1970-01-02T08:00:00")));
+            expectedOutput.add(
+                    insertRecord(
+                            "key1",
+                            4L,
+                            4L,
+                            epochMills(UTC_ZONE_ID, "1970-01-01T00:00:00"),
+                            epochMills(UTC_ZONE_ID, "1970-01-02T08:00:00")));
+            // 02T08:00:00 - 02T16:00:00
+            expectedOutput.add(
+                    insertRecord(
+                            "key2",
+                            4L,
+                            4L,
+                            epochMills(UTC_ZONE_ID, "1970-01-01T00:00:00"),
+                            epochMills(UTC_ZONE_ID, "1970-01-02T16:00:00")));
+            expectedOutput.add(
+                    insertRecord(
+                            "key1",
+                            4L,
+                            4L,
+                            epochMills(UTC_ZONE_ID, "1970-01-01T00:00:00"),
+                            epochMills(UTC_ZONE_ID, "1970-01-02T16:00:00")));
+            // 02T16:00:00 - 03T00:00:00
+            expectedOutput.add(
+                    insertRecord(
+                            "key2",
+                            4L,
+                            4L,
+                            epochMills(UTC_ZONE_ID, "1970-01-01T00:00:00"),
+                            epochMills(UTC_ZONE_ID, "1970-01-03T00:00:00")));
+            expectedOutput.add(
+                    insertRecord(
+                            "key1",
+                            4L,
+                            4L,
+                            epochMills(UTC_ZONE_ID, "1970-01-01T00:00:00"),
+                            epochMills(UTC_ZONE_ID, "1970-01-03T00:00:00")));
+            // 03T00:00:00 - 03T08:00:00
+            expectedOutput.add(
+                    insertRecord(
+                            "key2",
+                            4L,
+                            4L,
+                            epochMills(UTC_ZONE_ID, "1970-01-01T00:00:00"),
+                            epochMills(UTC_ZONE_ID, "1970-01-03T08:00:00")));
+            expectedOutput.add(
+                    insertRecord(
+                            "key1",
+                            4L,
+                            4L,
+                            epochMills(UTC_ZONE_ID, "1970-01-01T00:00:00"),
+                            epochMills(UTC_ZONE_ID, "1970-01-03T08:00:00")));
+        } else {
+            expectedOutput.add(
+                    insertRecord(
+                            "key1",
+                            2L,
+                            2L,
+                            epochMills(UTC_ZONE_ID, "1970-01-02T00:00:00"),
+                            epochMills(UTC_ZONE_ID, "1970-01-02T08:00:00")));
+            expectedOutput.add(
+                    insertRecord(
+                            "key2",
+                            1L,
+                            1L,
+                            epochMills(UTC_ZONE_ID, "1970-01-02T00:00:00"),
+                            epochMills(UTC_ZONE_ID, "1970-01-02T08:00:00")));
+            expectedOutput.add(
+                    insertRecord(
+                            "key1",
+                            2L,
+                            2L,
+                            epochMills(UTC_ZONE_ID, "1970-01-02T00:00:00"),
+                            epochMills(UTC_ZONE_ID, "1970-01-02T16:00:00")));
+            expectedOutput.add(
+                    insertRecord(
+                            "key2",
+                            1L,
+                            1L,
+                            epochMills(UTC_ZONE_ID, "1970-01-02T00:00:00"),
+                            epochMills(UTC_ZONE_ID, "1970-01-02T16:00:00")));
+            expectedOutput.add(
+                    insertRecord(
+                            "key1",
+                            2L,
+                            2L,
+                            epochMills(UTC_ZONE_ID, "1970-01-02T00:00:00"),
+                            epochMills(UTC_ZONE_ID, "1970-01-03T00:00:00")));
+            expectedOutput.add(
+                    insertRecord(
+                            "key2",
+                            1L,
+                            1L,
+                            epochMills(UTC_ZONE_ID, "1970-01-02T00:00:00"),
+                            epochMills(UTC_ZONE_ID, "1970-01-03T00:00:00")));
+        }
 
         ASSERTER.assertOutputEqualsSorted(
                 "Output was not correct.", expectedOutput, testHarness.getOutput());

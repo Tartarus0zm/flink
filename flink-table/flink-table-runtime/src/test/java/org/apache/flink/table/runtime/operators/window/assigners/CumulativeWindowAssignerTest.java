@@ -28,6 +28,7 @@ import org.junit.Test;
 
 import java.time.Duration;
 
+import static org.apache.flink.table.runtime.operators.window.assigners.CumulativeWindowAssigner.getInfiniteCumulateWindowMaxSize;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.HamcrestCondition.matching;
@@ -37,6 +38,19 @@ import static org.hamcrest.Matchers.contains;
 public class CumulativeWindowAssignerTest {
 
     private static final RowData ELEMENT = GenericRowData.of(StringData.fromString("String"));
+
+    @Test
+    public void testGetInfiniteCumulateWindowMaxSize() {
+        Duration result = getInfiniteCumulateWindowMaxSize(1000L);
+        assertThat(result.toMillis()).isEqualTo((Long.MAX_VALUE / 1000L) * 1000L);
+
+        result = getInfiniteCumulateWindowMaxSize(1L);
+        assertThat(result.toMillis()).isEqualTo(Long.MAX_VALUE);
+
+        assertThatThrownBy(() -> getInfiniteCumulateWindowMaxSize(0L))
+                .isInstanceOf(ArithmeticException.class)
+                .hasMessageContaining("/ by zero");
+    }
 
     @Test
     public void testWindowAssignment() {

@@ -28,10 +28,14 @@ import javax.annotation.Nullable;
 import java.time.Duration;
 import java.util.Objects;
 
+import static org.apache.flink.table.runtime.operators.window.assigners.CumulativeWindowAssigner.getInfiniteCumulateWindowMaxSize;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 import static org.apache.flink.util.TimeUtils.formatWithHighestUnit;
 
-/** Logical representation of a cumulative window specification. */
+/**
+ * Logical representation of a cumulative window specification. This class is also reused for
+ * infinite cumulative windows.
+ */
 @JsonTypeName("CumulativeWindow")
 public class CumulativeWindowSpec implements WindowSpec {
     public static final String FIELD_NAME_MAX_SIZE = "maxSize";
@@ -61,6 +65,25 @@ public class CumulativeWindowSpec implements WindowSpec {
 
     @Override
     public String toSummaryString(String windowing) {
+        if (isInfinite()) {
+            return getInfiniteWindowSummaryString(windowing);
+        } else {
+            return getCumulateWindowSummaryString(windowing);
+        }
+    }
+
+    private String getInfiniteWindowSummaryString(String windowing) {
+        if (offset == null) {
+            return String.format(
+                    "INFINITE_CUMULATE(%s, step=[%s])", windowing, formatWithHighestUnit(step));
+        } else {
+            return String.format(
+                    "INFINITE_CUMULATE(%s, step=[%s], offset=[%s])",
+                    windowing, formatWithHighestUnit(step), formatWithHighestUnit(offset));
+        }
+    }
+
+    private String getCumulateWindowSummaryString(String windowing) {
         if (offset == null) {
             return String.format(
                     "CUMULATE(%s, max_size=[%s], step=[%s])",
@@ -108,6 +131,14 @@ public class CumulativeWindowSpec implements WindowSpec {
 
     @Override
     public String toString() {
+        if (isInfinite()) {
+            return getInfiniteCumulateWindowString();
+        } else {
+            return getCumulateWindowString();
+        }
+    }
+
+    private String getCumulateWindowString() {
         if (offset == null) {
             return String.format(
                     "CUMULATE(max_size=[%s], step=[%s])",
@@ -119,5 +150,19 @@ public class CumulativeWindowSpec implements WindowSpec {
                     formatWithHighestUnit(step),
                     formatWithHighestUnit(offset));
         }
+    }
+
+    private String getInfiniteCumulateWindowString() {
+        if (offset == null) {
+            return String.format("INFINITE_CUMULATE(step=[%s])", formatWithHighestUnit(step));
+        } else {
+            return String.format(
+                    "INFINITE_CUMULATE(step=[%s], offset=[%s])",
+                    formatWithHighestUnit(step), formatWithHighestUnit(offset));
+        }
+    }
+
+    private boolean isInfinite() {
+        return maxSize.equals(getInfiniteCumulateWindowMaxSize(step.toMillis()));
     }
 }

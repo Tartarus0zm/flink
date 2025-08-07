@@ -115,12 +115,36 @@ class WindowTableFunctionTest extends TableTestBase {
   }
 
   @Test
+  def testInfiniteCumulateTVF(): Unit = {
+    val sql =
+      """
+        |SELECT *
+        |FROM TABLE(
+        | INFINITE_CUMULATE(TABLE MyTable1, DESCRIPTOR(ts), INTERVAL '10' MINUTE))
+        |""".stripMargin
+    util.verifyExecPlan(sql)
+  }
+
+  @Test
   def testCumulateTVFProctime(): Unit = {
     val sql =
       """
         |SELECT *
         |FROM TABLE(
         | CUMULATE(TABLE MyTable2, DESCRIPTOR(c), INTERVAL '10' MINUTE, INTERVAL '1' HOUR))
+        |""".stripMargin
+    expectedException.expect(classOf[TableException])
+    expectedException.expectMessage("Processing time Window TableFunction is not supported yet.")
+    util.verifyExplain(sql)
+  }
+
+  @Test
+  def testInfiniteCumulateTVFProctime(): Unit = {
+    val sql =
+      """
+        |SELECT *
+        |FROM TABLE(
+        | INFINITE_CUMULATE(TABLE MyTable2, DESCRIPTOR(c), INTERVAL '10' MINUTE))
         |""".stripMargin
     expectedException.expect(classOf[TableException])
     expectedException.expectMessage("Processing time Window TableFunction is not supported yet.")

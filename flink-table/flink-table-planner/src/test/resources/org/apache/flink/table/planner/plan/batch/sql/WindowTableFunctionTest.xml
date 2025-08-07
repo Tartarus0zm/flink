@@ -56,6 +56,29 @@ HashAggregate(isMerge=[true], groupBy=[window_start, window_end, b], select=[win
 ]]>
     </Resource>
   </TestCase>
+  <TestCase name="testInfiniteCumulateTVF">
+    <Resource name="sql">
+      <![CDATA[
+SELECT *
+FROM TABLE(
+ INFINITE_CUMULATE(TABLE MyTable1, DESCRIPTOR(ts), INTERVAL '10' MINUTE))
+]]>
+    </Resource>
+    <Resource name="ast">
+      <![CDATA[
+LogicalProject(a=[$0], b=[$1], c=[$2], d=[$3], ts=[$4], window_start=[$5], window_end=[$6], window_time=[$7])
++- LogicalTableFunctionScan(invocation=[INFINITE_CUMULATE($4, DESCRIPTOR($4), 600000:INTERVAL MINUTE)], rowType=[RecordType(INTEGER a, BIGINT b, VARCHAR(2147483647) c, INTEGER d, TIMESTAMP(3) ts, TIMESTAMP(3) window_start, TIMESTAMP(3) window_end, TIMESTAMP(3) window_time)])
+   +- LogicalProject(a=[$0], b=[$1], c=[$2], d=[$3], ts=[$4])
+      +- LogicalTableScan(table=[[default_catalog, default_database, MyTable1, source: [TestTableSource(a, b, c, d, ts)]]])
+]]>
+    </Resource>
+    <Resource name="optimized exec plan">
+      <![CDATA[
+WindowTableFunction(window=[INFINITE_CUMULATE(time_col=[ts], step=[10 min])])
++- LegacyTableSourceScan(table=[[default_catalog, default_database, MyTable1, source: [TestTableSource(a, b, c, d, ts)]]], fields=[a, b, c, d, ts])
+]]>
+    </Resource>
+  </TestCase>
   <TestCase name="testCumulateTVF">
     <Resource name="sql">
       <![CDATA[

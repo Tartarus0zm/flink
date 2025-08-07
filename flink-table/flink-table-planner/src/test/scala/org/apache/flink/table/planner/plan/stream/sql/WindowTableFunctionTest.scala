@@ -106,6 +106,28 @@ class WindowTableFunctionTest extends TableTestBase {
   }
 
   @Test
+  def testInfiniteCumulateTVF(): Unit = {
+    val sql =
+      """
+        |SELECT *
+        |FROM TABLE(
+        | INFINITE_CUMULATE(TABLE MyTable, DESCRIPTOR(rowtime), INTERVAL '10' MINUTE))
+        |""".stripMargin
+    util.verifyRelPlan(sql)
+  }
+
+  @Test
+  def testInfiniteCumulateTVFProctime(): Unit = {
+    val sql =
+      """
+        |SELECT *
+        |FROM TABLE(
+        | INFINITE_CUMULATE(TABLE MyTable, DESCRIPTOR(proctime), INTERVAL '10' MINUTE))
+        |""".stripMargin
+    util.verifyRelPlan(sql)
+  }
+
+  @Test
   def testWindowOnNonTimeAttribute(): Unit = {
     util.tableEnv.executeSql("""
                                |CREATE VIEW v1 AS
@@ -216,6 +238,36 @@ class WindowTableFunctionTest extends TableTestBase {
   }
 
   @Test
+  def testInfiniteCumulateTVFWithOffset(): Unit = {
+    val sql =
+      """
+        |SELECT *
+        |FROM TABLE(
+        |  INFINITE_CUMULATE(
+        |    TABLE MyTable,
+        |    DESCRIPTOR(rowtime),
+        |    INTERVAL '1' MINUTE,
+        |    INTERVAL '5' MINUTE))
+        |""".stripMargin
+    util.verifyRelPlan(sql)
+  }
+
+  @Test
+  def testInfiniteCumulateTVFWithNamedParametersOffset(): Unit = {
+    val sql =
+      """
+        |SELECT *
+        |FROM TABLE(
+        |  INFINITE_CUMULATE(
+        |    DATA => TABLE MyTable,
+        |    TIMECOL => DESCRIPTOR(rowtime),
+        |    STEP => INTERVAL '1' MINUTE,
+        |    `OFFSET` => INTERVAL '5' MINUTE))
+        |""".stripMargin
+    util.verifyRelPlan(sql)
+  }
+
+  @Test
   def testCumulateTVFWithNegativeOffset(): Unit = {
     val sql =
       """
@@ -226,6 +278,36 @@ class WindowTableFunctionTest extends TableTestBase {
         |    DESCRIPTOR(rowtime),
         |    INTERVAL '1' MINUTE,
         |    INTERVAL '15' MINUTE,
+        |    INTERVAL '-5' MINUTE))
+        |""".stripMargin
+    util.verifyRelPlan(sql)
+  }
+
+  @Test
+  def testCumulateTVFWithNamedParametersNegativeOffset(): Unit = {
+    val sql =
+      """
+        |SELECT *
+        |FROM TABLE(
+        |  INFINITE_CUMULATE(
+        |    DATA => TABLE MyTable,
+        |    TIMECOL => DESCRIPTOR(rowtime),
+        |    STEP => INTERVAL '1' MINUTE,
+        |    `OFFSET` => INTERVAL '-5' MINUTE))
+        |""".stripMargin
+    util.verifyRelPlan(sql)
+  }
+
+  @Test
+  def testInfiniteCumulateTVFWithNegativeOffset(): Unit = {
+    val sql =
+      """
+        |SELECT *
+        |FROM TABLE(
+        |  INFINITE_CUMULATE(
+        |    TABLE MyTable,
+        |    DESCRIPTOR(rowtime),
+        |    INTERVAL '1' MINUTE,
         |    INTERVAL '-5' MINUTE))
         |""".stripMargin
     util.verifyRelPlan(sql)
