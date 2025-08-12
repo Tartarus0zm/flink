@@ -57,6 +57,8 @@ import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.CoreOptions;
 import org.apache.flink.configuration.DeploymentOptions;
 import org.apache.flink.configuration.ExecutionOptions;
+import org.apache.flink.configuration.KwaiKafkaOptions;
+import org.apache.flink.configuration.KwaiOptions;
 import org.apache.flink.configuration.MemorySize;
 import org.apache.flink.configuration.PipelineOptions;
 import org.apache.flink.configuration.ReadableConfig;
@@ -90,6 +92,7 @@ import org.apache.flink.streaming.api.functions.source.FromElementsFunction;
 import org.apache.flink.streaming.api.functions.source.FromIteratorFunction;
 import org.apache.flink.streaming.api.functions.source.FromSplittableIteratorFunction;
 import org.apache.flink.streaming.api.functions.source.InputFormatSourceFunction;
+import org.apache.flink.streaming.api.functions.source.MultipleSourceFunctions;
 import org.apache.flink.streaming.api.functions.source.ParallelSourceFunction;
 import org.apache.flink.streaming.api.functions.source.SocketTextStreamFunction;
 import org.apache.flink.streaming.api.functions.source.SourceFunction;
@@ -132,6 +135,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.stream.Collectors;
 
+import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
 /**
@@ -366,7 +370,7 @@ public class StreamExecutionEnvironment implements AutoCloseable {
      *     0 < maxParallelism <= 2^15}.
      */
     public StreamExecutionEnvironment setMaxParallelism(int maxParallelism) {
-        Preconditions.checkArgument(
+        checkArgument(
                 maxParallelism > 0
                         && maxParallelism <= KeyGroupRangeAssignment.UPPER_BOUND_MAX_PARALLELISM,
                 "maxParallelism is out of bounds 0 < maxParallelism <= "
@@ -461,6 +465,67 @@ public class StreamExecutionEnvironment implements AutoCloseable {
         return this.configuration.get(ExecutionOptions.BUFFER_TIMEOUT_ENABLED)
                 ? this.configuration.get(ExecutionOptions.BUFFER_TIMEOUT).toMillis()
                 : ExecutionOptions.DISABLED_NETWORK_BUFFER_TIMEOUT;
+    }
+
+    public StreamExecutionEnvironment setSamplingLossRate(double samplingLossRate) {
+        getConfig().getKafkaConfig().setSamplingLossRate(samplingLossRate);
+        return this;
+    }
+
+    public StreamExecutionEnvironment setMaxFailDeserializedRecordNum(
+            int maxFailDeserializedRecordNum) {
+        getConfig().getKafkaConfig().setMaxFailDeserializedRecordNum(maxFailDeserializedRecordNum);
+        return this;
+    }
+
+    public StreamExecutionEnvironment setFailDeserializedInterval(long failDeserializedInterval) {
+        getConfig().getKafkaConfig().setFailDeserializedInterval(failDeserializedInterval);
+        return this;
+    }
+
+    public void enableSourceAlign() {
+        enableSourceAlign(KwaiKafkaOptions.DEFAULT_MAX_SOURCE_WATERMARK_DIFF);
+    }
+
+    public void enableSourceAlign(long maxSourceWatermarkDiff) {
+        Preconditions.checkArgument(
+                maxSourceWatermarkDiff > 0, "maxSourceWatermarkDiff should be bigger than 0");
+        getConfig().getKafkaConfig().setMaxSourceWatermarkDiff(maxSourceWatermarkDiff);
+    }
+
+    public StreamExecutionEnvironment setMaxSourceWatermarkDiff(long maxSourceWatermarkDiff) {
+        getConfig().getKafkaConfig().setMaxSourceWatermarkDiff(maxSourceWatermarkDiff);
+        return this;
+    }
+
+    public StreamExecutionEnvironment setMaxKafkaTimestampDiff(long maxKafkaTimestampDiff) {
+        getConfig().getKafkaConfig().setMaxKafkaTimestampDiff(maxKafkaTimestampDiff);
+        return this;
+    }
+
+    public StreamExecutionEnvironment setProgressRate(double progressRate) {
+        getConfig().getKafkaConfig().setProgressRate(progressRate);
+        return this;
+    }
+
+    public StreamExecutionEnvironment setJobSourceLimitQPS(double jobSourceLimitQPS) {
+        getConfig().getKafkaConfig().setJobSourceLimitQPS(jobSourceLimitQPS);
+        return this;
+    }
+
+    public StreamExecutionEnvironment setSourceAlignInterval(long sourceAlignInterval) {
+        getConfig().getKafkaConfig().setSourceAlignInterval(sourceAlignInterval);
+        return this;
+    }
+
+    public StreamExecutionEnvironment setSourceParallelismNormalization(boolean enable) {
+        getConfig().getKafkaConfig().setSourceParallelismNormalization(enable);
+        return this;
+    }
+
+    public StreamExecutionEnvironment setJobRuntimeDomain(String domain) {
+        getConfig().getKafkaConfig().setJobRuntimeDomain(domain);
+        return this;
     }
 
     /**
@@ -1019,6 +1084,37 @@ public class StreamExecutionEnvironment implements AutoCloseable {
                             this.cacheFile.addAll(DistributedCache.parseCachedFilesFromString(f));
                         });
 
+        configuration
+                .getOptional(KwaiKafkaOptions.SAMPLING_LOSS_RATE)
+                .ifPresent(this::setSamplingLossRate);
+        configuration
+                .getOptional(KwaiKafkaOptions.MAX_FAIL_DESERIALIZED_RECORD_NUM)
+                .ifPresent(this::setMaxFailDeserializedRecordNum);
+        configuration
+                .getOptional(KwaiKafkaOptions.FAIL_DESERIALIZED_INTERVAL)
+                .ifPresent(this::setFailDeserializedInterval);
+        configuration
+                .getOptional(KwaiKafkaOptions.MAX_SOURCE_WATERMARK_DIFF)
+                .ifPresent(this::setMaxSourceWatermarkDiff);
+        configuration
+                .getOptional(KwaiKafkaOptions.MAX_KAFKA_TIMESTAMP_DIFF)
+                .ifPresent(this::setMaxKafkaTimestampDiff);
+        configuration
+                .getOptional(KwaiKafkaOptions.SOURCE_PROGRESS_RATE)
+                .ifPresent(this::setProgressRate);
+        configuration
+                .getOptional(KwaiKafkaOptions.JOB_SOURCE_LIMIT_QPS)
+                .ifPresent(this::setJobSourceLimitQPS);
+        configuration
+                .getOptional(KwaiKafkaOptions.SOURCE_ALIGN_INTERVAL)
+                .ifPresent(this::setSourceAlignInterval);
+        configuration
+                .getOptional(KwaiKafkaOptions.SOURCE_PARALLELISM_NORMALIZATION)
+                .ifPresent(this::setSourceParallelismNormalization);
+        configuration
+                .getOptional(KwaiOptions.JOB_RUNNTIME_DOMAIN)
+                .ifPresent(this::setJobRuntimeDomain);
+
         config.configure(configuration, classLoader);
         checkpointCfg.configure(configuration);
 
@@ -1380,7 +1476,7 @@ public class StreamExecutionEnvironment implements AutoCloseable {
      */
     @Deprecated
     public DataStreamSource<String> readTextFile(String filePath, String charsetName) {
-        Preconditions.checkArgument(
+        checkArgument(
                 !StringUtils.isNullOrWhitespaceOnly(filePath),
                 "The file path must not be null or blank.");
 
@@ -1612,7 +1708,7 @@ public class StreamExecutionEnvironment implements AutoCloseable {
             TypeInformation<OUT> typeInformation) {
 
         Preconditions.checkNotNull(inputFormat, "InputFormat must not be null.");
-        Preconditions.checkArgument(
+        checkArgument(
                 !StringUtils.isNullOrWhitespaceOnly(filePath),
                 "The file path must not be null or blank.");
 
@@ -1810,7 +1906,7 @@ public class StreamExecutionEnvironment implements AutoCloseable {
         Preconditions.checkNotNull(sourceName, "Unspecified name for the source.");
         Preconditions.checkNotNull(monitoringMode, "Unspecified monitoring mode.");
 
-        Preconditions.checkArgument(
+        checkArgument(
                 monitoringMode.equals(FileProcessingMode.PROCESS_ONCE)
                         || interval >= ContinuousFileMonitoringFunction.MIN_MONITORING_INTERVAL,
                 "The path monitoring interval cannot be less than "
@@ -1860,7 +1956,48 @@ public class StreamExecutionEnvironment implements AutoCloseable {
      */
     @Deprecated
     public <OUT> DataStreamSource<OUT> addSource(SourceFunction<OUT> function) {
-        return addSource(function, "Custom Source");
+        return addSource(function, function.getName());
+    }
+
+    @Internal
+    public <OUT> DataStream<OUT> addSource(MultipleSourceFunctions<OUT> sourceFunctions) {
+        DataStream<OUT> result = null;
+        int sourceNum = sourceFunctions.getSourceFunctions().size();
+        int parallelism = sourceFunctions.getParallelism();
+        List<String> names = sourceFunctions.getNames();
+        List<String> uids = sourceFunctions.getUids();
+        checkArgument(
+                names == null || names.size() == sourceNum,
+                "Source names should be null or the size should be equal to source number.");
+        checkArgument(
+                uids == null || uids.size() == sourceNum,
+                "Source uids should be null or the size should be equal to source number.");
+
+        for (int index = 0; index < sourceNum; ++index) {
+            SourceFunction<OUT> sourceFunction = sourceFunctions.getSourceFunctions().get(index);
+            DataStreamSource<OUT> dataStream;
+
+            if (parallelism != -1) {
+                dataStream = addSource(sourceFunction).setParallelism(parallelism);
+            } else {
+                dataStream = addSource(sourceFunction);
+            }
+
+            if (names != null && names.get(index) != null) {
+                dataStream.name(names.get(index));
+            }
+
+            if (uids != null && uids.get(index) != null) {
+                dataStream.uid(uids.get(index));
+            }
+
+            if (result == null) {
+                result = dataStream;
+            } else {
+                result = result.union(dataStream);
+            }
+        }
+        return result;
     }
 
     /**
@@ -1899,7 +2036,7 @@ public class StreamExecutionEnvironment implements AutoCloseable {
     @Deprecated
     public <OUT> DataStreamSource<OUT> addSource(
             SourceFunction<OUT> function, TypeInformation<OUT> typeInfo) {
-        return addSource(function, "Custom Source", typeInfo);
+        return addSource(function, function.getName(), typeInfo);
     }
 
     /**

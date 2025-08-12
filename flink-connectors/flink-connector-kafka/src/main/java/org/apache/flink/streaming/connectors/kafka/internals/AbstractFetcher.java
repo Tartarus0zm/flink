@@ -1,13 +1,12 @@
 /*
- * Licensed to the Apache Software Foundation (ASF) under one
- * or more contributor license agreements.  See the NOTICE file
- * distributed with this work for additional information
- * regarding copyright ownership.  The ASF licenses this file
- * to you under the Apache License, Version 2.0 (the
- * "License"); you may not use this file except in compliance
- * with the License.  You may obtain a copy of the License at
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
  *
- * http://www.apache.org/licenses/LICENSE-2.0
+ *    http://www.apache.org/licenses/LICENSE-2.0
  *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
@@ -19,17 +18,31 @@
 package org.apache.flink.streaming.connectors.kafka.internals;
 
 import org.apache.flink.annotation.Internal;
+import org.apache.flink.api.common.KafkaConfig;
 import org.apache.flink.api.common.eventtime.WatermarkOutput;
 import org.apache.flink.api.common.eventtime.WatermarkOutputMultiplexer;
 import org.apache.flink.api.common.eventtime.WatermarkStrategy;
-import org.apache.flink.api.common.operators.ProcessingTimeService.ProcessingTimeCallback;
+import org.apache.flink.configuration.Configuration;
+import org.apache.flink.connector.kafka.util.KwaiKafkaUtils;
 import org.apache.flink.metrics.Gauge;
 import org.apache.flink.metrics.MetricGroup;
+import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
+import org.apache.flink.runtime.executionmanager.SourceAlignInfo;
+import org.apache.flink.runtime.executionmanager.SourceStatus;
+import org.apache.flink.runtime.taskexecutor.GlobalAggregateManager;
+import org.apache.flink.runtime.util.ReservedGlobalAggregateName;
 import org.apache.flink.streaming.api.functions.source.SourceFunction.SourceContext;
+import org.apache.flink.streaming.api.operators.StreamingRuntimeContext;
 import org.apache.flink.streaming.connectors.kafka.config.OffsetCommitMode;
 import org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants;
 import org.apache.flink.streaming.runtime.tasks.ProcessingTimeService;
 import org.apache.flink.util.SerializedValue;
+
+import org.apache.flink.shaded.guava31.com.google.common.util.concurrent.RateLimiter;
+
+import com.kuaishou.keycenter.security.KeyExchangeEncryptor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import javax.annotation.Nonnull;
 
@@ -47,6 +60,7 @@ import static org.apache.flink.streaming.connectors.kafka.internals.metrics.Kafk
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.LEGACY_CURRENT_OFFSETS_METRICS_GROUP;
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.OFFSETS_BY_PARTITION_METRICS_GROUP;
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.OFFSETS_BY_TOPIC_METRICS_GROUP;
+import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
 /**
@@ -62,9 +76,12 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
  */
 @Internal
 public abstract class AbstractFetcher<T, KPH> {
+    private static final Logger LOG = LoggerFactory.getLogger(AbstractFetcher.class);
 
     private static final int NO_TIMESTAMPS_WATERMARKS = 0;
     private static final int WITH_WATERMARK_GENERATOR = 1;
+
+    private static final long DEFAULT_MAX_PROGRESS_DIFF = 5 * 60 * 1000;
 
     // ------------------------------------------------------------------------
 
@@ -114,6 +131,19 @@ public abstract class AbstractFetcher<T, KPH> {
     /** User class loader used to deserialize watermark assigners. */
     private final ClassLoader userCodeClassLoader;
 
+    /** Flag to mark the main work loop as alive. */
+    protected volatile boolean running = true;
+
+    protected boolean enableDataDecryption = false;
+    protected Map<String, KeyExchangeEncryptor> decryptors;
+    private String brokerList;
+
+    private volatile InputCounter inputCounter = new InputCounter();
+    private volatile RateLimiter rateLimiter;
+    protected volatile double samplingLossRate;
+    protected volatile int maxFailDeserializedRecordNum;
+    protected boolean seekToEnd = false;
+
     // ------------------------------------------------------------------------
     //  Metrics
     // ------------------------------------------------------------------------
@@ -138,6 +168,24 @@ public abstract class AbstractFetcher<T, KPH> {
     @SuppressWarnings("DeprecatedIsStillUsed")
     @Deprecated
     private final MetricGroup legacyCommittedOffsetsMetricGroup;
+
+    protected volatile long maxSourceWatermarkDiff;
+    protected volatile long maxKafkaTimestampDiff;
+    protected volatile double progressRate;
+
+    private ProcessingTimeService processingTimeService;
+    protected GlobalAggregateManager globalAggregateManager;
+    private ExecutionAttemptID executionAttemptID;
+    protected long sourceAlignInterval;
+
+    protected final Object alignLock = new Object();
+    protected SourceAlignInfo sourceAlignInfo = new SourceAlignInfo(Long.MIN_VALUE, Long.MAX_VALUE);
+    protected SpeedCounter speedCounter = new SpeedCounter();
+
+    private SourceStatusReporter sourceStatusReporter;
+
+    private double jobSourceLimitQPS;
+    private int allPartitionNum = -1;
 
     protected AbstractFetcher(
             SourceContext<T> sourceContext,
@@ -213,6 +261,280 @@ public abstract class AbstractFetcher<T, KPH> {
         }
     }
 
+    protected AbstractFetcher(
+            SourceContext<T> sourceContext,
+            Map<KafkaTopicPartition, Long> seedPartitionsWithInitialOffsets,
+            SerializedValue<WatermarkStrategy<T>> watermarkStrategy,
+            StreamingRuntimeContext runtimeContext,
+            MetricGroup consumerMetricGroup,
+            boolean useMetrics)
+            throws Exception {
+        this.sourceContext = checkNotNull(sourceContext);
+        this.watermarkOutput = new SourceContextWatermarkOutputAdapter<>(sourceContext);
+        this.watermarkOutputMultiplexer = new WatermarkOutputMultiplexer(watermarkOutput);
+        this.checkpointLock = sourceContext.getCheckpointLock();
+        this.userCodeClassLoader = checkNotNull(runtimeContext.getUserCodeClassLoader());
+
+        this.useMetrics = useMetrics;
+        this.consumerMetricGroup = checkNotNull(consumerMetricGroup);
+        this.legacyCurrentOffsetsMetricGroup =
+                consumerMetricGroup.addGroup(LEGACY_CURRENT_OFFSETS_METRICS_GROUP);
+        this.legacyCommittedOffsetsMetricGroup =
+                consumerMetricGroup.addGroup(LEGACY_COMMITTED_OFFSETS_METRICS_GROUP);
+
+        this.watermarkStrategy = watermarkStrategy;
+
+        processingTimeService = runtimeContext.getProcessingTimeService();
+
+        if (watermarkStrategy == null) {
+            timestampWatermarkMode = NO_TIMESTAMPS_WATERMARKS;
+        } else {
+            timestampWatermarkMode = WITH_WATERMARK_GENERATOR;
+        }
+
+        this.unassignedPartitionsQueue = new ClosableBlockingQueue<>();
+
+        // initialize subscribed partition states with seed partitions
+        this.subscribedPartitionStates =
+                createPartitionStateHolders(
+                        seedPartitionsWithInitialOffsets,
+                        timestampWatermarkMode,
+                        watermarkStrategy,
+                        userCodeClassLoader);
+
+        // check that all seed partition states have a defined offset
+        for (KafkaTopicPartitionState<?, ?> partitionState : subscribedPartitionStates) {
+            if (!partitionState.isOffsetDefined()) {
+                throw new IllegalArgumentException(
+                        "The fetcher was assigned seed partitions with undefined initial offsets.");
+            }
+        }
+
+        // all seed partitions are not assigned yet, so should be added to the unassigned partitions
+        // queue
+        for (KafkaTopicPartitionState<T, KPH> partition : subscribedPartitionStates) {
+            unassignedPartitionsQueue.add(partition);
+        }
+
+        // register metrics for the initial seed partitions
+        if (useMetrics) {
+            registerOffsetMetrics(consumerMetricGroup, subscribedPartitionStates);
+        }
+
+        checkNotNull(runtimeContext.getExecutionConfig());
+        // if we have periodic watermarks, kick off the interval scheduler
+        if (timestampWatermarkMode == WITH_WATERMARK_GENERATOR
+                && runtimeContext.getExecutionConfig().getAutoWatermarkInterval() > 0) {
+            PeriodicWatermarkEmitter<T, KPH> periodicEmitter =
+                    new PeriodicWatermarkEmitter<>(
+                            checkpointLock,
+                            subscribedPartitionStates,
+                            watermarkOutputMultiplexer,
+                            processingTimeService,
+                            runtimeContext.getExecutionConfig().getAutoWatermarkInterval());
+
+            periodicEmitter.start();
+        }
+
+        KafkaConfig kafkaConfig = runtimeContext.getExecutionConfig().getKafkaConfig();
+        this.samplingLossRate = kafkaConfig.getSamplingLossRate();
+        this.maxFailDeserializedRecordNum = kafkaConfig.getMaxFailDeserializedRecordNum();
+
+        this.globalAggregateManager = runtimeContext.getGlobalAggregateManager();
+        this.executionAttemptID = runtimeContext.getExecutionId();
+
+        // TODO: Support alignment for individual consumer.
+        maxSourceWatermarkDiff = kafkaConfig.getMaxSourceWatermarkDiff();
+        maxKafkaTimestampDiff = kafkaConfig.getMaxKafkaTimestampDiff();
+        progressRate = kafkaConfig.getProgressRate();
+        sourceAlignInterval = kafkaConfig.getSourceAlignInterval();
+
+        // TODO: Support jobSourceLimitQPS for individual consumer.
+        jobSourceLimitQPS = kafkaConfig.getJobSourceLimitQPS();
+
+        if ((useWatermark() && maxSourceWatermarkDiff != Long.MAX_VALUE)
+                || maxKafkaTimestampDiff != Long.MAX_VALUE
+                || progressRate > 0) {
+            if (maxSourceWatermarkDiff == Long.MAX_VALUE
+                    && maxKafkaTimestampDiff == Long.MAX_VALUE) {
+                maxKafkaTimestampDiff = DEFAULT_MAX_PROGRESS_DIFF;
+            }
+
+            LOG.info(
+                    "maxSourceWatermarkDiff is {}, maxKafkaTimestampDiff is {}, progressRate is {}",
+                    maxSourceWatermarkDiff,
+                    maxKafkaTimestampDiff,
+                    progressRate);
+            startSourceStatusReporter();
+        } else {
+            LOG.info("No source align.");
+        }
+    }
+
+    private final class SourceStatusReporter
+            implements org.apache.flink.api.common.operators.ProcessingTimeService
+                    .ProcessingTimeCallback {
+        private ProcessingTimeService processingTimeProvider;
+        private long interval;
+
+        public SourceStatusReporter(ProcessingTimeService processingTimeProvider, long interval) {
+            this.processingTimeProvider = processingTimeProvider;
+            this.interval = interval;
+        }
+
+        void start() {
+            // Random delay to avoid visiting jobMaster at the same time
+            long randomDelay = (long) (Math.random() * interval);
+            processingTimeProvider.registerTimer(
+                    processingTimeProvider.getCurrentProcessingTime() + randomDelay + interval,
+                    this);
+        }
+
+        @Override
+        public void onProcessingTime(long timestamp) throws Exception {
+            reportSourceStatus();
+            processingTimeProvider.registerTimer(
+                    processingTimeProvider.getCurrentProcessingTime() + interval, this);
+        }
+    }
+
+    private void reportSourceStatus() {
+        long currentTime = System.currentTimeMillis();
+
+        long progress = getProgress();
+        if (progress == Long.MIN_VALUE) {
+            LOG.warn("Current progress is no valid Long.MIN_VALUE");
+        }
+
+        boolean limited;
+        long speedSec;
+        SourceAlignInfo newSourceAlignInfo = sourceAlignInfo;
+
+        synchronized (alignLock) {
+            if (speedCounter.isStopped()) {
+                limited = true;
+                speedSec = speedCounter.getSpeedSec();
+            } else {
+                limited = false;
+                speedSec = speedCounter.stop(currentTime, progress);
+            }
+        }
+
+        if (speedSec == Long.MIN_VALUE) {
+            LOG.info("Invalid speed for the first time. No need to report this time.");
+        } else {
+            SourceStatus sourceStatus =
+                    new SourceStatus(currentTime, executionAttemptID, progress, speedSec, limited);
+            try {
+                newSourceAlignInfo =
+                        globalAggregateManager.updateGlobalAggregate(
+                                ReservedGlobalAggregateName.SOURCE_STATUS.toString(),
+                                sourceStatus,
+                                null);
+                newSourceAlignInfo.setTargetProcessingTime(currentTime + sourceAlignInterval);
+
+                if (newSourceAlignInfo.getTargetProgress() < progress) {
+                    LOG.warn(
+                            "Too fast, sourceStatus is {}, sourceAlignInfo is {}",
+                            sourceStatus,
+                            newSourceAlignInfo);
+                } else if (LOG.isDebugEnabled()) {
+                    LOG.debug(
+                            "sourceStatus is {}, sourceAlignInfo is {}",
+                            sourceStatus,
+                            newSourceAlignInfo);
+                }
+            } catch (Exception e) {
+                LOG.info("Encounter exception when report sourceStatus {}.", sourceStatus, e);
+                return;
+            }
+        }
+        synchronized (alignLock) {
+            sourceAlignInfo = newSourceAlignInfo;
+            speedCounter.start(System.currentTimeMillis(), getProgress());
+        }
+    }
+
+    public long getProgress() {
+        if (maxSourceWatermarkDiff != Long.MAX_VALUE) {
+            return getWatermarkTimestamp();
+        } else if (maxKafkaTimestampDiff != Long.MAX_VALUE) {
+            return getKafkaTimestamp();
+        } else {
+            return Long.MIN_VALUE;
+        }
+    }
+
+    private long getWatermarkTimestamp() {
+        if (timestampWatermarkMode == WITH_WATERMARK_GENERATOR) {
+            return watermarkOutputMultiplexer.getCombinedWatermark();
+        } else {
+            LOG.warn(
+                    "Watermark is not assigned, return Long.MIN_VALUE. Please use maxKafkaTimestampDiff instead");
+            return Long.MIN_VALUE;
+        }
+    }
+
+    private boolean useWatermark() {
+        return timestampWatermarkMode == WITH_WATERMARK_GENERATOR;
+    }
+
+    private long getKafkaTimestamp() {
+        long minPartitionKafkaTimestamp = Long.MAX_VALUE;
+        for (KafkaTopicPartitionState<?, ?> state : subscribedPartitionStates) {
+            minPartitionKafkaTimestamp =
+                    Math.min(minPartitionKafkaTimestamp, state.getKafkaTimestamp());
+        }
+        return minPartitionKafkaTimestamp == Long.MAX_VALUE
+                ? Long.MIN_VALUE
+                : minPartitionKafkaTimestamp;
+    }
+
+    public void setMaxSourceWatermarkDiff(long maxSourceWatermarkDiff) {
+        checkArgument(maxSourceWatermarkDiff > 0, "maxSourceWatermarkDiff should not be negative.");
+        this.maxSourceWatermarkDiff = maxSourceWatermarkDiff;
+        if (useWatermark()) {
+            startSourceStatusReporter();
+        } else {
+            LOG.warn("No watermark used and maxSourceWatermarkDiff is of no effect.");
+        }
+    }
+
+    public void setMaxKafkaTimestampDiff(long maxKafkaTimestampDiff) {
+        checkArgument(maxKafkaTimestampDiff > 0, "maxKafkaTimestampDiff should not be negative.");
+        this.maxKafkaTimestampDiff = maxKafkaTimestampDiff;
+        startSourceStatusReporter();
+    }
+
+    public void setProgressRate(double progressRate) {
+        checkArgument(
+                progressRate > 1,
+                "progressRate should be bigger than 1 to catch up with latest data.");
+        this.progressRate = progressRate;
+        if (maxSourceWatermarkDiff == Long.MAX_VALUE && maxKafkaTimestampDiff == Long.MAX_VALUE) {
+            maxKafkaTimestampDiff = DEFAULT_MAX_PROGRESS_DIFF;
+            LOG.warn(
+                    "When progressRate is set {}, reset maxKafkaTimestampDiff to {} if neither maxSourceWatermarkDiff "
+                            + "nor maxKafkaTimestampDiff is set",
+                    progressRate,
+                    maxKafkaTimestampDiff);
+        }
+
+        startSourceStatusReporter();
+    }
+
+    // TODO: shutdown if required.
+    private void startSourceStatusReporter() {
+        if (sourceStatusReporter == null) {
+            sourceStatusReporter =
+                    new SourceStatusReporter(processingTimeService, sourceAlignInterval);
+            sourceStatusReporter.start();
+            LOG.info("Start sourceStatusReporter.");
+        } else {
+            LOG.info("sourceStatusReporter has started.");
+        }
+    }
+
     /**
      * Adds a list of newly discovered partitions to the fetcher for consuming.
      *
@@ -246,6 +568,80 @@ public abstract class AbstractFetcher<T, KPH> {
             subscribedPartitionStates.add(newPartitionState);
             unassignedPartitionsQueue.add(newPartitionState);
         }
+    }
+
+    public void setInputCounter(InputCounter inputCounter) {
+        this.inputCounter = inputCounter;
+    }
+
+    public InputCounter getInputCounter() {
+        return inputCounter;
+    }
+
+    public RateLimiter getRateLimiter() {
+        return rateLimiter;
+    }
+
+    public void resetRateLimiter(double limitRate) {
+        long inputNumPerSec = inputCounter.getInputNumPerSec();
+        LOG.info(
+                "Last inputNumPerSec is {}, last rateLimiter is {}, new limitRate is {}",
+                inputNumPerSec,
+                rateLimiter,
+                limitRate);
+
+        double permitsPerSecond = inputNumPerSec * limitRate;
+        if (inputNumPerSec < 0 || limitRate < 0) {
+            LOG.warn("No need to limit when inputNumPerSec or limitRate is negative {}", limitRate);
+            rateLimiter = null;
+        } else {
+            setRateLimiter(permitsPerSecond);
+        }
+        LOG.info("New limitRate is {}, rateLimiter is {}", limitRate, rateLimiter);
+    }
+
+    private void adjustRateLimiter() {
+        if (subscribedPartitionStates == null || subscribedPartitionStates.size() == 0) {
+            LOG.warn("No partition is subscribed and no need to limit qps.");
+            setRateLimiter(-1);
+        } else if (allPartitionNum > 0) {
+            setRateLimiter(jobSourceLimitQPS / allPartitionNum * subscribedPartitionStates.size());
+        }
+    }
+
+    private void setRateLimiter(double permitsPerSecond) {
+        if (permitsPerSecond < 0) {
+            LOG.warn("No need to limit when permitsPerSecond is negative {}.", permitsPerSecond);
+            rateLimiter = null;
+        } else if (Double.compare(permitsPerSecond, 0) == 0) {
+            // 0 is illegal for RateLimiter, create RateLimiter with nealy 0.
+            LOG.info("Set rateLimiter to 0.000001 if permitsPerSecond is 0");
+            rateLimiter = RateLimiter.create(0.000001);
+        } else {
+            rateLimiter = RateLimiter.create(permitsPerSecond);
+        }
+        LOG.info("New rateLimiter is {}", rateLimiter);
+    }
+
+    public boolean isSeekToEnd() {
+        return seekToEnd;
+    }
+
+    public void setSeekToEnd(boolean seekToEnd) {
+        if (this.seekToEnd == seekToEnd) {
+            LOG.warn(
+                    "Trigger Consumer Seek To End, but the current value is the same as the value you want to set : {}",
+                    seekToEnd);
+            return;
+        }
+        this.seekToEnd = seekToEnd;
+    }
+
+    public void setSamplingLossRate(double samplingLossRate) {
+        checkArgument(
+                samplingLossRate <= 1 && samplingLossRate >= 0,
+                "samplingLossRate should be in [0, 1]");
+        this.samplingLossRate = samplingLossRate;
     }
 
     // ------------------------------------------------------------------------
@@ -363,12 +759,117 @@ public abstract class AbstractFetcher<T, KPH> {
             while ((record = records.poll()) != null) {
                 long timestamp = partitionState.extractTimestamp(record, kafkaEventTimestamp);
                 sourceContext.collectWithTimestamp(record, timestamp);
-
                 // this might emit a watermark, so do it after emitting the record
                 partitionState.onEvent(record, timestamp);
             }
             partitionState.setOffset(offset);
         }
+    }
+
+    /**
+     * Emits a record without attaching an existing timestamp to it.
+     *
+     * <p>Implementation Note: This method is kept brief to be JIT inlining friendly. That makes the
+     * fast path efficient, the extended paths are called as separate methods.
+     *
+     * @param record The record to emit
+     * @param partitionState The state of the Kafka partition from which the record was fetched
+     * @param offset The offset of the record
+     */
+    protected void emitRecord(
+            T record, KafkaTopicPartitionState<T, KPH> partitionState, long offset)
+            throws Exception {
+
+        if (record != null) {
+            if (timestampWatermarkMode == NO_TIMESTAMPS_WATERMARKS) {
+                // fast path logic, in case there are no watermarks
+
+                // emit the record, using the checkpoint lock to guarantee
+                // atomicity of record emission and offset state update
+                synchronized (checkpointLock) {
+                    if (running) {
+                        sourceContext.collect(record);
+                        partitionState.setOffset(offset);
+                    }
+                }
+            } else {
+                emitRecordWithTimestampAndWatermark(record, partitionState, offset, Long.MIN_VALUE);
+            }
+        } else {
+            // if the record is null, simply just update the offset state for partition
+            synchronized (checkpointLock) {
+                if (running) {
+                    partitionState.setOffset(offset);
+                }
+            }
+        }
+    }
+
+    /**
+     * Emits a record attaching a timestamp to it.
+     *
+     * <p>Implementation Note: This method is kept brief to be JIT inlining friendly. That makes the
+     * fast path efficient, the extended paths are called as separate methods.
+     *
+     * @param record The record to emit
+     * @param partitionState The state of the Kafka partition from which the record was fetched
+     * @param offset The offset of the record
+     */
+    protected void emitRecordWithTimestamp(
+            T record, KafkaTopicPartitionState<T, KPH> partitionState, long offset, long timestamp)
+            throws Exception {
+
+        if (record != null) {
+            if (timestampWatermarkMode == NO_TIMESTAMPS_WATERMARKS) {
+                // fast path logic, in case there are no watermarks generated in the fetcher
+
+                // emit the record, using the checkpoint lock to guarantee
+                // atomicity of record emission and offset state update
+                synchronized (checkpointLock) {
+                    if (running) {
+                        sourceContext.collectWithTimestamp(record, timestamp);
+                        partitionState.setOffset(offset);
+                    }
+                }
+            } else {
+                emitRecordWithTimestampAndWatermark(record, partitionState, offset, timestamp);
+            }
+        } else {
+            // if the record is null, simply just update the offset state for partition
+            synchronized (checkpointLock) {
+                if (running) {
+                    partitionState.setOffset(offset);
+                }
+            }
+        }
+    }
+
+    protected void emitRecordWithTimestampAndWatermark(
+            T record,
+            KafkaTopicPartitionState<T, KPH> partitionState,
+            long offset,
+            long kafkaEventTimestamp) {
+        // emit the records, using the checkpoint lock to guarantee
+        // atomicity of record emission and offset state update
+        synchronized (checkpointLock) {
+            long timestamp = partitionState.extractTimestamp(record, kafkaEventTimestamp);
+            sourceContext.collectWithTimestamp(record, timestamp);
+
+            // this might emit a watermark, so do it after emitting the record
+            partitionState.onEvent(record, timestamp);
+            partitionState.setOffset(offset);
+        }
+    }
+
+    public void enableDataDecryption(
+            String cluster, String topics, String authType, Configuration flinkConfig)
+            throws Exception {
+        this.enableDataDecryption = true;
+        this.decryptors = KwaiKafkaUtils.getTopicEncryptor(cluster, topics, authType, flinkConfig);
+    }
+
+    public void setBrokerList(String brokerList) {
+        this.brokerList = brokerList;
     }
 
     // ------------------------------------------------------------------------
@@ -525,6 +1026,24 @@ public abstract class AbstractFetcher<T, KPH> {
         return ktp.getTopic() + "-" + ktp.getPartition();
     }
 
+    public List<KafkaTopicPartitionState<T, KPH>> getSubscribedPartitionStates() {
+        return subscribedPartitionStates;
+    }
+
+    public void updateJobSourceLimitQPS(double jobSourceLimitQPS) {
+        if (this.jobSourceLimitQPS != jobSourceLimitQPS) {
+            this.jobSourceLimitQPS = jobSourceLimitQPS;
+            adjustRateLimiter();
+        }
+    }
+
+    public void updateAllPartitionNum(int allPartitionNum) {
+        if (this.allPartitionNum != allPartitionNum) {
+            this.allPartitionNum = allPartitionNum;
+            adjustRateLimiter();
+        }
+    }
+
     /** Gauge types. */
     private enum OffsetGaugeType {
         CURRENT_OFFSET,
@@ -554,13 +1073,16 @@ public abstract class AbstractFetcher<T, KPH> {
             }
         }
     }
+
     // ------------------------------------------------------------------------
 
     /**
      * The periodic watermark emitter. In its given interval, it checks all partitions for the
      * current event time watermark, and possibly emits the next watermark.
      */
-    private static class PeriodicWatermarkEmitter<T, KPH> implements ProcessingTimeCallback {
+    private static class PeriodicWatermarkEmitter<T, KPH>
+            implements org.apache.flink.api.common.operators.ProcessingTimeService
+                    .ProcessingTimeCallback {
 
         private final Object checkpointLock;
 

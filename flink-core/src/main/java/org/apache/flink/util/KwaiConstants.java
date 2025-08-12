@@ -29,12 +29,16 @@ public class KwaiConstants {
     public static final String COMMA = ",";
     public static final String SEMICOLON = ";";
     public static final String UNKNOWN = "unknown";
+    public static final String DELIMITER = ":";
+    public static final String BOOTSTRAP_SERVERS = "bootstrap.servers";
 
     /** kafka constants start. */
     public static final String KWAI_KAFKA_TOPIC_CLUSTER = "kwai.kafka.topic.cluster";
 
     public static final String KWAI_KAFKA_SOURCE_NAME_PREFIX = "KafkaConsumer";
     public static final String KWAI_KAFKA_SINK_NAME_PREFIX = "KafkaProducer";
+    public static final String KWAI_HIGH_LEVEL_KAFKA_SOURCE_NAME_PREFIX =
+            "FlinkHighLevelKafkaConsumer";
 
     public static final String KWAI_ASYNC = "Async";
     public static final String KWAI_ADAPTIVE = "Adaptive";
@@ -65,6 +69,21 @@ public class KwaiConstants {
             "7A8E6A5432BB4C0DB29D47574B9B8898";
     public static final String TEST_QINGTENG_DOMAIN_APPSECRET = "9867162EF1A240A697F424D204748FEB";
 
+    public static final String PRODUCTION_AUTHORIZATION_CENTER_URL =
+            "http://dsc-auth.internal/dp/auth/kafka/api/authenticate";
+    public static final String STAGING_AUTHORIZATION_CENTER_URL =
+            "http://dsc-auth.staging.internal/dp/auth/kafka/api/authenticate";
+    public static final String TEST_AUTHORIZATION_CENTER_URL =
+            "http://rc-dsc-auth.internal/dp/auth/kafka/api/authenticate";
+    public static final String SINGAPORE_AUTHORIZATION_CENTER_URL =
+            "http://dsc-auth-sgp.internal/dp/auth/kafka/api/authenticate";
+
+    public static final String PRODUCTION_KEYCENTER_URL =
+            "http://yz.infra-keycenter-gateway.internal";
+    public static final String STAGING_KEYCENTER_URL = "http://kc-gateway.staging.kuaishou.com";
+    public static final String TEST_KEYCENTER_URL = "http://kc-gateway.test.gifshow.com";
+    public static final String SINGAPORE_KEYCENTER_URL = "http://kc-gateway-sgp.internal";
+
     public static final String FLINK_KAFKA_SOURCE_FULL_NAME =
             "org.apache.flink.connector.kafka.source.KafkaSource";
     public static final String SOURCE_NAME_REGEX =
@@ -78,6 +97,19 @@ public class KwaiConstants {
 
     // Kafka metrics
     public static final String KAFKA_TO_FLINK_RECORD_LATENCY = "kafkaToFlinkRecordLatency";
+
+    // Kafka Authorization Constants
+    public static final String PRINCIPAL = "kuaishou.bigdata.job.authc.principal";
+
+    public static final String TOKEN = "kuaishou.bigdata.job.authc.token";
+
+    public static final String REALUSER = "kuaishou.bigdata.job.realuser";
+
+    public static final String GROUPID = "kuaishou.bigdata.job.group.id";
+
+    public static final String AUTHTYPE = "kuaishou.bigdata.job.authz.type";
+
+    public static final String TOKEN_GENERATOR = "kuaishou.authorize.token.generator";
 
     /** kafka constants end. */
 

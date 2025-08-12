@@ -267,4 +267,9 @@ public interface Environment {
     }
 
     ChannelStateWriteRequestExecutorFactory getChannelStateExecutorFactory();
+
+    // TODO Need adaption
+    default boolean isDowngradeRecovery() {
+        return false;
+    }
 }

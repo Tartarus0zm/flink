@@ -257,4 +257,14 @@ public final class GlobalConfiguration {
         }
         return false;
     }
+
+    /**
+     * Backward-compatible interface.
+     *
+     * @return configuration from local flink-conf.yaml
+     */
+    @Deprecated
+    public static Configuration getConfiguration() {
+        return loadConfiguration();
+    }
 }

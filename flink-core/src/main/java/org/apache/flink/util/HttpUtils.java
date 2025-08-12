@@ -199,4 +199,20 @@ public class HttpUtils {
         }
         return flinkConfig.get(KwaiOptions.KWAI_QINGTENG_DOMAIN_APP_SECRET_MAP).get(domain);
     }
+
+    public static String getAuthorizationCenterUlr(String domain, ReadableConfig flinkConfig) {
+        if (flinkConfig.get(KwaiOptions.KWAI_QINGTENG_DOMAIN_AUTHORIZATION_CENTER_URL) != null) {
+            return flinkConfig.get(KwaiOptions.KWAI_QINGTENG_DOMAIN_AUTHORIZATION_CENTER_URL);
+        }
+        return flinkConfig
+                .get(KwaiOptions.KWAI_QINGTENG_DOMAIN_AUTHORIZATION_CENTER_URL_MAP)
+                .get(domain);
+    }
+
+    public static String getKeyCenterUrl(String domain, ReadableConfig flinkConfig) {
+        if (flinkConfig.get(KwaiOptions.KWAI_QINGTENG_DOMAIN_KEYCENTER_URL) != null) {
+            return flinkConfig.get(KwaiOptions.KWAI_QINGTENG_DOMAIN_KEYCENTER_URL);
+        }
+        return flinkConfig.get(KwaiOptions.KWAI_QINGTENG_DOMAIN_KEYCENTER_URL_MAP).get(domain);
+    }
 }

@@ -49,7 +49,7 @@ public class KafkaDeserializationSchemaWrapper<T> implements KafkaDeserializatio
 
     @Override
     public T deserialize(ConsumerRecord<byte[], byte[]> record) throws Exception {
-        throw new UnsupportedOperationException("Should never be called");
+        return deserializationSchema.deserialize(record.value());
     }
 
     @Override

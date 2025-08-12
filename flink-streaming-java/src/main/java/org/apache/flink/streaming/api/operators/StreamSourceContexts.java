@@ -214,7 +214,7 @@ public class StreamSourceContexts {
             synchronized (lock) {
                 recordProcessTime.markStart();
                 output.collect(reuse.replace(element));
-                recordProcessTime.markStart();
+                recordProcessTime.markEnd();
             }
         }
 

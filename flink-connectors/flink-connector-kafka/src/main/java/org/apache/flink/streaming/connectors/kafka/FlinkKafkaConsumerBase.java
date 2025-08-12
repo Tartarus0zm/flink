@@ -21,61 +21,84 @@ import org.apache.flink.annotation.Internal;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.ExecutionConfig;
 import org.apache.flink.api.common.eventtime.WatermarkStrategy;
-import org.apache.flink.api.common.serialization.RuntimeContextInitializationContextAdapters;
-import org.apache.flink.api.common.state.CheckpointListener;
 import org.apache.flink.api.common.state.ListState;
 import org.apache.flink.api.common.state.ListStateDescriptor;
 import org.apache.flink.api.common.state.OperatorStateStore;
+import org.apache.flink.api.common.typeinfo.TypeHint;
 import org.apache.flink.api.common.typeinfo.TypeInformation;
 import org.apache.flink.api.common.typeutils.TypeSerializer;
 import org.apache.flink.api.common.typeutils.base.LongSerializer;
+import org.apache.flink.api.common.typeutils.base.StringSerializer;
 import org.apache.flink.api.java.ClosureCleaner;
 import org.apache.flink.api.java.tuple.Tuple2;
+import org.apache.flink.api.java.tuple.Tuple3;
 import org.apache.flink.api.java.typeutils.ResultTypeQueryable;
 import org.apache.flink.api.java.typeutils.runtime.TupleSerializer;
 import org.apache.flink.api.java.typeutils.runtime.kryo.KryoSerializer;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.GlobalConfiguration;
+import org.apache.flink.configuration.KwaiKafkaOptions;
+import org.apache.flink.connector.kafka.util.KwaiKafkaUtils;
 import org.apache.flink.metrics.Counter;
 import org.apache.flink.metrics.MetricGroup;
+import org.apache.flink.runtime.rest.handler.hotupdate.HotUpdateType;
+import org.apache.flink.runtime.state.CheckpointListener;
+import org.apache.flink.runtime.state.DefaultOperatorStateBackend;
 import org.apache.flink.runtime.state.FunctionInitializationContext;
 import org.apache.flink.runtime.state.FunctionSnapshotContext;
+import org.apache.flink.runtime.state.JavaSerializer;
+import org.apache.flink.runtime.taskexecutor.GlobalAggregateManager;
+import org.apache.flink.runtime.util.ReservedGlobalAggregateName;
 import org.apache.flink.streaming.api.checkpoint.CheckpointedFunction;
 import org.apache.flink.streaming.api.functions.AssignerWithPeriodicWatermarks;
 import org.apache.flink.streaming.api.functions.AssignerWithPunctuatedWatermarks;
 import org.apache.flink.streaming.api.functions.source.RichParallelSourceFunction;
 import org.apache.flink.streaming.api.operators.StreamingRuntimeContext;
 import org.apache.flink.streaming.connectors.kafka.config.OffsetCommitMode;
-import org.apache.flink.streaming.connectors.kafka.config.OffsetCommitModes;
 import org.apache.flink.streaming.connectors.kafka.config.StartupMode;
 import org.apache.flink.streaming.connectors.kafka.internals.AbstractFetcher;
 import org.apache.flink.streaming.connectors.kafka.internals.AbstractPartitionDiscoverer;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaCommitCallback;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartition;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartitionAssigner;
+import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartitionState;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartitionStateSentinel;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicsDescriptor;
 import org.apache.flink.streaming.runtime.operators.util.AssignerWithPeriodicWatermarksAdapter;
 import org.apache.flink.streaming.runtime.operators.util.AssignerWithPunctuatedWatermarksAdapter;
 import org.apache.flink.util.ExceptionUtils;
+import org.apache.flink.util.KwaiConstants;
 import org.apache.flink.util.SerializedValue;
 
 import org.apache.commons.collections.map.LinkedMap;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.common.utils.AppInfoParser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
+import java.util.StringJoiner;
 import java.util.TreeMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 
+import static org.apache.flink.configuration.KwaiKafkaOptions.CHECK_STATE_COMPATIBILITY;
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.COMMITS_FAILED_METRICS_COUNTER;
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.COMMITS_SUCCEEDED_METRICS_COUNTER;
+import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.FLINK_KAFKA_CONSUMER_VERSION;
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.KAFKA_CONSUMER_METRICS_GROUP;
 import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
@@ -91,7 +114,10 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
  */
 @Internal
 public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFunction<T>
-        implements CheckpointListener, ResultTypeQueryable<T>, CheckpointedFunction {
+        implements CheckpointListener,
+                ResultTypeQueryable<T>,
+                CheckpointedFunction,
+                FlinkUnifiedKafkaConsumer<T> {
 
     private static final long serialVersionUID = -6272159445203409112L;
 
@@ -104,7 +130,10 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
      * The default interval to execute partition discovery, in milliseconds ({@code Long.MIN_VALUE},
      * i.e. disabled by default).
      */
-    public static final long PARTITION_DISCOVERY_DISABLED = Long.MIN_VALUE;
+    public static final long PARTITION_DISCOVERY_DISABLED = -1;
+
+    /** The default interval to execute partition discovery, change to 5 * 60 * 1000 ms. * */
+    public static final long PARTITION_DISCOVERY_DEFAULT = 5 * 60 * 1000L;
 
     /** Boolean configuration key to disable metrics tracking. * */
     public static final String KEY_DISABLE_METRICS = "flink.disable-metrics";
@@ -116,12 +145,33 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
     /** State name of the consumer's partition offset states. */
     private static final String OFFSETS_STATE_NAME = "topic-partition-offset-states";
 
+    private static final String KWAI_KAFKA_CLUSTER_STATE_NAME = "kwai-kafka-cluster";
+
+    public static final String ENV_KUAISHOU_FLINK_APP_OWNERS = "KUAISHOU_FLINK_APP_OWNERS";
+
+    /** this group id will be set by flink runner. */
+    public static final String ENV_KUAISHOU_FLINK_APP_GROUP = "kwai.flink.group.id";
+
+    public static final String ENV_KUAISHOU_FLINK_QINGTENG_TOKEN =
+            "kuaishou.bigdata.token.FLINK_QINGTENG";
+
+    public static final String TWO_CLUSTERS_CONSUMER = "two.clusters.consumer";
+
+    public static final long PARTITION_IDLE_DISABLED = Long.MIN_VALUE;
+
+    public static final String TWO_CLUSTERS_CONSUMER_TOPIC = "two.clusters.consumer.topic";
+
+    public static final String JOB_INDEX_FOR_SHARING_TOPIC = "jobIndexForSharingTopic";
+    public static final String JOB_NUM_FOR_SHARING_TOPIC = "jobNumForSharingTopic";
+    public static final String DEFAULT_JOB_INDEX_FOR_SHARING_TOPIC = "0";
+    public static final String DEFAULT_JOB_NUM_FOR_SHARING_TOPIC = "1";
+
     // ------------------------------------------------------------------------
     //  configuration state, set on the client relevant for all subtasks
     // ------------------------------------------------------------------------
 
     /** Describes whether we are discovering partitions for fixed topics or a topic pattern. */
-    private final KafkaTopicsDescriptor topicsDescriptor;
+    protected final KafkaTopicsDescriptor topicsDescriptor;
 
     /** The schema to convert between Kafka's byte messages, and Flink's objects. */
     protected final KafkaDeserializationSchema<T> deserializer;
@@ -173,6 +223,20 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
      */
     private Long startupOffsetsTimestamp;
 
+    /** Timestamp for turn back time. */
+    private Long currentStartupOffsetsTimestamp;
+
+    /** User-supplied properties for Kafka. * */
+    protected Properties properties;
+
+    private String version;
+
+    private String topicCluster;
+
+    private long commitOffsetsPeriod = 30 * 1000L;
+
+    protected KafkaSourceMetricConfig<T> kafkaSourceMetricConfig = null;
+
     // ------------------------------------------------------------------------
     //  runtime state (used individually by each parallel subtask)
     // ------------------------------------------------------------------------
@@ -200,11 +264,26 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
     /** Accessor for state in the operator state backend. */
     private transient ListState<Tuple2<KafkaTopicPartition, Long>> unionOffsetStates;
 
+    private transient ListState<String> kwaiKafkaClusterName;
+
+    /**
+     * Flag indicating whether the consumer is restored from older state written with Flink 1.1 or
+     * 1.2. When the current run is restored from older state, partition discovery is disabled.
+     */
+    private boolean restoredFromOldState;
+
     /** Discovery loop, executed in a separate thread. */
     private transient volatile Thread discoveryLoopThread;
 
     /** Flag indicating whether the consumer is still running. */
     private volatile boolean running = true;
+
+    /** Flag indicating whether the consumer needs to decrypt received records. */
+    private boolean enableDataDecryption = false;
+
+    private transient ScheduledExecutorService executor;
+
+    private transient ScheduledFuture<?> currentPeriodicCommitOffsetsHandler;
 
     // ------------------------------------------------------------------------
     //  internal metrics
@@ -229,6 +308,10 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
      * guarantee no more than 1 concurrent async pending offset commit.
      */
     private transient KafkaCommitCallback offsetCommitCallback;
+
+    private KafkaSourceSampleFunction<T> kafkaSourceSampleFunction;
+
+    private Configuration conf;
 
     // ------------------------------------------------------------------------
 
@@ -260,6 +343,49 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
     }
 
     /**
+     * Base constructor.
+     *
+     * @param topics fixed list of topics to subscribe to (null, if using topic pattern)
+     * @param topicPattern the topic pattern to subscribe to (null, if using fixed topics)
+     * @param deserializer The deserializer to turn raw byte messages into Java/Scala objects.
+     * @param discoveryIntervalMillis the topic / partition discovery interval, in milliseconds (0
+     *     if discovery is disabled).
+     */
+    public FlinkKafkaConsumerBase(
+            List<String> topics,
+            Pattern topicPattern,
+            KafkaDeserializationSchema<T> deserializer,
+            long discoveryIntervalMillis,
+            boolean useMetrics,
+            Properties props) {
+        updateConfig(props);
+
+        conf = GlobalConfiguration.loadConfiguration();
+        topics = KwaiKafkaUtils.updateConfig(conf, props, topics);
+
+        this.topicsDescriptor = new KafkaTopicsDescriptor(topics, topicPattern);
+        this.deserializer = checkNotNull(deserializer, "valueDeserializer");
+
+        checkArgument(
+                discoveryIntervalMillis == PARTITION_DISCOVERY_DISABLED
+                        || discoveryIntervalMillis >= 0,
+                "Cannot define a negative value for the topic / partition discovery interval.");
+        this.discoveryIntervalMillis = discoveryIntervalMillis;
+
+        this.useMetrics = useMetrics;
+
+        checkGroupId(props, conf.getBoolean(KwaiKafkaOptions.CHECK_GROUP_ID_PREFIX));
+
+        this.properties = props;
+    }
+
+    private void updateConfig(Properties properties) {
+        if (!properties.containsKey("retry.for.authorize.failed")) {
+            properties.setProperty("retry.for.authorize.failed", "false");
+        }
+    }
+
+    /**
      * Make sure that auto commit is disabled when our offset commit mode is ON_CHECKPOINTS. This
      * overwrites whatever setting the user configured in the properties.
      *
@@ -273,6 +399,7 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
             properties.setProperty(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "false");
         }
     }
+
     // ------------------------------------------------------------------------
     //  Configuration
     // ------------------------------------------------------------------------
@@ -321,7 +448,7 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
      * from the partitions are unioned in a "first come first serve" fashion. Per-partition
      * characteristics are usually lost that way. For example, if the timestamps are strictly
      * ascending per Kafka partition, they will not be strictly ascending in the resulting Flink
-     * DataStream, if the parallel source subtask reads more than one partition.
+     * DataStream, if the parallel source subtask reads more that one partition.
      *
      * <p>Running timestamp extractors / watermark generators directly inside the Kafka source, per
      * Kafka partition, allows users to let them exploit the per-partition characteristics.
@@ -468,6 +595,13 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
      * @param startupOffsetsTimestamp timestamp for the startup offsets, as milliseconds from epoch.
      * @return The consumer object, to allow function chaining.
      */
+    // NOTE -
+    // This method is implemented in the base class because this is where the startup logging and
+    // verifications live.
+    // However, it is not publicly exposed since only newer Kafka versions support the
+    // functionality.
+    // Version-specific subclasses which can expose the functionality should override and allow
+    // public access.
     public FlinkKafkaConsumerBase<T> setStartFromTimestamp(long startupOffsetsTimestamp) {
         checkArgument(
                 startupOffsetsTimestamp >= 0,
@@ -536,6 +670,17 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
         return this;
     }
 
+    public FlinkKafkaConsumerBase<T> enableDataDecryption() {
+        this.enableDataDecryption = true;
+        return this;
+    }
+
+    public FlinkKafkaConsumerBase<T> enableKafkaSourceMetric(
+            KafkaSourceMetricConfig<T> kafkaSourceMetricConfig) {
+        this.kafkaSourceMetricConfig = kafkaSourceMetricConfig;
+        return this;
+    }
+
     /**
      * By default, when restoring from a checkpoint / savepoint, the consumer always ignores
      * restored partitions that are no longer associated with the current specified topics or topic
@@ -552,35 +697,128 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
         return this;
     }
 
+    public FlinkKafkaConsumerBase<T> setCommitOffsetsPeriodAfterCheckpointDynamicDisabled(
+            long commitOffsetsPeriod) {
+        checkArgument(
+                commitOffsetsPeriod >= 5000L,
+                "commit offsets period must be greater than or equal to 5000 ms");
+        this.commitOffsetsPeriod = commitOffsetsPeriod;
+        return this;
+    }
+
     // ------------------------------------------------------------------------
     //  Work methods
     // ------------------------------------------------------------------------
 
-    @Override
-    public void triggerSourceControl(String key, String value) {
-        // TODO should trigger source control
+    private void checkGroupId(Properties props, boolean checkGroupIdPrefix) {
+        final String groupId = props.getProperty(ConsumerConfig.GROUP_ID_CONFIG);
+
+        if (groupId == null) {
+            throw new RuntimeException("Don't have kafka group.id.");
+        }
+
+        if (checkGroupIdPrefix && !groupId.startsWith("flink-")) {
+            throw new RuntimeException(
+                    "The kafka group.id is '"
+                            + groupId
+                            + "' which prefix is not 'flink-'. "
+                            + "You can skip the check by set "
+                            + KwaiKafkaOptions.CHECK_GROUP_ID_PREFIX.key()
+                            + " to false");
+        }
     }
+
+    @SuppressWarnings("checkstyle:EmptyLineSeparator")
+    private void setVersionAndTopicCluster() {
+        this.version = AppInfoParser.getVersion();
+
+        topicCluster = this.properties.getProperty(KwaiConstants.KWAI_KAFKA_TOPIC_CLUSTER);
+
+        LOG.info(
+                "Flink kafka consumer version: {}, topic cluster: {}, brokers: {}",
+                this.version,
+                this.topicCluster,
+                this.properties.getProperty(KwaiConstants.BOOTSTRAP_SERVERS));
+    }
+
+    protected abstract void checkAndAddDefaultClientID();
 
     @Override
     public void open(Configuration configuration) throws Exception {
+        checkAndAddDefaultClientID();
+        setVersionAndTopicCluster();
+        KwaiKafkaUtils.initKafkaAuthProperties(this.properties);
+
+        this.executor = Executors.newSingleThreadScheduledExecutor();
+
         // determine the offset commit mode
         this.offsetCommitMode =
-                OffsetCommitModes.fromConfiguration(
+                OffsetCommitMode.fromConfiguration(
                         getIsAutoCommitEnabled(),
                         enableCommitOnCheckpoints,
                         ((StreamingRuntimeContext) getRuntimeContext()).isCheckpointingEnabled());
+
+        int jobIndexForSharingTopic =
+                Integer.parseInt(
+                        properties.getProperty(
+                                JOB_INDEX_FOR_SHARING_TOPIC, DEFAULT_JOB_INDEX_FOR_SHARING_TOPIC));
+        int jobNumForSharingTopic =
+                Integer.parseInt(
+                        properties.getProperty(
+                                JOB_NUM_FOR_SHARING_TOPIC, DEFAULT_JOB_NUM_FOR_SHARING_TOPIC));
+        checkArgument(
+                jobIndexForSharingTopic >= 0 && jobIndexForSharingTopic < jobNumForSharingTopic,
+                "jobIndexForSharingTopic should be in [0, jobNumForSharingTopic)");
 
         // create the partition discoverer
         this.partitionDiscoverer =
                 createPartitionDiscoverer(
                         topicsDescriptor,
                         getRuntimeContext().getIndexOfThisSubtask(),
-                        getRuntimeContext().getNumberOfParallelSubtasks());
+                        getRuntimeContext().getNumberOfParallelSubtasks(),
+                        jobIndexForSharingTopic,
+                        jobNumForSharingTopic);
         this.partitionDiscoverer.open();
 
         subscribedPartitionsToStartOffsets = new HashMap<>();
         final List<KafkaTopicPartition> allPartitions = partitionDiscoverer.discoverPartitions();
+
+        if ("true".equals(properties.getProperty(TWO_CLUSTERS_CONSUMER))) {
+            String twoClustersConsumerTopic = getTwoClustersConsumerTopic(allPartitions);
+            properties.setProperty(TWO_CLUSTERS_CONSUMER_TOPIC, twoClustersConsumerTopic);
+
+            reportParallelToJobMaster(twoClustersConsumerTopic);
+        }
+
+        // check kafka cluster
+        if (conf.getBoolean(CHECK_STATE_COMPATIBILITY) && kwaiKafkaClusterName.get() != null) {
+            String clusterNameFromState = "";
+            for (String clusterState : kwaiKafkaClusterName.get()) {
+                clusterNameFromState = clusterState;
+            }
+            LOG.info(
+                    "Kwai Kafka check state : topicCluster is {}, state cluster is {}",
+                    topicCluster,
+                    clusterNameFromState);
+            if (StringUtils.isNotEmpty(clusterNameFromState)
+                    && StringUtils.isNotEmpty(topicCluster)
+                    && !clusterNameFromState.equalsIgnoreCase(topicCluster)) {
+                throw new RuntimeException(
+                        "This consumer topic cluster is "
+                                + topicCluster
+                                + ", not match "
+                                + clusterNameFromState
+                                + " restored!");
+            }
+        }
+
         if (restoredState != null) {
+            if (restoredState.size() != 0
+                    && allPartitions.size() != 0
+                    && conf.getBoolean(CHECK_STATE_COMPATIBILITY)) {
+                checkRestoredStateTopic(restoredState, allPartitions);
+            }
+
             for (KafkaTopicPartition partition : allPartitions) {
                 if (!restoredState.containsKey(partition)) {
                     restoredState.put(partition, KafkaTopicPartitionStateSentinel.EARLIEST_OFFSET);
@@ -589,12 +827,22 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 
             for (Map.Entry<KafkaTopicPartition, Long> restoredStateEntry :
                     restoredState.entrySet()) {
-                // seed the partition discoverer with the union state while filtering out
-                // restored partitions that should not be subscribed by this subtask
-                if (KafkaTopicPartitionAssigner.assign(
-                                restoredStateEntry.getKey(),
-                                getRuntimeContext().getNumberOfParallelSubtasks())
-                        == getRuntimeContext().getIndexOfThisSubtask()) {
+                if (!restoredFromOldState) {
+                    // seed the partition discoverer with the union state while filtering out
+                    // restored partitions that should not be subscribed by this subtask
+                    if (KafkaTopicPartitionAssigner.belongToJob(
+                            restoredStateEntry.getKey(),
+                            getRuntimeContext().getIndexOfThisSubtask(),
+                            getRuntimeContext().getNumberOfParallelSubtasks(),
+                            jobIndexForSharingTopic,
+                            jobNumForSharingTopic)) {
+                        subscribedPartitionsToStartOffsets.put(
+                                restoredStateEntry.getKey(), restoredStateEntry.getValue());
+                    }
+                } else {
+                    // when restoring from older 1.1 / 1.2 state, the restored state would not be
+                    // the union state;
+                    // in this case, just use the restored state as the subscribed partitions
                     subscribedPartitionsToStartOffsets.put(
                             restoredStateEntry.getKey(), restoredStateEntry.getValue());
                 }
@@ -628,6 +876,12 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
             // for other modes (EARLIEST, LATEST, and GROUP_OFFSETS), the offset is lazily
             // determined
             // when the partition is actually read.
+            if (((StreamingRuntimeContext) getRuntimeContext()).isDowngradeRecovery()) {
+                setStartFromLatest();
+                LOG.info(
+                        "It's a downgrade recovery job, so set the consumer reading from the latest offsets.");
+            }
+
             switch (startupMode) {
                 case SPECIFIC_OFFSETS:
                     if (specificStartupOffsets == null) {
@@ -663,8 +917,20 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
                                         + ", but no startup timestamp was specified.");
                     }
 
+                    currentStartupOffsetsTimestamp = startupOffsetsTimestamp;
+                    Duration turnBackTime =
+                            conf.get(KwaiKafkaOptions.KWAI_KAFKA_START_TURN_BACK_TIME);
+                    if (turnBackTime != null && turnBackTime.toMillis() > 0) {
+                        currentStartupOffsetsTimestamp =
+                                System.currentTimeMillis() - turnBackTime.toMillis();
+                        LOG.warn(
+                                "Turn back time is enabled, timestamp reset from {} to {}",
+                                startupOffsetsTimestamp,
+                                currentStartupOffsetsTimestamp);
+                    }
+
                     for (Map.Entry<KafkaTopicPartition, Long> partitionToOffset :
-                            fetchOffsetsWithTimestamp(allPartitions, startupOffsetsTimestamp)
+                            fetchOffsetsWithTimestamp(allPartitions, currentStartupOffsetsTimestamp)
                                     .entrySet()) {
                         subscribedPartitionsToStartOffsets.put(
                                 partitionToOffset.getKey(),
@@ -709,7 +975,7 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
                                 "Consumer subtask {} will start reading the following {} partitions from timestamp {}: {}",
                                 getRuntimeContext().getIndexOfThisSubtask(),
                                 subscribedPartitionsToStartOffsets.size(),
-                                startupOffsetsTimestamp,
+                                currentStartupOffsetsTimestamp,
                                 subscribedPartitionsToStartOffsets.keySet());
                         break;
                     case SPECIFIC_OFFSETS:
@@ -752,10 +1018,37 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
                         getRuntimeContext().getIndexOfThisSubtask());
             }
         }
+    }
 
-        this.deserializer.open(
-                RuntimeContextInitializationContextAdapters.deserializationAdapter(
-                        getRuntimeContext(), metricGroup -> metricGroup.addGroup("user")));
+    private String getTwoClustersConsumerTopic(List<KafkaTopicPartition> allPartitions) {
+        Set<String> topicSet = new HashSet<>();
+        allPartitions.forEach(kafkaTopicPartition -> topicSet.add(kafkaTopicPartition.getTopic()));
+
+        if (topicSet.size() == 1) {
+            return topicSet.iterator().next();
+        } else if (topicsDescriptor.isFixedTopics()
+                && topicsDescriptor.getFixedTopics().size() == 1) {
+            return topicsDescriptor.getFixedTopics().get(0);
+        } else {
+            throw new RuntimeException(
+                    "FlinkKafkaTwoClustersConsumer010 only supports single topic.");
+        }
+    }
+
+    // Each kafka source only need to report the parallel once.
+    private void reportParallelToJobMaster(String doubleKafkaTopic) throws Exception {
+        if (getRuntimeContext().getIndexOfThisSubtask() == 0) {
+            String operatorUniqueID =
+                    ((StreamingRuntimeContext) getRuntimeContext()).getOperatorUniqueID();
+            int parallel = getRuntimeContext().getNumberOfParallelSubtasks();
+            GlobalAggregateManager globalAggregateManager =
+                    ((StreamingRuntimeContext) getRuntimeContext()).getGlobalAggregateManager();
+
+            globalAggregateManager.updateGlobalAggregate(
+                    ReservedGlobalAggregateName.TWO_CLUSTERS_CONSUMER_TASK_NUM.toString(),
+                    Tuple3.of(doubleKafkaTopic, operatorUniqueID, parallel),
+                    null);
+        }
     }
 
     @Override
@@ -771,6 +1064,9 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
                         .counter(COMMITS_SUCCEEDED_METRICS_COUNTER);
         this.failedCommits =
                 this.getRuntimeContext().getMetricGroup().counter(COMMITS_FAILED_METRICS_COUNTER);
+        this.getRuntimeContext()
+                .getMetricGroup()
+                .gauge(FLINK_KAFKA_CONSUMER_VERSION, () -> this.version);
         final int subtaskIndex = this.getRuntimeContext().getIndexOfThisSubtask();
 
         this.offsetCommitCallback =
@@ -815,10 +1111,22 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
                         (StreamingRuntimeContext) getRuntimeContext(),
                         offsetCommitMode,
                         getRuntimeContext().getMetricGroup().addGroup(KAFKA_CONSUMER_METRICS_GROUP),
-                        useMetrics);
+                        useMetrics,
+                        kafkaSourceSampleFunction);
+        this.kafkaFetcher.updateAllPartitionNum(partitionDiscoverer.getTotalPartitionNum());
 
         if (!running) {
             return;
+        }
+
+        if (enableDataDecryption) {
+            checkTopicsDescriptor();
+            kafkaFetcher.enableDataDecryption(
+                    properties.getProperty(KwaiConstants.KWAI_KAFKA_TOPIC_CLUSTER),
+                    getTopics(),
+                    conf.getString(KwaiKafkaOptions.KWAI_AUTH_TYPE),
+                    conf);
+            LOG.info("Init kafka data decryption environment success.");
         }
 
         // depending on whether we were restored with the current state version (1.3),
@@ -879,7 +1187,7 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
                                                 getRuntimeContext().getIndexOfThisSubtask());
                                     }
 
-                                    final List<KafkaTopicPartition> discoveredPartitions;
+                                    List<KafkaTopicPartition> discoveredPartitions;
                                     try {
                                         discoveredPartitions =
                                                 partitionDiscoverer.discoverPartitions();
@@ -890,11 +1198,25 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
                                         // this would only happen if the consumer was canceled;
                                         // simply escape the loop
                                         break;
+                                    } catch (Exception exception) {
+                                        LOG.warn(
+                                                "FlinkKafkaConsumer's partitionDiscoverer failed when discovery partition, "
+                                                        + "skip this time and reopen partitionDiscover, exception = {}",
+                                                exception);
+                                        partitionDiscoverer.reopen();
+                                        discoveredPartitions = null;
+                                    }
+
+                                    if (running) {
+                                        kafkaFetcher.updateAllPartitionNum(
+                                                partitionDiscoverer.getTotalPartitionNum());
                                     }
 
                                     // no need to add the discovered partitions if we were closed
                                     // during the meantime
-                                    if (running && !discoveredPartitions.isEmpty()) {
+                                    if (running
+                                            && discoveredPartitions != null
+                                            && !discoveredPartitions.isEmpty()) {
                                         kafkaFetcher.addDiscoveredPartitions(discoveredPartitions);
                                     }
 
@@ -945,6 +1267,14 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
             discoveryLoopThread.interrupt();
         }
 
+        if (executor != null) {
+            try {
+                executor.shutdownNow();
+            } catch (Exception e) {
+                executor.shutdownNow();
+            }
+        }
+
         // abort the fetcher, if there is one
         if (kafkaFetcher != null) {
             kafkaFetcher.cancel();
@@ -977,6 +1307,124 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
         }
     }
 
+    public void triggerSourceControl(String key, String value) {
+        if (!HotUpdateType.hasType(key)) {
+            LOG.warn("Unsupported reserved dynamic info key {}.", key);
+        } else if (kafkaFetcher == null) {
+            LOG.warn("kafkaFetcher is null when set dynamicInfo.");
+        } else {
+            switch (HotUpdateType.getType(key)) {
+                case JOB_SOURCE_LIMIT_RATE:
+                    kafkaFetcher.resetRateLimiter(Double.parseDouble(value));
+                    break;
+                case JOB_SOURCE_LIMIT_QPS:
+                    kafkaFetcher.updateJobSourceLimitQPS(Double.parseDouble(value));
+                    break;
+                case JOB_SOURCE_SAMPLING_LOSS_RATE:
+                    kafkaFetcher.setSamplingLossRate(Double.parseDouble(value));
+                    break;
+                case SEEK_TO_END:
+                    kafkaFetcher.setSeekToEnd(true);
+                    break;
+                case MAX_SOURCE_WATERMARK_DIFF:
+                    kafkaFetcher.setMaxSourceWatermarkDiff(Long.parseLong(value));
+                    break;
+                case MAX_KAFKA_TIMESTAMP_DIFF:
+                    kafkaFetcher.setMaxKafkaTimestampDiff(Long.parseLong(value));
+                    break;
+                case SOURCE_PROGRESS_RATE:
+                    kafkaFetcher.setProgressRate(Double.parseDouble(value));
+                    break;
+                case ENABLE_CHECKPOINT:
+                    configureCommitOffsetsHandler(!Boolean.parseBoolean(value));
+                    break;
+                default:
+                    String msg = "Unsupported SourceControl " + key;
+                    LOG.error(msg);
+                    throw new IllegalArgumentException(msg);
+            }
+        }
+    }
+
+    // Since topics are split by ',', use ';' for splitting.
+    @Override
+    public String getName() {
+        return KwaiConstants.KWAI_KAFKA_SOURCE_NAME_PREFIX
+                + "("
+                + properties.getProperty(KwaiConstants.KWAI_KAFKA_TOPIC_CLUSTER)
+                + ";"
+                + getTopics()
+                + ";"
+                + properties.getProperty(ConsumerConfig.GROUP_ID_CONFIG)
+                + ")";
+    }
+
+    private String getTopics() {
+        if (topicsDescriptor.isFixedTopics()) {
+            return String.join(",", topicsDescriptor.getFixedTopics());
+        } else {
+            Set<String> topics = new HashSet<>();
+            for (KafkaTopicPartitionState kafkaTopicPartitionState :
+                    kafkaFetcher.getSubscribedPartitionStates()) {
+                topics.add(kafkaTopicPartitionState.getTopic());
+            }
+            return String.join(",", topics);
+        }
+    }
+
+    private String getTopicsAllInformation() {
+        String groupId = this.properties.getProperty(ConsumerConfig.GROUP_ID_CONFIG);
+        StringJoiner joiner = new StringJoiner(",");
+
+        if (topicsDescriptor.isFixedTopics()) {
+            for (String topic : topicsDescriptor.getFixedTopics()) {
+                joiner.add(
+                        topicCluster
+                                + KwaiConstants.DELIMITER
+                                + topic
+                                + KwaiConstants.DELIMITER
+                                + groupId);
+            }
+        } else {
+            Set<String> topics = new HashSet<>();
+            for (KafkaTopicPartitionState kafkaTopicPartitionState :
+                    kafkaFetcher.getSubscribedPartitionStates()) {
+                topics.add(kafkaTopicPartitionState.getTopic());
+            }
+            for (String topic : topics) {
+                joiner.add(
+                        topicCluster
+                                + KwaiConstants.DELIMITER
+                                + topic
+                                + KwaiConstants.DELIMITER
+                                + groupId);
+            }
+        }
+        return joiner.toString();
+    }
+
+    private String checkAppAuthorizationAndOwners() {
+        String appAuthorization = System.getenv(ENV_KUAISHOU_FLINK_QINGTENG_TOKEN);
+        if (!Boolean.parseBoolean(appAuthorization)) {
+            throw new RuntimeException(
+                    "Yarn didn't give the authorization to the Flink App. "
+                            + "Please go to check whether has a correct QingTeng Token.");
+        }
+
+        String owners = System.getenv(ENV_KUAISHOU_FLINK_APP_OWNERS);
+        if (owners == null || owners.isEmpty()) {
+            throw new RuntimeException("Don't have Flink App owners.");
+        }
+
+        return owners;
+    }
+
+    private void checkTopicsDescriptor() {
+        if (!topicsDescriptor.isFixedTopics()) {
+            throw new RuntimeException("Kafka data decryption only supports fixed topics.");
+        }
+    }
+
     // ------------------------------------------------------------------------
     //  Checkpoint and restore
     // ------------------------------------------------------------------------
@@ -986,14 +1434,44 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
 
         OperatorStateStore stateStore = context.getOperatorStateStore();
 
+        ListState<Tuple2<KafkaTopicPartition, Long>> oldRoundRobinListState =
+                stateStore.getListState(
+                        new ListStateDescriptor<>(
+                                DefaultOperatorStateBackend.DEFAULT_OPERATOR_STATE_NAME,
+                                new JavaSerializer<>()));
+
         this.unionOffsetStates =
                 stateStore.getUnionListState(
                         new ListStateDescriptor<>(
                                 OFFSETS_STATE_NAME,
-                                createStateSerializer(getRuntimeContext().getExecutionConfig())));
+                                // TODO Confirm whether rollback here. (Whether state compatible
+                                // after rollback)
+                                TypeInformation.of(
+                                        new TypeHint<Tuple2<KafkaTopicPartition, Long>>() {})));
 
-        if (context.isRestored()) {
+        this.kwaiKafkaClusterName =
+                stateStore.getListState(
+                        new ListStateDescriptor<String>(
+                                KWAI_KAFKA_CLUSTER_STATE_NAME, StringSerializer.INSTANCE));
+
+        if (context.isRestored() && !restoredFromOldState) {
             restoredState = new TreeMap<>(new KafkaTopicPartition.Comparator());
+
+            // migrate from 1.2 state, if there is any
+            for (Tuple2<KafkaTopicPartition, Long> kafkaOffset : oldRoundRobinListState.get()) {
+                restoredFromOldState = true;
+                unionOffsetStates.add(kafkaOffset);
+            }
+            if (oldRoundRobinListState.get().iterator().hasNext()) {
+                LOG.warn(
+                        "Old round-robin list state has been restored {}.", oldRoundRobinListState);
+                oldRoundRobinListState.clear();
+            }
+
+            if (restoredFromOldState && discoveryIntervalMillis != PARTITION_DISCOVERY_DISABLED) {
+                throw new IllegalArgumentException(
+                        "Topic / partition discovery cannot be enabled if the job is restored from a savepoint from Flink 1.2.x.");
+            }
 
             // populate actual holder for restored state
             for (Tuple2<KafkaTopicPartition, Long> kafkaOffset : unionOffsetStates.get()) {
@@ -1017,6 +1495,8 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
             LOG.debug("snapshotState() called on closed source");
         } else {
             unionOffsetStates.clear();
+            kwaiKafkaClusterName.clear();
+            kwaiKafkaClusterName.add(topicCluster);
 
             final AbstractFetcher<?, ?> fetcher = this.kafkaFetcher;
             if (fetcher == null) {
@@ -1123,8 +1603,64 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
         }
     }
 
-    @Override
-    public void notifyCheckpointAborted(long checkpointId) {}
+    public final void configureCommitOffsetsHandler(boolean enable) {
+        if (offsetCommitMode != OffsetCommitMode.ON_CHECKPOINTS) {
+            return;
+        }
+
+        if (!running) {
+            LOG.debug("configureCommitOffsetsHandler called on closed source");
+            return;
+        }
+
+        if (enable) {
+            stopCommitOffsetsHandler();
+            currentPeriodicCommitOffsetsHandler =
+                    executor.scheduleAtFixedRate(
+                            () -> commitOffsets(), 0L, commitOffsetsPeriod, TimeUnit.MILLISECONDS);
+            LOG.info("start commit offsets handler");
+        } else {
+            stopCommitOffsetsHandler();
+            LOG.info("stop commit offsets handler");
+        }
+    }
+
+    private void stopCommitOffsetsHandler() {
+        if (currentPeriodicCommitOffsetsHandler != null) {
+            currentPeriodicCommitOffsetsHandler.cancel(true);
+            currentPeriodicCommitOffsetsHandler = null;
+        }
+    }
+
+    private void commitOffsets() {
+        if (!running) {
+            LOG.debug("commitOffsets called on closed source");
+            return;
+        }
+
+        final AbstractFetcher<?, ?> fetcher = this.kafkaFetcher;
+        if (fetcher == null) {
+            LOG.debug("commitOffsets() called on uninitialized source");
+            return;
+        }
+        final Map<KafkaTopicPartition, Long> offsets = fetcher.snapshotCurrentState();
+
+        try {
+            if (offsets == null || offsets.size() == 0) {
+                LOG.debug("Offsets were empty.");
+                return;
+            }
+
+            fetcher.commitInternalOffsetsToKafka(offsets, offsetCommitCallback);
+        } catch (Exception e) {
+            LOG.warn("commitInternalOffsetsToKafka got Exception ", e);
+        }
+    }
+
+    public void setKafkaSourceSampleFunction(
+            KafkaSourceSampleFunction<T> kafkaSourceSampleFunction) {
+        this.kafkaSourceSampleFunction = kafkaSourceSampleFunction;
+    }
 
     // ------------------------------------------------------------------------
     //  Kafka Consumer specific methods
@@ -1149,6 +1685,17 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
             StreamingRuntimeContext runtimeContext,
             OffsetCommitMode offsetCommitMode,
             MetricGroup kafkaMetricGroup,
+            boolean useMetrics,
+            KafkaSourceSampleFunction<T> kafkaSourceSampleFunction)
+            throws Exception;
+
+    protected abstract AbstractFetcher<T, ?> createFetcher(
+            SourceContext<T> sourceContext,
+            Map<KafkaTopicPartition, Long> subscribedPartitionsToStartOffsets,
+            SerializedValue<WatermarkStrategy<T>> watermarkStrategy,
+            StreamingRuntimeContext runtimeContext,
+            OffsetCommitMode offsetCommitMode,
+            MetricGroup kafkaMetricGroup,
             boolean useMetrics)
             throws Exception;
 
@@ -1161,6 +1708,13 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
      * @param numParallelSubtasks The total number of parallel consumer subtasks.
      * @return The instantiated partition discoverer
      */
+    protected abstract AbstractPartitionDiscoverer createPartitionDiscoverer(
+            KafkaTopicsDescriptor topicsDescriptor,
+            int indexOfThisSubtask,
+            int numParallelSubtasks,
+            int jobIndexForSharingTopic,
+            int jobNumForSharingTopic);
+
     protected abstract AbstractPartitionDiscoverer createPartitionDiscoverer(
             KafkaTopicsDescriptor topicsDescriptor,
             int indexOfThisSubtask,
@@ -1205,8 +1759,37 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
     }
 
     @VisibleForTesting
-    public boolean getEnableCommitOnCheckpoints() {
-        return enableCommitOnCheckpoints;
+    void checkRestoredStateTopic(
+            TreeMap<KafkaTopicPartition, Long> restoredState,
+            List<KafkaTopicPartition> allPartitions) {
+        Set<String> allTopicSet = new HashSet<>();
+        Set<String> restoredStateTopicSet = new HashSet<>();
+        allPartitions.forEach(
+                kafkaTopicPartition -> allTopicSet.add(kafkaTopicPartition.getTopic()));
+        restoredState.forEach(
+                (kafkaTopicPartition, offset) ->
+                        restoredStateTopicSet.add(kafkaTopicPartition.getTopic()));
+        String logMsg =
+                " allTopicSet:" + allTopicSet + ", restoredStateTopicSet:" + restoredStateTopicSet;
+
+        if (allTopicSet.size() != restoredStateTopicSet.size()) {
+            LOG.warn("the size of allTopicSet and restoredStateTopicSet is not equal,{}", logMsg);
+        }
+
+        restoredStateTopicSet.retainAll(allTopicSet);
+        if (restoredStateTopicSet.size() == 0) {
+            throw new RuntimeException(
+                    "May cause state recovery errors，there is no intersection between restoredStateTopicSet and allTopicSet，"
+                            + logMsg
+                            + "You can solve it in two ways: \n"
+                            + "1. Choose no-savepoint to restart your flink job\n"
+                            + "2. Or add flink conf, kafka.consumer.topic.check-state-compatibility: false,so kafka source operator will consume topic from the earliest");
+        }
+    }
+
+    // Ignore all the connection errors with kafka servers if enableKafkaClusterFailover.
+    public static boolean isEnableKafkaClusterFailover(Properties properties) {
+        return properties.contains(TWO_CLUSTERS_CONSUMER);
     }
 
     /**

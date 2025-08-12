@@ -26,6 +26,7 @@ import org.apache.flink.api.common.functions.Function;
 import org.apache.flink.streaming.api.checkpoint.CheckpointedFunction;
 import org.apache.flink.streaming.api.datastream.DataStream;
 import org.apache.flink.streaming.api.watermark.Watermark;
+import org.apache.flink.util.KwaiConstants;
 
 import java.io.Serializable;
 
@@ -150,6 +151,14 @@ public interface SourceFunction<T> extends Function, Serializable {
      * shutdown method that does not rely on thread interruption.
      */
     void cancel();
+
+    @PublicEvolving
+    default void configureCommitOffsetsHandler(boolean enable) throws Exception {}
+
+    @PublicEvolving
+    default String getName() {
+        return KwaiConstants.KWAI_SOURCE_OPERATOR_NAME_DEFAULT;
+    }
 
     /**
      * Trigger the source control in hot update progress.

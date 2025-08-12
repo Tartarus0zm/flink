@@ -183,6 +183,8 @@ public class ExecutionConfig implements Serializable, Archiveable<ArchivedExecut
 
     private Map<String, String> hotUpdateConf = new ConcurrentHashMap<>();
 
+    private KafkaConfig kafkaConfig = new KafkaConfig();
+
     public ExecutionConfig() {
         this.configuration = new Configuration();
     }
@@ -264,6 +266,10 @@ public class ExecutionConfig implements Serializable, Archiveable<ArchivedExecut
     @PublicEvolving
     public long getAutoWatermarkInterval() {
         return configuration.get(PipelineOptions.AUTO_WATERMARK_INTERVAL).toMillis();
+    }
+
+    public KafkaConfig getKafkaConfig() {
+        return kafkaConfig;
     }
 
     /**

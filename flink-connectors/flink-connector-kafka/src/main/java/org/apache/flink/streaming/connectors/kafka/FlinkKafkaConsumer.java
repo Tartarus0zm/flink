@@ -244,6 +244,35 @@ public class FlinkKafkaConsumer<T> extends FlinkKafkaConsumerBase<T> {
             StreamingRuntimeContext runtimeContext,
             OffsetCommitMode offsetCommitMode,
             MetricGroup consumerMetricGroup,
+            boolean useMetrics,
+            KafkaSourceSampleFunction<T> kafkaSourceSampleFunction)
+            throws Exception {
+
+        // make sure that auto commit is disabled when our offset commit mode is ON_CHECKPOINTS;
+        // this overwrites whatever setting the user configured in the properties
+        adjustAutoCommitConfig(properties, offsetCommitMode);
+
+        return new KafkaFetcher<>(
+                sourceContext,
+                assignedPartitionsWithInitialOffsets,
+                watermarkStrategy,
+                runtimeContext,
+                deserializer,
+                properties,
+                pollTimeout,
+                runtimeContext.getMetricGroup(),
+                consumerMetricGroup,
+                useMetrics);
+    }
+
+    @Override
+    protected AbstractFetcher<T, ?> createFetcher(
+            SourceContext<T> sourceContext,
+            Map<KafkaTopicPartition, Long> assignedPartitionsWithInitialOffsets,
+            SerializedValue<WatermarkStrategy<T>> watermarkStrategy,
+            StreamingRuntimeContext runtimeContext,
+            OffsetCommitMode offsetCommitMode,
+            MetricGroup consumerMetricGroup,
             boolean useMetrics)
             throws Exception {
 
@@ -271,8 +300,24 @@ public class FlinkKafkaConsumer<T> extends FlinkKafkaConsumerBase<T> {
     protected AbstractPartitionDiscoverer createPartitionDiscoverer(
             KafkaTopicsDescriptor topicsDescriptor,
             int indexOfThisSubtask,
-            int numParallelSubtasks) {
+            int numParallelSubtasks,
+            int jobIndexForSharingTopic,
+            int jobNumForSharingTopic) {
 
+        return new KafkaPartitionDiscoverer(
+                topicsDescriptor,
+                indexOfThisSubtask,
+                numParallelSubtasks,
+                jobIndexForSharingTopic,
+                jobNumForSharingTopic,
+                properties);
+    }
+
+    @Override
+    protected AbstractPartitionDiscoverer createPartitionDiscoverer(
+            KafkaTopicsDescriptor topicsDescriptor,
+            int indexOfThisSubtask,
+            int numParallelSubtasks) {
         return new KafkaPartitionDiscoverer(
                 topicsDescriptor, indexOfThisSubtask, numParallelSubtasks, properties);
     }
@@ -304,6 +349,11 @@ public class FlinkKafkaConsumer<T> extends FlinkKafkaConsumerBase<T> {
             }
         }
         return result;
+    }
+
+    @Override
+    protected void checkAndAddDefaultClientID() {
+        return;
     }
 
     @Override

@@ -54,6 +54,7 @@ import org.apache.flink.streaming.runtime.operators.windowing.WindowOperator;
 import org.apache.flink.streaming.util.KeyedOneInputStreamOperatorTestHarness;
 import org.apache.flink.streaming.util.MockStreamingRuntimeContext;
 import org.apache.flink.util.Collector;
+import org.apache.flink.util.KwaiConstants;
 
 import org.junit.Assert;
 import org.junit.Test;
@@ -211,7 +212,7 @@ public class WindowReaderTest {
         StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
 
         KeyedStream<Integer, Integer> keyedStream =
-                env.addSource(mockSourceFunction())
+                env.addSource(mockSourceFunction(), KwaiConstants.KWAI_SOURCE_OPERATOR_NAME_DEFAULT)
                         .returns(Integer.class)
                         .keyBy(new IdentityKeySelector<>());
 

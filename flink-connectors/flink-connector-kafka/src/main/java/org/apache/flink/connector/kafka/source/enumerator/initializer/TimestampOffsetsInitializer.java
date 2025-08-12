@@ -19,7 +19,7 @@
 package org.apache.flink.connector.kafka.source.enumerator.initializer;
 
 import org.apache.flink.configuration.GlobalConfiguration;
-import org.apache.flink.streaming.connectors.kafka.config.KwaiKafkaOptions;
+import org.apache.flink.configuration.KwaiKafkaOptions;
 
 import org.apache.kafka.clients.consumer.OffsetAndTimestamp;
 import org.apache.kafka.clients.consumer.OffsetResetStrategy;

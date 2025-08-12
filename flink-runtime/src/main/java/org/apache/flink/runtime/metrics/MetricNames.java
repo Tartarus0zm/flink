@@ -147,4 +147,16 @@ public class MetricNames {
 
     // FLIP-27 for split enumerator
     public static final String UNASSIGNED_SPLITS = "unassignedSplits";
+
+    // ------------------------------------------------------------------------
+    //  Kafka metrics
+    // ------------------------------------------------------------------------
+
+    public static final String KAFKA_TIMESTAMP_TAG = "timestampTag";
+    public static final String KAFKA_SOURCE_LATENCY = "kafkaSourceLatency";
+    public static final String KAFKA_SOURCE_LATENCY_DISTRIBUTIONS =
+            "kafkaSourceLatencyDistributions";
+    public static final String KAFKA_SOURCE_OUT_OF_ORDER_LATENCY = "kafkaSourceOutOfOrderLatency";
+    public static final String KAFKA_SOURCE_OUT_OF_ORDER_LATENCY_DISTRIBUTIONS =
+            "kafkaSourceOutOfOrderLatencyDistributions";
 }

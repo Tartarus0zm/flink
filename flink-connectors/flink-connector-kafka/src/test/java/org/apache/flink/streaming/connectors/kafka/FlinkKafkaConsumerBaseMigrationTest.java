@@ -38,6 +38,7 @@ import org.apache.flink.streaming.util.AbstractStreamOperatorTestHarness;
 import org.apache.flink.streaming.util.OperatorSnapshotUtil;
 import org.apache.flink.util.SerializedValue;
 
+import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -51,6 +52,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -138,12 +140,16 @@ public class FlinkKafkaConsumerBaseMigrationTest {
 
         final List<KafkaTopicPartition> partitions = new ArrayList<>(PARTITION_STATE.keySet());
 
+        Properties properties = new Properties();
+        properties.setProperty(ConsumerConfig.GROUP_ID_CONFIG, "flink-test");
+
         final DummyFlinkKafkaConsumer<String> consumerFunction =
                 new DummyFlinkKafkaConsumer<>(
                         fetcher,
                         TOPICS,
                         partitions,
-                        FlinkKafkaConsumerBase.PARTITION_DISCOVERY_DISABLED);
+                        FlinkKafkaConsumerBase.PARTITION_DISCOVERY_DISABLED,
+                        properties);
 
         StreamSource<String, DummyFlinkKafkaConsumer<String>> consumerOperator =
                 new StreamSource<>(consumerFunction);
@@ -195,11 +201,15 @@ public class FlinkKafkaConsumerBaseMigrationTest {
     /** Test restoring from an legacy empty state, when no partitions could be found for topics. */
     @Test
     public void testRestoreFromEmptyStateNoPartitions() throws Exception {
+        Properties properties = new Properties();
+        properties.setProperty(ConsumerConfig.GROUP_ID_CONFIG, "flink-test");
+
         final DummyFlinkKafkaConsumer<String> consumerFunction =
                 new DummyFlinkKafkaConsumer<>(
                         Collections.singletonList("dummy-topic"),
                         Collections.<KafkaTopicPartition>emptyList(),
-                        FlinkKafkaConsumerBase.PARTITION_DISCOVERY_DISABLED);
+                        FlinkKafkaConsumerBase.PARTITION_DISCOVERY_DISABLED,
+                        properties);
 
         StreamSource<String, DummyFlinkKafkaConsumer<String>> consumerOperator =
                 new StreamSource<>(consumerFunction);
@@ -238,9 +248,15 @@ public class FlinkKafkaConsumerBaseMigrationTest {
     public void testRestoreFromEmptyStateWithPartitions() throws Exception {
         final List<KafkaTopicPartition> partitions = new ArrayList<>(PARTITION_STATE.keySet());
 
+        Properties properties = new Properties();
+        properties.setProperty(ConsumerConfig.GROUP_ID_CONFIG, "flink-test");
+
         final DummyFlinkKafkaConsumer<String> consumerFunction =
                 new DummyFlinkKafkaConsumer<>(
-                        TOPICS, partitions, FlinkKafkaConsumerBase.PARTITION_DISCOVERY_DISABLED);
+                        TOPICS,
+                        partitions,
+                        FlinkKafkaConsumerBase.PARTITION_DISCOVERY_DISABLED,
+                        properties);
 
         StreamSource<String, DummyFlinkKafkaConsumer<String>> consumerOperator =
                 new StreamSource<>(consumerFunction);
@@ -298,9 +314,15 @@ public class FlinkKafkaConsumerBaseMigrationTest {
     public void testRestore() throws Exception {
         final List<KafkaTopicPartition> partitions = new ArrayList<>(PARTITION_STATE.keySet());
 
+        Properties properties = new Properties();
+        properties.setProperty(ConsumerConfig.GROUP_ID_CONFIG, "flink-test");
+
         final DummyFlinkKafkaConsumer<String> consumerFunction =
                 new DummyFlinkKafkaConsumer<>(
-                        TOPICS, partitions, FlinkKafkaConsumerBase.PARTITION_DISCOVERY_DISABLED);
+                        TOPICS,
+                        partitions,
+                        FlinkKafkaConsumerBase.PARTITION_DISCOVERY_DISABLED,
+                        properties);
 
         StreamSource<String, DummyFlinkKafkaConsumer<String>> consumerOperator =
                 new StreamSource<>(consumerFunction);
@@ -347,22 +369,32 @@ public class FlinkKafkaConsumerBaseMigrationTest {
                 AbstractFetcher<T, ?> fetcher,
                 List<String> topics,
                 List<KafkaTopicPartition> partitions,
-                long discoveryInterval) {
+                long discoveryInterval,
+                Properties props) {
 
             super(
                     topics,
                     null,
                     (KafkaDeserializationSchema<T>) mock(KafkaDeserializationSchema.class),
                     discoveryInterval,
-                    false);
+                    false,
+                    props);
 
             this.fetcher = fetcher;
             this.partitions = partitions;
         }
 
         DummyFlinkKafkaConsumer(
-                List<String> topics, List<KafkaTopicPartition> partitions, long discoveryInterval) {
-            this(mock(AbstractFetcher.class), topics, partitions, discoveryInterval);
+                List<String> topics,
+                List<KafkaTopicPartition> partitions,
+                long discoveryInterval,
+                Properties props) {
+            this(mock(AbstractFetcher.class), topics, partitions, discoveryInterval, props);
+        }
+
+        @Override
+        protected void checkAndAddDefaultClientID() {
+            return;
         }
 
         @Override
@@ -373,6 +405,20 @@ public class FlinkKafkaConsumerBaseMigrationTest {
                 StreamingRuntimeContext runtimeContext,
                 OffsetCommitMode offsetCommitMode,
                 MetricGroup consumerMetricGroup,
+                boolean useMetrics,
+                KafkaSourceSampleFunction<T> kafkaSourceSampleFunction)
+                throws Exception {
+            return fetcher;
+        }
+
+        @Override
+        protected AbstractFetcher<T, ?> createFetcher(
+                SourceContext<T> sourceContext,
+                Map<KafkaTopicPartition, Long> subscribedPartitionsToStartOffsets,
+                SerializedValue<WatermarkStrategy<T>> watermarkStrategy,
+                StreamingRuntimeContext runtimeContext,
+                OffsetCommitMode offsetCommitMode,
+                MetricGroup kafkaMetricGroup,
                 boolean useMetrics)
                 throws Exception {
             return fetcher;
@@ -382,7 +428,9 @@ public class FlinkKafkaConsumerBaseMigrationTest {
         protected AbstractPartitionDiscoverer createPartitionDiscoverer(
                 KafkaTopicsDescriptor topicsDescriptor,
                 int indexOfThisSubtask,
-                int numParallelSubtasks) {
+                int numParallelSubtasks,
+                int jobIndexForSharingTopic,
+                int jobNumForSharingTopic) {
 
             AbstractPartitionDiscoverer mockPartitionDiscoverer =
                     mock(AbstractPartitionDiscoverer.class);
@@ -397,6 +445,14 @@ public class FlinkKafkaConsumerBaseMigrationTest {
                     .thenReturn(true);
 
             return mockPartitionDiscoverer;
+        }
+
+        @Override
+        protected AbstractPartitionDiscoverer createPartitionDiscoverer(
+                KafkaTopicsDescriptor topicsDescriptor,
+                int indexOfThisSubtask,
+                int numParallelSubtasks) {
+            return null;
         }
 
         @Override

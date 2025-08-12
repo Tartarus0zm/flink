@@ -50,6 +50,23 @@ public class KafkaPartitionDiscoverer extends AbstractPartitionDiscoverer {
         this.kafkaProperties = checkNotNull(kafkaProperties);
     }
 
+    public KafkaPartitionDiscoverer(
+            KafkaTopicsDescriptor topicsDescriptor,
+            int indexOfThisSubtask,
+            int numParallelSubtasks,
+            int jobIndexForSharingTopic,
+            int jobNumForSharingTopic,
+            Properties kafkaProperties) {
+
+        super(
+                topicsDescriptor,
+                indexOfThisSubtask,
+                numParallelSubtasks,
+                jobIndexForSharingTopic,
+                jobNumForSharingTopic);
+        this.kafkaProperties = checkNotNull(kafkaProperties);
+    }
+
     @Override
     protected void initializeConnections() {
         this.kafkaConsumer = new KafkaConsumer<>(kafkaProperties);

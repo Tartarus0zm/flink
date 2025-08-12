@@ -21,6 +21,7 @@ import org.apache.flink.annotation.Internal;
 import org.apache.flink.api.common.eventtime.WatermarkStrategy;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.streaming.api.functions.source.SourceFunction;
+import org.apache.flink.streaming.api.operators.StreamingRuntimeContext;
 import org.apache.flink.streaming.connectors.kafka.KafkaDeserializationSchema;
 import org.apache.flink.streaming.runtime.tasks.ProcessingTimeService;
 import org.apache.flink.util.Collector;
@@ -111,6 +112,43 @@ public class KafkaFetcher<T> extends AbstractFetcher<T, TopicPartition> {
                         kafkaProperties,
                         unassignedPartitionsQueue,
                         getFetcherName() + " for " + taskNameWithSubtasks,
+                        pollTimeout,
+                        useMetrics,
+                        consumerMetricGroup,
+                        subtaskMetricGroup);
+        this.kafkaCollector = new KafkaCollector();
+    }
+
+    public KafkaFetcher(
+            SourceFunction.SourceContext<T> sourceContext,
+            Map<KafkaTopicPartition, Long> assignedPartitionsWithInitialOffsets,
+            SerializedValue<WatermarkStrategy<T>> watermarkStrategy,
+            StreamingRuntimeContext runtimeContext,
+            KafkaDeserializationSchema<T> deserializer,
+            Properties kafkaProperties,
+            long pollTimeout,
+            MetricGroup subtaskMetricGroup,
+            MetricGroup consumerMetricGroup,
+            boolean useMetrics)
+            throws Exception {
+        super(
+                sourceContext,
+                assignedPartitionsWithInitialOffsets,
+                watermarkStrategy,
+                runtimeContext,
+                consumerMetricGroup,
+                useMetrics);
+
+        this.deserializer = deserializer;
+        this.handover = new Handover();
+
+        this.consumerThread =
+                new KafkaConsumerThread(
+                        LOG,
+                        handover,
+                        kafkaProperties,
+                        unassignedPartitionsQueue,
+                        getFetcherName() + " for " + runtimeContext.getTaskNameWithSubtasks(),
                         pollTimeout,
                         useMetrics,
                         consumerMetricGroup,

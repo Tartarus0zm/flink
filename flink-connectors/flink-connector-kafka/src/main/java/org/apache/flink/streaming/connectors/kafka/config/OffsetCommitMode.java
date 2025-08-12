@@ -39,4 +39,29 @@ public enum OffsetCommitMode {
      * Kafka clients.
      */
     KAFKA_PERIODIC;
+
+    /**
+     * Determine the offset commit mode using several configuration values.
+     *
+     * @param enableAutoCommit whether or not auto committing is enabled in the provided Kafka
+     *     properties.
+     * @param enableCommitOnCheckpoint whether or not committing on checkpoints is enabled.
+     * @param enableCheckpointing whether or not checkpoint is enabled for the consumer.
+     * @return the offset commit mode to use, based on the configuration values.
+     */
+    public static OffsetCommitMode fromConfiguration(
+            boolean enableAutoCommit,
+            boolean enableCommitOnCheckpoint,
+            boolean enableCheckpointing) {
+
+        if (enableCheckpointing) {
+            // if checkpointing is enabled, the mode depends only on whether committing on
+            // checkpoints is enabled
+            return (enableCommitOnCheckpoint) ? ON_CHECKPOINTS : DISABLED;
+        } else {
+            // else, the mode depends only on whether auto committing is enabled in the provided
+            // Kafka properties
+            return (enableAutoCommit) ? KAFKA_PERIODIC : DISABLED;
+        }
+    }
 }

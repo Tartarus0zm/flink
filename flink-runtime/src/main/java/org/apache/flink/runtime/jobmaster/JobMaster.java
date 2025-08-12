@@ -23,6 +23,8 @@ import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.common.functions.AggregateFunction;
 import org.apache.flink.api.common.time.Time;
+import org.apache.flink.api.java.tuple.Tuple2;
+import org.apache.flink.api.java.tuple.Tuple3;
 import org.apache.flink.configuration.BlocklistOptions;
 import org.apache.flink.configuration.CheckpointingOptions;
 import org.apache.flink.configuration.Configuration;
@@ -50,6 +52,8 @@ import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.executiongraph.JobStatusListener;
+import org.apache.flink.runtime.executionmanager.SourceCoordinator;
+import org.apache.flink.runtime.executionmanager.SourceStatus;
 import org.apache.flink.runtime.heartbeat.HeartbeatListener;
 import org.apache.flink.runtime.heartbeat.HeartbeatManager;
 import org.apache.flink.runtime.heartbeat.HeartbeatReceiver;
@@ -116,6 +120,7 @@ import org.apache.flink.runtime.taskmanager.TaskExecutionState;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation.ResolutionMode;
 import org.apache.flink.runtime.taskmanager.UnresolvedTaskManagerLocation;
+import org.apache.flink.runtime.util.ReservedGlobalAggregateName;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.FlinkRuntimeException;
@@ -283,6 +288,8 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
 
     private CompletableFuture<Collection<TaskExecutionInfo>> fetchTasksFuture;
 
+    private final SourceCoordinator legacySourceCoordinator;
+
     // ------------------------------------------------------------------------
 
     public JobMaster(
@@ -429,6 +436,12 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
         this.establishedResourceManagerConnection = null;
 
         this.accumulators = new HashMap<>();
+
+        this.legacySourceCoordinator =
+                new SourceCoordinator(
+                        jobGraph.getSerializedExecutionConfig()
+                                .deserializeValue(userCodeLoader)
+                                .getKafkaConfig());
     }
 
     private SchedulerNG createScheduler(
@@ -557,7 +570,8 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
         log.info("Hot Update config is {} : {}", key, value);
 
         if (HotUpdateType.sourceCoordinatorAware(key)) {
-            // TODO should notify the kafka source coordinator
+            // TODO Add new source coordinator
+            legacySourceCoordinator.updateDynamicConf(HotUpdateType.getType(key), value);
         }
 
         if (HotUpdateType.checkpointCoordinatorAware(key)) {
@@ -1145,11 +1159,46 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
     public CompletableFuture<Object> updateGlobalAggregate(
             String aggregateName, Object aggregand, byte[] serializedAggregateFunction) {
 
-        AggregateFunction aggregateFunction = null;
+        if (ReservedGlobalAggregateName.get(aggregateName) != null) {
+            return handleReservedAgregate(
+                    ReservedGlobalAggregateName.get(aggregateName), aggregand);
+        } else {
+            return handleNormalAgregate(aggregateName, aggregand, serializedAggregateFunction);
+        }
+    }
+
+    public CompletableFuture<Object> handleReservedAgregate(
+            ReservedGlobalAggregateName aggregateName, Object aggregand) {
+        switch (aggregateName) {
+            case SOURCE_STATUS:
+                return CompletableFuture.completedFuture(
+                        legacySourceCoordinator.updateSourceStatus((SourceStatus) aggregand));
+            case TWO_CLUSTERS_CONSUMER_TASK_NUM:
+                return CompletableFuture.completedFuture(
+                        legacySourceCoordinator
+                                .getFlinkKafkaTwoClustersConsumerInfo()
+                                .updateTopicConsumers((Tuple3<String, String, Integer>) aggregand));
+            case FAILED_KAFKA_CONSUMER:
+                return CompletableFuture.completedFuture(
+                        legacySourceCoordinator
+                                .getFlinkKafkaTwoClustersConsumerInfo()
+                                .updateFailedConsumers((Tuple2<String, Long>) aggregand));
+            case TOTAL_FAIL_DESERIALIZED_RECORD_NUM:
+                return CompletableFuture.completedFuture(
+                        legacySourceCoordinator.reportFailDeserializedRecord());
+            default:
+                // TODO This should not happen
+                return CompletableFuture.completedFuture(new Object());
+        }
+    }
+
+    public CompletableFuture<Object> handleNormalAgregate(
+            String aggregateName, Object aggregand, byte[] serilizedAggregationFunction) {
+        AggregateFunction aggregateFunction;
         try {
             aggregateFunction =
                     InstantiationUtil.deserializeObject(
-                            serializedAggregateFunction, userCodeLoader);
+                            serilizedAggregationFunction, userCodeLoader);
         } catch (Exception e) {
             log.error("Error while attempting to deserialize user AggregateFunction.");
             return FutureUtils.completedExceptionally(e);
@@ -1161,6 +1210,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
         }
         accumulator = aggregateFunction.add(aggregand, accumulator);
         accumulators.put(aggregateName, accumulator);
+
         return CompletableFuture.completedFuture(aggregateFunction.getResult(accumulator));
     }
 

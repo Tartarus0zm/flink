@@ -28,8 +28,18 @@ import static org.apache.flink.configuration.ConfigOptions.key;
 /** This class is for kwai define options. */
 public class KwaiOptions {
 
+    // TODO Need extra adaption
+    public static final ConfigOption<Long> KWAI_WATERMARK_TIMEOUT =
+            key("kwai.watermark.timeout")
+                    .longType()
+                    .defaultValue(-1L)
+                    .withDescription(
+                            "After the timeout(ms), Watermark starts to advance automatically.");
+
     public static final ConfigOption<String> JOB_RUNNTIME_DOMAIN =
-            key("job.runntime.domain").stringType().defaultValue("production");
+            key("job.runntime.domain")
+                    .stringType()
+                    .defaultValue(KwaiConstants.PRODUCTION_JOB_RUNNTIME_DOMAIN);
 
     public static final ConfigOption<Boolean> KWAI_KAFKA_SOURCE_PARALLELISM_NORMALIZATION_ENABLED =
             key("kwai.kafka.source.parallelism.normalization.enabled")
@@ -117,6 +127,67 @@ public class KwaiOptions {
                     .noDefaultValue()
                     .withDescription(
                             "if this option is not exist, will find from ${kwai.qingteng.domain.app-secret.map}");
+
+    public static final ConfigOption<String> KWAI_QINGTENG_DOMAIN_AUTHORIZATION_CENTER_URL =
+            ConfigOptions.key("qingteng.domain.authorization.center-url")
+                    .stringType()
+                    .noDefaultValue()
+                    .withDescription(
+                            "if this option is not exist, will find from ${kwai.qingteng.domain.authorization.center-url.map}");
+
+    public static final ConfigOption<Map<String, String>>
+            KWAI_QINGTENG_DOMAIN_AUTHORIZATION_CENTER_URL_MAP =
+                    ConfigOptions.key("kwai.qingteng.domain.authorization.center-url.map")
+                            .mapType()
+                            .defaultValue(
+                                    new HashMap<String, String>() {
+                                        {
+                                            put(
+                                                    KwaiConstants.STAGING_JOB_RUNNTIME_DOMAIN,
+                                                    KwaiConstants.STAGING_AUTHORIZATION_CENTER_URL);
+                                            put(
+                                                    KwaiConstants.PRODUCTION_JOB_RUNNTIME_DOMAIN,
+                                                    KwaiConstants
+                                                            .PRODUCTION_AUTHORIZATION_CENTER_URL);
+                                            put(
+                                                    KwaiConstants.TEST_JOB_RUNNTIME_DOMAIN,
+                                                    KwaiConstants.TEST_AUTHORIZATION_CENTER_URL);
+                                            put(
+                                                    KwaiConstants.SINGAPORE_JOB_RUNNTIME_DOMAIN,
+                                                    KwaiConstants
+                                                            .SINGAPORE_AUTHORIZATION_CENTER_URL);
+                                        }
+                                    })
+                            .withDescription("the map contains all environment domains url.");
+
+    public static final ConfigOption<String> KWAI_QINGTENG_DOMAIN_KEYCENTER_URL =
+            ConfigOptions.key("qingteng.domain.keycenter-url")
+                    .stringType()
+                    .noDefaultValue()
+                    .withDescription(
+                            "if this option is not exist, will find from ${kwai.qingteng.domain.keycenter-url.map}");
+
+    public static final ConfigOption<Map<String, String>> KWAI_QINGTENG_DOMAIN_KEYCENTER_URL_MAP =
+            ConfigOptions.key("kwai.qingteng.domain.keycenter-url.map")
+                    .mapType()
+                    .defaultValue(
+                            new HashMap<String, String>() {
+                                {
+                                    put(
+                                            KwaiConstants.STAGING_JOB_RUNNTIME_DOMAIN,
+                                            KwaiConstants.STAGING_KEYCENTER_URL);
+                                    put(
+                                            KwaiConstants.PRODUCTION_JOB_RUNNTIME_DOMAIN,
+                                            KwaiConstants.PRODUCTION_KEYCENTER_URL);
+                                    put(
+                                            KwaiConstants.TEST_JOB_RUNNTIME_DOMAIN,
+                                            KwaiConstants.TEST_KEYCENTER_URL);
+                                    put(
+                                            KwaiConstants.SINGAPORE_JOB_RUNNTIME_DOMAIN,
+                                            KwaiConstants.SINGAPORE_KEYCENTER_URL);
+                                }
+                            })
+                    .withDescription("the map contains all environment domains url.");
 
     // Only config realtime jobs currently.
     public static final ConfigOption<String> EXCEPTION_SENDER_TOPIC =

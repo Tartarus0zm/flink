@@ -19,14 +19,19 @@
 package org.apache.flink.connector.kafka.util;
 
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.KwaiKafkaOptions;
 import org.apache.flink.configuration.KwaiOptions;
 import org.apache.flink.connector.kafka.source.KafkaSourceOptions;
-import org.apache.flink.streaming.connectors.kafka.config.KwaiKafkaOptions;
+import org.apache.flink.streaming.connectors.kafka.FlinkKafkaConsumerBase;
+import org.apache.flink.streaming.connectors.kafka.internals.authorization.AuthorizationResult;
 import org.apache.flink.util.HttpUtils;
 import org.apache.flink.util.KwaiConstants;
 import org.apache.flink.util.KwaiJsonUtils;
 import org.apache.flink.util.PropertiesUtil;
 
+import com.google.gson.JsonObject;
+import com.kuaishou.keycenter.KeyCenter;
+import com.kuaishou.keycenter.security.KeyExchangeEncryptor;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.slf4j.Logger;
@@ -37,10 +42,16 @@ import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 
+import static org.apache.flink.util.KwaiConstants.AUTHTYPE;
+import static org.apache.flink.util.KwaiConstants.GROUPID;
+import static org.apache.flink.util.KwaiConstants.PRINCIPAL;
+import static org.apache.flink.util.KwaiConstants.REALUSER;
+import static org.apache.flink.util.KwaiConstants.TOKEN_GENERATOR;
 import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
@@ -320,6 +331,159 @@ public class KwaiKafkaUtils {
         } else {
             LOG.warn("Flink checkpoint is disabled, enable auto commit!");
             consumerProps.setProperty(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "true");
+        }
+    }
+
+    public static String getConsumerStrategy(
+            String topic, Properties props, Configuration flinkConfig) {
+        String kafkaCluster = props.getProperty(KwaiConstants.KWAI_KAFKA_TOPIC_CLUSTER);
+        return props.getProperty(
+                KwaiKafkaOptions.KWAI_KAFKA_CONSUMER_STRATEGY.key(),
+                flinkConfig.getString(
+                        KwaiKafkaOptions.KWAI_KAFKA_CONSUMER_STRATEGY.key()
+                                + "."
+                                + kafkaCluster
+                                + "."
+                                + topic,
+                        flinkConfig.get(KwaiKafkaOptions.KWAI_KAFKA_CONSUMER_STRATEGY)));
+    }
+
+    public static Map<String, KeyExchangeEncryptor> getTopicEncryptor(
+            Properties properties, String topics, Configuration conf) throws Exception {
+        String cluster =
+                updateAndGetCluster(conf, properties, conf.get(KwaiOptions.JOB_RUNNTIME_DOMAIN));
+        return getTopicEncryptor(
+                cluster, topics, conf.getString(KwaiKafkaOptions.KWAI_AUTH_TYPE), conf);
+    }
+
+    public static Map<String, KeyExchangeEncryptor> getTopicEncryptor(
+            String cluster, String topics, String authType, Configuration flinkConfig)
+            throws Exception {
+        checkNotNull(topics);
+
+        String owners = checkAppAuthorizationAndOwners();
+        String groupId = checkAppAuthorizationAndGroupId();
+
+        if (StringUtils.isEmpty(cluster)) {
+            throw new RuntimeException("Get Kafka cluster from QingTeng failed.");
+        }
+
+        Map<String, KeyExchangeEncryptor> decryptors = new HashMap<>();
+        List<AuthorizationResult> authorizationResults =
+                getAuthorizationResult(cluster, topics, owners, groupId, authType, "", flinkConfig);
+
+        if (authorizationResults.isEmpty()) {
+            throw new RuntimeException("Authorization results are empty.");
+        }
+
+        String keyCenterUrl =
+                HttpUtils.getKeyCenterUrl(
+                        flinkConfig.getString(KwaiOptions.JOB_RUNNTIME_DOMAIN), flinkConfig);
+        for (AuthorizationResult authorizationResult : authorizationResults) {
+            KeyExchangeEncryptor encryptor =
+                    KeyExchangeEncryptor.newBuilder()
+                            .setGatewayUrl(keyCenterUrl)
+                            .setKeyName(authorizationResult.getKeyName())
+                            .setSecurityToken(authorizationResult.getToken())
+                            .setEnv(KeyCenter.SecretData.Env.ONLINE)
+                            .build();
+            decryptors.put(authorizationResult.getTopic(), encryptor);
+        }
+        return decryptors;
+    }
+
+    private static String checkAppAuthorizationAndOwners() {
+        String appAuthorization =
+                System.getenv(FlinkKafkaConsumerBase.ENV_KUAISHOU_FLINK_QINGTENG_TOKEN);
+        if (!Boolean.parseBoolean(appAuthorization)) {
+            throw new RuntimeException(
+                    "Yarn didn't give the authorization to the Flink App. "
+                            + "Please go to check whether has a correct QingTeng Token.");
+        }
+
+        String owners = System.getenv(FlinkKafkaConsumerBase.ENV_KUAISHOU_FLINK_APP_OWNERS);
+        if (owners == null || owners.isEmpty()) {
+            throw new RuntimeException("Don't have Flink App owners.");
+        }
+
+        return owners;
+    }
+
+    private static String checkAppAuthorizationAndGroupId() {
+        String appAuthorization =
+                System.getenv(FlinkKafkaConsumerBase.ENV_KUAISHOU_FLINK_QINGTENG_TOKEN);
+        if (!Boolean.parseBoolean(appAuthorization)) {
+            throw new RuntimeException(
+                    "Yarn didn't give the authorization to the Flink App. "
+                            + "Please go to check whether has a correct QingTeng Token.");
+        }
+
+        String groupId = System.getenv(FlinkKafkaConsumerBase.ENV_KUAISHOU_FLINK_APP_GROUP);
+        if (groupId == null || groupId.isEmpty()) {
+            throw new RuntimeException("Don't have Flink App owner's groupId.");
+        }
+        return groupId;
+    }
+
+    private static List<AuthorizationResult> getAuthorizationResult(
+            String cluster,
+            String topics,
+            String owners,
+            String groupId,
+            String authType,
+            String secretKey,
+            Configuration flinkConfig)
+            throws Exception {
+        List<JsonObject> resourcesArray = new ArrayList<>();
+        for (String topic : topics.split(",")) {
+            resourcesArray.add(KwaiJsonUtils.createResourceUrnJson(cluster, topic));
+        }
+
+        String payload =
+                KwaiJsonUtils.createPayloadJson(
+                        owners, secretKey, groupId, authType, resourcesArray);
+        String authorizationCenterUrl =
+                HttpUtils.getAuthorizationCenterUlr(
+                        flinkConfig.getString(KwaiOptions.JOB_RUNNTIME_DOMAIN), flinkConfig);
+
+        LOG.info(
+                "Fetcher getAuthorizationResult, authorizationCenterUrl:{}, request:{}",
+                authorizationCenterUrl,
+                payload);
+        String response = HttpUtils.sendPost(authorizationCenterUrl, payload);
+        LOG.info("Fetcher getAuthorizationResult, response:{}", response);
+
+        return AuthorizationResult.parseAuthorizationResult(owners, groupId, authType, response);
+    }
+
+    public static void initKafkaAuthProperties(Properties properties) {
+        try {
+            String principal = System.getenv(PRINCIPAL);
+            String realUser = System.getenv(REALUSER);
+            String groupId = System.getenv(GROUPID);
+            String authType = System.getenv(AUTHTYPE);
+            LOG.info(
+                    "initKafkaAuthProperties principal:{}, realUser:{}, groupId:{}, authType:{}",
+                    principal,
+                    realUser,
+                    groupId,
+                    authType);
+            if (StringUtils.isEmpty(principal)
+                    || StringUtils.isEmpty(realUser)
+                    || StringUtils.isEmpty(groupId)
+                    || StringUtils.isEmpty(authType)) {
+                LOG.warn("principal or realUser or groupId or authType is empty.");
+            }
+
+            properties.setProperty(PRINCIPAL, principal);
+            properties.setProperty(REALUSER, realUser);
+            properties.setProperty(GROUPID, groupId);
+            properties.setProperty(AUTHTYPE, authType);
+            properties.setProperty(
+                    TOKEN_GENERATOR,
+                    "org.apache.flink.streaming.connectors.kafka.KafkaAuthTokenGenerator");
+        } catch (Exception e) {
+            LOG.warn("KafkaUtils initKafkaAuthProperties got Exception", e);
         }
     }
 }

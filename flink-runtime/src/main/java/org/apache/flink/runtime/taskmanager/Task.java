@@ -39,7 +39,6 @@ import org.apache.flink.runtime.checkpoint.CheckpointMetaData;
 import org.apache.flink.runtime.checkpoint.CheckpointOptions;
 import org.apache.flink.runtime.checkpoint.CheckpointStoreUtil;
 import org.apache.flink.runtime.checkpoint.channel.ChannelStateWriteRequestExecutorFactory;
-import org.apache.flink.runtime.client.CacheAgentClient;
 import org.apache.flink.runtime.client.ClientUtils;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.deployment.InputGateDeploymentDescriptor;
@@ -305,9 +304,6 @@ public class Task
      */
     private UserCodeClassLoader userCodeClassLoader;
 
-    /** This cache agent client used for downloading cache agent blobs. */
-    private final CacheAgentClient cacheAgentClient;
-
     /** Represent the creation timestamp for current task. */
     private long createTimeStamp = System.currentTimeMillis();
 
@@ -453,8 +449,6 @@ public class Task
         // finally, create the executing thread, but do not start it
         executingThread = new Thread(TASK_THREADS_GROUP, this, threadName);
         metrics.gauge(TASK_CPU_USAGE, new TaskCpuUsageGauge(executingThread.getId()));
-        this.cacheAgentClient =
-                CacheAgentClient.getCacheAgentClient(this.taskManagerConfig.getConfiguration());
     }
 
     // ------------------------------------------------------------------------

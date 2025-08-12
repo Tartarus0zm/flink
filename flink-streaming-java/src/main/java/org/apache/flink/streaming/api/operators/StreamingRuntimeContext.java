@@ -40,6 +40,7 @@ import org.apache.flink.api.common.state.ValueStateDescriptor;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.metrics.groups.OperatorMetricGroup;
 import org.apache.flink.runtime.execution.Environment;
+import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.externalresource.ExternalResourceInfoProvider;
 import org.apache.flink.runtime.jobgraph.OperatorID;
 import org.apache.flink.runtime.jobgraph.tasks.InputSplitProvider;
@@ -128,6 +129,14 @@ public class StreamingRuntimeContext extends AbstractRuntimeUDFContext {
 
     public ProcessingTimeService getProcessingTimeService() {
         return processingTimeService;
+    }
+
+    public ExecutionAttemptID getExecutionId() {
+        return taskEnvironment.getExecutionId();
+    }
+
+    public boolean isDowngradeRecovery() {
+        return taskEnvironment.isDowngradeRecovery();
     }
 
     /**

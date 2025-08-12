@@ -39,7 +39,6 @@ import org.apache.flink.streaming.api.functions.source._
 import org.apache.flink.streaming.api.functions.source.SourceFunction.SourceContext
 import org.apache.flink.streaming.api.graph.StreamGraph
 import org.apache.flink.util.{SplittableIterator, TernaryBoolean}
-import org.apache.flink.util.Preconditions.checkNotNull
 
 import _root_.scala.language.implicitConversions
 import com.esotericsoftware.kryo.Serializer
@@ -158,6 +157,67 @@ class StreamExecutionEnvironment(javaEnv: JavaEnv) extends AutoCloseable {
 
   /** Gets the default buffer timeout set for this environment */
   def getBufferTimeout = javaEnv.getBufferTimeout
+
+  def setSamplingLossRate(samplingLossRate: Double): StreamExecutionEnvironment = {
+    javaEnv.setSamplingLossRate(samplingLossRate)
+    this
+  }
+
+  def setMaxFailDeserializedRecordNum(
+      maxFailDeserializedRecordNum: Int): StreamExecutionEnvironment = {
+    javaEnv.setMaxFailDeserializedRecordNum(maxFailDeserializedRecordNum)
+    this
+  }
+
+  def setFailDeserializedInterval(failDeserializedInterval: Long): StreamExecutionEnvironment = {
+    javaEnv.setFailDeserializedInterval(failDeserializedInterval)
+    this
+  }
+
+  def enableSourceAlign(): StreamExecutionEnvironment = {
+    javaEnv.enableSourceAlign()
+    this
+  }
+
+  def enableSourceAlign(maxSourceWatermarkDiff: Long): StreamExecutionEnvironment = {
+    javaEnv.enableSourceAlign(maxSourceWatermarkDiff)
+    this
+  }
+
+  def setMaxSourceWatermarkDiff(maxSourceWatermarkDiff: Long): StreamExecutionEnvironment = {
+    javaEnv.setMaxSourceWatermarkDiff(maxSourceWatermarkDiff)
+    this
+  }
+
+  def setMaxKafkaTimestampDiff(maxKafkaTimestampDiff: Long): StreamExecutionEnvironment = {
+    javaEnv.setMaxKafkaTimestampDiff(maxKafkaTimestampDiff)
+    this
+  }
+
+  def setProgressRate(progressRate: Long): StreamExecutionEnvironment = {
+    javaEnv.setProgressRate(progressRate)
+    this
+  }
+
+  def setJobSourceLimitQPS(jobSourceLimitQPS: Double): StreamExecutionEnvironment = {
+    javaEnv.setJobSourceLimitQPS(jobSourceLimitQPS)
+    this
+  }
+
+  def setSourceAlignInterval(sourceAlignInterval: Long): StreamExecutionEnvironment = {
+    javaEnv.setSourceAlignInterval(sourceAlignInterval)
+    this
+  }
+
+  def setSourceParallelismNormalization(enable: Boolean): StreamExecutionEnvironment = {
+    javaEnv.setSourceParallelismNormalization(enable)
+    this
+  }
+
+  def setJobRuntimeDomain(domain: String): StreamExecutionEnvironment = {
+    javaEnv.setJobRuntimeDomain(domain)
+    this
+  }
 
   /**
    * Disables operator chaining for streaming operators. Operator chaining allows non-shuffle

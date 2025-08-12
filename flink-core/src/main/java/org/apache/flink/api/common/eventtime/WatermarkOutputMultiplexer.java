@@ -105,6 +105,10 @@ public class WatermarkOutputMultiplexer {
         }
     }
 
+    public long getCombinedWatermark() {
+        return combinedWatermarkStatus.getCombinedWatermark();
+    }
+
     /**
      * Returns an immediate {@link WatermarkOutput} for the given output ID.
      *

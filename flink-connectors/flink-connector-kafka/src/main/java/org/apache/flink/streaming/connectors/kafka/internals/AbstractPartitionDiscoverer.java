@@ -19,6 +19,10 @@ package org.apache.flink.streaming.connectors.kafka.internals;
 
 import org.apache.flink.annotation.Internal;
 
+import org.apache.kafka.common.KafkaException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
@@ -43,6 +47,8 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
 @Internal
 public abstract class AbstractPartitionDiscoverer {
 
+    protected static final Logger LOG = LoggerFactory.getLogger(AbstractPartitionDiscoverer.class);
+
     /** Describes whether we are discovering partitions for fixed topics or a topic pattern. */
     private final KafkaTopicsDescriptor topicsDescriptor;
 
@@ -51,6 +57,9 @@ public abstract class AbstractPartitionDiscoverer {
 
     /** The total number of consumer subtasks. */
     private final int numParallelSubtasks;
+
+    private int jobIndexForSharingTopic;
+    private int jobNumForSharingTopic;
 
     /** Flag to determine whether or not the discoverer is closed. */
     private volatile boolean closed = true;
@@ -73,6 +82,8 @@ public abstract class AbstractPartitionDiscoverer {
      */
     private Set<KafkaTopicPartition> discoveredPartitions;
 
+    private boolean ignoreClusterError;
+
     public AbstractPartitionDiscoverer(
             KafkaTopicsDescriptor topicsDescriptor,
             int indexOfThisSubtask,
@@ -82,6 +93,39 @@ public abstract class AbstractPartitionDiscoverer {
         this.indexOfThisSubtask = indexOfThisSubtask;
         this.numParallelSubtasks = numParallelSubtasks;
         this.discoveredPartitions = new HashSet<>();
+    }
+
+    public AbstractPartitionDiscoverer(
+            KafkaTopicsDescriptor topicsDescriptor,
+            int indexOfThisSubtask,
+            int numParallelSubtasks,
+            int jobIndexForSharingTopic,
+            int jobNumForSharingTopic) {
+
+        this(
+                topicsDescriptor,
+                indexOfThisSubtask,
+                numParallelSubtasks,
+                jobIndexForSharingTopic,
+                jobNumForSharingTopic,
+                false);
+    }
+
+    public AbstractPartitionDiscoverer(
+            KafkaTopicsDescriptor topicsDescriptor,
+            int indexOfThisSubtask,
+            int numParallelSubtasks,
+            int jobIndexForSharingTopic,
+            int jobNumForSharingTopic,
+            boolean enableKafkaClusterFailover) {
+
+        this.topicsDescriptor = checkNotNull(topicsDescriptor);
+        this.indexOfThisSubtask = indexOfThisSubtask;
+        this.numParallelSubtasks = numParallelSubtasks;
+        this.jobIndexForSharingTopic = jobIndexForSharingTopic;
+        this.jobNumForSharingTopic = jobNumForSharingTopic;
+        this.discoveredPartitions = new HashSet<>();
+        this.ignoreClusterError = enableKafkaClusterFailover;
     }
 
     /**
@@ -119,7 +163,8 @@ public abstract class AbstractPartitionDiscoverer {
      * Execute a partition discovery attempt for this subtask. This method lets the partition
      * discoverer update what partitions it has discovered so far.
      *
-     * @return List of discovered new partitions that this subtask should subscribe to.
+     * @return List of discovered new partitions that this subtask should subscribe to. Empty if
+     *     cluster is error.
      */
     public List<KafkaTopicPartition> discoverPartitions() throws WakeupException, ClosedException {
         if (!closed && !wakeup) {
@@ -152,8 +197,9 @@ public abstract class AbstractPartitionDiscoverer {
 
                 // (2) eliminate partition that are old partitions or should not be subscribed by
                 // this subtask
-                if (newDiscoveredPartitions == null || newDiscoveredPartitions.isEmpty()) {
-                    throw new RuntimeException(
+                if (!ignoreClusterError
+                        && (newDiscoveredPartitions == null || newDiscoveredPartitions.isEmpty())) {
+                    throw new KafkaException(
                             "Unable to retrieve any partitions with KafkaTopicsDescriptor: "
                                     + topicsDescriptor);
                 } else {
@@ -183,6 +229,11 @@ public abstract class AbstractPartitionDiscoverer {
         }
     }
 
+    public void reopen() throws Exception {
+        this.close();
+        open();
+    }
+
     /**
      * Sets a partition as discovered. Partitions are considered as new if its partition id is
      * larger than all partition ids previously seen for the topic it belongs to. Therefore, for a
@@ -200,8 +251,12 @@ public abstract class AbstractPartitionDiscoverer {
         if (isUndiscoveredPartition(partition)) {
             discoveredPartitions.add(partition);
 
-            return KafkaTopicPartitionAssigner.assign(partition, numParallelSubtasks)
-                    == indexOfThisSubtask;
+            return KafkaTopicPartitionAssigner.belongToJob(
+                    partition,
+                    indexOfThisSubtask,
+                    numParallelSubtasks,
+                    jobIndexForSharingTopic,
+                    jobNumForSharingTopic);
         }
 
         return false;
@@ -252,5 +307,13 @@ public abstract class AbstractPartitionDiscoverer {
 
     private boolean isUndiscoveredPartition(KafkaTopicPartition partition) {
         return !discoveredPartitions.contains(partition);
+    }
+
+    public int getTotalPartitionNum() {
+        return discoveredPartitions.size();
+    }
+
+    public KafkaTopicsDescriptor getTopicsDescriptor() {
+        return topicsDescriptor;
     }
 }
