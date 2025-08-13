@@ -23,6 +23,7 @@ import org.apache.flink.api.common.serialization.SerializationSchema;
 import org.apache.flink.api.connector.sink2.Sink;
 import org.apache.flink.api.connector.sink2.SinkWriter;
 import org.apache.flink.connector.kafka.MetricUtil;
+import org.apache.flink.connector.kafka.util.KwaiKafkaUtils;
 import org.apache.flink.metrics.Counter;
 import org.apache.flink.metrics.Gauge;
 import org.apache.flink.metrics.MetricGroup;
@@ -124,6 +125,7 @@ abstract class KafkaAsyncWriterBase<IN> implements SinkWriter<IN>, CheckpointedF
             int kafkaProducerThreadNum,
             boolean sendWithUnlimitedRetry,
             boolean logFailuresOnly) {
+        KwaiKafkaUtils.initKafkaAuthProperties(kafkaProducerConfig);
         this.kafkaProducerConfig = checkNotNull(kafkaProducerConfig, "kafkaProducerConfig");
         this.recordSerializer = checkNotNull(recordSerializer, "recordSerializer");
         checkArgument(!KwaiConstants.UNKNOWN.equals(fixedTopicName), "sink topic is not set!");
