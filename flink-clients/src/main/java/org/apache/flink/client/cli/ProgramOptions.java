@@ -23,9 +23,7 @@ import org.apache.flink.configuration.ConfigUtils;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.CoreOptions;
 import org.apache.flink.configuration.DeploymentOptions;
-import org.apache.flink.configuration.GlobalConfiguration;
 import org.apache.flink.configuration.PipelineOptions;
-import org.apache.flink.runtime.client.CacheAgentUtils;
 import org.apache.flink.runtime.jobgraph.SavepointRestoreSettings;
 
 import org.apache.commons.cli.CommandLine;
@@ -86,9 +84,6 @@ public class ProgramOptions extends CommandLineOptions {
 
         this.programArgs = extractProgramArgs(line);
 
-        Configuration configuration = GlobalConfiguration.loadConfiguration();
-        Boolean isUseBlob = CacheAgentUtils.isEnableKwaiBlobStore(configuration);
-
         List<URL> classpaths = new ArrayList<URL>();
         if (line.hasOption(CLASSPATH_OPTION.getOpt())) {
             for (String path : line.getOptionValues(CLASSPATH_OPTION.getOpt())) {
@@ -100,7 +95,7 @@ public class ProgramOptions extends CommandLineOptions {
                     // for example:
                     // kwaistream/rc_udf/blob/-1/wangzilong06/20250616_150518/udf-signature-test-1.0-SNAPSHOT.jar@27995a47b293df3a89712c716690c78c-2
                     // otherwise throw exception
-                    if (isUseBlob && path.split("@").length == 2) {
+                    if (path.split("@").length == 2) {
                         LOG.warn("Skip invalid blob path: {}", path);
                         continue;
                     }
