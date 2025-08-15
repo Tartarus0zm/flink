@@ -31,8 +31,11 @@ import org.apache.flink.runtime.util.SignalHandler;
 import org.apache.flink.util.CollectionUtil;
 import org.apache.flink.util.Preconditions;
 
+import org.apache.hadoop.fs.FsUrlStreamHandlerFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import java.net.URL;
 
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
@@ -40,6 +43,14 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
 public class KubernetesTaskExecutorRunner {
 
     protected static final Logger LOG = LoggerFactory.getLogger(KubernetesTaskExecutorRunner.class);
+
+    static {
+        try {
+            URL.setURLStreamHandlerFactory(new FsUrlStreamHandlerFactory());
+        } catch (final Error e) {
+            LOG.debug("set FsUrlStreamHandlerFactory fail", e);
+        }
+    }
 
     public static void main(String[] args) {
         EnvironmentInformation.logEnvironmentInfo(LOG, "Kubernetes TaskExecutor runner", args);

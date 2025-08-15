@@ -34,18 +34,28 @@ import org.apache.flink.runtime.util.SignalHandler;
 import org.apache.flink.util.CollectionUtil;
 import org.apache.flink.util.Preconditions;
 
+import org.apache.hadoop.fs.FsUrlStreamHandlerFactory;
 import org.apache.hadoop.security.UserGroupInformation;
 import org.apache.hadoop.yarn.api.ApplicationConstants.Environment;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.net.URL;
 import java.util.Map;
 
 /** This class is the executable entry point for running a TaskExecutor in a YARN container. */
 public class YarnTaskExecutorRunner {
 
     protected static final Logger LOG = LoggerFactory.getLogger(YarnTaskExecutorRunner.class);
+
+    static {
+        try {
+            URL.setURLStreamHandlerFactory(new FsUrlStreamHandlerFactory());
+        } catch (final Error e) {
+            LOG.debug("set FsUrlStreamHandlerFactory fail", e);
+        }
+    }
 
     /** The process environment variables. */
     private static final Map<String, String> ENV = System.getenv();
