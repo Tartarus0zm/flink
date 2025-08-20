@@ -117,4 +117,13 @@ public class KafkaSourceFetcherManager
             ((KafkaPartitionSplitReader) entry.getValue().getSplitReader()).seekToEnd();
         }
     }
+
+    public void updateSourceSamplingLossRate(double samplingLossRate) {
+        for (Map.Entry<Integer, SplitFetcher<ConsumerRecord<byte[], byte[]>, KafkaPartitionSplit>>
+                entry : fetchers.entrySet()) {
+            LOG.info("Kafka source sampling loss rate trigger fetcher id {}", entry.getKey());
+            ((KafkaPartitionSplitReader) entry.getValue().getSplitReader())
+                    .setSamplingLossRate(samplingLossRate);
+        }
+    }
 }

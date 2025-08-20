@@ -19,6 +19,7 @@
 package org.apache.flink.api.connector.source;
 
 import org.apache.flink.annotation.Public;
+import org.apache.flink.api.common.ExecutionConfig;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.metrics.groups.SourceReaderMetricGroup;
 import org.apache.flink.util.UserCodeClassLoader;
@@ -81,5 +82,10 @@ public interface SourceReaderContext {
     /** Returns true if checkpointing is enabled for the running job. */
     default boolean isCheckpointingEnabled() {
         throw new UnsupportedOperationException();
+    }
+
+    /** Get the execution config from context. */
+    default ExecutionConfig getEnvironmentExecutionConfig() {
+        return new ExecutionConfig();
     }
 }

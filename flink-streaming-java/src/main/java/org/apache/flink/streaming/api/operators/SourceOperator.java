@@ -19,6 +19,7 @@ package org.apache.flink.streaming.api.operators;
 
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.annotation.VisibleForTesting;
+import org.apache.flink.api.common.ExecutionConfig;
 import org.apache.flink.api.common.eventtime.WatermarkAlignmentParams;
 import org.apache.flink.api.common.eventtime.WatermarkStrategy;
 import org.apache.flink.api.common.state.ListState;
@@ -193,6 +194,7 @@ public class SourceOperator<OUT, SplitT extends SourceSplit> extends AbstractStr
     private InternalSourceReaderMetricGroup sourceMetricGroup;
 
     private long currentMaxDesiredWatermark = Watermark.MAX_WATERMARK.getTimestamp();
+
     /** Can be not completed only in {@link OperatingMode#WAITING_FOR_ALIGNMENT} mode. */
     private CompletableFuture<Void> waitingForAlignmentFuture =
             CompletableFuture.completedFuture(null);
@@ -331,6 +333,11 @@ public class SourceOperator<OUT, SplitT extends SourceSplit> extends AbstractStr
                     @Override
                     public boolean isCheckpointingEnabled() {
                         return isCheckpointingEnabled;
+                    }
+
+                    @Override
+                    public ExecutionConfig getEnvironmentExecutionConfig() {
+                        return getExecutionConfig();
                     }
                 };
 

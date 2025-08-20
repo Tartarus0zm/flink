@@ -225,6 +225,10 @@ public class KafkaSourceReader<T>
             case SEEK_TO_END:
                 ((KafkaSourceFetcherManager) splitFetcherManager).seekToEnd();
                 break;
+            case JOB_SOURCE_SAMPLING_LOSS_RATE:
+                ((KafkaSourceFetcherManager) splitFetcherManager)
+                        .updateSourceSamplingLossRate(Double.parseDouble(value));
+                break;
             default:
                 LOG.warn("Hot update type {} and value {} is not support!", key, value);
                 break;

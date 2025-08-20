@@ -62,6 +62,8 @@ import java.util.StringJoiner;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
+import static org.apache.flink.util.Preconditions.checkArgument;
+
 /** A {@link SplitReader} implementation that reads records from Kafka partitions. */
 @Internal
 public class KafkaPartitionSplitReader
@@ -83,6 +85,8 @@ public class KafkaPartitionSplitReader
 
     private boolean seekToEnd = false;
     private final long delayTimeMs;
+
+    protected volatile double samplingLossRate;
 
     public KafkaPartitionSplitReader(
             Properties props,
@@ -116,6 +120,9 @@ public class KafkaPartitionSplitReader
         maybeRegisterKafkaConsumerMetrics(props, kafkaSourceReaderMetrics, consumer);
         this.kafkaSourceReaderMetrics.registerNumBytesIn(consumer);
         recordLatency = kafkaSourceReaderMetrics.registerIntervalRecordLatency();
+
+        setSamplingLossRate(
+                context.getEnvironmentExecutionConfig().getKafkaConfig().getSamplingLossRate());
     }
 
     @Override
@@ -130,12 +137,13 @@ public class KafkaPartitionSplitReader
             // record container, and this consumer will be closed by SplitFetcherManager.
             KafkaPartitionSplitRecords recordsBySplits =
                     new KafkaPartitionSplitRecords(
-                            ConsumerRecords.empty(), kafkaSourceReaderMetrics);
+                            ConsumerRecords.empty(), kafkaSourceReaderMetrics, samplingLossRate);
             markEmptySplitsAsFinished(recordsBySplits);
             return recordsBySplits;
         }
         KafkaPartitionSplitRecords recordsBySplits =
-                new KafkaPartitionSplitRecords(consumerRecords, kafkaSourceReaderMetrics);
+                new KafkaPartitionSplitRecords(
+                        consumerRecords, kafkaSourceReaderMetrics, samplingLossRate);
         List<TopicPartition> finishedPartitions = new ArrayList<>();
         for (TopicPartition tp : consumerRecords.partitions()) {
             long stoppingOffset = getStoppingOffset(tp);
@@ -567,6 +575,13 @@ public class KafkaPartitionSplitReader
         }
     }
 
+    public void setSamplingLossRate(double samplingLossRate) {
+        checkArgument(
+                samplingLossRate <= 1 && samplingLossRate >= 0,
+                "SamplingLossRate should be in [0, 1]");
+        this.samplingLossRate = samplingLossRate;
+    }
+
     // ---------------- private helper class ------------------------
 
     private static class KafkaPartitionSplitRecords
@@ -580,12 +595,16 @@ public class KafkaPartitionSplitReader
         private Iterator<ConsumerRecord<byte[], byte[]>> recordIterator;
         private TopicPartition currentTopicPartition;
         private Long currentSplitStoppingOffset;
+        private final double samplingLossRate;
 
         private KafkaPartitionSplitRecords(
-                ConsumerRecords<byte[], byte[]> consumerRecords, KafkaSourceReaderMetrics metrics) {
+                ConsumerRecords<byte[], byte[]> consumerRecords,
+                KafkaSourceReaderMetrics metrics,
+                double samplingLossRate) {
             this.consumerRecords = consumerRecords;
             this.splitIterator = consumerRecords.partitions().iterator();
             this.metrics = metrics;
+            this.samplingLossRate = samplingLossRate;
         }
 
         private void setPartitionStoppingOffset(
@@ -602,7 +621,12 @@ public class KafkaPartitionSplitReader
         public String nextSplit() {
             if (splitIterator.hasNext()) {
                 currentTopicPartition = splitIterator.next();
-                recordIterator = consumerRecords.records(currentTopicPartition).iterator();
+                List<ConsumerRecord<byte[], byte[]>> records =
+                        consumerRecords.records(currentTopicPartition);
+
+                int needLossRecordNumber = (int) (records.size() * samplingLossRate);
+                recordIterator = records.stream().skip(needLossRecordNumber).iterator();
+
                 currentSplitStoppingOffset =
                         stoppingOffsets.getOrDefault(currentTopicPartition, Long.MAX_VALUE);
                 return currentTopicPartition.toString();
@@ -621,6 +645,7 @@ public class KafkaPartitionSplitReader
                     currentTopicPartition,
                     "Make sure nextSplit() did not return null before "
                             + "iterate over the records split.");
+
             if (recordIterator.hasNext()) {
                 final ConsumerRecord<byte[], byte[]> record = recordIterator.next();
                 // Only emit records before stopping offset
