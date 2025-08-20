@@ -18,6 +18,7 @@
 
 package org.apache.flink.yarn.entrypoint;
 
+import org.apache.flink.configuration.ClusterOptions;
 import org.apache.flink.configuration.ConfigConstants;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.GlobalConfiguration;
@@ -38,6 +39,7 @@ import org.apache.flink.yarn.configuration.YarnConfigOptions;
 import org.apache.hadoop.security.UserGroupInformation;
 import org.apache.hadoop.yarn.api.ApplicationConstants;
 import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.io.IOException;
@@ -52,6 +54,8 @@ import static org.apache.flink.util.Preconditions.checkState;
  * YarnJobClusterEntrypoint}.
  */
 public class YarnEntrypointUtils {
+
+    private static final Logger LOG = LoggerFactory.getLogger(YarnEntrypointUtils.class);
 
     public static Configuration loadConfiguration(
             String workingDirectory, Configuration dynamicParameters, Map<String, String> env) {
@@ -119,6 +123,13 @@ public class YarnEntrypointUtils {
             configuration.set(
                     PipelineOptions.APPLICATION_CLASSPATH_INTERNAL_ARTIFACTS,
                     PipelineOptions.DEFAULT_APPLICATION_CLASSPATH_INTERNAL_OPT_ARTIFACTS);
+        }
+
+        if (configuration.contains(ClusterOptions.PROCESS_WORKING_DIR_BASE)) {
+            LOG.warn(
+                    "Processing working directory {} not should be set on yarn mode",
+                    ClusterOptions.PROCESS_WORKING_DIR_BASE.key());
+            configuration.removeConfig(ClusterOptions.PROCESS_WORKING_DIR_BASE);
         }
 
         return configuration;

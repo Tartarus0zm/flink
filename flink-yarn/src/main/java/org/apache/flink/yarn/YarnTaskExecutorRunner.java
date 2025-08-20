@@ -20,6 +20,7 @@ package org.apache.flink.yarn;
 
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.configuration.AkkaOptions;
+import org.apache.flink.configuration.ClusterOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.PipelineOptions;
 import org.apache.flink.configuration.SecurityOptions;
@@ -121,6 +122,13 @@ public class YarnTaskExecutorRunner {
             configuration.set(
                     PipelineOptions.APPLICATION_CLASSPATH_INTERNAL_ARTIFACTS,
                     PipelineOptions.DEFAULT_APPLICATION_CLASSPATH_INTERNAL_OPT_ARTIFACTS);
+        }
+
+        if (configuration.contains(ClusterOptions.PROCESS_WORKING_DIR_BASE)) {
+            LOG.warn(
+                    "Processing working directory {} not should be set on yarn mode",
+                    ClusterOptions.PROCESS_WORKING_DIR_BASE.key());
+            configuration.removeConfig(ClusterOptions.PROCESS_WORKING_DIR_BASE);
         }
 
         setupConfigurationFromVariables(configuration, currDir, variables);
