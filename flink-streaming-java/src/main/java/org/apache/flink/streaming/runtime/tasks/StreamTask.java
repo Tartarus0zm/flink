@@ -214,6 +214,9 @@ public abstract class StreamTask<OUT, OP extends StreamOperator<OUT>>
 	 */
 	private volatile boolean isRunning;
 
+	/** Flag to mark the task at restoring duration in {@link #restore()}. */
+	private volatile boolean isRestoring;
+
 	/** Flag to mark this task as canceled. */
 	private volatile boolean canceled;
 
@@ -440,6 +443,7 @@ public abstract class StreamTask<OUT, OP extends StreamOperator<OUT>>
 	}
 
 	private void beforeInvoke() throws Exception {
+		isRestoring = true;
 		disposedOperators = false;
 		LOG.debug("Initializing {}.", getName());
 
@@ -501,6 +505,7 @@ public abstract class StreamTask<OUT, OP extends StreamOperator<OUT>>
 
 			// let the task do its work
 			isRunning = true;
+			isRestoring = false;
 			runMailboxLoop();
 
 			// if this left the run() method cleanly despite the fact that this was canceled,
@@ -1117,7 +1122,7 @@ public abstract class StreamTask<OUT, OP extends StreamOperator<OUT>>
 	 */
 	@Override
 	public void handleAsyncException(String message, Throwable exception) {
-		if (isRunning) {
+		if (isRestoring || isRunning) {
 			// only fail if the task is still running
 			asyncExceptionHandler.handleAsyncException(message, exception);
 		}

@@ -221,6 +221,41 @@ public class StreamTaskTest extends TestLogger {
 		assertThat(actualException.getCause(), is(expectedException));
 	}
 
+	@Test
+	public void testHandleAsyncExceptionDuringRestoring() throws Exception {
+		MockEnvironment mockEnvironment = MockEnvironment.builder().build();
+		RuntimeException expectedException = new RuntimeException("RUNTIME EXCEPTION");
+
+		mockEnvironment.setExpectedExternalFailureCause(AsynchronousException.class);
+		final String expectedErrorMessage = "EXPECTED_ERROR MESSAGE";
+
+		NoOpStreamTask initThrowExceptionTask =
+			new StreamTaskTest.NoOpStreamTask(mockEnvironment) {
+
+				@Override
+				protected void init() throws Exception {
+					super.init();
+
+					// Throw exception during restoring.
+					CompletableFuture.runAsync(
+							() ->
+								this.handleAsyncException(
+									expectedErrorMessage, expectedException))
+						.get();
+				}
+			};
+		initThrowExceptionTask.invoke();
+
+		Optional<? extends Throwable> actualExternalFailureCause =
+			mockEnvironment.getActualExternalFailureCause();
+		final Throwable actualException =
+			actualExternalFailureCause.orElseThrow(
+				() -> new AssertionError("Expected exceptional completion"));
+		assertThat(actualException, instanceOf(AsynchronousException.class));
+		assertThat(actualException.getMessage(), is("EXPECTED_ERROR MESSAGE"));
+		assertThat(actualException.getCause(), is(expectedException));
+	}
+
 	/**
 	 * This test checks that cancel calls that are issued before the operator is
 	 * instantiated still lead to proper canceling.
