@@ -18,6 +18,10 @@
 package org.apache.flink.table.codesplit;
 
 import org.apache.flink.annotation.Internal;
+import org.apache.flink.annotation.VisibleForTesting;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.Optional;
 
@@ -30,16 +34,31 @@ import static org.apache.flink.util.Preconditions.checkArgument;
 @Internal
 public class JavaCodeSplitter {
 
+    private static final Logger LOG = LoggerFactory.getLogger(JavaCodeSplitter.class);
+
+    @VisibleForTesting
     public static String split(String code, int maxMethodLength, int maxClassMemberCount) {
+        return split(code, maxMethodLength, maxClassMemberCount, true);
+    }
+
+    public static String split(
+            String code,
+            int maxMethodLength,
+            int maxClassMemberCount,
+            boolean enableRewriteIfStatement) {
         try {
-            return splitImpl(code, maxMethodLength, maxClassMemberCount);
+            return splitImpl(code, maxMethodLength, maxClassMemberCount, enableRewriteIfStatement);
         } catch (Throwable t) {
             throw new RuntimeException(
                     "JavaCodeSplitter failed. This is a bug. Please file an issue.", t);
         }
     }
 
-    private static String splitImpl(String code, int maxMethodLength, int maxClassMemberCount) {
+    private static String splitImpl(
+            String code,
+            int maxMethodLength,
+            int maxClassMemberCount,
+            boolean enableRewriteIfStatement) {
         checkArgument(code != null && !code.isEmpty(), "code cannot be empty");
         checkArgument(maxMethodLength > 0, "maxMethodLength must be greater than 0");
         checkArgument(maxClassMemberCount > 0, "maxClassMemberCount must be greater than 0");
@@ -52,9 +71,26 @@ public class JavaCodeSplitter {
         return Optional.ofNullable(
                         new DeclarationRewriter(returnValueRewrittenCode, maxMethodLength)
                                 .rewrite())
+                .map(text -> rewriteIfStatements(maxMethodLength, enableRewriteIfStatement, text))
                 .map(text -> new BlockStatementRewriter(text, maxMethodLength).rewrite())
                 .map(text -> new FunctionSplitter(text, maxMethodLength).rewrite())
                 .map(text -> new MemberFieldRewriter(text, maxClassMemberCount).rewrite())
                 .orElse(code);
+    }
+
+    private static String rewriteIfStatements(
+            int maxMethodLength, boolean enableRewriteIfStatement, String code) {
+        if (enableRewriteIfStatement) {
+            try {
+                return new IfStatementRewriter(code, maxMethodLength).rewrite();
+            } catch (Throwable t) {
+                LOG.warn(
+                        "Failed to rewrite if statements for generated code {}, skipping.",
+                        code,
+                        t);
+                return code;
+            }
+        }
+        return code;
     }
 }

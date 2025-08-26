@@ -217,6 +217,14 @@ public class TableConfigOptions {
                     .withDescription(
                             "Specifies a threshold where class members of generated code will be grouped into arrays by types.");
 
+    @Documentation.ExcludeFromDocumentation("This option is rarely used.")
+    public static final ConfigOption<Boolean> IF_STATEMENTS_REWRITE_ENABLED =
+            key("table.generated-code.if-statements.rewrite.enabled")
+                    .booleanType()
+                    .defaultValue(true)
+                    .withDescription(
+                            "Specifies a configuration option to enable/disable the rewriting of if statements in generated code. ");
+
     @Documentation.TableOption(execMode = Documentation.ExecMode.BATCH_STREAMING)
     @Documentation.OverrideDefault("System.getProperty(\"java.io.tmpdir\")")
     public static final ConfigOption<String> RESOURCES_DOWNLOAD_DIR =
