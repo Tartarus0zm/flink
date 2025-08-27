@@ -98,7 +98,7 @@ public abstract class SourceReaderBase<E, T, SplitT extends SourceSplit, SplitSt
     protected SourceReaderContext context;
 
     /** The latest fetched batch of records-by-split from the split reader. */
-    @Nullable private RecordsWithSplitIds<E> currentFetch;
+    @Nullable protected RecordsWithSplitIds<E> currentFetch;
 
     @Nullable private SplitContext<T, SplitStateT> currentSplitContext;
     @Nullable private SourceOutput<T> currentSplitOutput;

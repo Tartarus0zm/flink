@@ -126,4 +126,21 @@ public class KafkaSourceFetcherManager
                     .setSamplingLossRate(samplingLossRate);
         }
     }
+
+    public void setRateLimiter(double maxPerSecond) {
+        for (Map.Entry<Integer, SplitFetcher<ConsumerRecord<byte[], byte[]>, KafkaPartitionSplit>>
+                entry : fetchers.entrySet()) {
+            LOG.info("Kafka source set rate limiter trigger fetcher id {}", entry.getKey());
+            ((KafkaPartitionSplitReader) entry.getValue().getSplitReader())
+                    .setRateLimiter(maxPerSecond);
+        }
+    }
+
+    public void updateSourceLimitRate(double limitRate) {
+        for (Map.Entry<Integer, SplitFetcher<ConsumerRecord<byte[], byte[]>, KafkaPartitionSplit>>
+                entry : fetchers.entrySet()) {
+            LOG.info("Kafka source limit rate trigger fetcher id {}", entry.getKey());
+            ((KafkaPartitionSplitReader) entry.getValue().getSplitReader()).setLimitRate(limitRate);
+        }
+    }
 }

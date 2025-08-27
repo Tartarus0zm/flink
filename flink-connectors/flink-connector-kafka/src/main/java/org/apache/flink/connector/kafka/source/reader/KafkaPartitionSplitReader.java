@@ -34,6 +34,8 @@ import org.apache.flink.runtime.metrics.gauge.IntervalRecordLatency;
 import org.apache.flink.util.FlinkRuntimeException;
 import org.apache.flink.util.Preconditions;
 
+import org.apache.flink.shaded.guava31.com.google.common.util.concurrent.RateLimiter;
+
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
@@ -88,6 +90,12 @@ public class KafkaPartitionSplitReader
 
     protected volatile double samplingLossRate;
 
+    private RateLimiter rateLimiter;
+
+    private double limitRate;
+
+    private static final double MIN_PER_SECOND = 1e-6;
+
     public KafkaPartitionSplitReader(
             Properties props,
             SourceReaderContext context,
@@ -123,6 +131,9 @@ public class KafkaPartitionSplitReader
 
         setSamplingLossRate(
                 context.getEnvironmentExecutionConfig().getKafkaConfig().getSamplingLossRate());
+        double jobSourceLimitQPS =
+                context.getEnvironmentExecutionConfig().getKafkaConfig().getJobSourceLimitQPS();
+        setRateLimiter(jobSourceLimitQPS / context.currentParallelism());
     }
 
     @Override
@@ -137,13 +148,21 @@ public class KafkaPartitionSplitReader
             // record container, and this consumer will be closed by SplitFetcherManager.
             KafkaPartitionSplitRecords recordsBySplits =
                     new KafkaPartitionSplitRecords(
-                            ConsumerRecords.empty(), kafkaSourceReaderMetrics, samplingLossRate);
+                            ConsumerRecords.empty(),
+                            kafkaSourceReaderMetrics,
+                            samplingLossRate,
+                            rateLimiter,
+                            limitRate);
             markEmptySplitsAsFinished(recordsBySplits);
             return recordsBySplits;
         }
         KafkaPartitionSplitRecords recordsBySplits =
                 new KafkaPartitionSplitRecords(
-                        consumerRecords, kafkaSourceReaderMetrics, samplingLossRate);
+                        consumerRecords,
+                        kafkaSourceReaderMetrics,
+                        samplingLossRate,
+                        rateLimiter,
+                        limitRate);
         List<TopicPartition> finishedPartitions = new ArrayList<>();
         for (TopicPartition tp : consumerRecords.partitions()) {
             long stoppingOffset = getStoppingOffset(tp);
@@ -582,9 +601,35 @@ public class KafkaPartitionSplitReader
         this.samplingLossRate = samplingLossRate;
     }
 
+    public void setRateLimiter(double maxPerSecond) {
+        limitRate = 0;
+        if (maxPerSecond < 0) {
+            LOG.warn("Source limit maxPerSecond is negative {}", maxPerSecond);
+            rateLimiter = null;
+            this.limitRate = 0;
+            return;
+        }
+
+        this.rateLimiter = RateLimiter.create(maxPerSecond + MIN_PER_SECOND);
+        LOG.info("Source limit rateLimiter = {}", rateLimiter);
+    }
+
+    public void setLimitRate(double limitRate) {
+        rateLimiter = null;
+        if (limitRate < 0 || limitRate > 1) {
+            LOG.warn("No need to limit when limitRate is negative or greater than 1 {}", limitRate);
+            this.limitRate = 0;
+            return;
+        }
+
+        this.limitRate = limitRate;
+        LOG.info("Source limit rate = {}", limitRate);
+    }
+
     // ---------------- private helper class ------------------------
 
-    private static class KafkaPartitionSplitRecords
+    /** The records of kafka partition. */
+    public static class KafkaPartitionSplitRecords
             implements RecordsWithSplitIds<ConsumerRecord<byte[], byte[]>> {
 
         private final Set<String> finishedSplits = new HashSet<>();
@@ -596,15 +641,21 @@ public class KafkaPartitionSplitReader
         private TopicPartition currentTopicPartition;
         private Long currentSplitStoppingOffset;
         private final double samplingLossRate;
+        private RateLimiter rateLimiter;
+        private double limitRate;
 
         private KafkaPartitionSplitRecords(
                 ConsumerRecords<byte[], byte[]> consumerRecords,
                 KafkaSourceReaderMetrics metrics,
-                double samplingLossRate) {
+                double samplingLossRate,
+                RateLimiter rateLimiter,
+                double limitRate) {
             this.consumerRecords = consumerRecords;
             this.splitIterator = consumerRecords.partitions().iterator();
             this.metrics = metrics;
             this.samplingLossRate = samplingLossRate;
+            this.rateLimiter = rateLimiter;
+            this.limitRate = limitRate;
         }
 
         private void setPartitionStoppingOffset(
@@ -627,6 +678,9 @@ public class KafkaPartitionSplitReader
                 int needLossRecordNumber = (int) (records.size() * samplingLossRate);
                 recordIterator = records.stream().skip(needLossRecordNumber).iterator();
 
+                if (limitRate > 0 && limitRate < 1) {
+                    rateLimiter = RateLimiter.create(records.size() * limitRate + MIN_PER_SECOND);
+                }
                 currentSplitStoppingOffset =
                         stoppingOffsets.getOrDefault(currentTopicPartition, Long.MAX_VALUE);
                 return currentTopicPartition.toString();
@@ -651,6 +705,10 @@ public class KafkaPartitionSplitReader
                 // Only emit records before stopping offset
                 if (record.offset() < currentSplitStoppingOffset) {
                     metrics.recordCurrentOffset(currentTopicPartition, record.offset());
+
+                    if (rateLimiter != null) {
+                        rateLimiter.acquire();
+                    }
                     return record;
                 }
             }
@@ -660,6 +718,40 @@ public class KafkaPartitionSplitReader
         @Override
         public Set<String> finishedSplits() {
             return finishedSplits;
+        }
+
+        public void setRateLimiter(double maxPerSecond) {
+            limitRate = 0;
+            if (maxPerSecond < 0) {
+                LOG.warn(
+                        "Current source split reader limit maxPerSecond is negative {}",
+                        maxPerSecond);
+                rateLimiter = null;
+                return;
+            }
+
+            this.rateLimiter = RateLimiter.create(maxPerSecond + MIN_PER_SECOND);
+            LOG.info("Current source limit rateLimiter = {}", rateLimiter);
+        }
+
+        public void setLimitRate(double limitRate) {
+            if (limitRate < 0 || limitRate > 1) {
+                LOG.warn(
+                        "Current source split no need to limit when limitRate is negative or greater than 1 {}",
+                        limitRate);
+                rateLimiter = null;
+                this.limitRate = 0;
+            } else {
+                this.limitRate = limitRate;
+                rateLimiter =
+                        RateLimiter.create(
+                                consumerRecords.records(currentTopicPartition).size() * limitRate
+                                        + MIN_PER_SECOND);
+            }
+            LOG.info(
+                    "Current source limit rateLimiter = {} by limit rate {}",
+                    rateLimiter,
+                    limitRate);
         }
     }
 }

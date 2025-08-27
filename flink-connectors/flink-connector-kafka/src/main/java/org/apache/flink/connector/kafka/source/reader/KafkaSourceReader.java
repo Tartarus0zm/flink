@@ -229,6 +229,23 @@ public class KafkaSourceReader<T>
                 ((KafkaSourceFetcherManager) splitFetcherManager)
                         .updateSourceSamplingLossRate(Double.parseDouble(value));
                 break;
+            case JOB_SOURCE_LIMIT_QPS:
+                ((KafkaSourceFetcherManager) splitFetcherManager)
+                        .setRateLimiter(Double.parseDouble(value) / context.currentParallelism());
+                if (currentFetch != null) {
+                    ((KafkaPartitionSplitReader.KafkaPartitionSplitRecords) currentFetch)
+                            .setRateLimiter(
+                                    Double.parseDouble(value) / context.currentParallelism());
+                }
+                break;
+            case JOB_SOURCE_LIMIT_RATE:
+                ((KafkaSourceFetcherManager) splitFetcherManager)
+                        .updateSourceLimitRate(Double.parseDouble(value));
+                if (currentFetch != null) {
+                    ((KafkaPartitionSplitReader.KafkaPartitionSplitRecords) currentFetch)
+                            .setLimitRate(Double.parseDouble(value));
+                }
+                break;
             default:
                 LOG.warn("Hot update type {} and value {} is not support!", key, value);
                 break;
