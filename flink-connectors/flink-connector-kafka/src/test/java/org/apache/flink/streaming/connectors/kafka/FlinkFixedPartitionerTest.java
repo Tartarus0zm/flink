@@ -64,11 +64,8 @@ public class FlinkFixedPartitionerTest {
      *
      * <pre>
      * 		Flink Sinks:		Kafka Partitions
-     * 			1	---------------->	1
-     * 			2	---------------->	2
-     * 									3
-     * 									4
-     * 									5
+     * 			0	---------------->	0, 2, 4
+     * 			1	---------------->	1, 3
      *
      * </pre>
      */
@@ -78,12 +75,12 @@ public class FlinkFixedPartitionerTest {
 
         int[] partitions = new int[] {0, 1, 2, 3, 4};
         part.open(0, 2);
-        assertThat(part.partition("abc1", null, null, null, partitions)).isEqualTo(0);
-        assertThat(part.partition("abc1", null, null, null, partitions)).isEqualTo(0);
+        assertThat(part.partition("abc1", null, null, null, partitions)).isIn(0, 2, 4);
+        assertThat(part.partition("abc1", null, null, null, partitions)).isIn(0, 2, 4);
 
         part.open(1, 2);
-        assertThat(part.partition("abc1", null, null, null, partitions)).isEqualTo(1);
-        assertThat(part.partition("abc1", null, null, null, partitions)).isEqualTo(1);
+        assertThat(part.partition("abc1", null, null, null, partitions)).isIn(1, 3);
+        assertThat(part.partition("abc1", null, null, null, partitions)).isIn(1, 3);
     }
 
     /*

@@ -21,6 +21,8 @@ package org.apache.flink.streaming.connectors.kafka.partitioner;
 import org.apache.flink.annotation.PublicEvolving;
 import org.apache.flink.util.Preconditions;
 
+import java.util.concurrent.ThreadLocalRandom;
+
 /**
  * A partitioner ensuring that each internal Flink partition ends up in one Kafka partition.
  *
@@ -62,6 +64,10 @@ public class FlinkFixedPartitioner<T> extends FlinkKafkaPartitioner<T> {
 
     private int parallelInstanceId;
 
+    private int parallelInstances;
+
+    private final ThreadLocalRandom random = ThreadLocalRandom.current();
+
     @Override
     public void open(int parallelInstanceId, int parallelInstances) {
         Preconditions.checkArgument(
@@ -70,6 +76,7 @@ public class FlinkFixedPartitioner<T> extends FlinkKafkaPartitioner<T> {
                 parallelInstances > 0, "Number of subtasks must be larger than 0.");
 
         this.parallelInstanceId = parallelInstanceId;
+        this.parallelInstances = parallelInstances;
     }
 
     @Override
@@ -77,6 +84,14 @@ public class FlinkFixedPartitioner<T> extends FlinkKafkaPartitioner<T> {
         Preconditions.checkArgument(
                 partitions != null && partitions.length > 0,
                 "Partitions of the target topic is empty.");
+
+        if (parallelInstances < partitions.length) {
+            int num = partitions.length / parallelInstances;
+            if (parallelInstanceId < partitions.length % parallelInstances) {
+                num++;
+            }
+            return random.nextInt(num) * parallelInstances + parallelInstanceId;
+        }
 
         return partitions[parallelInstanceId % partitions.length];
     }
