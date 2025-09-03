@@ -26,13 +26,16 @@ ENV PATH=$FLINK_HOME/bin:$HADOOP_HOME/bin:$PATH
 ENV HADOOP_COMMON_HOME=/software/clients/hadoop
 ENV LD_LIBRARY_PATH=$HADOOP_COMMON_HOME/lib/native
 ENV MALLOC_ARENA_MAX=4
+ARG K8S_JDK_11=/home/var/lib/kbox/latest-flink-1.11
+ARG YARN_JDK_11=/home/var/lib/kbox/latest
 
 # Install Flink
 ADD flink-dist/target/flink-*-SNAPSHOT-bin/flink-* $FLINK_HOME
 
 # Install Hadoop
 RUN set -ex; \
-    ln -s $HADOOP_COMMON_HOME $HADOOP_HOME;
+    ln -s $HADOOP_COMMON_HOME $HADOOP_HOME; \
+    ln -s $K8S_JDK_11 $YARN_JDK_11;
 
 # Configure container
 COPY docker-entrypoint.sh /
