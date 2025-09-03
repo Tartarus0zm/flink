@@ -229,10 +229,10 @@ initKwsEnv
 echo "Starting $SERVICE as a console application on host $HOSTNAME."
 echo "FLINK_ENV_JAVA_OPTS: $FLINK_ENV_JAVA_OPTS"
 
-if [ "$USER_JAR_CLASSPATH_ORDER" = "FIRST" ]; then
-    all_classpath="$(manglePathList "$USER_JARS_CLASSPATH:$FLINK_TM_CLASSPATH:$SQL_GATEWAY_CLASSPATH:$INTERNAL_HADOOP_CLASSPATHS")"
-else
+if [ "$USER_JAR_CLASSPATH_ORDER" = "LAST" ]; then
     all_classpath="$(manglePathList "$FLINK_TM_CLASSPATH:$SQL_GATEWAY_CLASSPATH:$INTERNAL_HADOOP_CLASSPATHS:$USER_JARS_CLASSPATH")"
+else
+    all_classpath="$(manglePathList "$USER_JARS_CLASSPATH:$FLINK_TM_CLASSPATH:$SQL_GATEWAY_CLASSPATH:$INTERNAL_HADOOP_CLASSPATHS")"
 fi
 echo "classpath: $all_classpath"
 
