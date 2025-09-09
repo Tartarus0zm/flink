@@ -31,7 +31,6 @@ import org.apache.flink.runtime.blob.PermanentBlobKey;
 import org.apache.flink.runtime.blob.TestingJobPermanentBlobService;
 import org.apache.flink.runtime.blob.TestingTaskExecutorBlobService;
 import org.apache.flink.runtime.client.CacheAgentUtils;
-import org.apache.flink.runtime.client.ClientUtils;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.deployment.InputGateDeploymentDescriptor;
@@ -91,6 +90,7 @@ import java.util.concurrent.ScheduledExecutorService;
 
 import static org.apache.flink.core.testutils.FlinkAssertions.assertThatFuture;
 import static org.apache.flink.runtime.executiongraph.ExecutionGraphTestUtils.createExecutionAttemptId;
+import static org.apache.flink.runtime.taskexecutor.UserJarSubmissionUtils.createUserJarFile;
 import static org.apache.flink.runtime.util.NettyShuffleDescriptorBuilder.createRemoteWithIdAndLocation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doThrow;
@@ -121,7 +121,7 @@ class TaskExecutorSubmissionTest {
         final String origin = "origin.jar@123445";
         final String update = "update.jar@adsfkewrasdv";
 
-        final File originFile = new File(ClientUtils.USER_JARS_DIR, "origin.jar");
+        File originFile = null;
 
         final Configuration config = new Configuration();
         config.set(CacheAgentOptions.BLOB_ENABLE, true);
@@ -158,7 +158,7 @@ class TaskExecutorSubmissionTest {
                                         .build())
                         .setConfiguration(config)
                         .build(EXECUTOR_EXTENSION.getExecutor())) {
-            createFile(originFile);
+            originFile = createUserJarFile("origin.jar");
             TaskExecutorGateway tmGateway = env.getTaskExecutorGateway();
             TaskSlotTable taskSlotTable = env.getTaskSlotTable();
 
@@ -174,7 +174,7 @@ class TaskExecutorSubmissionTest {
                                     CacheAgentUtils.extractCacheAgentBlobKey(update, config));
             assertThat(task.getRequiredClasspaths()).containsExactly(originFile.toURI().toURL());
         } finally {
-            if (originFile.exists()) {
+            if (originFile != null && originFile.exists()) {
                 assertThat(originFile.delete()).isTrue();
             }
         }
@@ -187,8 +187,8 @@ class TaskExecutorSubmissionTest {
         final String origin = "origin.jar@123445";
         final String update = "update.jar@adsfkewrasdv";
 
-        final File originFile = new File(ClientUtils.USER_JARS_DIR, "origin.jar");
-        final File updateFile = new File(ClientUtils.USER_JARS_DIR, "update.jar");
+        File originFile = null;
+        File updateFile = null;
 
         final Configuration config = new Configuration();
         config.set(CacheAgentOptions.BLOB_ENABLE, true);
@@ -228,8 +228,8 @@ class TaskExecutorSubmissionTest {
                                         .build())
                         .setConfiguration(config)
                         .build(EXECUTOR_EXTENSION.getExecutor())) {
-            createFile(originFile);
-            createFile(updateFile);
+            originFile = createUserJarFile("origin.jar");
+            updateFile = createUserJarFile("update.jar");
             TaskExecutorGateway tmGateway = env.getTaskExecutorGateway();
             TaskSlotTable taskSlotTable = env.getTaskSlotTable();
 
@@ -245,10 +245,10 @@ class TaskExecutorSubmissionTest {
                                     CacheAgentUtils.extractCacheAgentBlobKey(userJar, config));
             assertThat(task.getRequiredClasspaths()).containsExactly(updateFile.toURI().toURL());
         } finally {
-            if (originFile.exists()) {
+            if (originFile != null && originFile.exists()) {
                 assertThat(originFile.delete()).isTrue();
             }
-            if (updateFile.exists()) {
+            if (updateFile != null && updateFile.exists()) {
                 assertThat(updateFile.delete()).isTrue();
             }
         }
@@ -929,14 +929,6 @@ class TaskExecutorSubmissionTest {
                 inputGates,
                 Collections.emptyList(),
                 Collections.emptyList());
-    }
-
-    private static void createFile(File file) throws Exception {
-        if (file.exists()) {
-            assertThat(file.delete()).isTrue();
-        }
-        assertThat(file.getParentFile().mkdirs() || file.getParentFile().exists()).isTrue();
-        assertThat(file.createNewFile()).isTrue();
     }
 
     static TaskDeploymentDescriptor createTaskDeploymentDescriptor(
