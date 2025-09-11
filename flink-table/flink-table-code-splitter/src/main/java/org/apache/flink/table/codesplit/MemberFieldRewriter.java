@@ -25,6 +25,8 @@ import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.TokenStreamRewriter;
 import org.antlr.v4.runtime.atn.PredictionMode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -71,6 +73,7 @@ import java.util.Stack;
 public class MemberFieldRewriter implements CodeRewriter {
 
     private final int maxFieldCount;
+    private static final Logger LOG = LoggerFactory.getLogger(MemberFieldRewriter.class);
 
     private String code;
     private TokenStreamRewriter rewriter;
@@ -84,6 +87,10 @@ public class MemberFieldRewriter implements CodeRewriter {
         MemberFieldVisitor fieldVisitor = new MemberFieldVisitor();
         fieldVisitor.visit(prepareRewrite().compilationUnit());
         if (fieldVisitor.fieldCount >= maxFieldCount) {
+            LOG.info(
+                    "The number of member fields is {} and larger than {}. Rewriting.",
+                    fieldVisitor.fieldCount,
+                    maxFieldCount);
             code = rewriter.getText();
             new MemberFieldReplaceVisitor(fieldVisitor.replaceMap)
                     .visit(prepareRewrite().compilationUnit());
