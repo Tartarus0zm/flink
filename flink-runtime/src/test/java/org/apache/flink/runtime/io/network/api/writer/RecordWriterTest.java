@@ -127,7 +127,7 @@ public class RecordWriterTest {
         Configuration config = new Configuration();
         config.set(KwaiOptions.KWAI_ADAPTIVE_PARTITIONER_ENABLED, true);
         config.set(KwaiOptions.KWAI_ADAPTIVE_PARTITIONER_MAX_TRAVERSE_SIZE, 3);
-        List<Integer> queueSizes = Arrays.asList(0, 3, 1, 5, 5, 4, 3, 2, 1, 0);
+        List<Integer> queueSizes = Arrays.asList(0, 3, 1, 5, 5, 4, 3, 2, 1, 1);
         ResultPartitionWriter partition =
                 new TestingResultPartitionWriter(numberOfChannels, queueSizes.iterator());
         ChannelSelectorRecordWriter<ByteArrayIO> writer =
@@ -140,13 +140,13 @@ public class RecordWriterTest {
 
         assertEquals(writer.getCurrentChannel(), 0);
         writer.emit(new ByteArrayIO(bytes));
-        assertEquals(writer.getCurrentChannel(), 0);
-        writer.emit(new ByteArrayIO(bytes));
         assertEquals(writer.getCurrentChannel(), 1);
         writer.emit(new ByteArrayIO(bytes));
         assertEquals(writer.getCurrentChannel(), 3);
         writer.emit(new ByteArrayIO(bytes));
-        assertEquals(writer.getCurrentChannel(), 1);
+        assertEquals(writer.getCurrentChannel(), 2);
+        writer.emit(new ByteArrayIO(bytes));
+        assertEquals(writer.getCurrentChannel(), 0);
     }
 
     /** Tests broadcasting events when records have been emitted. */

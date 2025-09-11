@@ -99,7 +99,7 @@ public final class ChannelSelectorRecordWriter<T extends IOReadableWritable>
 
     private void chooseLessLoadedSubPartition() {
         int minQueueSize = Integer.MAX_VALUE;
-        int candidateChannel = currentChannel;
+        int candidateChannel = ++currentChannel % numberOfChannels;
         for (int i = 0; i < maxTraverseSize; i++) {
             int channel = (currentChannel + i) % numberOfChannels;
             int queueSize = targetPartition.getQueueSizeUnsafe(channel);
