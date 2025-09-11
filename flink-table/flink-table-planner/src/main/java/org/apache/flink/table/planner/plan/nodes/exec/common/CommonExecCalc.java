@@ -96,6 +96,7 @@ public abstract class CommonExecCalc extends ExecNodeBase<RowData>
         final CodeGeneratorContext ctx =
                 new CodeGeneratorContext(config, planner.getFlinkContext().getClassLoader())
                         .setOperatorBaseClass(operatorBaseClass);
+        ctx.enableOperatorWrapVarToArray(true);
 
         final CodeGenOperatorFactory<RowData> substituteStreamOperator =
                 CalcCodeGenerator.generateCalcOperator(

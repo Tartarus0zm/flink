@@ -105,6 +105,7 @@ object OperatorCodeGenerator extends Logging {
           ${ctx.reusePerRecordCode()}
           ${ctx.reuseLocalVariableCode()}
           ${if (lazyInputUnboxingCode) "" else ctx.reuseInputUnboxingCode()}
+          ${ctx.reuseLocalVariableCodeForStat()}
           $processCode
         }
 

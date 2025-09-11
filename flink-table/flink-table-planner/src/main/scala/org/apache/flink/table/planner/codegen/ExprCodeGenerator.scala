@@ -650,7 +650,7 @@ class ExprCodeGenerator(ctx: CodeGeneratorContext, nullableInput: Boolean)
           (left: GeneratedExpression, right: GeneratedExpression) =>
             requireBoolean(left)
             requireBoolean(right)
-            generateAnd(left, right, resultType)
+            generateAnd(ctx, left, right, resultType)
         }
 
       case OR =>
@@ -658,7 +658,7 @@ class ExprCodeGenerator(ctx: CodeGeneratorContext, nullableInput: Boolean)
           (left: GeneratedExpression, right: GeneratedExpression) =>
             requireBoolean(left)
             requireBoolean(right)
-            generateOr(left, right, resultType)
+            generateOr(ctx, left, right, resultType)
         }
 
       case NOT =>

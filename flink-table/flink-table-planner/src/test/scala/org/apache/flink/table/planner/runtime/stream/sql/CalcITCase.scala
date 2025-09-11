@@ -23,7 +23,7 @@ import org.apache.flink.api.scala._
 import org.apache.flink.api.scala.typeutils.Types
 import org.apache.flink.table.api.{TableDescriptor, _}
 import org.apache.flink.table.api.bridge.scala._
-import org.apache.flink.table.api.config.ExecutionConfigOptions
+import org.apache.flink.table.api.config.{ExecutionConfigOptions, TableConfigOptions}
 import org.apache.flink.table.api.config.ExecutionConfigOptions.LegacyCastBehaviour
 import org.apache.flink.table.api.internal.TableEnvironmentInternal
 import org.apache.flink.table.catalog.CatalogDatabaseImpl
@@ -41,16 +41,25 @@ import org.apache.flink.util.CollectionUtil
 
 import org.junit._
 import org.junit.Assert._
+import org.junit.runner.RunWith
+import org.junit.runners.Parameterized
 
 import java.time.Instant
 import java.util
 
 import scala.collection.JavaConversions._
 
-class CalcITCase extends StreamingTestBase {
+@RunWith(classOf[Parameterized])
+class CalcITCase(wrapLocalVariablesToArray: Boolean) extends StreamingTestBase {
 
   @Rule
   def usesLegacyRows: LegacyRowResource = LegacyRowResource.INSTANCE
+
+  @Before
+  def setupConfiguration(): Unit = {
+    tEnv.getConfig.getConfiguration
+      .set(TableConfigOptions.WRAP_LOCAL_VARIABLES_TO_ARRAY, Boolean.box(wrapLocalVariablesToArray))
+  }
 
   @Test
   def testSelectWithLegacyCastIntToDate(): Unit = {
@@ -792,5 +801,12 @@ class CalcITCase extends StreamingTestBase {
 
     val expected = List("2.0", "2.0", "2.0")
     assertEquals(expected.sorted, sink.getAppendResults.sorted)
+  }
+}
+
+object CalcITCase {
+  @Parameterized.Parameters(name = "wrapLocalVariablesToArray={0}")
+  def parameters(): util.Collection[Boolean] = {
+    util.Arrays.asList(true, false)
   }
 }

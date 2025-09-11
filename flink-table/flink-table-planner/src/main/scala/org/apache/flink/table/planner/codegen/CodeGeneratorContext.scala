@@ -20,6 +20,7 @@ package org.apache.flink.table.planner.codegen
 import org.apache.flink.api.common.functions.Function
 import org.apache.flink.api.common.typeutils.TypeSerializer
 import org.apache.flink.configuration.ReadableConfig
+import org.apache.flink.table.api.config.TableConfigOptions
 import org.apache.flink.table.data.GenericRowData
 import org.apache.flink.table.data.conversion.{DataStructureConverter, DataStructureConverters}
 import org.apache.flink.table.functions.{FunctionContext, TableFunction, UserDefinedFunction}
@@ -51,6 +52,8 @@ class CodeGeneratorContext(val tableConfig: ReadableConfig, val classLoader: Cla
 
   // holding a list of objects that could be used passed into generated class
   val references: mutable.ArrayBuffer[AnyRef] = new mutable.ArrayBuffer[AnyRef]()
+
+  var operatorSupportWrapVarIntoArray: Boolean = false
 
   private val reusableSubExprs = new ReusableSubExprs
 
@@ -153,8 +156,27 @@ class CodeGeneratorContext(val tableConfig: ReadableConfig, val classLoader: Cla
   private val reusableLocalVariableStatements = mutable.Map[String, mutable.LinkedHashSet[String]](
     (currentMethodNameForLocalVariables, mutable.LinkedHashSet[String]()))
 
+  private val reusableLocalVariableStatementsForArray =
+    mutable.Map[String, mutable.LinkedHashMap[String, Int]](
+      (currentMethodNameForLocalVariables, mutable.LinkedHashMap[String, Int]()))
+
+  private val reusableLocalVariableForStatements =
+    mutable.Map[String, mutable.LinkedHashMap[String, Int]](
+      (currentMethodNameForLocalVariables, mutable.LinkedHashMap[String, Int]()))
+
   /** the class is used as the  generated operator code's base class. */
   private var operatorBaseClass: Class[_] = classOf[TableStreamOperator[_]]
+
+  private var globalArrayCounter = 0
+
+  private val typeToArrayName = mutable.Map[String, String]()
+
+  private var globalArrayCounterForStat = 0
+
+  private val typeToArrayNameForStat = mutable.Map[String, String]()
+
+  private val enableWrapVariableToArray: Boolean =
+    tableConfig.get(TableConfigOptions.WRAP_LOCAL_VARIABLES_TO_ARRAY)
 
   // ---------------------------------------------------------------------------------
   // Getter
@@ -208,6 +230,7 @@ class CodeGeneratorContext(val tableConfig: ReadableConfig, val classLoader: Cla
   def startNewLocalVariableStatement(methodName: String): Unit = {
     currentMethodNameForLocalVariables = methodName
     reusableLocalVariableStatements(methodName) = mutable.LinkedHashSet[String]()
+    reusableLocalVariableStatementsForArray(methodName) = mutable.LinkedHashMap[String, Int]()
   }
 
   /**
@@ -223,11 +246,58 @@ class CodeGeneratorContext(val tableConfig: ReadableConfig, val classLoader: Cla
    *   a new generated unique field name
    */
   def addReusableLocalVariable(fieldTypeTerm: String, fieldName: String): String = {
-    val fieldTerm = newName(fieldName)
-    reusableLocalVariableStatements
-      .getOrElse(currentMethodNameForLocalVariables, mutable.LinkedHashSet[String]())
-      .add(s"$fieldTypeTerm $fieldTerm;")
-    fieldTerm
+    if (!supportWrapToArray(fieldTypeTerm)) {
+      val fieldTerm = newName(fieldName)
+      reusableLocalVariableStatements
+        .getOrElse(currentMethodNameForLocalVariables, mutable.LinkedHashSet[String]())
+        .add(s"$fieldTypeTerm $fieldTerm;")
+      fieldTerm
+    } else {
+      addReusableLocalVariableForArray(fieldTypeTerm)
+    }
+  }
+
+  def supportWrapToArray(fieldTypeTerm: String): Boolean = {
+    operatorSupportWrapVarIntoArray && enableWrapVariableToArray && !fieldTypeTerm.endsWith("[]")
+  }
+
+  def addReusableLocalVariableForArray(fieldTypeTerm: String): String = {
+    val currentMap = reusableLocalVariableStatementsForArray
+      .getOrElseUpdate(currentMethodNameForLocalVariables, mutable.LinkedHashMap[String, Int]())
+
+    val currentCount = currentMap.getOrElse(fieldTypeTerm, 0)
+
+    currentMap.put(fieldTypeTerm, currentCount + 1)
+
+    val arrayName = typeToArrayName.getOrElseUpdate(
+      fieldTypeTerm, {
+        globalArrayCounter += 1
+        val newArrayName = s"codeGenReWriteArr_$globalArrayCounter"
+        newArrayName
+      })
+
+    s"$arrayName[$currentCount]"
+  }
+
+  def addReusableLocalVariableForStatement(fieldTypeTerm: String, fieldName: String): String = {
+    if (!supportWrapToArray(fieldTypeTerm)) {
+      return newName(fieldName)
+    }
+    val currentMap = reusableLocalVariableForStatements
+      .getOrElseUpdate(currentMethodNameForLocalVariables, mutable.LinkedHashMap[String, Int]())
+
+    val currentCount = currentMap.getOrElse(fieldTypeTerm, 0)
+
+    currentMap.put(fieldTypeTerm, currentCount + 1)
+
+    val arrayName = typeToArrayNameForStat.getOrElseUpdate(
+      fieldTypeTerm, {
+        globalArrayCounterForStat += 1
+        val newArrayName = s"localVarInStatArr_$globalArrayCounterForStat"
+        newArrayName
+      })
+
+    s"$arrayName[$currentCount]"
   }
 
   /**
@@ -240,14 +310,13 @@ class CodeGeneratorContext(val tableConfig: ReadableConfig, val classLoader: Cla
    *   the new generated unique field names for each variable pairs
    */
   def addReusableLocalVariables(fieldTypeAndNames: (String, String)*): Seq[String] = {
-    val fieldTerms = newNames(fieldTypeAndNames.map(_._2): _*)
-    fieldTypeAndNames.map(_._1).zip(fieldTerms).foreach {
-      case (fieldTypeTerm, fieldTerm) =>
-        reusableLocalVariableStatements
-          .getOrElse(currentMethodNameForLocalVariables, mutable.LinkedHashSet[String]())
-          .add(s"$fieldTypeTerm $fieldTerm;")
+    // 为每个字段生成引用
+    val fieldReferences = fieldTypeAndNames.map {
+      case (fieldTypeTerm, fieldName) =>
+        addReusableLocalVariable(fieldTypeTerm, fieldName)
     }
-    fieldTerms
+
+    fieldReferences
   }
 
   // ---------------------------------------------------------------------------------
@@ -285,11 +354,44 @@ class CodeGeneratorContext(val tableConfig: ReadableConfig, val classLoader: Cla
    *   code is split or in local variables of method
    */
   def reuseLocalVariableCode(methodName: String = currentMethodNameForLocalVariables): String = {
-    if (methodName == null) {
-      reusableLocalVariableStatements(currentMethodNameForLocalVariables).mkString("\n")
-    } else {
-      reusableLocalVariableStatements(methodName).mkString("\n")
+    val targetMethodName =
+      if (methodName == null) currentMethodNameForLocalVariables else methodName
+
+    val typeCounts = reusableLocalVariableStatementsForArray.getOrElse(
+      targetMethodName,
+      mutable.LinkedHashMap[String, Int]())
+
+    val arrayDeclarations = typeCounts.map {
+      case (fieldTypeTerm, count) =>
+        val arrayName = typeToArrayName(fieldTypeTerm)
+
+        s"$fieldTypeTerm[] $arrayName = new $fieldTypeTerm[$count];"
     }
+
+    val str = reusableLocalVariableStatements(targetMethodName).mkString("\n")
+    val arrayDeclarationsStr = arrayDeclarations.mkString("\n")
+
+    s"""$arrayDeclarationsStr
+       |$str""".stripMargin
+  }
+
+  def reuseLocalVariableCodeForStat(
+      methodName: String = currentMethodNameForLocalVariables): String = {
+    val targetMethodName =
+      if (methodName == null) currentMethodNameForLocalVariables else methodName
+
+    val typeCounts = reusableLocalVariableForStatements.getOrElse(
+      targetMethodName,
+      mutable.LinkedHashMap[String, Int]())
+
+    val arrayDeclarations = typeCounts.map {
+      case (fieldTypeTerm, count) =>
+        val arrayName = typeToArrayNameForStat(fieldTypeTerm)
+
+        s"$fieldTypeTerm[] $arrayName = new $fieldTypeTerm[$count];"
+    }
+
+    arrayDeclarations.mkString("\n")
   }
 
   /** @return code block of statements that need to be placed in the constructor */
@@ -410,6 +512,11 @@ class CodeGeneratorContext(val tableConfig: ReadableConfig, val classLoader: Cla
 
   def setOperatorBaseClass(operatorBaseClass: Class[_]): CodeGeneratorContext = {
     this.operatorBaseClass = operatorBaseClass
+    this
+  }
+
+  def enableOperatorWrapVarToArray(enable: Boolean): CodeGeneratorContext = {
+    this.operatorSupportWrapVarIntoArray = enable
     this
   }
 

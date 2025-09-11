@@ -83,7 +83,18 @@ object SearchOperatorGen {
       val setTerm = ctx.addReusableHashSet(haystack.toSeq, commonType)
       val negation = if (sarg.isComplementedPoints) "!" else ""
 
-      val Seq(resultTerm, nullTerm) = newNames("result", "isNull")
+      val resultTerm = ctx.addReusableLocalVariableForStatement("boolean", "result")
+      val nullTerm = ctx.addReusableLocalVariableForStatement("boolean", "isNull")
+      val resultTermInitCode = if (ctx.supportWrapToArray("boolean")) {
+        s""
+      } else {
+        s"boolean $resultTerm;"
+      }
+      val nullTermInitCode = if (ctx.supportWrapToArray("boolean")) {
+        s""
+      } else {
+        s"boolean $nullTerm;"
+      }
       // Since https://issues.apache.org/jira/browse/CALCITE-4446
       // there is three-valued logic for SEARCH operator
       // sarg.nullAs should be used instead of sarg.containsNull
@@ -109,8 +120,8 @@ object SearchOperatorGen {
         s"""
            |${needle.code}
            |// --- Begin SEARCH ${target.resultTerm}
-           |boolean $resultTerm;
-           |boolean $nullTerm;
+           |$resultTermInitCode
+           |$nullTermInitCode
            |$isNullCode
            |if (!${needle.nullTerm}) {
            |  $resultTerm = $negation$setTerm.contains(${needle.resultTerm});
@@ -143,6 +154,7 @@ object SearchOperatorGen {
         .reduce(
           (left, right) =>
             generateOr(
+              ctx,
               left,
               right,
               new BooleanType(left.resultType.isNullable || right.resultType.isNullable)))
@@ -150,6 +162,7 @@ object SearchOperatorGen {
       val generatedRangeWithIsNotNullIfRequiredChecks =
         if (sarg.nullAs == RexUnknownAs.FALSE)
           generateAnd(
+            ctx,
             generatedRangeChecks,
             generateIsNotNull(target, new BooleanType(target.resultType.isNullable)),
             new BooleanType(
@@ -210,6 +223,7 @@ object SearchOperatorGen {
     /** lower <= target && target <= upper */
     override def closed(lower: C, upper: C): GeneratedExpression = {
       generateAnd(
+        ctx,
         generateComparison(ctx, "<=", lit(lower), target, resultTypeForBoolExpr),
         generateComparison(ctx, "<=", target, lit(upper), resultTypeForBoolExpr),
         resultTypeForBoolExpr
@@ -219,6 +233,7 @@ object SearchOperatorGen {
     /** lower <= target && target < upper */
     override def closedOpen(lower: C, upper: C): GeneratedExpression = {
       generateAnd(
+        ctx,
         generateComparison(ctx, "<=", lit(lower), target, resultTypeForBoolExpr),
         generateComparison(ctx, "<", target, lit(upper), resultTypeForBoolExpr),
         resultTypeForBoolExpr
@@ -228,6 +243,7 @@ object SearchOperatorGen {
     /** lower < target && target <= upper */
     override def openClosed(lower: C, upper: C): GeneratedExpression = {
       generateAnd(
+        ctx,
         generateComparison(ctx, "<", lit(lower), target, resultTypeForBoolExpr),
         generateComparison(ctx, "<=", target, lit(upper), resultTypeForBoolExpr),
         resultTypeForBoolExpr
@@ -237,6 +253,7 @@ object SearchOperatorGen {
     /** lower < target && target < upper */
     override def open(lower: C, upper: C): GeneratedExpression = {
       generateAnd(
+        ctx,
         generateComparison(ctx, "<", lit(lower), target, resultTypeForBoolExpr),
         generateComparison(ctx, "<", target, lit(upper), resultTypeForBoolExpr),
         resultTypeForBoolExpr

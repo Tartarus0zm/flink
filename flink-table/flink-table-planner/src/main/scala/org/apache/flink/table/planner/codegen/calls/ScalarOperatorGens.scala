@@ -504,7 +504,9 @@ object ScalarOperatorGens {
       right: GeneratedExpression,
       resultType: LogicalType): GeneratedExpression = {
     generateAnd(
+      ctx,
       generateOr(
+        ctx,
         generateIsNotNull(left, new BooleanType(false)),
         generateIsNotNull(right, new BooleanType(false)),
         resultType),
@@ -519,7 +521,9 @@ object ScalarOperatorGens {
       right: GeneratedExpression,
       resultType: LogicalType): GeneratedExpression = {
     generateOr(
+      ctx,
       generateAnd(
+        ctx,
         generateIsNull(left, new BooleanType(false)),
         generateIsNull(right, new BooleanType(false)),
         resultType),
@@ -641,10 +645,23 @@ object ScalarOperatorGens {
   }
 
   def generateAnd(
+      ctx: CodeGeneratorContext,
       left: GeneratedExpression,
       right: GeneratedExpression,
       resultType: LogicalType): GeneratedExpression = {
-    val Seq(resultTerm, nullTerm) = newNames("result", "isNull")
+    val resultTerm = ctx.addReusableLocalVariableForStatement("boolean", "result")
+    val nullTerm = ctx.addReusableLocalVariableForStatement("boolean", "isNull")
+    val resultTermInitCode = if (ctx.supportWrapToArray("boolean")) {
+      s"$resultTerm = false;"
+    } else {
+      s"boolean $resultTerm = false;"
+    }
+
+    val nullTermInitCode = if (ctx.supportWrapToArray("boolean")) {
+      s"$nullTerm = false;"
+    } else {
+      s"boolean $nullTerm = false;"
+    }
 
     val operatorCode =
       // Three-valued logic:
@@ -657,8 +674,8 @@ object ScalarOperatorGens {
       s"""
          |${left.code}
          |
-         |boolean $resultTerm = false;
-         |boolean $nullTerm = false;
+         |$resultTermInitCode
+         |$nullTermInitCode
          |if (!${left.nullTerm} && !${left.resultTerm}) {
          |  // left expr is false, skip right expr
          |} else {
@@ -695,10 +712,23 @@ object ScalarOperatorGens {
   }
 
   def generateOr(
+      ctx: CodeGeneratorContext,
       left: GeneratedExpression,
       right: GeneratedExpression,
       resultType: LogicalType): GeneratedExpression = {
-    val Seq(resultTerm, nullTerm) = newNames("result", "isNull")
+    val resultTerm = ctx.addReusableLocalVariableForStatement("boolean", "result")
+    val nullTerm = ctx.addReusableLocalVariableForStatement("boolean", "isNull")
+    val resultTermInitCode = if (ctx.supportWrapToArray("boolean")) {
+      s"$resultTerm = true;"
+    } else {
+      s"boolean $resultTerm = true;"
+    }
+
+    val nullTermInitCode = if (ctx.supportWrapToArray("boolean")) {
+      s"$nullTerm = false;"
+    } else {
+      s"boolean $nullTerm = false;"
+    }
 
     val operatorCode =
       // Three-valued logic:
@@ -711,8 +741,8 @@ object ScalarOperatorGens {
       s"""
          |${left.code}
          |
-         |boolean $resultTerm = true;
-         |boolean $nullTerm = false;
+         |$resultTermInitCode
+         |$nullTermInitCode
          |if (!${left.nullTerm} && ${left.resultTerm}) {
          |  // left expr is true, skip right expr
          |} else {
@@ -956,15 +986,30 @@ object ScalarOperatorGens {
       val trueAction = generateCast(ctx, operands(i + 1), resultType, nullOnFailure = true)
       val falseAction = generateIfElse(ctx, operands, resultType, i + 2)
 
-      val Seq(resultTerm, nullTerm) = newNames("result", "isNull")
       val resultTypeTerm = primitiveTypeTermForType(resultType)
       val defaultValue = primitiveDefaultValue(resultType)
+
+      val (nullTerm, nullInitCode) = if (!ctx.supportWrapToArray("boolean")) {
+        val term = newName("isNull")
+        (term, s"boolean $term;")
+      } else {
+        val term = ctx.addReusableLocalVariableForStatement("boolean", "isNull")
+        (term, s"")
+      }
+
+      val (resultTerm, resultInitCode) = if (!ctx.supportWrapToArray(resultTypeTerm)) {
+        val term = newName("result")
+        (term, s"$resultTypeTerm $term = $defaultValue;")
+      } else {
+        val term = ctx.addReusableLocalVariableForStatement(resultTypeTerm, "result")
+        (term, s"$term = $defaultValue;")
+      }
 
       val operatorCode =
         s"""
            |${condition.code}
-           |$resultTypeTerm $resultTerm = $defaultValue;
-           |boolean $nullTerm;
+           |$resultInitCode
+           |$nullInitCode
            |if (${condition.resultTerm}) {
            |  ${trueAction.code}
            |  $nullTerm = ${trueAction.nullTerm};

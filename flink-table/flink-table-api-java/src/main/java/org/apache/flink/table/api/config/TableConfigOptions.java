@@ -233,6 +233,16 @@ public class TableConfigOptions {
                     .withDescription(
                             "Controls whether member fields in generated code are rewritten as arrays.");
 
+    @Documentation.ExcludeFromDocumentation("This option is rarely used.")
+    public static final ConfigOption<Boolean> WRAP_LOCAL_VARIABLES_TO_ARRAY =
+            key("table.generated-code.local-variables.array-wrapper.enabled")
+                    .booleanType()
+                    .defaultValue(false)
+                    .withDescription(
+                            "Enables wrapping of local variables into arrays in generated code to "
+                                    + "avoid performance issues with member fields rewriter in large code scenarios."
+                                    + "Currently, this is only supported for IF, AND, OR, CASE WHEN statements.");
+
     @Documentation.TableOption(execMode = Documentation.ExecMode.BATCH_STREAMING)
     @Documentation.OverrideDefault("System.getProperty(\"java.io.tmpdir\")")
     public static final ConfigOption<String> RESOURCES_DOWNLOAD_DIR =

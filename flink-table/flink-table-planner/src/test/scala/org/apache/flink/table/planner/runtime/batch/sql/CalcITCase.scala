@@ -26,7 +26,7 @@ import org.apache.flink.api.common.typeinfo.Types.INSTANT
 import org.apache.flink.api.java.typeutils._
 import org.apache.flink.api.scala._
 import org.apache.flink.table.api.{DataTypes, TableSchema, ValidationException}
-import org.apache.flink.table.api.config.ExecutionConfigOptions
+import org.apache.flink.table.api.config.{ExecutionConfigOptions, TableConfigOptions}
 import org.apache.flink.table.api.config.ExecutionConfigOptions.LegacyCastBehaviour
 import org.apache.flink.table.catalog.CatalogDatabaseImpl
 import org.apache.flink.table.data.{DecimalDataUtils, TimestampData}
@@ -42,17 +42,24 @@ import org.apache.flink.table.planner.runtime.utils.UserDefinedFunctionTestUtils
 import org.apache.flink.table.planner.utils.{DateTimeTestUtil, TestLegacyFilterableTableSource}
 import org.apache.flink.table.planner.utils.DateTimeTestUtil._
 import org.apache.flink.table.utils.DateTimeUtils.toLocalDateTime
+import org.apache.flink.testutils.junit.extensions.parameterized.{Parameter, ParameterizedTestExtension, Parameters}
 import org.apache.flink.types.Row
 
 import org.assertj.core.api.Assertions.{assertThat, assertThatThrownBy}
-import org.junit.jupiter.api.{BeforeEach, Disabled, Test}
+import org.junit.jupiter.api.{BeforeEach, Disabled, Test, TestTemplate}
+import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.runner.RunWith
+import org.junit.runners.Parameterized
 
 import java.nio.charset.StandardCharsets
 import java.sql.{Date, Time, Timestamp}
 import java.time._
 import java.util
 
+@ExtendWith(Array(classOf[ParameterizedTestExtension]))
 class CalcITCase extends BatchTestBase {
+
+  @Parameter var wrapLocalVariablesToArray: Boolean = _
 
   @BeforeEach
   override def before(): Unit = {
@@ -61,9 +68,11 @@ class CalcITCase extends BatchTestBase {
     registerCollection("NullTable3", nullData3, type3, "a, b, c", nullablesOfData3)
     registerCollection("SmallTable3", smallData3, type3, "a, b, c", nullablesOfData3)
     registerCollection("testTable", buildInData, buildInType, "a,b,c,d,e,f,g,h,i,j")
+    tEnv.getConfig.getConfiguration
+      .set(TableConfigOptions.WRAP_LOCAL_VARIABLES_TO_ARRAY, Boolean.box(wrapLocalVariablesToArray))
   }
 
-  @Test
+  @TestTemplate
   def testSelectWithLegacyCastIntToDate(): Unit = {
     tEnv.getConfig.getConfiguration
       .set(ExecutionConfigOptions.TABLE_EXEC_LEGACY_CAST_BEHAVIOUR, LegacyCastBehaviour.ENABLED)
@@ -72,17 +81,17 @@ class CalcITCase extends BatchTestBase {
       Seq(row("1970-01-03")))
   }
 
-  @Test
+  @TestTemplate
   def testSelectStar(): Unit = {
     checkResult("SELECT * FROM Table3 where a is not null", data3)
   }
 
-  @Test
+  @TestTemplate
   def testSimpleSelectAll(): Unit = {
     checkResult("SELECT a, b, c FROM Table3", data3)
   }
 
-  @Test
+  @TestTemplate
   def testManySelectWithFilter(): Unit = {
     val data = Seq(
       (true, 1, 2, 3, 4, 5, 6, 7),
@@ -113,7 +122,7 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testManySelect(): Unit = {
     registerCollection(
       "ProjectionTestTable",
@@ -387,28 +396,28 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testSelectWithNaming(): Unit = {
     checkResult("SELECT `1-_./Ü`, b, c FROM (SELECT a as `1-_./Ü`, b, c FROM Table3)", data3)
   }
 
-  @Test
+  @TestTemplate
   def testInvalidFields(): Unit = {
     assertThatThrownBy(() => checkResult("SELECT a, foo FROM Table3", data3))
       .isInstanceOf(classOf[ValidationException])
   }
 
-  @Test
+  @TestTemplate
   def testAllRejectingFilter(): Unit = {
     checkResult("SELECT * FROM Table3 WHERE false", Seq())
   }
 
-  @Test
+  @TestTemplate
   def testAllPassingFilter(): Unit = {
     checkResult("SELECT * FROM Table3 WHERE true", data3)
   }
 
-  @Test
+  @TestTemplate
   def testFilterOnString(): Unit = {
     checkResult(
       "SELECT * FROM Table3 WHERE c LIKE '%world%'",
@@ -453,7 +462,7 @@ class CalcITCase extends BatchTestBase {
                         |""".stripMargin)
   }
 
-  @Test
+  @TestTemplate
   def testFilterOnInteger(): Unit = {
     checkResult(
       "SELECT * FROM Table3 WHERE MOD(a,2)=0",
@@ -472,7 +481,7 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testDisjunctivePredicate(): Unit = {
     checkResult(
       "SELECT * FROM Table3 WHERE a < 2 OR a > 20",
@@ -482,7 +491,7 @@ class CalcITCase extends BatchTestBase {
       ))
   }
 
-  @Test
+  @TestTemplate
   def testFilterWithAnd(): Unit = {
     checkResult(
       "SELECT * FROM Table3 WHERE MOD(a,2)<>0 AND MOD(b,2)=0",
@@ -497,7 +506,7 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testAdvancedDataTypes(): Unit = {
     val data = Seq(
       row(localDate("1984-07-12"), localTime("14:34:24"), localDateTime("1984-07-12 14:34:24")))
@@ -552,7 +561,7 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testUserDefinedScalarFunction(): Unit = {
     registerFunction("hashCode", MyHashCode)
     val data = Seq(row("a"), row("b"), row("c"))
@@ -563,7 +572,7 @@ class CalcITCase extends BatchTestBase {
       Seq(row(97, 1600), row(98, 1600), row(99, 1600)))
   }
 
-  @Test
+  @TestTemplate
   def testDecimalReturnType(): Unit = {
     registerFunction("myNegative", MyNegative)
     checkResult(
@@ -571,7 +580,7 @@ class CalcITCase extends BatchTestBase {
       Seq(row(new java.math.BigDecimal("-5.100000000000000000"))))
   }
 
-  @Test
+  @TestTemplate
   def testUDFWithInternalClass(): Unit = {
     registerFunction("func", BinaryStringFunction)
     val data = Seq(row("a"), row("b"), row("c"))
@@ -580,7 +589,7 @@ class CalcITCase extends BatchTestBase {
     checkResult("SELECT func(text) FROM MyTable", Seq(row("a"), row("b"), row("c")))
   }
 
-  @Test
+  @TestTemplate
   def testTimestampSemantics(): Unit = {
     // If the timestamp literal '1969-07-20 16:17:39' is inserted in Washington D.C.
     // and then queried from Paris, it might be shown in the following ways based
@@ -603,7 +612,7 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testTimeUDF(): Unit = {
     val data = Seq(
       row(
@@ -659,7 +668,7 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testTimeUDFParametersImplicitCast(): Unit = {
     val data: Seq[Row] = Seq(
       row(
@@ -732,7 +741,7 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testBinary(): Unit = {
     val data = Seq(row(1, 2, "hehe".getBytes(StandardCharsets.UTF_8)))
     registerCollection(
@@ -744,7 +753,7 @@ class CalcITCase extends BatchTestBase {
     checkResult("SELECT a, b, c FROM MyTable", data)
   }
 
-  @Test
+  @TestTemplate
   def testUserDefinedScalarFunctionWithParameter(): Unit = {
     registerFunction("RichFunc2", new RichFunc2)
     UserDefinedFunctionTestUtils.setJobParameters(env, Map("string.value" -> "ABC"))
@@ -755,7 +764,7 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testUserDefinedScalarFunctionWithDistributedCache(): Unit = {
     val words = "Hello\nWord"
     val filePath = UserDefinedFunctionTestUtils.writeCacheFile("test_words", words)
@@ -768,7 +777,7 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testMultipleUserDefinedScalarFunctions(): Unit = {
     registerFunction("RichFunc1", new RichFunc1)
     registerFunction("RichFunc2", new RichFunc2)
@@ -780,7 +789,7 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testExternalTypeFunc1(): Unit = {
     registerFunction("func1", RowFunc)
     registerFunction("rowToStr", RowToStrFunc)
@@ -799,7 +808,7 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testExternalTypeFunc2(): Unit = {
     registerFunction("func1", RowFunc)
     registerFunction("rowToStr", RowToStrFunc)
@@ -820,7 +829,7 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testPojoField(): Unit = {
     val data = Seq(row(new MyPojo(5, 105)), row(new MyPojo(6, 11)), row(new MyPojo(7, 12)))
     registerCollection(
@@ -838,7 +847,7 @@ class CalcITCase extends BatchTestBase {
       ))
   }
 
-  @Test
+  @TestTemplate
   def testPojoFieldUDF(): Unit = {
     val data = Seq(row(new MyPojo(5, 105)), row(new MyPojo(6, 11)), row(new MyPojo(7, 12)))
     registerCollection(
@@ -859,7 +868,7 @@ class CalcITCase extends BatchTestBase {
   }
 
   // TODO
-//  @Test
+//  @TestTemplate
 //  def testUDFWithGetResultTypeFromLiteral(): Unit = {
 //    registerFunction("hashCode0", LiteralHashCode)
 //    registerFunction("hashCode1", LiteralHashCode)
@@ -876,14 +885,14 @@ class CalcITCase extends BatchTestBase {
 //      ))
 //  }
 
-  @Test
+  @TestTemplate
   def testInNonConstantValue(): Unit = {
     checkResult(
       "SELECT a FROM Table3 WHERE a IN (CAST(b AS INT), 21)",
       Seq(row(1), row(2), row(21)))
   }
 
-  @Test
+  @TestTemplate
   def testInSmallValues(): Unit = {
     checkResult("SELECT a FROM Table3 WHERE a in (1, 2)", Seq(row(1), row(2)))
 
@@ -892,7 +901,7 @@ class CalcITCase extends BatchTestBase {
     checkResult("SELECT a FROM Table3 WHERE a in (1, 2) and b = 2", Seq(row(2)))
   }
 
-  @Test
+  @TestTemplate
   def testInLargeValues(): Unit = {
     checkResult(
       "SELECT a FROM Table3 WHERE a in (1, 2, 3, 4, 5)",
@@ -903,7 +912,7 @@ class CalcITCase extends BatchTestBase {
     checkResult("SELECT c FROM Table3 WHERE c in ('Hi', 'H2', 'H3', 'H4', 'H5')", Seq(row("Hi")))
   }
 
-  @Test
+  @TestTemplate
   def testComplexInLargeValues(): Unit = {
     checkResult(
       "SELECT c FROM Table3 WHERE substring(c, 0, 2) in ('Hi', 'H2', 'H3', 'H4', 'H5')",
@@ -924,7 +933,7 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testNotInLargeValues(): Unit = {
     checkResult("SELECT a FROM SmallTable3 WHERE a not in (2, 3, 4, 5)", Seq(row(1)))
 
@@ -937,7 +946,7 @@ class CalcITCase extends BatchTestBase {
       Seq(row("Hello"), row("Hello world")))
   }
 
-  @Test
+  @TestTemplate
   def testComplexNotInLargeValues(): Unit = {
     checkResult(
       "SELECT c FROM SmallTable3 WHERE substring(c, 0, 2) not in ('Hi', 'H2', 'H3', 'H4', 'H5')",
@@ -958,7 +967,7 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testRowType(): Unit = {
     // literals
     checkResult(
@@ -981,7 +990,7 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testRowTypeWithDecimal(): Unit = {
     val d = DecimalDataUtils.castFrom(2.0002, 5, 4).toBigDecimal
     checkResult(
@@ -994,7 +1003,7 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testArrayType(): Unit = {
     // literals
     checkResult(
@@ -1027,7 +1036,7 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testMapType(): Unit = {
     // literals
     checkResult(
@@ -1060,7 +1069,7 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testMapTypeGroupBy(): Unit = {
     assertThatThrownBy(
       () =>
@@ -1069,7 +1078,7 @@ class CalcITCase extends BatchTestBase {
         "Type(MAP<INT NOT NULL, VARCHAR(5) NOT NULL> NOT NULL) is not an orderable data type, it is not supported as a ORDER_BY/GROUP_BY/JOIN_EQUAL field.")
   }
 
-  @Test
+  @TestTemplate
   def testValueConstructor(): Unit = {
     val data = Seq(row("foo", 12, localDateTime("1984-07-12 14:34:24.001")))
     BatchTableEnvUtil.registerCollection(
@@ -1100,7 +1109,7 @@ class CalcITCase extends BatchTestBase {
       .isEqualTo(hashMap.get(data.head.getField(0).asInstanceOf[String]))
   }
 
-  @Test
+  @TestTemplate
   def testSelectStarFromNestedTable(): Unit = {
 
     val table = BatchTableEnvUtil.fromCollection(
@@ -1122,7 +1131,7 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testSelectStarFromNestedValues(): Unit = {
     val table = BatchTableEnvUtil.fromCollection(
       tEnv,
@@ -1153,7 +1162,7 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testSelectStarFromNestedValues2(): Unit = {
     val table = BatchTableEnvUtil.fromCollection(
       tEnv,
@@ -1175,7 +1184,7 @@ class CalcITCase extends BatchTestBase {
   }
 
   @Disabled // TODO support Unicode
-  @Test
+  @TestTemplate
   def testFunctionWithUnicodeParameters(): Unit = {
     val data = List(
       ("a\u0001b", "c\"d", "e\"\u0004f"), // uses Java/Scala escaping
@@ -1206,14 +1215,14 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testCastInWhere(): Unit = {
     checkResult(
       "SELECT CAST(a AS VARCHAR(10)) FROM Table3 WHERE CAST(a AS VARCHAR(10)) = '1'",
       Seq(row(1)))
   }
 
-  @Test
+  @TestTemplate
   def testLike(): Unit = {
     checkResult("SELECT a FROM NullTable3 WHERE c LIKE '%llo%'", Seq(row(2), row(3), row(4)))
 
@@ -1234,7 +1243,7 @@ class CalcITCase extends BatchTestBase {
     checkResult("SELECT a FROM NullTable3 WHERE c LIKE '%omm%nt#12'", Seq(row(18)))
   }
 
-  @Test
+  @TestTemplate
   def testLikeWithEscape(): Unit = {
 
     val rows = Seq(
@@ -1262,7 +1271,7 @@ class CalcITCase extends BatchTestBase {
     checkResult("SELECT a FROM MyT WHERE b LIKE 'h_?_ha' ESCAPE '?'", Seq(row(1)))
   }
 
-  @Test
+  @TestTemplate
   def testChainLike(): Unit = {
     // special case to test CHAIN_PATTERN.
     checkResult(
@@ -1278,26 +1287,26 @@ class CalcITCase extends BatchTestBase {
       Seq())
   }
 
-  @Test
+  @TestTemplate
   def testEqual(): Unit = {
     checkResult("SELECT a FROM Table3 WHERE c = 'Hi'", Seq(row(1)))
 
     checkResult("SELECT c FROM Table3 WHERE c <> 'Hello' AND b = 2", Seq(row("Hello world")))
   }
 
-  @Test
+  @TestTemplate
   def testSubString(): Unit = {
     checkResult("SELECT SUBSTRING(c, 6, 13) FROM Table3 WHERE a = 6", Seq(row("Skywalker")))
   }
 
-  @Test
+  @TestTemplate
   def testConcat(): Unit = {
     checkResult("SELECT CONCAT(c, '-haha') FROM Table3 WHERE a = 1", Seq(row("Hi-haha")))
 
     checkResult("SELECT CONCAT_WS('-x-', c, 'haha') FROM Table3 WHERE a = 1", Seq(row("Hi-x-haha")))
   }
 
-  @Test
+  @TestTemplate
   def testStringAgg(): Unit = {
     checkResult("SELECT MIN(c) FROM NullTable3", Seq(row("Comment#1")))
 
@@ -1306,7 +1315,7 @@ class CalcITCase extends BatchTestBase {
       Seq(row(1998), row(2), row(3)))
   }
 
-  @Test
+  @TestTemplate
   def testTruncate(): Unit = {
     checkResult("SELECT TRUNCATE(CAST(123.456 AS DOUBLE), 2)", Seq(row(123.45)))
 
@@ -1329,13 +1338,13 @@ class CalcITCase extends BatchTestBase {
       Seq(row(new java.math.BigDecimal("123"))))
   }
 
-  @Test
+  @TestTemplate
   def testStringUdf(): Unit = {
     registerFunction("myFunc", MyStringFunc)
     checkResult("SELECT myFunc(c) FROM Table3 WHERE a = 1", Seq(row("Hihaha")))
   }
 
-  @Test
+  @TestTemplate
   def testNestUdf(): Unit = {
     registerFunction("func", MyStringFunc)
     checkResult(
@@ -1343,7 +1352,7 @@ class CalcITCase extends BatchTestBase {
       Seq(row("Hello worldhahahahahaha"), row("Hellohahahahahaha"), row("Hihahahahahaha")))
   }
 
-  @Test
+  @TestTemplate
   def testCurrentDate(): Unit = {
     // Execution in on Query should return the same value
     checkResult("SELECT CURRENT_DATE = CURRENT_DATE FROM testTable WHERE a = TRUE", Seq(row(true)))
@@ -1359,7 +1368,7 @@ class CalcITCase extends BatchTestBase {
     assertThat(d0 <= d1 && d1 - d0 <= 1).isTrue
   }
 
-  @Test
+  @TestTemplate
   def testCurrentTimestamp(): Unit = {
     // Execution in on Query should return the same value
     checkResult(
@@ -1379,7 +1388,7 @@ class CalcITCase extends BatchTestBase {
     assertThat(ts0 <= ts1 && ts1 <= ts2).isTrue
   }
 
-  @Test
+  @TestTemplate
   def testCurrentTime(): Unit = {
     // Execution in on Query should return the same value
     checkResult("SELECT CURRENT_TIME = CURRENT_TIME FROM testTable WHERE a = TRUE", Seq(row(true)))
@@ -1405,7 +1414,7 @@ class CalcITCase extends BatchTestBase {
    * T[h]h:[m]m:[s]s.[ms][ms][ms][us][us][us]Z T[h]h:[m]m:[s]s.[ms][ms][ms][us][us][us]-[h]h:[m]m
    * T[h]h:[m]m:[s]s.[ms][ms][ms][us][us][us]+[h]h:[m]m
    */
-  @Test
+  @TestTemplate
   def testTimestampCompareWithDateString(): Unit = {
     // j 2015-05-20 10:00:00.887
     checkResult(
@@ -1413,7 +1422,7 @@ class CalcITCase extends BatchTestBase {
       Seq(row(localDateTime("2015-05-20 10:00:00.887"))))
   }
 
-  @Test
+  @TestTemplate
   def testDateCompareWithDateString(): Unit = {
     checkResult(
       "SELECT h FROM testTable WHERE h <= '2017-12-12'",
@@ -1423,7 +1432,7 @@ class CalcITCase extends BatchTestBase {
       ))
   }
 
-  @Test
+  @TestTemplate
   def testDateEqualsWithDateString(): Unit = {
     checkResult(
       "SELECT h FROM testTable WHERE h = '2017-12-12'",
@@ -1433,7 +1442,7 @@ class CalcITCase extends BatchTestBase {
       ))
   }
 
-  @Test
+  @TestTemplate
   def testDateFormat(): Unit = {
     // j 2015-05-20 10:00:00.887
     checkResult(
@@ -1447,77 +1456,77 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testYear(): Unit = {
     checkResult(
       "SELECT j, YEAR(j) FROM testTable WHERE a = TRUE",
       Seq(row(localDateTime("2015-05-20 10:00:00.887"), "2015")))
   }
 
-  @Test
+  @TestTemplate
   def testQuarter(): Unit = {
     checkResult(
       "SELECT j, QUARTER(j) FROM testTable WHERE a = TRUE",
       Seq(row(localDateTime("2015-05-20 10:00:00.887"), "2")))
   }
 
-  @Test
+  @TestTemplate
   def testMonth(): Unit = {
     checkResult(
       "SELECT j, MONTH(j) FROM testTable WHERE a = TRUE",
       Seq(row(localDateTime("2015-05-20 10:00:00.887"), "5")))
   }
 
-  @Test
+  @TestTemplate
   def testWeek(): Unit = {
     checkResult(
       "SELECT j, WEEK(j) FROM testTable WHERE a = TRUE",
       Seq(row(localDateTime("2015-05-20 10:00:00.887"), "21")))
   }
 
-  @Test
+  @TestTemplate
   def testDayOfYear(): Unit = {
     checkResult(
       "SELECT j, DAYOFYEAR(j) FROM testTable WHERE a = TRUE",
       Seq(row(localDateTime("2015-05-20 10:00:00.887"), "140")))
   }
 
-  @Test
+  @TestTemplate
   def testDayOfMonth(): Unit = {
     checkResult(
       "SELECT j, DAYOFMONTH(j) FROM testTable WHERE a = TRUE",
       Seq(row(localDateTime("2015-05-20 10:00:00.887"), "20")))
   }
 
-  @Test
+  @TestTemplate
   def testDayOfWeek(): Unit = {
     checkResult(
       "SELECT j, DAYOFWEEK(j) FROM testTable WHERE a = TRUE",
       Seq(row(localDateTime("2015-05-20 10:00:00.887"), "4")))
   }
 
-  @Test
+  @TestTemplate
   def testHour(): Unit = {
     checkResult(
       "SELECT j, HOUR(j) FROM testTable WHERE a = TRUE",
       Seq(row(localDateTime("2015-05-20 10:00:00.887"), "10")))
   }
 
-  @Test
+  @TestTemplate
   def testMinute(): Unit = {
     checkResult(
       "SELECT j, MINUTE(j) FROM testTable WHERE a = TRUE",
       Seq(row(localDateTime("2015-05-20 10:00:00.887"), "0")))
   }
 
-  @Test
+  @TestTemplate
   def testSecond(): Unit = {
     checkResult(
       "SELECT j, SECOND(j) FROM testTable WHERE a = TRUE",
       Seq(row(localDateTime("2015-05-20 10:00:00.887"), "0")))
   }
 
-  @Test
+  @TestTemplate
   def testToDate(): Unit = {
     checkResult(
       "SELECT" +
@@ -1528,7 +1537,7 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testToTimestamp(): Unit = {
     checkResult(
       "SELECT" +
@@ -1539,7 +1548,7 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testCalcBinary(): Unit = {
     registerCollection(
       "BinaryT",
@@ -1564,7 +1573,7 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testOrderByBinary(): Unit = {
     registerCollection(
       "BinaryT",
@@ -1597,7 +1606,7 @@ class CalcITCase extends BatchTestBase {
         )).isInstanceOf(classOf[UnsupportedOperationException])
   }
 
-  @Test
+  @TestTemplate
   def testGroupByBinary(): Unit = {
     registerCollection(
       "BinaryT2",
@@ -1617,7 +1626,7 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testSimpleProject(): Unit = {
     val myTableDataId = TestValuesTableFactory.registerData(TestData.smallData3)
     val ddl =
@@ -1640,7 +1649,7 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testNestedProject(): Unit = {
     val data = Seq(
       row(1, row(row("HI", 11), row(111, true)), row("hi", 1111), "tom"),
@@ -1681,7 +1690,7 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testFloatIn(): Unit = {
     val source = tEnv.fromValues(
       DataTypes.ROW(
@@ -1707,7 +1716,7 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testSearch(): Unit = {
     val myTableDataId = TestValuesTableFactory.registerData(
       Seq(row("HC809"), row("H389N     "))
@@ -1742,7 +1751,7 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testSearchWithNull(): Unit = {
     runQueryWithIn(
       """
@@ -1757,7 +1766,7 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testSearchWithNull2(): Unit = {
     runQueryWithIn(
       """
@@ -1798,7 +1807,7 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testFilterPushDownWithInterval(): Unit = {
     val schema = TableSchema
       .builder()
@@ -1843,7 +1852,7 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testOrWithIsNullPredicate(): Unit = {
     checkResult(
       """
@@ -1986,7 +1995,7 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testOrWithIsNullInIf(): Unit = {
     val data = Seq(row("", "N"), row("X", "Y"), row(null, "Y"))
     registerCollection("MyTable", data, new RowTypeInfo(STRING_TYPE_INFO, STRING_TYPE_INFO), "a, b")
@@ -2017,7 +2026,7 @@ class CalcITCase extends BatchTestBase {
       Seq(row('a'), row('b'), row('b')))
   }
 
-  @Test
+  @TestTemplate
   def testFilterConditionWithCast(): Unit = {
     val dataId = TestValuesTableFactory.registerData(
       Seq(row(1, "true"), row(2, "false"), row(3, "invalid"), row(4, null)))
@@ -2040,7 +2049,7 @@ class CalcITCase extends BatchTestBase {
       Seq(row(true), row(false), row(null), row(null)))
   }
 
-  @Test
+  @TestTemplate
   def testTimestampAdd(): Unit = {
     // we're not adding this test to ScalarFunctionsTest because that test
     // directly uses the generated code and does not check for expression types
@@ -2248,13 +2257,13 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testTryCast(): Unit = {
     checkResult("SELECT TRY_CAST('invalid' AS INT)", Seq(row(null)))
     checkResult("SELECT TRY_CAST(g AS DOUBLE) FROM testTable", Seq(row(null), row(null), row(null)))
   }
 
-  @Test
+  @TestTemplate
   def testMultipleCoalesces(): Unit = {
     checkResult(
       "SELECT COALESCE(1),\n" +
@@ -2279,7 +2288,7 @@ class CalcITCase extends BatchTestBase {
     )
   }
 
-  @Test
+  @TestTemplate
   def testCurrentDatabase(): Unit = {
     checkResult("SELECT CURRENT_DATABASE()", Seq(row(tEnv.getCurrentDatabase)))
     // switch to another database
@@ -2294,7 +2303,7 @@ class CalcITCase extends BatchTestBase {
     checkResult("SELECT CURRENT_DATABASE()", Seq(row(tEnv.getCurrentDatabase)))
   }
 
-  @Test
+  @TestTemplate
   def testLikeWithConditionContainsDoubleQuotationMark(): Unit = {
     val rows = Seq(row(42, "abc"), row(2, "cbc\"ddd"))
     val dataId = TestValuesTableFactory.registerData(rows)
@@ -2319,7 +2328,7 @@ class CalcITCase extends BatchTestBase {
       Seq(row(2, "cbc\"ddd")))
   }
 
-  @Test
+  @TestTemplate
   def testNonMergeableRandCall(): Unit = {
     // reported in FLINK-20887
     checkResult(
@@ -2332,5 +2341,11 @@ class CalcITCase extends BatchTestBase {
          |""".stripMargin,
       Seq(row(2.0), row(2.0), row(2.0))
     )
+  }
+}
+object CalcITCase {
+  @Parameters(name = "wrapLocalVariablesToArray={0}")
+  def parameters(): java.util.Collection[Boolean] = {
+    java.util.Arrays.asList(true, false)
   }
 }
