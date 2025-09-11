@@ -59,7 +59,8 @@ public abstract class GeneratedClass<T> implements Serializable {
                                 code,
                                 config.get(TableConfigOptions.MAX_LENGTH_GENERATED_CODE),
                                 config.get(TableConfigOptions.MAX_MEMBERS_GENERATED_CODE),
-                                config.get(TableConfigOptions.IF_STATEMENTS_REWRITE_ENABLED));
+                                config.get(TableConfigOptions.IF_STATEMENTS_REWRITE_ENABLED),
+                                config.get(TableConfigOptions.MEMBER_FIELD_REWRITE_ENABLED));
         this.references = references;
     }
 
@@ -98,7 +99,10 @@ public abstract class GeneratedClass<T> implements Serializable {
                 compiledClass = CompileUtils.compile(classLoader, className, splitCode);
             } catch (Throwable t) {
                 // compile the original code as fallback
-                LOG.warn("Failed to compile split code, falling back to original code", t);
+                LOG.warn(
+                        "Failed to compile split code for {}, falling back to original code",
+                        className,
+                        t);
                 compiledClass = CompileUtils.compile(classLoader, className, code);
             }
         }

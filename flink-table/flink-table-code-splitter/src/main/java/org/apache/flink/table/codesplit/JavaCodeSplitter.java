@@ -38,16 +38,22 @@ public class JavaCodeSplitter {
 
     @VisibleForTesting
     public static String split(String code, int maxMethodLength, int maxClassMemberCount) {
-        return split(code, maxMethodLength, maxClassMemberCount, true);
+        return split(code, maxMethodLength, maxClassMemberCount, true, true);
     }
 
     public static String split(
             String code,
             int maxMethodLength,
             int maxClassMemberCount,
-            boolean enableRewriteIfStatement) {
+            boolean enableRewriteIfStatement,
+            boolean enableRewriteMemberField) {
         try {
-            return splitImpl(code, maxMethodLength, maxClassMemberCount, enableRewriteIfStatement);
+            return splitImpl(
+                    code,
+                    maxMethodLength,
+                    maxClassMemberCount,
+                    enableRewriteIfStatement,
+                    enableRewriteMemberField);
         } catch (Throwable t) {
             throw new RuntimeException(
                     "JavaCodeSplitter failed. This is a bug. Please file an issue.", t);
@@ -58,7 +64,8 @@ public class JavaCodeSplitter {
             String code,
             int maxMethodLength,
             int maxClassMemberCount,
-            boolean enableRewriteIfStatement) {
+            boolean enableRewriteIfStatement,
+            boolean enableRewriteMemberField) {
         checkArgument(code != null && !code.isEmpty(), "code cannot be empty");
         checkArgument(maxMethodLength > 0, "maxMethodLength must be greater than 0");
         checkArgument(maxClassMemberCount > 0, "maxClassMemberCount must be greater than 0");
@@ -74,7 +81,14 @@ public class JavaCodeSplitter {
                 .map(text -> rewriteIfStatements(maxMethodLength, enableRewriteIfStatement, text))
                 .map(text -> new BlockStatementRewriter(text, maxMethodLength).rewrite())
                 .map(text -> new FunctionSplitter(text, maxMethodLength).rewrite())
-                .map(text -> new MemberFieldRewriter(text, maxClassMemberCount).rewrite())
+                .map(
+                        text -> {
+                            if (enableRewriteMemberField) {
+                                return new MemberFieldRewriter(text, maxClassMemberCount).rewrite();
+                            } else {
+                                return text;
+                            }
+                        })
                 .orElse(code);
     }
 

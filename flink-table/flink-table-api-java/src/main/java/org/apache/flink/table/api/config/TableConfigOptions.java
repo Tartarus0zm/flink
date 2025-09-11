@@ -225,6 +225,14 @@ public class TableConfigOptions {
                     .withDescription(
                             "Specifies a configuration option to enable/disable the rewriting of if statements in generated code. ");
 
+    @Documentation.ExcludeFromDocumentation("This option is rarely used.")
+    public static final ConfigOption<Boolean> MEMBER_FIELD_REWRITE_ENABLED =
+            key("table.generated-code.member-fields.rewrite.enabled")
+                    .booleanType()
+                    .defaultValue(true)
+                    .withDescription(
+                            "Controls whether member fields in generated code are rewritten as arrays.");
+
     @Documentation.TableOption(execMode = Documentation.ExecMode.BATCH_STREAMING)
     @Documentation.OverrideDefault("System.getProperty(\"java.io.tmpdir\")")
     public static final ConfigOption<String> RESOURCES_DOWNLOAD_DIR =
