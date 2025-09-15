@@ -44,6 +44,7 @@ object FlinkStreamProgram {
   def buildProgram(tableConfig: ReadableConfig): FlinkChainedProgram[StreamOptimizeContext] = {
     val chainedProgram = new FlinkChainedProgram[StreamOptimizeContext]()
     val isEnableProjectMerge = tableConfig.get(TableConfigOptions.PROJECT_MERGE_ENABLED)
+    val enableProjectSetOpTranspose = tableConfig.get(TableConfigOptions.PROJECT_OP_TRANSPOSE)
     // rewrite sub-queries to joins
     chainedProgram.addLast(
       SUBQUERY_REWRITE,
@@ -236,7 +237,7 @@ object FlinkStreamProgram {
       FlinkHepRuleSetProgramBuilder.newBuilder
         .setHepRulesExecutionType(HEP_RULES_EXECUTION_TYPE.RULE_COLLECTION)
         .setHepMatchOrder(HepMatchOrder.BOTTOM_UP)
-        .add(FlinkStreamRuleSets.getProjectRules(isEnableProjectMerge))
+        .add(FlinkStreamRuleSets.getProjectRules(isEnableProjectMerge, enableProjectSetOpTranspose))
         .build()
     )
 
@@ -244,7 +245,8 @@ object FlinkStreamProgram {
     chainedProgram.addLast(
       LOGICAL,
       FlinkVolcanoProgramBuilder.newBuilder
-        .add(FlinkStreamRuleSets.getLogicalOptRule(isEnableProjectMerge))
+        .add(
+          FlinkStreamRuleSets.getLogicalOptRule(isEnableProjectMerge, enableProjectSetOpTranspose))
         .setRequiredOutputTraits(Array(FlinkConventions.LOGICAL))
         .build()
     )

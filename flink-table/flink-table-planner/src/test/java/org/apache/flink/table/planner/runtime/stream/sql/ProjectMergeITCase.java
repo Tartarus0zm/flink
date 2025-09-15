@@ -25,7 +25,7 @@ import org.apache.flink.table.planner.runtime.utils.StreamingTestBase;
 import org.apache.flink.types.Row;
 import org.apache.flink.util.CollectionUtil;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.List;
@@ -39,9 +39,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * TableConfigOptions#PROJECT_MERGE_ENABLED} produces the correct query results and different
  * execution plans when appropriate.
  */
-public class ProjectMergeITCase extends StreamingTestBase {
+class ProjectMergeITCase extends StreamingTestBase {
     @Test
-    public void testDisableProjectMerge() {
+    void testDisableProjectMerge() {
         tEnv().getConfig().set(TableConfigOptions.PROJECT_MERGE_ENABLED, false);
         List<Row> sourceData =
                 Arrays.asList(
@@ -112,7 +112,222 @@ public class ProjectMergeITCase extends StreamingTestBase {
     }
 
     @Test
-    public void testProjectMergePlanDifference() {
+    void testDisableOpTranspose() {
+        tEnv().getConfig().set(TableConfigOptions.PROJECT_OP_TRANSPOSE, false);
+        List<Row> sourceData =
+                Arrays.asList(
+                        Row.of(1, "1000", "1222"),
+                        Row.of(2, "1", "2222"),
+                        Row.of(3, "2000", "33333"),
+                        Row.of(1, "2", "33333"),
+                        Row.of(2, "3000", "33333"));
+        final List<Row> expecteResult =
+                Arrays.asList(
+                        Row.of(1, "1000", "1222", 1),
+                        Row.of(2, "1", "2222", 0),
+                        Row.of(3, "2000", "33333", 1),
+                        Row.of(1, "2", "33333", 1),
+                        Row.of(2, "3000", "33333", 0),
+                        Row.of(1, "1000", "1222", 4),
+                        Row.of(2, "1", "2222", 3),
+                        Row.of(3, "2000", "33333", 4),
+                        Row.of(1, "2", "33333", 4),
+                        Row.of(2, "3000", "33333", 3));
+        TestCollectionTableFactory.reset();
+        TestCollectionTableFactory.initData(sourceData);
+
+        String ddl1 =
+                "CREATE TABLE SourceTable1(\n"
+                        + "\t\ta INT,\n"
+                        + "  \tb STRING,\n"
+                        + "  \tc STRING\n"
+                        + ") WITH (\n"
+                        + "\t'connector' = 'COLLECTION',\n"
+                        + "  'bounded' = 'false'\n"
+                        + ")";
+        String ddl2 =
+                "CREATE TABLE SourceTable2(\n"
+                        + "\t\ta INT,\n"
+                        + "  \tb STRING,\n"
+                        + "  \tc STRING\n"
+                        + ") WITH (\n"
+                        + "\t'connector' = 'COLLECTION',\n"
+                        + "  'bounded' = 'false'\n"
+                        + ")";
+        tEnv().executeSql(ddl1);
+        tEnv().executeSql(ddl2);
+        String sql =
+                "SELECT \n"
+                        + "  a,\n"
+                        + "  b,\n"
+                        + "  c,\n"
+                        + "  d\n"
+                        + "FROM (\n"
+                        + " SELECT \n"
+                        + "      a,\n"
+                        + "      b,\n"
+                        + "      c,\n"
+                        + "      CASE \n"
+                        + "        WHEN a % 2 = 0 THEN 0 \n"
+                        + "        ELSE 1 \n"
+                        + "      END AS d\n"
+                        + "      FROM SourceTable1\n"
+                        + " UNION ALL \n"
+                        + " SELECT \n"
+                        + "      a,\n"
+                        + "      b,\n"
+                        + "      c,\n"
+                        + "      CASE \n"
+                        + "        WHEN a % 2 = 0 THEN 3 \n"
+                        + "        ELSE 4 \n"
+                        + "      END AS d\n"
+                        + "      FROM SourceTable2\n"
+                        + "    )";
+        TableResult tableResult = tEnv().executeSql(sql);
+        List<Row> actualRows = CollectionUtil.iteratorToList(tableResult.collect());
+        assertThat(actualRows).isEqualTo(expecteResult);
+    }
+
+    @Test
+    void testProjectOpTransposePlanDifference() {
+        List<Row> sourceData =
+                Arrays.asList(
+                        Row.of(1, "1000", "1222"),
+                        Row.of(2, "1", "2222"),
+                        Row.of(3, "2000", "33333"),
+                        Row.of(1, "2", "33333"),
+                        Row.of(2, "3000", "33333"));
+        final List<Row> expectedResult =
+                Arrays.asList(
+                        Row.of(1, "1000", "1222", 2),
+                        Row.of(2, "1", "2222", 0),
+                        Row.of(3, "2000", "33333", 2),
+                        Row.of(1, "2", "33333", 2),
+                        Row.of(2, "3000", "33333", 0),
+                        Row.of(1, "1000", "1222", 8),
+                        Row.of(2, "1", "2222", 6),
+                        Row.of(3, "2000", "33333", 8),
+                        Row.of(1, "2", "33333", 8),
+                        Row.of(2, "3000", "33333", 6));
+        TestCollectionTableFactory.reset();
+        TestCollectionTableFactory.initData(sourceData);
+
+        String ddl1 =
+                "CREATE TABLE SourceTable1(\n"
+                        + "\t\ta INT,\n"
+                        + "  \tb STRING,\n"
+                        + "  \tc STRING\n"
+                        + ") WITH (\n"
+                        + "\t'connector' = 'COLLECTION',\n"
+                        + "  'bounded' = 'false'\n"
+                        + ")";
+        String ddl2 =
+                "CREATE TABLE SourceTable2(\n"
+                        + "\t\ta INT,\n"
+                        + "  \tb STRING,\n"
+                        + "  \tc STRING\n"
+                        + ") WITH (\n"
+                        + "\t'connector' = 'COLLECTION',\n"
+                        + "  'bounded' = 'false'\n"
+                        + ")";
+        tEnv().executeSql(ddl1);
+        tEnv().executeSql(ddl2);
+
+        final String expectedPlanWithProject =
+                "== Abstract Syntax Tree ==\n"
+                        + "LogicalProject(a=[$0], b=[$1], c=[$2], EXPR$3=[*($3, 2)])\n"
+                        + "+- LogicalUnion(all=[true])\n"
+                        + "   :- LogicalProject(a=[$0], b=[$1], c=[$2], d=[CASE(=(MOD($0, 2), 0), 0, 1)])\n"
+                        + "   :  +- LogicalTableScan(table=[[default_catalog, default_database, SourceTable1, source: [CollectionTableSource(a, b, c)]]])\n"
+                        + "   +- LogicalProject(a=[$0], b=[$1], c=[$2], d=[CASE(=(MOD($0, 2), 0), 3, 4)])\n"
+                        + "      +- LogicalTableScan(table=[[default_catalog, default_database, SourceTable2, source: [CollectionTableSource(a, b, c)]]])\n"
+                        + "\n"
+                        + "== Optimized Physical Plan ==\n"
+                        + "Union(all=[true], union=[a, b, c, EXPR$3])\n"
+                        + ":- Calc(select=[a, b, c, *(CASE(=(MOD(a, 2), 0), 0, 1), 2) AS EXPR$3])\n"
+                        + ":  +- LegacyTableSourceScan(table=[[default_catalog, default_database, SourceTable1, source: [CollectionTableSource(a, b, c)]]], fields=[a, b, c])\n"
+                        + "+- Calc(select=[a, b, c, *(CASE(=(MOD(a, 2), 0), 3, 4), 2) AS EXPR$3])\n"
+                        + "   +- LegacyTableSourceScan(table=[[default_catalog, default_database, SourceTable2, source: [CollectionTableSource(a, b, c)]]], fields=[a, b, c])\n"
+                        + "\n"
+                        + "== Optimized Execution Plan ==\n"
+                        + "Union(all=[true], union=[a, b, c, EXPR$3])\n"
+                        + ":- Calc(select=[a, b, c, (CASE((MOD(a, 2) = 0), 0, 1) * 2) AS EXPR$3])\n"
+                        + ":  +- LegacyTableSourceScan(table=[[default_catalog, default_database, SourceTable1, source: [CollectionTableSource(a, b, c)]]], fields=[a, b, c])\n"
+                        + "+- Calc(select=[a, b, c, (CASE((MOD(a, 2) = 0), 3, 4) * 2) AS EXPR$3])\n"
+                        + "   +- LegacyTableSourceScan(table=[[default_catalog, default_database, SourceTable2, source: [CollectionTableSource(a, b, c)]]], fields=[a, b, c])\n";
+        final String expectedPlanWithoutProject =
+                "== Abstract Syntax Tree ==\n"
+                        + "LogicalProject(a=[$0], b=[$1], c=[$2], EXPR$3=[*($3, 2)])\n"
+                        + "+- LogicalUnion(all=[true])\n"
+                        + "   :- LogicalProject(a=[$0], b=[$1], c=[$2], d=[CASE(=(MOD($0, 2), 0), 0, 1)])\n"
+                        + "   :  +- LogicalTableScan(table=[[default_catalog, default_database, SourceTable1, source: [CollectionTableSource(a, b, c)]]])\n"
+                        + "   +- LogicalProject(a=[$0], b=[$1], c=[$2], d=[CASE(=(MOD($0, 2), 0), 3, 4)])\n"
+                        + "      +- LogicalTableScan(table=[[default_catalog, default_database, SourceTable2, source: [CollectionTableSource(a, b, c)]]])\n"
+                        + "\n"
+                        + "== Optimized Physical Plan ==\n"
+                        + "Calc(select=[a, b, c, *(d, 2) AS EXPR$3])\n"
+                        + "+- Union(all=[true], union=[a, b, c, d])\n"
+                        + "   :- Calc(select=[a, b, c, CASE(=(MOD(a, 2), 0), 0, 1) AS d])\n"
+                        + "   :  +- LegacyTableSourceScan(table=[[default_catalog, default_database, SourceTable1, source: [CollectionTableSource(a, b, c)]]], fields=[a, b, c])\n"
+                        + "   +- Calc(select=[a, b, c, CASE(=(MOD(a, 2), 0), 3, 4) AS d])\n"
+                        + "      +- LegacyTableSourceScan(table=[[default_catalog, default_database, SourceTable2, source: [CollectionTableSource(a, b, c)]]], fields=[a, b, c])\n"
+                        + "\n"
+                        + "== Optimized Execution Plan ==\n"
+                        + "Calc(select=[a, b, c, (d * 2) AS EXPR$3])\n"
+                        + "+- Union(all=[true], union=[a, b, c, d])\n"
+                        + "   :- Calc(select=[a, b, c, CASE((MOD(a, 2) = 0), 0, 1) AS d])\n"
+                        + "   :  +- LegacyTableSourceScan(table=[[default_catalog, default_database, SourceTable1, source: [CollectionTableSource(a, b, c)]]], fields=[a, b, c])\n"
+                        + "   +- Calc(select=[a, b, c, CASE((MOD(a, 2) = 0), 3, 4) AS d])\n"
+                        + "      +- LegacyTableSourceScan(table=[[default_catalog, default_database, SourceTable2, source: [CollectionTableSource(a, b, c)]]], fields=[a, b, c])\n";
+
+        String sql =
+                "SELECT \n"
+                        + "  a,\n"
+                        + "  b,\n"
+                        + "  c,\n"
+                        + "  d * 2\n"
+                        + "FROM (\n"
+                        + " SELECT \n"
+                        + "      a,\n"
+                        + "      b,\n"
+                        + "      c,\n"
+                        + "      CASE \n"
+                        + "        WHEN a % 2 = 0 THEN 0 \n"
+                        + "        ELSE 1 \n"
+                        + "      END AS d\n"
+                        + "      FROM SourceTable1\n"
+                        + " UNION ALL \n"
+                        + " SELECT \n"
+                        + "      a,\n"
+                        + "      b,\n"
+                        + "      c,\n"
+                        + "      CASE \n"
+                        + "        WHEN a % 2 = 0 THEN 3 \n"
+                        + "        ELSE 4 \n"
+                        + "      END AS d\n"
+                        + "      FROM SourceTable2\n"
+                        + "    )";
+        tEnv().getConfig().set(TableConfigOptions.PROJECT_OP_TRANSPOSE, true);
+        String planWithProjectOpTranspose = tEnv().explainSql(sql);
+        assertThat(planWithProjectOpTranspose).isEqualTo(expectedPlanWithProject);
+        TableResult tableResultWithProjectOpTranspose = tEnv().executeSql(sql);
+        List<Row> rowsWithProjectOpTranspose =
+                CollectionUtil.iteratorToList(tableResultWithProjectOpTranspose.collect());
+
+        tEnv().getConfig().set(TableConfigOptions.PROJECT_OP_TRANSPOSE, false);
+        String planWithoutProjectOpTranspose = tEnv().explainSql(sql);
+        assertThat(planWithoutProjectOpTranspose).isEqualTo(expectedPlanWithoutProject);
+
+        TableResult tableResultWithOutProjectOpTranspose = tEnv().executeSql(sql);
+        List<Row> rowsWithoutProjectOpTranspose =
+                CollectionUtil.iteratorToList(tableResultWithOutProjectOpTranspose.collect());
+        assertThat(rowsWithProjectOpTranspose)
+                .containsExactlyInAnyOrderElementsOf(rowsWithoutProjectOpTranspose)
+                .containsExactlyInAnyOrderElementsOf(expectedResult);
+    }
+
+    @Test
+    void testProjectMergePlanDifference() {
         List<Row> sourceData =
                 Arrays.asList(
                         Row.of(1, "1000", "1222"),

@@ -40,7 +40,8 @@ class CalcPythonCorrelateTransposeRuleTest extends TableTestBase {
     programs.addLast(
       "logical",
       FlinkVolcanoProgramBuilder.newBuilder
-        .add(FlinkStreamRuleSets.getLogicalOptRule())
+        .add(FlinkStreamRuleSets
+          .getLogicalOptRule(enableProjectMerge = true, enableProjectSetOpTranspose = true))
         .setRequiredOutputTraits(Array(FlinkConventions.LOGICAL))
         .build()
     )

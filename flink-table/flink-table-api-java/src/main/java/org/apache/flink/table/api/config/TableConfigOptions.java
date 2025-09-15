@@ -141,6 +141,12 @@ public class TableConfigOptions {
                     .defaultValue(true)
                     .withDescription("Whether to enable the rule of project merge");
 
+    public static final ConfigOption<Boolean> PROJECT_OP_TRANSPOSE =
+            key(KWAI_TABLE_CONF_PREFIX + "project.set-op-transpose.enabled")
+                    .booleanType()
+                    .defaultValue(true)
+                    .withDescription("Whether to enable the rule of operator transpose");
+
     // ------------------------------------------------------------------------------------------
     // Options for plan handling
     // ------------------------------------------------------------------------------------------

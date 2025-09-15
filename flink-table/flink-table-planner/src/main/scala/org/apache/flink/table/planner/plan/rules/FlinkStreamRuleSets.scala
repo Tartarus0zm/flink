@@ -261,8 +261,10 @@ object FlinkStreamRuleSets {
   }
 
   /** Get RuleSet about project */
-  def getProjectRules(enableProjectMerge: Boolean = true): RuleSet = {
-    val rules = List(
+  def getProjectRules(
+      enableProjectMerge: Boolean = true,
+      enableProjectSetOpTranspose: Boolean): RuleSet = {
+    val baseRules = List(
       // push a projection past a filter
       CoreRules.PROJECT_FILTER_TRANSPOSE,
       // push a projection to the children of a non semi/anti join
@@ -272,29 +274,37 @@ object FlinkStreamRuleSets {
         RelFactories.LOGICAL_BUILDER),
       // push a projection to the children of a semi/anti Join
       ProjectSemiAntiJoinTransposeRule.INSTANCE
-    ) ++
-      // NOTE: The order of rules is important and must be preserved;
-      // changing the order may affect the final execution plan.
-      (if (enableProjectMerge) List(FlinkProjectMergeRule.INSTANCE) else Nil) ++
-      List(
-        // remove identity project
-        CoreRules.PROJECT_REMOVE,
-        // removes constant keys from an Agg
-        CoreRules.AGGREGATE_PROJECT_PULL_UP_CONSTANTS,
-        // push project through a Union
-        CoreRules.PROJECT_SET_OP_TRANSPOSE,
-        // push a projection to the child of a WindowTableFunctionScan
-        ProjectWindowTableFunctionTransposeRule.INSTANCE
-      )
-    RuleSets.ofList(rules.asJava)
+    )
+
+    val mergeRules =
+      if (enableProjectMerge) List(FlinkProjectMergeRule.INSTANCE) else Nil
+
+    val additionalRules = List(
+      // remove identity project
+      CoreRules.PROJECT_REMOVE,
+      // removes constant keys from an Agg
+      CoreRules.AGGREGATE_PROJECT_PULL_UP_CONSTANTS
+    ) ++ (
+      if (enableProjectSetOpTranspose)
+        List(CoreRules.PROJECT_SET_OP_TRANSPOSE)
+      else
+        Nil
+    ) ++ List(
+      // push a projection to the child of a WindowTableFunctionScan
+      ProjectWindowTableFunctionTransposeRule.INSTANCE
+    )
+
+    RuleSets.ofList((baseRules ++ mergeRules ++ additionalRules).asJava)
   }
 
   /** Get RuleSet to do logical optimize for stream */
-  def getLogicalOptRule(enableProjectMerge: Boolean = true): RuleSet = {
+  def getLogicalOptRule(
+      enableProjectMerge: Boolean = true,
+      enableProjectSetOpTranspose: Boolean): RuleSet = {
     val LOGICAL_OPT_RULES: RuleSet = RuleSets.ofList(
       (
         FILTER_RULES.asScala ++
-          getProjectRules(enableProjectMerge).asScala ++
+          getProjectRules(enableProjectMerge, enableProjectSetOpTranspose).asScala ++
           PRUNE_EMPTY_RULES.asScala ++
           getLogicalRules(enableProjectMerge).asScala ++
           LOGICAL_CONVERTERS.asScala
