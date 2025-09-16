@@ -52,6 +52,7 @@ under the License.
 		<module>flink-table-code-splitter</module>
 		<module>flink-table-test-utils</module>
 		<module>flink-table-calcite-bridge</module>
+		<module>flink-table-benchmark</module>
 	</modules>
 
 	<dependencyManagement>

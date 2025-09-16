@@ -34,28 +34,33 @@ import org.apache.flink.table.data.GenericRowData;
 import org.apache.flink.table.data.RowData;
 import org.apache.flink.table.data.binary.BinaryRowData;
 import org.apache.flink.table.data.binary.NestedRowData;
-import org.apache.flink.table.data.writer.BinaryRowWriter;
-import org.apache.flink.table.data.writer.BinaryWriter;
+import org.apache.flink.table.runtime.generated.GeneratedProjection;
+import org.apache.flink.table.runtime.generated.Projection;
 import org.apache.flink.table.types.logical.LogicalType;
 import org.apache.flink.table.types.logical.RowType;
 import org.apache.flink.util.InstantiationUtil;
 
 import java.io.IOException;
+import java.lang.reflect.InvocationTargetException;
 import java.util.Arrays;
 import java.util.stream.IntStream;
 
 /** Serializer for {@link RowData}. */
 @Internal
 public class RowDataSerializer extends AbstractRowDataSerializer<RowData> {
+
     private static final long serialVersionUID = 1L;
 
-    private BinaryRowDataSerializer binarySerializer;
+    private static final String GENERATOR =
+            "org.apache.flink.table.planner.codegen.ProjectionCodeGenerator";
+
+    private final BinaryRowDataSerializer binarySerializer;
     private final LogicalType[] types;
     private final TypeSerializer[] fieldSerializers;
     private final RowData.FieldGetter[] fieldGetters;
+    private final GeneratedProjection generatedProjection;
 
-    private transient BinaryRowData reuseRow;
-    private transient BinaryRowWriter reuseWriter;
+    private transient Projection<RowData, BinaryRowData> projection;
 
     public RowDataSerializer(RowType rowType) {
         this(
@@ -74,13 +79,51 @@ public class RowDataSerializer extends AbstractRowDataSerializer<RowData> {
     }
 
     public RowDataSerializer(LogicalType[] types, TypeSerializer<?>[] fieldSerializers) {
+        this(types, fieldSerializers, createGeneratedProjection(types));
+    }
+
+    public RowDataSerializer(LogicalType[] types, GeneratedProjection generatedProjection) {
+        this(
+                types,
+                Arrays.stream(types)
+                        .map(InternalSerializers::create)
+                        .toArray(TypeSerializer[]::new),
+                generatedProjection);
+    }
+
+    private RowDataSerializer(
+            LogicalType[] types,
+            TypeSerializer<?>[] fieldSerializers,
+            GeneratedProjection generatedProjection) {
         this.types = types;
         this.fieldSerializers = fieldSerializers;
         this.binarySerializer = new BinaryRowDataSerializer(types.length);
         this.fieldGetters =
                 IntStream.range(0, types.length)
+                        // Use nullable field getter is correct because HandWrittenProjection checks
+                        // null value per field
                         .mapToObj(i -> RowData.createFieldGetter(types[i], i))
                         .toArray(RowData.FieldGetter[]::new);
+        this.generatedProjection = generatedProjection;
+    }
+
+    private static GeneratedProjection createGeneratedProjection(LogicalType[] types) {
+        ClassLoader contextClassLoader = Thread.currentThread().getContextClassLoader();
+        Class<?> generator;
+        try {
+            generator = contextClassLoader.loadClass(GENERATOR);
+        } catch (ClassNotFoundException ignore) {
+            return null;
+        }
+
+        try {
+            return (GeneratedProjection)
+                    generator
+                            .getMethod("toBinaryRow", ClassLoader.class, LogicalType[].class)
+                            .invoke(null, contextClassLoader, types);
+        } catch (IllegalAccessException | InvocationTargetException | NoSuchMethodException e) {
+            throw new RuntimeException(e);
+        }
     }
 
     @Override
@@ -128,7 +171,7 @@ public class RowDataSerializer extends AbstractRowDataSerializer<RowData> {
         } else if (from instanceof NestedRowData) {
             return ((NestedRowData) from).copy();
         } else {
-            return copyRowData(from, new GenericRowData(from.getArity()));
+            return toGenericRow(from);
         }
     }
 
@@ -152,12 +195,16 @@ public class RowDataSerializer extends AbstractRowDataSerializer<RowData> {
                     ? ((NestedRowData) from).copy(reuse)
                     : ((NestedRowData) from).copy();
         } else {
-            return copyRowData(from, reuse);
+            return toGenericRow(from, reuse);
         }
     }
 
+    public GenericRowData toGenericRow(RowData row) {
+        return toGenericRow(row, new GenericRowData(row.getArity()));
+    }
+
     @SuppressWarnings("unchecked")
-    private RowData copyRowData(RowData from, RowData reuse) {
+    private GenericRowData toGenericRow(RowData from, RowData reuse) {
         GenericRowData ret;
         if (reuse instanceof GenericRowData) {
             ret = (GenericRowData) reuse;
@@ -191,26 +238,21 @@ public class RowDataSerializer extends AbstractRowDataSerializer<RowData> {
         if (row instanceof BinaryRowData) {
             return (BinaryRowData) row;
         }
-        if (reuseRow == null) {
-            reuseRow = new BinaryRowData(types.length);
-            reuseWriter = new BinaryRowWriter(reuseRow);
+        return projection().apply(row);
+    }
+
+    public Projection<RowData, BinaryRowData> projection() {
+        if (projection == null) {
+            projection = createProjection();
         }
-        reuseWriter.reset();
-        reuseWriter.writeRowKind(row.getRowKind());
-        for (int i = 0; i < types.length; i++) {
-            if (row.isNullAt(i)) {
-                reuseWriter.setNullAt(i);
-            } else {
-                BinaryWriter.write(
-                        reuseWriter,
-                        i,
-                        fieldGetters[i].getFieldOrNull(row),
-                        types[i],
-                        fieldSerializers[i]);
-            }
-        }
-        reuseWriter.complete();
-        return reuseRow;
+        return projection;
+    }
+
+    private Projection<RowData, BinaryRowData> createProjection() {
+        // HandWrittenProjection for the tests in flink-table-runtime
+        return generatedProjection == null
+                ? new HandWrittenProjection(types, fieldSerializers, fieldGetters)
+                : generatedProjection.newInstance(Thread.currentThread().getContextClassLoader());
     }
 
     @Override

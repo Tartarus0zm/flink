@@ -17,6 +17,8 @@
  */
 package org.apache.flink.table.planner.codegen
 
+import org.apache.flink.configuration.ReadableConfig
+import org.apache.flink.table.api.TableConfig
 import org.apache.flink.table.data.RowData
 import org.apache.flink.table.data.binary.BinaryRowData
 import org.apache.flink.table.data.writer.BinaryRowWriter
@@ -45,6 +47,7 @@ object ProjectionCodeGenerator {
       inputTerm: String = DEFAULT_INPUT1_TERM,
       outRecordTerm: String = DEFAULT_OUT_RECORD_TERM,
       outRecordWriterTerm: String = DEFAULT_OUT_RECORD_WRITER_TERM,
+      retainHeader: Boolean = false,
       reusedOutRecord: Boolean = true): GeneratedExpression = {
     val exprGenerator = new ExprCodeGenerator(ctx, false)
       .bindInput(inType, inputTerm = inputTerm, inputFieldMapping = Option(inputMapping))
@@ -72,7 +75,8 @@ object ProjectionCodeGenerator {
       s"""
          |$outRowInitCode
          |${expression.code}
-        """.stripMargin
+        """.stripMargin + (if (retainHeader) s"$outRecordTerm.setRowKind($inputTerm.getRowKind());"
+                           else "")
     GeneratedExpression(outRecordTerm, NEVER_NULL, code, outType)
   }
 
@@ -93,9 +97,11 @@ object ProjectionCodeGenerator {
       inputTerm: String = DEFAULT_INPUT1_TERM,
       outRecordTerm: String = DEFAULT_OUT_RECORD_TERM,
       outRecordWriterTerm: String = DEFAULT_OUT_RECORD_WRITER_TERM,
+      retainHeader: Boolean = false,
       reusedOutRecord: Boolean = true): GeneratedProjection = {
     val className = newName(name)
     val baseClass = classOf[Projection[_, _]]
+    val outClassName = outClass.getCanonicalName
 
     val expression = generateProjectionExpression(
       ctx,
@@ -106,11 +112,25 @@ object ProjectionCodeGenerator {
       inputTerm,
       outRecordTerm,
       outRecordWriterTerm,
+      retainHeader,
       reusedOutRecord)
+
+    val fullSelection = inputMapping.sameElements(0 until inType.getFieldCount)
+    // Just reuse input row when retaining header, otherwise the return value will be
+    // different because of the header.
+    val reuseInputRow = if (retainHeader && fullSelection) {
+      s"""
+         |if ($inputTerm instanceof $outClassName) {
+         |  return (($outClassName) $inputTerm);
+         |}
+         |""".stripMargin
+    } else {
+      ""
+    }
 
     val code =
       s"""
-         |public class $className implements ${baseClass.getCanonicalName}<$ROW_DATA, ${outClass.getCanonicalName}> {
+         |public class $className implements ${baseClass.getCanonicalName}<$ROW_DATA, $outClassName> {
          |
          |  ${ctx.reuseMemberCode()}
          |
@@ -119,10 +139,16 @@ object ProjectionCodeGenerator {
          |  }
          |
          |  @Override
-         |  public ${outClass.getCanonicalName} apply($ROW_DATA $inputTerm) {
+         |  public $outClassName apply($ROW_DATA $inputTerm) {
+         |    $reuseInputRow
+         |    innerApply($inputTerm);
+         |    return ${expression.resultTerm};
+         |  }
+         |
+         |  /* Fit into JavaCodeSplitter's void function limitation. */
+         |  private void innerApply($ROW_DATA $inputTerm) {
          |    ${ctx.reuseLocalVariableCode()}
          |    ${expression.code}
-         |    return ${expression.resultTerm};
          |  }
          |}
         """.stripMargin
@@ -231,6 +257,36 @@ object ProjectionCodeGenerator {
         }
     }
     fieldExprs
+  }
+
+  /** Generate a projection to convert RowData to BinaryRowData. */
+  def toBinaryRow(classLoader: ClassLoader, inputTypes: Array[LogicalType]): GeneratedProjection =
+    toBinaryRow(new TableConfig, classLoader, inputTypes)
+
+  /** Generate a projection to convert RowData to BinaryRowData. */
+  def toBinaryRow(
+      config: ReadableConfig,
+      classLoader: ClassLoader,
+      inputTypes: Array[LogicalType]): GeneratedProjection =
+    toBinaryRow(config, classLoader, inputTypes, inputTypes.indices.toArray)
+
+  /** Generate a projection to convert RowData to BinaryRowData. */
+  def toBinaryRow(
+      config: ReadableConfig,
+      classLoader: ClassLoader,
+      inputTypes: Array[LogicalType],
+      inputMapping: Array[Int]): GeneratedProjection = {
+    val ctx = new CodeGeneratorContext(config, classLoader)
+    val inputRowType = RowType.of(inputTypes: _*)
+    val outRowType = RowType.of(inputMapping.map(inputTypes(_)): _*)
+    generateProjection(
+      ctx,
+      "ToBinary",
+      inputRowType,
+      outRowType,
+      inputMapping,
+      inputTerm = DEFAULT_INPUT1_TERM,
+      retainHeader = true)
   }
 
   /**
