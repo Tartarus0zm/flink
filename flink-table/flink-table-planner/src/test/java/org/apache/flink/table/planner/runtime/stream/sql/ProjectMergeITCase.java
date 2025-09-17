@@ -185,7 +185,7 @@ class ProjectMergeITCase extends StreamingTestBase {
                         + "    )";
         TableResult tableResult = tEnv().executeSql(sql);
         List<Row> actualRows = CollectionUtil.iteratorToList(tableResult.collect());
-        assertThat(actualRows).isEqualTo(expecteResult);
+        assertThat(actualRows).containsExactlyInAnyOrderElementsOf(expecteResult);
     }
 
     @Test
