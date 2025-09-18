@@ -117,8 +117,8 @@ public class TimerGauge implements Gauge<Long>, View {
             return;
         }
         long now = clock.absoluteTimeMillis();
-            long currentMeasurement = now - currentMeasurementStartTS;
-            long currentIncrement = now - currentUpdateTS;
+        long currentMeasurement = now - currentMeasurementStartTS;
+        long currentIncrement = now - currentUpdateTS;
         currentCount += currentIncrement;
         accumulatedCount += currentIncrement;
         currentMaxSingleMeasurement = Math.max(currentMaxSingleMeasurement, currentMeasurement);

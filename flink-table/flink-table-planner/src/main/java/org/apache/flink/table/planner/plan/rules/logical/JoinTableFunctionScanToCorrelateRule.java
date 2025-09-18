@@ -28,7 +28,9 @@ import org.apache.calcite.rel.logical.LogicalTableFunctionScan;
 import org.apache.calcite.rex.RexUtil;
 import org.immutables.value.Value;
 
-/** Rule that rewrites Join on TableFunctionScan to Correlate. *
+/**
+ * Rule that rewrites Join on TableFunctionScan to Correlate. *
+ *
  * <p>Note: The rule was implemented so that we can apply {@link
  * StreamPhysicalConstantTableFunctionScanRule} later.
  */

@@ -122,7 +122,8 @@ public class SavepointWriterITCase extends AbstractTestBase {
                         .transform(new AccountBootstrapper());
 
         StateBootstrapTransformation<CurrencyRate> broadcastTransformation =
-                OperatorTransformation.bootstrapWith(env.fromCollection(currencyRates), CHECKPOINT_ID)
+                OperatorTransformation.bootstrapWith(
+                                env.fromCollection(currencyRates), CHECKPOINT_ID)
                         .transform(new CurrencyBootstrapFunction());
 
         SavepointWriter writer =

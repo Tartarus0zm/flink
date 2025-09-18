@@ -96,8 +96,7 @@ public class PrioritizedOperatorSubtaskStateTest extends TestLogger {
                                 new StateObjectCollection<>(jmState), alternatives, idExtractor)
                         .get();
 
-        assertThat(result)
-                .hasSameElementsAs(Arrays.asList(local0, local1, remote2, local3a));
+        assertThat(result).hasSameElementsAs(Arrays.asList(local0, local1, remote2, local3a));
     }
 
     @Test

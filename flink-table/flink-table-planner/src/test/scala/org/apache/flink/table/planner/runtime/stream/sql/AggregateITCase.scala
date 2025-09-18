@@ -41,6 +41,7 @@ import org.apache.flink.table.planner.utils.DateTimeTestUtil.{localDate, localDa
 import org.apache.flink.table.runtime.functions.aggregate.{ListAggWithRetractAggFunction, ListAggWsWithRetractAggFunction}
 import org.apache.flink.table.runtime.typeutils.BigDecimalTypeInfo
 import org.apache.flink.types.Row
+
 import org.assertj.core.api.Assertions
 import org.junit._
 import org.junit.Assert.assertEquals
@@ -49,7 +50,8 @@ import org.junit.runners.Parameterized
 
 import java.lang.{Integer => JInt, Long => JLong}
 import java.math.{BigDecimal => JBigDecimal}
-import scala.collection.{Seq, mutable}
+
+import scala.collection.{mutable, Seq}
 import scala.math.BigDecimal.double2bigDecimal
 import scala.util.Random
 

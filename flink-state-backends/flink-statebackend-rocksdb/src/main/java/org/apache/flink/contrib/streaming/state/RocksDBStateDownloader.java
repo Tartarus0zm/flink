@@ -28,8 +28,6 @@ import org.apache.flink.util.IOUtils;
 import org.apache.flink.util.concurrent.FutureUtils;
 import org.apache.flink.util.function.ThrowingRunnable;
 
-import org.apache.flink.shaded.guava31.com.google.common.collect.Streams;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
