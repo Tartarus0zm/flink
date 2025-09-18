@@ -77,6 +77,7 @@ import static org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOp
 import static org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOptionsUtil.createValueFormatProjection;
 import static org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOptionsUtil.getBoundedOptions;
 import static org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOptionsUtil.getKafkaProperties;
+import static org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOptionsUtil.getKafkaPropertiesList;
 import static org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOptionsUtil.getSourceTopicPattern;
 import static org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOptionsUtil.getSourceTopics;
 import static org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOptionsUtil.validateScanBoundedMode;
@@ -197,7 +198,6 @@ public class UpsertKafkaDynamicTableFactory
         Tuple2<int[], int[]> keyValueProjections =
                 createKeyValueProjections(context.getCatalogTable());
         final String keyPrefix = tableOptions.getOptional(KEY_FIELDS_PREFIX).orElse(null);
-        final Properties properties = getKafkaProperties(context.getCatalogTable().getOptions());
 
         Integer parallelism = tableOptions.get(SINK_PARALLELISM);
 
@@ -205,6 +205,9 @@ public class UpsertKafkaDynamicTableFactory
         Duration batchInterval = tableOptions.get(SINK_BUFFER_FLUSH_INTERVAL);
         SinkBufferFlushMode flushMode =
                 new SinkBufferFlushMode(batchSize, batchInterval.toMillis());
+
+        KafkaConnectorOptions.SinkTableType sinkTableType =
+                tableOptions.get(KafkaConnectorOptions.SINK_TYPE);
 
         // use {@link org.apache.kafka.clients.producer.internals.DefaultPartitioner}.
         // it will use hash partition if key is set else in round-robin behaviour.
@@ -217,13 +220,17 @@ public class UpsertKafkaDynamicTableFactory
                 keyValueProjections.f1,
                 keyPrefix,
                 tableOptions.get(TOPIC).get(0),
-                properties,
+                sinkTableType.isMultiProperties()
+                        ? getKafkaPropertiesList(context.getCatalogTable().getOptions())
+                        : Collections.singletonList(
+                                getKafkaProperties(context.getCatalogTable().getOptions())),
                 null,
                 tableOptions.get(DELIVERY_GUARANTEE),
                 true,
                 flushMode,
                 parallelism,
-                tableOptions.get(TRANSACTIONAL_ID_PREFIX));
+                tableOptions.get(TRANSACTIONAL_ID_PREFIX),
+                sinkTableType);
     }
 
     private Tuple2<int[], int[]> createKeyValueProjections(ResolvedCatalogTable catalogTable) {

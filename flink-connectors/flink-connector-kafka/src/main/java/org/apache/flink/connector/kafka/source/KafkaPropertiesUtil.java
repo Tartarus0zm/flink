@@ -19,14 +19,33 @@
 package org.apache.flink.connector.kafka.source;
 
 import org.apache.flink.annotation.Internal;
+import org.apache.flink.util.CollectionUtil;
+import org.apache.flink.util.StringUtils;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import javax.annotation.Nonnull;
 
+import java.io.IOException;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Properties;
+import java.util.stream.Collectors;
 
 /** Utility class for modify Kafka properties. */
 @Internal
 public class KafkaPropertiesUtil {
+    private static final ObjectMapper objectMapper = new ObjectMapper();
+
+    static {
+        // Avoid reporting errors when encountering unknown property
+        objectMapper.configure(
+                com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES,
+                false);
+    }
 
     private KafkaPropertiesUtil() {}
 
@@ -63,5 +82,58 @@ public class KafkaPropertiesUtil {
         properties.setProperty(
                 KafkaSourceOptions.CLIENT_ID_PREFIX.key(),
                 userClientIdPrefix + "-" + kafkaClusterId);
+    }
+
+    /**
+     * Convert list properties to a JSON string.
+     *
+     * @param properties The list of properties.
+     * @return JSON string.
+     * @throws IOException If serialization fail.
+     */
+    public static String listPropertiesToJson(List<Properties> properties) throws IOException {
+        if (CollectionUtil.isNullOrEmpty(properties)) {
+            return "";
+        }
+
+        // List<Properties> --> List<Map<String, String>>, don't serialize properties directly.
+        List<Map<String, String>> mapList =
+                properties.stream()
+                        .map(
+                                props -> {
+                                    Map<String, String> map = new LinkedHashMap<>();
+                                    for (String key : props.stringPropertyNames()) {
+                                        map.put(key, props.getProperty(key));
+                                    }
+                                    return map;
+                                })
+                        .collect(Collectors.toList());
+
+        return objectMapper.writeValueAsString(mapList);
+    }
+
+    /**
+     * Restore from JSON string to list properties.
+     *
+     * @param json JSON string.
+     * @return list properties.
+     * @throws IOException If deserialization fail.
+     */
+    public static List<Properties> jsonToListProperties(String json) throws IOException {
+        if (StringUtils.isNullOrWhitespaceOnly(json)) {
+            return Collections.emptyList();
+        }
+
+        List<Map<String, String>> mapList =
+                objectMapper.readValue(json, new TypeReference<List<Map<String, String>>>() {});
+
+        return mapList.stream()
+                .map(
+                        map -> {
+                            Properties props = new Properties();
+                            props.putAll(map);
+                            return props;
+                        })
+                .collect(Collectors.toList());
     }
 }

@@ -1232,7 +1232,7 @@ public class KafkaDynamicTableFactoryTest {
                 valueProjection,
                 keyPrefix,
                 topic,
-                properties,
+                Collections.singletonList(properties),
                 partitioner,
                 deliveryGuarantee,
                 false,

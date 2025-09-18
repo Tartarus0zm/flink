@@ -141,6 +141,12 @@ public class KafkaConnectorOptions {
                     .withDescription(
                             "Required consumer group in Kafka consumer, no need for Kafka producer");
 
+    public static final ConfigOption<String> PROPS_LIST_JSON =
+            ConfigOptions.key("properties.list.json")
+                    .stringType()
+                    .noDefaultValue()
+                    .withDescription("The json to use for Kafka properties list");
+
     // --------------------------------------------------------------------------------------------
     // Scan specific options
     // --------------------------------------------------------------------------------------------
@@ -289,6 +295,30 @@ public class KafkaConnectorOptions {
                             "If the delivery guarantee is configured as "
                                     + DeliveryGuarantee.EXACTLY_ONCE
                                     + " this value is used a prefix for the identifier of all opened Kafka transactions.");
+
+    public static final ConfigOption<SinkTableType> SINK_TYPE =
+            ConfigOptions.key("sink.table.type")
+                    .enumType(SinkTableType.class)
+                    .defaultValue(SinkTableType.KAFKA)
+                    .withDescription(
+                            "Optional table sink type determine what type of sink to use.");
+
+    /** The sink table type. */
+    public enum SinkTableType {
+        KAFKA(false),
+        LEGACY_TWO_CLUSTER(true);
+
+        // Indicates whether there are multiple properties.
+        private final boolean multiProperties;
+
+        SinkTableType(boolean multiProperties) {
+            this.multiProperties = multiProperties;
+        }
+
+        public boolean isMultiProperties() {
+            return multiProperties;
+        }
+    }
 
     // --------------------------------------------------------------------------------------------
     // Enums

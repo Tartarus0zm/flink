@@ -24,6 +24,7 @@ import org.apache.flink.configuration.ConfigOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.ReadableConfig;
 import org.apache.flink.connector.base.DeliveryGuarantee;
+import org.apache.flink.connector.kafka.source.KafkaPropertiesUtil;
 import org.apache.flink.streaming.connectors.kafka.config.BoundedMode;
 import org.apache.flink.streaming.connectors.kafka.config.StartupMode;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartition;
@@ -45,7 +46,9 @@ import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.InstantiationUtil;
 import org.apache.flink.util.Preconditions;
 
+import java.io.IOException;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -382,6 +385,19 @@ class KafkaConnectorOptionsUtil {
                 throw new TableException(
                         "Unsupported bounded mode. Validator should have checked that.");
         }
+    }
+
+    public static List<Properties> getKafkaPropertiesList(Map<String, String> tableOptions) {
+        List<Properties> kafkaProperties = Collections.emptyList();
+        String propertiesJson = tableOptions.get(KafkaConnectorOptions.PROPS_LIST_JSON.key());
+        if (propertiesJson != null) {
+            try {
+                kafkaProperties = KafkaPropertiesUtil.jsonToListProperties(propertiesJson);
+            } catch (IOException e) {
+                throw new RuntimeException(e);
+            }
+        }
+        return kafkaProperties;
     }
 
     public static Properties getKafkaProperties(Map<String, String> tableOptions) {

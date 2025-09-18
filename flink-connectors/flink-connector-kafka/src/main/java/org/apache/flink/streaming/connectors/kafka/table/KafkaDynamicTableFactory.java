@@ -48,6 +48,8 @@ import org.apache.flink.table.factories.FactoryUtil.TableFactoryHelper;
 import org.apache.flink.table.factories.SerializationFormatFactory;
 import org.apache.flink.table.types.DataType;
 import org.apache.flink.types.RowKind;
+import org.apache.flink.util.KwaiConstants;
+import org.apache.flink.util.Preconditions;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,6 +57,7 @@ import org.slf4j.LoggerFactory;
 import javax.annotation.Nullable;
 
 import java.time.Duration;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -81,6 +84,7 @@ import static org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOp
 import static org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOptions.SCAN_TOPIC_PARTITION_DISCOVERY;
 import static org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOptions.SINK_PARALLELISM;
 import static org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOptions.SINK_PARTITIONER;
+import static org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOptions.SINK_TYPE;
 import static org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOptions.SOURCE_TYPE;
 import static org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOptions.TOPIC;
 import static org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOptions.TOPIC_PATTERN;
@@ -95,6 +99,7 @@ import static org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOp
 import static org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOptionsUtil.getBoundedOptions;
 import static org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOptionsUtil.getFlinkKafkaPartitioner;
 import static org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOptionsUtil.getKafkaProperties;
+import static org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOptionsUtil.getKafkaPropertiesList;
 import static org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOptionsUtil.getSourceTopicPattern;
 import static org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOptionsUtil.getSourceTopics;
 import static org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOptionsUtil.getStartupOptions;
@@ -125,9 +130,13 @@ public class KafkaDynamicTableFactory
 
     @Override
     public Set<ConfigOption<?>> requiredOptions() {
-        final Set<ConfigOption<?>> options = new HashSet<>();
-        options.add(PROPS_BOOTSTRAP_SERVERS);
-        return options;
+        return Collections.emptySet();
+    }
+
+    private Set<String> kafkaRequiredProperties() {
+        Set<String> requiredOptions = new HashSet<>();
+        requiredOptions.add(KwaiConstants.BOOTSTRAP_SERVERS);
+        return requiredOptions;
     }
 
     @Override
@@ -155,6 +164,8 @@ public class KafkaDynamicTableFactory
         options.add(SCAN_BOUNDED_SPECIFIC_OFFSETS);
         options.add(SCAN_BOUNDED_TIMESTAMP_MILLIS);
         options.add(SOURCE_TYPE);
+        options.add(SINK_TYPE);
+        options.add(PROPS_BOOTSTRAP_SERVERS);
         return options;
     }
 
@@ -276,6 +287,12 @@ public class KafkaDynamicTableFactory
 
         final Integer parallelism = tableOptions.getOptional(SINK_PARALLELISM).orElse(null);
 
+        KafkaConnectorOptions.SinkTableType sinkTableType = tableOptions.get(SINK_TYPE);
+
+        List<Properties> properties =
+                validateAndGetKafkaPropertiesList(
+                        context.getCatalogTable().getOptions(), sinkTableType.isMultiProperties());
+
         return createKafkaTableSink(
                 physicalDataType,
                 keyEncodingFormat.orElse(null),
@@ -284,14 +301,36 @@ public class KafkaDynamicTableFactory
                 valueProjection,
                 keyPrefix,
                 tableOptions.get(TOPIC).get(0),
-                getKafkaProperties(context.getCatalogTable().getOptions()),
+                properties,
                 getFlinkKafkaPartitioner(tableOptions, context.getClassLoader()).orElse(null),
                 deliveryGuarantee,
                 parallelism,
-                tableOptions.get(TRANSACTIONAL_ID_PREFIX));
+                tableOptions.get(TRANSACTIONAL_ID_PREFIX),
+                sinkTableType);
     }
 
     // --------------------------------------------------------------------------------------------
+
+    private List<Properties> validateAndGetKafkaPropertiesList(
+            Map<String, String> tableOptions, boolean multiProperties) {
+        List<Properties> propertiesList =
+                multiProperties
+                        ? getKafkaPropertiesList(tableOptions)
+                        : Collections.singletonList(getKafkaProperties(tableOptions));
+
+        Set<String> requiredProperties = kafkaRequiredProperties();
+        propertiesList.forEach(
+                properties -> {
+                    requiredProperties.forEach(
+                            key ->
+                                    Preconditions.checkState(
+                                            properties.containsKey(key),
+                                            "Required kafka properties key '"
+                                                    + key
+                                                    + "' does not exist."));
+                });
+        return propertiesList;
+    }
 
     private static Optional<DecodingFormat<DeserializationSchema<RowData>>> getKeyDecodingFormat(
             TableFactoryHelper helper) {
@@ -433,11 +472,12 @@ public class KafkaDynamicTableFactory
             int[] valueProjection,
             @Nullable String keyPrefix,
             String topic,
-            Properties properties,
+            List<Properties> properties,
             FlinkKafkaPartitioner<RowData> partitioner,
             DeliveryGuarantee deliveryGuarantee,
             Integer parallelism,
-            @Nullable String transactionalIdPrefix) {
+            @Nullable String transactionalIdPrefix,
+            KafkaConnectorOptions.SinkTableType sinkTableType) {
         return new KafkaDynamicSink(
                 physicalDataType,
                 physicalDataType,
@@ -453,6 +493,7 @@ public class KafkaDynamicTableFactory
                 false,
                 SinkBufferFlushMode.DISABLED,
                 parallelism,
-                transactionalIdPrefix);
+                transactionalIdPrefix,
+                sinkTableType);
     }
 }

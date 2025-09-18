@@ -19,6 +19,7 @@
 package org.apache.flink.streaming.connectors.kafka.table;
 
 import org.apache.flink.annotation.Internal;
+import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.ExecutionConfig;
 import org.apache.flink.api.common.serialization.SerializationSchema;
 import org.apache.flink.api.common.typeinfo.TypeInformation;
@@ -28,6 +29,7 @@ import org.apache.flink.connector.kafka.sink.KafkaSink;
 import org.apache.flink.connector.kafka.sink.KafkaSinkBuilder;
 import org.apache.flink.streaming.api.datastream.DataStream;
 import org.apache.flink.streaming.api.datastream.DataStreamSink;
+import org.apache.flink.streaming.connectors.kafka.FlinkKafkaTwoClustersProducer010;
 import org.apache.flink.streaming.connectors.kafka.partitioner.FlinkKafkaPartitioner;
 import org.apache.flink.table.api.DataTypes;
 import org.apache.flink.table.connector.ChangelogMode;
@@ -36,6 +38,7 @@ import org.apache.flink.table.connector.ProviderContext;
 import org.apache.flink.table.connector.format.EncodingFormat;
 import org.apache.flink.table.connector.sink.DataStreamSinkProvider;
 import org.apache.flink.table.connector.sink.DynamicTableSink;
+import org.apache.flink.table.connector.sink.SinkFunctionProvider;
 import org.apache.flink.table.connector.sink.SinkV2Provider;
 import org.apache.flink.table.connector.sink.abilities.SupportsWritingMetadata;
 import org.apache.flink.table.data.ArrayData;
@@ -61,6 +64,7 @@ import java.util.Objects;
 import java.util.Properties;
 import java.util.stream.Stream;
 
+import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
 /** A version-agnostic Kafka {@link DynamicTableSink}. */
@@ -117,8 +121,8 @@ public class KafkaDynamicSink implements DynamicTableSink, SupportsWritingMetada
     /** The Kafka topic to write to. */
     protected final String topic;
 
-    /** Properties for the Kafka producer. */
-    protected final Properties properties;
+    /** Properties list for the Kafka producer. */
+    protected final List<Properties> propertiesList;
 
     /** Partitioner to select Kafka partition for each item. */
     protected final @Nullable FlinkKafkaPartitioner<RowData> partitioner;
@@ -135,6 +139,9 @@ public class KafkaDynamicSink implements DynamicTableSink, SupportsWritingMetada
     /** Parallelism of the physical Kafka producer. * */
     protected final @Nullable Integer parallelism;
 
+    /** Decide which sink to use. */
+    protected final KafkaConnectorOptions.SinkTableType sinkTableType;
+
     public KafkaDynamicSink(
             DataType consumedDataType,
             DataType physicalDataType,
@@ -144,13 +151,14 @@ public class KafkaDynamicSink implements DynamicTableSink, SupportsWritingMetada
             int[] valueProjection,
             @Nullable String keyPrefix,
             String topic,
-            Properties properties,
+            List<Properties> properties,
             @Nullable FlinkKafkaPartitioner<RowData> partitioner,
             DeliveryGuarantee deliveryGuarantee,
             boolean upsertMode,
             SinkBufferFlushMode flushMode,
             @Nullable Integer parallelism,
-            @Nullable String transactionalIdPrefix) {
+            @Nullable String transactionalIdPrefix,
+            KafkaConnectorOptions.SinkTableType sinkTableType) {
         // Format attributes
         this.consumedDataType =
                 checkNotNull(consumedDataType, "Consumed data type must not be null.");
@@ -167,7 +175,8 @@ public class KafkaDynamicSink implements DynamicTableSink, SupportsWritingMetada
         this.metadataKeys = Collections.emptyList();
         // Kafka-specific attributes
         this.topic = checkNotNull(topic, "Topic must not be null.");
-        this.properties = checkNotNull(properties, "Properties must not be null.");
+        this.propertiesList = checkNotNull(properties, "Properties must not be null.");
+        checkNotNull(properties.get(0), "The first properties must not be null.");
         this.partitioner = partitioner;
         this.deliveryGuarantee =
                 checkNotNull(deliveryGuarantee, "DeliveryGuarantee must not be null.");
@@ -178,6 +187,43 @@ public class KafkaDynamicSink implements DynamicTableSink, SupportsWritingMetada
                     "Sink buffer flush is only supported in upsert-kafka.");
         }
         this.parallelism = parallelism;
+        this.sinkTableType = sinkTableType;
+    }
+
+    @VisibleForTesting
+    public KafkaDynamicSink(
+            DataType consumedDataType,
+            DataType physicalDataType,
+            @Nullable EncodingFormat<SerializationSchema<RowData>> keyEncodingFormat,
+            EncodingFormat<SerializationSchema<RowData>> valueEncodingFormat,
+            int[] keyProjection,
+            int[] valueProjection,
+            @Nullable String keyPrefix,
+            String topic,
+            List<Properties> properties,
+            @Nullable FlinkKafkaPartitioner<RowData> partitioner,
+            DeliveryGuarantee deliveryGuarantee,
+            boolean upsertMode,
+            SinkBufferFlushMode flushMode,
+            @Nullable Integer parallelism,
+            @Nullable String transactionalIdPrefix) {
+        this(
+                consumedDataType,
+                physicalDataType,
+                keyEncodingFormat,
+                valueEncodingFormat,
+                keyProjection,
+                valueProjection,
+                keyPrefix,
+                topic,
+                properties,
+                partitioner,
+                deliveryGuarantee,
+                upsertMode,
+                flushMode,
+                parallelism,
+                transactionalIdPrefix,
+                KafkaConnectorOptions.SinkTableType.KAFKA);
     }
 
     @Override
@@ -193,6 +239,31 @@ public class KafkaDynamicSink implements DynamicTableSink, SupportsWritingMetada
         final SerializationSchema<RowData> valueSerialization =
                 createSerialization(context, valueEncodingFormat, valueProjection, null);
 
+        SinkRuntimeProvider sinkRuntimeProvider;
+        switch (sinkTableType) {
+            case LEGACY_TWO_CLUSTER:
+                sinkRuntimeProvider = getLegactTwoClusterSinkRuntimeProvider(valueSerialization);
+                break;
+            case KAFKA:
+            default:
+                sinkRuntimeProvider =
+                        getSinkRuntimeProvider(context, keySerialization, valueSerialization);
+        }
+        return sinkRuntimeProvider;
+    }
+
+    private SinkRuntimeProvider getLegactTwoClusterSinkRuntimeProvider(
+            SerializationSchema<RowData> valueSerialization) {
+
+        final FlinkKafkaTwoClustersProducer010<RowData> kafkaTwoClustersProducer010 =
+                createLegacyKafkaTwoClusterProducer(valueSerialization);
+        return SinkFunctionProvider.of(kafkaTwoClustersProducer010, parallelism);
+    }
+
+    private SinkRuntimeProvider getSinkRuntimeProvider(
+            Context context,
+            SerializationSchema<RowData> keySerialization,
+            SerializationSchema<RowData> valueSerialization) {
         final KafkaSinkBuilder<RowData> sinkBuilder = KafkaSink.builder();
         final List<LogicalType> physicalChildren = physicalDataType.getLogicalType().getChildren();
         if (transactionalIdPrefix != null) {
@@ -202,8 +273,11 @@ public class KafkaDynamicSink implements DynamicTableSink, SupportsWritingMetada
                 sinkBuilder
                         .setDeliveryGuarantee(deliveryGuarantee)
                         .setBootstrapServers(
-                                properties.get(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG).toString())
-                        .setKafkaProducerConfig(properties)
+                                propertiesList
+                                        .get(0)
+                                        .get(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG)
+                                        .toString())
+                        .setKafkaProducerConfig(propertiesList.get(0))
                         .setRecordSerializer(
                                 new DynamicKafkaRecordSerializationSchema(
                                         topic,
@@ -247,6 +321,20 @@ public class KafkaDynamicSink implements DynamicTableSink, SupportsWritingMetada
         return SinkV2Provider.of(kafkaSink, parallelism);
     }
 
+    private FlinkKafkaTwoClustersProducer010<RowData> createLegacyKafkaTwoClusterProducer(
+            SerializationSchema<RowData> valueSerialization) {
+        checkArgument(
+                propertiesList.size() >= 2,
+                "Legacy two cluster producer requires at least two properties");
+
+        return new FlinkKafkaTwoClustersProducer010<>(
+                topic,
+                valueSerialization,
+                propertiesList.get(0),
+                propertiesList.get(1),
+                partitioner);
+    }
+
     @Override
     public Map<String, DataType> listWritableMetadata() {
         final Map<String, DataType> metadataMap = new LinkedHashMap<>();
@@ -273,13 +361,14 @@ public class KafkaDynamicSink implements DynamicTableSink, SupportsWritingMetada
                         valueProjection,
                         keyPrefix,
                         topic,
-                        properties,
+                        propertiesList,
                         partitioner,
                         deliveryGuarantee,
                         upsertMode,
                         flushMode,
                         parallelism,
-                        transactionalIdPrefix);
+                        transactionalIdPrefix,
+                        sinkTableType);
         copy.metadataKeys = metadataKeys;
         return copy;
     }
@@ -307,7 +396,7 @@ public class KafkaDynamicSink implements DynamicTableSink, SupportsWritingMetada
                 && Arrays.equals(valueProjection, that.valueProjection)
                 && Objects.equals(keyPrefix, that.keyPrefix)
                 && Objects.equals(topic, that.topic)
-                && Objects.equals(properties, that.properties)
+                && Objects.equals(propertiesList, that.propertiesList)
                 && Objects.equals(partitioner, that.partitioner)
                 && Objects.equals(deliveryGuarantee, that.deliveryGuarantee)
                 && Objects.equals(upsertMode, that.upsertMode)
@@ -328,7 +417,7 @@ public class KafkaDynamicSink implements DynamicTableSink, SupportsWritingMetada
                 valueProjection,
                 keyPrefix,
                 topic,
-                properties,
+                propertiesList,
                 partitioner,
                 deliveryGuarantee,
                 upsertMode,
