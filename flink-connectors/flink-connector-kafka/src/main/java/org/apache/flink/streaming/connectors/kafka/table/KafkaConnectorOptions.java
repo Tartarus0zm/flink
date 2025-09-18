@@ -194,6 +194,25 @@ public class KafkaConnectorOptions {
                                     + "The value 0 disables the partition discovery."
                                     + "The default value is 5 minutes, which is equal to the default value of metadata.max.age.ms in Kafka.");
 
+    public static final ConfigOption<ScanSourceType> SOURCE_TYPE =
+            ConfigOptions.key("scan.source.type")
+                    .enumType(ScanSourceType.class)
+                    .defaultValue(ScanSourceType.KAFKA)
+                    .withDescription(
+                            "Optional scan source type determine what type of source to use.");
+
+    public static final ConfigOption<Boolean> KWAI_TOPIC_ENCRYPTED =
+            ConfigOptions.key("kwai.topic.encrypted")
+                    .booleanType()
+                    .defaultValue(false)
+                    .withDescription("Whether the kafka topic is encrypted.");
+
+    /** The type of table scan source. */
+    public enum ScanSourceType {
+        KAFKA,
+        LEGACY_HIGH_LEVEL
+    }
+
     // --------------------------------------------------------------------------------------------
     // Sink specific options
     // --------------------------------------------------------------------------------------------

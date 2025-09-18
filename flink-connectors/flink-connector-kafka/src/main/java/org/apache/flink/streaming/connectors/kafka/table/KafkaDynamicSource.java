@@ -19,6 +19,7 @@
 package org.apache.flink.streaming.connectors.kafka.table;
 
 import org.apache.flink.annotation.Internal;
+import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.eventtime.WatermarkStrategy;
 import org.apache.flink.api.common.serialization.DeserializationSchema;
 import org.apache.flink.api.common.typeinfo.TypeInformation;
@@ -31,9 +32,11 @@ import org.apache.flink.connector.kafka.source.reader.deserializer.KafkaRecordDe
 import org.apache.flink.streaming.api.datastream.DataStream;
 import org.apache.flink.streaming.api.datastream.DataStreamSource;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
+import org.apache.flink.streaming.connectors.kafka.FlinkHighLevelKafkaConsumer;
 import org.apache.flink.streaming.connectors.kafka.KafkaDeserializationSchema;
 import org.apache.flink.streaming.connectors.kafka.config.BoundedMode;
 import org.apache.flink.streaming.connectors.kafka.config.StartupMode;
+import org.apache.flink.streaming.connectors.kafka.internals.KafkaDeserializationSchemaWrapper;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartition;
 import org.apache.flink.streaming.connectors.kafka.table.DynamicKafkaDeserializationSchema.MetadataConverter;
 import org.apache.flink.table.api.DataTypes;
@@ -44,6 +47,7 @@ import org.apache.flink.table.connector.format.DecodingFormat;
 import org.apache.flink.table.connector.source.DataStreamScanProvider;
 import org.apache.flink.table.connector.source.DynamicTableSource;
 import org.apache.flink.table.connector.source.ScanTableSource;
+import org.apache.flink.table.connector.source.SourceFunctionProvider;
 import org.apache.flink.table.connector.source.abilities.SupportsReadingMetadata;
 import org.apache.flink.table.connector.source.abilities.SupportsWatermarkPushDown;
 import org.apache.flink.table.data.GenericMapData;
@@ -59,6 +63,8 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.OffsetResetStrategy;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.header.Header;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import javax.annotation.Nullable;
 
@@ -81,6 +87,8 @@ import java.util.stream.Stream;
 @Internal
 public class KafkaDynamicSource
         implements ScanTableSource, SupportsReadingMetadata, SupportsWatermarkPushDown {
+
+    private static final Logger LOG = LoggerFactory.getLogger(KafkaDynamicSource.class);
 
     private static final String KAFKA_TRANSFORMATION = "kafka";
 
@@ -171,6 +179,11 @@ public class KafkaDynamicSource
 
     protected final String tableIdentifier;
 
+    protected final KafkaConnectorOptions.ScanSourceType scanSourceType;
+
+    protected final boolean isEncrypted;
+
+    @VisibleForTesting
     public KafkaDynamicSource(
             DataType physicalDataType,
             @Nullable DecodingFormat<DeserializationSchema<RowData>> keyDecodingFormat,
@@ -189,6 +202,48 @@ public class KafkaDynamicSource
             long boundedTimestampMillis,
             boolean upsertMode,
             String tableIdentifier) {
+        this(
+                physicalDataType,
+                keyDecodingFormat,
+                valueDecodingFormat,
+                keyProjection,
+                valueProjection,
+                keyPrefix,
+                topics,
+                topicPattern,
+                properties,
+                startupMode,
+                specificStartupOffsets,
+                startupTimestampMillis,
+                boundedMode,
+                specificBoundedOffsets,
+                boundedTimestampMillis,
+                upsertMode,
+                tableIdentifier,
+                KafkaConnectorOptions.SOURCE_TYPE.defaultValue(),
+                KafkaConnectorOptions.KWAI_TOPIC_ENCRYPTED.defaultValue());
+    }
+
+    public KafkaDynamicSource(
+            DataType physicalDataType,
+            @Nullable DecodingFormat<DeserializationSchema<RowData>> keyDecodingFormat,
+            DecodingFormat<DeserializationSchema<RowData>> valueDecodingFormat,
+            int[] keyProjection,
+            int[] valueProjection,
+            @Nullable String keyPrefix,
+            @Nullable List<String> topics,
+            @Nullable Pattern topicPattern,
+            Properties properties,
+            StartupMode startupMode,
+            Map<KafkaTopicPartition, Long> specificStartupOffsets,
+            long startupTimestampMillis,
+            BoundedMode boundedMode,
+            Map<KafkaTopicPartition, Long> specificBoundedOffsets,
+            long boundedTimestampMillis,
+            boolean upsertMode,
+            String tableIdentifier,
+            KafkaConnectorOptions.ScanSourceType scanSourceType,
+            boolean isEncrypted) {
         // Format attributes
         this.physicalDataType =
                 Preconditions.checkNotNull(
@@ -228,6 +283,9 @@ public class KafkaDynamicSource
         this.boundedTimestampMillis = boundedTimestampMillis;
         this.upsertMode = upsertMode;
         this.tableIdentifier = tableIdentifier;
+        this.scanSourceType = scanSourceType;
+        this.isEncrypted = isEncrypted;
+        LOG.info("Topics[{}] is encrypted = {}.", topics, isEncrypted);
     }
 
     @Override
@@ -237,37 +295,17 @@ public class KafkaDynamicSource
 
     @Override
     public ScanRuntimeProvider getScanRuntimeProvider(ScanContext context) {
-        final DeserializationSchema<RowData> keyDeserialization =
-                createDeserialization(context, keyDecodingFormat, keyProjection, keyPrefix);
-
-        final DeserializationSchema<RowData> valueDeserialization =
-                createDeserialization(context, valueDecodingFormat, valueProjection, null);
-
-        final TypeInformation<RowData> producedTypeInfo =
-                context.createTypeInformation(producedDataType);
-
-        final KafkaSource<RowData> kafkaSource =
-                createKafkaSource(keyDeserialization, valueDeserialization, producedTypeInfo);
-
-        return new DataStreamScanProvider() {
-            @Override
-            public DataStream<RowData> produceDataStream(
-                    ProviderContext providerContext, StreamExecutionEnvironment execEnv) {
-                if (watermarkStrategy == null) {
-                    watermarkStrategy = WatermarkStrategy.noWatermarks();
-                }
-                DataStreamSource<RowData> sourceStream =
-                        execEnv.fromSource(
-                                kafkaSource, watermarkStrategy, "KafkaSource-" + tableIdentifier);
-                providerContext.generateUid(KAFKA_TRANSFORMATION).ifPresent(sourceStream::uid);
-                return sourceStream;
-            }
-
-            @Override
-            public boolean isBounded() {
-                return kafkaSource.getBoundedness() == Boundedness.BOUNDED;
-            }
-        };
+        ScanRuntimeProvider provider;
+        switch (scanSourceType) {
+            case LEGACY_HIGH_LEVEL:
+                provider = getLegacyHighLevelConsumerScanProvider(context);
+                break;
+            case KAFKA:
+            default:
+                provider = getDataStreamScanProvider(context);
+                break;
+        }
+        return provider;
     }
 
     @Override
@@ -344,7 +382,9 @@ public class KafkaDynamicSource
                         specificBoundedOffsets,
                         boundedTimestampMillis,
                         upsertMode,
-                        tableIdentifier);
+                        tableIdentifier,
+                        scanSourceType,
+                        isEncrypted);
         copy.producedDataType = producedDataType;
         copy.metadataKeys = metadataKeys;
         copy.watermarkStrategy = watermarkStrategy;
@@ -413,6 +453,48 @@ public class KafkaDynamicSource
     }
 
     // --------------------------------------------------------------------------------------------
+
+    private ScanRuntimeProvider getLegacyHighLevelConsumerScanProvider(ScanContext context) {
+        final DeserializationSchema<RowData> valueDeserialization =
+                createDeserialization(context, valueDecodingFormat, valueProjection, null);
+
+        return SourceFunctionProvider.of(
+                createLegacyHighLevelKafkaConsumer(valueDeserialization), false);
+    }
+
+    private DataStreamScanProvider getDataStreamScanProvider(ScanContext context) {
+        final DeserializationSchema<RowData> keyDeserialization =
+                createDeserialization(context, keyDecodingFormat, keyProjection, keyPrefix);
+
+        final DeserializationSchema<RowData> valueDeserialization =
+                createDeserialization(context, valueDecodingFormat, valueProjection, null);
+
+        final TypeInformation<RowData> producedTypeInfo =
+                context.createTypeInformation(producedDataType);
+
+        final KafkaSource<RowData> kafkaSource =
+                createKafkaSource(keyDeserialization, valueDeserialization, producedTypeInfo);
+
+        return new DataStreamScanProvider() {
+            @Override
+            public DataStream<RowData> produceDataStream(
+                    ProviderContext providerContext, StreamExecutionEnvironment execEnv) {
+                if (watermarkStrategy == null) {
+                    watermarkStrategy = WatermarkStrategy.noWatermarks();
+                }
+                DataStreamSource<RowData> sourceStream =
+                        execEnv.fromSource(
+                                kafkaSource, watermarkStrategy, "KafkaSource-" + tableIdentifier);
+                providerContext.generateUid(KAFKA_TRANSFORMATION).ifPresent(sourceStream::uid);
+                return sourceStream;
+            }
+
+            @Override
+            public boolean isBounded() {
+                return kafkaSource.getBoundedness() == Boundedness.BOUNDED;
+            }
+        };
+    }
 
     protected KafkaSource<RowData> createKafkaSource(
             DeserializationSchema<RowData> keyDeserialization,
@@ -493,6 +575,33 @@ public class KafkaDynamicSource
         return kafkaSourceBuilder.build();
     }
 
+    protected FlinkHighLevelKafkaConsumer<RowData> createLegacyHighLevelKafkaConsumer(
+            DeserializationSchema<RowData> valueDeserialization) {
+
+        FlinkHighLevelKafkaConsumer<RowData> highLevelKafkaConsumer;
+        if (topics != null) {
+            highLevelKafkaConsumer =
+                    new FlinkHighLevelKafkaConsumer<>(
+                            topics,
+                            new KafkaDeserializationSchemaWrapper<>(valueDeserialization),
+                            properties);
+        } else {
+            highLevelKafkaConsumer =
+                    new FlinkHighLevelKafkaConsumer<>(
+                            topicPattern,
+                            new KafkaDeserializationSchemaWrapper<>(valueDeserialization),
+                            properties);
+        }
+
+        // TODO Support start up mode
+
+        if (isEncrypted) {
+            highLevelKafkaConsumer.enableDataDecryption();
+        }
+
+        return highLevelKafkaConsumer;
+    }
+
     private OffsetResetStrategy getResetStrategy(String offsetResetConfig) {
         return Arrays.stream(OffsetResetStrategy.values())
                 .filter(ors -> ors.name().equals(offsetResetConfig.toUpperCase(Locale.ROOT)))
@@ -554,7 +663,7 @@ public class KafkaDynamicSource
     }
 
     private @Nullable DeserializationSchema<RowData> createDeserialization(
-            DynamicTableSource.Context context,
+            Context context,
             @Nullable DecodingFormat<DeserializationSchema<RowData>> format,
             int[] projection,
             @Nullable String prefix) {
