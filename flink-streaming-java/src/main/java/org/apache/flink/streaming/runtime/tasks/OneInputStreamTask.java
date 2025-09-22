@@ -50,6 +50,9 @@ import org.apache.flink.util.function.ThrowingConsumer;
 
 import org.apache.flink.shaded.curator5.com.google.common.collect.Iterables;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import javax.annotation.Nullable;
 
 import java.util.Arrays;
@@ -105,8 +108,20 @@ public class OneInputStreamTask<IN, OUT> extends StreamTask<OUT, OneInputStreamO
             CheckpointedInputGate inputGate = createCheckpointedInputGate();
             ProcessTimeHistogram recordProcessTime =
                     getEnvironment().getMetricGroup().getIOMetricGroup().getRecordProcessTime();
+            boolean ignoreRecordsProcessFailure =
+                    getEnvironment().getExecutionConfig().ignoreRecordsProcessFailure();
+            Counter numDroppedRecordsOnFailure =
+                    getEnvironment()
+                            .getMetricGroup()
+                            .getIOMetricGroup()
+                            .getNumDroppedRecordsOnFailure();
             Counter numRecordsIn = setupNumRecordsInCounter(mainOperator);
-            DataOutput<IN> output = createDataOutput(recordProcessTime, numRecordsIn);
+            DataOutput<IN> output =
+                    createDataOutput(
+                            recordProcessTime,
+                            numRecordsIn,
+                            ignoreRecordsProcessFailure,
+                            numDroppedRecordsOnFailure);
 
             int numberOfInputChannels = inputGate.getNumberOfInputChannels();
             statusWatermarkValve = new StatusWatermarkValve(numberOfInputChannels);
@@ -203,12 +218,17 @@ public class OneInputStreamTask<IN, OUT> extends StreamTask<OUT, OneInputStreamO
     }
 
     private DataOutput<IN> createDataOutput(
-            ProcessTimeHistogram recordProcessTime, Counter numRecordsIn) {
+            ProcessTimeHistogram recordProcessTime,
+            Counter numRecordsIn,
+            final boolean ignoreRecordsProcessFailure,
+            final Counter numDroppedRecordsOnFailure) {
         return new StreamTaskNetworkOutput<>(
                 operatorChain.getFinishedOnRestoreInputOrDefault(mainOperator),
                 recordProcessTime,
                 inputWatermarkGauge,
-                numRecordsIn);
+                numRecordsIn,
+                ignoreRecordsProcessFailure,
+                numDroppedRecordsOnFailure);
     }
 
     private StreamTaskInput<IN> createTaskInput(CheckpointedInputGate inputGate) {
@@ -238,6 +258,7 @@ public class OneInputStreamTask<IN, OUT> extends StreamTask<OUT, OneInputStreamO
      */
     private static class StreamTaskNetworkOutput<IN> implements DataOutput<IN> {
 
+        private static final Logger LOG = LoggerFactory.getLogger(StreamTaskNetworkOutput.class);
         private final Input<IN> operator;
 
         private final ProcessTimeHistogram recordProcessTime;
@@ -245,26 +266,52 @@ public class OneInputStreamTask<IN, OUT> extends StreamTask<OUT, OneInputStreamO
         private final Counter numRecordsIn;
         private final ThrowingConsumer<StreamRecord<IN>, Exception> recordProcessor;
 
+        private final boolean ignoreRecordsProcessFailure;
+        private final Counter numDroppedRecordsOnFailure;
+
         private StreamTaskNetworkOutput(
                 Input<IN> operator,
                 ProcessTimeHistogram recordProcessTime,
                 WatermarkGauge watermarkGauge,
-                Counter numRecordsIn) {
+                Counter numRecordsIn,
+                final boolean ignoreRecordsProcessFailure,
+                final Counter numDroppedRecordsOnFailure) {
 
             this.operator = checkNotNull(operator);
             this.recordProcessTime = checkNotNull(recordProcessTime);
             this.watermarkGauge = checkNotNull(watermarkGauge);
             this.numRecordsIn = checkNotNull(numRecordsIn);
             this.recordProcessor = RecordProcessorUtils.getRecordProcessor(operator);
+
+            this.ignoreRecordsProcessFailure = ignoreRecordsProcessFailure;
+            this.numDroppedRecordsOnFailure = checkNotNull(numDroppedRecordsOnFailure);
         }
 
         @Override
         public void emitRecord(StreamRecord<IN> record) throws Exception {
-            recordProcessTime.markStart();
-            recordProcessor.accept(record);
-            recordProcessTime.markEnd();
+            if (ignoreRecordsProcessFailure) {
+                try {
+                    recordProcessTime.markStart();
+                    recordProcessor.accept(record);
+                    recordProcessTime.markEnd();
 
-            numRecordsIn.inc();
+                    numRecordsIn.inc();
+                } catch (Throwable t) {
+                    LOG.warn(
+                            "Ignoring process record {} failure in one input streamTask",
+                            record,
+                            t);
+                    // we catch Throwable here, because we want to be able to ignore
+                    // all kinds of failures
+                    numDroppedRecordsOnFailure.inc();
+                }
+            } else {
+                recordProcessTime.markStart();
+                recordProcessor.accept(record);
+                recordProcessTime.markEnd();
+
+                numRecordsIn.inc();
+            }
         }
 
         @Override

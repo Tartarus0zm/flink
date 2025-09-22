@@ -48,6 +48,9 @@ import org.apache.flink.streaming.runtime.watermarkstatus.StatusWatermarkValve;
 import org.apache.flink.streaming.runtime.watermarkstatus.WatermarkStatus;
 import org.apache.flink.util.function.ThrowingConsumer;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import javax.annotation.Nullable;
 
 import java.util.ArrayList;
@@ -190,7 +193,9 @@ public class StreamTwoInputProcessorFactory {
                         0,
                         taskIOMetricGroup.getRecordProcessTime(),
                         numRecordsIn,
-                        watermarkBypass);
+                        watermarkBypass,
+                        executionConfig.ignoreRecordsProcessFailure(),
+                        taskIOMetricGroup.getNumDroppedRecordsOnFailure());
         StreamOneInputProcessor<IN1> processor1 =
                 new StreamOneInputProcessor<>(input1, output1, operatorChain);
 
@@ -202,7 +207,9 @@ public class StreamTwoInputProcessorFactory {
                         1,
                         taskIOMetricGroup.getRecordProcessTime(),
                         numRecordsIn,
-                        watermarkBypass);
+                        watermarkBypass,
+                        executionConfig.ignoreRecordsProcessFailure(),
+                        taskIOMetricGroup.getNumDroppedRecordsOnFailure());
         StreamOneInputProcessor<IN2> processor2 =
                 new StreamOneInputProcessor<>(input2, output2, operatorChain);
 
@@ -222,6 +229,7 @@ public class StreamTwoInputProcessorFactory {
      */
     private static class StreamTaskNetworkOutput<T> implements PushingAsyncDataInput.DataOutput<T> {
 
+        private static final Logger LOG = LoggerFactory.getLogger(StreamTaskNetworkOutput.class);
         private final TwoInputStreamOperator<?, ?, ?> operator;
 
         /** The function way is only used for frequent record processing as for JIT optimization. */
@@ -238,6 +246,9 @@ public class StreamTwoInputProcessorFactory {
 
         private final @Nullable FinishedOnRestoreWatermarkBypass watermarkBypass;
 
+        private final boolean ignoreRecordsProcessFailure;
+        private final Counter numDroppedRecordsOnFailure;
+
         private StreamTaskNetworkOutput(
                 TwoInputStreamOperator<?, ?, ?> operator,
                 ThrowingConsumer<StreamRecord<T>, Exception> recordConsumer,
@@ -245,7 +256,9 @@ public class StreamTwoInputProcessorFactory {
                 int inputIndex,
                 ProcessTimeHistogram recordProcessTime,
                 Counter numRecordsIn,
-                @Nullable FinishedOnRestoreWatermarkBypass watermarkBypass) {
+                @Nullable FinishedOnRestoreWatermarkBypass watermarkBypass,
+                final boolean ignoreRecordsProcessFailure,
+                final Counter numDroppedRecordsOnFailure) {
             this.operator = checkNotNull(operator);
             this.recordConsumer = checkNotNull(recordConsumer);
             this.inputWatermarkGauge = checkNotNull(inputWatermarkGauge);
@@ -253,15 +266,32 @@ public class StreamTwoInputProcessorFactory {
             this.recordProcessTime = recordProcessTime;
             this.numRecordsIn = numRecordsIn;
             this.watermarkBypass = watermarkBypass;
+            this.ignoreRecordsProcessFailure = ignoreRecordsProcessFailure;
+            this.numDroppedRecordsOnFailure = checkNotNull(numDroppedRecordsOnFailure);
         }
 
         @Override
         public void emitRecord(StreamRecord<T> record) throws Exception {
-            recordProcessTime.markStart();
-            recordConsumer.accept(record);
-            recordProcessTime.markEnd();
+            if (ignoreRecordsProcessFailure) {
+                try {
+                    recordProcessTime.markStart();
+                    recordConsumer.accept(record);
+                    recordProcessTime.markEnd();
 
-            numRecordsIn.inc();
+                    numRecordsIn.inc();
+                } catch (Throwable t) {
+                    LOG.warn(
+                            "Ignoring process record {} failure in two input processor", record, t);
+                    // catch all exceptions to prevent the task from failing
+                    numDroppedRecordsOnFailure.inc();
+                }
+            } else {
+                recordProcessTime.markStart();
+                recordConsumer.accept(record);
+                recordProcessTime.markEnd();
+
+                numRecordsIn.inc();
+            }
         }
 
         @Override

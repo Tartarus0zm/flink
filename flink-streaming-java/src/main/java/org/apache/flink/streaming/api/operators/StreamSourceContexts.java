@@ -18,6 +18,7 @@
 package org.apache.flink.streaming.api.operators;
 
 import org.apache.flink.api.common.operators.ProcessingTimeService.ProcessingTimeCallback;
+import org.apache.flink.metrics.Counter;
 import org.apache.flink.runtime.metrics.ProcessTimeHistogram;
 import org.apache.flink.streaming.api.TimeCharacteristic;
 import org.apache.flink.streaming.api.functions.source.SourceFunction;
@@ -27,6 +28,9 @@ import org.apache.flink.streaming.runtime.tasks.ProcessingTimeService;
 import org.apache.flink.streaming.runtime.watermarkstatus.WatermarkStatus;
 import org.apache.flink.util.FlinkRuntimeException;
 import org.apache.flink.util.Preconditions;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.concurrent.ScheduledFuture;
 
@@ -58,7 +62,9 @@ public class StreamSourceContexts {
             ProcessTimeHistogram recordProcessTime,
             long watermarkInterval,
             long idleTimeout,
-            boolean emitProgressiveWatermarks) {
+            boolean emitProgressiveWatermarks,
+            final boolean ignoreRecordsProcessFailure,
+            final Counter numDroppedRecordsOnFailure) {
 
         final SourceFunction.SourceContext<OUT> ctx;
         switch (timeCharacteristic) {
@@ -70,7 +76,9 @@ public class StreamSourceContexts {
                                 checkpointLock,
                                 recordProcessTime,
                                 idleTimeout,
-                                emitProgressiveWatermarks);
+                                emitProgressiveWatermarks,
+                                ignoreRecordsProcessFailure,
+                                numDroppedRecordsOnFailure);
 
                 break;
             case IngestionTime:
@@ -85,10 +93,18 @@ public class StreamSourceContexts {
                                 processingTimeService,
                                 checkpointLock,
                                 recordProcessTime,
-                                idleTimeout);
+                                idleTimeout,
+                                ignoreRecordsProcessFailure,
+                                numDroppedRecordsOnFailure);
                 break;
             case ProcessingTime:
-                ctx = new NonTimestampContext<>(checkpointLock, output, recordProcessTime);
+                ctx =
+                        new NonTimestampContext<>(
+                                checkpointLock,
+                                output,
+                                recordProcessTime,
+                                ignoreRecordsProcessFailure,
+                                numDroppedRecordsOnFailure);
                 break;
             default:
                 throw new IllegalArgumentException(String.valueOf(timeCharacteristic));
@@ -190,15 +206,21 @@ public class StreamSourceContexts {
      */
     private static class NonTimestampContext<T> implements SourceFunction.SourceContext<T> {
 
+        private static final Logger LOG = LoggerFactory.getLogger(NonTimestampContext.class);
         private final Object lock;
         private final Output<StreamRecord<T>> output;
         private final ProcessTimeHistogram recordProcessTime;
         private final StreamRecord<T> reuse;
 
+        private final Counter numDroppedRecordsOnFailure;
+        private final boolean ignoreRecordsProcessFailure;
+
         private NonTimestampContext(
                 Object checkpointLock,
                 Output<StreamRecord<T>> output,
-                ProcessTimeHistogram recordProcessTime) {
+                ProcessTimeHistogram recordProcessTime,
+                final boolean ignoreRecordsProcessFailure,
+                final Counter numDroppedRecordsOnFailure) {
             this.lock =
                     Preconditions.checkNotNull(
                             checkpointLock, "The checkpoint lock cannot be null.");
@@ -207,14 +229,31 @@ public class StreamSourceContexts {
                     Preconditions.checkNotNull(
                             recordProcessTime, "RecordProcessTime cannot be null.");
             this.reuse = new StreamRecord<>(null);
+
+            this.ignoreRecordsProcessFailure = ignoreRecordsProcessFailure;
+            this.numDroppedRecordsOnFailure = numDroppedRecordsOnFailure;
         }
 
         @Override
         public void collect(T element) {
             synchronized (lock) {
-                recordProcessTime.markStart();
-                output.collect(reuse.replace(element));
-                recordProcessTime.markEnd();
+                if (ignoreRecordsProcessFailure) {
+                    try {
+                        recordProcessTime.markStart();
+                        output.collect(reuse.replace(element));
+                        recordProcessTime.markEnd();
+                    } catch (Throwable t) {
+                        LOG.warn(
+                                "Ignoring process record {} failure in source context", element, t);
+                        // we catch Throwable here, because we want to be able to ignore
+                        // all kinds of failures
+                        numDroppedRecordsOnFailure.inc();
+                    }
+                } else {
+                    recordProcessTime.markStart();
+                    output.collect(reuse.replace(element));
+                    recordProcessTime.markEnd();
+                }
             }
         }
 
@@ -267,9 +306,17 @@ public class StreamSourceContexts {
                 final ProcessingTimeService timeService,
                 final Object checkpointLock,
                 final ProcessTimeHistogram recordProcessTime,
-                final long idleTimeout) {
+                final long idleTimeout,
+                final boolean ignoreRecordsProcessFailure,
+                final Counter numDroppedRecordsOnFailure) {
 
-            super(timeService, checkpointLock, recordProcessTime, idleTimeout);
+            super(
+                    timeService,
+                    checkpointLock,
+                    recordProcessTime,
+                    idleTimeout,
+                    ignoreRecordsProcessFailure,
+                    numDroppedRecordsOnFailure);
 
             this.output = Preconditions.checkNotNull(output, "The output cannot be null.");
 
@@ -426,9 +473,17 @@ public class StreamSourceContexts {
                 final Object checkpointLock,
                 final ProcessTimeHistogram recordProcessTime,
                 final long idleTimeout,
-                final boolean emitProgressiveWatermarks) {
+                final boolean emitProgressiveWatermarks,
+                final boolean ignoreRecordsProcessFailure,
+                final Counter numDroppedRecordsOnFailure) {
 
-            super(timeService, checkpointLock, recordProcessTime, idleTimeout);
+            super(
+                    timeService,
+                    checkpointLock,
+                    recordProcessTime,
+                    idleTimeout,
+                    ignoreRecordsProcessFailure,
+                    numDroppedRecordsOnFailure);
 
             this.emitProgressiveWatermarks = emitProgressiveWatermarks;
             this.output = Preconditions.checkNotNull(output, "The output cannot be null.");
@@ -480,9 +535,13 @@ public class StreamSourceContexts {
      */
     private abstract static class WatermarkContext<T> implements SourceFunction.SourceContext<T> {
 
+        private static final Logger LOG = LoggerFactory.getLogger(WatermarkContext.class);
         protected final ProcessingTimeService timeService;
         protected final Object checkpointLock;
         protected final long idleTimeout;
+
+        private final Counter numDroppedRecordsOnFailure;
+        private final boolean ignoreRecordsProcessFailure;
 
         protected final ProcessTimeHistogram recordProcessTime;
 
@@ -508,7 +567,9 @@ public class StreamSourceContexts {
                 final ProcessingTimeService timeService,
                 final Object checkpointLock,
                 final ProcessTimeHistogram recordProcessTime,
-                final long idleTimeout) {
+                final long idleTimeout,
+                final boolean ignoreRecordsProcessFailure,
+                final Counter numDroppedRecordsOnFailure) {
 
             this.timeService =
                     Preconditions.checkNotNull(timeService, "Time Service cannot be null.");
@@ -517,7 +578,11 @@ public class StreamSourceContexts {
             this.recordProcessTime =
                     Preconditions.checkNotNull(
                             recordProcessTime, "RecordProcessTime cannot be null.");
-
+            this.ignoreRecordsProcessFailure = ignoreRecordsProcessFailure;
+            this.numDroppedRecordsOnFailure =
+                    Preconditions.checkNotNull(
+                            numDroppedRecordsOnFailure,
+                            "The counter for dropped records cannot be null.");
             if (idleTimeout != -1) {
                 Preconditions.checkArgument(
                         idleTimeout >= 1, "The idle timeout cannot be smaller than 1 ms.");
@@ -538,9 +603,23 @@ public class StreamSourceContexts {
                     scheduleNextIdleDetectionTask();
                 }
 
-                recordProcessTime.markStart();
-                processAndCollect(element);
-                recordProcessTime.markEnd();
+                if (ignoreRecordsProcessFailure) {
+                    try {
+                        recordProcessTime.markStart();
+                        processAndCollect(element);
+                        recordProcessTime.markEnd();
+                    } catch (Throwable t) {
+                        LOG.warn(
+                                "Ignoring process record {} failure in source context", element, t);
+                        // we catch Throwable here, because we want to be able to ignore
+                        // all kinds of failures
+                        numDroppedRecordsOnFailure.inc();
+                    }
+                } else {
+                    recordProcessTime.markStart();
+                    processAndCollect(element);
+                    recordProcessTime.markEnd();
+                }
             }
         }
 
@@ -555,9 +634,26 @@ public class StreamSourceContexts {
                     scheduleNextIdleDetectionTask();
                 }
 
-                recordProcessTime.markStart();
-                processAndCollectWithTimestamp(element, timestamp);
-                recordProcessTime.markEnd();
+                if (ignoreRecordsProcessFailure) {
+                    try {
+                        recordProcessTime.markStart();
+                        processAndCollectWithTimestamp(element, timestamp);
+                        recordProcessTime.markEnd();
+                    } catch (Throwable t) {
+                        LOG.warn(
+                                "Ignoring process record {} with timestamp {} failure in source context",
+                                element,
+                                timestamp,
+                                t);
+                        // we catch Throwable here, because we want to be able to ignore
+                        // all kinds of failures
+                        numDroppedRecordsOnFailure.inc();
+                    }
+                } else {
+                    recordProcessTime.markStart();
+                    processAndCollectWithTimestamp(element, timestamp);
+                    recordProcessTime.markEnd();
+                }
             }
         }
 

@@ -18,6 +18,7 @@
 
 package org.apache.flink.streaming.api.operators;
 
+import org.apache.flink.metrics.SimpleCounter;
 import org.apache.flink.runtime.metrics.ProcessTimeHistogram;
 import org.apache.flink.streaming.api.TimeCharacteristic;
 import org.apache.flink.streaming.api.functions.source.SourceFunction;
@@ -100,7 +101,9 @@ public class StreamSourceContextIdleDetectionTests {
                         new ProcessTimeHistogram(),
                         0,
                         idleTimeout,
-                        true);
+                        true,
+                        false,
+                        new SimpleCounter());
 
         // -------------------------- begin test scenario --------------------------
 
@@ -201,7 +204,9 @@ public class StreamSourceContextIdleDetectionTests {
                         new ProcessTimeHistogram(),
                         watermarkInterval,
                         idleTimeout,
-                        true);
+                        true,
+                        false,
+                        new SimpleCounter());
 
         // -------------------------- begin test scenario --------------------------
 

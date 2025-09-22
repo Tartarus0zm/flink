@@ -314,6 +314,19 @@ public class ContinuousFileReaderOperator<OUT, T extends TimestampedInputSplit>
                         .getIOMetricGroup()
                         .getRecordProcessTime();
 
+        boolean ignoreRecordsProcessFailure =
+                getContainingTask()
+                        .getEnvironment()
+                        .getExecutionConfig()
+                        .ignoreRecordsProcessFailure();
+
+        Counter numDroppedRecordsOnFailure =
+                getContainingTask()
+                        .getEnvironment()
+                        .getMetricGroup()
+                        .getIOMetricGroup()
+                        .getNumDroppedRecordsOnFailure();
+
         this.sourceContext =
                 StreamSourceContexts.getSourceContext(
                         getOperatorConfig().getTimeCharacteristic(),
@@ -323,7 +336,9 @@ public class ContinuousFileReaderOperator<OUT, T extends TimestampedInputSplit>
                         recordProcessTime,
                         getRuntimeContext().getExecutionConfig().getAutoWatermarkInterval(),
                         -1,
-                        true);
+                        true,
+                        ignoreRecordsProcessFailure,
+                        numDroppedRecordsOnFailure);
 
         this.reusedRecord = serializer.createInstance();
         this.completedSplitsCounter = getMetricGroup().counter("numSplitsProcessed");

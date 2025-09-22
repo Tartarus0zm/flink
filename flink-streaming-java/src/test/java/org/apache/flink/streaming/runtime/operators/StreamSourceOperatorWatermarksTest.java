@@ -22,6 +22,7 @@ import org.apache.flink.api.common.ExecutionConfig;
 import org.apache.flink.api.common.typeinfo.BasicTypeInfo;
 import org.apache.flink.api.common.typeinfo.TypeInformation;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.metrics.SimpleCounter;
 import org.apache.flink.runtime.execution.CancelTaskException;
 import org.apache.flink.runtime.execution.Environment;
 import org.apache.flink.runtime.jobgraph.OperatorID;
@@ -159,7 +160,9 @@ public class StreamSourceOperatorWatermarksTest {
                 new ProcessTimeHistogram(),
                 operator.getExecutionConfig().getAutoWatermarkInterval(),
                 -1,
-                true);
+                true,
+                false,
+                new SimpleCounter());
 
         // periodically emit the watermarks
         // even though we start from 1 the watermark are still

@@ -21,6 +21,7 @@ package org.apache.flink.streaming.runtime.tasks;
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.api.connector.source.ExternallyInducedSourceReader;
 import org.apache.flink.api.connector.source.SourceReader;
+import org.apache.flink.metrics.Counter;
 import org.apache.flink.runtime.checkpoint.CheckpointMetaData;
 import org.apache.flink.runtime.checkpoint.CheckpointOptions;
 import org.apache.flink.runtime.checkpoint.SavepointType;
@@ -43,6 +44,9 @@ import org.apache.flink.streaming.runtime.streamrecord.LatencyMarker;
 import org.apache.flink.streaming.runtime.streamrecord.StreamRecord;
 import org.apache.flink.streaming.runtime.watermarkstatus.WatermarkStatus;
 import org.apache.flink.util.concurrent.FutureUtils;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import javax.annotation.Nullable;
 
@@ -123,7 +127,12 @@ public class SourceOperatorStreamTask<T> extends StreamTask<T, SourceOperator<T,
                         operatorChain.getMainOperatorOutput(),
                         sourceOperator.getSourceMetricGroup(),
                         getEnvironment().getMetricGroup().getIOMetricGroup().getRecordProcessTime(),
-                        null);
+                        null,
+                        getExecutionConfig().ignoreRecordsProcessFailure(),
+                        getEnvironment()
+                                .getMetricGroup()
+                                .getIOMetricGroup()
+                                .getNumDroppedRecordsOnFailure());
 
         inputProcessor = new StreamOneInputProcessor<>(input, output, operatorChain);
 
@@ -303,30 +312,55 @@ public class SourceOperatorStreamTask<T> extends StreamTask<T, SourceOperator<T,
     /** Implementation of {@link DataOutput} that wraps a specific {@link Output}. */
     public static class AsyncDataOutputToOutput<T> implements DataOutput<T> {
 
+        private static final Logger LOG = LoggerFactory.getLogger(AsyncDataOutputToOutput.class);
+
         private final Output<StreamRecord<T>> output;
         private final InternalSourceReaderMetricGroup metricGroup;
         private final ProcessTimeHistogram recordProcessTime;
         @Nullable private final WatermarkGauge inputWatermarkGauge;
 
+        private final boolean ignoreRecordsProcessFailure;
+        private final Counter numDroppedRecordsOnFailure;
+
         public AsyncDataOutputToOutput(
                 Output<StreamRecord<T>> output,
                 InternalSourceReaderMetricGroup metricGroup,
                 ProcessTimeHistogram recordProcessTime,
-                @Nullable WatermarkGauge inputWatermarkGauge) {
+                @Nullable WatermarkGauge inputWatermarkGauge,
+                final boolean ignoreRecordsProcessFailure,
+                final Counter numDroppedRecordsOnFailure) {
 
             this.output = checkNotNull(output);
             this.inputWatermarkGauge = inputWatermarkGauge;
             this.recordProcessTime = recordProcessTime;
             this.metricGroup = metricGroup;
+
+            this.ignoreRecordsProcessFailure = ignoreRecordsProcessFailure;
+            this.numDroppedRecordsOnFailure = checkNotNull(numDroppedRecordsOnFailure);
         }
 
         @Override
         public void emitRecord(StreamRecord<T> streamRecord) {
             metricGroup.recordEmitted(streamRecord.getTimestamp());
 
-            recordProcessTime.markStart();
-            output.collect(streamRecord);
-            recordProcessTime.markEnd();
+            if (ignoreRecordsProcessFailure) {
+                try {
+                    recordProcessTime.markStart();
+                    output.collect(streamRecord);
+                    recordProcessTime.markEnd();
+                } catch (Throwable t) {
+                    LOG.warn(
+                            "Ignoring process record {} failure in source operator",
+                            streamRecord,
+                            t);
+                    // catch all exceptions to prevent the task from failing
+                    numDroppedRecordsOnFailure.inc();
+                }
+            } else {
+                recordProcessTime.markStart();
+                output.collect(streamRecord);
+                recordProcessTime.markEnd();
+            }
         }
 
         @Override

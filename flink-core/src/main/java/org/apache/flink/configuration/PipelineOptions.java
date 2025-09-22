@@ -116,6 +116,14 @@ public class PipelineOptions {
                                     + " the streaming system to keep track of the progress of time. They are used, for example,"
                                     + " for time based windowing.");
 
+    public static final ConfigOption<Boolean> IGNORE_RECORDS_PROCESS_FAILURE =
+            ConfigOptions.key("pipeline.ignore-records-process-failure")
+                    .booleanType()
+                    .defaultValue(false)
+                    .withDescription(
+                            "If set to true, the system will ignore records processing failures and continue processing. "
+                                    + "This may lead to data loss, but the job will keep running even if there are exceptions during record processing.");
+
     public static final ConfigOption<ClosureCleanerLevel> CLOSURE_CLEANER_LEVEL =
             key("pipeline.closure-cleaner-level")
                     .enumType(ClosureCleanerLevel.class)

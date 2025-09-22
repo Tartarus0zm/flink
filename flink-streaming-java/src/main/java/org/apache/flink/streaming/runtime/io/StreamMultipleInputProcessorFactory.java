@@ -54,6 +54,9 @@ import org.apache.flink.streaming.runtime.watermarkstatus.StatusWatermarkValve;
 import org.apache.flink.streaming.runtime.watermarkstatus.WatermarkStatus;
 import org.apache.flink.util.function.ThrowingConsumer;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.Function;
@@ -211,7 +214,9 @@ public class StreamMultipleInputProcessorFactory {
                                 ioMetricGroup.getRecordProcessTime(),
                                 inputWatermarkGauges[i],
                                 mainOperatorRecordsIn,
-                                networkRecordsIn);
+                                networkRecordsIn,
+                                executionConfig.ignoreRecordsProcessFailure(),
+                                ioMetricGroup.getNumDroppedRecordsOnFailure());
 
                 inputProcessors[i] =
                         new StreamOneInputProcessor(inputs[i], dataOutput, operatorChain);
@@ -231,7 +236,9 @@ public class StreamMultipleInputProcessorFactory {
                                         chainedSource
                                                 .getSourceTaskInput()
                                                 .getOperator()
-                                                .getSourceMetricGroup()),
+                                                .getSourceMetricGroup(),
+                                        executionConfig.ignoreRecordsProcessFailure(),
+                                        ioMetricGroup.getNumDroppedRecordsOnFailure()),
                                 operatorChain);
             } else {
                 throw new UnsupportedOperationException("Unknown input type: " + configuredInput);
@@ -247,9 +254,13 @@ public class StreamMultipleInputProcessorFactory {
      * StreamTaskNetworkInput} in two input selective processor.
      */
     private static class StreamTaskNetworkOutput<T> implements PushingAsyncDataInput.DataOutput<T> {
+        private static final Logger LOG = LoggerFactory.getLogger(StreamTaskNetworkOutput.class);
         private final Input<T> input;
 
         private final ProcessTimeHistogram recordProcessTime;
+
+        private final boolean ignoreRecordsProcessFailure;
+        private final Counter numDroppedRecordsOnFailure;
 
         private final WatermarkGauge inputWatermarkGauge;
 
@@ -265,23 +276,47 @@ public class StreamMultipleInputProcessorFactory {
                 ProcessTimeHistogram recordProcessTime,
                 WatermarkGauge inputWatermarkGauge,
                 Counter mainOperatorRecordsIn,
-                Counter networkRecordsIn) {
+                Counter networkRecordsIn,
+                final boolean ignoreRecordsProcessFailure,
+                final Counter numDroppedRecordsOnFailure) {
             this.input = checkNotNull(input);
             this.recordProcessTime = checkNotNull(recordProcessTime);
             this.inputWatermarkGauge = checkNotNull(inputWatermarkGauge);
             this.mainOperatorRecordsIn = mainOperatorRecordsIn;
             this.networkRecordsIn = networkRecordsIn;
             this.recordConsumer = RecordProcessorUtils.getRecordProcessor(input);
+
+            this.ignoreRecordsProcessFailure = ignoreRecordsProcessFailure;
+            this.numDroppedRecordsOnFailure = checkNotNull(numDroppedRecordsOnFailure);
         }
 
         @Override
         public void emitRecord(StreamRecord<T> record) throws Exception {
-            recordProcessTime.markStart();
-            recordConsumer.accept(record);
-            recordProcessTime.markEnd();
+            if (ignoreRecordsProcessFailure) {
+                try {
+                    recordProcessTime.markStart();
+                    recordConsumer.accept(record);
+                    recordProcessTime.markEnd();
 
-            mainOperatorRecordsIn.inc();
-            networkRecordsIn.inc();
+                    mainOperatorRecordsIn.inc();
+                    networkRecordsIn.inc();
+                } catch (Throwable t) {
+                    LOG.warn(
+                            "Ignoring process record {} failure in multiple input processor",
+                            record,
+                            t);
+                    // we catch Throwable here, because we want to be able to ignore
+                    // all kinds of failures
+                    numDroppedRecordsOnFailure.inc();
+                }
+            } else {
+                recordProcessTime.markStart();
+                recordConsumer.accept(record);
+                recordProcessTime.markEnd();
+
+                mainOperatorRecordsIn.inc();
+                networkRecordsIn.inc();
+            }
         }
 
         @Override
@@ -310,8 +345,16 @@ public class StreamMultipleInputProcessorFactory {
                 WatermarkGaugeExposingOutput<StreamRecord<?>> chainedSourceOutput,
                 ProcessTimeHistogram processTimeHistogram,
                 WatermarkGauge inputWatermarkGauge,
-                InternalSourceReaderMetricGroup metricGroup) {
-            super(chainedSourceOutput, metricGroup, processTimeHistogram, inputWatermarkGauge);
+                InternalSourceReaderMetricGroup metricGroup,
+                final boolean ignoreRecordsProcessFailure,
+                final Counter numDroppedRecordsOnFailure) {
+            super(
+                    chainedSourceOutput,
+                    metricGroup,
+                    processTimeHistogram,
+                    inputWatermarkGauge,
+                    ignoreRecordsProcessFailure,
+                    numDroppedRecordsOnFailure);
             this.chainedOutput = chainedSourceOutput;
         }
 

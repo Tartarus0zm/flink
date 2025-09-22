@@ -87,6 +87,8 @@ public class TaskIOMetricGroup extends ProxyMetricGroup<TaskMetricGroup> {
     private long taskStartTime;
     private long taskInitializeTime;
 
+    private final Counter numDroppedRecordsOnFailure;
+
     private final Map<IntermediateResultPartitionID, ResultPartitionBytesCounter>
             resultPartitionBytes = new HashMap<>();
 
@@ -146,6 +148,8 @@ public class TaskIOMetricGroup extends ProxyMetricGroup<TaskMetricGroup> {
 
         this.recordProcessTime =
                 histogram(MetricNames.TASK_RECORD_PROCESS_TIME, new ProcessTimeHistogram());
+
+        this.numDroppedRecordsOnFailure = counter(MetricNames.NUM_DROP_RECORDS_ON_FAILURE);
 
         this.numMailsProcessed = new SimpleCounter();
         this.mailboxThroughput =
@@ -299,6 +303,10 @@ public class TaskIOMetricGroup extends ProxyMetricGroup<TaskMetricGroup> {
 
     public ProcessTimeHistogram getRecordProcessTime() {
         return recordProcessTime;
+    }
+
+    public Counter getNumDroppedRecordsOnFailure() {
+        return numDroppedRecordsOnFailure;
     }
 
     public Meter getMailboxThroughput() {

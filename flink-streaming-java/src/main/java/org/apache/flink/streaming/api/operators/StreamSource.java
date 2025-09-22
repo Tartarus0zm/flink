@@ -21,6 +21,7 @@ import org.apache.flink.annotation.Internal;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.MetricOptions;
+import org.apache.flink.metrics.Counter;
 import org.apache.flink.runtime.metrics.ProcessTimeHistogram;
 import org.apache.flink.runtime.operators.coordination.OperatorEvent;
 import org.apache.flink.runtime.rest.handler.hotupdate.ConfigUpdateEvent;
@@ -108,6 +109,19 @@ public class StreamSource<OUT, SRC extends SourceFunction<OUT>>
                         .getIOMetricGroup()
                         .getRecordProcessTime();
 
+        boolean ignoreRecordsProcessFailure =
+                getContainingTask()
+                        .getEnvironment()
+                        .getExecutionConfig()
+                        .ignoreRecordsProcessFailure();
+
+        Counter numDroppedRecordsOnFailure =
+                getContainingTask()
+                        .getEnvironment()
+                        .getMetricGroup()
+                        .getIOMetricGroup()
+                        .getNumDroppedRecordsOnFailure();
+
         final long watermarkInterval =
                 getRuntimeContext().getExecutionConfig().getAutoWatermarkInterval();
 
@@ -120,7 +134,9 @@ public class StreamSource<OUT, SRC extends SourceFunction<OUT>>
                         recordProcessTime,
                         watermarkInterval,
                         -1,
-                        emitProgressiveWatermarks);
+                        emitProgressiveWatermarks,
+                        ignoreRecordsProcessFailure,
+                        numDroppedRecordsOnFailure);
 
         try {
             userFunction.run(ctx);
