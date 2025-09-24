@@ -53,11 +53,14 @@ import org.apache.flink.runtime.state.CheckpointStorageLoader;
 import org.apache.flink.runtime.state.StateBackend;
 import org.apache.flink.runtime.state.StateBackendLoader;
 import org.apache.flink.util.DynamicCodeLoadingException;
+import org.apache.flink.util.KubernetesCommonUtils;
 import org.apache.flink.util.SerializedValue;
+import org.apache.flink.util.YarnCommonUtils;
 
 import org.slf4j.Logger;
 
 import java.io.IOException;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -107,6 +110,13 @@ public class DefaultExecutionGraphBuilder {
         final String jobName = jobGraph.getName();
         final JobID jobId = jobGraph.getJobID();
 
+        List<URL> classpahts =
+                !YarnCommonUtils.isYarnDeploymentMode(jobManagerConfig)
+                                && !KubernetesCommonUtils.isKubernetesExecutionMode(
+                                        jobManagerConfig)
+                        ? jobGraph.getClasspaths()
+                        : Collections.emptyList();
+
         final JobInformation jobInformation =
                 new JobInformation(
                         jobId,
@@ -114,7 +124,13 @@ public class DefaultExecutionGraphBuilder {
                         jobGraph.getSerializedExecutionConfig(),
                         jobGraph.getJobConfiguration(),
                         jobGraph.getUserJarBlobKeys(),
-                        jobGraph.getClasspaths());
+                        classpahts);
+
+        log.info(
+                "Job graph classpaths {}, job information classpaths {} for {}.",
+                jobGraph.getClasspaths(),
+                jobInformation.getRequiredClasspathURLs(),
+                jobInformation);
 
         final int executionHistorySizeLimit =
                 jobManagerConfig.getInteger(JobManagerOptions.MAX_ATTEMPTS_HISTORY_SIZE);

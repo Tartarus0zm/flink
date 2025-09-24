@@ -32,6 +32,7 @@ import static org.apache.flink.configuration.description.TextElement.text;
 @PublicEvolving
 public class DeploymentOptions {
     public static final String K8S_PREFIX = "kubernetes";
+    public static final String YARN_PREFIX = "yarn";
 
     public static final ConfigOption<String> TARGET =
             key("execution.target")

@@ -89,6 +89,10 @@ public class ApplicationDispatcherGatewayServiceFactory
             JobGraphWriter jobGraphWriter,
             JobResultStore jobResultStore) {
 
+        // Replace the old path with a new one to prevent path changes caused by container
+        // switching.
+        recoveredJobs.forEach(jobGraph -> jobGraph.setClasspaths(application.getClasspaths()));
+
         final List<JobID> recoveredJobIds = getRecoveredJobIds(recoveredJobs);
 
         final Dispatcher dispatcher;
