@@ -34,6 +34,7 @@ import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.function.SerializableSupplier;
 
 import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.OffsetResetStrategy;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
 import org.slf4j.Logger;
@@ -113,7 +114,8 @@ public class KafkaSourceBuilder<OUT> {
 
     KafkaSourceBuilder() {
         this.subscriber = null;
-        this.startingOffsetsInitializer = OffsetsInitializer.earliest();
+        this.startingOffsetsInitializer =
+                OffsetsInitializer.committedOffsets(OffsetResetStrategy.LATEST);
         this.stoppingOffsetsInitializer = new NoStoppingOffsetsInitializer();
         this.boundedness = Boundedness.CONTINUOUS_UNBOUNDED;
         this.deserializationSchema = null;
