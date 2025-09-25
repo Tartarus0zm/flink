@@ -130,4 +130,21 @@ public class KafkaOptions {
 			.defaultValue("FlinkKafkaConsumer010")
 			.withDescription("We provided a unified kafka consumer api for user, this consumer is a proxy for kafka consumer." +
 				"default is low level consumer.");
+
+	public static final ConfigOption<String> CONSUME_OFFSET_STRATEGY =
+		ConfigOptions.key(ConfigConstants.DEFAULT_DYNAMIC_CONF_PREFIX + ".kwai.kafka.consumer.offset.strategy")
+			.stringType()
+			.noDefaultValue()
+			.withDescription("The offset strategy for the Kafka consumer. Supported values are:\n" +
+				" - 'latest': Start consuming from the latest offset.\n" +
+				" - 'earliest': Start consuming from the earliest offset available in the topic.\n" +
+				" - '<timestamp_ms>': Start consuming from the offset closest to the given timestamp in milliseconds.\n");
+
+	public static final ConfigOption<Boolean> ENABLE_CHECKPOINT_REQUIREMENT_FOR_OFFSET_STRATEGY =
+		ConfigOptions.key(ConfigConstants.DEFAULT_DYNAMIC_CONF_PREFIX + ".kafka.offset.strategy.checkpoint.check")
+			.booleanType()
+			.defaultValue(true)
+			.withDescription("Whether to enable the checkpoint requirement check when setting the offset strategy " +
+				"for Kafka consumer. If set to false, users can configure offset strategies without enabling checkpoint.");
+
 }

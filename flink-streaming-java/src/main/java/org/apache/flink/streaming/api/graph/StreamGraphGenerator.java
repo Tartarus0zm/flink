@@ -25,6 +25,7 @@ import org.apache.flink.api.common.typeutils.TypeSerializer;
 import org.apache.flink.api.dag.Transformation;
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.KafkaOptions;
 import org.apache.flink.runtime.jobgraph.SavepointRestoreSettings;
 import org.apache.flink.runtime.jobgraph.ScheduleMode;
 import org.apache.flink.runtime.state.KeyGroupRangeAssignment;
@@ -49,6 +50,7 @@ import org.apache.flink.streaming.api.transformations.TwoInputTransformation;
 import org.apache.flink.streaming.api.transformations.UnionTransformation;
 import org.apache.flink.streaming.util.KafkaUtils;
 
+import org.apache.flink.util.ReflectionUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -604,6 +606,8 @@ public class StreamGraphGenerator {
 					((InputFormatOperatorFactory<T>) source.getOperatorFactory()).getInputFormat());
 		}
 
+		applyConsumeOffsetStrategy(source);
+
 		int parallelism = computeSourceParallelism(source);
 		streamGraph.setParallelism(source.getId(), parallelism);
 		streamGraph.setMaxParallelism(source.getId(), source.getMaxParallelism());
@@ -862,5 +866,42 @@ public class StreamGraphGenerator {
 			FLINK_KAFKA_HIGH_LEVEL_CONSUMER_CLASS_NAME.equals(sourceClassName) ||
 			FLINK_KAFKA_UNIFIED_CONSUMER_CLASS_NAME.equals(sourceClassName)) &&
 			executionConfig.getKafkaConfig().isSourceParallelismNormalization();
+	}
+
+	private <T> void applyConsumeOffsetStrategy(SourceTransformation<T> source) {
+		String strategy = executionConfig.getDynamicConf(KafkaOptions.CONSUME_OFFSET_STRATEGY.key());
+		if (strategy == null) {
+			return;
+		}
+		SourceFunction<T> sourceFunction = source.getOperator().getUserFunction();
+		String sourceClassName = sourceFunction.getClass().getSimpleName();
+		// only support kafka consumer 010 and kafka unified consumer used low level consumer.
+		// if kafka unified consumer used high level consumer, it will throw exception.
+		boolean isSupportedKafkaClass =
+				FLINK_KAFKA_CONSUMER010_CLASS_NAME.equals(sourceClassName) ||
+				FLINK_KAFKA_UNIFIED_CONSUMER_CLASS_NAME.equals(sourceClassName);
+
+		if (!isSupportedKafkaClass) {
+			throw new RuntimeException(
+				sourceClassName + " does not support consuming from a specific offset strategy.");
+		}
+
+		try {
+			switch (strategy) {
+				case "earliest":
+					ReflectionUtil.invokeMethod(sourceFunction, "setStartFromEarliest");
+					break;
+				case "latest":
+					ReflectionUtil.invokeMethod(sourceFunction, "setStartFromLatest");
+					break;
+				default:
+					ReflectionUtil.invokeMethod(sourceFunction, "setStartFromTimestamp",
+						Long.parseLong(strategy));
+			}
+		} catch (Throwable e) {
+			throw new RuntimeException(
+				"Failed to apply consume offset strategy '" + strategy +
+					"' on instance of " + sourceClassName, e);
+		}
 	}
 }

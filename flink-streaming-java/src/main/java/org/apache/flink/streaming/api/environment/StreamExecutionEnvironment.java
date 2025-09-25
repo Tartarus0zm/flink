@@ -95,6 +95,8 @@ import org.apache.flink.util.StringUtils;
 import org.apache.flink.util.WrappingRuntimeException;
 
 import com.esotericsoftware.kryo.Serializer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.io.Serializable;
@@ -122,6 +124,7 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
  */
 @Public
 public class StreamExecutionEnvironment {
+	private static final Logger LOG = LoggerFactory.getLogger(StreamExecutionEnvironment.class);
 
 	/** The default name to use for a streaming job if no other name has been specified. */
 	public static final String DEFAULT_JOB_NAME = "Flink Streaming Job";
@@ -1917,6 +1920,17 @@ public class StreamExecutionEnvironment {
 	private StreamGraphGenerator getStreamGraphGenerator() {
 		if (transformations.size() <= 0) {
 			throw new IllegalStateException("No operators defined in streaming topology. Cannot execute.");
+		}
+		boolean checkpointEnabled = checkpointCfg.isCheckpointingEnabled();
+		Boolean checkpointRequirementEnabled = configuration.get(KafkaOptions.ENABLE_CHECKPOINT_REQUIREMENT_FOR_OFFSET_STRATEGY);
+		String consumeOffsetStrategy = configuration.get(KafkaOptions.CONSUME_OFFSET_STRATEGY);
+		LOG.info("checkpointRequirementEnabled: {}, checkpointEnabled: {}, consumeOffsetStrategy is {}.",
+			checkpointRequirementEnabled, checkpointEnabled, consumeOffsetStrategy);
+		if (checkpointRequirementEnabled && !checkpointEnabled && consumeOffsetStrategy != null) {
+			throw new IllegalArgumentException(
+				"Checkpoint is disabled, but a consumeOffsetStrategy is configured. " +
+				"If you're aware of the risk, you may disable the checkpoint check."
+			);
 		}
 		return new StreamGraphGenerator(transformations, config, checkpointCfg)
 			.setStateBackend(defaultStateBackend)

@@ -20,6 +20,7 @@ package org.apache.flink.util;
 
 import org.apache.flink.annotation.Internal;
 
+import java.lang.reflect.Method;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.util.Arrays;
@@ -270,5 +271,42 @@ public final class ReflectionUtil {
 	 */
 	private ReflectionUtil() {
 		throw new RuntimeException();
+	}
+
+	/**
+	 * Uses reflection to invoke a method on the given target object.
+	 *
+	 * @param target      the object to invoke the method on
+	 * @param methodName  the name of the method
+	 * @param args        the arguments to pass to the method
+	 */
+	public static void invokeMethod(Object target, String methodName, Object... args)
+		throws ReflectiveOperationException {
+		Class<?>[] paramTypes = Arrays.stream(args)
+			.map(arg -> arg == null ? Object.class : wrapToPrimitive(arg.getClass()))
+			.toArray(Class<?>[]::new);
+
+		Method method = target.getClass().getMethod(methodName, paramTypes);
+		method.setAccessible(true);
+		method.invoke(target, args);
+	}
+
+	/**
+	 * Maps wrapper classes to their corresponding primitive types.
+	 * Returns the original class if not a wrapper.
+	 *
+	 * @param clazz the input class
+	 * @return the primitive class if applicable, otherwise {@code clazz}
+	 */
+	private static Class<?> wrapToPrimitive(Class<?> clazz) {
+		if (clazz == Boolean.class) return boolean.class;
+		if (clazz == Byte.class) return byte.class;
+		if (clazz == Short.class) return short.class;
+		if (clazz == Integer.class) return int.class;
+		if (clazz == Long.class) return long.class;
+		if (clazz == Float.class) return float.class;
+		if (clazz == Double.class) return double.class;
+		if (clazz == Character.class) return char.class;
+		return clazz;
 	}
 }
