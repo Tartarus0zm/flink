@@ -28,6 +28,7 @@ import org.apache.flink.runtime.jobgraph.SavepointConfigOptions;
 import org.apache.flink.streaming.api.datastream.DataStream;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
 import org.apache.flink.streaming.api.functions.sink.SinkFunction;
+import org.apache.flink.streaming.api.graph.StreamGraph;
 import org.apache.flink.streaming.connectors.kafka.partitioner.FlinkKafkaPartitioner;
 import org.apache.flink.table.api.TableResult;
 import org.apache.flink.table.api.bridge.java.StreamTableEnvironment;
@@ -96,6 +97,8 @@ public class KafkaTableITCase extends KafkaTableTestBase {
         // we have to use single parallelism,
         // because we will count the messages in sink to terminate the job
         env.setParallelism(1);
+
+        tEnv.getConfig().set(TableConfigOptions.SOURCE_PARALLELISM, 2);
     }
 
     @Test
@@ -167,7 +170,11 @@ public class KafkaTableITCase extends KafkaTableTestBase {
         result.addSink(sink).setParallelism(1);
 
         try {
-            env.execute("Job_2");
+            StreamGraph streamGraph = env.getStreamGraph();
+            for (Integer sourceID : streamGraph.getSourceIDs()) {
+                assertThat(streamGraph.getStreamNode(sourceID).getParallelism()).isEqualTo(2);
+            }
+            env.execute(streamGraph);
         } catch (Throwable e) {
             // we have to use a specific exception to indicate the job is finished,
             // because the registered Kafka source is infinite.

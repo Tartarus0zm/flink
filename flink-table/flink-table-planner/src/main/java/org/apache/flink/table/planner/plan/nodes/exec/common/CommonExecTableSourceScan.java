@@ -30,6 +30,7 @@ import org.apache.flink.streaming.api.functions.source.ParallelSourceFunction;
 import org.apache.flink.streaming.api.functions.source.SourceFunction;
 import org.apache.flink.streaming.api.operators.StreamSource;
 import org.apache.flink.streaming.api.transformations.LegacySourceTransformation;
+import org.apache.flink.table.api.config.TableConfigOptions;
 import org.apache.flink.table.connector.ProviderContext;
 import org.apache.flink.table.connector.source.DataStreamScanProvider;
 import org.apache.flink.table.connector.source.InputFormatProvider;
@@ -105,6 +106,9 @@ public abstract class CommonExecTableSourceScan extends ExecNodeBase<RowData>
                         planner.getFlinkContext(), ShortcutUtils.unwrapTypeFactory(planner));
         ScanTableSource.ScanRuntimeProvider provider =
                 tableSource.getScanRuntimeProvider(ScanRuntimeProviderContext.INSTANCE);
+        Optional<Integer> sourceParallelismOptional =
+                env.getConfiguration().getOptional(TableConfigOptions.SOURCE_PARALLELISM);
+
         if (provider instanceof SourceFunctionProvider) {
             final SourceFunctionProvider sourceFunctionProvider = (SourceFunctionProvider) provider;
             final SourceFunction<RowData> function = sourceFunctionProvider.createSourceFunction();
@@ -115,6 +119,7 @@ public abstract class CommonExecTableSourceScan extends ExecNodeBase<RowData>
                             sourceFunctionProvider.isBounded(),
                             meta.getName(),
                             outputTypeInfo);
+            sourceParallelismOptional.ifPresent(transformation::setParallelism);
             return meta.fill(transformation);
         } else if (provider instanceof InputFormatProvider) {
             final InputFormat<RowData, ?> inputFormat =
@@ -122,6 +127,7 @@ public abstract class CommonExecTableSourceScan extends ExecNodeBase<RowData>
             final Transformation<RowData> transformation =
                     createInputFormatTransformation(
                             env, inputFormat, outputTypeInfo, meta.getName());
+            sourceParallelismOptional.ifPresent(transformation::setParallelism);
             return meta.fill(transformation);
         } else if (provider instanceof SourceProvider) {
             final Source<RowData, ?, ?> source = ((SourceProvider) provider).createSource();
@@ -133,6 +139,7 @@ public abstract class CommonExecTableSourceScan extends ExecNodeBase<RowData>
                                     meta.getName(),
                                     outputTypeInfo)
                             .getTransformation();
+            sourceParallelismOptional.ifPresent(transformation::setParallelism);
             return meta.fill(transformation);
         } else if (provider instanceof DataStreamScanProvider) {
             Transformation<RowData> transformation =
@@ -141,6 +148,7 @@ public abstract class CommonExecTableSourceScan extends ExecNodeBase<RowData>
                             .getTransformation();
             meta.fill(transformation);
             transformation.setOutputType(outputTypeInfo);
+            sourceParallelismOptional.ifPresent(transformation::setParallelism);
             return transformation;
         } else if (provider instanceof TransformationScanProvider) {
             final Transformation<RowData> transformation =
@@ -148,6 +156,7 @@ public abstract class CommonExecTableSourceScan extends ExecNodeBase<RowData>
                             .createTransformation(createProviderContext(config));
             meta.fill(transformation);
             transformation.setOutputType(outputTypeInfo);
+            sourceParallelismOptional.ifPresent(transformation::setParallelism);
             return transformation;
         } else {
             throw new UnsupportedOperationException(

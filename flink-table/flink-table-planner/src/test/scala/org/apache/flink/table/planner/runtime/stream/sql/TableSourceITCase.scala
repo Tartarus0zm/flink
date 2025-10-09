@@ -21,6 +21,7 @@ import org.apache.flink.api.scala._
 import org.apache.flink.core.testutils.FlinkMatchers.containsCause
 import org.apache.flink.table.api.TableException
 import org.apache.flink.table.api.bridge.scala._
+import org.apache.flink.table.api.config.TableConfigOptions
 import org.apache.flink.table.planner.factories.TestValuesTableFactory
 import org.apache.flink.table.planner.runtime.utils.{StreamingTestBase, TestData, TestingAppendSink, TestingRetractSink}
 import org.apache.flink.table.planner.utils._
@@ -110,12 +111,16 @@ class TableSourceITCase extends StreamingTestBase {
 
   @Test
   def testSimpleProject(): Unit = {
+    tEnv.getConfig.set(TableConfigOptions.SOURCE_PARALLELISM, Int.box(2))
     val result = tEnv.sqlQuery("SELECT a, c FROM MyTable").toAppendStream[Row]
     val sink = new TestingAppendSink
     result.addSink(sink)
+
+    val graph = env.getStreamGraph(false)
+    graph.getSourceIDs.forEach(id => assertTrue(graph.getStreamNode(id).getParallelism == 2))
     env.execute()
 
-    val expected = Seq("1,Hi", "2,Hello", "3,Hello world")
+    val expected = Seq("1,Hi", "1,Hi", "2,Hello", "2,Hello", "3,Hello world", "3,Hello world")
     assertEquals(expected.sorted, sink.getAppendResults.sorted)
   }
 
@@ -197,6 +202,7 @@ class TableSourceITCase extends StreamingTestBase {
 
   @Test
   def testInputFormatSource(): Unit = {
+    tEnv.getConfig.set(TableConfigOptions.SOURCE_PARALLELISM, Int.box(2))
     val dataId = TestValuesTableFactory.registerData(TestData.smallData3)
     tEnv.executeSql(
       s"""
@@ -215,6 +221,9 @@ class TableSourceITCase extends StreamingTestBase {
     val result = tEnv.sqlQuery("SELECT a, c FROM MyInputFormatTable").toAppendStream[Row]
     val sink = new TestingAppendSink
     result.addSink(sink)
+
+    val graph = env.getStreamGraph(false)
+    graph.getSourceIDs.forEach(id => assertTrue(graph.getStreamNode(id).getParallelism == 2))
     env.execute()
 
     val expected = Seq("1,Hi", "2,Hello", "3,Hello world")

@@ -147,6 +147,12 @@ public class TableConfigOptions {
                     .defaultValue(true)
                     .withDescription("Whether to enable the rule of operator transpose");
 
+    public static final ConfigOption<Integer> SOURCE_PARALLELISM =
+            key(KWAI_TABLE_CONF_PREFIX + "source.parallelism")
+                    .intType()
+                    .noDefaultValue()
+                    .withDescription("Set the parallelism of source operator");
+
     // ------------------------------------------------------------------------------------------
     // Options for plan handling
     // ------------------------------------------------------------------------------------------
