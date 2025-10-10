@@ -21,6 +21,7 @@ import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.operators.MailboxExecutor;
 import org.apache.flink.api.common.operators.ProcessingTimeService;
 import org.apache.flink.api.common.serialization.SerializationSchema;
+import org.apache.flink.api.common.time.Time;
 import org.apache.flink.api.connector.sink2.Sink;
 import org.apache.flink.connector.base.DeliveryGuarantee;
 import org.apache.flink.connector.kafka.MetricUtil;
@@ -29,6 +30,8 @@ import org.apache.flink.metrics.Counter;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.metrics.groups.SinkWriterMetricGroup;
 import org.apache.flink.runtime.checkpoint.CheckpointIDCounter;
+import org.apache.flink.runtime.metrics.MetricNames;
+import org.apache.flink.runtime.metrics.gauge.IntervalRecordLatency;
 import org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaMetricMutableWrapper;
 import org.apache.flink.util.FlinkRuntimeException;
 
@@ -83,7 +86,7 @@ class KafkaWriter<IN>
     private final Properties kafkaProducerConfig;
     private final String transactionalIdPrefix;
     private final KafkaRecordSerializationSchema<IN> recordSerializer;
-    private final Callback deliveryCallback;
+    private Callback deliveryCallback;
     private final KafkaRecordSerializationSchema.KafkaSinkContext kafkaSinkContext;
     private volatile Exception asyncProducerException;
     private final Map<String, KafkaMetricMutableWrapper> previouslyCreatedMetrics = new HashMap<>();
@@ -115,6 +118,10 @@ class KafkaWriter<IN>
     private final boolean logFailuresOnly;
 
     protected volatile long producerDropRecords;
+
+    private final Sink.InitContext sinkInitContext;
+
+    protected volatile IntervalRecordLatency producerSendLatency;
 
     /**
      * Constructor creating a kafka writer.
@@ -148,11 +155,6 @@ class KafkaWriter<IN>
         this.transactionalIdPrefix = checkNotNull(transactionalIdPrefix, "transactionalIdPrefix");
         this.recordSerializer = checkNotNull(recordSerializer, "recordSerializer");
         checkNotNull(sinkInitContext, "sinkInitContext");
-        this.deliveryCallback =
-                new WriterCallback(
-                        sinkInitContext.getMailboxExecutor(),
-                        sinkInitContext.<RecordMetadata>metadataConsumer().orElse(null),
-                        logFailuresOnly);
         this.disabledMetrics =
                 kafkaProducerConfig.containsKey(KEY_DISABLE_METRICS)
                                 && Boolean.parseBoolean(
@@ -198,6 +200,7 @@ class KafkaWriter<IN>
         }
         this.logFailuresOnly = logFailuresOnly;
         this.sendWithUnlimitedRetry = sendWithUnlimitedRetry;
+        this.sinkInitContext = sinkInitContext;
 
         initFlinkMetrics();
         registerPartitionDiscovery();
@@ -209,6 +212,12 @@ class KafkaWriter<IN>
         final ProducerRecord<byte[], byte[]> record =
                 recordSerializer.serialize(element, kafkaSinkContext, context.timestamp());
         if (record != null) {
+            deliveryCallback =
+                    new WriterCallback(
+                            sinkInitContext.getMailboxExecutor(),
+                            sinkInitContext.<RecordMetadata>metadataConsumer().orElse(null),
+                            logFailuresOnly,
+                            System.nanoTime());
             if (sendWithUnlimitedRetry) {
                 currentProducer.sendWithUnlimitedRetry(record, deliveryCallback);
             } else {
@@ -375,6 +384,10 @@ class KafkaWriter<IN>
 
     private void initFlinkMetrics() {
         metricGroup.setCurrentSendTimeGauge(this::computeSendTime);
+        producerSendLatency =
+                metricGroup.gauge(
+                        MetricNames.KAFKA_PRODUCER_SEND_LATENCY, new IntervalRecordLatency(128));
+        metricGroup.gauge(MetricNames.KAFKA_PRODUCER_DROP_RECORDS, () -> producerDropRecords);
         registerMetricSync();
     }
 
@@ -468,18 +481,24 @@ class KafkaWriter<IN>
         private final MailboxExecutor mailboxExecutor;
         @Nullable private final Consumer<RecordMetadata> metadataConsumer;
         private final boolean logFailuresOnly;
+        private long startNanoTime;
 
         public WriterCallback(
                 MailboxExecutor mailboxExecutor,
                 @Nullable Consumer<RecordMetadata> metadataConsumer,
-                boolean logFailuresOnly) {
+                boolean logFailuresOnly,
+                long startNanoTime) {
             this.mailboxExecutor = mailboxExecutor;
             this.metadataConsumer = metadataConsumer;
             this.logFailuresOnly = logFailuresOnly;
+            this.startNanoTime = startNanoTime;
         }
 
         @Override
         public void onCompletion(RecordMetadata metadata, Exception exception) {
+            long sendDuration = (System.nanoTime() - startNanoTime) / Time.NANOS_PER_MILLISECOND;
+            producerSendLatency.update(sendDuration);
+
             if (exception != null) {
                 FlinkKafkaInternalProducer<byte[], byte[]> producer =
                         KafkaWriter.this.currentProducer;

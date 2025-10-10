@@ -161,4 +161,6 @@ public class MetricNames {
     public static final String KAFKA_SOURCE_OUT_OF_ORDER_LATENCY = "kafkaSourceOutOfOrderLatency";
     public static final String KAFKA_SOURCE_OUT_OF_ORDER_LATENCY_DISTRIBUTIONS =
             "kafkaSourceOutOfOrderLatencyDistributions";
+    public static final String KAFKA_PRODUCER_SEND_LATENCY = "producerSendLatency";
+    public static final String KAFKA_PRODUCER_DROP_RECORDS = "ProducerDropRecords";
 }
