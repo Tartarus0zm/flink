@@ -103,10 +103,13 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
     protected static final Logger LOG = LoggerFactory.getLogger(FlinkHighLevelKafkaConsumer.class);
 
     private static final int MAX_ABNORMAL_COMMIT_NUM = 3;
-    private static final int MAX_COMMIT_RETRIES = 3;
     private static final String OFFSETS_STATE_NAME = "topic-partition-offset-states";
     public static final String BYTE_ARRAY_DESERIALIZER =
             "org.apache.kafka.common.serialization.ByteArrayDeserializer";
+    public static final String CONFIG_OFFSET_COMMIT_RETRY_NUM =
+            "kwai.kafka.offset.commit.retry.num";
+    public static final String CONFIG_OFFSET_COMMIT_WAIT_TIMEOUT =
+            "kwai.kafka.offset.commit.wait.timeout";
 
     private static final String NULL_DECRYPTOR = "Decryptor is null for topic ";
 
@@ -129,6 +132,8 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
                     Tuple2<Map<TopicPartition, OffsetAndMetadata>, KafkaCommitCallback>>
             nextOffsetsToCommit;
     private int abnormalCommitNum = 0;
+    private int maxCommitRetries = 3;
+    private long commitOffsetWaitTimeout = 10 * 1000L;
 
     private final String topic;
     private final Properties properties;
@@ -176,6 +181,10 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
         this.properties = props;
         this.nextOffsetsToCommit = new AtomicReference<>();
         this.conf = GlobalConfiguration.loadConfiguration();
+        this.maxCommitRetries =
+                Integer.parseInt(props.getProperty(CONFIG_OFFSET_COMMIT_RETRY_NUM, "3"));
+        this.commitOffsetWaitTimeout =
+                Long.parseLong(props.getProperty(CONFIG_OFFSET_COMMIT_WAIT_TIMEOUT, "10000"));
     }
 
     public FlinkHighLevelKafkaConsumer(
@@ -309,57 +318,53 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
     public void run(SourceContext<T> sourceContext) throws Exception {
         this.checkpointLock = sourceContext.getCheckpointLock();
 
-        try {
-            // TODO: Use the producer and consumer model.
-            long emitCounter = 0;
-            while (running && commitOffsetSuccess) {
-                // Ensure to be in the same kafka thread, or kafka client will throw exception.
-                if (!commitInProgress) {
-                    final Tuple2<Map<TopicPartition, OffsetAndMetadata>, KafkaCommitCallback>
-                            commitOffsetsAndCallback = nextOffsetsToCommit.get();
-                    if (commitOffsetsAndCallback != null) {
-                        commitInProgress = true;
-                        // We can consider the sync way which is fast to detect the failure
-                        // but may slow in normal case.
-                        consumer.commitAsync(
-                                commitOffsetsAndCallback.f0,
-                                new CommitCallback(commitOffsetsAndCallback.f1));
-                        LOG.info("Begin to commitAsync kafka's offset.");
-                    }
-                }
-
-                ConsumerRecords<byte[], byte[]> records = consumer.poll(1000);
-                for (TopicPartition partition : records.partitions()) {
-                    List<ConsumerRecord<byte[], byte[]>> partitionRecords =
-                            records.records(partition);
-                    for (ConsumerRecord<byte[], byte[]> record : partitionRecords) {
-                        synchronized (checkpointLock) {
-                            if (running) {
-                                sourceContext.collect(
-                                        deserializer.deserialize(decryptRecordValue(record)));
-                                subscribedPartitionStates.put(partition, record.offset() + 1);
-                            }
-                        }
-                        if (emitCounter++ % 100 == 0 && record.timestamp() != 0) {
-                            kafkaToFlinkRecordLatency.update(
-                                    System.currentTimeMillis() - record.timestamp());
+        // TODO: Use the producer and consumer model.
+        long emitCounter = 0;
+        while (running && commitOffsetSuccess) {
+            // Ensure to be in the same kafka thread, or kafka client will throw exception.
+            if (!commitInProgress) {
+                final Tuple2<Map<TopicPartition, OffsetAndMetadata>, KafkaCommitCallback>
+                        commitOffsetsAndCallback = nextOffsetsToCommit.get();
+                if (commitOffsetsAndCallback != null) {
+                    if (failCommitTimes.get() > 0) {
+                        try {
+                            Thread.sleep(commitOffsetWaitTimeout);
+                        } catch (Throwable ignore) {
                         }
                     }
+                    commitInProgress = true;
+                    // We can consider the sync way which is fast to detect the failure
+                    // but may slow in normal case.
+                    consumer.commitAsync(
+                            commitOffsetsAndCallback.f0,
+                            new CommitCallback(commitOffsetsAndCallback.f1));
+                    LOG.info("Begin to commitAsync kafka's offset.");
                 }
             }
 
-            if (!commitOffsetSuccess) {
-                throw new RuntimeException(
-                        "Fail the task when failing to commit kafka's offset. "
-                                + "The restarted task will restore the committed kafka offset.");
+            ConsumerRecords<byte[], byte[]> records = consumer.poll(1000);
+            for (TopicPartition partition : records.partitions()) {
+                List<ConsumerRecord<byte[], byte[]>> partitionRecords = records.records(partition);
+                for (ConsumerRecord<byte[], byte[]> record : partitionRecords) {
+                    synchronized (checkpointLock) {
+                        if (running) {
+                            sourceContext.collect(
+                                    deserializer.deserialize(decryptRecordValue(record)));
+                            subscribedPartitionStates.put(partition, record.offset() + 1);
+                        }
+                    }
+                    if (emitCounter++ % 100 == 0 && record.timestamp() != 0) {
+                        kafkaToFlinkRecordLatency.update(
+                                System.currentTimeMillis() - record.timestamp());
+                    }
+                }
             }
-        } finally {
-            try {
-                // make sure the KafkaConsumer is closed
-                consumer.close();
-            } catch (Throwable t) {
-                LOG.warn("Error while closing Kafka consumer", t);
-            }
+        }
+
+        if (!commitOffsetSuccess) {
+            throw new RuntimeException(
+                    "Fail the task when failing to commit kafka's offset. "
+                            + "The restarted task will restore the committed kafka offset.");
         }
     }
 
@@ -705,6 +710,14 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
         cancel();
         Exception exception = null;
         try {
+            // make sure the KafkaConsumer is closed
+            if (consumer != null) {
+                consumer.close();
+            }
+        } catch (Throwable t) {
+            LOG.warn("Error while closing Kafka consumer", t);
+        }
+        try {
             super.close();
         } catch (Exception e) {
             exception = ExceptionUtils.firstOrSuppressed(e, exception);
@@ -733,7 +746,7 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
 
             if (ex != null) {
                 int failTimes = failCommitTimes.addAndGet(1);
-                if (failTimes >= MAX_COMMIT_RETRIES) {
+                if (failTimes >= maxCommitRetries) {
                     LOG.warn(
                             "Committing offsets to Kafka failed. This does not compromise Flink's checkpoints.",
                             ex);
