@@ -50,6 +50,7 @@ import org.apache.flink.runtime.checkpoint.CheckpointsCleaner;
 import org.apache.flink.runtime.checkpoint.CompletedCheckpoint;
 import org.apache.flink.runtime.checkpoint.CompletedCheckpointStore;
 import org.apache.flink.runtime.checkpoint.TaskStateSnapshot;
+import org.apache.flink.runtime.client.JobExecutionException;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.deployment.TaskDeploymentDescriptorFactory;
@@ -106,6 +107,7 @@ import org.apache.flink.runtime.scheduler.strategy.SchedulingExecutionVertex;
 import org.apache.flink.runtime.scheduler.strategy.SchedulingTopology;
 import org.apache.flink.runtime.state.KeyGroupRange;
 import org.apache.flink.runtime.state.KeyGroupRangeAssignment;
+import org.apache.flink.runtime.update.TaskStateListener;
 import org.apache.flink.runtime.util.BoundedFIFOQueue;
 import org.apache.flink.runtime.util.IntArrayList;
 import org.apache.flink.util.ExceptionUtils;
@@ -113,6 +115,7 @@ import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.IterableUtils;
 import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.concurrent.FutureUtils;
+import org.apache.flink.util.function.SupplierWithException;
 
 import org.slf4j.Logger;
 
@@ -135,12 +138,15 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
 import static org.apache.flink.configuration.ExecutionOptions.GREYSCALE_UPDATE_FORCE_RESTART_WORKER;
+import static org.apache.flink.runtime.checkpoint.CheckpointCoordinator.DEFAULT_CHECKPOINT_TIMEOUT;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 import static org.apache.flink.util.Preconditions.checkState;
 
@@ -159,7 +165,7 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
 
     protected final InputsLocationsRetriever inputsLocationsRetriever;
 
-    private final CompletedCheckpointStore completedCheckpointStore;
+    private final List<TaskStateListener> taskStateListeners = new ArrayList<>();
 
     private final CheckpointsCleaner checkpointsCleaner;
 
@@ -198,6 +204,10 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
     protected boolean isAllTasksRunningOrFinished = false;
 
     private final boolean alwaysRestartTaskManager;
+    private final SupplierWithException<CompletedCheckpointStore, JobExecutionException>
+            completedCheckpointStoreSupplier;
+    private CompletedCheckpointStore completedCheckpointStore;
+    private AtomicInteger runningTasksCounter = null;
 
     public SchedulerBase(
             final Logger log,
@@ -229,13 +239,15 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
                 jobMasterConfiguration.get(BlocklistOptions.BLOCKLIST_RESOURCE_TIMEOUT_DURATION);
 
         this.checkpointsCleaner = checkpointsCleaner;
-        this.completedCheckpointStore =
-                SchedulerUtils.createCompletedCheckpointStoreIfCheckpointingIsEnabled(
-                        jobGraph,
-                        jobMasterConfiguration,
-                        checkNotNull(checkpointRecoveryFactory),
-                        ioExecutor,
-                        log);
+        this.completedCheckpointStoreSupplier =
+                () ->
+                        SchedulerUtils.createCompletedCheckpointStoreIfCheckpointingIsEnabled(
+                                jobGraph,
+                                jobMasterConfiguration,
+                                checkNotNull(checkpointRecoveryFactory),
+                                ioExecutor,
+                                log);
+        this.completedCheckpointStore = completedCheckpointStoreSupplier.get();
         this.checkpointIdCounter =
                 SchedulerUtils.createCheckpointIDCounterIfCheckpointingIsEnabled(
                         jobGraph, checkNotNull(checkpointRecoveryFactory));
@@ -827,6 +839,29 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
 
     @Override
     public CompletableFuture<Void> closeAsync() {
+        return closeAsyncInternal(
+                (graph, cause) -> {
+                    executionGraph.suspend(
+                            cause,
+                            doubleCheckAllTasksRunningOrFinished() ? !jobRecoveryEnabled : true);
+                    operatorCoordinatorHandler.disposeAllOperatorCoordinators();
+                },
+                this::shutDownCheckpointServices);
+    }
+
+    public CompletableFuture<Void> cancelAllTasksAndCloseAsync() {
+        // This method is used to cancel all tasks and then suspend ExecutionGraph.
+        return closeAsyncInternal(
+                ExecutionGraph::cancelAllTasksAndSuspend,
+                jobStatus -> {
+                    operatorCoordinatorHandler.disposeAllOperatorCoordinators();
+                    shutDownCheckpointServices(jobStatus);
+                });
+    }
+
+    private CompletableFuture<Void> closeAsyncInternal(
+            BiConsumer<ExecutionGraph, Throwable> suspendExecutionGraphFunction,
+            Consumer<JobStatus> checkpointServicesShutdownFunction) {
         mainThreadExecutor.assertRunningInMainThread();
 
         final FlinkException cause = new FlinkException("Scheduler is being stopped.");
@@ -836,7 +871,8 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
                         executionGraph
                                 .getTerminationFuture()
                                 .thenAcceptAsync(
-                                        this::shutDownCheckpointServices, getMainThreadExecutor()),
+                                        checkpointServicesShutdownFunction,
+                                        getMainThreadExecutor()),
                         checkpointsCleaner::closeAsync,
                         getMainThreadExecutor());
 
@@ -844,9 +880,7 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
 
         incrementVersionsOfAllVertices();
         cancelAllPendingSlotRequestsInternal();
-        executionGraph.suspend(
-                cause, doubleCheckAllTasksRunningOrFinished() ? !jobRecoveryEnabled : true);
-        operatorCoordinatorHandler.disposeAllOperatorCoordinators();
+        suspendExecutionGraphFunction.accept(executionGraph, cause);
         return checkpointServicesShutdownFuture;
     }
 
@@ -928,12 +962,74 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
 
         final ExecutionAttemptID attemptId = taskExecutionState.getID();
         final Execution execution = executionGraph.getRegisteredExecutions().get(attemptId);
-        if (execution != null && executionGraph.updateState(taskExecutionState)) {
-            onTaskExecutionStateUpdate(execution, taskExecutionState);
-            return true;
+
+        if (execution != null) {
+            ExecutionState originalState = execution.getState();
+            if (executionGraph.updateState(taskExecutionState)) {
+                onTaskExecutionStateUpdate(execution, taskExecutionState);
+                checkRunningTasks(taskExecutionState.getExecutionState(), originalState);
+                return true;
+            } else {
+                return false;
+            }
         }
 
         return false;
+    }
+
+    /**
+     * Register task state listener which used for hot-update monitored.
+     *
+     * @param listener which is registered to notify tasks state has been switched.
+     */
+    public void registerTaskStateListener(TaskStateListener listener) {
+        taskStateListeners.add(listener);
+    }
+
+    protected void checkRunningTasks(ExecutionState targetState, ExecutionState originalState) {
+        if (!equalsToRunningState(originalState) && equalsToRunningState(targetState)) {
+            // transition to running state
+            if (runningTasksCounter == null) {
+                generateRunningTasksCounter();
+            } else {
+                runningTasksCounter.incrementAndGet();
+            }
+            if (jobGraph.getJobType().equals(JobType.STREAMING)) {
+                if (runningTasksCounter.get() == executionGraph.getTotalNumberOfVertices()) {
+                    log.info("[TRACE_STATISTICS] [{}]", "STREAMING_JOB_ALL_TASKS_RUNNING");
+
+                    for (TaskStateListener listener : taskStateListeners) {
+                        listener.notifyAllTaskRunning();
+                    }
+                }
+            } else {
+                if (runningTasksCounter.get() == 1) {
+                    log.info("[TRACE_STATISTICS] [{}]", "BATCH_JOB_FIRST_TASK_RUNNING");
+                }
+            }
+
+        } else if (equalsToRunningState(originalState) && !equalsToRunningState(targetState)) {
+            // transition to other state from running state
+            if (runningTasksCounter == null) {
+                generateRunningTasksCounter();
+            } else {
+                runningTasksCounter.decrementAndGet();
+            }
+        }
+    }
+
+    private boolean equalsToRunningState(ExecutionState state) {
+        return state == ExecutionState.RUNNING || state == ExecutionState.FINISHED;
+    }
+
+    private void generateRunningTasksCounter() {
+        int numFinishedVertices = executionGraph.getNumFinishedVertices();
+        int numRunningVertices = executionGraph.getNumRunningVertices();
+        runningTasksCounter = new AtomicInteger(numRunningVertices + numFinishedVertices);
+    }
+
+    protected void resetRunningTasksCounter() {
+        runningTasksCounter = null;
     }
 
     private void onTaskExecutionStateUpdate(
@@ -1102,6 +1198,11 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
 
     @Override
     public CompletableFuture<CompletedCheckpoint> triggerCheckpoint(CheckpointType checkpointType) {
+        return triggerCheckpoint(checkpointType, DEFAULT_CHECKPOINT_TIMEOUT);
+    }
+
+    public CompletableFuture<CompletedCheckpoint> triggerCheckpoint(
+            CheckpointType checkpointType, long checkpointTimeout) {
         mainThreadExecutor.assertRunningInMainThread();
 
         final CheckpointCoordinator checkpointCoordinator =
@@ -1113,7 +1214,7 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
         log.info("Triggering a manual checkpoint for job {}.", jobID);
 
         return checkpointCoordinator
-                .triggerCheckpoint(checkpointType)
+                .triggerCheckpoint(checkpointType, checkpointTimeout)
                 .handleAsync(
                         (path, throwable) -> {
                             if (throwable != null) {
@@ -1291,6 +1392,18 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
         }
     }
 
+    public void synchronizeCheckpointStore() throws JobExecutionException {
+        this.completedCheckpointStore = completedCheckpointStoreSupplier.get();
+        CheckpointCoordinator checkpointCoordinator = executionGraph.getCheckpointCoordinator();
+        if (checkpointCoordinator != null) {
+            checkpointCoordinator.setCompletedCheckpointStore(completedCheckpointStore);
+        }
+    }
+
+    public void shutDownCheckpointStore(JobStatus jobStatus) throws Exception {
+        completedCheckpointStore.shutdown(jobStatus, checkpointsCleaner);
+    }
+
     // ------------------------------------------------------------------------
     //  access utils for testing
     // ------------------------------------------------------------------------
@@ -1303,5 +1416,10 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
     @VisibleForTesting
     VertexEndOfDataListener getVertexEndOfDataListener() {
         return vertexEndOfDataListener;
+    }
+
+    @VisibleForTesting
+    public AtomicInteger getRunningTasksCounter() {
+        return runningTasksCounter;
     }
 }

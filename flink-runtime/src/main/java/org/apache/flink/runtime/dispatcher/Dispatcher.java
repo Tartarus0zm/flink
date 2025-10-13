@@ -70,6 +70,7 @@ import org.apache.flink.runtime.jobmaster.JobManagerRunnerResult;
 import org.apache.flink.runtime.jobmaster.JobManagerSharedServices;
 import org.apache.flink.runtime.jobmaster.JobMasterGateway;
 import org.apache.flink.runtime.jobmaster.JobResult;
+import org.apache.flink.runtime.jobmaster.JobUpdateRequestRejectionException;
 import org.apache.flink.runtime.jobmaster.factories.DefaultJobManagerJobMetricGroupFactory;
 import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.messages.FlinkJobNotFoundException;
@@ -91,12 +92,17 @@ import org.apache.flink.runtime.rest.handler.hotupdate.HotUpdateUtils;
 import org.apache.flink.runtime.rest.handler.job.AsynchronousJobOperationKey;
 import org.apache.flink.runtime.rest.messages.ThreadDumpInfo;
 import org.apache.flink.runtime.rest.messages.hotupdate.HotUpdateConfigs;
+import org.apache.flink.runtime.rest.messages.job.update.JobUpdateRequestStatus;
 import org.apache.flink.runtime.rpc.FatalErrorHandler;
 import org.apache.flink.runtime.rpc.FencedRpcEndpoint;
 import org.apache.flink.runtime.rpc.RpcService;
 import org.apache.flink.runtime.rpc.RpcServiceUtils;
 import org.apache.flink.runtime.rpc.RpcTimeout;
 import org.apache.flink.runtime.scheduler.ExecutionGraphInfo;
+import org.apache.flink.runtime.update.JobUpdateActions;
+import org.apache.flink.runtime.update.JobUpdateActionsAndStatus;
+import org.apache.flink.runtime.update.JobUpdateRequestRejectionType;
+import org.apache.flink.runtime.update.JobUpdateRequestResult;
 import org.apache.flink.runtime.util.LogLevelUtils;
 import org.apache.flink.runtime.webmonitor.retriever.GatewayRetriever;
 import org.apache.flink.util.CollectionUtil;
@@ -119,6 +125,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -131,6 +138,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -211,6 +219,10 @@ public abstract class Dispatcher extends FencedRpcEndpoint<DispatcherId>
     private final Map<JobID, Long> uninitializedJobClientHeartbeatTimeout = new HashMap<>();
     private final long jobClientAlivenessCheckInterval;
     private ScheduledFuture<?> jobClientAlivenessCheck;
+
+    private final AtomicInteger nextUpdateRequestId = new AtomicInteger(0);
+
+    private final Map<Integer, JobID> jobUpdateRequestsMapper = new HashMap<>();
 
     /**
      * Simple data-structure to keep track of pending {@link JobResourceRequirements} updates, so we
@@ -1739,6 +1751,122 @@ public abstract class Dispatcher extends FencedRpcEndpoint<DispatcherId>
                         resourceManagerGateway ->
                                 resourceManagerGateway.addBlocklistConfig(
                                         blockNodeMap, blockedTaskManagerMap, cause, endTimestamp));
+    }
+
+    @Override
+    public CompletableFuture<JobUpdateRequestResult> updateJob(
+            JobID jobId, JobUpdateActions actions) {
+        int requestId = nextUpdateRequestId.getAndIncrement();
+        jobUpdateRequestsMapper.put(requestId, jobId);
+        return getJobMasterGateway(jobId)
+                .handle(
+                        (JobMasterGateway jobMasterGateway, Throwable throwable) -> {
+                            if (throwable != null) {
+                                log.info("The JobMasterGateway of job {} is unavailable.", jobId);
+                                throw new CompletionException(
+                                        new JobUpdateRequestRejectionException(
+                                                throwable,
+                                                JobUpdateRequestRejectionType.INVALID_JOB_STATUS));
+                            }
+                            return jobMasterGateway;
+                        })
+                .thenCompose(
+                        gateway -> gateway.updateJob(jobGraphWriter, actions, false, requestId))
+                .handle(
+                        (ignored, throwable) -> {
+                            if (throwable != null) {
+                                Throwable exception =
+                                        ExceptionUtils.stripCompletionException(throwable);
+                                if (exception instanceof JobUpdateRequestRejectionException) {
+                                    return new JobUpdateRequestResult(
+                                            requestId,
+                                            JobUpdateRequestStatus.REJECTED,
+                                            (JobUpdateRequestRejectionException) exception);
+                                } else {
+                                    log.warn(
+                                            "The job update request is failed, caused by: {}",
+                                            ExceptionUtils.stringifyException(exception));
+                                    throw new CompletionException(exception);
+                                }
+                            } else {
+                                return new JobUpdateRequestResult(
+                                        requestId, JobUpdateRequestStatus.SUCCEEDED);
+                            }
+                        });
+    }
+
+    @Override
+    public CompletableFuture<Collection<JobUpdateActionsAndStatus>> getAllJobUpdateActions(
+            JobID jobId, int size) {
+        return performOperationOnJobMasterGateway(
+                jobId,
+                gateway ->
+                        gateway.getAllJobUpdateActions()
+                                .thenApply(
+                                        actions -> {
+                                            List<JobUpdateActionsAndStatus>
+                                                    jobUpdateActionsAndStatuses =
+                                                            new ArrayList<>(actions);
+                                            jobUpdateActionsAndStatuses.sort(
+                                                    Comparator.comparingInt(
+                                                            JobUpdateActionsAndStatus
+                                                                    ::getRequestId));
+                                            return jobUpdateActionsAndStatuses.subList(
+                                                    0,
+                                                    Math.min(
+                                                            size,
+                                                            jobUpdateActionsAndStatuses.size()));
+                                        }));
+    }
+
+    @Override
+    public CompletableFuture<JobUpdateActionsAndStatus> getJobUpdateActions(Integer requestId) {
+        return performOperationOnJobMasterGateway(
+                jobUpdateRequestsMapper.get(requestId),
+                gateway -> gateway.getJobUpdateActions(requestId));
+    }
+
+    @Override
+    public CompletableFuture<Collection<JobUpdateActionsAndStatus>> getAllJobUpdateActions() {
+        Set<JobID> runningJobIds = jobManagerRunnerRegistry.getRunningJobIds();
+
+        List<CompletableFuture<? extends Collection<JobUpdateActionsAndStatus>>>
+                jobUpdateActionsAndStatusList =
+                        new HashSet<>(jobUpdateRequestsMapper.values())
+                                .stream()
+                                        .map(
+                                                jobId -> {
+                                                    if (!runningJobIds.contains(jobId)) {
+                                                        log.debug(
+                                                                "The JobMasterGateway of job {} is unavailable, skip query all job update statuses of job {}.",
+                                                                jobId,
+                                                                jobId);
+
+                                                        return CompletableFuture.completedFuture(
+                                                                new ArrayList<
+                                                                        JobUpdateActionsAndStatus>());
+                                                    } else {
+                                                        return performOperationOnJobMasterGateway(
+                                                                jobId,
+                                                                JobMasterGateway
+                                                                        ::getAllJobUpdateActions);
+                                                    }
+                                                })
+                                        .collect(Collectors.toList());
+
+        return FutureUtils.combineAll(jobUpdateActionsAndStatusList)
+                .thenApply(
+                        collections -> {
+                            List<JobUpdateActionsAndStatus> jobUpdateActionsAndStatuses =
+                                    new ArrayList<>();
+                            for (Collection<JobUpdateActionsAndStatus> collection : collections) {
+                                jobUpdateActionsAndStatuses.addAll(collection);
+                            }
+                            jobUpdateActionsAndStatuses.sort(
+                                    Comparator.comparingInt(
+                                            JobUpdateActionsAndStatus::getRequestId));
+                            return jobUpdateActionsAndStatuses;
+                        });
     }
 
     private void applyParallelismOverrides(JobGraph jobGraph) {

@@ -49,6 +49,7 @@ import org.apache.flink.runtime.checkpoint.TaskStateSnapshot;
 import org.apache.flink.runtime.client.ClientUtils;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
+import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.executiongraph.JobStatusListener;
@@ -70,6 +71,7 @@ import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.JobResourceRequirements;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobgraph.OperatorID;
+import org.apache.flink.runtime.jobmanager.JobGraphWriter;
 import org.apache.flink.runtime.jobmanager.OnCompletionActions;
 import org.apache.flink.runtime.jobmanager.PartitionProducerDisposedException;
 import org.apache.flink.runtime.jobmaster.factories.JobManagerJobMetricGroupFactory;
@@ -99,9 +101,11 @@ import org.apache.flink.runtime.rest.handler.hotupdate.HotUpdateType;
 import org.apache.flink.runtime.rest.handler.hotupdate.HotUpdateUtils;
 import org.apache.flink.runtime.rpc.FatalErrorHandler;
 import org.apache.flink.runtime.rpc.FencedRpcEndpoint;
+import org.apache.flink.runtime.rpc.Local;
 import org.apache.flink.runtime.rpc.RpcService;
 import org.apache.flink.runtime.rpc.RpcServiceUtils;
 import org.apache.flink.runtime.rpc.RpcTimeout;
+import org.apache.flink.runtime.scheduler.DefaultScheduler;
 import org.apache.flink.runtime.scheduler.ExecutionGraphInfo;
 import org.apache.flink.runtime.scheduler.SchedulerNG;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
@@ -120,7 +124,12 @@ import org.apache.flink.runtime.taskmanager.TaskExecutionState;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation.ResolutionMode;
 import org.apache.flink.runtime.taskmanager.UnresolvedTaskManagerLocation;
+import org.apache.flink.runtime.update.JobUpdateActions;
+import org.apache.flink.runtime.update.JobUpdateActionsAndStatus;
+import org.apache.flink.runtime.update.JobUpdateRequestRejectionType;
+import org.apache.flink.runtime.update.TaskManagerReservationInfo;
 import org.apache.flink.runtime.util.ReservedGlobalAggregateName;
+import org.apache.flink.runtime.util.ResourceCounter;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.FlinkRuntimeException;
@@ -185,7 +194,9 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
 
     private final ResourceID resourceId;
 
-    private final JobGraph jobGraph;
+    // Currently only DefaultScheduler support hot-update. If the job use other scheduler the
+    // JobUpdateManager will be null.
+    @Nullable private final JobUpdateManager jobUpdateManager;
 
     private final Time rpcTimeout;
 
@@ -222,20 +233,16 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
     private final ShuffleMaster<?> shuffleMaster;
 
     // --------- Scheduler --------
-
-    private final SchedulerNG schedulerNG;
-
-    private final JobManagerJobStatusListener jobStatusListener;
-
-    private final JobManagerJobMetricGroup jobManagerJobMetricGroup;
+    private final SlotPoolServiceSchedulerFactory slotPoolServiceSchedulerFactory;
+    private JobGraph jobGraph;
+    private SchedulerNG schedulerNG;
 
     // -------- Misc ---------
 
     private final Map<String, Object> accumulators;
 
     private final JobMasterPartitionTracker partitionTracker;
-
-    private final ExecutionDeploymentTracker executionDeploymentTracker;
+    private JobManagerJobStatusListener jobStatusListener;
     private final ExecutionDeploymentReconciler executionDeploymentReconciler;
     private final Collection<FailureEnricher> failureEnrichers;
 
@@ -289,6 +296,9 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
     private CompletableFuture<Collection<TaskExecutionInfo>> fetchTasksFuture;
 
     private final SourceCoordinator legacySourceCoordinator;
+    private JobManagerJobMetricGroup jobManagerJobMetricGroup;
+    private ExecutionDeploymentTracker executionDeploymentTracker;
+    private boolean stoppingWithSavepoint;
 
     // ------------------------------------------------------------------------
 
@@ -398,6 +408,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
                         .getConfiguration()
                         .get(BlocklistOptions.BLOCKLIST_RESOURCE_TIMEOUT_DURATION);
 
+        this.slotPoolServiceSchedulerFactory = checkNotNull(slotPoolServiceSchedulerFactory);
         this.slotPoolService =
                 checkNotNull(slotPoolServiceSchedulerFactory)
                         .createSlotPoolService(
@@ -423,7 +434,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
 
         this.schedulerNG =
                 createScheduler(
-                        slotPoolServiceSchedulerFactory,
+                        jobGraph,
                         executionDeploymentTracker,
                         jobManagerJobMetricGroup,
                         jobStatusListener);
@@ -437,6 +448,15 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
 
         this.accumulators = new HashMap<>();
 
+        if (schedulerNG instanceof DefaultScheduler) {
+            DefaultJobUpdateContext context =
+                    new DefaultJobUpdateContext(
+                            jobMetricGroupFactory, jobMasterConfiguration.getConfiguration());
+            this.jobUpdateManager = new JobUpdateManager(jobGraph, schedulerNG, context);
+        } else {
+            this.jobUpdateManager = null;
+        }
+
         this.legacySourceCoordinator =
                 new SourceCoordinator(
                         jobGraph.getSerializedExecutionConfig()
@@ -445,7 +465,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
     }
 
     private SchedulerNG createScheduler(
-            SlotPoolServiceSchedulerFactory slotPoolServiceSchedulerFactory,
+            JobGraph jobGraph,
             ExecutionDeploymentTracker executionDeploymentTracker,
             JobManagerJobMetricGroup jobManagerJobMetricGroup,
             JobStatusListener jobStatusListener)
@@ -921,6 +941,54 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
         }
     }
 
+    @Override
+    @Local // Because JobGraphStore is not serializable, we took a hacky approach here by marking it
+    // as @Local in order to pass the test.
+    public CompletableFuture<Integer> updateJob(
+            JobGraphWriter jobGraphStore,
+            JobUpdateActions actions,
+            boolean isSessionMode,
+            int requestId) {
+        if (jobUpdateManager == null) {
+            String msg =
+                    "Could not trigger hot update because the scheduler is not the DefaultScheduler.";
+            log.info(msg);
+            return FutureUtils.completedExceptionally(
+                    new JobUpdateRequestRejectionException(
+                            msg, JobUpdateRequestRejectionType.INVALID_JOB_TYPE));
+        } else if (stoppingWithSavepoint) {
+            String msg =
+                    "Could not trigger hot update because the scheduler is under stopping with savepoint.";
+            log.warn(msg);
+            return FutureUtils.completedExceptionally(
+                    new JobUpdateRequestRejectionException(
+                            msg, JobUpdateRequestRejectionType.INVALID_JOB_STATUS));
+        }
+        return jobUpdateManager.updateJob(jobGraphStore, actions, isSessionMode, requestId);
+    }
+
+    @Override
+    public CompletableFuture<JobUpdateActionsAndStatus> getJobUpdateActions(int requestId) {
+        if (jobUpdateManager == null) {
+            String msg =
+                    "Could not query hot update request status because the scheduler is not the DefaultScheduler.";
+            log.info(msg);
+            return FutureUtils.completedExceptionally(new FlinkException(msg));
+        }
+        return jobUpdateManager.getJobUpdateActions(requestId);
+    }
+
+    @Override
+    public CompletableFuture<Collection<JobUpdateActionsAndStatus>> getAllJobUpdateActions() {
+        if (jobUpdateManager == null) {
+            String msg =
+                    "Could not query hot update request history because the scheduler is not the DefaultScheduler.";
+            log.info(msg);
+            return FutureUtils.completedExceptionally(new FlinkException(msg));
+        }
+        return jobUpdateManager.getAllJobUpdateActions();
+    }
+
     private void internalFailAllocation(
             @Nullable ResourceID resourceId, AllocationID allocationId, Exception cause) {
         final Optional<ResourceID> resourceIdOptional =
@@ -1160,8 +1228,28 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
             final SavepointFormatType formatType,
             final boolean terminate,
             final Time timeout) {
+        if (jobUpdateManager != null && jobUpdateManager.isInJobUpdate()) {
+            String msg = "Could not trigger savepoint because JobMaster is updating.";
+            log.warn(msg);
+            return FutureUtils.completedExceptionally(new IllegalStateException(msg));
+        }
 
-        return schedulerNG.stopWithSavepoint(targetDirectory, terminate, formatType);
+        stoppingWithSavepoint = true;
+
+        try {
+            CompletableFuture<String> stopWithSavepoint =
+                    schedulerNG.stopWithSavepoint(targetDirectory, terminate, formatType);
+            stopWithSavepoint.whenComplete(
+                    (ignored, throwable) -> {
+                        if (throwable != null) {
+                            stoppingWithSavepoint = false;
+                        }
+                    });
+            return stopWithSavepoint;
+        } catch (Exception e) {
+            stoppingWithSavepoint = false;
+            throw e;
+        }
     }
 
     @Override
@@ -1634,6 +1722,25 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
         return schedulerNG.closeAsync();
     }
 
+    private void updateJobGraphAndScheduler(
+            JobGraph newJobGraph,
+            SchedulerNG newSchedulerNG,
+            JobManagerJobMetricGroup newJobManagerJobMetricGroup,
+            ExecutionDeploymentTracker newExecutionDeploymentTracker,
+            JobManagerJobStatusListener newJobStatusListener) {
+        jobManagerJobMetricGroup.close();
+        jobStatusListener.stop();
+        this.jobGraph = checkNotNull(newJobGraph);
+        this.schedulerNG = checkNotNull(newSchedulerNG);
+        this.jobManagerJobMetricGroup = checkNotNull(newJobManagerJobMetricGroup);
+        this.executionDeploymentTracker = checkNotNull(newExecutionDeploymentTracker);
+        this.jobStatusListener = checkNotNull(newJobStatusListener);
+    }
+
+    private void updateJobGraph(JobGraph newJobGraph) {
+        this.jobGraph = checkNotNull(newJobGraph);
+    }
+
     // ----------------------------------------------------------------------------------------------
 
     private void handleJobMasterError(final Throwable cause) {
@@ -1965,6 +2072,131 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
     // Utility classes
     // ----------------------------------------------------------------------------------------------
 
+    private CompletableFuture<Acknowledge> disconnectAndReleaseTaskManagers(
+            ResourceCounter resourceToRelease,
+            Set<ResourceID> taskManagersToReserve,
+            Exception cause) {
+        Set<ResourceID> releaseTaskManagers =
+                slotPoolService.getRedundantTaskManagersAndReleaseSlots(
+                        resourceToRelease, taskManagersToReserve, cause);
+        if (!releaseTaskManagers.isEmpty()) {
+            // disconnect taskManagers
+            log.info("Disconnecting taskManagers for job update...");
+            for (ResourceID taskManagerResourceId : releaseTaskManagers) {
+                disconnectTaskManager(taskManagerResourceId, cause, true);
+            }
+
+            // release taskManagers on resourceManager
+            if (establishedResourceManagerConnection != null) {
+                ResourceManagerGateway resourceManagerGateway =
+                        establishedResourceManagerConnection.getResourceManagerGateway();
+                return resourceManagerGateway.releaseTaskManagers(releaseTaskManagers, cause);
+            } else {
+                log.warn("Cannot find a resourceManagerGateway to release taskManagers.");
+                return CompletableFuture.completedFuture(Acknowledge.get());
+            }
+        } else {
+            return CompletableFuture.completedFuture(Acknowledge.get());
+        }
+    }
+
+    private TaskManagerReservationInfo getCandidateAvailableTaskManagerAfterReleaseResources(
+            ResourceCounter resourceToRelease) {
+        return slotPoolService.getCandidateAvailableTaskManagerAfterReleaseResources(
+                resourceToRelease);
+    }
+
+    private final class DefaultJobUpdateContext implements JobUpdateContext {
+
+        private final JobManagerJobMetricGroupFactory jobMetricGroupFactory;
+
+        private final Configuration configuration;
+
+        DefaultJobUpdateContext(
+                JobManagerJobMetricGroupFactory jobMetricGroupFactory,
+                Configuration configuration) {
+            this.jobMetricGroupFactory = jobMetricGroupFactory;
+            this.configuration = configuration;
+        }
+
+        @Override
+        public JobManagerJobMetricGroupFactory getJobManagerJobMetricGroupFactory() {
+            return jobMetricGroupFactory;
+        }
+
+        @Override
+        public JobManagerJobMetricGroup getJobManagerJobMetricGroup() {
+            return jobManagerJobMetricGroup;
+        }
+
+        @Override
+        public Configuration getConfiguration() {
+            return configuration;
+        }
+
+        @Override
+        public ComponentMainThreadExecutor getMainThreadExecutor() {
+            return JobMaster.this.getMainThreadExecutor();
+        }
+
+        @Override
+        public SchedulerNG createScheduler(
+                JobGraph jobGraph,
+                ExecutionDeploymentTracker tracker,
+                JobManagerJobMetricGroup group,
+                JobStatusListener listener)
+                throws Exception {
+            return JobMaster.this.createScheduler(jobGraph, tracker, group, listener);
+        }
+
+        @Override
+        public CompletableFuture<Acknowledge> disconnectAndReleaseTaskManagers(
+                ResourceCounter resourceToRelease,
+                Set<ResourceID> taskManagersToReserve,
+                Exception cause) {
+            return JobMaster.this.disconnectAndReleaseTaskManagers(
+                    resourceToRelease, taskManagersToReserve, cause);
+        }
+
+        @Override
+        public TaskManagerReservationInfo getCandidateAvailableTaskManagerAfterReleaseResources(
+                ResourceCounter resourceToRelease) {
+            return JobMaster.this.getCandidateAvailableTaskManagerAfterReleaseResources(
+                    resourceToRelease);
+        }
+
+        @Override
+        public void handleJobMasterError(Throwable throwable) {
+            JobMaster.this.handleJobMasterError(throwable);
+        }
+
+        @Override
+        public void updateJobGraphAndScheduler(
+                JobGraph jobGraph,
+                SchedulerNG scheduler,
+                JobManagerJobMetricGroup group,
+                ExecutionDeploymentTracker tracker,
+                JobManagerJobStatusListener listener) {
+            JobMaster.this.updateJobGraphAndScheduler(
+                    jobGraph, scheduler, group, tracker, listener);
+        }
+
+        @Override
+        public void updateJobGraph(JobGraph jobGraph) {
+            JobMaster.this.updateJobGraph(jobGraph);
+        }
+
+        @Override
+        public JobManagerJobStatusListener createNewJobStatusListener() {
+            return new JobManagerJobStatusListener();
+        }
+
+        @Override
+        public ClassLoader getUserClassLoader() {
+            return userCodeLoader;
+        }
+    }
+
     private static final class TaskExecutorHeartbeatSender
             extends HeartbeatSender<AllocatedSlotReport> {
         private final TaskExecutorGateway taskExecutorGateway;
@@ -2107,7 +2339,7 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
 
     // ----------------------------------------------------------------------------------------------
 
-    private class JobManagerJobStatusListener implements JobStatusListener {
+    class JobManagerJobStatusListener implements JobStatusListener {
 
         private volatile boolean running = true;
 

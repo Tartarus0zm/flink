@@ -18,8 +18,10 @@
 
 package org.apache.flink.runtime.jobmaster.factories;
 
+import org.apache.flink.api.common.JobID;
 import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.metrics.groups.JobManagerJobMetricGroup;
+import org.apache.flink.runtime.metrics.groups.LazilyRegisteringJobManagerJobMetricGroup;
 import org.apache.flink.runtime.metrics.groups.UnregisteredMetricGroups;
 
 import javax.annotation.Nonnull;
@@ -35,4 +37,14 @@ public enum UnregisteredJobManagerJobMetricGroupFactory implements JobManagerJob
     public JobManagerJobMetricGroup create(@Nonnull JobGraph jobGraph) {
         return UnregisteredMetricGroups.createUnregisteredJobManagerJobMetricGroup();
     }
+
+    @Override
+    public LazilyRegisteringJobManagerJobMetricGroup
+            createLazilyRegisteringJobManagerJobMetricGroup(@Nonnull JobGraph jobGraph) {
+        return UnregisteredMetricGroups
+                .createUnregisteredLazilyRegisteringJobManagerJobMetricGroup();
+    }
+
+    @Override
+    public void putJobMetricGroup(@Nonnull JobID jobId, JobManagerJobMetricGroup group) {}
 }

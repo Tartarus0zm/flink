@@ -193,6 +193,8 @@ public class Execution
             producedPartitions;
     private String version;
 
+    private boolean isSilenceLog = false;
+
     // --------------------------------------------------------------------------------------------
 
     /**
@@ -1604,14 +1606,14 @@ public class Execution
             state = targetState;
             markTimestamp(currentState, targetState);
 
-            if (error == null) {
+            if (error == null && !isSilenceLog) {
                 LOG.info(
                         "{} ({}) switched from {} to {}.",
                         getVertex().getTaskNameWithSubtaskIndex(),
                         getAttemptId(),
                         currentState,
                         targetState);
-            } else if (LOG.isInfoEnabled()) {
+            } else if (LOG.isInfoEnabled() && !isSilenceLog) {
                 LOG.info(
                         "{} ({}) switched from {} to {} on {}.",
                         getVertex().getTaskNameWithSubtaskIndex(),
@@ -1769,5 +1771,16 @@ public class Execution
         vertex.getExecutionGraphAccessor()
                 .getJobMasterMainThreadExecutor()
                 .assertRunningInMainThread();
+    }
+
+    public void setSilenceLog(boolean silenceLog) {
+        isSilenceLog = silenceLog;
+    }
+
+    public Map<Integer, Long> getRestoredKeyedStateSizeWithPreSubtaskIndexes() {
+        if (taskRestore != null && taskRestore.getTaskStateSnapshot().hasState()) {
+            return taskRestore.getTaskStateSnapshot().getKeyedStateSizeWithPreSubtaskIndexes();
+        }
+        return Collections.emptyMap();
     }
 }

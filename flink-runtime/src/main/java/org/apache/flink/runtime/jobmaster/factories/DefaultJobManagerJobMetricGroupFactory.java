@@ -18,9 +18,11 @@
 
 package org.apache.flink.runtime.jobmaster.factories;
 
+import org.apache.flink.api.common.JobID;
 import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.metrics.groups.JobManagerJobMetricGroup;
 import org.apache.flink.runtime.metrics.groups.JobManagerMetricGroup;
+import org.apache.flink.runtime.metrics.groups.LazilyRegisteringJobManagerJobMetricGroup;
 
 import javax.annotation.Nonnull;
 
@@ -40,5 +42,20 @@ public class DefaultJobManagerJobMetricGroupFactory implements JobManagerJobMetr
     @Override
     public JobManagerJobMetricGroup create(@Nonnull JobGraph jobGraph) {
         return jobManagerMetricGroup.addJob(jobGraph.getJobID(), jobGraph.getName());
+    }
+
+    @Override
+    public LazilyRegisteringJobManagerJobMetricGroup
+            createLazilyRegisteringJobManagerJobMetricGroup(@Nonnull JobGraph jobGraph) {
+        return jobManagerMetricGroup.createLazilyRegisteringJob(
+                jobGraph.getJobID(), jobGraph.getName());
+    }
+
+    @Override
+    public void putJobMetricGroup(@Nonnull JobID jobId, JobManagerJobMetricGroup group) {
+        // We should put JobManagerJobMetricGroup when the new scheduler starts scheduling instead
+        // of when creating a new scheduler, to prevent the new JobManagerJobMetricGroup from being
+        // closed when the old job goes to the SUSPENDED state
+        jobManagerMetricGroup.putJobMetricGroup(jobId, group);
     }
 }

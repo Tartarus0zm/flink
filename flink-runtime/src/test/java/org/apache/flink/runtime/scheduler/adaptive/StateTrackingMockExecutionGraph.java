@@ -434,4 +434,14 @@ class StateTrackingMockExecutionGraph implements ExecutionGraph {
     public Optional<AccessExecution> findExecution(ExecutionAttemptID attemptId) {
         return Optional.ofNullable(executions.get(attemptId));
     }
+
+    @Override
+    public int getNumRunningVertices() {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public int getTotalNumberOfVertices() {
+        throw new UnsupportedOperationException();
+    }
 }

@@ -20,6 +20,7 @@ package org.apache.flink.runtime.scheduler;
 
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
+import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.jobmaster.LogicalSlot;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotProvider;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotRequestBulkChecker;
@@ -58,7 +59,8 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator extends SlotSharingExecut
             Time allocationTimeout,
             Function<ExecutionVertexID, ResourceProfile> resourceProfileRetriever,
             int numSlotsPerTaskManager,
-            RequestSlotMatchingStrategy requestSlotMatchingStrategy) {
+            RequestSlotMatchingStrategy requestSlotMatchingStrategy,
+            ComponentMainThreadExecutor mainThreadExecutor) {
         super(
                 slotProvider,
                 slotWillBeOccupiedIndefinitely,
@@ -67,7 +69,8 @@ public class EvenlySpreadOutTaskExecutionSlotAllocator extends SlotSharingExecut
                 bulkChecker,
                 allocationTimeout,
                 resourceProfileRetriever,
-                requestSlotMatchingStrategy);
+                requestSlotMatchingStrategy,
+                mainThreadExecutor);
         checkArgument(numSlotsPerTaskManager > 0, "numSlotsPerTaskManager must be greater than 0");
 
         this.numSlotsPerTaskManager = numSlotsPerTaskManager;

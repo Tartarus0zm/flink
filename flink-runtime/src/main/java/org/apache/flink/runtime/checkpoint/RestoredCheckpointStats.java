@@ -18,6 +18,8 @@
 
 package org.apache.flink.runtime.checkpoint;
 
+import org.apache.flink.annotation.VisibleForTesting;
+
 import javax.annotation.Nullable;
 
 import java.io.Serializable;
@@ -44,6 +46,8 @@ public class RestoredCheckpointStats implements Serializable {
     /** Optional external path. */
     @Nullable private final String externalPath;
 
+    private final long stateSize;
+
     /**
      * Creates a new restored checkpoint stats.
      *
@@ -52,12 +56,13 @@ public class RestoredCheckpointStats implements Serializable {
      * @param restoreTimestamp Timestamp when the checkpoint was restored.
      * @param externalPath Optional external path if persisted externally.
      */
+    @VisibleForTesting
     RestoredCheckpointStats(
             long checkpointId,
             CheckpointProperties props,
             long restoreTimestamp,
             @Nullable String externalPath) {
-        this(checkpointId, props, restoreTimestamp, 0, externalPath);
+        this(checkpointId, props, restoreTimestamp, 0, externalPath, -1L);
     }
 
     public RestoredCheckpointStats(
@@ -65,12 +70,15 @@ public class RestoredCheckpointStats implements Serializable {
             CheckpointProperties props,
             long restoreTimestamp,
             long restoreDuration,
-            @Nullable String externalPath) {
+            @Nullable String externalPath,
+            long stateSize) {
+
         this.checkpointId = checkpointId;
         this.props = checkNotNull(props, "Checkpoint Properties");
         this.restoreTimestamp = restoreTimestamp;
         this.restoreDuration = restoreDuration;
         this.externalPath = externalPath;
+        this.stateSize = stateSize;
     }
 
     /**
@@ -117,5 +125,9 @@ public class RestoredCheckpointStats implements Serializable {
     @Nullable
     public String getExternalPath() {
         return externalPath;
+    }
+
+    public long getStateSize() {
+        return stateSize;
     }
 }

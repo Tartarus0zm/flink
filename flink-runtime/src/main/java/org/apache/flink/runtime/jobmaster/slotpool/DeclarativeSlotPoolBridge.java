@@ -22,6 +22,7 @@ import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.jobmanager.scheduler.NoResourceAvailableException;
@@ -31,6 +32,7 @@ import org.apache.flink.runtime.jobmaster.SlotRequestId;
 import org.apache.flink.runtime.slots.ResourceRequirement;
 import org.apache.flink.runtime.taskexecutor.slot.SlotOffer;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
+import org.apache.flink.runtime.update.TaskManagerReservationInfo;
 import org.apache.flink.runtime.util.ResourceCounter;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.Preconditions;
@@ -505,6 +507,23 @@ public class DeclarativeSlotPoolBridge extends DeclarativeSlotPoolService implem
         assertRunningInMainThread();
 
         failPendingRequests(acquiredResources);
+    }
+
+    @Override
+    public Set<ResourceID> getRedundantTaskManagersAndReleaseSlots(
+            ResourceCounter resourceToRelease,
+            Set<ResourceID> taskManagersToReserve,
+            Exception cause) {
+        return getDeclarativeSlotPool()
+                .getRedundantTaskManagersAndReleaseSlots(
+                        resourceToRelease, taskManagersToReserve, cause);
+    }
+
+    @Override
+    public TaskManagerReservationInfo getCandidateAvailableTaskManagerAfterReleaseResources(
+            ResourceCounter resourceToRelease) {
+        return getDeclarativeSlotPool()
+                .getCandidateAvailableTaskManagerAfterReleaseResources(resourceToRelease);
     }
 
     private void failPendingRequests(Collection<ResourceRequirement> acquiredResources) {

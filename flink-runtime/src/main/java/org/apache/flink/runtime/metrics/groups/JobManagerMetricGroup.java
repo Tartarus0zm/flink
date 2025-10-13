@@ -127,4 +127,25 @@ public class JobManagerMetricGroup extends ComponentMetricGroup<JobManagerMetric
     protected String getGroupName(CharacterFilter filter) {
         return "jobmanager";
     }
+
+    public LazilyRegisteringJobManagerJobMetricGroup createLazilyRegisteringJob(
+            JobID jobId, String jobName) {
+        // create a jobs metric group
+        synchronized (this) {
+            if (!isClosed()) {
+                return new LazilyRegisteringJobManagerJobMetricGroup(
+                        registry, this, jobId, jobName);
+            } else {
+                return null;
+            }
+        }
+    }
+
+    public void putJobMetricGroup(JobID jobId, JobManagerJobMetricGroup group) {
+        synchronized (this) {
+            if (!isClosed()) {
+                jobs.put(jobId, group);
+            }
+        }
+    }
 }

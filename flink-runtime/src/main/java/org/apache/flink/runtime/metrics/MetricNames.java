@@ -147,6 +147,23 @@ public class MetricNames {
     public static final String NUM_CACHED_RECORDS = "numCachedRecords";
     public static final String NUM_CACHED_BYTES = "numCachedBytes";
 
+    // hot-update
+    public static final String TAKE_SNAPSHOT_TIME = "takeSnapshotTimeMs";
+    public static final String CREATE_NEW_SCHEDULER_TIME = "createNewSchedulerTimeMs";
+    public static final String PREALLOCATE_RESOURCE_TIME = "preAllocateResourceTimeMs";
+    public static final String SUSPEND_OLD_SCHEDULER_TIME = "suspendOldSchedulerTimeMs";
+    public static final String JOB_UPDATE_END_TO_END_TIME = "jobUpdateEndToEndTimeMs";
+
+    public static final String JOB_UPDATE_ACTION_TIME = "jobUpdateActionTimeMs";
+    public static final String JOB_UPDATE_DOWN_TIME = "jobUpdateDownTimeMs";
+
+    public static final String NUM_TOTAL_JOB_UPDATES = "numTotalJobUpdates";
+    public static final String NUM_COMPLETED_JOB_UPDATES = "numCompletedJobUpdates";
+    public static final String NUM_FAILED_JOB_UPDATES = "numFailedJobUpdates";
+    public static final String NUM_TOTAL_JOB_RESCALE_UPDATES = "numTotalJobRescaleUpdates";
+    public static final String NUM_TOTAL_JOB_CONFIG_UPDATE_UPDATES = "numTotalJobConfigUpdates";
+    public static final String NUM_TOTAL_JOB_REPLACE_UPDATE_UPDATES = "numTotalJobReplaceUpdates";
+
     // FLIP-27 for split enumerator
     public static final String UNASSIGNED_SPLITS = "unassignedSplits";
 

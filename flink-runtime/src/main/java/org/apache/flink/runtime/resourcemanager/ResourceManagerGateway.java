@@ -292,4 +292,14 @@ public interface ResourceManagerGateway
             Map<ResourceID, BlocklistContext.BlockedType> blockedTaskManagerMap,
             String cause,
             long endTimestamp);
+
+    /**
+     * Release the taskManagers due to hot update or blocklist.
+     *
+     * @param releaseTaskManagers identifying the taskManagers which should to be released.
+     * @param cause reason for release taskManagers.
+     * @return A future which completes when the release taskManagers is done.
+     */
+    CompletableFuture<Acknowledge> releaseTaskManagers(
+            Collection<ResourceID> releaseTaskManagers, Exception cause);
 }

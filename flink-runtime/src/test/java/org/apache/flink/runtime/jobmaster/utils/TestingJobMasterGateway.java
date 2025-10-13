@@ -43,6 +43,7 @@ import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.JobResourceRequirements;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobgraph.OperatorID;
+import org.apache.flink.runtime.jobmanager.JobGraphWriter;
 import org.apache.flink.runtime.jobmaster.JobMasterGateway;
 import org.apache.flink.runtime.jobmaster.JobMasterId;
 import org.apache.flink.runtime.jobmaster.SerializedInputSplit;
@@ -66,6 +67,8 @@ import org.apache.flink.runtime.taskexecutor.TaskExecutionInfo;
 import org.apache.flink.runtime.taskexecutor.TaskExecutorToJobManagerHeartbeatPayload;
 import org.apache.flink.runtime.taskexecutor.slot.SlotOffer;
 import org.apache.flink.runtime.taskmanager.TaskExecutionState;
+import org.apache.flink.runtime.update.JobUpdateActions;
+import org.apache.flink.runtime.update.JobUpdateActionsAndStatus;
 import org.apache.flink.util.SerializedValue;
 import org.apache.flink.util.function.TriConsumer;
 import org.apache.flink.util.function.TriFunction;
@@ -472,6 +475,15 @@ public class TestingJobMasterGateway implements JobMasterGateway {
     }
 
     @Override
+    public CompletableFuture<Integer> updateJob(
+            JobGraphWriter jobGraphStore,
+            JobUpdateActions actions,
+            boolean isSessionMode,
+            int requestId) {
+        return null;
+    }
+
+    @Override
     public CompletableFuture<RegistrationResponse> registerTaskManager(
             JobID jobId,
             TaskManagerRegistrationInformation taskManagerRegistrationInformation,
@@ -688,5 +700,15 @@ public class TestingJobMasterGateway implements JobMasterGateway {
     public CompletableFuture<Collection<TaskExecutionInfo>> getTasksInfo(
             Duration timeout, Set<ExecutionVertexID> expectedTasks) {
         return getTasksInfoFunction.apply(timeout, expectedTasks);
+    }
+
+    @Override
+    public CompletableFuture<JobUpdateActionsAndStatus> getJobUpdateActions(int requestId) {
+        return null;
+    }
+
+    @Override
+    public CompletableFuture<Collection<JobUpdateActionsAndStatus>> getAllJobUpdateActions() {
+        return null;
     }
 }

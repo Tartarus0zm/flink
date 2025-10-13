@@ -26,6 +26,7 @@ import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.entrypoint.ClusterInformation;
 import org.apache.flink.runtime.heartbeat.HeartbeatServices;
 import org.apache.flink.runtime.io.network.partition.ResourceManagerPartitionTrackerFactory;
+import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.metrics.groups.ResourceManagerMetricGroup;
 import org.apache.flink.runtime.resourcemanager.exceptions.ResourceManagerException;
 import org.apache.flink.runtime.resourcemanager.slotmanager.NonSupportedResourceAllocatorImpl;
@@ -38,6 +39,7 @@ import org.apache.flink.util.Preconditions;
 
 import javax.annotation.Nullable;
 
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -130,5 +132,12 @@ public class StandaloneResourceManager extends ResourceManager<ResourceID> {
     @Override
     protected ResourceAllocator getResourceAllocator() {
         return NonSupportedResourceAllocatorImpl.INSTANCE;
+    }
+
+    @Override
+    public CompletableFuture<Acknowledge> releaseTaskManagers(
+            Collection<ResourceID> releaseTaskManagers, Exception cause) {
+        log.warn("StandaloneResourceManager does not support release task managers");
+        return CompletableFuture.completedFuture(Acknowledge.get());
     }
 }

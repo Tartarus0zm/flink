@@ -18,8 +18,10 @@
 
 package org.apache.flink.runtime.jobmaster.factories;
 
+import org.apache.flink.api.common.JobID;
 import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.metrics.groups.JobManagerJobMetricGroup;
+import org.apache.flink.runtime.metrics.groups.LazilyRegisteringJobManagerJobMetricGroup;
 
 import javax.annotation.Nonnull;
 
@@ -33,4 +35,21 @@ public interface JobManagerJobMetricGroupFactory {
      * @return {@link JobManagerJobMetricGroup}
      */
     JobManagerJobMetricGroup create(@Nonnull JobGraph jobGraph);
+
+    /**
+     * Create a new {@link LazilyRegisteringJobManagerJobMetricGroup} .
+     *
+     * @param jobGraph for which to create a new {@link LazilyRegisteringJobManagerJobMetricGroup}.
+     * @return {@link LazilyRegisteringJobManagerJobMetricGroup}
+     */
+    LazilyRegisteringJobManagerJobMetricGroup createLazilyRegisteringJobManagerJobMetricGroup(
+            @Nonnull JobGraph jobGraph);
+
+    /**
+     * Add a new {@link JobManagerJobMetricGroup} .
+     *
+     * @param jobId for the new {@link JobManagerJobMetricGroup} belongs to.
+     * @param group represents the job metric group.
+     */
+    void putJobMetricGroup(@Nonnull JobID jobId, JobManagerJobMetricGroup group);
 }

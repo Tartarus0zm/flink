@@ -86,6 +86,11 @@ public class DefaultAllocatedSlotPool implements AllocatedSlotPool {
     }
 
     @Override
+    public Map<ResourceID, Set<AllocationID>> getSlotsPerTaskExecutor() {
+        return Collections.unmodifiableMap(slotsPerTaskExecutor);
+    }
+
+    @Override
     public Optional<AllocatedSlot> removeSlot(AllocationID allocationId) {
         final AllocatedSlot removedSlot = removeSlotInternal(allocationId);
 

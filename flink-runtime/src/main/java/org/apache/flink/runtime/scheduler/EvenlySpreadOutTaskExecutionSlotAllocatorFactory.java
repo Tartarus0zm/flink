@@ -79,6 +79,7 @@ public class EvenlySpreadOutTaskExecutionSlotAllocatorFactory
                 allocationTimeout,
                 context::getResourceProfile,
                 flinkConfig.getInteger(TaskManagerOptions.NUM_TASK_SLOTS),
-                context.getRequestSlotMatchingStrategy());
+                context.getRequestSlotMatchingStrategy(),
+                context.getMainThreadExecutor());
     }
 }

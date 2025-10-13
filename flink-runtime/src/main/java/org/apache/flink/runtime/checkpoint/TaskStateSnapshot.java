@@ -33,6 +33,7 @@ import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
 import java.io.IOException;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -70,6 +71,8 @@ public class TaskStateSnapshot implements CompositeStateHandle {
     private final boolean isTaskDeployedAsFinished;
 
     private final boolean isTaskFinished;
+
+    private final Map<Integer, Long> keyedStateSizeWithPreSubtaskIndexes = new HashMap<>();
 
     public TaskStateSnapshot() {
         this(10, false);
@@ -254,5 +257,14 @@ public class TaskStateSnapshot implements CompositeStateHandle {
         } catch (IOException | ClassNotFoundException e) {
             throw new FlinkRuntimeException(e);
         }
+    }
+
+    public Map<Integer, Long> getKeyedStateSizeWithPreSubtaskIndexes() {
+        return Collections.unmodifiableMap(keyedStateSizeWithPreSubtaskIndexes);
+    }
+
+    public void setKeyedStateSizeWithPreSubtaskIndexes(
+            Map<Integer, Long> keyedStateSizeWithPreSubtaskIndexes) {
+        this.keyedStateSizeWithPreSubtaskIndexes.putAll(keyedStateSizeWithPreSubtaskIndexes);
     }
 }

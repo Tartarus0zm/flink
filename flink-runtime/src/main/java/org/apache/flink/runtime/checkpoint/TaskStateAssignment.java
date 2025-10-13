@@ -40,6 +40,7 @@ import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -48,6 +49,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static java.util.Collections.emptySet;
@@ -73,8 +75,8 @@ class TaskStateAssignment {
 
     final Map<OperatorInstanceID, List<OperatorStateHandle>> subManagedOperatorState;
     final Map<OperatorInstanceID, List<OperatorStateHandle>> subRawOperatorState;
-    final Map<OperatorInstanceID, List<KeyedStateHandle>> subManagedKeyedState;
-    final Map<OperatorInstanceID, List<KeyedStateHandle>> subRawKeyedState;
+    final Map<OperatorInstanceID, Map<Integer, List<KeyedStateHandle>>> subManagedKeyedState;
+    final Map<OperatorInstanceID, Map<Integer, List<KeyedStateHandle>>> subRawKeyedState;
 
     final Map<OperatorInstanceID, List<InputChannelStateHandle>> inputChannelStates;
     final Map<OperatorInstanceID, List<ResultSubpartitionStateHandle>> resultSubpartitionStates;
@@ -175,8 +177,8 @@ class TaskStateAssignment {
         return OperatorSubtaskState.builder()
                 .setManagedOperatorState(getState(instanceID, subManagedOperatorState))
                 .setRawOperatorState(getState(instanceID, subRawOperatorState))
-                .setManagedKeyedState(getState(instanceID, subManagedKeyedState))
-                .setRawKeyedState(getState(instanceID, subRawKeyedState))
+                .setManagedKeyedState(getKeyedState(instanceID, subManagedKeyedState))
+                .setRawKeyedState(getKeyedState(instanceID, subRawKeyedState))
                 .setInputChannelState(inputState)
                 .setResultSubpartitionState(outputState)
                 .setInputRescalingDescriptor(
@@ -358,6 +360,18 @@ class TaskStateAssignment {
         return value != null ? new StateObjectCollection<>(value) : StateObjectCollection.empty();
     }
 
+    private <T extends StateObject> StateObjectCollection<T> getKeyedState(
+            OperatorInstanceID instanceID,
+            Map<OperatorInstanceID, Map<Integer, List<T>>> subManagedOperatorState) {
+        Map<Integer, List<T>> map = subManagedOperatorState.get(instanceID);
+        return map != null
+                ? new StateObjectCollection<>(
+                        map.values().stream()
+                                .flatMap(Collection::stream)
+                                .collect(Collectors.toList()))
+                : StateObjectCollection.empty();
+    }
+
     private SubtasksRescaleMapping getOutputMapping(int assignmentIndex, boolean recompute) {
         SubtasksRescaleMapping mapping = outputSubtaskMappings.get(assignmentIndex);
         if (recompute && mapping == null) {
@@ -442,6 +456,34 @@ class TaskStateAssignment {
         }
         return new SubtasksRescaleMapping(
                 mapping, oldMapping.mayHaveAmbiguousSubtasks || mayHaveAmbiguousSubtasks);
+    }
+
+    public Map<Integer, Long> getKeyedStateSizeWithPreSubtaskIndexes(
+            OperatorInstanceID instanceId) {
+        Map<Integer, Long> keyedStateSizeWithPreSubtaskIndexes = new HashMap<>();
+        subManagedKeyedState
+                .getOrDefault(instanceId, new HashMap<>())
+                .forEach(
+                        (subtaskId, keyedStateHandles) ->
+                                keyedStateSizeWithPreSubtaskIndexes.merge(
+                                        subtaskId,
+                                        calculateTotalStateSize(keyedStateHandles),
+                                        Long::sum));
+
+        subRawKeyedState
+                .getOrDefault(instanceId, new HashMap<>())
+                .forEach(
+                        (subtaskId, keyedStateHandles) ->
+                                keyedStateSizeWithPreSubtaskIndexes.merge(
+                                        subtaskId,
+                                        calculateTotalStateSize(keyedStateHandles),
+                                        Long::sum));
+
+        return keyedStateSizeWithPreSubtaskIndexes;
+    }
+
+    private long calculateTotalStateSize(List<KeyedStateHandle> keyedStateHandles) {
+        return keyedStateHandles.stream().mapToLong(KeyedStateHandle::getStateSize).sum();
     }
 
     static class SubtasksRescaleMapping {

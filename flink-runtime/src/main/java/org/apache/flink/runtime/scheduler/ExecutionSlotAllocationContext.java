@@ -22,6 +22,7 @@ package org.apache.flink.runtime.scheduler;
 import org.apache.flink.configuration.CheckpointingOptions;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
+import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.jobmanager.scheduler.CoLocationGroup;
 import org.apache.flink.runtime.jobmanager.scheduler.SlotSharingGroup;
 import org.apache.flink.runtime.jobmaster.slotpool.RequestSlotMatchingStrategy;
@@ -85,4 +86,11 @@ interface ExecutionSlotAllocationContext extends InputsLocationsRetriever, State
     int getNumSlotsPerTaskManager();
 
     RequestSlotMatchingStrategy getRequestSlotMatchingStrategy();
+
+    /**
+     * Returns the main thread executor.
+     *
+     * @return Main thread executor
+     */
+    ComponentMainThreadExecutor getMainThreadExecutor();
 }

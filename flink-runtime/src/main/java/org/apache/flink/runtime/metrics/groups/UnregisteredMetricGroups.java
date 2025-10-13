@@ -82,12 +82,32 @@ public class UnregisteredMetricGroups {
         return new UnregisteredJobMangerOperatorMetricGroup(parent);
     }
 
+    public static UnregisteredLazilyRegisteringJobManagerJobMetricGroup
+            createUnregisteredLazilyRegisteringJobManagerJobMetricGroup() {
+        return new UnregisteredLazilyRegisteringJobManagerJobMetricGroup();
+    }
+
     /** A safe drop-in replacement for {@link ProcessMetricGroup ProcessMetricGroups}. */
     public static class UnregisteredProcessMetricGroup extends ProcessMetricGroup {
         private static final String UNREGISTERED_HOST = "UnregisteredHost";
 
         public UnregisteredProcessMetricGroup() {
             super(NoOpMetricRegistry.INSTANCE, UNREGISTERED_HOST);
+        }
+    }
+
+    /** A safe drop-in replacement for {@link LazilyRegisteringJobManagerJobMetricGroup}s. */
+    public static class UnregisteredLazilyRegisteringJobManagerJobMetricGroup
+            extends LazilyRegisteringJobManagerJobMetricGroup {
+        private static final JobID DEFAULT_JOB_ID = new JobID(0, 0);
+        private static final String DEFAULT_JOB_NAME = "UnregisteredJob";
+
+        protected UnregisteredLazilyRegisteringJobManagerJobMetricGroup() {
+            super(
+                    NoOpMetricRegistry.INSTANCE,
+                    new UnregisteredJobManagerMetricGroup(),
+                    DEFAULT_JOB_ID,
+                    DEFAULT_JOB_NAME);
         }
     }
 

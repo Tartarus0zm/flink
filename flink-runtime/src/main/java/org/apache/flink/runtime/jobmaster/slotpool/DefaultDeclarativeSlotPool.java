@@ -32,6 +32,7 @@ import org.apache.flink.runtime.slots.RequirementMatcher;
 import org.apache.flink.runtime.slots.ResourceRequirement;
 import org.apache.flink.runtime.taskexecutor.slot.SlotOffer;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
+import org.apache.flink.runtime.update.TaskManagerReservationInfo;
 import org.apache.flink.runtime.util.ResourceCounter;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.Preconditions;
@@ -45,14 +46,20 @@ import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Default {@link DeclarativeSlotPool} implementation.
@@ -617,6 +624,131 @@ public class DefaultDeclarativeSlotPool implements DeclarativeSlotPool {
     @Override
     public AllocatedSlot getAllocatedSlot(AllocationID allocationID) {
         return slotPool.getAllocatedSlot(allocationID);
+    }
+
+    @Override
+    public Set<ResourceID> getRedundantTaskManagersAndReleaseSlots(
+            ResourceCounter resourceToRelease,
+            Set<ResourceID> taskManagersToReserve,
+            Exception cause) {
+        // This method is used to release slot resources and return taskManagers which all slots
+        // have been released. The release policy is to give priority to releasing slots on
+        // taskManagers with fewer slots.
+        Set<ResourceID> taskManagersToRelease = new HashSet<>();
+        List<Map.Entry<ResourceID, Set<AllocationID>>> entries =
+                new ArrayList<>(slotPool.getSlotsPerTaskExecutor().entrySet());
+        entries.sort(Comparator.comparingInt(entry -> entry.getValue().size()));
+        Set<AllocationID> slotsToRelease = new LinkedHashSet<>();
+
+        for (Map.Entry<ResourceID, Set<AllocationID>> entry : entries) {
+            if (resourceToRelease.isEmpty()) {
+                break;
+            } else if (!taskManagersToReserve.contains(entry.getKey())) {
+                Set<AllocationID> slots = entry.getValue();
+                Set<AllocationID> releaseSet = new HashSet<>();
+
+                for (AllocationID allocationId : slots) {
+                    Optional<SlotInfo> slotInfo = slotPool.getSlotInformation(allocationId);
+                    Preconditions.checkState(slotInfo.isPresent());
+                    ResourceProfile profile = slotInfo.get().getResourceProfile();
+
+                    if (resourceToRelease.getResourceCount(profile) > 0) {
+                        releaseSet.add(allocationId);
+                        resourceToRelease = resourceToRelease.subtract(profile, 1);
+                    } else if (resourceToRelease.getResourceCount(ResourceProfile.UNKNOWN) > 0) {
+                        releaseSet.add(allocationId);
+                        resourceToRelease = resourceToRelease.subtract(ResourceProfile.UNKNOWN, 1);
+                    }
+                    if (resourceToRelease.isEmpty()) {
+                        break;
+                    }
+                }
+                if (releaseSet.size() == slots.size()) {
+                    taskManagersToRelease.add(entry.getKey());
+                }
+                slotsToRelease.addAll(releaseSet);
+            }
+        }
+        slotsToRelease.forEach(id -> releaseSlot(id, cause));
+        return taskManagersToRelease;
+    }
+
+    /**
+     * This method is used exclusively to support hot-update rescaling for coarse-grained jobs with
+     * local recovery enabled. The calculation strategy is designed to prioritize the release of
+     * task managers with fewer slots, ensuring that the maximum possible number of task managers
+     * can be released.
+     *
+     * <p>The process is divided into three steps:
+     *
+     * <p>1. Bucketing task managers based on their current slot count and sorting these buckets.
+     *
+     * <p>2. Evaluating each bucket in ascending order by slot count. For a given bucket, if the
+     * number of slots is less than the number of slots that need to be released, all task managers
+     * in that bucket are definite release. Conversely, if the number of slots in a bucket exceeds
+     * the required release count, the task managers in that bucket are marked as potentially
+     * reserved. And then calculate how many task managers within this potentially reserved set can
+     * actually be reserved.
+     *
+     * <p>3. Any task managers not evaluated for release are considered definitively reserved.
+     */
+    @Override
+    public TaskManagerReservationInfo getCandidateAvailableTaskManagerAfterReleaseResources(
+            ResourceCounter resourceToRelease) {
+        Preconditions.checkState(
+                resourceToRelease.getResources().size() == 0
+                        || (resourceToRelease.getResources().size() == 1
+                                && resourceToRelease
+                                        .getResources()
+                                        .contains(ResourceProfile.UNKNOWN)));
+
+        // create buckets which sorted by slots number
+        List<Map.Entry<ResourceID, Set<AllocationID>>> entries =
+                new ArrayList<>(slotPool.getSlotsPerTaskExecutor().entrySet());
+        TreeMap<Integer, List<Map.Entry<ResourceID, Set<AllocationID>>>>
+                taskManagersSortedBySlotNumber = new TreeMap<>();
+        for (Map.Entry<ResourceID, Set<AllocationID>> entry : entries) {
+            int setSize = entry.getValue().size();
+            taskManagersSortedBySlotNumber
+                    .computeIfAbsent(setSize, k -> new ArrayList<>())
+                    .add(entry);
+        }
+
+        int needReleaseSlots = resourceToRelease.getResourceCount(ResourceProfile.UNKNOWN);
+        Map<ResourceID, Set<AllocationID>> definitivelyReservedTaskManagers = new HashMap<>();
+        Map<ResourceID, Set<AllocationID>> potentiallyReservedTaskManagers = new HashMap<>();
+        int definitivelyReservedTaskManagerCountInPotential = 0;
+
+        for (Map.Entry<Integer, List<Map.Entry<ResourceID, Set<AllocationID>>>> entry :
+                taskManagersSortedBySlotNumber.entrySet()) {
+            int slotsNumber = entry.getKey();
+            List<Map.Entry<ResourceID, Set<AllocationID>>> taskManagers = entry.getValue();
+
+            if (needReleaseSlots == 0 || needReleaseSlots < slotsNumber) {
+                definitivelyReservedTaskManagers.putAll(
+                        taskManagers.stream()
+                                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)));
+                continue;
+            }
+
+            if (needReleaseSlots >= taskManagers.size() * slotsNumber) {
+                needReleaseSlots -= taskManagers.size() * slotsNumber;
+            } else {
+                potentiallyReservedTaskManagers.putAll(
+                        taskManagers.stream()
+                                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)));
+
+                int mustBeReleasedTaskManagers = needReleaseSlots / slotsNumber;
+                definitivelyReservedTaskManagerCountInPotential =
+                        taskManagers.size() - mustBeReleasedTaskManagers;
+                needReleaseSlots = 0;
+            }
+        }
+
+        return new TaskManagerReservationInfo(
+                definitivelyReservedTaskManagers,
+                potentiallyReservedTaskManagers,
+                definitivelyReservedTaskManagerCountInPotential);
     }
 
     @Override

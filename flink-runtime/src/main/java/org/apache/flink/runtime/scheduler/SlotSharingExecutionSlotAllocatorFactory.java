@@ -71,6 +71,7 @@ public class SlotSharingExecutionSlotAllocatorFactory implements ExecutionSlotAl
                 bulkChecker,
                 allocationTimeout,
                 context::getResourceProfile,
-                context.getRequestSlotMatchingStrategy());
+                context.getRequestSlotMatchingStrategy(),
+                context.getMainThreadExecutor());
     }
 }

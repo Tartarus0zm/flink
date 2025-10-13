@@ -26,11 +26,13 @@ import org.apache.flink.runtime.jobmaster.SlotInfo;
 import org.apache.flink.runtime.slots.ResourceRequirement;
 import org.apache.flink.runtime.taskexecutor.slot.SlotOffer;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
+import org.apache.flink.runtime.update.TaskManagerReservationInfo;
 import org.apache.flink.runtime.util.ResourceCounter;
 
 import javax.annotation.Nullable;
 
 import java.util.Collection;
+import java.util.Set;
 
 /**
  * Slot pool interface which uses Flink's declarative resource management protocol to acquire
@@ -229,6 +231,35 @@ public interface DeclarativeSlotPool {
         throw new UnsupportedOperationException();
     }
 
+    /**
+     * Return the taskManagers which should be released by resourceManager and release the redundant
+     * slots because of update.
+     *
+     * @param releaseResource resourceCounter identifying the resource to release
+     * @param taskManagersToReserve the taskManagers that should be reserved
+     * @param cause cause for the release.
+     * @return the collection of released taskManagers resource id.
+     */
+    default Set<ResourceID> getRedundantTaskManagersAndReleaseSlots(
+            ResourceCounter releaseResource,
+            Set<ResourceID> taskManagersToReserve,
+            Exception cause) {
+        throw new UnsupportedOperationException();
+    }
+
+    /**
+     * Determines the candidate task managers that are available after releasing resources.
+     *
+     * @param resourceToRelease A {@link ResourceCounter} object that specifies the resources
+     *     intended to be released during the scale-down process.
+     * @return A {@link TaskManagerReservationInfo} object containing information about which task
+     *     managers are definitely reserved, which are potentially reserved, the count of potential
+     *     reserved task managers that are required to become definitively reserved.
+     */
+    default TaskManagerReservationInfo getCandidateAvailableTaskManagerAfterReleaseResources(
+            ResourceCounter resourceToRelease) {
+        throw new UnsupportedOperationException();
+    }
     /**
      * Listener interface for newly available slots.
      *

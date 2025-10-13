@@ -24,6 +24,7 @@ import org.apache.flink.api.common.time.Time;
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.api.java.tuple.Tuple3;
 import org.apache.flink.api.java.tuple.Tuple5;
+import org.apache.flink.configuration.Configuration;
 import org.apache.flink.core.execution.CheckpointType;
 import org.apache.flink.core.execution.SavepointFormatType;
 import org.apache.flink.runtime.checkpoint.CheckpointStatsSnapshot;
@@ -43,11 +44,16 @@ import org.apache.flink.runtime.rest.handler.async.OperationResult;
 import org.apache.flink.runtime.rest.handler.job.AsynchronousJobOperationKey;
 import org.apache.flink.runtime.rest.messages.ThreadDumpInfo;
 import org.apache.flink.runtime.rest.messages.hotupdate.HotUpdateConfigs;
+import org.apache.flink.runtime.rest.messages.job.update.JobUpdateRequestStatus;
 import org.apache.flink.runtime.scheduler.ExecutionGraphInfo;
+import org.apache.flink.runtime.update.JobUpdateActions;
+import org.apache.flink.runtime.update.JobUpdateActionsAndStatus;
+import org.apache.flink.runtime.update.JobUpdateRequestResult;
 import org.apache.flink.util.SerializedValue;
 import org.apache.flink.util.concurrent.FutureUtils;
 import org.apache.flink.util.function.TriFunction;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -107,6 +113,58 @@ public class TestingRestfulGateway implements RestfulGateway {
             DEFAULT_GET_CHECKPOINT_STATUS_FUNCTION =
                     (AsynchronousJobOperationKey operationKey) ->
                             FutureUtils.completedExceptionally(new UnsupportedOperationException());
+    static final BiFunction<JobID, JobUpdateActions, CompletableFuture<JobUpdateRequestResult>>
+            DEFAULT_UPDATE_JOB_FUNCTION =
+                    (jobId, actions) ->
+                            CompletableFuture.completedFuture(
+                                    new JobUpdateRequestResult(
+                                            0, JobUpdateRequestStatus.SUCCEEDED));
+    static final Function<Integer, CompletableFuture<JobUpdateActionsAndStatus>>
+            DEFAULT_GET_JOB_UPDATE_ACTIONS_FUNCTION_V2 =
+                    requestId ->
+                            CompletableFuture.completedFuture(
+                                    new JobUpdateActionsAndStatus(
+                                            new JobUpdateActions(
+                                                    "requestFrom",
+                                                    "reason",
+                                                    new JobID(),
+                                                    Collections.emptyList(),
+                                                    Collections.emptyList(),
+                                                    new Configuration()),
+                                            requestId));
+    static final BiFunction<
+                    JobID, Integer, CompletableFuture<Collection<JobUpdateActionsAndStatus>>>
+            DEFAULT_GET_ALL_JOB_UPDATE_ACTIONS_FUNCTION =
+                    (jobId, size) -> {
+                        List<JobUpdateActionsAndStatus> list = new ArrayList<>();
+                        list.add(
+                                new JobUpdateActionsAndStatus(
+                                        new JobUpdateActions(
+                                                "requestFrom",
+                                                "reason",
+                                                new JobID(),
+                                                Collections.emptyList(),
+                                                Collections.emptyList(),
+                                                new Configuration()),
+                                        0));
+                        return CompletableFuture.completedFuture(list);
+                    };
+    static final Supplier<CompletableFuture<Collection<JobUpdateActionsAndStatus>>>
+            DEFAULT_GET_ALL_JOB_UPDATE_ACTIONS_SUPPLIER =
+                    () -> {
+                        List<JobUpdateActionsAndStatus> list = new ArrayList<>();
+                        list.add(
+                                new JobUpdateActionsAndStatus(
+                                        new JobUpdateActions(
+                                                "requestFrom",
+                                                "reason",
+                                                new JobID(),
+                                                Collections.emptyList(),
+                                                Collections.emptyList(),
+                                                new Configuration()),
+                                        0));
+                        return CompletableFuture.completedFuture(list);
+                    };
 
     static final TriFunction<
                     AsynchronousJobOperationKey,
@@ -242,6 +300,17 @@ public class TestingRestfulGateway implements RestfulGateway {
                     CompletableFuture<CoordinationResponse>>
             deliverCoordinationRequestToCoordinatorFunction;
 
+    protected BiFunction<JobID, JobUpdateActions, CompletableFuture<JobUpdateRequestResult>>
+            updateJobFunction;
+
+    protected Function<Integer, CompletableFuture<JobUpdateActionsAndStatus>>
+            getJobUpdateActionsFunctionV2;
+    protected BiFunction<JobID, Integer, CompletableFuture<Collection<JobUpdateActionsAndStatus>>>
+            getAllJobUpdateActionsFunction;
+
+    protected Supplier<CompletableFuture<Collection<JobUpdateActionsAndStatus>>>
+            getAllJobUpdateActionsFunctionV2;
+
     public TestingRestfulGateway() {
         this(
                 LOCALHOST,
@@ -266,7 +335,11 @@ public class TestingRestfulGateway implements RestfulGateway {
                 DEFAULT_DELIVER_COORDINATION_REQUEST_TO_COORDINATOR_FUNCTION,
                 DEFAULT_GREYSCALE_UPGRADE_FUNCTION,
                 DEFAULT_HOT_UPDATE_CONFIG_FUNCTION,
-                DEFAULT_HOT_UPDATE_CONFIGS_SUPPLIER);
+                DEFAULT_HOT_UPDATE_CONFIGS_SUPPLIER,
+                DEFAULT_UPDATE_JOB_FUNCTION,
+                DEFAULT_GET_JOB_UPDATE_ACTIONS_FUNCTION_V2,
+                DEFAULT_GET_ALL_JOB_UPDATE_ACTIONS_FUNCTION,
+                DEFAULT_GET_ALL_JOB_UPDATE_ACTIONS_SUPPLIER);
     }
 
     public TestingRestfulGateway(
@@ -323,7 +396,15 @@ public class TestingRestfulGateway implements RestfulGateway {
                     greyscaleUpgradeJobFunction,
             Function<Tuple3<String, String, String>, CompletableFuture<Acknowledge>>
                     hotUpdateConfigFunction,
-            Supplier<CompletableFuture<HotUpdateConfigs>> hotUpdateConfigsSupplier) {
+            Supplier<CompletableFuture<HotUpdateConfigs>> hotUpdateConfigsSupplier,
+            BiFunction<JobID, JobUpdateActions, CompletableFuture<JobUpdateRequestResult>>
+                    updateJobFunction,
+            Function<Integer, CompletableFuture<JobUpdateActionsAndStatus>>
+                    getJobUpdateActionsFunctionV2,
+            BiFunction<JobID, Integer, CompletableFuture<Collection<JobUpdateActionsAndStatus>>>
+                    getAllJobUpdateActionsFunction,
+            Supplier<CompletableFuture<Collection<JobUpdateActionsAndStatus>>>
+                    getAllJobUpdateActionsFunctionV2) {
         this.address = address;
         this.hostname = hostname;
         this.cancelJobFunction = cancelJobFunction;
@@ -350,6 +431,11 @@ public class TestingRestfulGateway implements RestfulGateway {
         this.greyscaleUpgradeJobFunction = greyscaleUpgradeJobFunction;
         this.hotUpdateConfigFunction = hotUpdateConfigFunction;
         this.hotUpdateConfigsSupplier = hotUpdateConfigsSupplier;
+        this.updateJobFunction = updateJobFunction;
+        this.getJobUpdateActionsFunctionV2 = getJobUpdateActionsFunctionV2;
+        this.getAllJobUpdateActionsFunction = getAllJobUpdateActionsFunction;
+
+        this.getAllJobUpdateActionsFunctionV2 = getAllJobUpdateActionsFunctionV2;
     }
 
     @Override
@@ -461,6 +547,28 @@ public class TestingRestfulGateway implements RestfulGateway {
     }
 
     @Override
+    public CompletableFuture<JobUpdateRequestResult> updateJob(
+            JobID jobId, JobUpdateActions actions) {
+        return updateJobFunction.apply(jobId, actions);
+    }
+
+    @Override
+    public CompletableFuture<JobUpdateActionsAndStatus> getJobUpdateActions(Integer requestId) {
+        return getJobUpdateActionsFunctionV2.apply(requestId);
+    }
+
+    @Override
+    public CompletableFuture<Collection<JobUpdateActionsAndStatus>> getAllJobUpdateActions(
+            JobID jobId, int size) {
+        return getAllJobUpdateActionsFunction.apply(jobId, size);
+    }
+
+    @Override
+    public CompletableFuture<Collection<JobUpdateActionsAndStatus>> getAllJobUpdateActions() {
+        return getAllJobUpdateActionsFunctionV2.get();
+    }
+
+    @Override
     public CompletableFuture<Acknowledge> stopWithSavepoint(
             AsynchronousJobOperationKey operationKey,
             String targetDirectory,
@@ -559,6 +667,16 @@ public class TestingRestfulGateway implements RestfulGateway {
         protected Function<Tuple3<String, String, String>, CompletableFuture<Acknowledge>>
                 hotUpdateConfigFunction;
         protected Supplier<CompletableFuture<HotUpdateConfigs>> hotUpdateConfigsSupplier;
+        protected BiFunction<JobID, JobUpdateActions, CompletableFuture<JobUpdateRequestResult>>
+                updateJobFunction;
+        protected Function<Integer, CompletableFuture<JobUpdateActionsAndStatus>>
+                getJobUpdateActionsFunctionV2;
+        protected BiFunction<
+                        JobID, Integer, CompletableFuture<Collection<JobUpdateActionsAndStatus>>>
+                getAllJobUpdateActionsFunction;
+
+        protected Supplier<CompletableFuture<Collection<JobUpdateActionsAndStatus>>>
+                getAllJobUpdateActionsFunctionV2;
 
         protected AbstractBuilder() {
             cancelJobFunction = DEFAULT_CANCEL_JOB_FUNCTION;
@@ -666,6 +784,34 @@ public class TestingRestfulGateway implements RestfulGateway {
         public T setCancelJobFunction(
                 Function<JobID, CompletableFuture<Acknowledge>> cancelJobFunction) {
             this.cancelJobFunction = cancelJobFunction;
+            return self();
+        }
+
+        public T setUpdateJobFunction(
+                BiFunction<JobID, JobUpdateActions, CompletableFuture<JobUpdateRequestResult>>
+                        updateJobFunction) {
+            this.updateJobFunction = updateJobFunction;
+            return self();
+        }
+
+        public T setGetJobUpdateActionsFunctionV2(
+                Function<Integer, CompletableFuture<JobUpdateActionsAndStatus>>
+                        getJobUpdateActionsFunctionV2) {
+            this.getJobUpdateActionsFunctionV2 = getJobUpdateActionsFunctionV2;
+            return self();
+        }
+
+        public T setGetAllJobUpdateActionsFunction(
+                BiFunction<JobID, Integer, CompletableFuture<Collection<JobUpdateActionsAndStatus>>>
+                        getAllJobUpdateActionsFunction) {
+            this.getAllJobUpdateActionsFunction = getAllJobUpdateActionsFunction;
+            return self();
+        }
+
+        public T setGetAllJobUpdateActionsFunctionV2(
+                Supplier<CompletableFuture<Collection<JobUpdateActionsAndStatus>>>
+                        getAllJobUpdateActionsFunctionV2) {
+            this.getAllJobUpdateActionsFunctionV2 = getAllJobUpdateActionsFunctionV2;
             return self();
         }
 
@@ -792,7 +938,11 @@ public class TestingRestfulGateway implements RestfulGateway {
                     deliverCoordinationRequestToCoordinatorFunction,
                     greyscaleUpgradeJobFunction,
                     hotUpdateConfigFunction,
-                    hotUpdateConfigsSupplier);
+                    hotUpdateConfigsSupplier,
+                    updateJobFunction,
+                    getJobUpdateActionsFunctionV2,
+                    getAllJobUpdateActionsFunction,
+                    getAllJobUpdateActionsFunctionV2);
         }
     }
 }

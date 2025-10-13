@@ -50,6 +50,9 @@ import org.apache.flink.runtime.rest.messages.ThreadDumpInfo;
 import org.apache.flink.runtime.rest.messages.hotupdate.HotUpdateConfigs;
 import org.apache.flink.runtime.rpc.RpcTimeout;
 import org.apache.flink.runtime.scheduler.ExecutionGraphInfo;
+import org.apache.flink.runtime.update.JobUpdateActions;
+import org.apache.flink.runtime.update.JobUpdateActionsAndStatus;
+import org.apache.flink.runtime.update.JobUpdateRequestResult;
 import org.apache.flink.util.SerializedValue;
 import org.apache.flink.util.concurrent.FutureUtils;
 import org.apache.flink.util.function.TriFunction;
@@ -217,7 +220,15 @@ public final class TestingDispatcherGateway extends TestingRestfulGateway
                                     String,
                                     Long>,
                             CompletableFuture<Acknowledge>>
-                    blocklistConfigFunction) {
+                    blocklistConfigFunction,
+            BiFunction<JobID, JobUpdateActions, CompletableFuture<JobUpdateRequestResult>>
+                    updateJobFunction,
+            Function<Integer, CompletableFuture<JobUpdateActionsAndStatus>>
+                    getJobUpdateActionsFunctionV2,
+            BiFunction<JobID, Integer, CompletableFuture<Collection<JobUpdateActionsAndStatus>>>
+                    getAllJobUpdateActionsFunction,
+            Supplier<CompletableFuture<Collection<JobUpdateActionsAndStatus>>>
+                    getAllJobUpdateActionsFunctionV2) {
         super(
                 address,
                 hostname,
@@ -241,7 +252,11 @@ public final class TestingDispatcherGateway extends TestingRestfulGateway
                 deliverCoordinationRequestToCoordinatorFunction,
                 greyscaleUpgradeJobFunction,
                 hotUpdateConfigFunction,
-                hotUpdateConfigsSupplier);
+                hotUpdateConfigsSupplier,
+                updateJobFunction,
+                getJobUpdateActionsFunctionV2,
+                getAllJobUpdateActionsFunction,
+                getAllJobUpdateActionsFunctionV2);
         this.submitFunction = submitFunction;
         this.submitFailedFunction = submitFailedFunction;
         this.listFunction = listFunction;
@@ -470,7 +485,11 @@ public final class TestingDispatcherGateway extends TestingRestfulGateway
                     greyscaleUpgradeJobFunction,
                     hotUpdateConfigFunction,
                     hotUpdateConfigsSupplier,
-                    blocklistConfigFunction);
+                    blocklistConfigFunction,
+                    updateJobFunction,
+                    getJobUpdateActionsFunctionV2,
+                    getAllJobUpdateActionsFunction,
+                    getAllJobUpdateActionsFunctionV2);
         }
     }
 }

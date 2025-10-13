@@ -32,12 +32,32 @@ import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.jobgraph.JobGraphBuilder;
 import org.apache.flink.runtime.jobgraph.JobGraphTestUtils;
 import org.apache.flink.runtime.jobgraph.JobVertex;
+import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobgraph.tasks.AbstractInvokable;
+import org.apache.flink.runtime.rest.RestClient;
+import org.apache.flink.runtime.rest.messages.EmptyMessageParameters;
+import org.apache.flink.runtime.rest.messages.EmptyRequestBody;
+import org.apache.flink.runtime.rest.messages.job.metrics.JobUpdateHistoryMessageParameters;
+import org.apache.flink.runtime.rest.messages.job.update.JobBatchUpdateHeaders;
+import org.apache.flink.runtime.rest.messages.job.update.JobBatchUpdateRequest;
+import org.apache.flink.runtime.rest.messages.job.update.JobRescaleRequestV2;
+import org.apache.flink.runtime.rest.messages.job.update.JobUpdateHistoryV2;
+import org.apache.flink.runtime.rest.messages.job.update.JobUpdateHistoryV2Headers;
+import org.apache.flink.runtime.rest.messages.job.update.JobUpdateRequestAndStatusV2;
+import org.apache.flink.runtime.rest.messages.job.update.JobUpdateRequestAndStatusV2Headers;
+import org.apache.flink.runtime.rest.messages.job.update.JobUpdateRequestStatus;
+import org.apache.flink.runtime.rest.messages.job.update.JobUpdateRequestV2;
+import org.apache.flink.runtime.rest.messages.job.update.JobUpdateResponseV2;
+import org.apache.flink.runtime.rest.messages.job.update.JobUpdateStatusMessageParametersV2;
+import org.apache.flink.runtime.scheduler.SchedulerTestingUtils;
 import org.apache.flink.runtime.testutils.MiniClusterResourceConfiguration;
+import org.apache.flink.runtime.update.JobUpdateRequestRejectionType;
+import org.apache.flink.runtime.update.JobUpdateStatus;
 import org.apache.flink.runtime.webmonitor.testutils.HttpTestClient;
 import org.apache.flink.test.junit5.InjectClusterClient;
 import org.apache.flink.test.junit5.InjectClusterRESTAddress;
 import org.apache.flink.test.junit5.MiniClusterExtension;
+import org.apache.flink.util.concurrent.Executors;
 import org.apache.flink.util.jackson.JacksonMapperFactory;
 
 import org.apache.flink.shaded.jackson2.com.fasterxml.jackson.databind.JsonNode;
@@ -62,7 +82,9 @@ import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -407,6 +429,265 @@ class WebFrontendITCase {
         }
 
         BlockingInvokable.reset();
+    }
+
+    @Test
+    void testJobBatchUpdate(
+            @InjectClusterClient ClusterClient<?> clusterClient,
+            @InjectClusterRESTAddress URI restAddress)
+            throws Exception {
+        // this only works if there is no active job at this point
+        assertThat(getRunningJobs(clusterClient)).isEmpty();
+        JobGraph jobGraph = createJobGraphAndWaitRunning(clusterClient, false);
+
+        JobGraph newJobGraph = createJobGraph(false);
+        newJobGraph.setJobID(jobGraph.getJobID());
+
+        JobRescaleRequestV2 rescaleRequest = new JobRescaleRequestV2(3, null);
+        List<JobUpdateRequestV2> requests = new ArrayList<>();
+        requests.add(rescaleRequest);
+
+        try (RestClient restClient =
+                new RestClient(new Configuration(), Executors.directExecutor())) {
+            // trigger hot-update.
+            JobUpdateResponseV2 response;
+            JobBatchUpdateRequest batchUpdateRequest =
+                    new JobBatchUpdateRequest(
+                            "requestFrom",
+                            "reason",
+                            requests,
+                            jobGraph.getJobID().toString(),
+                            new HashMap<>());
+            response =
+                    restClient
+                            .sendRequest(
+                                    "localhost",
+                                    restAddress.getPort(),
+                                    JobBatchUpdateHeaders.getInstance(),
+                                    EmptyMessageParameters.getInstance(),
+                                    batchUpdateRequest)
+                            .get();
+
+            assertThat(response.getRequestStatus()).isEqualTo(JobUpdateRequestStatus.SUCCEEDED);
+            int requestId = response.getRequestId();
+            // Query and verify the job update status
+            JobUpdateStatusMessageParametersV2 updateStatusMessageParameters =
+                    JobUpdateRequestAndStatusV2Headers.getInstance()
+                            .getUnresolvedMessageParameters();
+            updateStatusMessageParameters.jobUpdateRequestIdFilterParameter.resolve(
+                    Collections.singletonList(requestId));
+
+            // wait hot-update completed.
+            JobUpdateRequestAndStatusV2 status;
+            do {
+                status =
+                        restClient
+                                .sendRequest(
+                                        "localhost",
+                                        restAddress.getPort(),
+                                        JobUpdateRequestAndStatusV2Headers.getInstance(),
+                                        updateStatusMessageParameters,
+                                        EmptyRequestBody.getInstance())
+                                .get();
+                Thread.sleep(10);
+            } while (status.getStatus().equals(JobUpdateStatus.IN_PROGRESS.name()));
+
+            verifyJobUpdateRequestAndStatus(status, batchUpdateRequest, requestId);
+
+            // Query and verify the job rescale status history.
+            JobUpdateHistoryV2 history =
+                    restClient
+                            .sendRequest(
+                                    "localhost",
+                                    restAddress.getPort(),
+                                    JobUpdateHistoryV2Headers.getInstance(),
+                                    new JobUpdateHistoryMessageParameters(),
+                                    EmptyRequestBody.getInstance())
+                            .get();
+
+            assertThat(history.getJobUpdateRequests()).hasSize(1);
+            verifyJobUpdateRequestAndStatus(
+                    history.getJobUpdateRequests().get(0), batchUpdateRequest, requestId);
+        }
+
+        clusterClient.cancel(jobGraph.getJobID()).get();
+
+        // ensure cancellation is finished
+        while (!getRunningJobs(clusterClient).isEmpty()) {
+            Thread.sleep(20);
+        }
+    }
+
+    @Test
+    void testJobBatchUpdateRequestRejected(
+            @InjectClusterClient ClusterClient<?> clusterClient,
+            @InjectClusterRESTAddress URI restAddress)
+            throws Exception {
+        {
+            // nothing changed
+            JobRescaleRequestV2 rescaleRequest = new JobRescaleRequestV2(2, null);
+            List<JobUpdateRequestV2> requests = new ArrayList<>();
+            requests.add(rescaleRequest);
+            testBatchUpdateRequestRejectedInternal(
+                    clusterClient,
+                    restAddress,
+                    requests,
+                    JobUpdateRequestRejectionType.NOTHING_CHANGED);
+        }
+
+        {
+            // invalid request
+            HashMap<String, Integer> map = new HashMap<>();
+            map.put(new JobVertexID().toHexString(), 1);
+            JobRescaleRequestV2 rescaleRequest = new JobRescaleRequestV2(null, map);
+            List<JobUpdateRequestV2> requests = new ArrayList<>();
+            requests.add(rescaleRequest);
+            testBatchUpdateRequestRejectedInternal(
+                    clusterClient,
+                    restAddress,
+                    requests,
+                    JobUpdateRequestRejectionType.INVALID_REQUEST);
+        }
+
+        {
+            // concurrent update
+            JobRescaleRequestV2 rescaleRequest = new JobRescaleRequestV2(9999, null);
+            List<JobUpdateRequestV2> requests = new ArrayList<>();
+            requests.add(rescaleRequest);
+            testBatchUpdateRequestRejectedInternal(
+                    clusterClient,
+                    restAddress,
+                    requests,
+                    JobUpdateRequestRejectionType.CONCURRENT_UPDATES);
+        }
+
+        {
+            // invalid job status
+            JobRescaleRequestV2 rescaleRequest = new JobRescaleRequestV2(3, null);
+            List<JobUpdateRequestV2> requests = new ArrayList<>();
+            requests.add(rescaleRequest);
+            testBatchUpdateRequestRejectedInternal(
+                    clusterClient,
+                    restAddress,
+                    requests,
+                    JobUpdateRequestRejectionType.INVALID_JOB_STATUS);
+        }
+
+        {
+            // invalid job type
+            JobRescaleRequestV2 rescaleRequest = new JobRescaleRequestV2(3, null);
+            List<JobUpdateRequestV2> requests = new ArrayList<>();
+            requests.add(rescaleRequest);
+            testBatchUpdateRequestRejectedInternal(
+                    clusterClient,
+                    restAddress,
+                    requests,
+                    JobUpdateRequestRejectionType.INVALID_JOB_TYPE);
+        }
+    }
+
+    private void testBatchUpdateRequestRejectedInternal(
+            ClusterClient<?> clusterClient,
+            URI restAddress,
+            List<JobUpdateRequestV2> requests,
+            JobUpdateRequestRejectionType rejectionType)
+            throws Exception {
+        // this only works if there is no active job at this point
+        assertThat(getRunningJobs(clusterClient)).isEmpty();
+        JobGraph jobGraph =
+                createJobGraphAndWaitRunning(
+                        clusterClient,
+                        rejectionType == JobUpdateRequestRejectionType.INVALID_JOB_TYPE);
+        try (RestClient restClient =
+                new RestClient(new Configuration(), Executors.directExecutor())) {
+            // trigger hot-update.
+            JobUpdateResponseV2 response;
+            JobBatchUpdateRequest batchUpdateRequest =
+                    new JobBatchUpdateRequest(
+                            "requestFrom",
+                            "reason",
+                            requests,
+                            rejectionType == JobUpdateRequestRejectionType.INVALID_JOB_STATUS
+                                    ? new JobID().toString()
+                                    : jobGraph.getJobID().toString(),
+                            new HashMap<>());
+
+            if (rejectionType == JobUpdateRequestRejectionType.CONCURRENT_UPDATES) {
+                restClient
+                        .sendRequest(
+                                "localhost",
+                                restAddress.getPort(),
+                                JobBatchUpdateHeaders.getInstance(),
+                                EmptyMessageParameters.getInstance(),
+                                batchUpdateRequest)
+                        .get();
+            }
+            response =
+                    restClient
+                            .sendRequest(
+                                    "localhost",
+                                    restAddress.getPort(),
+                                    JobBatchUpdateHeaders.getInstance(),
+                                    EmptyMessageParameters.getInstance(),
+                                    batchUpdateRequest)
+                            .get();
+
+            assertThat(response.getRequestStatus()).isEqualTo(JobUpdateRequestStatus.REJECTED);
+            assertThat(response.getRejectionReason()).isEqualTo(rejectionType);
+        }
+
+        clusterClient.cancel(jobGraph.getJobID()).get();
+
+        // ensure cancellation is finished
+        while (!getRunningJobs(clusterClient).isEmpty()) {
+            Thread.sleep(20);
+        }
+    }
+
+    private void verifyJobUpdateRequestAndStatus(
+            JobUpdateRequestAndStatusV2 status, JobBatchUpdateRequest request, int requestId) {
+        assertThat(status.getJobBatchUpdateRequest().getRequests())
+                .hasSize(request.getRequests().size());
+        assertThat(
+                        status.getJobBatchUpdateRequest()
+                                .getRequests()
+                                .toArray(new JobUpdateRequestV2[0]))
+                .containsExactlyInAnyOrder(
+                        request.getRequests().toArray(new JobUpdateRequestV2[0]));
+        assertThat(status.getStatus()).isEqualTo(JobUpdateStatus.COMPLETED.name());
+        assertThat(status.getRequestId()).isEqualTo(requestId);
+        assertThat(status.getFailureCause()).isNull();
+    }
+
+    private JobGraph createJobGraphAndWaitRunning(
+            ClusterClient<?> clusterClient, boolean isBatchJob) throws Exception {
+        JobGraph jobGraph = createJobGraph(isBatchJob);
+        clusterClient.submitJob(jobGraph).get();
+
+        // wait for job to show up
+        while (getRunningJobs(clusterClient).isEmpty()) {
+            Thread.sleep(10);
+        }
+
+        // wait for tasks to be properly running
+        BlockingInvokable.latch.await();
+        return jobGraph;
+    }
+
+    private JobGraph createJobGraph(boolean isBatchJob) {
+        // Create a task
+        final JobVertex sender = new JobVertex("Sender");
+        sender.setParallelism(2);
+        sender.setInvokableClass(BlockingInvokable.class);
+
+        JobGraph jobGraph;
+        if (isBatchJob) {
+            jobGraph = JobGraphTestUtils.batchJobGraph(sender);
+        } else {
+            jobGraph = JobGraphTestUtils.streamingJobGraph(sender);
+            SchedulerTestingUtils.enableCheckpointing(jobGraph);
+        }
+        return jobGraph;
     }
 
     @Test

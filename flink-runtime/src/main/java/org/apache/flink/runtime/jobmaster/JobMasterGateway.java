@@ -39,6 +39,7 @@ import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.JobResourceRequirements;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobgraph.OperatorID;
+import org.apache.flink.runtime.jobmanager.JobGraphWriter;
 import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.messages.webmonitor.JobDetails;
 import org.apache.flink.runtime.operators.coordination.CoordinationRequest;
@@ -46,6 +47,7 @@ import org.apache.flink.runtime.operators.coordination.CoordinationResponse;
 import org.apache.flink.runtime.registration.RegistrationResponse;
 import org.apache.flink.runtime.resourcemanager.ResourceManagerId;
 import org.apache.flink.runtime.rpc.FencedRpcGateway;
+import org.apache.flink.runtime.rpc.Local;
 import org.apache.flink.runtime.rpc.RpcTimeout;
 import org.apache.flink.runtime.scheduler.ExecutionGraphInfo;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
@@ -55,6 +57,8 @@ import org.apache.flink.runtime.taskexecutor.TaskExecutionInfo;
 import org.apache.flink.runtime.taskexecutor.TaskExecutorToJobManagerHeartbeatPayload;
 import org.apache.flink.runtime.taskexecutor.slot.SlotOffer;
 import org.apache.flink.runtime.taskmanager.TaskExecutionState;
+import org.apache.flink.runtime.update.JobUpdateActions;
+import org.apache.flink.runtime.update.JobUpdateActionsAndStatus;
 import org.apache.flink.util.SerializedValue;
 
 import javax.annotation.Nullable;
@@ -174,6 +178,24 @@ public interface JobMasterGateway
      */
     void failSlot(
             final ResourceID taskManagerId, final AllocationID allocationId, final Exception cause);
+
+    /**
+     * Update job and return the response.
+     *
+     * @param jobGraphStore the store of {@link org.apache.flink.runtime.jobgraph.JobGraph}
+     * @param actions identifying the update action to request
+     * @param isSessionMode identifying whether the deployment mode is session mode
+     * @param requestId the request corresponding to this update request
+     * @return A future containing the requestId.
+     */
+    @Local
+    // Because JobGraphStore is not serializable, we took a hacky approach here by marking
+    // it as @Local in order to pass the test.
+    CompletableFuture<Integer> updateJob(
+            JobGraphWriter jobGraphStore,
+            JobUpdateActions actions,
+            boolean isSessionMode,
+            int requestId);
 
     /**
      * Registers the task manager at the job manager.
@@ -450,4 +472,18 @@ public interface JobMasterGateway
     default Map<OperatorID, Boolean> getCoordinatorRecoverableMap() {
         throw new UnsupportedOperationException("Not implemented yet.");
     }
+    /**
+     * Get the update actions by a specified request id.
+     *
+     * @param requestId identifying the update action to query
+     * @return A future containing the specified {@link JobUpdateActionsAndStatus}.
+     */
+    CompletableFuture<JobUpdateActionsAndStatus> getJobUpdateActions(int requestId);
+
+    /**
+     * Get all update actions.
+     *
+     * @return A future containing a Collection of {@link JobUpdateActionsAndStatus}.
+     */
+    CompletableFuture<Collection<JobUpdateActionsAndStatus>> getAllJobUpdateActions();
 }

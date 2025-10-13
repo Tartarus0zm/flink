@@ -85,6 +85,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
@@ -107,6 +108,8 @@ public class CheckpointCoordinator {
 
     /** The number of recent checkpoints whose IDs are remembered. */
     private static final int NUM_GHOST_CHECKPOINT_IDS = 16;
+
+    public static final long DEFAULT_CHECKPOINT_TIMEOUT = -1L;
 
     // ------------------------------------------------------------------------
 
@@ -135,7 +138,7 @@ public class CheckpointCoordinator {
      * Completed checkpoints. Implementations can be blocking. Make sure calls to methods accessing
      * this don't block the job manager actor and run asynchronously.
      */
-    private final CompletedCheckpointStore completedCheckpointStore;
+    private CompletedCheckpointStore completedCheckpointStore;
 
     /**
      * The root checkpoint state backend, which is responsible for initializing the checkpoint,
@@ -575,12 +578,25 @@ public class CheckpointCoordinator {
 
     private CompletableFuture<CompletedCheckpoint> triggerCheckpointFromCheckpointThread(
             CheckpointProperties checkpointProperties, String targetLocation, boolean isPeriodic) {
+        return triggerCheckpointFromCheckpointThread(
+                checkpointProperties, targetLocation, isPeriodic, checkpointTimeout);
+    }
+
+    private CompletableFuture<CompletedCheckpoint> triggerCheckpointFromCheckpointThread(
+            CheckpointProperties checkpointProperties,
+            String targetLocation,
+            boolean isPeriodic,
+            long checkpointTimeout) {
         // TODO, call triggerCheckpoint directly after removing timer thread
         // for now, execute the trigger in timer thread to avoid competition
         final CompletableFuture<CompletedCheckpoint> resultFuture = new CompletableFuture<>();
         timer.execute(
                 () ->
-                        triggerCheckpoint(checkpointProperties, targetLocation, isPeriodic)
+                        triggerCheckpoint(
+                                        checkpointProperties,
+                                        targetLocation,
+                                        isPeriodic,
+                                        checkpointTimeout)
                                 .whenComplete(
                                         (completedCheckpoint, throwable) -> {
                                             if (throwable == null) {
@@ -612,9 +628,18 @@ public class CheckpointCoordinator {
      * @return a future to the completed checkpoint.
      */
     public CompletableFuture<CompletedCheckpoint> triggerCheckpoint(CheckpointType checkpointType) {
+        return triggerCheckpoint(checkpointType, checkpointTimeout);
+    }
+
+    public CompletableFuture<CompletedCheckpoint> triggerCheckpoint(
+            CheckpointType checkpointType, long checkpointTimeout) {
 
         if (checkpointType == null) {
             throw new IllegalArgumentException("checkpointType cannot be null");
+        }
+
+        if (checkpointTimeout == DEFAULT_CHECKPOINT_TIMEOUT) {
+            checkpointTimeout = this.checkpointTimeout;
         }
 
         final SnapshotType snapshotType;
@@ -642,7 +667,7 @@ public class CheckpointCoordinator {
                         checkpointProperties.discardOnJobFailed(),
                         checkpointProperties.discardOnJobSuspended(),
                         checkpointProperties.isUnclaimed());
-        return triggerCheckpointFromCheckpointThread(properties, null, false);
+        return triggerCheckpointFromCheckpointThread(properties, null, false, checkpointTimeout);
     }
 
     @VisibleForTesting
@@ -650,10 +675,19 @@ public class CheckpointCoordinator {
             CheckpointProperties props,
             @Nullable String externalSavepointLocation,
             boolean isPeriodic) {
+        return triggerCheckpoint(props, externalSavepointLocation, isPeriodic, checkpointTimeout);
+    }
+
+    CompletableFuture<CompletedCheckpoint> triggerCheckpoint(
+            CheckpointProperties props,
+            @Nullable String externalSavepointLocation,
+            boolean isPeriodic,
+            long checkpointTimeout) {
 
         CheckpointTriggerRequest request =
                 new CheckpointTriggerRequest(props, externalSavepointLocation, isPeriodic);
-        chooseRequestToExecute(request).ifPresent(this::startTriggeringCheckpoint);
+        chooseRequestToExecute(request)
+                .ifPresent(req -> startTriggeringCheckpoint(req, checkpointTimeout));
         return request.onCompletionPromise;
     }
 
@@ -709,7 +743,8 @@ public class CheckpointCoordinator {
         }
     }
 
-    private void startTriggeringCheckpoint(CheckpointTriggerRequest request) {
+    private void startTriggeringCheckpoint(
+            CheckpointTriggerRequest request, long checkpointTimeout) {
         try {
             synchronized (lock) {
                 preCheckGlobalState(request.isPeriodic);
@@ -1152,7 +1187,8 @@ public class CheckpointCoordinator {
     }
 
     private void executeQueuedRequest() {
-        chooseQueuedRequestToExecute().ifPresent(this::startTriggeringCheckpoint);
+        chooseQueuedRequestToExecute()
+                .ifPresent(request -> startTriggeringCheckpoint(request, checkpointTimeout));
     }
 
     private Optional<CheckpointTriggerRequest> chooseQueuedRequestToExecute() {
@@ -1932,7 +1968,8 @@ public class CheckpointCoordinator {
                             latest.getProperties(),
                             restoreTimestamp,
                             restoreTimestamp - restoreStartTimeMillis,
-                            latest.getExternalPointer());
+                            latest.getExternalPointer(),
+                            latest.getStateSize());
 
             statsTracker.reportRestoredCheckpoint(restored);
 
@@ -2291,6 +2328,34 @@ public class CheckpointCoordinator {
         statsTracker.reportIncompleteStats(id, attemptId, metrics);
     }
 
+    public void setCompletedCheckpointStore(CompletedCheckpointStore store) {
+        this.completedCheckpointStore = store;
+    }
+
+    public Optional<String> retainLatestCheckpointAndGetExternalPointer() {
+        try {
+            CompletedCheckpoint latestCheckpoint = completedCheckpointStore.getLatestCheckpoint();
+            if (latestCheckpoint != null) {
+                latestCheckpoint.setProps(
+                        CheckpointProperties.forCheckpoint(
+                                CheckpointRetentionPolicy.RETAIN_ON_CANCELLATION));
+
+                return Optional.of(latestCheckpoint.getExternalPointer());
+            }
+            return Optional.empty();
+        } catch (Exception e) {
+            final String msg = "Failed to get the latest checkpoint external pointer.";
+            throw new IllegalStateException(msg);
+        }
+    }
+
+    public void updateCheckpointConfigAndReschedule(
+            CheckpointCoordinatorConfiguration chkConfig,
+            Consumer<JobStatusListener> registerJobStatusListener) {
+        // TODO add implementation
+        throw new UnsupportedOperationException();
+    }
+
     // ------------------------------------------------------------------------
 
     final class ScheduledTrigger implements Runnable {
@@ -2330,9 +2395,13 @@ public class CheckpointCoordinator {
                             && currentTimestamp - latestSavepointTriggerTime.get()
                                     >= periodicSavepointInterval) {
                         latestSavepointTriggerTime.set(currentTimestamp);
-                        triggerCheckpoint(savepointProperties, periodicSavepointPath, true);
+                        triggerCheckpoint(
+                                savepointProperties,
+                                periodicSavepointPath,
+                                true,
+                                checkpointTimeout);
                     } else {
-                        triggerCheckpoint(checkpointProperties, null, true);
+                        triggerCheckpoint(checkpointProperties, null, true, checkpointTimeout);
                     }
                 } catch (Exception e) {
                     LOG.error("Exception while triggering checkpoint for job {}.", job, e);

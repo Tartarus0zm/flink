@@ -20,6 +20,7 @@ package org.apache.flink.runtime.jobmaster.slotpool;
 
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.jobmaster.SlotInfo;
 import org.apache.flink.runtime.messages.Acknowledge;
@@ -30,6 +31,7 @@ import org.apache.flink.runtime.taskexecutor.TestingTaskExecutorGatewayBuilder;
 import org.apache.flink.runtime.taskexecutor.slot.SlotOffer;
 import org.apache.flink.runtime.taskmanager.LocalTaskManagerLocation;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
+import org.apache.flink.runtime.update.TaskManagerReservationInfo;
 import org.apache.flink.runtime.util.ResourceCounter;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.function.QuadConsumer;
@@ -43,9 +45,13 @@ import javax.annotation.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
@@ -57,6 +63,9 @@ import java.util.stream.Collectors;
 import static org.apache.flink.runtime.jobmaster.slotpool.SlotPoolTestUtils.createSlotOffersForResourceRequirements;
 import static org.apache.flink.runtime.jobmaster.slotpool.SlotPoolTestUtils.createTaskManagerGateway;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 /** Tests for the {@link DefaultDeclarativeSlotPool}. */
 class DefaultDeclarativeSlotPoolTest {
@@ -65,6 +74,12 @@ class DefaultDeclarativeSlotPoolTest {
             ResourceProfile.newBuilder().setCpuCores(1.7).build();
     private static final ResourceProfile RESOURCE_PROFILE_2 =
             ResourceProfile.newBuilder().setManagedMemoryMB(100).build();
+    private static final LocalTaskManagerLocation taskManagerLocation1 =
+            new LocalTaskManagerLocation();
+    private static final LocalTaskManagerLocation taskManagerLocation2 =
+            new LocalTaskManagerLocation();
+    private static final LocalTaskManagerLocation taskManagerLocation3 =
+            new LocalTaskManagerLocation();
 
     @Test
     void testIncreasingResourceRequirementsWillSendResourceRequirementNotification()
@@ -107,6 +122,608 @@ class DefaultDeclarativeSlotPoolTest {
         assertThat(requirementsListener.takeResourceRequirements())
                 .isEqualTo(toResourceRequirements(totalResources));
         assertThat(requirementsListener.hasNextResourceRequirements()).isFalse();
+    }
+
+    @Test
+    void testGetRedundantTaskManagersAndReleaseSlots() {
+        // Original Resource:
+        // TaskManager1 : 2 RESOURCE_PROFILE_1, 1 RESOURCE_PROFILE_2
+        // TaskManager2 : 2 RESOURCE_PROFILE_1, 0 RESOURCE_PROFILE_2
+        // TaskManager3 : 0 RESOURCE_PROFILE_1, 1 RESOURCE_PROFILE_2
+        {
+            // Test releasing one RESOURCE_PROFILE_1 slot and no redundant tm.
+            Map<ResourceProfile, Integer> releaseResource = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager1 = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager2 = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager3 = new HashMap<>();
+            releaseResource.put(RESOURCE_PROFILE_1, 1);
+
+            // Expected Resource:
+            // TaskManager1 : 2 RESOURCE_PROFILE_1, 1 RESOURCE_PROFILE_2
+            // TaskManager2 : 1 RESOURCE_PROFILE_1, 0 RESOURCE_PROFILE_2
+            // TaskManager3 : 0 RESOURCE_PROFILE_1, 1 RESOURCE_PROFILE_2
+            expectedReserveResourceForTaskManager1.put(RESOURCE_PROFILE_1, 2);
+            expectedReserveResourceForTaskManager1.put(RESOURCE_PROFILE_2, 1);
+            expectedReserveResourceForTaskManager2.put(RESOURCE_PROFILE_1, 1);
+            expectedReserveResourceForTaskManager3.put(RESOURCE_PROFILE_2, 1);
+            testGetRedundantTaskManagersAndReleaseSlots(
+                    ResourceCounter.withResources(releaseResource),
+                    Collections.emptyList(),
+                    expectedReserveResourceForTaskManager1,
+                    expectedReserveResourceForTaskManager2,
+                    expectedReserveResourceForTaskManager3);
+        }
+
+        {
+            // Test releasing two RESOURCE_PROFILE_1 slots on different tm and tm2 is redundant.
+            Map<ResourceProfile, Integer> releaseResource = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager1 = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager2 = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager3 = new HashMap<>();
+            releaseResource.put(RESOURCE_PROFILE_1, 2);
+
+            // Expected Resource:
+            // TaskManager1 : 2 RESOURCE_PROFILE_1, 1 RESOURCE_PROFILE_2
+            // TaskManager2 : 0 RESOURCE_PROFILE_1, 0 RESOURCE_PROFILE_2
+            // TaskManager3 : 0 RESOURCE_PROFILE_1, 1 RESOURCE_PROFILE_2
+            expectedReserveResourceForTaskManager1.put(RESOURCE_PROFILE_1, 2);
+            expectedReserveResourceForTaskManager1.put(RESOURCE_PROFILE_2, 1);
+            expectedReserveResourceForTaskManager3.put(RESOURCE_PROFILE_2, 1);
+            List<Integer> expectedRedundantTaskManagerIndexes = new ArrayList<>();
+            expectedRedundantTaskManagerIndexes.add(2);
+            testGetRedundantTaskManagersAndReleaseSlots(
+                    ResourceCounter.withResources(releaseResource),
+                    expectedRedundantTaskManagerIndexes,
+                    expectedReserveResourceForTaskManager1,
+                    expectedReserveResourceForTaskManager2,
+                    expectedReserveResourceForTaskManager3);
+        }
+
+        {
+            // Test releasing four RESOURCE_PROFILE_1 slots which equals the total number and tm2 is
+            // redundant.
+            Map<ResourceProfile, Integer> releaseResource = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager1 = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager2 = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager3 = new HashMap<>();
+            releaseResource.put(RESOURCE_PROFILE_1, 4);
+
+            // Expected Resource:
+            // TaskManager1 : 0 RESOURCE_PROFILE_1, 1 RESOURCE_PROFILE_2
+            // TaskManager2 : 0 RESOURCE_PROFILE_1, 0 RESOURCE_PROFILE_2
+            // TaskManager3 : 0 RESOURCE_PROFILE_1, 1 RESOURCE_PROFILE_2
+            expectedReserveResourceForTaskManager1.put(RESOURCE_PROFILE_2, 1);
+            expectedReserveResourceForTaskManager3.put(RESOURCE_PROFILE_2, 1);
+            List<Integer> expectedRedundantTaskManagerIndexes = new ArrayList<>();
+            expectedRedundantTaskManagerIndexes.add(2);
+            testGetRedundantTaskManagersAndReleaseSlots(
+                    ResourceCounter.withResources(releaseResource),
+                    expectedRedundantTaskManagerIndexes,
+                    expectedReserveResourceForTaskManager1,
+                    expectedReserveResourceForTaskManager2,
+                    expectedReserveResourceForTaskManager3);
+        }
+
+        {
+            // Test releasing five RESOURCE_PROFILE_1 slots which greater than reserved slots number
+            // and tm2 is redundant.
+            Map<ResourceProfile, Integer> releaseResource = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager1 = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager2 = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager3 = new HashMap<>();
+            releaseResource.put(RESOURCE_PROFILE_1, 5);
+
+            // Expected Resource:
+            // TaskManager1 : 0 RESOURCE_PROFILE_1, 1 RESOURCE_PROFILE_2
+            // TaskManager2 : 0 RESOURCE_PROFILE_1, 0 RESOURCE_PROFILE_2
+            // TaskManager3 : 0 RESOURCE_PROFILE_1, 1 RESOURCE_PROFILE_2
+            expectedReserveResourceForTaskManager1.put(RESOURCE_PROFILE_2, 1);
+            expectedReserveResourceForTaskManager3.put(RESOURCE_PROFILE_2, 1);
+            List<Integer> expectedRedundantTaskManagerIndexes = new ArrayList<>();
+            expectedRedundantTaskManagerIndexes.add(2);
+            testGetRedundantTaskManagersAndReleaseSlots(
+                    ResourceCounter.withResources(releaseResource),
+                    expectedRedundantTaskManagerIndexes,
+                    expectedReserveResourceForTaskManager1,
+                    expectedReserveResourceForTaskManager2,
+                    expectedReserveResourceForTaskManager3);
+        }
+
+        {
+            // Test releasing one RESOURCE_PROFILE_2 slot and tm3 is redundant.
+            Map<ResourceProfile, Integer> releaseResource = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager1 = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager2 = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager3 = new HashMap<>();
+            releaseResource.put(RESOURCE_PROFILE_2, 1);
+
+            // Expected Resource:
+            // TaskManager1 : 2 RESOURCE_PROFILE_1, 1 RESOURCE_PROFILE_2
+            // TaskManager2 : 2 RESOURCE_PROFILE_1, 0 RESOURCE_PROFILE_2
+            // TaskManager3 : 0 RESOURCE_PROFILE_1, 0 RESOURCE_PROFILE_2
+            expectedReserveResourceForTaskManager1.put(RESOURCE_PROFILE_1, 2);
+            expectedReserveResourceForTaskManager1.put(RESOURCE_PROFILE_2, 1);
+            expectedReserveResourceForTaskManager2.put(RESOURCE_PROFILE_1, 2);
+            List<Integer> expectedRedundantTaskManagerIndexes = new ArrayList<>();
+            expectedRedundantTaskManagerIndexes.add(3);
+            testGetRedundantTaskManagersAndReleaseSlots(
+                    ResourceCounter.withResources(releaseResource),
+                    expectedRedundantTaskManagerIndexes,
+                    expectedReserveResourceForTaskManager1,
+                    expectedReserveResourceForTaskManager2,
+                    expectedReserveResourceForTaskManager3);
+        }
+
+        {
+            // Test releasing one RESOURCE_PROFILE_1 slot and one RESOURCE_PROFILE_2 slot and tm3
+            // are redundant.
+            Map<ResourceProfile, Integer> releaseResource = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager1 = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager2 = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager3 = new HashMap<>();
+            releaseResource.put(RESOURCE_PROFILE_1, 1);
+            releaseResource.put(RESOURCE_PROFILE_2, 1);
+
+            // Expected Resource:
+            // TaskManager1 : 2 RESOURCE_PROFILE_1, 1 RESOURCE_PROFILE_2
+            // TaskManager2 : 1 RESOURCE_PROFILE_1, 0 RESOURCE_PROFILE_2
+            // TaskManager3 : 0 RESOURCE_PROFILE_1, 0 RESOURCE_PROFILE_2
+            expectedReserveResourceForTaskManager1.put(RESOURCE_PROFILE_1, 2);
+            expectedReserveResourceForTaskManager1.put(RESOURCE_PROFILE_2, 1);
+            expectedReserveResourceForTaskManager2.put(RESOURCE_PROFILE_1, 1);
+            List<Integer> expectedRedundantTaskManagerIndexes = new ArrayList<>();
+            expectedRedundantTaskManagerIndexes.add(3);
+            testGetRedundantTaskManagersAndReleaseSlots(
+                    ResourceCounter.withResources(releaseResource),
+                    expectedRedundantTaskManagerIndexes,
+                    expectedReserveResourceForTaskManager1,
+                    expectedReserveResourceForTaskManager2,
+                    expectedReserveResourceForTaskManager3);
+        }
+
+        {
+            // Test releasing two RESOURCE_PROFILE_1 slots and one RESOURCE_PROFILE_2 slot and tm2
+            // and tm3 are redundant.
+            Map<ResourceProfile, Integer> releaseResource = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager1 = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager2 = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager3 = new HashMap<>();
+            releaseResource.put(RESOURCE_PROFILE_1, 2);
+            releaseResource.put(RESOURCE_PROFILE_2, 1);
+
+            // Expected Resource:
+            // TaskManager1 : 2 RESOURCE_PROFILE_1, 1 RESOURCE_PROFILE_2
+            // TaskManager2 : 0 RESOURCE_PROFILE_1, 0 RESOURCE_PROFILE_2
+            // TaskManager3 : 0 RESOURCE_PROFILE_1, 0 RESOURCE_PROFILE_2
+            expectedReserveResourceForTaskManager1.put(RESOURCE_PROFILE_1, 2);
+            expectedReserveResourceForTaskManager1.put(RESOURCE_PROFILE_2, 1);
+            List<Integer> expectedRedundantTaskManagerIndexes = new ArrayList<>();
+            expectedRedundantTaskManagerIndexes.add(3);
+            expectedRedundantTaskManagerIndexes.add(2);
+            testGetRedundantTaskManagersAndReleaseSlots(
+                    ResourceCounter.withResources(releaseResource),
+                    expectedRedundantTaskManagerIndexes,
+                    expectedReserveResourceForTaskManager1,
+                    expectedReserveResourceForTaskManager2,
+                    expectedReserveResourceForTaskManager3);
+        }
+
+        {
+            // Test releasing one RESOURCE_PROFILE_1 slot and two RESOURCE_PROFILE_2 slots and tm3
+            // are redundant.
+            Map<ResourceProfile, Integer> releaseResource = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager1 = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager2 = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager3 = new HashMap<>();
+            releaseResource.put(RESOURCE_PROFILE_1, 1);
+            releaseResource.put(RESOURCE_PROFILE_2, 2);
+
+            // Expected Resource:
+            // TaskManager1 : 2 RESOURCE_PROFILE_1, 0 RESOURCE_PROFILE_2
+            // TaskManager2 : 1 RESOURCE_PROFILE_1, 0 RESOURCE_PROFILE_2
+            // TaskManager3 : 0 RESOURCE_PROFILE_1, 0 RESOURCE_PROFILE_2
+            expectedReserveResourceForTaskManager1.put(RESOURCE_PROFILE_1, 2);
+            expectedReserveResourceForTaskManager2.put(RESOURCE_PROFILE_1, 1);
+            List<Integer> expectedRedundantTaskManagerIndexes = new ArrayList<>();
+            expectedRedundantTaskManagerIndexes.add(3);
+            testGetRedundantTaskManagersAndReleaseSlots(
+                    ResourceCounter.withResources(releaseResource),
+                    expectedRedundantTaskManagerIndexes,
+                    expectedReserveResourceForTaskManager1,
+                    expectedReserveResourceForTaskManager2,
+                    expectedReserveResourceForTaskManager3);
+        }
+
+        {
+            // Test releasing two RESOURCE_PROFILE_1 slots and two RESOURCE_PROFILE_2 slots and tm2
+            // and tm3 are redundant.
+            Map<ResourceProfile, Integer> releaseResource = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager1 = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager2 = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager3 = new HashMap<>();
+            releaseResource.put(RESOURCE_PROFILE_1, 2);
+            releaseResource.put(RESOURCE_PROFILE_2, 2);
+
+            // Expected Resource:
+            // TaskManager1 : 2 RESOURCE_PROFILE_1, 0 RESOURCE_PROFILE_2
+            // TaskManager2 : 0 RESOURCE_PROFILE_1, 0 RESOURCE_PROFILE_2
+            // TaskManager3 : 0 RESOURCE_PROFILE_1, 0 RESOURCE_PROFILE_2
+            expectedReserveResourceForTaskManager1.put(RESOURCE_PROFILE_1, 2);
+            List<Integer> expectedRedundantTaskManagerIndexes = new ArrayList<>();
+            expectedRedundantTaskManagerIndexes.add(3);
+            expectedRedundantTaskManagerIndexes.add(2);
+            testGetRedundantTaskManagersAndReleaseSlots(
+                    ResourceCounter.withResources(releaseResource),
+                    expectedRedundantTaskManagerIndexes,
+                    expectedReserveResourceForTaskManager1,
+                    expectedReserveResourceForTaskManager2,
+                    expectedReserveResourceForTaskManager3);
+        }
+
+        {
+            // Test releasing all slots and tm1,tm2,tm3 are redundant.
+            Map<ResourceProfile, Integer> releaseResource = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager1 = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager2 = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager3 = new HashMap<>();
+            releaseResource.put(RESOURCE_PROFILE_1, 4);
+            releaseResource.put(RESOURCE_PROFILE_2, 2);
+
+            // Expected Resource:
+            // TaskManager1 : 0 RESOURCE_PROFILE_1, 0 RESOURCE_PROFILE_2
+            // TaskManager2 : 0 RESOURCE_PROFILE_1, 0 RESOURCE_PROFILE_2
+            // TaskManager3 : 0 RESOURCE_PROFILE_1, 0 RESOURCE_PROFILE_2
+            List<Integer> expectedRedundantTaskManagerIndexes = new ArrayList<>();
+            expectedRedundantTaskManagerIndexes.add(3);
+            expectedRedundantTaskManagerIndexes.add(2);
+            expectedRedundantTaskManagerIndexes.add(1);
+            testGetRedundantTaskManagersAndReleaseSlots(
+                    ResourceCounter.withResources(releaseResource),
+                    expectedRedundantTaskManagerIndexes,
+                    expectedReserveResourceForTaskManager1,
+                    expectedReserveResourceForTaskManager2,
+                    expectedReserveResourceForTaskManager3);
+        }
+    }
+
+    @Test
+    void testGetRedundantTaskManagersAndReleaseSlotsWithReserveTaskManagers() {
+        // Original Resource:
+        // TaskManager1 : 2 RESOURCE_PROFILE_1, 1 RESOURCE_PROFILE_2
+        // TaskManager2 : 2 RESOURCE_PROFILE_1, 0 RESOURCE_PROFILE_2
+        // TaskManager3 : 0 RESOURCE_PROFILE_1, 1 RESOURCE_PROFILE_2
+
+        // Test releasing two RESOURCE_PROFILE_1 slots and two RESOURCE_PROFILE_2 slots.
+        // If no taskManagers should be reserved, the expecting resource are:
+        // TaskManager1 : 2 RESOURCE_PROFILE_1, 0 RESOURCE_PROFILE_2
+        // TaskManager2 : 0 RESOURCE_PROFILE_1, 0 RESOURCE_PROFILE_2
+        // TaskManager3 : 0 RESOURCE_PROFILE_1, 0 RESOURCE_PROFILE_2
+
+        {
+            // Reserve TaskManager1
+            // Expected Resource:
+            // TaskManager1 : 2 RESOURCE_PROFILE_1, 1 RESOURCE_PROFILE_2
+            // TaskManager2 : 0 RESOURCE_PROFILE_1, 0 RESOURCE_PROFILE_2
+            // TaskManager3 : 0 RESOURCE_PROFILE_1, 0 RESOURCE_PROFILE_2
+            Map<ResourceProfile, Integer> releaseResource = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager1 = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager2 = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager3 = new HashMap<>();
+            releaseResource.put(RESOURCE_PROFILE_1, 2);
+            releaseResource.put(RESOURCE_PROFILE_2, 2);
+
+            expectedReserveResourceForTaskManager1.put(RESOURCE_PROFILE_1, 2);
+            expectedReserveResourceForTaskManager1.put(RESOURCE_PROFILE_2, 1);
+            List<Integer> expectedRedundantTaskManagerIndexes = new ArrayList<>();
+            expectedRedundantTaskManagerIndexes.add(3);
+            expectedRedundantTaskManagerIndexes.add(2);
+            testGetRedundantTaskManagersAndReleaseSlots(
+                    ResourceCounter.withResources(releaseResource),
+                    expectedRedundantTaskManagerIndexes,
+                    expectedReserveResourceForTaskManager1,
+                    expectedReserveResourceForTaskManager2,
+                    expectedReserveResourceForTaskManager3,
+                    Collections.singleton(taskManagerLocation1));
+        }
+
+        {
+            // Reserve TaskManager2
+            // Expected Resource:
+            // TaskManager1 : 0 RESOURCE_PROFILE_1, 0 RESOURCE_PROFILE_2
+            // TaskManager2 : 2 RESOURCE_PROFILE_1, 0 RESOURCE_PROFILE_2
+            // TaskManager3 : 0 RESOURCE_PROFILE_1, 0 RESOURCE_PROFILE_2
+            Map<ResourceProfile, Integer> releaseResource = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager1 = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager2 = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager3 = new HashMap<>();
+            releaseResource.put(RESOURCE_PROFILE_1, 2);
+            releaseResource.put(RESOURCE_PROFILE_2, 2);
+
+            expectedReserveResourceForTaskManager2.put(RESOURCE_PROFILE_1, 2);
+            List<Integer> expectedRedundantTaskManagerIndexes = new ArrayList<>();
+            expectedRedundantTaskManagerIndexes.add(3);
+            expectedRedundantTaskManagerIndexes.add(1);
+            testGetRedundantTaskManagersAndReleaseSlots(
+                    ResourceCounter.withResources(releaseResource),
+                    expectedRedundantTaskManagerIndexes,
+                    expectedReserveResourceForTaskManager1,
+                    expectedReserveResourceForTaskManager2,
+                    expectedReserveResourceForTaskManager3,
+                    Collections.singleton(taskManagerLocation2));
+        }
+
+        {
+            // Reserve TaskManager3
+            // Expected Resource:
+            // TaskManager1 : 2 RESOURCE_PROFILE_1, 0 RESOURCE_PROFILE_2
+            // TaskManager2 : 0 RESOURCE_PROFILE_1, 0 RESOURCE_PROFILE_2
+            // TaskManager3 : 0 RESOURCE_PROFILE_1, 1 RESOURCE_PROFILE_2
+            Map<ResourceProfile, Integer> releaseResource = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager1 = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager2 = new HashMap<>();
+            Map<ResourceProfile, Integer> expectedReserveResourceForTaskManager3 = new HashMap<>();
+            releaseResource.put(RESOURCE_PROFILE_1, 2);
+            releaseResource.put(RESOURCE_PROFILE_2, 2);
+
+            expectedReserveResourceForTaskManager1.put(RESOURCE_PROFILE_1, 2);
+            expectedReserveResourceForTaskManager3.put(RESOURCE_PROFILE_2, 1);
+            List<Integer> expectedRedundantTaskManagerIndexes = new ArrayList<>();
+            expectedRedundantTaskManagerIndexes.add(2);
+            testGetRedundantTaskManagersAndReleaseSlots(
+                    ResourceCounter.withResources(releaseResource),
+                    expectedRedundantTaskManagerIndexes,
+                    expectedReserveResourceForTaskManager1,
+                    expectedReserveResourceForTaskManager2,
+                    expectedReserveResourceForTaskManager3,
+                    Collections.singleton(taskManagerLocation3));
+        }
+    }
+
+    private void testGetRedundantTaskManagersAndReleaseSlots(
+            ResourceCounter resourceToRelease,
+            Collection<Integer> expectedRedundantTaskManagerIndexes,
+            Map<ResourceProfile, Integer> reserveResourceMap1,
+            Map<ResourceProfile, Integer> reserveResourceMap2,
+            Map<ResourceProfile, Integer> reserveResourceMap3) {
+        testGetRedundantTaskManagersAndReleaseSlots(
+                resourceToRelease,
+                expectedRedundantTaskManagerIndexes,
+                reserveResourceMap1,
+                reserveResourceMap2,
+                reserveResourceMap3,
+                new HashSet<>());
+    }
+
+    private void testGetRedundantTaskManagersAndReleaseSlots(
+            ResourceCounter resourceToRelease,
+            Collection<Integer> expectedRedundantTaskManagerIndexes,
+            Map<ResourceProfile, Integer> reserveResourceMap1,
+            Map<ResourceProfile, Integer> reserveResourceMap2,
+            Map<ResourceProfile, Integer> reserveResourceMap3,
+            Set<TaskManagerLocation> taskManagersToReserve) {
+        final NewResourceRequirementsService notifyNewResourceRequirements =
+                new NewResourceRequirementsService();
+        final DefaultDeclarativeSlotPool slotPool =
+                createDefaultDeclarativeSlotPool(notifyNewResourceRequirements);
+
+        // TaskManager1 : 2 RESOURCE_PROFILE_1, 1 RESOURCE_PROFILE_2
+        // TaskManager2 : 2 RESOURCE_PROFILE_1, 0 RESOURCE_PROFILE_2
+        // TaskManager3 : 0 RESOURCE_PROFILE_1, 1 RESOURCE_PROFILE_2
+
+        final Map<ResourceProfile, Integer> requirements1 = new HashMap<>();
+        requirements1.put(RESOURCE_PROFILE_1, 2);
+        requirements1.put(RESOURCE_PROFILE_2, 1);
+        Map<ResourceProfile, Set<AllocationID>> slotInfos1 =
+                increaseRequirementsAndOfferSlotsToSlotPool(
+                                slotPool,
+                                ResourceCounter.withResources(requirements1),
+                                taskManagerLocation1)
+                        .stream()
+                        .collect(
+                                Collectors.groupingBy(
+                                        SlotOffer::getResourceProfile,
+                                        Collectors.mapping(
+                                                SlotOffer::getAllocationId, Collectors.toSet())));
+
+        final Map<ResourceProfile, Integer> requirements2 = new HashMap<>();
+        requirements2.put(RESOURCE_PROFILE_1, 2);
+        Map<ResourceProfile, Set<AllocationID>> slotInfos2 =
+                increaseRequirementsAndOfferSlotsToSlotPool(
+                                slotPool,
+                                ResourceCounter.withResources(requirements2),
+                                taskManagerLocation2)
+                        .stream()
+                        .collect(
+                                Collectors.groupingBy(
+                                        SlotOffer::getResourceProfile,
+                                        Collectors.mapping(
+                                                SlotOffer::getAllocationId, Collectors.toSet())));
+
+        final Map<ResourceProfile, Integer> requirements3 = new HashMap<>();
+        requirements3.put(RESOURCE_PROFILE_2, 1);
+        Map<ResourceProfile, Set<AllocationID>> slotInfos3 =
+                increaseRequirementsAndOfferSlotsToSlotPool(
+                                slotPool,
+                                ResourceCounter.withResources(requirements3),
+                                taskManagerLocation3)
+                        .stream()
+                        .collect(
+                                Collectors.groupingBy(
+                                        SlotOffer::getResourceProfile,
+                                        Collectors.mapping(
+                                                SlotOffer::getAllocationId, Collectors.toSet())));
+
+        Set<ResourceID> redundantTaskManagers =
+                slotPool.getRedundantTaskManagersAndReleaseSlots(
+                        resourceToRelease,
+                        taskManagersToReserve.stream()
+                                .map(TaskManagerLocation::getResourceID)
+                                .collect(Collectors.toSet()),
+                        new FlinkException("test"));
+        assertEquals(redundantTaskManagers.size(), expectedRedundantTaskManagerIndexes.size());
+        for (Integer index : expectedRedundantTaskManagerIndexes) {
+            if (index == 1) {
+                assertTrue(redundantTaskManagers.contains(taskManagerLocation1.getResourceID()));
+            } else if (index == 2) {
+                assertTrue(redundantTaskManagers.contains(taskManagerLocation2.getResourceID()));
+            } else if (index == 3) {
+                assertTrue(redundantTaskManagers.contains(taskManagerLocation3.getResourceID()));
+            } else {
+                fail("Unknown taskManager index.");
+            }
+        }
+
+        Set<AllocationID> reserveSlots =
+                slotPool.getAllSlotsInformation().stream()
+                        .map(SlotInfo::getAllocationId)
+                        .collect(Collectors.toSet());
+        assertEquals(
+                reserveSlots.size(),
+                reserveResourceMap1.values().stream().mapToInt(i -> i).sum()
+                        + reserveResourceMap2.values().stream().mapToInt(i -> i).sum()
+                        + reserveResourceMap3.values().stream().mapToInt(i -> i).sum());
+
+        for (Map.Entry<ResourceProfile, Integer> entry : reserveResourceMap1.entrySet()) {
+            Set<AllocationID> allocationIDs = slotInfos1.get(entry.getKey());
+            int matched = 0;
+            for (AllocationID allocationID : allocationIDs) {
+                if (reserveSlots.contains(allocationID)) {
+                    matched++;
+                }
+            }
+            assertEquals(matched, entry.getValue().intValue());
+        }
+
+        for (Map.Entry<ResourceProfile, Integer> entry : reserveResourceMap2.entrySet()) {
+            Set<AllocationID> allocationIDs = slotInfos2.get(entry.getKey());
+            int matched = 0;
+            for (AllocationID allocationID : allocationIDs) {
+                if (reserveSlots.contains(allocationID)) {
+                    matched++;
+                }
+            }
+            assertEquals(matched, entry.getValue().intValue());
+        }
+        for (Map.Entry<ResourceProfile, Integer> entry : reserveResourceMap3.entrySet()) {
+            Set<AllocationID> allocationIDs = slotInfos3.get(entry.getKey());
+            int matched = 0;
+            for (AllocationID allocationID : allocationIDs) {
+                if (reserveSlots.contains(allocationID)) {
+                    matched++;
+                }
+            }
+            assertEquals(matched, entry.getValue().intValue());
+        }
+    }
+
+    @Test
+    void testGetCandidateAvailableTaskManagerAfterReleaseResources() {
+        final NewResourceRequirementsService notifyNewResourceRequirements =
+                new NewResourceRequirementsService();
+        final DefaultDeclarativeSlotPool slotPool =
+                createDefaultDeclarativeSlotPool(notifyNewResourceRequirements);
+
+        // Create two taskManager with two slot
+        final List<LocalTaskManagerLocation> twoSlotsTaskManagers = new ArrayList<>();
+        twoSlotsTaskManagers.add(new LocalTaskManagerLocation());
+        twoSlotsTaskManagers.add(new LocalTaskManagerLocation());
+        Map<ResourceID, Set<AllocationID>> twoSlotsResources = new HashMap<>();
+        for (LocalTaskManagerLocation location : twoSlotsTaskManagers) {
+            twoSlotsResources.put(
+                    location.getResourceID(),
+                    increaseRequirementsAndOfferSlotsToSlotPool(
+                                    slotPool,
+                                    ResourceCounter.withResources(
+                                            Collections.singletonMap(ResourceProfile.UNKNOWN, 2)),
+                                    location)
+                            .stream()
+                            .map(SlotOffer::getAllocationId)
+                            .collect(Collectors.toSet()));
+        }
+
+        // Create two taskManager with three slot
+        final List<LocalTaskManagerLocation> threeSlotTaskManagers = new ArrayList<>();
+        threeSlotTaskManagers.add(new LocalTaskManagerLocation());
+        threeSlotTaskManagers.add(new LocalTaskManagerLocation());
+        Map<ResourceID, Set<AllocationID>> threeSlotsResources = new HashMap<>();
+        for (LocalTaskManagerLocation location : threeSlotTaskManagers) {
+            threeSlotsResources.put(
+                    location.getResourceID(),
+                    increaseRequirementsAndOfferSlotsToSlotPool(
+                                    slotPool,
+                                    ResourceCounter.withResources(
+                                            Collections.singletonMap(ResourceProfile.UNKNOWN, 3)),
+                                    location)
+                            .stream()
+                            .map(SlotOffer::getAllocationId)
+                            .collect(Collectors.toSet()));
+        }
+
+        {
+            // release zero slot, the expected result is:
+            // definitely available: threeSlotTaskManagers, twoSlotsTaskManagers
+            // potentiallyReservedTaskManagers: empty
+            // potentiallyReservedTaskManagersNumber: 0
+            Map<ResourceID, Set<AllocationID>> expectedDefinitelyAvailable = new HashMap<>();
+            Map<ResourceID, Set<AllocationID>> expectedPotentiallyAvailable = new HashMap<>();
+            expectedDefinitelyAvailable.putAll(twoSlotsResources);
+            expectedDefinitelyAvailable.putAll(threeSlotsResources);
+            assertEquals(
+                    slotPool.getCandidateAvailableTaskManagerAfterReleaseResources(
+                            ResourceCounter.empty()),
+                    new TaskManagerReservationInfo(
+                            expectedDefinitelyAvailable, expectedPotentiallyAvailable, 0));
+        }
+
+        {
+            // need release one slot which is lower than the minimal slots number, the expected
+            // result is:
+            // definitely available: threeSlotTaskManagers, twoSlotsTaskManagers
+            // potentiallyReservedTaskManagers: empty
+            // potentiallyReservedTaskManagersNumber: 0
+            Map<ResourceID, Set<AllocationID>> expectedDefinitelyAvailable = new HashMap<>();
+            Map<ResourceID, Set<AllocationID>> expectedPotentiallyAvailable = new HashMap<>();
+            expectedDefinitelyAvailable.putAll(twoSlotsResources);
+            expectedDefinitelyAvailable.putAll(threeSlotsResources);
+            assertEquals(
+                    slotPool.getCandidateAvailableTaskManagerAfterReleaseResources(
+                            ResourceCounter.withResources(
+                                    Collections.singletonMap(ResourceProfile.UNKNOWN, 1))),
+                    new TaskManagerReservationInfo(
+                            expectedDefinitelyAvailable, expectedPotentiallyAvailable, 0));
+        }
+
+        {
+            // release three slots, the expected result is:
+            // definitely available: threeSlotTaskManagers
+            // potentiallyReservedTaskManagers: twoSlotsTaskManagers
+            // potentiallyReservedTaskManagersNumber: 1
+            Map<ResourceID, Set<AllocationID>> expectedDefinitelyAvailable =
+                    new HashMap<>(threeSlotsResources);
+            Map<ResourceID, Set<AllocationID>> expectedPotentiallyAvailable =
+                    new HashMap<>(twoSlotsResources);
+            assertEquals(
+                    slotPool.getCandidateAvailableTaskManagerAfterReleaseResources(
+                            ResourceCounter.withResources(
+                                    Collections.singletonMap(ResourceProfile.UNKNOWN, 3))),
+                    new TaskManagerReservationInfo(
+                            expectedDefinitelyAvailable, expectedPotentiallyAvailable, 1));
+        }
+
+        {
+            // release eleven slots which is more than total slots, the expected result is:
+            // definitely available: empty
+            // potentiallyReservedTaskManagers: empty
+            // potentiallyReservedTaskManagersNumber: 0
+            Map<ResourceID, Set<AllocationID>> expectedDefinitelyAvailable = new HashMap<>();
+            Map<ResourceID, Set<AllocationID>> expectedPotentiallyAvailable = new HashMap<>();
+            assertEquals(
+                    slotPool.getCandidateAvailableTaskManagerAfterReleaseResources(
+                            ResourceCounter.withResources(
+                                    Collections.singletonMap(ResourceProfile.UNKNOWN, 11))),
+                    new TaskManagerReservationInfo(
+                            expectedDefinitelyAvailable, expectedPotentiallyAvailable, 0));
+        }
     }
 
     @Test

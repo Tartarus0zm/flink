@@ -30,6 +30,7 @@ import org.apache.flink.runtime.entrypoint.ClusterInformation;
 import org.apache.flink.runtime.heartbeat.HeartbeatServices;
 import org.apache.flink.runtime.io.network.partition.ResourceManagerPartitionTrackerFactory;
 import org.apache.flink.runtime.io.network.partition.ResourceManagerPartitionTrackerImpl;
+import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.metrics.groups.ResourceManagerMetricGroup;
 import org.apache.flink.runtime.resourcemanager.slotmanager.NonSupportedResourceAllocatorImpl;
 import org.apache.flink.runtime.resourcemanager.slotmanager.ResourceAllocator;
@@ -42,6 +43,7 @@ import org.apache.flink.util.function.TriConsumer;
 
 import javax.annotation.Nullable;
 
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -243,6 +245,12 @@ public class TestingResourceManagerFactory extends ResourceManagerFactory<Resour
         @Override
         protected ResourceAllocator getResourceAllocator() {
             return NonSupportedResourceAllocatorImpl.INSTANCE;
+        }
+
+        @Override
+        public CompletableFuture<Acknowledge> releaseTaskManagers(
+                Collection<ResourceID> releaseTaskManagers, Exception cause) {
+            return CompletableFuture.completedFuture(Acknowledge.get());
         }
     }
 }

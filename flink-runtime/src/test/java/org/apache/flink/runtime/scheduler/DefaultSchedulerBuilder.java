@@ -23,14 +23,22 @@ import org.apache.flink.configuration.BatchExecutionOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.configuration.JobManagerOptions.HybridPartitionDataConsumeConstraint;
+import org.apache.flink.core.execution.CheckpointType;
 import org.apache.flink.core.failure.FailureEnricher;
+import org.apache.flink.runtime.OperatorIDPair;
 import org.apache.flink.runtime.blob.BlobWriter;
 import org.apache.flink.runtime.blob.VoidBlobWriter;
 import org.apache.flink.runtime.blocklist.BlockedNode;
 import org.apache.flink.runtime.blocklist.BlockedTaskManager;
 import org.apache.flink.runtime.blocklist.BlocklistOperations;
+import org.apache.flink.runtime.checkpoint.CheckpointIDCounter;
+import org.apache.flink.runtime.checkpoint.CheckpointProperties;
 import org.apache.flink.runtime.checkpoint.CheckpointRecoveryFactory;
+import org.apache.flink.runtime.checkpoint.CheckpointRetentionPolicy;
 import org.apache.flink.runtime.checkpoint.CheckpointsCleaner;
+import org.apache.flink.runtime.checkpoint.CompletedCheckpoint;
+import org.apache.flink.runtime.checkpoint.FullyFinishedOperatorState;
+import org.apache.flink.runtime.checkpoint.OperatorState;
 import org.apache.flink.runtime.checkpoint.StandaloneCheckpointRecoveryFactory;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.executiongraph.ExecutionJobVertex;
@@ -44,9 +52,12 @@ import org.apache.flink.runtime.executiongraph.failover.RestartPipelinedRegionFa
 import org.apache.flink.runtime.io.network.partition.JobMasterPartitionTracker;
 import org.apache.flink.runtime.io.network.partition.NoOpJobMasterPartitionTracker;
 import org.apache.flink.runtime.jobgraph.JobGraph;
+import org.apache.flink.runtime.jobgraph.JobVertex;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
+import org.apache.flink.runtime.jobgraph.OperatorID;
 import org.apache.flink.runtime.jobmaster.DefaultExecutionDeploymentTracker;
 import org.apache.flink.runtime.jobmaster.slotpool.PreferredAllocationRequestSlotMatchingStrategy;
+import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.metrics.groups.JobManagerJobMetricGroup;
 import org.apache.flink.runtime.metrics.groups.UnregisteredMetricGroups;
 import org.apache.flink.runtime.scheduler.adaptivebatch.AdaptiveBatchScheduler;
@@ -61,6 +72,9 @@ import org.apache.flink.runtime.scheduler.strategy.PipelinedRegionSchedulingStra
 import org.apache.flink.runtime.scheduler.strategy.SchedulingStrategyFactory;
 import org.apache.flink.runtime.shuffle.ShuffleMaster;
 import org.apache.flink.runtime.shuffle.ShuffleTestUtils;
+import org.apache.flink.runtime.state.testutils.TestCompletedCheckpointStorageLocation;
+import org.apache.flink.util.FlinkException;
+import org.apache.flink.util.concurrent.FutureUtils;
 import org.apache.flink.util.concurrent.ScheduledExecutor;
 import org.apache.flink.util.concurrent.ScheduledExecutorServiceAdapter;
 
@@ -70,8 +84,11 @@ import org.slf4j.LoggerFactory;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Function;
@@ -466,6 +483,83 @@ public class DefaultSchedulerBuilder {
             @Override
             public long getDataVolumePerTask() {
                 return 1;
+            }
+        };
+    }
+
+    public DefaultScheduler buildForUpdate(
+            CompletableFuture<Acknowledge> triggerCheckpointFuture,
+            CheckpointIDCounter checkpointIDCounter)
+            throws Exception {
+        return new DefaultScheduler(
+                log,
+                jobGraph,
+                ioExecutor,
+                jobMasterConfiguration,
+                componentMainThreadExecutor -> {},
+                delayExecutor,
+                userCodeLoader,
+                checkpointCleaner,
+                checkpointRecoveryFactory,
+                jobManagerJobMetricGroup,
+                schedulingStrategyFactory,
+                failoverStrategyFactory,
+                restartBackoffTimeStrategy,
+                executionOperations,
+                executionVertexVersioner,
+                executionSlotAllocatorFactory,
+                System.currentTimeMillis(),
+                mainThreadExecutor,
+                jobStatusListener,
+                failureEnrichers,
+                createExecutionGraphFactory(false),
+                shuffleMaster,
+                rpcTimeout,
+                computeVertexParallelismStore(jobGraph),
+                executionDeployerFactory,
+                blocklistOperations,
+                jobRecoveryHandler,
+                PreferredAllocationRequestSlotMatchingStrategy.INSTANCE) {
+            @Override
+            public CompletableFuture<CompletedCheckpoint> triggerCheckpoint(
+                    CheckpointType checkpointType) {
+                if (triggerCheckpointFuture.isCompletedExceptionally()) {
+                    return FutureUtils.completedExceptionally(
+                            new FlinkException(
+                                    "Trigger checkpoint failed, a jobModifiedException will be reported"));
+                }
+                triggerCheckpointFuture.complete(Acknowledge.get());
+                try {
+                    long checkpointId = checkpointIDCounter.getAndIncrement();
+                    Map<OperatorID, OperatorState> operatorStates = new HashMap<>();
+                    for (JobVertex jobVertex : jobGraph.getVertices()) {
+                        for (OperatorIDPair operatorID : jobVertex.getOperatorIDs()) {
+                            operatorStates.put(
+                                    operatorID.getGeneratedOperatorID(),
+                                    new FullyFinishedOperatorState(
+                                            operatorID.getGeneratedOperatorID(), 1, 32768));
+                        }
+                    }
+                    CompletedCheckpoint completedCheckpoint =
+                            new CompletedCheckpoint(
+                                    jobGraph.getJobID(),
+                                    checkpointId,
+                                    0,
+                                    1,
+                                    operatorStates,
+                                    Collections.emptyList(),
+                                    CheckpointProperties.forCheckpoint(
+                                            CheckpointRetentionPolicy.RETAIN_ON_FAILURE),
+                                    new TestCompletedCheckpointStorageLocation(),
+                                    null);
+                    this.getCheckpointCoordinator()
+                            .getCheckpointStore()
+                            .addCheckpointAndSubsumeOldestOne(
+                                    completedCheckpoint, new CheckpointsCleaner(), () -> {});
+                    return CompletableFuture.completedFuture(completedCheckpoint);
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
             }
         };
     }

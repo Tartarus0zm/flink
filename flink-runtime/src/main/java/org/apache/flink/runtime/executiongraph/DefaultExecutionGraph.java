@@ -119,6 +119,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -319,6 +320,9 @@ public class DefaultExecutionGraph implements ExecutionGraph, InternalExecutionG
 
     /** Job total restarting time in milliseconds. */
     private long totalRestartingMilliseconds = 0;
+
+    /** The last execution attempt that was either canceled or failed. */
+    private @Nullable Execution lastExecutionOnCanceledOrFailed;
 
     // --------------------------------------------------------------------------------------------
     //   Constructors
@@ -1144,6 +1148,26 @@ public class DefaultExecutionGraph implements ExecutionGraph, InternalExecutionG
 
     @Override
     public void suspend(Throwable suspensionCause, boolean releaseTasks) {
+        suspendInternal(
+                releaseTasks,
+                suspensionCause,
+                ExecutionJobVertex::suspend,
+                jobVerticesTerminationFuture ->
+                        checkState(
+                                jobVerticesTerminationFuture.isDone(),
+                                "Suspend needs to happen atomically"));
+    }
+
+    @Override
+    public void cancelAllTasksAndSuspend(Throwable suspensionCause) {
+        suspendInternal(true, suspensionCause, ExecutionJobVertex::cancelWithFuture, ignored -> {});
+    }
+
+    private void suspendInternal(
+            boolean releaseTasks,
+            Throwable suspensionCause,
+            Function<ExecutionJobVertex, CompletableFuture<Void>> perVertexOperationAsync,
+            Consumer<CompletableFuture<Void>> jobVerticesTerminationFuturePredictor) {
 
         assertRunningInJobMasterMainThread();
 
@@ -1155,12 +1179,12 @@ public class DefaultExecutionGraph implements ExecutionGraph, InternalExecutionG
 
             final CompletableFuture<Void> jobVerticesTerminationFuture;
             if (releaseTasks) {
-                jobVerticesTerminationFuture = resetExecutionGraph(ExecutionJobVertex::suspend);
+                jobVerticesTerminationFuture = resetExecutionGraph(perVertexOperationAsync);
             } else {
                 jobVerticesTerminationFuture = FutureUtils.completedVoidFuture();
             }
 
-            checkState(jobVerticesTerminationFuture.isDone(), "Suspend needs to happen atomically");
+            jobVerticesTerminationFuturePredictor.accept(jobVerticesTerminationFuture);
 
             jobVerticesTerminationFuture.whenComplete(
                     (Void ignored, Throwable throwable) -> {
@@ -1520,6 +1544,7 @@ public class DefaultExecutionGraph implements ExecutionGraph, InternalExecutionG
                 // this deserialization is exception-free
                 accumulators = deserializeAccumulators(state);
                 attempt.completeCancelling(accumulators, state.getIOMetrics(), false);
+                setLastExecutionOnCanceledOrFailed(attempt);
                 return true;
 
             case FAILED:
@@ -1532,6 +1557,7 @@ public class DefaultExecutionGraph implements ExecutionGraph, InternalExecutionG
                         state.getIOMetrics(),
                         state.getReleasePartitions(),
                         true);
+                setLastExecutionOnCanceledOrFailed(attempt);
                 return true;
 
             default:
@@ -1847,6 +1873,19 @@ public class DefaultExecutionGraph implements ExecutionGraph, InternalExecutionG
     }
 
     @Override
+    public int getNumRunningVertices() {
+        return IterableUtils.toStream(getVerticesTopologically())
+                .map(ExecutionJobVertex::getNumExecutionVertexRunning)
+                .mapToInt(Integer::intValue)
+                .sum();
+    }
+
+    @Override
+    public int getTotalNumberOfVertices() {
+        return verticesInCreationOrder.stream().mapToInt(ExecutionJobVertex::getParallelism).sum();
+    }
+
+    @Override
     public ExecutionGraphID getExecutionGraphID() {
         return executionGraphId;
     }
@@ -1876,5 +1915,13 @@ public class DefaultExecutionGraph implements ExecutionGraph, InternalExecutionG
     @Override
     public boolean isApproximateLocalRecoveryEnabled() {
         return isApproximateLocalRecoveryEnabled;
+    }
+
+    public Optional<Execution> getLastExecutionOnCanceledOrFailed() {
+        return Optional.ofNullable(lastExecutionOnCanceledOrFailed);
+    }
+
+    public void setLastExecutionOnCanceledOrFailed(Execution lastExecutionOnCanceledOrFailed) {
+        this.lastExecutionOnCanceledOrFailed = lastExecutionOnCanceledOrFailed;
     }
 }

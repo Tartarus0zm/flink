@@ -23,7 +23,9 @@ import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.jobmaster.SlotInfo;
 
 import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /** The slot pool is responsible for maintaining a set of {@link AllocatedSlot AllocatedSlots}. */
 public interface AllocatedSlotPool {
@@ -130,6 +132,15 @@ public interface AllocatedSlotPool {
      * @param allocationId allocationId identifying the slot to return
      */
     AllocatedSlot getAllocatedSlot(AllocationID allocationId);
+
+    /**
+     * Get the taskManagers and slots map.
+     *
+     * @return the key-value represented taskManagers and allocated slots set.
+     */
+    default Map<ResourceID, Set<AllocationID>> getSlotsPerTaskExecutor() {
+        throw new UnsupportedOperationException();
+    }
 
     /** Information about a free slot. */
     interface FreeSlotInfo {

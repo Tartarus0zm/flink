@@ -266,4 +266,35 @@ public interface ExecutionGraph extends AccessExecutionGraph {
     Optional<String> findVertexWithAttempt(final ExecutionAttemptID attemptId);
 
     Optional<AccessExecution> findExecution(final ExecutionAttemptID attemptId);
+
+    int getNumRunningVertices();
+
+    int getTotalNumberOfVertices();
+
+    /**
+     * Cancel all tasks and suspends the current ExecutionGraph for hot-update.
+     *
+     * <p>The JobStatus will be directly set to {@link JobStatus#SUSPENDED} if the current state is
+     * not a terminal state. All ExecutionJobVertices will be canceled and then the
+     * onTerminalState() is executed.
+     *
+     * <p>Unlike the {@link #suspend(Throwable)}, this method needs to wait until all tasks are
+     * actually canceled before executing onTerminalState().
+     *
+     * @param suspensionCause Cause of the suspension
+     */
+    default void cancelAllTasksAndSuspend(Throwable suspensionCause) {
+        throw new UnsupportedOperationException();
+    }
+
+    /**
+     * Update the checkpoint coordinator configuration.
+     *
+     * @param config The checkpoint coordinator configuration be used to update executionGraph.
+     */
+    default void updateCheckpointCoordinatorConfiguration(
+            CheckpointCoordinatorConfiguration config) {
+        // TODO add implementation
+        throw new UnsupportedOperationException();
+    }
 }

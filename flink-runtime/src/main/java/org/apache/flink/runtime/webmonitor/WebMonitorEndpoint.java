@@ -96,6 +96,9 @@ import org.apache.flink.runtime.rest.handler.job.metrics.TaskManagerMetricsHandl
 import org.apache.flink.runtime.rest.handler.job.rescaling.RescalingHandlers;
 import org.apache.flink.runtime.rest.handler.job.savepoints.SavepointDisposalHandlers;
 import org.apache.flink.runtime.rest.handler.job.savepoints.SavepointHandlers;
+import org.apache.flink.runtime.rest.handler.job.update.JobBatchUpdateHandler;
+import org.apache.flink.runtime.rest.handler.job.update.JobUpdateHistoryV2Handler;
+import org.apache.flink.runtime.rest.handler.job.update.JobUpdateRequestAndStatusV2Handler;
 import org.apache.flink.runtime.rest.handler.legacy.ExecutionGraphCache;
 import org.apache.flink.runtime.rest.handler.legacy.files.StaticFileServerHandler;
 import org.apache.flink.runtime.rest.handler.legacy.files.WebContentHandlerSpecification;
@@ -153,6 +156,7 @@ import org.apache.flink.runtime.rest.messages.job.SubtaskCurrentAttemptDetailsHe
 import org.apache.flink.runtime.rest.messages.job.SubtaskExecutionAttemptAccumulatorsHeaders;
 import org.apache.flink.runtime.rest.messages.job.SubtaskExecutionAttemptDetailsHeaders;
 import org.apache.flink.runtime.rest.messages.job.coordination.ClientCoordinationHeaders;
+import org.apache.flink.runtime.rest.messages.job.update.JobBatchUpdateHeaders;
 import org.apache.flink.runtime.rest.messages.taskmanager.TaskManagerCustomLogHeaders;
 import org.apache.flink.runtime.rest.messages.taskmanager.TaskManagerDetailsHeaders;
 import org.apache.flink.runtime.rest.messages.taskmanager.TaskManagerLogFileHeaders;
@@ -757,6 +761,19 @@ public class WebMonitorEndpoint<T extends RestfulGateway> extends RestServerEndp
                         BlocklistHeaders.getInstance(),
                         blockedDuration);
 
+        final JobBatchUpdateHandler jobBatchUpdateHandler =
+                new JobBatchUpdateHandler(
+                        leaderRetriever,
+                        timeout,
+                        responseHeaders,
+                        JobBatchUpdateHeaders.getInstance());
+
+        final JobUpdateRequestAndStatusV2Handler jobUpdateRequestAndStatusV2Handler =
+                new JobUpdateRequestAndStatusV2Handler(leaderRetriever, timeout, responseHeaders);
+
+        final JobUpdateHistoryV2Handler jobUpdateHistoryV2Handler =
+                new JobUpdateHistoryV2Handler(leaderRetriever, timeout, responseHeaders);
+
         final File webUiDir = restConfiguration.getWebUiDir();
 
         Optional<StaticFileServerHandler<T>> optWebContent;
@@ -959,6 +976,14 @@ public class WebMonitorEndpoint<T extends RestfulGateway> extends RestServerEndp
                         jobClientHeartbeatHandler.getMessageHeaders(), jobClientHeartbeatHandler));
 
         handlers.add(Tuple2.of(blocklistConfigHandler.getMessageHeaders(), blocklistConfigHandler));
+        handlers.add(
+                Tuple2.of(
+                        jobUpdateRequestAndStatusV2Handler.getMessageHeaders(),
+                        jobUpdateRequestAndStatusV2Handler));
+        handlers.add(
+                Tuple2.of(
+                        jobUpdateHistoryV2Handler.getMessageHeaders(), jobUpdateHistoryV2Handler));
+        handlers.add(Tuple2.of(jobBatchUpdateHandler.getMessageHeaders(), jobBatchUpdateHandler));
 
         optWebContent.ifPresent(
                 webContent -> {

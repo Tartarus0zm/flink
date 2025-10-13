@@ -4048,5 +4048,93 @@
         }
       }
     }
+  }, {
+    "url" : "/update",
+    "method" : "POST",
+    "status-code" : "200 OK",
+    "file-upload" : true,
+    "path-parameters" : {
+      "pathParameters" : [ ]
+    },
+    "query-parameters" : {
+      "queryParameters" : [ ]
+    },
+    "request" : {
+      "type" : "any"
+    },
+    "response" : {
+      "type" : "object",
+      "id" : "urn:jsonschema:org:apache:flink:runtime:rest:messages:job:update:JobUpdateResponseV2",
+      "properties" : {
+        "request-id" : {
+          "type" : "integer"
+        },
+        "request-status" : {
+          "type" : "string",
+          "enum" : [ "SUCCEEDED", "REJECTED" ]
+        },
+        "rejection-reason" : {
+          "type" : "string",
+          "enum" : [ "CONCURRENT_UPDATES", "INVALID_JOB_TYPE", "INVALID_JOB_STATUS", "INVALID_REQUEST", "NOTHING_CHANGED", "UNEXPECTED" ]
+        },
+        "rejection-cause" : {
+          "type" : "string"
+        }
+      }
+    }
+  }, {
+    "url" : "/update-history",
+    "method" : "GET",
+    "status-code" : "200 OK",
+    "file-upload" : false,
+    "path-parameters" : {
+      "pathParameters" : [ ]
+    },
+    "query-parameters" : {
+      "queryParameters" : [ {
+        "key" : "jobId",
+        "mandatory" : false
+      }, {
+        "key" : "size",
+        "mandatory" : false
+      } ]
+    },
+    "request" : {
+      "type" : "object",
+      "id" : "urn:jsonschema:org:apache:flink:runtime:rest:messages:EmptyRequestBody"
+    },
+    "response" : {
+      "type" : "object",
+      "id" : "urn:jsonschema:org:apache:flink:runtime:rest:messages:job:update:JobUpdateHistoryV2",
+      "properties" : {
+        "update-requests" : {
+          "type" : "array",
+          "items" : {
+            "type" : "any"
+          }
+        }
+      }
+    }
+  }, {
+    "url" : "/update/request",
+    "method" : "GET",
+    "status-code" : "200 OK",
+    "file-upload" : false,
+    "path-parameters" : {
+      "pathParameters" : [ ]
+    },
+    "query-parameters" : {
+      "queryParameters" : [ {
+        "key" : "id",
+        "mandatory" : true
+      } ]
+    },
+    "request" : {
+      "type" : "object",
+      "id" : "urn:jsonschema:org:apache:flink:runtime:rest:messages:EmptyRequestBody"
+    },
+    "response" : {
+      "type" : "any"
+    }
   } ]
 }

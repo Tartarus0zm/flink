@@ -42,7 +42,7 @@ public class CheckpointCoordinatorConfiguration implements Serializable {
 
     private static final long serialVersionUID = 2L;
 
-    private final long checkpointInterval;
+    private long checkpointInterval;
 
     private final long checkpointIntervalDuringBacklog;
 
@@ -178,6 +178,11 @@ public class CheckpointCoordinatorConfiguration implements Serializable {
                 checkpointTimeout >= MINIMAL_CHECKPOINT_TIME,
                 "checkpointTimeout mut be bigger than:" + MINIMAL_CHECKPOINT_TIME + "ms");
         this.checkpointTimeout = checkpointTimeout;
+    }
+
+    @VisibleForTesting
+    public void setCheckpointInterval(long checkpointInterval) {
+        this.checkpointInterval = checkpointInterval;
     }
 
     public long getMinPauseBetweenCheckpoints() {

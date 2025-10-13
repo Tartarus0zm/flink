@@ -30,6 +30,7 @@ import org.apache.flink.core.failure.FailureEnricher.Context;
 import org.apache.flink.runtime.blocklist.BlockedTaskManager;
 import org.apache.flink.runtime.blocklist.BlocklistContext;
 import org.apache.flink.runtime.blocklist.BlocklistOperations;
+import org.apache.flink.runtime.checkpoint.CheckpointCoordinator;
 import org.apache.flink.runtime.checkpoint.CheckpointRecoveryFactory;
 import org.apache.flink.runtime.checkpoint.CheckpointsCleaner;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
@@ -62,6 +63,7 @@ import org.apache.flink.runtime.jobmanager.scheduler.CoLocationGroup;
 import org.apache.flink.runtime.jobmanager.scheduler.SlotSharingGroup;
 import org.apache.flink.runtime.jobmanager.slots.TaskManagerGateway;
 import org.apache.flink.runtime.jobmaster.LogicalSlot;
+import org.apache.flink.runtime.jobmaster.SlotRequestId;
 import org.apache.flink.runtime.jobmaster.slotpool.RequestSlotMatchingStrategy;
 import org.apache.flink.runtime.metrics.groups.JobManagerJobMetricGroup;
 import org.apache.flink.runtime.scheduler.exceptionhistory.FailureHandlingResultSnapshot;
@@ -74,10 +76,13 @@ import org.apache.flink.runtime.shuffle.ShuffleMaster;
 import org.apache.flink.runtime.taskexecutor.TaskExecutionInfo;
 import org.apache.flink.runtime.taskmanager.TaskExecutionState;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
+import org.apache.flink.runtime.update.TaskManagerReservationInfo;
+import org.apache.flink.runtime.util.ResourceCounter;
 import org.apache.flink.util.CollectionUtil;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.FlinkRuntimeException;
+import org.apache.flink.util.IterableUtils;
 import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.concurrent.FutureUtils;
 import org.apache.flink.util.concurrent.ScheduledExecutor;
@@ -304,7 +309,7 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 
     @Override
     protected void startSchedulingInternal() {
-        jobRecoveryHandler.initialize(new DefaultJobRecoveryContext());
+        initializeJobRecoveryHandler();
         if (jobRecoveryHandler.needRecover()) {
             log.info("Start to recover failed job");
             jobRecoveryHandler.startRecovering();
@@ -312,6 +317,10 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
             // Streaming job is scheduled for first time
             startSchedulingWithStrategy();
         }
+    }
+
+    public void initializeJobRecoveryHandler() {
+        jobRecoveryHandler.initialize(new DefaultJobRecoveryContext());
     }
 
     protected void startSchedulingWithStrategy() {
@@ -359,8 +368,12 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 
     @Override
     protected void resetForNewExecutions(Collection<ExecutionVertexID> vertices) {
+        resetForNewExecutions(vertices, false);
+    }
+
+    private void resetForNewExecutions(Collection<ExecutionVertexID> vertices, boolean skipNotify) {
         super.resetForNewExecutions(vertices);
-        if (!isRecovering()) {
+        if (!skipNotify && !isRecovering()) {
             jobRecoveryHandler.onExecutionVertexReset(vertices);
         }
     }
@@ -664,7 +677,7 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
         removeVerticesFromRestartPending(verticesToRestart);
 
         resetForNewExecutions(verticesToRestart);
-
+        resetRunningTasksCounter();
         try {
             restoreState(verticesToRestart, isGlobalRecovery);
         } catch (Throwable t) {
@@ -878,6 +891,79 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
         notifyCoordinatorsAboutTaskFailure(execution, null);
     }
 
+    public ResourceCounter getRequiredResources() {
+        return executionSlotAllocator.getRequiredResources();
+    }
+
+    public CompletableFuture<Collection<SlotRequestId>> preAllocateSlots(
+            ResourceCounter requiredResourceCounter, Time timeout) {
+        return executionSlotAllocator.preAllocateSlots(requiredResourceCounter, timeout);
+    }
+
+    /**
+     * Trigger an explicit restore after hot-update trigger a checkpoint
+     *
+     * <p>In order to avoid inconsistent status caused by triggering two restores during the hot
+     * update process, this method will reset some status which in order to simply mocks the process
+     * of handling global failover when the job is in the created state.
+     *
+     * <p>Firstly, cancel all executions. Secondly, reset the execution of the whole job tasks to
+     * new executions. Thirdly, explicitly trigger a checkpoint restore.
+     *
+     * <p>Note that this method is only used after the hot update creates a new scheduler and
+     * trigger a checkpoint.
+     */
+    public void explicitlyRestoreAfterHotUpdateCreateNewScheduler() throws Exception {
+        // First, we change the old execution to terminal state to allow reset new executions
+        IterableUtils.toStream(getExecutionGraph().getAllExecutionVertices())
+                .map(ExecutionVertex::getCurrentExecutionAttempt)
+                .forEach(
+                        execution -> {
+                            // to avoid too much cancel logs, here we close the execution state
+                            // transition logs
+                            execution.setSilenceLog(true);
+                            executionOperations.cancel(execution);
+                            execution.setSilenceLog(false);
+                        });
+
+        // Second, we reset new executions
+        resetForNewExecutions(
+                IterableUtils.toStream(getExecutionGraph().getAllExecutionVertices())
+                        .map(ExecutionVertex::getID)
+                        .collect(Collectors.toSet()),
+                true);
+
+        // Third, we explicitly trigger a restore
+        DefaultExecutionGraphFactory.tryRestoreExecutionGraph(
+                getExecutionGraph(), getJobGraph().getSavepointRestoreSettings(), userCodeLoader);
+    }
+
+    public Optional<String> retainLatestCheckpointAndGetExternalPointer() {
+        CheckpointCoordinator checkpointCoordinator =
+                getExecutionGraph().getCheckpointCoordinator();
+        if (checkpointCoordinator != null) {
+            return checkpointCoordinator.retainLatestCheckpointAndGetExternalPointer();
+        }
+        return Optional.empty();
+    }
+
+    public void releasePreAllocatedSlots(Collection<SlotRequestId> slotRequestIds) {
+        slotRequestIds.forEach(executionSlotAllocator::releaseSlotForUpdate);
+    }
+
+    public Set<ResourceID> updatePreferredLocations(
+            Map<ExecutionVertexID, Map<TaskManagerLocation, Long>> preferredLocationWeights,
+            TaskManagerReservationInfo taskManagerReservationInfo) {
+        return executionSlotAllocator.updatePreferredLocations(
+                taskManagerReservationInfo,
+                preferredLocationWeights::get,
+                (executionVertexId, taskManagerLocation, allocationId) -> {
+                    getExecutionVertex(executionVertexId)
+                            .setLatestPriorSlotAllocation(taskManagerLocation, allocationId);
+                    startReserveAllocation(executionVertexId, allocationId);
+                });
+    }
+
     private class DefaultExecutionSlotAllocationContext implements ExecutionSlotAllocationContext {
 
         @Override
@@ -943,6 +1029,11 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
         @Override
         public RequestSlotMatchingStrategy getRequestSlotMatchingStrategy() {
             return requestSlotMatchingStrategy;
+        }
+
+        @Override
+        public ComponentMainThreadExecutor getMainThreadExecutor() {
+            return DefaultScheduler.this.getMainThreadExecutor();
         }
     }
 

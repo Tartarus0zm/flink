@@ -49,6 +49,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -58,6 +59,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static java.util.Collections.emptyList;
+import static java.util.Collections.emptyMap;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
 /**
@@ -247,6 +249,87 @@ public class StateAssignmentOperation {
         currentExecutionAttempt.setInitialState(taskRestore);
     }
 
+    /**
+     * Collects a map from operator index to {@link KeyedStateHandle} lists, where each list
+     * contains the {@link KeyGroupsStateHandle managedKeyedStateHandles} that intersect with the
+     * given {@link KeyGroupRange} from {@link TaskState operatorState}.
+     *
+     * @param operatorState All state handles of an operator, indexed by operator subtask index.
+     * @param subtaskKeyGroupRange The KeyGroupRange of a subtask that defines the range to check
+     *     for intersection.
+     * @return A map from old operator subtask index to lists of managedKeyedStateHandles that have
+     *     intersections with the given KeyGroupRange. The map entries are only for operator
+     *     subtasks that have relevant state, and the lists in the map are not null.
+     */
+    private static Map<Integer, List<KeyedStateHandle>>
+            getManagedKeyedStateHandlesWithSubTaskIndexes(
+                    OperatorState operatorState, KeyGroupRange subtaskKeyGroupRange) {
+
+        final int parallelism = operatorState.getParallelism();
+
+        Map<Integer, List<KeyedStateHandle>> subtaskKeyedStateHandles = new HashMap<>();
+
+        for (int i = 0; i < parallelism; i++) {
+            if (operatorState.getState(i) != null) {
+
+                Collection<KeyedStateHandle> keyedStateHandles =
+                        operatorState.getState(i).getManagedKeyedState();
+
+                List<KeyedStateHandle> extractedStateCollector =
+                        new ArrayList<>(keyedStateHandles.size());
+                subtaskKeyedStateHandles.put(i, extractedStateCollector);
+
+                extractIntersectingState(
+                        keyedStateHandles, subtaskKeyGroupRange, extractedStateCollector);
+            }
+        }
+
+        return subtaskKeyedStateHandles;
+    }
+
+    /**
+     * Collects a map from operator index to {@link KeyedStateHandle} lists, where each list
+     * contains the {@link KeyGroupsStateHandle rawKeyedStateHandles} that intersect with the given
+     * {@link KeyGroupRange} from {@link TaskState operatorState}.
+     *
+     * @param operatorState All state handles of an operator, indexed by operator subtask index.
+     * @param subtaskKeyGroupRange The KeyGroupRange of a subtask that defines the range to check
+     *     for intersection.
+     * @return A map from old operator subtask index to lists of rawKeyedStateHandles that have
+     *     intersections with the given KeyGroupRange. The map entries are only for operator
+     *     subtasks that have relevant state, and the lists in the map are not null.
+     */
+    private static Map<Integer, List<KeyedStateHandle>> getRawKeyedStateHandlesWithSubtaskIndexes(
+            OperatorState operatorState, KeyGroupRange subtaskKeyGroupRange) {
+
+        final int parallelism = operatorState.getParallelism();
+
+        Map<Integer, List<KeyedStateHandle>> extractedKeyedStateHandles = new HashMap<>();
+
+        for (int i = 0; i < parallelism; i++) {
+            if (operatorState.getState(i) != null) {
+
+                Collection<KeyedStateHandle> rawKeyedState =
+                        operatorState.getState(i).getRawKeyedState();
+
+                List<KeyedStateHandle> extractedStateCollector =
+                        new ArrayList<>(rawKeyedState.size());
+                extractedKeyedStateHandles.put(i, extractedStateCollector);
+
+                extractIntersectingState(
+                        rawKeyedState, subtaskKeyGroupRange, extractedStateCollector);
+            }
+        }
+
+        return extractedKeyedStateHandles;
+    }
+
+    public void checkParallelismPreconditions(TaskStateAssignment taskStateAssignment) {
+        for (OperatorState operatorState : taskStateAssignment.oldState.values()) {
+            checkParallelismPreconditions(operatorState, taskStateAssignment.executionJobVertex);
+        }
+    }
+
     private void assignNonFinishedStateToTask(
             TaskStateAssignment assignment,
             List<OperatorIDPair> operatorIDs,
@@ -262,17 +345,13 @@ public class StateAssignmentOperation {
 
             taskState.putSubtaskStateByOperatorID(
                     operatorID.getGeneratedOperatorID(), operatorSubtaskState);
+            taskState.setKeyedStateSizeWithPreSubtaskIndexes(
+                    assignment.getKeyedStateSizeWithPreSubtaskIndexes(instanceID));
         }
 
         JobManagerTaskRestore taskRestore =
                 new JobManagerTaskRestore(restoreCheckpointId, taskState);
         currentExecutionAttempt.setInitialState(taskRestore);
-    }
-
-    public void checkParallelismPreconditions(TaskStateAssignment taskStateAssignment) {
-        for (OperatorState operatorState : taskStateAssignment.oldState.values()) {
-            checkParallelismPreconditions(operatorState, taskStateAssignment.executionJobVertex);
-        }
     }
 
     private void reDistributeKeyedStates(
@@ -284,13 +363,16 @@ public class StateAssignmentOperation {
                             subTaskIndex++) {
                         OperatorInstanceID instanceID =
                                 OperatorInstanceID.of(subTaskIndex, operatorID);
-                        Tuple2<List<KeyedStateHandle>, List<KeyedStateHandle>> subKeyedStates =
-                                reAssignSubKeyedStates(
-                                        operatorState,
-                                        keyGroupPartitions,
-                                        subTaskIndex,
-                                        stateAssignment.newParallelism,
-                                        operatorState.getParallelism());
+                        Tuple2<
+                                        Map<Integer, List<KeyedStateHandle>>,
+                                        Map<Integer, List<KeyedStateHandle>>>
+                                subKeyedStates =
+                                        reAssignSubKeyedStates(
+                                                operatorState,
+                                                keyGroupPartitions,
+                                                subTaskIndex,
+                                                stateAssignment.newParallelism,
+                                                operatorState.getParallelism());
                         stateAssignment.subManagedKeyedState.put(instanceID, subKeyedStates.f0);
                         stateAssignment.subRawKeyedState.put(instanceID, subKeyedStates.f1);
                     }
@@ -298,35 +380,48 @@ public class StateAssignmentOperation {
     }
 
     // TODO rewrite based on operator id
-    private Tuple2<List<KeyedStateHandle>, List<KeyedStateHandle>> reAssignSubKeyedStates(
-            OperatorState operatorState,
-            List<KeyGroupRange> keyGroupPartitions,
-            int subTaskIndex,
-            int newParallelism,
-            int oldParallelism) {
+    private Tuple2<Map<Integer, List<KeyedStateHandle>>, Map<Integer, List<KeyedStateHandle>>>
+            reAssignSubKeyedStates(
+                    OperatorState operatorState,
+                    List<KeyGroupRange> keyGroupPartitions,
+                    int newSubTaskIndex,
+                    int newParallelism,
+                    int oldParallelism) {
 
-        List<KeyedStateHandle> subManagedKeyedState;
-        List<KeyedStateHandle> subRawKeyedState;
+        Map<Integer, List<KeyedStateHandle>> subManagedKeyedState;
+        Map<Integer, List<KeyedStateHandle>> subRawKeyedState;
 
         if (newParallelism == oldParallelism) {
-            if (operatorState.getState(subTaskIndex) != null) {
+            if (operatorState.getState(newSubTaskIndex) != null) {
                 subManagedKeyedState =
-                        operatorState.getState(subTaskIndex).getManagedKeyedState().asList();
-                subRawKeyedState = operatorState.getState(subTaskIndex).getRawKeyedState().asList();
+                        Collections.singletonMap(
+                                newSubTaskIndex,
+                                operatorState
+                                        .getState(newSubTaskIndex)
+                                        .getManagedKeyedState()
+                                        .asList());
+                subRawKeyedState =
+                        Collections.singletonMap(
+                                newSubTaskIndex,
+                                operatorState
+                                        .getState(newSubTaskIndex)
+                                        .getRawKeyedState()
+                                        .asList());
             } else {
-                subManagedKeyedState = emptyList();
-                subRawKeyedState = emptyList();
+                subManagedKeyedState = emptyMap();
+                subRawKeyedState = emptyMap();
             }
         } else {
             subManagedKeyedState =
-                    getManagedKeyedStateHandles(
-                            operatorState, keyGroupPartitions.get(subTaskIndex));
+                    getManagedKeyedStateHandlesWithSubTaskIndexes(
+                            operatorState, keyGroupPartitions.get(newSubTaskIndex));
             subRawKeyedState =
-                    getRawKeyedStateHandles(operatorState, keyGroupPartitions.get(subTaskIndex));
+                    getRawKeyedStateHandlesWithSubtaskIndexes(
+                            operatorState, keyGroupPartitions.get(newSubTaskIndex));
         }
 
         if (subManagedKeyedState.isEmpty() && subRawKeyedState.isEmpty()) {
-            return new Tuple2<>(emptyList(), emptyList());
+            return new Tuple2<>(emptyMap(), emptyMap());
         } else {
             return new Tuple2<>(subManagedKeyedState, subRawKeyedState);
         }

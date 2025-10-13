@@ -535,7 +535,8 @@ public class CheckpointStatsTrackerTest {
                                 CheckpointRetentionPolicy.NEVER_RETAIN_AFTER_TERMINATION),
                         restoreTimestamp,
                         restoreDuration,
-                        null);
+                        null,
+                        -1L);
         stats.reportRestoredCheckpoint(restored);
 
         assertEquals(Long.valueOf(2), numCheckpoints.getValue());

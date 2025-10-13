@@ -50,6 +50,7 @@ import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutorServiceAdapter;
 import org.apache.flink.runtime.execution.ExecutionState;
+import org.apache.flink.runtime.executiongraph.AccessExecutionJobVertex;
 import org.apache.flink.runtime.executiongraph.ArchivedExecution;
 import org.apache.flink.runtime.executiongraph.ArchivedExecutionGraph;
 import org.apache.flink.runtime.executiongraph.ArchivedExecutionVertex;
@@ -546,6 +547,127 @@ public class DefaultSchedulerTest extends TestLogger {
         assertThat(testExecutionOperations.getDeployedVertices())
                 .containsExactlyInAnyOrder(
                         executionVertexId0, executionVertexId1, executionVertexId0);
+    }
+
+    @Test
+    void testRunningTasksCounterWithOneRunningTasksAndRestartRunningTask() {
+        JobVertex vertex1 = new JobVertex("source");
+        vertex1.setInvokableClass(NoOpInvokable.class);
+        vertex1.setParallelism(2);
+
+        JobVertex vertex2 = new JobVertex("sink");
+        vertex2.setInvokableClass(NoOpInvokable.class);
+        vertex2.setParallelism(2);
+        final JobGraph jobGraph = JobGraphTestUtils.streamingJobGraph(vertex1, vertex2);
+
+        final DefaultScheduler scheduler = createSchedulerAndStartScheduling(jobGraph);
+        assertThat(scheduler.getRunningTasksCounter()).isNull();
+
+        Map<JobVertexID, AccessExecutionJobVertex> allVertices =
+                scheduler.requestJob().getArchivedExecutionGraph().getAllVertices();
+
+        ExecutionAttemptID attemptId1 =
+                allVertices
+                        .get(vertex1.getID())
+                        .getTaskVertices()[0]
+                        .getCurrentExecutionAttempt()
+                        .getAttemptId();
+
+        // transition to running and restart task
+        transitionToRunning(scheduler, attemptId1);
+        assertThat(scheduler.getRunningTasksCounter()).hasValue(1);
+        scheduler.updateTaskExecutionState(createFailedTaskExecutionState(attemptId1));
+        taskRestartExecutor.triggerScheduledTasks();
+        assertThat(scheduler.getRunningTasksCounter()).isNull();
+        // initialize running tasks counter.
+        scheduler.checkRunningTasks(ExecutionState.INITIALIZING, ExecutionState.RUNNING);
+        assertThat(scheduler.getRunningTasksCounter()).hasValue(0);
+    }
+
+    @Test
+    void testRunningTasksCounterWithOneRunningTaskAndRestartNonRunningTask() {
+        JobVertex vertex1 = new JobVertex("source");
+        vertex1.setInvokableClass(NoOpInvokable.class);
+        vertex1.setParallelism(2);
+
+        JobVertex vertex2 = new JobVertex("sink");
+        vertex2.setInvokableClass(NoOpInvokable.class);
+        vertex2.setParallelism(2);
+        final JobGraph jobGraph = JobGraphTestUtils.streamingJobGraph(vertex1, vertex2);
+
+        final DefaultScheduler scheduler = createSchedulerAndStartScheduling(jobGraph);
+        assertThat(scheduler.getRunningTasksCounter()).isNull();
+
+        Map<JobVertexID, AccessExecutionJobVertex> allVertices =
+                scheduler.requestJob().getArchivedExecutionGraph().getAllVertices();
+
+        ExecutionAttemptID attemptId1 =
+                allVertices
+                        .get(vertex1.getID())
+                        .getTaskVertices()[0]
+                        .getCurrentExecutionAttempt()
+                        .getAttemptId();
+
+        ExecutionAttemptID attemptId2 =
+                allVertices
+                        .get(vertex2.getID())
+                        .getTaskVertices()[0]
+                        .getCurrentExecutionAttempt()
+                        .getAttemptId();
+
+        // transition vertex1 to running and restart vertex2
+        transitionToRunning(scheduler, attemptId1);
+        assertThat(scheduler.getRunningTasksCounter()).hasValue(1);
+        scheduler.updateTaskExecutionState(createFailedTaskExecutionState(attemptId2));
+        taskRestartExecutor.triggerScheduledTasks();
+        assertThat(scheduler.getRunningTasksCounter()).isNull();
+        // initialize running tasks counter.
+        scheduler.checkRunningTasks(ExecutionState.INITIALIZING, ExecutionState.RUNNING);
+        assertThat(scheduler.getRunningTasksCounter()).hasValue(1);
+    }
+
+    @Test
+    void testRunningTasksCounterWithOneFinishedTaskAndRestartNonRunningTask() {
+        JobVertex vertex1 = new JobVertex("source");
+        vertex1.setInvokableClass(NoOpInvokable.class);
+        vertex1.setParallelism(2);
+
+        JobVertex vertex2 = new JobVertex("sink");
+        vertex2.setInvokableClass(NoOpInvokable.class);
+        vertex2.setParallelism(2);
+        final JobGraph jobGraph = JobGraphTestUtils.streamingJobGraph(vertex1, vertex2);
+
+        final DefaultScheduler scheduler = createSchedulerAndStartScheduling(jobGraph);
+        assertThat(scheduler.getRunningTasksCounter()).isNull();
+
+        Map<JobVertexID, AccessExecutionJobVertex> allVertices =
+                scheduler.requestJob().getArchivedExecutionGraph().getAllVertices();
+
+        ExecutionAttemptID attemptId1 =
+                allVertices
+                        .get(vertex1.getID())
+                        .getTaskVertices()[0]
+                        .getCurrentExecutionAttempt()
+                        .getAttemptId();
+
+        ExecutionAttemptID attemptId2 =
+                allVertices
+                        .get(vertex2.getID())
+                        .getTaskVertices()[0]
+                        .getCurrentExecutionAttempt()
+                        .getAttemptId();
+
+        // transition vertex1 to running and restart vertex2
+        transitionToRunning(scheduler, attemptId1);
+        scheduler.updateTaskExecutionState(
+                new TaskExecutionState(attemptId1, ExecutionState.FINISHED));
+        assertThat(scheduler.getRunningTasksCounter()).hasValue(1);
+        scheduler.updateTaskExecutionState(createFailedTaskExecutionState(attemptId2));
+        taskRestartExecutor.triggerScheduledTasks();
+        assertThat(scheduler.getRunningTasksCounter()).isNull();
+        // initialize running tasks counter.
+        scheduler.checkRunningTasks(ExecutionState.INITIALIZING, ExecutionState.RUNNING);
+        assertThat(scheduler.getRunningTasksCounter()).hasValue(1);
     }
 
     @Test

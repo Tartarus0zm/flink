@@ -54,6 +54,7 @@ import org.apache.flink.runtime.jobmaster.LogicalSlot;
 import org.apache.flink.runtime.jobmaster.TestingLogicalSlotBuilder;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotProvider;
 import org.apache.flink.runtime.messages.checkpoint.AcknowledgeCheckpoint;
+import org.apache.flink.runtime.messages.checkpoint.DeclineCheckpoint;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 import org.apache.flink.runtime.state.CheckpointStorage;
 import org.apache.flink.runtime.state.StateBackend;
@@ -278,6 +279,20 @@ public class SchedulerTestingUtils {
                                         pc.getCheckpointID(),
                                         new CheckpointMetrics(),
                                         null));
+    }
+
+    public static void failPendingCheckpoint(
+            final DefaultScheduler scheduler,
+            final long checkpointId,
+            CheckpointException checkpointException) {
+        CheckpointCoordinator checkpointCoordinator = getCheckpointCoordinator(scheduler);
+        checkpointCoordinator.receiveDeclineMessage(
+                new DeclineCheckpoint(
+                        scheduler.getJobId(),
+                        getAllCurrentExecutionAttempts(scheduler).iterator().next(),
+                        checkpointId,
+                        checkpointException),
+                "Unknown location");
     }
 
     public static CompletedCheckpoint takeCheckpoint(DefaultScheduler scheduler) throws Exception {

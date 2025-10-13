@@ -27,14 +27,20 @@ import org.apache.flink.runtime.jobmaster.SlotRequestId;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlot;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotProvider;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotRequest;
+import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
+import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.concurrent.FutureUtils;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
@@ -45,6 +51,9 @@ public class TestingPhysicalSlotProvider implements PhysicalSlotProvider {
     private final Map<SlotRequestId, PhysicalSlotRequest> requests;
     private final Map<SlotRequestId, CompletableFuture<TestingPhysicalSlot>> responses;
     private final Map<SlotRequestId, Throwable> cancellations;
+    private final Map<ResourceProfile, List<TestingPhysicalSlot>> freeSlots;
+    private final Map<SlotRequestId, TestingPhysicalSlot> reservedSlots;
+    private final Set<SlotRequestId> pendingRequests;
 
     private final Function<ResourceProfile, CompletableFuture<TestingPhysicalSlot>>
             physicalSlotCreator;
@@ -63,6 +72,18 @@ public class TestingPhysicalSlotProvider implements PhysicalSlotProvider {
                 (resourceProfile) ->
                         CompletableFuture.completedFuture(
                                 new TestingPhysicalSlot(resourceProfile, new AllocationID())));
+    }
+
+    private TestingPhysicalSlotProvider(
+            Function<ResourceProfile, CompletableFuture<TestingPhysicalSlot>> physicalSlotCreator) {
+        this.physicalSlotCreator = physicalSlotCreator;
+
+        this.requests = new HashMap<>();
+        this.responses = new HashMap<>();
+        this.cancellations = new HashMap<>();
+        this.freeSlots = new HashMap<>();
+        this.reservedSlots = new HashMap<>();
+        this.pendingRequests = new HashSet<>();
     }
 
     public static TestingPhysicalSlotProvider createWithoutImmediatePhysicalSlotCreation() {
@@ -101,13 +122,56 @@ public class TestingPhysicalSlotProvider implements PhysicalSlotProvider {
                 });
     }
 
-    private TestingPhysicalSlotProvider(
-            Function<ResourceProfile, CompletableFuture<TestingPhysicalSlot>> physicalSlotCreator) {
-        this.physicalSlotCreator = physicalSlotCreator;
+    public static TestingPhysicalSlotProvider createWithInfiniteSlotCreation(
+            TaskManagerGateway taskManagerGateway) {
+        return create(
+                (resourceProfile) ->
+                        CompletableFuture.completedFuture(
+                                TestingPhysicalSlot.builder()
+                                        .withResourceProfile(resourceProfile)
+                                        .withTaskManagerGateway(taskManagerGateway)
+                                        .build()));
+    }
 
-        this.requests = new HashMap<>();
-        this.responses = new HashMap<>();
-        this.cancellations = new HashMap<>();
+    public static TestingPhysicalSlotProvider createWithLimitedAmountOfPhysicalSlotsForUpdate(
+            int slotCount, TaskManagerGateway gateway, TaskManagerLocation location) {
+        AtomicInteger availableSlotCount = new AtomicInteger(slotCount);
+        return create(
+                (resourceProfile) -> {
+                    int count = availableSlotCount.getAndDecrement();
+                    if (count > 0) {
+                        return CompletableFuture.completedFuture(
+                                TestingPhysicalSlot.builder()
+                                        .withResourceProfile(resourceProfile)
+                                        .withTaskManagerGateway(gateway)
+                                        .withTaskManagerLocation(location)
+                                        .build());
+                    } else {
+                        return new CompletableFuture<>();
+                    }
+                });
+    }
+
+    public static TestingPhysicalSlotProvider
+            createWithLimitedAmountOfPhysicalSlotsAndLastOneFailCreationForUpdate(
+                    int slotCount, Throwable throwable, TaskManagerGateway gateway) {
+        AtomicInteger availableSlotCount = new AtomicInteger(slotCount);
+        AtomicInteger failSlotCount = new AtomicInteger(1);
+        return create(
+                (resourceProfile) -> {
+                    int count = availableSlotCount.getAndDecrement();
+                    if (count > 1) {
+                        return CompletableFuture.completedFuture(
+                                TestingPhysicalSlot.builder()
+                                        .withResourceProfile(resourceProfile)
+                                        .withTaskManagerGateway(gateway)
+                                        .build());
+                    } else if (failSlotCount.getAndDecrement() > 0) {
+                        return FutureUtils.completedExceptionally(throwable);
+                    } else {
+                        return new CompletableFuture<>();
+                    }
+                });
     }
 
     @Override
@@ -118,18 +182,35 @@ public class TestingPhysicalSlotProvider implements PhysicalSlotProvider {
         for (PhysicalSlotRequest physicalSlotRequest : physicalSlotRequests) {
             SlotRequestId slotRequestId = physicalSlotRequest.getSlotRequestId();
             requests.put(slotRequestId, physicalSlotRequest);
-
-            final CompletableFuture<TestingPhysicalSlot> resultFuture =
-                    physicalSlotCreator.apply(
-                            physicalSlotRequest.getSlotProfile().getPhysicalSlotResourceProfile());
-
-            responses.put(slotRequestId, resultFuture);
-
-            CompletableFuture<PhysicalSlotRequest.Result> physicalSlotFuture =
-                    resultFuture.thenApply(
-                            physicalSlot ->
-                                    new PhysicalSlotRequest.Result(slotRequestId, physicalSlot));
-            result.put(slotRequestId, physicalSlotFuture);
+            ResourceProfile profile =
+                    physicalSlotRequest.getSlotProfile().getPhysicalSlotResourceProfile();
+            List<TestingPhysicalSlot> freeSlotsList =
+                    freeSlots.getOrDefault(profile, Collections.emptyList());
+            if (freeSlotsList.isEmpty()) {
+                final CompletableFuture<TestingPhysicalSlot> resultFuture =
+                        physicalSlotCreator.apply(profile);
+                responses.put(slotRequestId, resultFuture);
+                pendingRequests.add(slotRequestId);
+                result.put(
+                        slotRequestId,
+                        resultFuture.thenApply(
+                                physicalSlot -> {
+                                    reservedSlots.put(slotRequestId, physicalSlot);
+                                    pendingRequests.remove(slotRequestId);
+                                    return new PhysicalSlotRequest.Result(
+                                            slotRequestId, physicalSlot);
+                                }));
+            } else {
+                TestingPhysicalSlot physicalSlot = freeSlotsList.remove(0);
+                if (freeSlotsList.isEmpty()) {
+                    freeSlots.remove(profile);
+                }
+                reservedSlots.put(slotRequestId, physicalSlot);
+                result.put(
+                        slotRequestId,
+                        CompletableFuture.completedFuture(
+                                new PhysicalSlotRequest.Result(slotRequestId, physicalSlot)));
+            }
         }
         return result;
     }
@@ -137,6 +218,19 @@ public class TestingPhysicalSlotProvider implements PhysicalSlotProvider {
     @Override
     public void cancelSlotRequest(SlotRequestId slotRequestId, Throwable cause) {
         cancellations.put(slotRequestId, cause);
+        Preconditions.checkState(requests.containsKey(slotRequestId));
+        if (reservedSlots.containsKey(slotRequestId)) {
+            // free slot
+            TestingPhysicalSlot physicalSlot = reservedSlots.remove(slotRequestId);
+            physicalSlot.releasePayload(new FlinkException("cancel slot request"));
+            List<TestingPhysicalSlot> slotList =
+                    freeSlots.computeIfAbsent(
+                            physicalSlot.getResourceProfile(), k -> new ArrayList<>());
+            slotList.add(physicalSlot);
+        } else {
+            // cancel pending request
+            pendingRequests.remove(slotRequestId);
+        }
     }
 
     @Override
@@ -186,5 +280,17 @@ public class TestingPhysicalSlotProvider implements PhysicalSlotProvider {
 
     boolean isBatchSlotRequestTimeoutCheckEnabled() {
         return batchSlotRequestTimeoutCheckEnabled;
+    }
+
+    public Map<ResourceProfile, List<TestingPhysicalSlot>> getFreeSlots() {
+        return Collections.unmodifiableMap(freeSlots);
+    }
+
+    public Map<SlotRequestId, TestingPhysicalSlot> getReservedSlots() {
+        return Collections.unmodifiableMap(reservedSlots);
+    }
+
+    public Set<SlotRequestId> getPendingRequests() {
+        return Collections.unmodifiableSet(pendingRequests);
     }
 }

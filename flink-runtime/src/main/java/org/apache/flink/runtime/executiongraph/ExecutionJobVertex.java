@@ -681,6 +681,14 @@ public class ExecutionJobVertex
         }
     }
 
+    int getNumExecutionVertexRunning() {
+        return (int)
+                Arrays.stream(getTaskVertices())
+                        .map(ExecutionVertex::getExecutionState)
+                        .filter(state -> state == ExecutionState.RUNNING)
+                        .count();
+    }
+
     /** Factory to create {@link ExecutionJobVertex}. */
     public static class Factory {
         ExecutionJobVertex createExecutionJobVertex(

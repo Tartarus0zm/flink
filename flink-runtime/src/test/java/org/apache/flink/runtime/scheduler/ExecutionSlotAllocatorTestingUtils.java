@@ -22,6 +22,8 @@ import org.apache.flink.api.common.time.Time;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.clusterframework.types.SlotProfileTestingUtils;
+import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
+import org.apache.flink.runtime.concurrent.ManuallyTriggeredComponentMainThreadExecutor;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.jobmanager.slots.TaskManagerGateway;
 import org.apache.flink.runtime.jobmaster.LogicalSlot;
@@ -239,6 +241,8 @@ public class ExecutionSlotAllocatorTestingUtils extends TestLogger {
             private boolean slotWillBeOccupiedIndefinitely = false;
             private PhysicalSlotRequestBulkChecker bulkChecker =
                     new TestingPhysicalSlotRequestBulkChecker();
+            private final ComponentMainThreadExecutor mainThreadExecutor =
+                    new ManuallyTriggeredComponentMainThreadExecutor(Thread.currentThread());
 
             protected TestingPhysicalSlotProvider physicalSlotProvider =
                     TestingPhysicalSlotProvider.createWithInfiniteSlotCreation();
@@ -288,7 +292,8 @@ public class ExecutionSlotAllocatorTestingUtils extends TestLogger {
                                     bulkChecker,
                                     ALLOCATION_TIMEOUT,
                                     executionVertexID -> RESOURCE_PROFILE,
-                                    SimpleRequestSlotMatchingStrategy.INSTANCE);
+                                    SimpleRequestSlotMatchingStrategy.INSTANCE,
+                                    mainThreadExecutor);
                 } else if (clazz.equals(EvenlySpreadOutTaskExecutionSlotAllocator.class)) {
                     allocator =
                             new EvenlySpreadOutTaskExecutionSlotAllocator(
@@ -300,7 +305,8 @@ public class ExecutionSlotAllocatorTestingUtils extends TestLogger {
                                     ALLOCATION_TIMEOUT,
                                     executionVertexID -> RESOURCE_PROFILE,
                                     3,
-                                    SimpleRequestSlotMatchingStrategy.INSTANCE);
+                                    SimpleRequestSlotMatchingStrategy.INSTANCE,
+                                    mainThreadExecutor);
                 } else {
                     throw new RuntimeException(
                             "unknown type ExecutionSlotAllocator " + clazz.getName());

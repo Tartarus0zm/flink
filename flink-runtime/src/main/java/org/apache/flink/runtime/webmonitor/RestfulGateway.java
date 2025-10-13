@@ -48,6 +48,9 @@ import org.apache.flink.runtime.rest.messages.hotupdate.HotUpdateConfigs;
 import org.apache.flink.runtime.rpc.RpcGateway;
 import org.apache.flink.runtime.rpc.RpcTimeout;
 import org.apache.flink.runtime.scheduler.ExecutionGraphInfo;
+import org.apache.flink.runtime.update.JobUpdateActions;
+import org.apache.flink.runtime.update.JobUpdateActionsAndStatus;
+import org.apache.flink.runtime.update.JobUpdateRequestResult;
 import org.apache.flink.util.SerializedValue;
 import org.apache.flink.util.concurrent.FutureUtils;
 
@@ -379,6 +382,50 @@ public interface RestfulGateway extends RpcGateway {
             Map<ResourceID, BlocklistContext.BlockedType> blockedTaskManagerMap,
             String cause,
             long endTimestamp) {
+        throw new UnsupportedOperationException();
+    }
+
+    /**
+     * Trigger a hot-update of the given job.
+     *
+     * @param jobId identifying the job for which to retrieve the JobStatus
+     * @param actions for the asynchronous update operation
+     * @return A request status of the given job
+     */
+    default CompletableFuture<JobUpdateRequestResult> updateJob(
+            JobID jobId, JobUpdateActions actions) {
+        throw new UnsupportedOperationException();
+    }
+
+    /**
+     * Request limited size of all job update actions and statuses of the given job. If the jobId is
+     * null, the result will return all job update actions and statuses.
+     *
+     * @param jobId identifying the job for which to retrieve the JobStatus
+     * @param size the size of result
+     * @return A Collection of request message to the of the given job
+     */
+    default CompletableFuture<Collection<JobUpdateActionsAndStatus>> getAllJobUpdateActions(
+            JobID jobId, int size) {
+        throw new UnsupportedOperationException();
+    }
+
+    /**
+     * Request all job update actions and statuses.
+     *
+     * @return A Collection of request message
+     */
+    default CompletableFuture<Collection<JobUpdateActionsAndStatus>> getAllJobUpdateActions() {
+        throw new UnsupportedOperationException();
+    }
+
+    /**
+     * Request a job update actions and status of the given requestId.
+     *
+     * @param requestId for the asynchronous update request id
+     * @return A request message to the of the given requestId
+     */
+    default CompletableFuture<JobUpdateActionsAndStatus> getJobUpdateActions(Integer requestId) {
         throw new UnsupportedOperationException();
     }
 }

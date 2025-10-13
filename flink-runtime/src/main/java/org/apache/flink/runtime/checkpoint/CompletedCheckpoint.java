@@ -99,7 +99,7 @@ public class CompletedCheckpoint implements Serializable, Checkpoint {
     private final Map<OperatorID, OperatorState> operatorStates;
 
     /** Properties of this checkpoint. Might change during recovery. */
-    private final CheckpointProperties props;
+    private CheckpointProperties props;
 
     /**
      * Properties of this checkpoint as they were during checkpoint creation. Might be null for
@@ -330,6 +330,10 @@ public class CompletedCheckpoint implements Serializable, Checkpoint {
         return String.format(
                 "%s %d @ %d for %s located at %s",
                 props.getCheckpointType().getName(), checkpointID, timestamp, job, externalPointer);
+    }
+
+    public void setProps(CheckpointProperties props) {
+        this.props = props;
     }
 
     /** Implementation of {@link org.apache.flink.runtime.checkpoint.Checkpoint.DiscardObject}. */

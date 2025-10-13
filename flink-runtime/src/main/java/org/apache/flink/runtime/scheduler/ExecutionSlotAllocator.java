@@ -18,16 +18,27 @@
 
 package org.apache.flink.runtime.scheduler;
 
+import org.apache.flink.api.common.time.Time;
+import org.apache.flink.runtime.clusterframework.types.AllocationID;
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.executiongraph.Execution;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.jobmanager.slots.TaskManagerGateway;
 import org.apache.flink.runtime.jobmaster.LogicalSlot;
+import org.apache.flink.runtime.jobmaster.SlotRequestId;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 import org.apache.flink.runtime.taskexecutor.TaskExecutionInfo;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
+import org.apache.flink.runtime.update.TaskManagerReservationInfo;
+import org.apache.flink.runtime.util.ResourceCounter;
+import org.apache.flink.util.function.TriConsumer;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
 
 /** Component responsible for assigning slots to a collection of {@link Execution}. */
 public interface ExecutionSlotAllocator {
@@ -73,4 +84,53 @@ public interface ExecutionSlotAllocator {
      */
     default void setTaskRestartingOfSlotRequestId(
             ExecutionAttemptID executionAttemptId, boolean taskRestarting) {}
+
+    /**
+     * Return the required resources which used for hot-update.
+     *
+     * @return the resourceCounter.
+     */
+    default ResourceCounter getRequiredResources() {
+        throw new UnsupportedOperationException();
+    }
+
+    /**
+     * Allocate slots for the given executions because rescale update.
+     *
+     * @param resourceCounter a counter of resource which required by scale up update.
+     * @param timeout the timeout limit of resource request.
+     * @return the future which contain the slot request id.
+     */
+    default CompletableFuture<Collection<SlotRequestId>> preAllocateSlots(
+            ResourceCounter resourceCounter, Time timeout) {
+        throw new UnsupportedOperationException();
+    }
+
+    /**
+     * Release slot for rescale update.
+     *
+     * @param slotRequestId the slot request id.
+     */
+    default void releaseSlotForUpdate(SlotRequestId slotRequestId) {
+        throw new UnsupportedOperationException();
+    }
+
+    /**
+     * Updates the preferred locations for each ExecutionSlotSharingGroup based on the scores
+     * calculated from the state locations of their respective ExecutionVertices. Ensures that no
+     * TaskManagerLocation is assigned more slots than the maxSlotsPerTaskManager limit.
+     *
+     * @param taskManagerReservationInfo A {@link TaskManagerReservationInfo} object containing
+     *     information about the * definite and potential availability of task managers, along with
+     *     the count of potentially * available task managers that must become available.
+     * @return A set of taskManagers that should be reserved when scale down.
+     */
+    default Set<ResourceID> updatePreferredLocations(
+            TaskManagerReservationInfo taskManagerReservationInfo,
+            Function<ExecutionVertexID, Map<TaskManagerLocation, Long>>
+                    vertexStateLocationWeightsRetriever,
+            TriConsumer<ExecutionVertexID, TaskManagerLocation, AllocationID>
+                    preferredAllocationSetter) {
+        throw new UnsupportedOperationException();
+    }
 }

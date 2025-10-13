@@ -36,6 +36,7 @@ import org.apache.flink.runtime.entrypoint.ClusterInformation;
 import org.apache.flink.runtime.heartbeat.HeartbeatServices;
 import org.apache.flink.runtime.instance.InstanceID;
 import org.apache.flink.runtime.io.network.partition.ResourceManagerPartitionTrackerFactory;
+import org.apache.flink.runtime.messages.Acknowledge;
 import org.apache.flink.runtime.metrics.MetricNames;
 import org.apache.flink.runtime.metrics.ThresholdMeter;
 import org.apache.flink.runtime.metrics.groups.ResourceManagerMetricGroup;
@@ -340,6 +341,22 @@ public class ActiveResourceManager<WorkerType extends ResourceIDRetrievable>
     @Override
     public void onError(Throwable exception) {
         onFatalError(exception);
+    }
+
+    @Override
+    public CompletableFuture<Acknowledge> releaseTaskManagers(
+            Collection<ResourceID> releaseTaskManagers, Exception cause) {
+        checkNotNull(releaseTaskManagers);
+        if (releaseTaskManagers.isEmpty()) {
+            log.info("No need to release taskManagers on resourceManager.");
+        } else {
+            log.info(
+                    "Release {} taskManagers because: {}.",
+                    releaseTaskManagers.size(),
+                    cause.getMessage());
+            releaseTaskManagers.forEach(id -> releaseResource(id, cause));
+        }
+        return CompletableFuture.completedFuture(Acknowledge.get());
     }
 
     // ------------------------------------------------------------------------

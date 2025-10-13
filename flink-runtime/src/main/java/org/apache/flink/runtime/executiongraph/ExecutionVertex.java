@@ -329,7 +329,7 @@ public class ExecutionVertex
         return executionHistory;
     }
 
-    void setLatestPriorSlotAllocation(
+    public void setLatestPriorSlotAllocation(
             TaskManagerLocation taskManagerLocation, AllocationID lastAssignedAllocationID) {
         this.lastAssignedLocation = Preconditions.checkNotNull(taskManagerLocation);
         this.lastAssignedAllocationID = Preconditions.checkNotNull(lastAssignedAllocationID);
@@ -628,5 +628,9 @@ public class ExecutionVertex
     @Override
     public ArchivedExecutionVertex archive() {
         return new ArchivedExecutionVertex(this);
+    }
+
+    public Map<Integer, Long> getRestoredKeyedStateSizeWithPreSubtaskIndexes() {
+        return currentExecution.getRestoredKeyedStateSizeWithPreSubtaskIndexes();
     }
 }
