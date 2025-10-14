@@ -177,4 +177,9 @@ public class HiveGenericUDTF extends TableFunction<Row> implements HiveFunction<
                         dummyStructFieldNames, Arrays.asList(argumentInspectors));
         return standardStructObjectInspector;
     }
+
+    @Override
+    public boolean isHiveFunction() {
+        return true;
+    }
 }

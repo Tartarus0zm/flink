@@ -75,4 +75,16 @@ public interface FunctionDefinition {
     default boolean isDeterministic() {
         return true;
     }
+
+    /**
+     * Returns whether this function definition represents a Hive function.
+     *
+     * <p>Default implementation returns {@code false}. Subclasses may override this method to
+     * indicate that the function is a Hive-specific function.
+     *
+     * @return {@code true} if this function is a Hive function, {@code false} otherwise
+     */
+    default boolean isHiveFunction() {
+        return false;
+    }
 }

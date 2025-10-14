@@ -142,7 +142,7 @@ public class FunctionCatalogOperatorTable implements SqlOperatorTable {
         boolean isUserFunction =
                 category != null && !(definition instanceof BuiltInFunctionDefinition);
 
-        if (!isSignatureVerificationCompatible && isUserFunction) {
+        if (!isSignatureVerificationCompatible && isUserFunction && !definition.isHiveFunction()) {
             // Signature verification is explicitly disabled.
             // Fallback to legacy logic to construct SQL functions.
             if (definition instanceof ScalarFunction && isUserDefinedFunction) {

@@ -107,6 +107,11 @@ public abstract class HiveDeclarativeAggregateFunction extends DeclarativeAggreg
         return FunctionKind.AGGREGATE;
     }
 
+    @Override
+    public boolean isHiveFunction() {
+        return true;
+    }
+
     /** OutputTypeStrategy for native hive aggregate function. */
     class HiveAggregateFunctionOutputStrategy implements TypeStrategy {
 

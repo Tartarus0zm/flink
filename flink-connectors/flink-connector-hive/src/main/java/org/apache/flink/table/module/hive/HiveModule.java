@@ -92,12 +92,12 @@ public class HiveModule implements Module {
             Collections.unmodifiableSet(
                     new HashSet<>(Arrays.asList("sum", "count", "avg", "min", "max")));
 
-    private final HiveFunctionDefinitionFactory factory;
+    protected final HiveFunctionDefinitionFactory factory;
     private final String hiveVersion;
     private final HiveShim hiveShim;
     private Set<String> functionNames;
     private final ReadableConfig config;
-    private final ClassLoader classLoader;
+    protected final ClassLoader classLoader;
 
     @VisibleForTesting
     public HiveModule() {

@@ -301,4 +301,9 @@ public class HiveGenericUDAF
     public TypeInformation<GenericUDAFEvaluator.AggregationBuffer> getAccumulatorType() {
         return new GenericTypeInfo<>(GenericUDAFEvaluator.AggregationBuffer.class);
     }
+
+    @Override
+    public boolean isHiveFunction() {
+        return true;
+    }
 }

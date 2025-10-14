@@ -101,4 +101,9 @@ public abstract class HiveScalarFunction<UDFType> extends ScalarFunction
     public HiveFunctionWrapper<UDFType> getFunctionWrapper() {
         return hiveFunctionWrapper;
     }
+
+    @Override
+    public boolean isHiveFunction() {
+        return true;
+    }
 }
