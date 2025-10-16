@@ -106,15 +106,18 @@ public class BlockStatementSplitter {
 
     private BlockStatementVisitor visitor;
 
+    private final long maxBlockLength;
+
     /**
      * Initialize new BlockStatementSplitter.
      *
      * @param code a code block that should be rewritten.
      * @param parameters parameters definition that should be used for extracted methods.
      */
-    public BlockStatementSplitter(String code, String parameters) {
+    public BlockStatementSplitter(String code, String parameters, long maxBlockLength) {
         this.code = code;
         this.parameters = parameters;
+        this.maxBlockLength = maxBlockLength;
     }
 
     /**
@@ -126,7 +129,7 @@ public class BlockStatementSplitter {
      */
     public String rewriteBlock(String context) {
 
-        this.visitor = new BlockStatementVisitor(code, parameters);
+        this.visitor = new BlockStatementVisitor(code, parameters, maxBlockLength);
         JavaParser javaParser = new JavaParser(visitor.tokenStream);
         javaParser.getInterpreter().setPredictionMode(PredictionMode.SLL);
         visitor.visitStatement(javaParser.statement(), context);
@@ -173,10 +176,13 @@ public class BlockStatementSplitter {
 
         private int counter = 0;
 
-        private BlockStatementVisitor(String code, String parameters) {
+        private final long maxBlockLength;
+
+        private BlockStatementVisitor(String code, String parameters, long maxBlockLength) {
             this.tokenStream = new CommonTokenStream(new JavaLexer(CharStreams.fromString(code)));
             this.rewriter = new TokenStreamRewriter(tokenStream);
             this.parameters = parameters;
+            this.maxBlockLength = maxBlockLength;
         }
 
         public void visitStatement(StatementContext ctx, String context) {
@@ -194,6 +200,7 @@ public class BlockStatementSplitter {
                 List<ParserRuleContext> extractedSingleBlocks = new ArrayList<>();
                 for (BlockStatementContext bsc : ctx.block().blockStatement()) {
                     if (bsc.statement() != null
+                            && bsc.statement().getText().length() > maxBlockLength
                             && (bsc.statement().IF() != null
                                     || bsc.statement().ELSE() != null
                                     || bsc.statement().WHILE() != null)) {

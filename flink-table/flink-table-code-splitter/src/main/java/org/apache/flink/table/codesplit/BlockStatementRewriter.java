@@ -25,6 +25,8 @@ import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.TokenStreamRewriter;
 import org.antlr.v4.runtime.atn.PredictionMode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -117,6 +119,8 @@ import java.util.StringJoiner;
 @Internal
 public class BlockStatementRewriter implements CodeRewriter {
 
+    private static final Logger LOG = LoggerFactory.getLogger(BlockStatementRewriter.class);
+
     private final long maxMethodLength;
 
     private final BlockVisitor visitor;
@@ -128,7 +132,11 @@ public class BlockStatementRewriter implements CodeRewriter {
 
     @Override
     public String rewrite() {
-        return visitor.rewriteAndGetCode();
+        String s = visitor.rewriteAndGetCode();
+        LOG.debug(
+                "Finished rewriting block statements, added {} new split sub-methods",
+                visitor.newMethodsCount);
+        return s;
     }
 
     private class BlockVisitor extends JavaParserBaseVisitor<Void> {
@@ -136,6 +144,8 @@ public class BlockStatementRewriter implements CodeRewriter {
         private final CommonTokenStream tokenStream;
 
         private final TokenStreamRewriter rewriter;
+
+        protected int newMethodsCount = 0;
 
         private BlockVisitor(String code) {
             this.tokenStream = new CommonTokenStream(new JavaLexer(CharStreams.fromString(code)));
@@ -190,7 +200,8 @@ public class BlockStatementRewriter implements CodeRewriter {
                     BlockStatementSplitter splitter =
                             new BlockStatementSplitter(
                                     CodeSplitUtil.getContextString(statement),
-                                    String.join(", ", declarationContext));
+                                    String.join(", ", declarationContext),
+                                    maxMethodLength / 2);
 
                     // create rewrite context for every block that will be rewritten. This is for
                     // case
@@ -222,6 +233,7 @@ public class BlockStatementRewriter implements CodeRewriter {
                     // build new method definitions.
                     StringJoiner newMethodDefinitions =
                             new StringJoiner(System.lineSeparator() + System.lineSeparator());
+                    newMethodsCount += newMethods.size();
                     for (Entry<String, List<String>> entry : newMethods.entrySet()) {
                         StringBuilder sb =
                                 new StringBuilder(type)

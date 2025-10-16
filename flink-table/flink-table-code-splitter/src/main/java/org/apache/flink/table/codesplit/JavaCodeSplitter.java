@@ -69,31 +69,54 @@ public class JavaCodeSplitter {
         checkArgument(code != null && !code.isEmpty(), "code cannot be empty");
         checkArgument(maxMethodLength > 0, "maxMethodLength must be greater than 0");
         checkArgument(maxClassMemberCount > 0, "maxClassMemberCount must be greater than 0");
+        LOG.debug(
+                "Starting to split code, the first 500 characters are: \n {}",
+                code.substring(0, Math.min(500, code.length())));
 
         if (code.length() <= maxMethodLength) {
             return code;
         }
 
+        LOG.debug("Starting to rewrite return values");
         String returnValueRewrittenCode = new ReturnValueRewriter(code, maxMethodLength).rewrite();
+        LOG.debug("Finished rewriting return values");
+        LOG.debug("Starting to DeclarationRewriter");
         return Optional.ofNullable(
                         new DeclarationRewriter(returnValueRewrittenCode, maxMethodLength)
                                 .rewrite())
                 .map(text -> rewriteIfStatements(maxMethodLength, enableRewriteIfStatement, text))
-                .map(text -> new BlockStatementRewriter(text, maxMethodLength).rewrite())
-                .map(text -> new FunctionSplitter(text, maxMethodLength).rewrite())
                 .map(
                         text -> {
+                            LOG.debug("Starting to rewrite block statements");
+                            String s = new BlockStatementRewriter(text, maxMethodLength).rewrite();
+                            LOG.debug("Finished rewriting block statements");
+                            return s;
+                        })
+                .map(
+                        text -> {
+                            LOG.debug("Starting to split functions");
+                            String s = new FunctionSplitter(text, maxMethodLength).rewrite();
+                            LOG.debug("Finished splitting functions");
+                            return s;
+                        })
+                .map(
+                        text -> {
+                            LOG.debug("Starting to rewrite member fields");
+                            String s;
                             if (enableRewriteMemberField) {
-                                return new MemberFieldRewriter(text, maxClassMemberCount).rewrite();
+                                s = new MemberFieldRewriter(text, maxClassMemberCount).rewrite();
                             } else {
-                                return text;
+                                s = text;
                             }
+                            LOG.debug("Finished rewriting member fields");
+                            return s;
                         })
                 .orElse(code);
     }
 
     private static String rewriteIfStatements(
             int maxMethodLength, boolean enableRewriteIfStatement, String code) {
+        LOG.debug("Starting to rewrite if statements");
         if (enableRewriteIfStatement) {
             try {
                 return new IfStatementRewriter(code, maxMethodLength).rewrite();
@@ -105,6 +128,7 @@ public class JavaCodeSplitter {
                 return code;
             }
         }
+        LOG.debug("Finished rewriting if statements");
         return code;
     }
 }

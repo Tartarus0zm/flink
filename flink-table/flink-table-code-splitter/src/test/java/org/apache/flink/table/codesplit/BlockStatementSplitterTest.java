@@ -60,7 +60,7 @@ class BlockStatementSplitterTest {
     public void testWhileIfBlockExtract() {
         String parameters = "a, b, c";
         BlockStatementSplitter splitter =
-                new BlockStatementSplitter(GIVEN_WHILE_IF_BLOCK, parameters);
+                new BlockStatementSplitter(GIVEN_WHILE_IF_BLOCK, parameters, 0);
 
         String rewriteBlock = splitter.rewriteBlock("myFun");
         Map<String, List<String>> extractedBlocks = splitter.extractBlocks();
