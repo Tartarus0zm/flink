@@ -196,6 +196,15 @@ public class PipelineOptions {
                             "A parallelism override map (jobVertexId -> parallelism) which will be used to update"
                                     + " the parallelism of the corresponding job vertices of submitted JobGraphs.");
 
+    public static final ConfigOption<Integer> SOURCE_PARALLELISM =
+            key("pipeline.source-parallelism")
+                    .intType()
+                    .defaultValue(-1)
+                    .withDescription(
+                            "The parallelism for all sources (e.g. Kafka, Kinesis, etc.). If this is not set, "
+                                    + "the system will use the value defined in "
+                                    + CoreOptions.DEFAULT_PARALLELISM.key());
+
     public static final ConfigOption<Integer> MAX_PARALLELISM =
             key("pipeline.max-parallelism")
                     .intType()

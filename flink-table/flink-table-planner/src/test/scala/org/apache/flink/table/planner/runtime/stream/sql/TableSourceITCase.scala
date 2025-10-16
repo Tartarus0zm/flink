@@ -18,6 +18,7 @@
 package org.apache.flink.table.planner.runtime.stream.sql
 
 import org.apache.flink.api.scala._
+import org.apache.flink.configuration.PipelineOptions
 import org.apache.flink.core.testutils.FlinkMatchers.containsCause
 import org.apache.flink.table.api.TableException
 import org.apache.flink.table.api.bridge.scala._
@@ -121,6 +122,22 @@ class TableSourceITCase extends StreamingTestBase {
     env.execute()
 
     val expected = Seq("1,Hi", "1,Hi", "2,Hello", "2,Hello", "3,Hello world", "3,Hello world")
+    assertEquals(expected.sorted, sink.getAppendResults.sorted)
+  }
+
+  @Test
+  def testSimpleProjectWithSetSourceParalleismAtRuntime(): Unit = {
+    tEnv.getConfig.set(TableConfigOptions.SOURCE_PARALLELISM, Int.box(2))
+    tEnv.getConfig.set(PipelineOptions.SOURCE_PARALLELISM, Int.box(1))
+    val result = tEnv.sqlQuery("SELECT a, c FROM MyTable").toAppendStream[Row]
+    val sink = new TestingAppendSink
+    result.addSink(sink)
+
+    val graph = env.getStreamGraph(false)
+    graph.getSourceIDs.forEach(id => assertTrue(graph.getStreamNode(id).getParallelism == 1))
+    env.execute()
+
+    val expected = Seq("1,Hi", "2,Hello", "3,Hello world")
     assertEquals(expected.sorted, sink.getAppendResults.sorted)
   }
 
