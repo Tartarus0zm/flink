@@ -60,7 +60,7 @@ public class RemoteChannelStateChecker {
                 abortConsumptionOrIgnoreCheckResult(responseHandle, approximateLocalRecovery);
             }
         } else {
-            handleFailedCheckResult(responseHandle);
+            handleFailedCheckResult(responseHandle, approximateLocalRecovery);
         }
         return false;
     }
@@ -133,9 +133,10 @@ public class RemoteChannelStateChecker {
         return result.isLeft() ? result.left() : ExecutionState.RUNNING;
     }
 
-    private void handleFailedCheckResult(ResponseHandle responseHandle) {
+    private void handleFailedCheckResult(
+            ResponseHandle responseHandle, boolean approximateLocalRecovery) {
         Throwable throwable = responseHandle.getProducerExecutionState().right();
-        if (throwable instanceof PartitionProducerDisposedException) {
+        if (throwable instanceof PartitionProducerDisposedException && !approximateLocalRecovery) {
             String msg =
                     String.format(
                             "Producer %s of partition %s disposed. Cancelling execution.",
