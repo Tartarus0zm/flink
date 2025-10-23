@@ -41,6 +41,7 @@ public class JobUpdateOptions {
 
     public static final String FIELD_NAME_PRE_ALLOCATE_RESOURCES_TIMEOUT =
             "pre-allocate-resources-timeout";
+
     /**
      * Config parameter controlling whether hot-update should lazy restore task state when new job
      * starting.
@@ -60,6 +61,7 @@ public class JobUpdateOptions {
                     .defaultValue(true)
                     .withDescription(
                             "Controls whether hot-update should use rescalable task local state store when new job starting.");
+
     /** Config parameter controlling which checkpoint type will trigger during hot-update. */
     @Documentation.ExcludeFromDocumentation("Internal config options for job rescale hot-update.")
     public static final ConfigOption<CheckpointTriggerType> HOT_UPDATE_TRIGGER_CHECKPOINT =
@@ -67,6 +69,7 @@ public class JobUpdateOptions {
                     .enumType(CheckpointTriggerType.class)
                     .defaultValue(CheckpointTriggerType.BEST_EFFORT)
                     .withDescription("Controls how to trigger checkpoint during hot-update.");
+
     /** Config parameter controlling whether hot-update should pre-allocate resources. */
     @Documentation.ExcludeFromDocumentation("Internal config options for job rescale hot-update.")
     public static final ConfigOption<Boolean> HOT_UPDATE_PRE_ALLOCATE_RESOURCES_ENABLED =
@@ -74,6 +77,7 @@ public class JobUpdateOptions {
                     .booleanType()
                     .defaultValue(true)
                     .withDescription("Controls whether hot-update should pre-allocate resources.");
+
     /** The timeout in milliseconds for hot-update pre-allocate resources. */
     @Documentation.ExcludeFromDocumentation("Internal config options for job rescale hot-update.")
     public static final ConfigOption<Long> HOT_UPDATE_PRE_ALLOCATE_RESOURCES_TIMEOUT =
@@ -82,6 +86,7 @@ public class JobUpdateOptions {
                     .noDefaultValue()
                     .withDescription(
                             "The timeout in milliseconds for for hot-update pre-allocate resources.");
+
     /**
      * The configuration is a clone of ExecutionCheckpointingOptions.CHECKPOINTING_TIMEOUT, because
      * the current ExecutionCheckpointingOptions is under the flink-streaming-java module, it cannot
@@ -95,6 +100,7 @@ public class JobUpdateOptions {
                     .noDefaultValue()
                     .withDescription(
                             "The maximum time that a checkpoint may take before being discarded.");
+
     /**
      * The configuration is a clone of ExecutionCheckpointingOptions.MIN_PAUSE_BETWEEN_CHECKPOINTS,
      * because the current ExecutionCheckpointingOptions is under the flink-streaming-java module,
@@ -121,6 +127,7 @@ public class JobUpdateOptions {
                                             "If the maximum number of concurrent checkpoints is set to one, this setting makes effectively "
                                                     + "sure that a minimum amount of time passes where no checkpoint is in progress at all.")
                                     .build());
+
     /**
      * The configuration is a clone of ExecutionCheckpointingOptions.CHECKPOINTING_TIMEOUT, because
      * the current ExecutionCheckpointingOptions is under the flink-streaming-java module, it cannot
@@ -146,6 +153,23 @@ public class JobUpdateOptions {
                                             + "to calculate the best-effort checkpoint timeout. "
                                             + "If the number of the latest consecutive successful checkpoints "
                                             + "is less than this option, the best-effort checkpoint cannot be triggered");
+
+    @Documentation.ExcludeFromDocumentation("Internal config options for job rescale hot-update.")
+    public static final ConfigOption<Boolean> HOT_UPDATE_FORCE_OVERRIDE_PARALLELISM =
+            key("hot-update.force-override-parallelism")
+                    .booleanType()
+                    .defaultValue(true)
+                    .withDescription(
+                            "Whether to force override the parallelism of the rescaled operators. "
+                                    + "If true, it will override the parallelism even if the parallelism is explicitly configured except source.");
+
+    public static final ConfigOption<Boolean> HOT_UPDATE_FORCE_OVERRIDE_SOURCE_PARALLELISM =
+            key("hot-update.force-override-source-parallelism")
+                    .booleanType()
+                    .defaultValue(false)
+                    .withDescription(
+                            "Whether to force override the parallelism of the rescaled source operators. "
+                                    + "If true, it will override the parallelism even if the parallelism is explicitly configured.");
 
     @Documentation.ExcludeFromDocumentation("Internal config options for job rescale hot-update.")
     public static final ConfigOption<Duration> HOT_UPDATE_BEST_EFFORT_CHECKPOINT_TIMEOUT =

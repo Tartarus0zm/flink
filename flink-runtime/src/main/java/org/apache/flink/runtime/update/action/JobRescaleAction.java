@@ -21,6 +21,9 @@ package org.apache.flink.runtime.update.action;
 import org.apache.flink.api.common.ExecutionConfig;
 import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.jobgraph.JobVertex;
+import org.apache.flink.runtime.update.JobUpdateOptions;
+
+import org.slf4j.Logger;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -44,6 +47,8 @@ public class JobRescaleAction implements JobUpdateAction {
         this.skipJobVertices = new HashSet<>(skipJobVertices);
     }
 
+    private static final Logger log = org.slf4j.LoggerFactory.getLogger(JobRescaleAction.class);
+
     @Override
     public boolean updateJobGraph(JobGraph jobGraph, ClassLoader userClassLoader) throws Exception {
         checkNotNull(jobGraph);
@@ -54,7 +59,25 @@ public class JobRescaleAction implements JobUpdateAction {
         boolean isUpdated = false;
         for (JobVertex vertex : jobGraph.getVertices()) {
             if (!skipJobVertices.contains(vertex.getID().toHexString())) {
-                isUpdated |= JobVertexRescaleAction.rescaleVertex(vertex, newParallelism, false);
+                boolean forceRescale;
+                if (vertex.getInputs().isEmpty()) {
+                    forceRescale =
+                            jobGraph.getJobConfiguration()
+                                    .get(
+                                            JobUpdateOptions
+                                                    .HOT_UPDATE_FORCE_OVERRIDE_SOURCE_PARALLELISM);
+                    log.info("Rescaling source vertex {}, forceRescale={}", vertex, forceRescale);
+                } else {
+                    forceRescale =
+                            jobGraph.getJobConfiguration()
+                                    .get(JobUpdateOptions.HOT_UPDATE_FORCE_OVERRIDE_PARALLELISM);
+                    log.info(
+                            "Rescaling vertex(non-source) {}, forceRescale={}",
+                            vertex,
+                            forceRescale);
+                }
+                isUpdated |=
+                        JobVertexRescaleAction.rescaleVertex(vertex, newParallelism, forceRescale);
             }
         }
         return isUpdated;
