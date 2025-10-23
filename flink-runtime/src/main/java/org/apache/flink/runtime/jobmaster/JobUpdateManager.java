@@ -38,6 +38,7 @@ import org.apache.flink.runtime.executiongraph.ExecutionGraph;
 import org.apache.flink.runtime.executiongraph.ExecutionJobVertex;
 import org.apache.flink.runtime.executiongraph.ExecutionVertex;
 import org.apache.flink.runtime.jobgraph.JobEdge;
+import org.apache.flink.runtime.jobgraph.JobEdgePartitionerUpdater;
 import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.jobgraph.JobType;
 import org.apache.flink.runtime.jobgraph.JobVertex;
@@ -73,6 +74,7 @@ import org.apache.commons.collections.CollectionUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -365,6 +367,19 @@ class JobUpdateManager {
                     msg, JobUpdateRequestRejectionType.NOTHING_CHANGED);
         }
 
+        try {
+            rewriteDistributionPattern(newJobGraph);
+        } catch (IOException e) {
+            String msg =
+                    String.format(
+                            "Failed to rewrite the distribution pattern for job %s.",
+                            jobGraph.getJobID());
+            log.warn(msg, e);
+            throw new JobUpdateRequestRejectionException(
+                    msg, e, JobUpdateRequestRejectionType.UNEXPECTED);
+        }
+
+        // sanity check
         if (!checkForwardEdgeParallelism(newJobGraph)) {
             String msg =
                     "Invalid job update request: the parallelism of forward edge upstream and downstream tasks are not the same.";
@@ -414,6 +429,15 @@ class JobUpdateManager {
                 log.warn(msg, t);
                 return FutureUtils.completedExceptionally(new JobModificationException(msg, t));
             }
+        }
+    }
+
+    private void rewriteDistributionPattern(JobGraph newJobGraph) throws IOException {
+        JobEdgePartitionerUpdater partitionerUpdater =
+                checkNotNull(newJobGraph.getEdgePartitionerUpdater());
+        for (JobVertex vertex : newJobGraph.getVertices()) {
+            partitionerUpdater.updateOutputPartitioner(
+                    vertex, jobGraph.getJobConfiguration(), context.getUserClassLoader());
         }
     }
 

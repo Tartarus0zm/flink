@@ -59,7 +59,7 @@ public class NonChainedOutput implements Serializable {
     private final OutputTag<?> outputTag;
 
     /** The corresponding data partitioner. */
-    private final StreamPartitioner<?> partitioner;
+    private StreamPartitioner<?> partitioner;
 
     /** Target {@link ResultPartitionType}. */
     private ResultPartitionType partitionType;
@@ -125,6 +125,10 @@ public class NonChainedOutput implements Serializable {
 
     public StreamPartitioner<?> getPartitioner() {
         return partitioner;
+    }
+
+    public void setPartitioner(StreamPartitioner<?> partitioner) {
+        this.partitioner = partitioner;
     }
 
     public ResultPartitionType getPartitionType() {

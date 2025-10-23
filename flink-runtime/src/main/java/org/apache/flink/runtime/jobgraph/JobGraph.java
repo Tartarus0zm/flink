@@ -124,6 +124,8 @@ public class JobGraph implements Serializable {
     /** List of user-defined job status change hooks. */
     private List<JobStatusHook> jobStatusHooks = Collections.emptyList();
 
+    private final @Nullable JobEdgePartitionerUpdater edgePartitionerUpdater;
+
     // --------------------------------------------------------------------------------------------
 
     /**
@@ -145,8 +147,16 @@ public class JobGraph implements Serializable {
      * @param jobName The name of the job.
      */
     public JobGraph(@Nullable JobID jobId, String jobName) {
+        this(jobId, null, jobName);
+    }
+
+    public JobGraph(
+            @Nullable JobID jobId,
+            @Nullable JobEdgePartitionerUpdater edgePartitionerUpdater,
+            String jobName) {
         this.jobID = jobId == null ? new JobID() : jobId;
         this.jobName = jobName == null ? "(unnamed job)" : jobName;
+        this.edgePartitionerUpdater = edgePartitionerUpdater;
 
         try {
             setExecutionConfig(new ExecutionConfig());
@@ -167,6 +177,18 @@ public class JobGraph implements Serializable {
      */
     public JobGraph(@Nullable JobID jobId, String jobName, JobVertex... vertices) {
         this(jobId, jobName);
+
+        for (JobVertex vertex : vertices) {
+            addVertex(vertex);
+        }
+    }
+
+    public JobGraph(
+            @Nullable JobID jobId,
+            String jobName,
+            JobEdgePartitionerUpdater edgePartitionerUpdater,
+            JobVertex... vertices) {
+        this(jobId, edgePartitionerUpdater, jobName);
 
         for (JobVertex vertex : vertices) {
             addVertex(vertex);
@@ -661,5 +683,9 @@ public class JobGraph implements Serializable {
 
     public long getInitialClientHeartbeatTimeout() {
         return jobConfiguration.getLong(INITIAL_CLIENT_HEARTBEAT_TIMEOUT, Long.MIN_VALUE);
+    }
+
+    public @Nullable JobEdgePartitionerUpdater getEdgePartitionerUpdater() {
+        return edgePartitionerUpdater;
     }
 }

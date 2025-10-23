@@ -57,6 +57,8 @@ public class JobGraphBuilder {
 
     @Nullable private SavepointRestoreSettings savepointRestoreSettings = null;
 
+    @Nullable private JobEdgePartitionerUpdater jobEdgePartitionerUpdater = null;
+
     private JobGraphBuilder(JobType jobType) {
         this.jobType = jobType;
     }
@@ -104,6 +106,12 @@ public class JobGraphBuilder {
         return this;
     }
 
+    public JobGraphBuilder setJobEdgePartitionerUpdater(
+            JobEdgePartitionerUpdater jobEdgePartitionerUpdater) {
+        this.jobEdgePartitionerUpdater = jobEdgePartitionerUpdater;
+        return this;
+    }
+
     public JobGraphBuilder addClasspaths(Collection<URL> additionalClasspaths) {
         classpaths.addAll(additionalClasspaths);
         return this;
@@ -111,7 +119,11 @@ public class JobGraphBuilder {
 
     public JobGraph build() {
         final JobGraph jobGraph =
-                new JobGraph(jobId, jobName, jobVertices.toArray(new JobVertex[0]));
+                new JobGraph(
+                        jobId,
+                        jobName,
+                        jobEdgePartitionerUpdater,
+                        jobVertices.toArray(new JobVertex[0]));
 
         jobGraph.setJobType(jobType);
 

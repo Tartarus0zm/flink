@@ -1337,7 +1337,7 @@ public class JobGraphGenerator implements Visitor<PlanNode> {
 
         JobEdge edge =
                 targetVertex.connectNewDataSetAsInput(
-                        sourceVertex, distributionPattern, resultType, isBroadcast);
+                        sourceVertex, distributionPattern, resultType, isBroadcast, false);
 
         // -------------- configure the source task's ship strategy strategies in task config
         // --------------

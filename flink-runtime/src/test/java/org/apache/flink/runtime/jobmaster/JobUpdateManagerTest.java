@@ -57,9 +57,8 @@ import org.apache.flink.runtime.executiongraph.ExecutionJobVertex;
 import org.apache.flink.runtime.executiongraph.JobStatusListener;
 import org.apache.flink.runtime.executiongraph.failover.TestRestartBackoffTimeStrategy;
 import org.apache.flink.runtime.executiongraph.utils.SimpleAckingTaskManagerGateway;
-import org.apache.flink.runtime.io.network.partition.ResultPartitionType;
-import org.apache.flink.runtime.jobgraph.DistributionPattern;
 import org.apache.flink.runtime.jobgraph.JobGraph;
+import org.apache.flink.runtime.jobgraph.JobGraphBuilder;
 import org.apache.flink.runtime.jobgraph.JobGraphTestUtils;
 import org.apache.flink.runtime.jobgraph.JobVertex;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
@@ -122,6 +121,7 @@ import org.junit.Test;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -1276,60 +1276,6 @@ public class JobUpdateManagerTest extends TestLogger {
     }
 
     @Test
-    public void testRescalingVertexOfForwardEdge() throws Exception {
-        // build JobGraph with forward edge
-        JobVertex source = new JobVertex("vertex1");
-        source.setParallelism(1);
-        source.setInvokableClass(AbstractInvokable.class);
-        JobVertex sink = new JobVertex("vertex2");
-        sink.setParallelism(1);
-        sink.setInvokableClass(AbstractInvokable.class);
-        sink.connectNewDataSetAsInput(
-                source, DistributionPattern.POINTWISE, ResultPartitionType.PIPELINED);
-        source.getProducedDataSets().get(0).getConsumers().get(0).setForward(true);
-        JobGraph jobGraph = JobGraphTestUtils.streamingJobGraph(source, sink);
-        SchedulerTestingUtils.enableCheckpointing(jobGraph);
-
-        DefaultScheduler scheduler = createSchedulerAndScheduling(jobGraph);
-        JobUpdateManager jobUpdateManager =
-                createJobUpdateManager(
-                        jobGraph,
-                        scheduler,
-                        TestingPhysicalSlotProvider.createWithLimitedAmountOfPhysicalSlotsForUpdate(
-                                5, gateway, taskManagerLocation));
-
-        // Trigger job update
-        List<JobUpdateAction> actions = new ArrayList<>();
-        actions.add(new JobVertexRescaleAction(jobGraph.getVerticesAsArray()[0].getID(), 5));
-        JobUpdateActions jobUpdateActions =
-                new JobUpdateActions(
-                        "requestFrom",
-                        "reason",
-                        jobGraph.getJobID(),
-                        actions,
-                        Collections.emptyList(),
-                        new Configuration());
-        jobUpdateManager
-                .updateJob(jobGraphWriter, jobUpdateActions, false, 0)
-                .handle(
-                        (ignored, throwable) -> {
-                            JobUpdateRequestRejectionException exception =
-                                    (JobUpdateRequestRejectionException)
-                                            ExceptionUtils.stripCompletionException(throwable);
-                            assertEquals(
-                                    exception.getRejectionType(),
-                                    JobUpdateRequestRejectionType.INVALID_REQUEST);
-                            return null;
-                        })
-                .join();
-
-        assertNull(newJobGraph);
-        assertNull(newScheduler);
-        assertNull(jobGraphWriter.recoverJobGraph(jobGraph.getJobID()));
-        verifyNotInJobUpdate(jobUpdateManager);
-    }
-
-    @Test
     public void testRescalingJobWithJobUpdateActionException() throws Exception {
         // build one node JobGraph
         JobGraph jobGraph = createSingleVertexJobGraph(1);
@@ -2332,7 +2278,12 @@ public class JobUpdateManagerTest extends TestLogger {
         JobVertex source = new JobVertex("vertex1");
         source.setParallelism(parallelism);
         source.setInvokableClass(AbstractInvokable.class);
-        JobGraph jobGraph = JobGraphTestUtils.streamingJobGraph(source);
+        JobGraph jobGraph =
+                JobGraphBuilder.newStreamingJobGraphBuilder()
+                        .addJobVertices(Arrays.asList(source))
+                        .setJobEdgePartitionerUpdater(
+                                ((jobVertex, configuration, userCodeClassLoader) -> {}))
+                        .build();
         SchedulerTestingUtils.enableCheckpointing(jobGraph);
         return jobGraph;
     }

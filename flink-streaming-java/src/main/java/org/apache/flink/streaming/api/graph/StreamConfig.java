@@ -1,12 +1,13 @@
 /*
- * Licensed to the Apache Software Foundation (ASF) under one or more
- * contributor license agreements.  See the NOTICE file distributed with
- * this work for additional information regarding copyright ownership.
- * The ASF licenses this file to You under the Apache License, Version 2.0
- * (the "License"); you may not use this file except in compliance with
- * the License.  You may obtain a copy of the License at
+ * Licensed to the Apache Software Foundation (ASF) under one
+ * or more contributor license agreements.  See the NOTICE file
+ * distributed with this work for additional information
+ * regarding copyright ownership.  The ASF licenses this file
+ * to you under the Apache License, Version 2.0 (the
+ * "License"); you may not use this file except in compliance
+ * with the License.  You may obtain a copy of the License at
  *
- *    http://www.apache.org/licenses/LICENSE-2.0
+ *     http://www.apache.org/licenses/LICENSE-2.0
  *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
@@ -25,6 +26,7 @@ import org.apache.flink.configuration.ConfigOption;
 import org.apache.flink.configuration.ConfigOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.core.memory.ManagedMemoryUseCase;
+import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
 import org.apache.flink.runtime.jobgraph.JobVertex;
 import org.apache.flink.runtime.jobgraph.OperatorID;
 import org.apache.flink.runtime.operators.util.CorruptConfigurationException;
@@ -38,6 +40,7 @@ import org.apache.flink.streaming.api.operators.InternalTimeServiceManager;
 import org.apache.flink.streaming.api.operators.SimpleOperatorFactory;
 import org.apache.flink.streaming.api.operators.StreamOperator;
 import org.apache.flink.streaming.api.operators.StreamOperatorFactory;
+import org.apache.flink.streaming.runtime.partitioner.StreamPartitioner;
 import org.apache.flink.streaming.runtime.tasks.StreamTaskException;
 import org.apache.flink.util.ClassLoaderUtil;
 import org.apache.flink.util.InstantiationUtil;
@@ -78,6 +81,7 @@ public class StreamConfig implements Serializable {
     // ------------------------------------------------------------------------
 
     public static final String SERIALIZED_UDF = "serializedUDF";
+
     /**
      * Introduce serializedUdfClassName to avoid unnecessarily heavy {@link
      * #getStreamOperatorFactory}.
@@ -456,6 +460,25 @@ public class StreamConfig implements Serializable {
         } catch (Exception e) {
             throw new StreamTaskException("Could not instantiate non chained outputs.", e);
         }
+    }
+
+    public void replaceStreamPartitionerInNonChainedOutputs(
+            ClassLoader userClassLoader,
+            Map<IntermediateDataSetID, StreamPartitioner<?>> dataSetIdAndPartitioner)
+            throws IOException {
+        List<NonChainedOutput> nonChainedOutputs = getOperatorNonChainedOutputs(userClassLoader);
+        List<NonChainedOutput> updatedNonChainedOutputs = new ArrayList<>(nonChainedOutputs.size());
+
+        for (NonChainedOutput nonChainedOutput : nonChainedOutputs) {
+            if (dataSetIdAndPartitioner.containsKey(nonChainedOutput.getDataSetId())) {
+                nonChainedOutput.setPartitioner(
+                        dataSetIdAndPartitioner.get(nonChainedOutput.getDataSetId()));
+            }
+            updatedNonChainedOutputs.add(nonChainedOutput);
+        }
+
+        InstantiationUtil.writeObjectToConfig(
+                updatedNonChainedOutputs, this.config, OP_NONCHAINED_OUTPUTS);
     }
 
     public void setChainedOutputs(List<StreamEdge> chainedOutputs) {

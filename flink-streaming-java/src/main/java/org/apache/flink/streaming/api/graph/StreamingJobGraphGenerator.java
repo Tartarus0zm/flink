@@ -122,6 +122,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 import static org.apache.flink.runtime.jobgraph.tasks.CheckpointCoordinatorConfiguration.MINIMAL_CHECKPOINT_TIME;
+import static org.apache.flink.streaming.api.graph.JobEdgePartitionerUpdaterImpl.configureJobEdge;
 import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 import static org.apache.flink.util.Preconditions.checkState;
@@ -234,7 +235,8 @@ public class StreamingJobGraphGenerator {
         this.chainInfos = new HashMap<>();
         this.opNonChainableOutputsCache = new LinkedHashMap<>();
 
-        jobGraph = new JobGraph(jobID, streamGraph.getJobName());
+        jobGraph =
+                new JobGraph(jobID, new JobEdgePartitionerUpdaterImpl(), streamGraph.getJobName());
     }
 
     private JobGraph createJobGraph() {
@@ -1448,10 +1450,7 @@ public class StreamingJobGraphGenerator {
         }
 
         // set strategy name so that web interface can show it.
-        jobEdge.setShipStrategyName(partitioner.toString());
-        jobEdge.setForward(partitioner instanceof ForwardPartitioner);
-        jobEdge.setDownstreamSubtaskStateMapper(partitioner.getDownstreamSubtaskStateMapper());
-        jobEdge.setUpstreamSubtaskStateMapper(partitioner.getUpstreamSubtaskStateMapper());
+        configureJobEdge(jobEdge, partitioner);
 
         if (LOG.isDebugEnabled()) {
             LOG.debug(
