@@ -36,7 +36,6 @@ import org.apache.flink.streaming.api.operators.SimpleOperatorFactory;
 import org.apache.flink.streaming.api.operators.StreamOperator;
 import org.apache.flink.streaming.api.operators.StreamOperatorFactory;
 import org.apache.flink.streaming.runtime.partitioner.BroadcastPartitioner;
-import org.apache.flink.streaming.runtime.partitioner.StreamPartitioner;
 import org.apache.flink.util.OutputTag;
 
 import java.util.ArrayList;
@@ -259,11 +258,6 @@ public class StreamConfigChainer<OWNER> {
     }
 
     public <OUT> OWNER finishForSingletonOperatorChain(TypeSerializer<OUT> outputSerializer) {
-        return finishForSingletonOperatorChain(outputSerializer, new BroadcastPartitioner<>());
-    }
-
-    public <OUT> OWNER finishForSingletonOperatorChain(
-            TypeSerializer<OUT> outputSerializer, StreamPartitioner<?> partitioner) {
 
         checkState(chainIndex == 0, "Use finishForSingletonOperatorChain");
         checkState(headConfig == tailConfig);
@@ -292,7 +286,7 @@ public class StreamConfigChainer<OWNER> {
                             false,
                             new IntermediateDataSetID(),
                             null,
-                            partitioner,
+                            new BroadcastPartitioner<>(),
                             ResultPartitionType.PIPELINED_BOUNDED));
         }
 

@@ -137,9 +137,4 @@ public final class ChannelSelectorRecordWriter<T extends IOReadableWritable>
             flushAll();
         }
     }
-
-    @VisibleForTesting
-    public ChannelSelector<T> getChannelSelector() {
-        return channelSelector;
-    }
 }

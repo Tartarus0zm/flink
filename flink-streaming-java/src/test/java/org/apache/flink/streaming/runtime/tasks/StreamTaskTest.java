@@ -53,11 +53,7 @@ import org.apache.flink.runtime.io.network.NettyShuffleEnvironment;
 import org.apache.flink.runtime.io.network.NettyShuffleEnvironmentBuilder;
 import org.apache.flink.runtime.io.network.api.StopMode;
 import org.apache.flink.runtime.io.network.api.writer.AvailabilityTestResultPartitionWriter;
-import org.apache.flink.runtime.io.network.api.writer.ChannelSelectorRecordWriter;
-import org.apache.flink.runtime.io.network.api.writer.RecordWriterDelegate;
 import org.apache.flink.runtime.io.network.api.writer.ResultPartitionWriter;
-import org.apache.flink.runtime.io.network.api.writer.SingleRecordWriter;
-import org.apache.flink.runtime.io.network.partition.MockResultPartitionWriter;
 import org.apache.flink.runtime.io.network.partition.consumer.IndexedInputGate;
 import org.apache.flink.runtime.io.network.partition.consumer.InputGate;
 import org.apache.flink.runtime.io.network.partition.consumer.TestInputChannel;
@@ -70,7 +66,6 @@ import org.apache.flink.runtime.operators.testutils.DummyEnvironment;
 import org.apache.flink.runtime.operators.testutils.ExpectedTestException;
 import org.apache.flink.runtime.operators.testutils.MockEnvironment;
 import org.apache.flink.runtime.operators.testutils.MockEnvironmentBuilder;
-import org.apache.flink.runtime.plugable.SerializationDelegate;
 import org.apache.flink.runtime.shuffle.ShuffleEnvironment;
 import org.apache.flink.runtime.state.AbstractKeyedStateBackend;
 import org.apache.flink.runtime.state.AbstractStateBackend;
@@ -128,8 +123,6 @@ import org.apache.flink.streaming.api.operators.StreamSource;
 import org.apache.flink.streaming.api.operators.StreamTaskStateInitializer;
 import org.apache.flink.streaming.runtime.io.DataInputStatus;
 import org.apache.flink.streaming.runtime.io.StreamInputProcessor;
-import org.apache.flink.streaming.runtime.partitioner.ForwardPartitioner;
-import org.apache.flink.streaming.runtime.partitioner.RebalancePartitioner;
 import org.apache.flink.streaming.runtime.streamrecord.StreamRecord;
 import org.apache.flink.streaming.runtime.tasks.mailbox.MailboxDefaultAction;
 import org.apache.flink.streaming.util.MockStreamConfig;
@@ -1817,55 +1810,6 @@ public class StreamTaskTest {
             assertThat(mailboxLatencyMetric.getCount()).isEqualTo(2L);
             assertThat(mailboxLatencyMetric.getStatistics().getMax())
                     .isBetween((long) (sleepTime * numMails), endTime - startTime);
-        }
-    }
-
-    @Test
-    void testForwardPartitionerIsConvertedToRebalanceOnParallelismChanges() throws Exception {
-        StreamTaskMailboxTestHarnessBuilder<Integer> builder =
-                new StreamTaskMailboxTestHarnessBuilder<>(
-                                OneInputStreamTask::new, BasicTypeInfo.INT_TYPE_INFO)
-                        .addInput(BasicTypeInfo.INT_TYPE_INFO)
-                        .setOutputPartitioner(new ForwardPartitioner<>())
-                        .setupOutputForSingletonOperatorChain(
-                                new TestBoundedOneInputStreamOperator());
-
-        try (StreamTaskMailboxTestHarness<Integer> harness = builder.build()) {
-
-            RecordWriterDelegate<SerializationDelegate<StreamRecord<Object>>> recordWriterDelegate =
-                    harness.streamTask.createRecordWriterDelegate(
-                            harness.streamTask.configuration, harness.streamMockEnvironment);
-            // Prerequisite: We are using the ForwardPartitioner
-            assertThat(
-                            ((ChannelSelectorRecordWriter)
-                                            ((SingleRecordWriter) recordWriterDelegate)
-                                                    .getRecordWriter(0))
-                                    .getChannelSelector())
-                    .isInstanceOf(ForwardPartitioner.class);
-
-            // Simulate changed downstream task parallelism (1->2)
-            List<ResultPartitionWriter> newOutputs = new ArrayList<>();
-            newOutputs.add(
-                    new MockResultPartitionWriter() {
-                        @Override
-                        public int getNumberOfSubpartitions() {
-                            return 2;
-                        }
-                    });
-            harness.streamMockEnvironment.setOutputs(newOutputs);
-
-            // Re-create outputs
-            recordWriterDelegate =
-                    harness.streamTask.createRecordWriterDelegate(
-                            harness.streamTask.configuration, harness.streamMockEnvironment);
-            // We should now have a RebalancePartitioner to distribute the load
-            // for the non-matching downstream parallelism
-            assertThat(
-                            ((ChannelSelectorRecordWriter)
-                                            ((SingleRecordWriter) recordWriterDelegate)
-                                                    .getRecordWriter(0))
-                                    .getChannelSelector())
-                    .isInstanceOf(RebalancePartitioner.class);
         }
     }
 
