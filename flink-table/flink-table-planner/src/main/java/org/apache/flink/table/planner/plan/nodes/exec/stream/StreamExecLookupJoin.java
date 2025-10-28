@@ -292,7 +292,7 @@ public class StreamExecLookupJoin extends CommonExecLookupJoin
     }
 
     private void setSingletonParallelism(Transformation<RowData> transformation) {
-        transformation.setParallelism(1);
+        transformation.setParallelism(1, true);
         transformation.setMaxParallelism(1);
     }
 }

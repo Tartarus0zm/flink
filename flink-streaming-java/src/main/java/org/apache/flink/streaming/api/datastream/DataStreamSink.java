@@ -177,7 +177,7 @@ public class DataStreamSink<T> {
      * @return The sink with set parallelism.
      */
     public DataStreamSink<T> setParallelism(int parallelism) {
-        transformation.setParallelism(parallelism);
+        transformation.setParallelism(parallelism, true);
         return this;
     }
 

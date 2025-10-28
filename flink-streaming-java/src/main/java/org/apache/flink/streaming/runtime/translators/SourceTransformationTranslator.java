@@ -106,12 +106,20 @@ public class SourceTransformationTranslator<OUT, SplitT extends SourceSplit, Enu
                         : executionConfig.getParallelism();
         if (emitProgressiveWatermarks) {
             // Optimizing parallelism for kafka source
-            parallelism =
-                    computeSourceParallelism(transformation.getSource(), parallelism, context);
+            int newParallelism =
+                    computeSourceParallelismAccordingToKafkaTopicPartitions(
+                            transformation.getSource(), parallelism, context);
+            if (newParallelism > 0) {
+                streamGraph.setParallelism(transformationId, newParallelism, true);
+            } else {
+                streamGraph.setParallelism(
+                        transformationId, parallelism, transformation.isParallelismConfigured());
+            }
+        } else {
+            streamGraph.setParallelism(
+                    transformationId, parallelism, transformation.isParallelismConfigured());
         }
 
-        streamGraph.setParallelism(
-                transformationId, parallelism, transformation.isParallelismConfigured());
         streamGraph.setMaxParallelism(transformationId, transformation.getMaxParallelism());
 
         streamGraph.setSupportsConcurrentExecutionAttempts(
@@ -120,7 +128,7 @@ public class SourceTransformationTranslator<OUT, SplitT extends SourceSplit, Enu
         return Collections.singleton(transformationId);
     }
 
-    private int computeSourceParallelism(
+    private int computeSourceParallelismAccordingToKafkaTopicPartitions(
             Source<OUT, SplitT, EnumChkT> source, int parallelism, final Context context) {
         String sourceClassName = source.getClass().getCanonicalName();
         String sourceName = source.getName();
@@ -147,7 +155,7 @@ public class SourceTransformationTranslator<OUT, SplitT extends SourceSplit, Enu
                         "Could not get the topic's partitions, so keep the original source parallelism.");
             }
         }
-        return parallelism;
+        return -1;
     }
 
     private boolean needSourceParallelismNormalization(

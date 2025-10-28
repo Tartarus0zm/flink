@@ -165,7 +165,7 @@ public class StreamExecTemporalSort extends ExecNodeBase<RowData>
 
             // as input node is singleton exchange, its parallelism is 1.
             if (inputsContainSingleton()) {
-                transform.setParallelism(1);
+                transform.setParallelism(1, true);
                 transform.setMaxParallelism(1);
             }
 
@@ -213,7 +213,7 @@ public class StreamExecTemporalSort extends ExecNodeBase<RowData>
                         false);
 
         if (inputsContainSingleton()) {
-            transform.setParallelism(1);
+            transform.setParallelism(1, true);
             transform.setMaxParallelism(1);
         }
 

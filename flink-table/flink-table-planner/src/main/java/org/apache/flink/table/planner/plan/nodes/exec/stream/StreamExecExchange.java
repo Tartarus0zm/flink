@@ -103,10 +103,12 @@ public class StreamExecExchange extends CommonExecExchange implements StreamExec
         final InputProperty inputProperty = getInputProperties().get(0);
         final InputProperty.DistributionType distributionType =
                 inputProperty.getRequiredDistribution().getType();
+        final boolean parallelismConfigured;
         switch (distributionType) {
             case SINGLETON:
                 partitioner = new GlobalPartitioner<>();
                 parallelism = 1;
+                parallelismConfigured = true;
                 break;
             case HASH:
                 // TODO Eliminate duplicate keys
@@ -120,6 +122,7 @@ public class StreamExecExchange extends CommonExecExchange implements StreamExec
                         new KeyGroupStreamPartitioner<>(
                                 keySelector, DEFAULT_LOWER_BOUND_MAX_PARALLELISM);
                 parallelism = ExecutionConfig.PARALLELISM_DEFAULT;
+                parallelismConfigured = false;
                 break;
             default:
                 throw new TableException(
@@ -129,7 +132,7 @@ public class StreamExecExchange extends CommonExecExchange implements StreamExec
         final Transformation<RowData> transformation =
                 new PartitionTransformation<>(inputTransform, partitioner);
         createTransformationMeta(EXCHANGE_TRANSFORMATION, config).fill(transformation);
-        transformation.setParallelism(parallelism);
+        transformation.setParallelism(parallelism, parallelismConfigured);
         transformation.setOutputType(InternalTypeInfo.of(getOutputType()));
         return transformation;
     }

@@ -74,7 +74,7 @@ public abstract class CommonExecValues extends ExecNodeBase<RowData>
                         .createInput(inputFormat, inputFormat.getProducedType())
                         .getTransformation();
         createTransformationMeta(VALUES_TRANSFORMATION, config).fill(transformation);
-        transformation.setParallelism(1);
+        transformation.setParallelism(1, true);
         transformation.setMaxParallelism(1);
         return transformation;
     }

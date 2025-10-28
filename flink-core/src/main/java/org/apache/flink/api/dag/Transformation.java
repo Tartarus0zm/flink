@@ -263,7 +263,9 @@ public abstract class Transformation<T> {
      * Sets the parallelism of this {@code Transformation}.
      *
      * @param parallelism The new parallelism to set on this {@code Transformation}.
+     * @deprecated Use {@link #setParallelism(int, boolean)}.
      */
+    @Deprecated
     public void setParallelism(int parallelism) {
         setParallelism(parallelism, true);
     }

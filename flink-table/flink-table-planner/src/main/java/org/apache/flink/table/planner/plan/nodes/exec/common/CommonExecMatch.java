@@ -193,7 +193,7 @@ public abstract class CommonExecMatch extends ExecNodeBase<RowData>
         transform.setChainingStrategy(ChainingStrategy.ALWAYS);
 
         if (inputsContainSingleton()) {
-            transform.setParallelism(1);
+            transform.setParallelism(1, true);
             transform.setMaxParallelism(1);
         }
         return transform;

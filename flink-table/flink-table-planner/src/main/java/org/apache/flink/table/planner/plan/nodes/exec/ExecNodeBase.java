@@ -172,7 +172,7 @@ public abstract class ExecNodeBase<T> implements ExecNode<T> {
                                     isCompiled));
             if (this instanceof SingleTransformationTranslator) {
                 if (inputsContainSingleton(transformation)) {
-                    transformation.setParallelism(1);
+                    transformation.setParallelism(1, true);
                     transformation.setMaxParallelism(1);
                 }
             }

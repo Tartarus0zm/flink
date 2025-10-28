@@ -55,7 +55,7 @@ public class StandardSinkTopologies {
                                 .getTransformation();
         transformation.setChainingStrategy(ChainingStrategy.ALWAYS);
         transformation.setName(GLOBAL_COMMITTER_TRANSFORMATION_NAME);
-        transformation.setParallelism(1);
+        transformation.setParallelism(1, true);
         transformation.setMaxParallelism(1);
     }
 }

@@ -380,7 +380,7 @@ public class FlinkKafkaShuffle {
                         inputStream.getExecutionEnvironment().getParallelism(),
                         false);
         inputStream.getExecutionEnvironment().addOperator(transformation);
-        transformation.setParallelism(producerParallelism);
+        transformation.setParallelism(producerParallelism, true);
     }
 
     // A better place to put this function is DataStream; but put it here for now to avoid changing

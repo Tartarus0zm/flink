@@ -139,6 +139,7 @@ public class BatchExecExchange extends CommonExecExchange implements BatchExecNo
         boolean requireUndefinedExchangeMode = false;
         final StreamPartitioner<RowData> partitioner;
         final int parallelism;
+        final boolean parallelismConfigured;
         final InputProperty inputProperty = getInputProperties().get(0);
         final RequiredDistribution requiredDistribution = inputProperty.getRequiredDistribution();
         final InputProperty.DistributionType distributionType = requiredDistribution.getType();
@@ -146,14 +147,17 @@ public class BatchExecExchange extends CommonExecExchange implements BatchExecNo
             case ANY:
                 partitioner = null;
                 parallelism = ExecutionConfig.PARALLELISM_DEFAULT;
+                parallelismConfigured = false;
                 break;
             case BROADCAST:
                 partitioner = new BroadcastPartitioner<>();
                 parallelism = ExecutionConfig.PARALLELISM_DEFAULT;
+                parallelismConfigured = false;
                 break;
             case SINGLETON:
                 partitioner = new GlobalPartitioner<>();
                 parallelism = 1;
+                parallelismConfigured = true;
                 break;
             case HASH:
                 partitioner =
@@ -163,6 +167,7 @@ public class BatchExecExchange extends CommonExecExchange implements BatchExecNo
                                 config,
                                 planner.getFlinkContext().getClassLoader());
                 parallelism = ExecutionConfig.PARALLELISM_DEFAULT;
+                parallelismConfigured = false;
                 break;
             case KEEP_INPUT_AS_IS:
                 KeepInputAsIsDistribution keepInputAsIsDistribution =
@@ -188,6 +193,7 @@ public class BatchExecExchange extends CommonExecExchange implements BatchExecNo
                                             planner.getFlinkContext().getClassLoader()));
                 }
                 parallelism = inputTransform.getParallelism();
+                parallelismConfigured = false;
                 break;
             default:
                 throw new TableException(distributionType + "is not supported now!");
@@ -199,7 +205,7 @@ public class BatchExecExchange extends CommonExecExchange implements BatchExecNo
                         : getBatchStreamExchangeMode(config, requiredExchangeMode);
         final Transformation<RowData> transformation =
                 new PartitionTransformation<>(inputTransform, partitioner, exchangeMode);
-        transformation.setParallelism(parallelism);
+        transformation.setParallelism(parallelism, parallelismConfigured);
         transformation.setOutputType(InternalTypeInfo.of(getOutputType()));
         return transformation;
     }

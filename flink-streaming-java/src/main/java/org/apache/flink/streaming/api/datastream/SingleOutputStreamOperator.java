@@ -137,7 +137,7 @@ public class SingleOutputStreamOperator<T> extends DataStream<T> {
      */
     public SingleOutputStreamOperator<T> setParallelism(int parallelism) {
         OperatorValidationUtils.validateParallelism(parallelism, canBeParallel());
-        transformation.setParallelism(parallelism);
+        transformation.setParallelism(parallelism, true);
 
         return this;
     }
@@ -204,7 +204,7 @@ public class SingleOutputStreamOperator<T> extends DataStream<T> {
      */
     @PublicEvolving
     public SingleOutputStreamOperator<T> forceNonParallel() {
-        transformation.setParallelism(1);
+        transformation.setParallelism(1, true);
         transformation.setMaxParallelism(1);
         nonParallel = true;
         return this;

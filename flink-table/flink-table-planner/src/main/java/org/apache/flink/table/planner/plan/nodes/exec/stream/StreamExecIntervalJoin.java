@@ -206,7 +206,7 @@ public class StreamExecIntervalJoin extends ExecNodeBase<RowData>
                     }
 
                     if (inputsContainSingleton()) {
-                        transform.setParallelism(1);
+                        transform.setParallelism(1, true);
                         transform.setMaxParallelism(1);
                     }
 
