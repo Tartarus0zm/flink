@@ -119,13 +119,15 @@ public class EmbeddedRocksDBStateBackendTest
                         true,
                         (SupplierWithException<CheckpointStorage, IOException>)
                                 JobManagerCheckpointStorage::new,
+                        false,
                         false
                     },
                     {
                         true,
                         (SupplierWithException<CheckpointStorage, IOException>)
                                 JobManagerCheckpointStorage::new,
-                        true
+                        true,
+                        false
                     },
                     {
                         false,
@@ -136,7 +138,8 @@ public class EmbeddedRocksDBStateBackendTest
                                     return new FileSystemCheckpointStorage(
                                             new Path(checkpointPath), 0, -1);
                                 },
-                        false
+                        false,
+                        true
                     }
                 });
     }
@@ -149,6 +152,9 @@ public class EmbeddedRocksDBStateBackendTest
 
     @Parameterized.Parameter(value = 2)
     public boolean useIngestDB;
+
+    @Parameterized.Parameter(value = 3)
+    public boolean useHeapTimer;
 
     // Store it because we need it for the cleanup test.
     private String dbPath;
@@ -183,7 +189,9 @@ public class EmbeddedRocksDBStateBackendTest
         configuration.setBoolean(USE_INGEST_DB_RESTORE_MODE, useIngestDB);
         configuration.set(
                 RocksDBOptions.TIMER_SERVICE_FACTORY,
-                EmbeddedRocksDBStateBackend.PriorityQueueStateType.ROCKSDB);
+                useHeapTimer
+                        ? EmbeddedRocksDBStateBackend.PriorityQueueStateType.HEAP
+                        : EmbeddedRocksDBStateBackend.PriorityQueueStateType.ROCKSDB);
         backend = backend.configure(configuration, Thread.currentThread().getContextClassLoader());
         backend.setDbStoragePath(dbPath);
         return backend;
@@ -206,7 +214,7 @@ public class EmbeddedRocksDBStateBackendTest
 
     @Override
     protected boolean isSafeToReuseKVState() {
-        return true;
+        return !useHeapTimer;
     }
 
     // small safety net for instance cleanups, so that no native objects are left

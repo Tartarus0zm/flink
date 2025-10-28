@@ -40,6 +40,8 @@ import org.junit.rules.TemporaryFolder;
 
 import java.io.IOException;
 
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+
 /** Tests for {@link ChangelogStateBackend} delegating {@link EmbeddedRocksDBStateBackend}. */
 @Ignore("Disable it for unstable results.")
 public class ChangelogDelegateEmbeddedRocksDBStateBackendTest
@@ -60,11 +62,6 @@ public class ChangelogDelegateEmbeddedRocksDBStateBackendTest
     @Override
     protected boolean supportsMetaInfoVerification() {
         return false;
-    }
-
-    @Override
-    protected boolean isSafeToReuseKVState() {
-        return true;
     }
 
     @Test
@@ -118,6 +115,9 @@ public class ChangelogDelegateEmbeddedRocksDBStateBackendTest
 
     @Test
     public void testMaterializedRestorePriorityQueue() throws Exception {
+        assumeFalse(
+                useHeapTimer,
+                "Heap priority queue does not support restore test on managed keyed state");
         CheckpointStreamFactory streamFactory = createStreamFactory();
 
         ChangelogStateBackendTestUtils.testMaterializedRestoreForPriorityQueue(
