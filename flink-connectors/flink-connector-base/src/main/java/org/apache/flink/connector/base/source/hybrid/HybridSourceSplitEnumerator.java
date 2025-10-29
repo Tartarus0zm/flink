@@ -35,10 +35,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -46,6 +48,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.Callable;
 import java.util.function.BiConsumer;
+import java.util.stream.Collectors;
 
 /**
  * Wraps the actual split enumerators and facilitates source switching. Enumerators are created
@@ -119,13 +122,8 @@ public class HybridSourceSplitEnumerator
         LOG.debug("Adding splits back for subtask={} splits={}", subtaskId, splits);
 
         // Splits returned can belong to multiple sources, after switching since last checkpoint
-        TreeMap<Integer, List<HybridSourceSplit>> splitsBySourceIndex = new TreeMap<>();
-
-        for (HybridSourceSplit split : splits) {
-            splitsBySourceIndex
-                    .computeIfAbsent(split.sourceIndex(), k -> new ArrayList<>())
-                    .add(split);
-        }
+        TreeMap<Integer, List<HybridSourceSplit>> splitsBySourceIndex =
+                getSplitsBySourceIndex(splits);
 
         splitsBySourceIndex.forEach(
                 (k, splitsPerSource) -> {
@@ -145,6 +143,40 @@ public class HybridSourceSplitEnumerator
     public void addReader(int subtaskId) {
         LOG.debug("addReader subtaskId={}", subtaskId);
         readerSourceIndex.remove(subtaskId);
+    }
+
+    @Override
+    public boolean hasSplitsUnInitialized() {
+        return currentEnumerator.hasSplitsUnInitialized();
+    }
+
+    @Override
+    public void registerSplits(int subtaskId, List<HybridSourceSplit> splits) {
+        LOG.debug("Register splits subtask={} splits={}", subtaskId, splits);
+        // Splits returned can belong to multiple sources, after switching since last checkpoint
+        TreeMap<Integer, List<HybridSourceSplit>> splitsBySourceIndex =
+                getSplitsBySourceIndex(splits);
+
+        splitsBySourceIndex.forEach(
+                (k, splitsPerSource) -> {
+                    if (k == currentSourceIndex) {
+                        currentEnumerator.registerSplits(
+                                subtaskId,
+                                HybridSourceSplit.unwrapSplits(splitsPerSource, switchedSources));
+                    }
+                });
+    }
+
+    private static TreeMap<Integer, List<HybridSourceSplit>> getSplitsBySourceIndex(
+            List<HybridSourceSplit> splits) {
+        TreeMap<Integer, List<HybridSourceSplit>> splitsBySourceIndex = new TreeMap<>();
+
+        for (HybridSourceSplit split : splits) {
+            splitsBySourceIndex
+                    .computeIfAbsent(split.sourceIndex(), k -> new ArrayList<>())
+                    .add(split);
+        }
+        return splitsBySourceIndex;
     }
 
     private void sendSwitchSourceEvent(int subtaskId, int sourceIndex) {
@@ -384,12 +416,8 @@ public class HybridSourceSplitEnumerator
 
         @Override
         public void assignSplits(SplitsAssignment<SplitT> newSplitAssignments) {
-            Map<Integer, List<HybridSourceSplit>> wrappedAssignmentMap = new HashMap<>();
-            for (Map.Entry<Integer, List<SplitT>> e : newSplitAssignments.assignment().entrySet()) {
-                List<HybridSourceSplit> splits =
-                        HybridSourceSplit.wrapSplits(e.getValue(), sourceIndex, switchedSources);
-                wrappedAssignmentMap.put(e.getKey(), splits);
-            }
+            Map<Integer, List<HybridSourceSplit>> wrappedAssignmentMap =
+                    getWrappedAssignmentMap(newSplitAssignments);
             SplitsAssignment<HybridSourceSplit> wrappedAssignments =
                     new SplitsAssignment<>(wrappedAssignmentMap);
             LOG.debug("Assigning splits sourceIndex={} {}", sourceIndex, wrappedAssignments);
@@ -407,6 +435,51 @@ public class HybridSourceSplitEnumerator
         public void signalNoMoreSplits(int subtask) {
             // intercept noMoreSplits signaled by the child source enumerators
             checkAndSignalNoMoreSplits(realContext, subtask, sourceIndex, sourceSize);
+        }
+
+        @Override
+        public void registerSplitsAssignment(SplitsAssignment<SplitT> assignment) {
+            SplitsAssignment<HybridSourceSplit> wrappedAssignments =
+                    new SplitsAssignment<>(getWrappedAssignmentMap(assignment));
+            LOG.debug("Register splits sourceIndex={} {}", sourceIndex, wrappedAssignments);
+            realContext.registerSplitsAssignment(wrappedAssignments);
+        }
+
+        private Map<Integer, List<HybridSourceSplit>> getWrappedAssignmentMap(
+                SplitsAssignment<SplitT> assignment) {
+            Map<Integer, List<HybridSourceSplit>> wrappedAssignmentMap = new HashMap<>();
+            for (Map.Entry<Integer, List<SplitT>> e : assignment.assignment().entrySet()) {
+                List<HybridSourceSplit> splits =
+                        HybridSourceSplit.wrapSplits(e.getValue(), sourceIndex, switchedSources);
+                wrappedAssignmentMap.put(e.getKey(), splits);
+            }
+            return wrappedAssignmentMap;
+        }
+
+        @Override
+        public Map<Integer, LinkedHashSet<SplitT>> getAssignedAssignments() {
+            Map<Integer, LinkedHashSet<HybridSourceSplit>> assignedAssignments =
+                    realContext.getAssignedAssignments();
+            Map<Integer, LinkedHashSet<SplitT>> realAssignedAssignments =
+                    assignedAssignments.entrySet().stream()
+                            .map(
+                                    entry -> {
+                                        LinkedHashSet<SplitT> realAssignedAssignmentSet =
+                                                new LinkedHashSet<>();
+                                        entry.getValue()
+                                                .forEach(
+                                                        hybridSourceSplit ->
+                                                                realAssignedAssignmentSet.add(
+                                                                        (SplitT)
+                                                                                HybridSourceSplit
+                                                                                        .unwrapSplit(
+                                                                                                hybridSourceSplit,
+                                                                                                switchedSources)));
+                                        return new AbstractMap.SimpleEntry<>(
+                                                entry.getKey(), realAssignedAssignmentSet);
+                                    })
+                            .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+            return realAssignedAssignments;
         }
 
         @Override

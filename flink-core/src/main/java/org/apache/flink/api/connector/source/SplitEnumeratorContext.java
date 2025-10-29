@@ -22,6 +22,7 @@ import org.apache.flink.annotation.Public;
 import org.apache.flink.annotation.PublicEvolving;
 import org.apache.flink.metrics.groups.SplitEnumeratorMetricGroup;
 
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.function.BiConsumer;
@@ -126,6 +127,20 @@ public interface SplitEnumeratorContext<SplitT extends SourceSplit> {
      *     not receive any further split.
      */
     void signalNoMoreSplits(int subtask);
+
+    /**
+     * Register splits assignment recovered from state by registering readers.
+     *
+     * @param assignment The splits assignment from registered readers.
+     */
+    void registerSplitsAssignment(SplitsAssignment<SplitT> assignment);
+
+    /**
+     * Get all assignedAssignments.
+     *
+     * @return all assignedAssignments.
+     */
+    Map<Integer, LinkedHashSet<SplitT>> getAssignedAssignments();
 
     /**
      * Invoke the callable and handover the return value to the handler which will be executed by

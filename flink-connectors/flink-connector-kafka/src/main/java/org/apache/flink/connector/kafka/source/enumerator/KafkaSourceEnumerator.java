@@ -35,6 +35,7 @@ import org.apache.flink.core.io.SimpleVersionedSerializer;
 import org.apache.flink.runtime.jobgraph.OperatorID;
 import org.apache.flink.runtime.state.RecoverableFromMasterFailover;
 import org.apache.flink.runtime.taskexecutor.TaskExecutionInfo;
+import org.apache.flink.util.CollectionUtil;
 import org.apache.flink.util.FlinkRuntimeException;
 
 import org.apache.flink.shaded.guava31.com.google.common.collect.Sets;
@@ -107,6 +108,8 @@ public class KafkaSourceEnumerator
     private boolean initialDiscoveryFinished;
     private final int partitionSampleNum;
     private final Set<Integer> splitsBackReaders;
+
+    private boolean hasSplitsUnInitialized = true;
 
     public KafkaSourceEnumerator(
             KafkaSubscriber subscriber,
@@ -216,6 +219,26 @@ public class KafkaSourceEnumerator
                 subtaskId,
                 consumerGroupId);
         assignPendingPartitionSplits(Collections.singleton(subtaskId));
+    }
+
+    @Override
+    public void registerSplits(int subtaskId, List<KafkaPartitionSplit> splits) {
+        if (CollectionUtil.isNullOrEmpty(splits)) {
+            return;
+        }
+        LOG.info("Registering splits {} from subtask {}.", splits, subtaskId);
+        Map<Integer, List<KafkaPartitionSplit>> registerAssignment =
+                Collections.singletonMap(subtaskId, splits);
+        context.registerSplitsAssignment(new SplitsAssignment<>(registerAssignment));
+
+        if (context.getAssignedAssignments().size() == context.currentParallelism()) {
+            hasSplitsUnInitialized = false;
+        }
+    }
+
+    @Override
+    public boolean hasSplitsUnInitialized() {
+        return hasSplitsUnInitialized;
     }
 
     @Override

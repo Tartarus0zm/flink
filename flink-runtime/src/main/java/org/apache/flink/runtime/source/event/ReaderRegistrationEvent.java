@@ -18,22 +18,35 @@ limitations under the License.
 
 package org.apache.flink.runtime.source.event;
 
+import org.apache.flink.api.connector.source.SourceSplit;
+import org.apache.flink.core.io.SimpleVersionedSerializer;
 import org.apache.flink.runtime.operators.coordination.OperatorEvent;
+
+import java.io.IOException;
+import java.util.Collections;
+import java.util.List;
 
 /**
  * An {@link OperatorEvent} that registers a {@link
  * org.apache.flink.api.connector.source.SourceReader SourceReader} to the SourceCoordinator.
  */
-public class ReaderRegistrationEvent implements OperatorEvent {
+public class ReaderRegistrationEvent<SplitT extends SourceSplit> implements OperatorEvent {
 
     private static final long serialVersionUID = 1L;
 
     private final int subtaskId;
     private final String location;
+    private final AddSplitEvent<SplitT> splitsEvent;
 
     public ReaderRegistrationEvent(int subtaskId, String location) {
+        this(subtaskId, location, null);
+    }
+
+    public ReaderRegistrationEvent(
+            int subtaskId, String location, AddSplitEvent<SplitT> splitsEvent) {
         this.subtaskId = subtaskId;
         this.location = location;
+        this.splitsEvent = splitsEvent;
     }
 
     public int subtaskId() {
@@ -44,9 +57,15 @@ public class ReaderRegistrationEvent implements OperatorEvent {
         return location;
     }
 
+    public List<SplitT> splits(SimpleVersionedSerializer<SplitT> splitSerializer)
+            throws IOException {
+        return splitsEvent == null ? Collections.emptyList() : splitsEvent.splits(splitSerializer);
+    }
+
     @Override
     public String toString() {
         return String.format(
-                "ReaderRegistrationEvent[subtaskId = %d, location = %s)", subtaskId, location);
+                "ReaderRegistrationEvent[subtaskId = %d, location = %s, splits %s)",
+                subtaskId, location, splitsEvent);
     }
 }

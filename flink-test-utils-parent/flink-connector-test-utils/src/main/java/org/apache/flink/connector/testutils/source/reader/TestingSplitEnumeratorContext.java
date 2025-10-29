@@ -28,7 +28,9 @@ import org.apache.flink.metrics.groups.SplitEnumeratorMetricGroup;
 import org.apache.flink.metrics.groups.UnregisteredMetricsGroup;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -135,6 +137,14 @@ public class TestingSplitEnumeratorContext<SplitT extends SourceSplit>
         final SplitAssignmentState<?> assignment =
                 splitAssignments.computeIfAbsent(subtask, (key) -> new SplitAssignmentState<>());
         assignment.noMoreSplits = true;
+    }
+
+    @Override
+    public void registerSplitsAssignment(SplitsAssignment<SplitT> assignment) {}
+
+    @Override
+    public Map<Integer, LinkedHashSet<SplitT>> getAssignedAssignments() {
+        return Collections.emptyMap();
     }
 
     @Override

@@ -36,8 +36,10 @@ import org.slf4j.LoggerFactory;
 
 import javax.annotation.Nullable;
 
+import java.util.AbstractMap;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -132,19 +134,8 @@ public class StoppableKafkaEnumContextProxy
                     newSplitAssignments);
         }
 
-        Map<Integer, List<DynamicKafkaSourceSplit>> readerToSplitsMap = new HashMap<>();
-        newSplitAssignments
-                .assignment()
-                .forEach(
-                        (subtask, splits) ->
-                                readerToSplitsMap.put(
-                                        subtask,
-                                        splits.stream()
-                                                .map(
-                                                        split ->
-                                                                new DynamicKafkaSourceSplit(
-                                                                        kafkaClusterId, split))
-                                                .collect(Collectors.toList())));
+        Map<Integer, List<DynamicKafkaSourceSplit>> readerToSplitsMap =
+                getReaderToSplitsMap(newSplitAssignments);
 
         if (!readerToSplitsMap.isEmpty()) {
             enumContext.assignSplits(new SplitsAssignment<>(readerToSplitsMap));
@@ -161,6 +152,58 @@ public class StoppableKafkaEnumContextProxy
             // Thread safe idempotent callback
             signalNoMoreSplitsCallback.run();
         }
+    }
+
+    @Override
+    public void registerSplitsAssignment(SplitsAssignment<KafkaPartitionSplit> assignment) {
+        logger.debug(
+                "Registering splits assignment for cluster {}: {}", kafkaClusterId, assignment);
+        Map<Integer, List<DynamicKafkaSourceSplit>> readerToSplitsMap =
+                getReaderToSplitsMap(assignment);
+        if (!readerToSplitsMap.isEmpty()) {
+            enumContext.registerSplitsAssignment(new SplitsAssignment<>(readerToSplitsMap));
+        }
+    }
+
+    @Override
+    public Map<Integer, LinkedHashSet<KafkaPartitionSplit>> getAssignedAssignments() {
+        Map<Integer, LinkedHashSet<DynamicKafkaSourceSplit>> assignedAssignments =
+                enumContext.getAssignedAssignments();
+        Map<Integer, LinkedHashSet<KafkaPartitionSplit>> realAssignedAssignments =
+                assignedAssignments.entrySet().stream()
+                        .map(
+                                entry -> {
+                                    LinkedHashSet<KafkaPartitionSplit> kafkaPartitionSplits =
+                                            entry.getValue().stream()
+                                                    .map(
+                                                            DynamicKafkaSourceSplit
+                                                                    ::getKafkaPartitionSplit)
+                                                    .collect(
+                                                            Collectors.toCollection(
+                                                                    LinkedHashSet::new));
+                                    return new AbstractMap.SimpleEntry<>(
+                                            entry.getKey(), kafkaPartitionSplits);
+                                })
+                        .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+        return realAssignedAssignments;
+    }
+
+    private Map<Integer, List<DynamicKafkaSourceSplit>> getReaderToSplitsMap(
+            SplitsAssignment<KafkaPartitionSplit> assignment) {
+        Map<Integer, List<DynamicKafkaSourceSplit>> readerToSplitsMap = new HashMap<>();
+        assignment
+                .assignment()
+                .forEach(
+                        (subtask, splits) ->
+                                readerToSplitsMap.put(
+                                        subtask,
+                                        splits.stream()
+                                                .map(
+                                                        split ->
+                                                                new DynamicKafkaSourceSplit(
+                                                                        kafkaClusterId, split))
+                                                .collect(Collectors.toList())));
+        return readerToSplitsMap;
     }
 
     /** Execute the one time callables in the coordinator. */

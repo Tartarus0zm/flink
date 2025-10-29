@@ -329,6 +329,16 @@ public class SourceCoordinatorContext<SplitT extends SourceSplit>
     }
 
     @Override
+    public void registerSplitsAssignment(SplitsAssignment<SplitT> assignment) {
+        assignmentTracker.recordSplitAssignment(assignment);
+    }
+
+    @Override
+    public Map<Integer, LinkedHashSet<SplitT>> getAssignedAssignments() {
+        return assignmentTracker.assignedAssignments();
+    }
+
+    @Override
     public <T> void callAsync(
             Callable<T> callable,
             BiConsumer<T, Throwable> handler,
@@ -485,8 +495,13 @@ public class SourceCoordinatorContext<SplitT extends SourceSplit>
      * @return A list of splits that needs to be added back to the {@link SplitEnumerator}.
      */
     List<SplitT> getAndRemoveUncheckpointedAssignment(int subtaskId, long restoredCheckpointId) {
-        return assignmentTracker.getAndRemoveUncheckpointedAssignment(
-                subtaskId, restoredCheckpointId);
+        return (operatorCoordinatorContext.getCheckpointCoordinator() != null
+                        && operatorCoordinatorContext
+                                .getCheckpointCoordinator()
+                                .isDynamicDisabledCheckpointing())
+                ? assignmentTracker.getAndRemoveAssignedAssignment(subtaskId)
+                : assignmentTracker.getAndRemoveUncheckpointedAssignment(
+                        subtaskId, restoredCheckpointId);
     }
 
     /**

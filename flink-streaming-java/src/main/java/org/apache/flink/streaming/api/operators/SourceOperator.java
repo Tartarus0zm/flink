@@ -397,7 +397,7 @@ public class SourceOperator<OUT, SplitT extends SourceSplit> extends AbstractStr
         }
 
         // Register the reader to the coordinator.
-        registerReader();
+        registerReader(splits);
 
         sourceMetricGroup.idlingStarted();
         // Start the reader after registration, sending messages in start is allowed.
@@ -787,10 +787,12 @@ public class SourceOperator<OUT, SplitT extends SourceSplit> extends AbstractStr
         return currentMaxDesiredWatermark < latestWatermark;
     }
 
-    private void registerReader() {
+    private void registerReader(List<SplitT> splits) throws IOException {
         operatorEventGateway.sendEventToCoordinator(
-                new ReaderRegistrationEvent(
-                        getRuntimeContext().getIndexOfThisSubtask(), localHostname));
+                new ReaderRegistrationEvent<>(
+                        getRuntimeContext().getIndexOfThisSubtask(),
+                        localHostname,
+                        new AddSplitEvent<>(splits, splitSerializer)));
     }
 
     // --------------- methods for unit tests ------------

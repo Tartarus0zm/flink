@@ -33,6 +33,7 @@ import javax.annotation.Nonnull;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -132,6 +133,14 @@ public class MockSplitEnumeratorContext<SplitT extends SourceSplit>
 
     public void resetNoMoreSplits(int subtask) {
         subtaskHasNoMoreSplits[subtask] = false;
+    }
+
+    @Override
+    public void registerSplitsAssignment(SplitsAssignment<SplitT> assignment) {}
+
+    @Override
+    public Map<Integer, LinkedHashSet<SplitT>> getAssignedAssignments() {
+        return Collections.emptyMap();
     }
 
     @Override

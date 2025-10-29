@@ -465,10 +465,7 @@ public class DynamicKafkaSourceEnumerator
         logger.debug("Adding splits back for {}", subtaskId);
         // separate splits by cluster
         ArrayListMultimap<String, KafkaPartitionSplit> kafkaPartitionSplits =
-                ArrayListMultimap.create();
-        for (DynamicKafkaSourceSplit split : splits) {
-            kafkaPartitionSplits.put(split.getKafkaClusterId(), split.getKafkaPartitionSplit());
-        }
+                getKafkaPartitionSplits(splits);
 
         // add splits back and assign pending splits for all enumerators
         for (String kafkaClusterId : kafkaPartitionSplits.keySet()) {
@@ -495,6 +492,43 @@ public class DynamicKafkaSourceEnumerator
         clusterEnumeratorMap.forEach(
                 (cluster, subEnumerator) -> subEnumerator.addReader(subtaskId));
         handleNoMoreSplits();
+    }
+
+    @Override
+    public void registerSplits(int subtaskId, List<DynamicKafkaSourceSplit> splits) {
+        logger.debug("Registering splits {} for {}", splits, subtaskId);
+        ArrayListMultimap<String, KafkaPartitionSplit> kafkaPartitionSplits =
+                getKafkaPartitionSplits(splits);
+
+        // add splits back and assign pending splits for all enumerators
+        for (String kafkaClusterId : kafkaPartitionSplits.keySet()) {
+            if (clusterEnumeratorMap.containsKey(kafkaClusterId)) {
+                clusterEnumeratorMap
+                        .get(kafkaClusterId)
+                        .registerSplits(subtaskId, kafkaPartitionSplits.get(kafkaClusterId));
+            } else {
+                logger.warn(
+                        "Register splits refers to inactive cluster {} with current clusters being {}",
+                        kafkaClusterId,
+                        clusterEnumeratorMap.keySet());
+            }
+        }
+    }
+
+    private static ArrayListMultimap<String, KafkaPartitionSplit> getKafkaPartitionSplits(
+            List<DynamicKafkaSourceSplit> splits) {
+        ArrayListMultimap<String, KafkaPartitionSplit> kafkaPartitionSplits =
+                ArrayListMultimap.create();
+        for (DynamicKafkaSourceSplit split : splits) {
+            kafkaPartitionSplits.put(split.getKafkaClusterId(), split.getKafkaPartitionSplit());
+        }
+        return kafkaPartitionSplits;
+    }
+
+    @Override
+    public boolean hasSplitsUnInitialized() {
+        return clusterEnumeratorMap.values().stream()
+                .anyMatch(SplitEnumerator::hasSplitsUnInitialized);
     }
 
     /**

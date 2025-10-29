@@ -49,9 +49,14 @@ public class SplitAssignmentTracker<SplitT extends SourceSplit> {
     // The mapping is [SubtaskId -> LinkedHashSet[SourceSplits]].
     private Map<Integer, LinkedHashSet<SplitT>> uncheckpointedAssignments;
 
+    // The split assignments since startup.
+    // The mapping is [SubtaskId -> LinkedHashSet[SourceSplits]].
+    private Map<Integer, LinkedHashSet<SplitT>> assignedAssignments;
+
     public SplitAssignmentTracker() {
         this.assignmentsByCheckpointId = new TreeMap<>();
         this.uncheckpointedAssignments = new HashMap<>();
+        this.assignedAssignments = new HashMap<>();
     }
 
     /**
@@ -104,6 +109,7 @@ public class SplitAssignmentTracker<SplitT extends SourceSplit> {
      */
     public void recordSplitAssignment(SplitsAssignment<SplitT> splitsAssignment) {
         addSplitAssignment(splitsAssignment, uncheckpointedAssignments);
+        addSplitAssignment(splitsAssignment, assignedAssignments);
     }
 
     /**
@@ -132,6 +138,23 @@ public class SplitAssignmentTracker<SplitT extends SourceSplit> {
         return splits;
     }
 
+    /**
+     * This method is invoked when a source reader fails over. In this case, the source reader will
+     * restore its split assignment after dynamic disable checkpoint. Any split assignment to that
+     * source reader after the last successful checkpoint will be lost on the source reader side as
+     * if those splits were never assigned. To handle this case, the coordinator needs to find those
+     * splits and return them back to the SplitEnumerator for re-assignment.
+     *
+     * @param subtaskId the subtask id of the reader that failed over.
+     * @return A list of splits that needs to be added back to the {@link SplitEnumerator}.
+     */
+    public List<SplitT> getAndRemoveAssignedAssignment(int subtaskId) {
+        final ArrayList<SplitT> splits = new ArrayList<>();
+        removeFromAssignment(subtaskId, assignedAssignments, splits);
+        uncheckpointedAssignments.remove(subtaskId);
+        return splits;
+    }
+
     // ------------- Methods visible for testing ----------------
 
     @VisibleForTesting
@@ -146,6 +169,10 @@ public class SplitAssignmentTracker<SplitT extends SourceSplit> {
 
     Map<Integer, LinkedHashSet<SplitT>> uncheckpointedAssignments() {
         return Collections.unmodifiableMap(uncheckpointedAssignments);
+    }
+
+    public Map<Integer, LinkedHashSet<SplitT>> assignedAssignments() {
+        return Collections.unmodifiableMap(assignedAssignments);
     }
 
     // -------------- private helpers ---------------

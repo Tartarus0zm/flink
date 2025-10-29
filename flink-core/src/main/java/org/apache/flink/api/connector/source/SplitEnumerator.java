@@ -68,6 +68,23 @@ public interface SplitEnumerator<SplitT extends SourceSplit, CheckpointT>
     void addReader(int subtaskId);
 
     /**
+     * Add a new source reader with the given subtask ID and splits recovered from state.
+     *
+     * @param subtaskId the subtask ID of the new source reader.
+     * @param splits the splits of the new source reader recovered from state.
+     */
+    default void registerSplits(int subtaskId, List<SplitT> splits) {}
+
+    /**
+     * Return true if exist subtask not register splits.
+     *
+     * @return whether it has subtask not register splits.
+     */
+    default boolean hasSplitsUnInitialized() {
+        return false;
+    }
+
+    /**
      * Creates a snapshot of the state of this split enumerator, to be stored in a checkpoint.
      *
      * <p>The snapshot should contain the latest state of the enumerator: It should assume that all

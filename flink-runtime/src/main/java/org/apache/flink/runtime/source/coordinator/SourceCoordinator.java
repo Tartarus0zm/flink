@@ -107,19 +107,24 @@ public class SourceCoordinator<SplitT extends SourceSplit, EnumChkT>
 
     /** The name of the operator this SourceCoordinator is associated with. */
     private final String operatorName;
+
     /** The Source that is associated with this SourceCoordinator. */
     private final Source<?, SplitT, EnumChkT> source;
+
     /** The serializer that handles the serde of the SplitEnumerator checkpoints. */
     private final SimpleVersionedSerializer<EnumChkT> enumCheckpointSerializer;
+
     /** The context containing the states of the coordinator. */
     private final SourceCoordinatorContext<SplitT> context;
 
     private final CoordinatorStore coordinatorStore;
+
     /**
      * The split enumerator created from the associated Source. This one is created either during
      * resetting the coordinator to a checkpoint, or when the coordinator is started.
      */
     private SplitEnumerator<SplitT, EnumChkT> enumerator;
+
     /** A flag marking whether the coordinator has started. */
     private boolean started;
 
@@ -310,7 +315,7 @@ public class SourceCoordinator<SplitT extends SourceSplit, EnumChkT>
                                 ((SourceEventWrapper) event).getSourceEvent());
                     } else if (event instanceof ReaderRegistrationEvent) {
                         handleReaderRegistrationEvent(
-                                subtask, attemptNumber, (ReaderRegistrationEvent) event);
+                                subtask, attemptNumber, (ReaderRegistrationEvent<SplitT>) event);
                     } else if (event instanceof ReportedWatermarkEvent) {
                         handleReportedWatermark(
                                 subtask,
@@ -674,7 +679,8 @@ public class SourceCoordinator<SplitT extends SourceSplit, EnumChkT>
     }
 
     private void handleReaderRegistrationEvent(
-            int subtask, int attemptNumber, ReaderRegistrationEvent event) {
+            int subtask, int attemptNumber, ReaderRegistrationEvent<SplitT> event)
+            throws IOException {
         checkArgument(subtask == event.subtaskId());
 
         LOG.info(
@@ -689,6 +695,7 @@ public class SourceCoordinator<SplitT extends SourceSplit, EnumChkT>
         context.registerSourceReader(subtask, attemptNumber, event.location());
         if (!subtaskReaderExisted) {
             enumerator.addReader(event.subtaskId());
+            enumerator.registerSplits(event.subtaskId(), event.splits(source.getSplitSerializer()));
         }
     }
 

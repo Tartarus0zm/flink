@@ -1860,15 +1860,31 @@ public class CheckpointCoordinator {
 
                 return OptionalLong.empty();
             } else if (!isCheckpointSchedulerEnabled && !errorIfNoCheckpoint) {
-                LOG.warn(
-                        "Don't restore job {} from latest valid checkpoint: {} "
-                                + "because the job doesn't enable checkpoint.",
-                        job,
-                        latest);
+                boolean hasSplitsUnInitialized =
+                        tasks.stream()
+                                .anyMatch(
+                                        task ->
+                                                task.getSourceCoordinators().stream()
+                                                        .anyMatch(
+                                                                sourceCoordinator ->
+                                                                        sourceCoordinator
+                                                                                .getEnumerator()
+                                                                                .hasSplitsUnInitialized()));
 
-                handleNoCheckpointToRestore(operatorCoordinatorRestoreBehavior);
-
-                return OptionalLong.of(OperatorCoordinator.NO_CHECKPOINT);
+                if (!hasSplitsUnInitialized) {
+                    LOG.warn(
+                            "Don't restore job {} from latest valid checkpoint: {} "
+                                    + "because the job doesn't enable checkpoint.",
+                            job,
+                            latest);
+                    handleNoCheckpointToRestore(operatorCoordinatorRestoreBehavior);
+                    return OptionalLong.of(OperatorCoordinator.NO_CHECKPOINT);
+                } else {
+                    LOG.warn(
+                            "The checkpoint scheduler is disabled but restore job {} from latest valid checkpoint "
+                                    + "because there are un-recovered registered splits from state",
+                            job);
+                }
             }
 
             long restoreStartTimeMillis = System.currentTimeMillis();
@@ -2131,6 +2147,15 @@ public class CheckpointCoordinator {
      */
     public boolean isPeriodicCheckpointingConfigured() {
         return baseInterval != CheckpointCoordinatorConfiguration.DISABLED_CHECKPOINT_INTERVAL;
+    }
+
+    /**
+     * Returns whether dynamic disabled periodic checkpointing.
+     *
+     * @return <code>true</code> if periodic checkpoints have been disabled.
+     */
+    public boolean isDynamicDisabledCheckpointing() {
+        return isPeriodicCheckpointingConfigured() && !isCheckpointSchedulerEnabled;
     }
 
     // --------------------------------------------------------------------------------------------
