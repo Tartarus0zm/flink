@@ -134,6 +134,13 @@ public class TableConfigOptions {
                             .withDescription(
                                     "Whether to enable signature verification for UDF/UDTF/UDAF.");
 
+    @Documentation.TableOption(execMode = Documentation.ExecMode.BATCH_STREAMING)
+    public static final ConfigOption<Boolean>
+            KWAI_TABLE_CONF_FLINK_FUNCTION_ALLOW_RAW_GLOBAL_DEFAULT =
+                    key(KWAI_TABLE_CONF_PREFIX + "flink.sql.function.allow-raw-global.default")
+                            .defaultValue(true)
+                            .withDescription("Whether to allow raw globally by default.");
+
     @Documentation.TableOption(execMode = Documentation.ExecMode.STREAMING)
     public static final ConfigOption<Boolean> PROJECT_MERGE_ENABLED =
             key(KWAI_TABLE_CONF_PREFIX + "project.merge.enabled")

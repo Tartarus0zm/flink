@@ -39,6 +39,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** {@link DataTypeFactory} mock for testing purposes. */
 public class DataTypeFactoryMock implements DataTypeFactory {
 
+    public boolean defaultAllowRawTypes = true;
+
     public Optional<DataType> dataType = Optional.empty();
 
     public Optional<LogicalType> logicalType = Optional.empty();
@@ -106,5 +108,10 @@ public class DataTypeFactoryMock implements DataTypeFactory {
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static <T> TypeSerializer<T> dummySerializer() {
         return (TypeSerializer) VoidSerializer.INSTANCE;
+    }
+
+    @Override
+    public boolean defaultAllowRawTypes() {
+        return defaultAllowRawTypes;
     }
 }

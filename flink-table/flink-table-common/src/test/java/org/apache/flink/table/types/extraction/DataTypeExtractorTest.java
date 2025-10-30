@@ -95,27 +95,31 @@ class DataTypeExtractorTest {
                 // missing precision/scale
                 TestSpec.forType(BigDecimal.class)
                         .expectErrorMessage(
-                                "Values of 'java.math.BigDecimal' need fixed precision and scale."),
+                                "Values of 'java.math.BigDecimal' need fixed precision and scale.")
+                        .defaultAllowRaw(false),
 
                 // unsupported Object type exception
                 TestSpec.forType(Object.class)
                         .expectErrorMessage(
                                 "Cannot extract a data type from a pure 'java.lang.Object' class. "
                                         + "Usually, this indicates that class information is missing or got lost. "
-                                        + "Please specify a more concrete class or treat it as a RAW type."),
+                                        + "Please specify a more concrete class or treat it as a RAW type.")
+                        .defaultAllowRaw(false),
 
                 // unsupported Row type exception
                 TestSpec.forType(Row.class)
                         .expectErrorMessage(
                                 "Cannot extract a data type from a pure 'org.apache.flink.types.Row' class. "
-                                        + "Please use annotations to define field names and field types."),
+                                        + "Please use annotations to define field names and field types.")
+                        .defaultAllowRaw(false),
 
                 // unsupported internal data type exception
                 TestSpec.forType(RowData.class)
                         .expectErrorMessage(
                                 "Cannot extract a data type from an internal 'org.apache.flink.table.data.RowData' "
                                         + "class without further information. Please use annotations to define the "
-                                        + "full logical type."),
+                                        + "full logical type.")
+                        .defaultAllowRaw(false),
 
                 // explicit precision/scale through data type
                 TestSpec.forType(
@@ -276,7 +280,8 @@ class DataTypeExtractorTest {
                 TestSpec.forGeneric(TableFunction.class, 0, TableFunctionWithHashMap.class)
                         .expectErrorMessage(
                                 "Could not extract a data type from 'java.util.HashMap<java.lang.Integer, java.lang.String>'. "
-                                        + "Interpreting it as a structured type was also not successful."),
+                                        + "Interpreting it as a structured type was also not successful.")
+                        .defaultAllowRaw(false),
                 TestSpec.forGeneric(
                                 "ARRAY type with List conversion class",
                                 TableFunction.class,
@@ -302,7 +307,8 @@ class DataTypeExtractorTest {
                 TestSpec.forType(SimplePojoWithGeneric.class)
                         .expectErrorMessage(
                                 "Unresolved type variable 'S'. A data type cannot be extracted from a type variable. "
-                                        + "The original content might have been erased due to Java type erasure."),
+                                        + "The original content might have been erased due to Java type erasure.")
+                        .defaultAllowRaw(false),
 
                 // structured type with annotation on top of field
                 TestSpec.forGeneric(TableFunction.class, 0, TableFunctionWithGenericPojo.class)
@@ -333,7 +339,8 @@ class DataTypeExtractorTest {
                                 "Field 'stringField' of class '"
                                         + SimplePojoWithMissingSetter.class.getName()
                                         + "' is "
-                                        + "mutable but is neither publicly accessible nor does it have a corresponding setter method."),
+                                        + "mutable but is neither publicly accessible nor does it have a corresponding setter method.")
+                        .defaultAllowRaw(false),
 
                 // structure type with missing getter
                 TestSpec.forType(SimplePojoWithMissingGetter.class)
@@ -341,7 +348,8 @@ class DataTypeExtractorTest {
                                 "Field 'stringField' of class '"
                                         + SimplePojoWithMissingGetter.class.getName()
                                         + "' is "
-                                        + "neither publicly accessible nor does it have a corresponding getter method."),
+                                        + "neither publicly accessible nor does it have a corresponding getter method.")
+                        .defaultAllowRaw(false),
 
                 // structured type with assigning constructor
                 TestSpec.forType(SimplePojoWithAssigningConstructor.class)
@@ -385,7 +393,8 @@ class DataTypeExtractorTest {
                                 "Class '"
                                         + SimplePojoWithInvalidConstructor.class.getName()
                                         + "' has neither a "
-                                        + "constructor that assigns all fields nor a default constructor."),
+                                        + "constructor that assigns all fields nor a default constructor.")
+                        .defaultAllowRaw(false),
                 TestSpec.forType(
                                 "Structured type with self reference",
                                 PojoWithInvalidSelfReference.class)
@@ -393,7 +402,8 @@ class DataTypeExtractorTest {
                                 "Cyclic reference detected for class '"
                                         + PojoWithInvalidSelfReference.class.getName()
                                         + "'. Attributes "
-                                        + "of structured types must not (transitively) reference the structured type itself."),
+                                        + "of structured types must not (transitively) reference the structured type itself.")
+                        .defaultAllowRaw(false),
                 TestSpec.forType(
                                 "Structured type with self reference that is avoided using RAW",
                                 PojoWithRawSelfReference.class)
@@ -408,7 +418,8 @@ class DataTypeExtractorTest {
                                         + "<"
                                         + Object.class.getName()
                                         + ">'. "
-                                        + "Please pass the required data type manually or allow RAW types."),
+                                        + "Please pass the required data type manually or allow RAW types.")
+                        .defaultAllowRaw(false),
                 TestSpec.forType(
                                 "Data view with default extraction",
                                 AccumulatorWithDefaultDataView.class)
@@ -441,7 +452,8 @@ class DataTypeExtractorTest {
                                                         DataTypes.INT(), DataTypes.STRING())))),
                 TestSpec.forType("Invalid data view", AccumulatorWithInvalidView.class)
                         .expectErrorMessage(
-                                "Annotated list views should have a logical type of ARRAY."),
+                                "Annotated list views should have a logical type of ARRAY.")
+                        .defaultAllowRaw(false),
                 TestSpec.forGeneric(
                                 "Assigning constructor for tuples",
                                 TableFunction.class,
@@ -582,6 +594,11 @@ class DataTypeExtractorTest {
 
         TestSpec expectErrorMessage(String expectedErrorMessage) {
             this.expectedErrorMessage = expectedErrorMessage;
+            return this;
+        }
+
+        TestSpec defaultAllowRaw(boolean defaultAllowRaw) {
+            typeFactory.defaultAllowRawTypes = defaultAllowRaw;
             return this;
         }
 
@@ -1075,6 +1092,7 @@ class DataTypeExtractorTest {
         // CHECKSTYLE.OFF: MemberName
         private final String string_field;
         private final Integer int_field;
+
         // CHECKSTYLE.ON: MemberName
 
         public PojoWithUnderscore(Integer intField, String stringField) {

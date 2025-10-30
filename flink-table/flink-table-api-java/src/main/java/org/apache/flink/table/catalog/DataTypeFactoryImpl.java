@@ -42,6 +42,7 @@ import javax.annotation.Nullable;
 
 import java.util.function.Supplier;
 
+import static org.apache.flink.table.api.config.TableConfigOptions.KWAI_TABLE_CONF_FLINK_FUNCTION_ALLOW_RAW_GLOBAL_DEFAULT;
 import static org.apache.flink.table.types.utils.TypeConversions.fromLogicalToDataType;
 
 /** Implementation of a {@link DataTypeFactory}. */
@@ -54,6 +55,8 @@ final class DataTypeFactoryImpl implements DataTypeFactory {
 
     private final Supplier<ExecutionConfig> executionConfig;
 
+    private final boolean defaultAllowRawTypes;
+
     DataTypeFactoryImpl(
             ClassLoader classLoader,
             ReadableConfig config,
@@ -61,6 +64,8 @@ final class DataTypeFactoryImpl implements DataTypeFactory {
         this.classLoader = classLoader;
         this.executionConfig =
                 createSerializerExecutionConfig(classLoader, config, executionConfig);
+        this.defaultAllowRawTypes =
+                config.get(KWAI_TABLE_CONF_FLINK_FUNCTION_ALLOW_RAW_GLOBAL_DEFAULT);
     }
 
     @Override
@@ -118,6 +123,11 @@ final class DataTypeFactoryImpl implements DataTypeFactory {
             return createLogicalType(identifier.getObjectName());
         }
         return resolveType(identifier);
+    }
+
+    @Override
+    public boolean defaultAllowRawTypes() {
+        return this.defaultAllowRawTypes;
     }
 
     // --------------------------------------------------------------------------------------------

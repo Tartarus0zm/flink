@@ -176,8 +176,10 @@ final class DataTypeTemplate {
     }
 
     /** Returns whether RAW types are allowed everywhere. */
-    boolean isAllowRawGlobally() {
-        return allowRawGlobally != null && allowRawGlobally;
+    boolean isAllowRawGlobally(boolean defaultAllowRawGlobally) {
+        return defaultAllowRawGlobally
+                ? (allowRawGlobally == null || allowRawGlobally)
+                : Boolean.TRUE.equals(allowRawGlobally);
     }
 
     /** Returns whether the given class is eligible for being treated as RAW type. */

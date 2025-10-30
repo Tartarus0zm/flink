@@ -37,8 +37,8 @@ class DataTypeExtractorScalaTest {
   def testScalaExtraction(testSpec: DataTypeExtractorTest.TestSpec): Unit = {
     if (testSpec.hasErrorMessage) {
       assertThatThrownBy(() => runExtraction(testSpec))
-        .isInstanceOf(classOf[ValidationException])
         .is(HamcrestCondition.matching(errorMatcher(testSpec)))
+        .isInstanceOf[ValidationException]
     } else {
       runExtraction(testSpec)
     }
@@ -73,13 +73,15 @@ object DataTypeExtractorScalaTest {
     TestSpec
       .forType(classOf[ScalaPojoWithInvalidTuple])
       .expectErrorMessage("Scala tuples are not supported. " +
-        "Use case classes or 'org.apache.flink.types.Row' instead."),
+        "Use case classes or 'org.apache.flink.types.Row' instead.")
+      .defaultAllowRaw(false),
 
     // invalid Scala map
     TestSpec
       .forType(classOf[ScalaPojoWithInvalidMap])
       .expectErrorMessage("Scala collections are not supported. " +
         "See the documentation for supported classes or treat them as RAW types.")
+      .defaultAllowRaw(false)
   )
 
   // ----------------------------------------------------------------------------------------------

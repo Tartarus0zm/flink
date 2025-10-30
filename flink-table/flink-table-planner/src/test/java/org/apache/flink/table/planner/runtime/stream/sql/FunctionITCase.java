@@ -2052,7 +2052,7 @@ public class FunctionITCase extends StreamingTestBase {
 
         /** Accumulator with view that maps to raw type. */
         public static class AccWithRawView {
-            @DataTypeHint(allowRawGlobally = HintFlag.TRUE)
+            // @DataTypeHint(allowRawGlobally = HintFlag.TRUE) kwai flink default true
             public MapView<String, RawPojo> view = new MapView<>();
         }
 

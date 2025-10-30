@@ -243,7 +243,8 @@ public final class DataTypeExtractor {
         } catch (Throwable t) {
             // ignore the exception and just treat it as RAW type
             final Class<?> clazz = toClass(type);
-            if (template.isAllowRawGlobally() || template.isAllowAnyPattern(clazz)) {
+            if (template.isAllowRawGlobally(typeFactory.defaultAllowRawTypes())
+                    || template.isAllowAnyPattern(clazz)) {
                 return createRawType(typeFactory, template.rawSerializer, clazz);
             }
             // forward the root cause otherwise

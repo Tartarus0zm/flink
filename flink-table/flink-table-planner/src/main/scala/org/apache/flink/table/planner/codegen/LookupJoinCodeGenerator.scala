@@ -25,7 +25,7 @@ import org.apache.flink.table.catalog.DataTypeFactory
 import org.apache.flink.table.connector.source.{LookupTableSource, ScanTableSource}
 import org.apache.flink.table.data.{GenericRowData, RowData}
 import org.apache.flink.table.data.utils.JoinedRowData
-import org.apache.flink.table.functions.{AsyncLookupFunction, AsyncTableFunction, LookupFunction, TableFunction, UserDefinedFunction, UserDefinedFunctionHelper}
+import org.apache.flink.table.functions._
 import org.apache.flink.table.planner.calcite.FlinkTypeFactory
 import org.apache.flink.table.planner.codegen.CodeGenUtils._
 import org.apache.flink.table.planner.codegen.GenerateUtils._
@@ -168,23 +168,45 @@ object LookupJoinCodeGenerator {
       // no need to support expression evaluation at this point
       null)
 
-    val inference =
-      createLookupTypeInference(dataTypeFactory, callContext, lookupFunctionBase, udf, functionName)
-
     val ctx = new CodeGeneratorContext(tableConfig, classLoader)
     val operands = prepareOperands(ctx, inputType, lookupKeys, lookupKeyOrder, fieldCopy)
-    val callWithDataType = BridgingFunctionGenUtil.generateFunctionAwareCallWithDataType(
-      ctx,
-      operands,
-      tableSourceType,
-      inference,
-      callContext,
-      udf,
-      functionName,
-      // TODO: filter all records when there is any nulls on the join key, because
-      //  "IS NOT DISTINCT FROM" is not supported yet.
-      skipIfArgsNull = true
-    )
+
+    def inferCallWithDataType(
+        legacy: Boolean,
+        e: Exception = null): (GeneratedExpression, DataType) = {
+      val inference = createLookupTypeInference(
+        dataTypeFactory,
+        callContext,
+        lookupFunctionBase,
+        udf,
+        functionName,
+        legacy,
+        e)
+
+      val callWithDataType = BridgingFunctionGenUtil.generateFunctionAwareCallWithDataType(
+        ctx,
+        operands,
+        tableSourceType,
+        inference,
+        callContext,
+        udf,
+        functionName,
+        // TODO: filter all records when there is any nulls on the join key, because
+        //  "IS NOT DISTINCT FROM" is not supported yet.
+        skipIfArgsNull = true
+      )
+      callWithDataType
+    }
+
+    val callWithDataType: (GeneratedExpression, DataType) =
+      try {
+        // user provided type inference has precedence
+        // this ensures that all functions work in the same way
+        inferCallWithDataType(legacy = false)
+      } catch {
+        case e: Exception =>
+          inferCallWithDataType(legacy = true, e)
+      }
 
     val function = FunctionCodeGenerator.generateFunction(
       ctx,
@@ -236,51 +258,52 @@ object LookupJoinCodeGenerator {
       callContext: LookupCallContext,
       baseClass: Class[_],
       udf: UserDefinedFunction,
-      functionName: String): TypeInference = {
+      functionName: String,
+      legacy: Boolean,
+      e: Exception): TypeInference = {
 
-    try {
+    if (!legacy) {
       // user provided type inference has precedence
       // this ensures that all functions work in the same way
       udf.getTypeInference(dataTypeFactory)
-    } catch {
-      case e: Exception =>
-        // for convenience, we assume internal or default external data structures
-        // of expected logical types
-        val defaultArgDataTypes = callContext.getArgumentDataTypes.asScala
-        val defaultOutputDataType = callContext.getOutputDataType.get()
+    } else {
+      // for convenience, we assume internal or default external data structures
+      // of expected logical types
+      val defaultArgDataTypes = callContext.getArgumentDataTypes.asScala
+      val defaultOutputDataType = callContext.getOutputDataType.get()
 
-        val outputClass =
-          if (udf.isInstanceOf[LookupFunction] || udf.isInstanceOf[AsyncLookupFunction]) {
-            Some(classOf[RowData])
-          } else {
-            toScala(extractSimpleGeneric(baseClass, udf.getClass, 0))
-          }
-        val (argDataTypes, outputDataType) = outputClass match {
-          case Some(c) if c == classOf[Row] =>
-            (defaultArgDataTypes, defaultOutputDataType)
-          case Some(c) if c == classOf[RowData] =>
-            val internalArgDataTypes = defaultArgDataTypes
-              .map(dt => transform(dt, TypeTransformations.TO_INTERNAL_CLASS))
-            val internalOutputDataType =
-              transform(defaultOutputDataType, TypeTransformations.TO_INTERNAL_CLASS)
-            (internalArgDataTypes, internalOutputDataType)
-          case _ =>
-            throw new ValidationException(
-              s"Could not determine a type inference for lookup function '$functionName'. " +
-                s"Lookup functions support regular type inference. However, for convenience, the " +
-                s"output class can simply be a ${classOf[Row].getSimpleName} or " +
-                s"${classOf[RowData].getSimpleName} class in which case the input and output " +
-                s"types are derived from the table's schema with default conversion.",
-              e)
+      val outputClass =
+        if (udf.isInstanceOf[LookupFunction] || udf.isInstanceOf[AsyncLookupFunction]) {
+          Some(classOf[RowData])
+        } else {
+          toScala(extractSimpleGeneric(baseClass, udf.getClass, 0))
         }
+      val (argDataTypes, outputDataType) = outputClass match {
+        case Some(c) if c == classOf[Row] =>
+          (defaultArgDataTypes, defaultOutputDataType)
+        case Some(c) if c == classOf[RowData] =>
+          val internalArgDataTypes = defaultArgDataTypes
+            .map(dt => transform(dt, TypeTransformations.TO_INTERNAL_CLASS))
+          val internalOutputDataType =
+            transform(defaultOutputDataType, TypeTransformations.TO_INTERNAL_CLASS)
+          (internalArgDataTypes, internalOutputDataType)
+        case _ =>
+          throw new ValidationException(
+            s"Could not determine a type inference for lookup function '$functionName'. " +
+              s"Lookup functions support regular type inference. However, for convenience, the " +
+              s"output class can simply be a ${classOf[Row].getSimpleName} or " +
+              s"${classOf[RowData].getSimpleName} class in which case the input and output " +
+              s"types are derived from the table's schema with default conversion.",
+            e)
+      }
 
-        verifyFunctionAwareImplementation(argDataTypes, outputDataType, udf, functionName)
+      verifyFunctionAwareImplementation(argDataTypes, outputDataType, udf, functionName)
 
-        TypeInference
-          .newBuilder()
-          .typedArguments(argDataTypes.asJava)
-          .outputTypeStrategy(TypeStrategies.explicit(outputDataType))
-          .build()
+      TypeInference
+        .newBuilder()
+        .typedArguments(argDataTypes.asJava)
+        .outputTypeStrategy(TypeStrategies.explicit(outputDataType))
+        .build()
     }
   }
 

@@ -131,4 +131,8 @@ public interface DataTypeFactory {
      * types (see {@link DistinctType} and {@link StructuredType}).
      */
     LogicalType createLogicalType(UnresolvedIdentifier identifier);
+
+    default boolean defaultAllowRawTypes() {
+        return true;
+    }
 }
