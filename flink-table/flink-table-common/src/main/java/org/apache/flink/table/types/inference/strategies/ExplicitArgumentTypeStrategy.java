@@ -25,6 +25,7 @@ import org.apache.flink.table.types.inference.ArgumentTypeStrategy;
 import org.apache.flink.table.types.inference.CallContext;
 import org.apache.flink.table.types.inference.Signature.Argument;
 import org.apache.flink.table.types.logical.LogicalType;
+import org.apache.flink.table.types.logical.LogicalTypeRoot;
 import org.apache.flink.util.Preconditions;
 
 import java.util.Objects;
@@ -50,8 +51,15 @@ public final class ExplicitArgumentTypeStrategy implements ArgumentTypeStrategy 
     public Optional<DataType> inferArgumentType(
             CallContext callContext, int argumentPos, boolean throwOnFailure) {
         final LogicalType expectedType = expectedDataType.getLogicalType();
-        final LogicalType actualType =
-                callContext.getArgumentDataTypes().get(argumentPos).getLogicalType();
+        DataType actualDataType = callContext.getArgumentDataTypes().get(argumentPos);
+        final LogicalType actualType = actualDataType.getLogicalType();
+        // Any type can be a Object.
+        // Do not modify supportsAvoidingCast, because in the code generation, RawValue is the data
+        // structure.
+        if (expectedDataType.getLogicalType().getTypeRoot() == LogicalTypeRoot.RAW
+                && expectedDataType.getConversionClass().equals(Object.class)) {
+            return Optional.of(actualDataType);
+        }
         // if logical types match, we return the expected data type
         // for ensuring the expected conversion class
         if (supportsAvoidingCast(actualType, expectedType)) {

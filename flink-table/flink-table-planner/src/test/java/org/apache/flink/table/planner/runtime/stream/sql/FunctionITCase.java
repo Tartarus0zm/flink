@@ -24,14 +24,12 @@ import org.apache.flink.configuration.CoreOptions;
 import org.apache.flink.core.fs.Path;
 import org.apache.flink.table.annotation.DataTypeHint;
 import org.apache.flink.table.annotation.FunctionHint;
-import org.apache.flink.table.annotation.HintFlag;
 import org.apache.flink.table.annotation.InputGroup;
 import org.apache.flink.table.api.DataTypes;
 import org.apache.flink.table.api.Table;
 import org.apache.flink.table.api.TableEnvironment;
 import org.apache.flink.table.api.TableResult;
 import org.apache.flink.table.api.ValidationException;
-import org.apache.flink.table.api.config.TableConfigOptions;
 import org.apache.flink.table.api.dataview.MapView;
 import org.apache.flink.table.catalog.Catalog;
 import org.apache.flink.table.catalog.CatalogFunction;
@@ -1179,11 +1177,13 @@ public class FunctionITCase extends StreamingTestBase {
 
     @Test
     public void testSumAggregateFunction() throws Exception {
-        tEnv().getConfig()
-                .set(
-                        TableConfigOptions
-                                .KWAI_TABLE_CONF_FLINK_SQL_FUNCTION_SIGNATURE_VERIFICATION,
-                        false);
+        // Default supports objects as parameters and return types in T10028532
+        //        tEnv().getConfig()
+        //                .set(
+        //                        TableConfigOptions
+        //
+        // .KWAI_TABLE_CONF_FLINK_SQL_FUNCTION_SIGNATURE_VERIFICATION,
+        //                        false);
         final List<Row> sourceData =
                 Arrays.asList(Row.of(1), Row.of(2), Row.of(3), Row.of(4), Row.of(5), Row.of(6));
 
@@ -1445,11 +1445,13 @@ public class FunctionITCase extends StreamingTestBase {
 
     @Test
     public void testUdfWithObjectParameter() {
-        tEnv().getConfig()
-                .set(
-                        TableConfigOptions
-                                .KWAI_TABLE_CONF_FLINK_SQL_FUNCTION_SIGNATURE_VERIFICATION,
-                        false);
+        // Default supports objects as parameters and return types in T10028532
+        //        tEnv().getConfig()
+        //                .set(
+        //                        TableConfigOptions
+        //
+        // .KWAI_TABLE_CONF_FLINK_SQL_FUNCTION_SIGNATURE_VERIFICATION,
+        //                        false);
         List<Row> sourceData =
                 Arrays.asList(
                         Row.of(1, "1000"),
@@ -1491,11 +1493,13 @@ public class FunctionITCase extends StreamingTestBase {
 
     @Test
     public void testUdfWithObjectMapParameter() {
-        tEnv().getConfig()
-                .set(
-                        TableConfigOptions
-                                .KWAI_TABLE_CONF_FLINK_SQL_FUNCTION_SIGNATURE_VERIFICATION,
-                        false);
+        // Default supports objects as parameters and return types in T10028532
+        //        tEnv().getConfig()
+        //                .set(
+        //                        TableConfigOptions
+        //
+        // .KWAI_TABLE_CONF_FLINK_SQL_FUNCTION_SIGNATURE_VERIFICATION,
+        //                        false);
         List<Row> sourceData =
                 Arrays.asList(
                         Row.of(1, "1000"),
@@ -1535,11 +1539,13 @@ public class FunctionITCase extends StreamingTestBase {
 
     @Test
     public void testTempCatalogFunctionsUsingObjectMap() {
-        tEnv().getConfig()
-                .set(
-                        TableConfigOptions
-                                .KWAI_TABLE_CONF_FLINK_SQL_FUNCTION_SIGNATURE_VERIFICATION,
-                        false);
+        // Default supports objects as parameters and return types in T10028532
+        //        tEnv().getConfig()
+        //                .set(
+        //                        TableConfigOptions
+        //
+        // .KWAI_TABLE_CONF_FLINK_SQL_FUNCTION_SIGNATURE_VERIFICATION,
+        //                        false);
         List<Row> sourceData =
                 Arrays.asList(
                         Row.of(1, "1000"),
@@ -1579,11 +1585,13 @@ public class FunctionITCase extends StreamingTestBase {
 
     @Test
     public void testDynamicTableObjectFunction() throws Exception {
-        tEnv().getConfig()
-                .set(
-                        TableConfigOptions
-                                .KWAI_TABLE_CONF_FLINK_SQL_FUNCTION_SIGNATURE_VERIFICATION,
-                        false);
+        // Default supports objects as parameters and return types in T10028532
+        //        tEnv().getConfig()
+        //                .set(
+        //                        TableConfigOptions
+        //
+        // .KWAI_TABLE_CONF_FLINK_SQL_FUNCTION_SIGNATURE_VERIFICATION,
+        //                        false);
         final List<Row> expectedRows =
                 Arrays.asList(
                         Row.of("Test is a String"),
@@ -1606,11 +1614,13 @@ public class FunctionITCase extends StreamingTestBase {
 
     @Test
     public void testCustomFunctionCompositionWithAggregation() throws Exception {
-        tEnv().getConfig()
-                .set(
-                        TableConfigOptions
-                                .KWAI_TABLE_CONF_FLINK_SQL_FUNCTION_SIGNATURE_VERIFICATION,
-                        false);
+        // Default supports objects as parameters and return types in T10028532
+        //        tEnv().getConfig()
+        //                .set(
+        //                        TableConfigOptions
+        //
+        // .KWAI_TABLE_CONF_FLINK_SQL_FUNCTION_SIGNATURE_VERIFICATION,
+        //                        false);
 
         List<Row> sourceData =
                 Arrays.asList(

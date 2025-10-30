@@ -31,6 +31,7 @@ import org.apache.flink.table.types.logical.LogicalTypeRoot;
 
 import javax.annotation.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -123,11 +124,21 @@ public final class TypeInferenceUtil {
                 inferInputTypes(typeInference, callContext, outputType, throwOnInferInputFailure);
 
         // final check if the call is valid after casting
-        final List<DataType> expectedTypes = adaptedCallContext.getArgumentDataTypes();
+        final List<DataType> expectedTypes =
+                new ArrayList<>(adaptedCallContext.getArgumentDataTypes());
         for (int pos = 0; pos < actualTypes.size(); pos++) {
             final DataType expectedType = expectedTypes.get(pos);
             final DataType actualType = actualTypes.get(pos);
             if (!supportsImplicitCast(actualType.getLogicalType(), expectedType.getLogicalType())) {
+                // Any type can be a Object.
+                // TypeInference.getTypedArguments() may break the expected types. So we need adjust
+                // types.
+                if (expectedType.getLogicalType().getTypeRoot() == LogicalTypeRoot.RAW
+                        && expectedType.getConversionClass().equals(Object.class)) {
+                    expectedTypes.set(pos, actualType);
+                    continue;
+                }
+
                 if (!throwOnInferInputFailure) {
                     // abort the adaption, e.g. if a NULL is passed for a NOT NULL argument
                     return callContext;
@@ -139,6 +150,7 @@ public final class TypeInferenceUtil {
             }
         }
 
+        adaptedCallContext.setExpectedArguments(expectedTypes);
         return adaptedCallContext;
     }
 
