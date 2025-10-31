@@ -31,6 +31,7 @@ import org.apache.flink.configuration.DescribedEnum;
 import org.apache.flink.configuration.ExecutionOptions;
 import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.configuration.JobManagerOptions.SchedulerType;
+import org.apache.flink.configuration.KwaiOptions;
 import org.apache.flink.configuration.MetricOptions;
 import org.apache.flink.configuration.PipelineOptions;
 import org.apache.flink.configuration.ReadableConfig;
@@ -141,6 +142,7 @@ public class ExecutionConfig implements Serializable, Archiveable<ArchivedExecut
                     .defaultValue(-1)
                     .withDescription(
                             "Should no longer be used because it is subsumed by RestartStrategyConfiguration");
+
     // --------------------------------------------------------------------------------------------
 
     /**
@@ -1109,6 +1111,14 @@ public class ExecutionConfig implements Serializable, Archiveable<ArchivedExecut
         return new ArchivedExecutionConfig(this);
     }
 
+    public long getKwaiWatermarkTimeout() {
+        return configuration.get(KwaiOptions.KWAI_WATERMARK_TIMEOUT);
+    }
+
+    public void setKwaiWatermarkTimeout(long kwaiWatermarkTimeout) {
+        configuration.set(KwaiOptions.KWAI_WATERMARK_TIMEOUT, kwaiWatermarkTimeout);
+    }
+
     // ------------------------------ Utilities  ----------------------------------
 
     public static class SerializableSerializer<T extends Serializer<?> & Serializable>
@@ -1267,7 +1277,9 @@ public class ExecutionConfig implements Serializable, Archiveable<ArchivedExecut
         configuration
                 .getOptional(JobManagerOptions.SCHEDULER)
                 .ifPresent(t -> this.configuration.set(JobManagerOptions.SCHEDULER, t));
-
+        configuration
+                .getOptional(KwaiOptions.KWAI_WATERMARK_TIMEOUT)
+                .ifPresent(this::setKwaiWatermarkTimeout);
         initHotUpdateConf(configuration);
     }
 

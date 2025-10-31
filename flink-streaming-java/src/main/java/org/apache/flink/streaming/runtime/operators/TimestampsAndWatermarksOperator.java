@@ -73,6 +73,8 @@ public class TimestampsAndWatermarksOperator<T> extends AbstractStreamOperator<T
     /** {@link PausableRelativeClock} that will be paused in case of backpressure. */
     private transient PausableRelativeClock inputActivityClock;
 
+    private transient long kwaiWatermarkTimeout;
+
     public TimestampsAndWatermarksOperator(
             WatermarkStrategy<T> watermarkStrategy, boolean emitProgressiveWatermarks) {
         this.watermarkStrategy = checkNotNull(watermarkStrategy);
@@ -115,6 +117,8 @@ public class TimestampsAndWatermarksOperator<T> extends AbstractStreamOperator<T
             final long now = getProcessingTimeService().getCurrentProcessingTime();
             getProcessingTimeService().registerTimer(now + watermarkInterval, this);
         }
+
+        kwaiWatermarkTimeout = getExecutionConfig().getKwaiWatermarkTimeout();
     }
 
     @Override
@@ -142,6 +146,10 @@ public class TimestampsAndWatermarksOperator<T> extends AbstractStreamOperator<T
     @Override
     public void onProcessingTime(long timestamp) throws Exception {
         watermarkGenerator.onPeriodicEmit(wmOutput);
+
+        if (kwaiWatermarkTimeout > 0L) {
+            ((WatermarkEmitter) wmOutput).emitTimeoutWatermark(kwaiWatermarkTimeout);
+        }
 
         final long now = getProcessingTimeService().getCurrentProcessingTime();
         getProcessingTimeService().registerTimer(now + watermarkInterval, this);
@@ -203,6 +211,19 @@ public class TimestampsAndWatermarksOperator<T> extends AbstractStreamOperator<T
             markActive();
 
             output.emitWatermark(new org.apache.flink.streaming.api.watermark.Watermark(ts));
+        }
+
+        /** For Kwai Watermark timeout. */
+        public void emitTimeoutWatermark(long timeout) {
+            long tmpWatermark = System.currentTimeMillis() - timeout;
+            if (currentWatermark > 0 && tmpWatermark > currentWatermark) {
+                LOG.debug(
+                        "The current time has exceeded watermark({}) {} ms, emit new watermark({}).",
+                        currentWatermark,
+                        timeout,
+                        tmpWatermark);
+                emitWatermark(new Watermark(tmpWatermark));
+            }
         }
 
         @Override

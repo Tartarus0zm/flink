@@ -20,6 +20,8 @@ package org.apache.flink.api.common.eventtime;
 
 import org.apache.flink.annotation.Internal;
 
+import org.slf4j.Logger;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -88,6 +90,21 @@ final class CombinedWatermarkStatus {
             return true;
         }
 
+        return false;
+    }
+
+    public boolean updateCombinedWatermarkByTimeoutWatermark(
+            long kwaiWatermarkTimeout, Logger logger) {
+        long tmpWatermark = System.currentTimeMillis() - kwaiWatermarkTimeout;
+        if (combinedWatermark > 0 && tmpWatermark > combinedWatermark) {
+            logger.debug(
+                    "The current time has exceeded watermark({}) {} ms, emit new watermark({}).",
+                    combinedWatermark,
+                    kwaiWatermarkTimeout,
+                    tmpWatermark);
+            combinedWatermark = tmpWatermark;
+            return true;
+        }
         return false;
     }
 

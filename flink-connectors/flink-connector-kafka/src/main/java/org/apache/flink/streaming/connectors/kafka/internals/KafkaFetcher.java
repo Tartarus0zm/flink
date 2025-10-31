@@ -83,6 +83,7 @@ public class KafkaFetcher<T> extends AbstractFetcher<T, TopicPartition> {
             SerializedValue<WatermarkStrategy<T>> watermarkStrategy,
             ProcessingTimeService processingTimeProvider,
             long autoWatermarkInterval,
+            long kwaiWatermarkTimeout,
             ClassLoader userCodeClassLoader,
             String taskNameWithSubtasks,
             KafkaDeserializationSchema<T> deserializer,
@@ -98,6 +99,7 @@ public class KafkaFetcher<T> extends AbstractFetcher<T, TopicPartition> {
                 watermarkStrategy,
                 processingTimeProvider,
                 autoWatermarkInterval,
+                kwaiWatermarkTimeout,
                 userCodeClassLoader,
                 consumerMetricGroup,
                 useMetrics);

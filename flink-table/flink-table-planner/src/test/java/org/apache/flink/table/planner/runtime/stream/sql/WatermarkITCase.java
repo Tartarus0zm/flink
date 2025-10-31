@@ -18,21 +18,33 @@
 
 package org.apache.flink.table.planner.runtime.stream.sql;
 
+import org.apache.flink.api.java.typeutils.TypeExtractor;
 import org.apache.flink.configuration.CoreOptions;
+import org.apache.flink.streaming.api.functions.sink.SinkFunction;
+import org.apache.flink.streaming.api.functions.source.SourceFunction;
+import org.apache.flink.streaming.api.scala.DataStream;
+import org.apache.flink.table.api.DataTypes;
+import org.apache.flink.table.api.Schema;
+import org.apache.flink.table.api.Table;
 import org.apache.flink.table.data.TimestampData;
 import org.apache.flink.table.planner.factories.TestValuesTableFactory;
 import org.apache.flink.table.planner.runtime.utils.StreamingTestBase;
 import org.apache.flink.types.Row;
+import org.apache.flink.types.RowKind;
 import org.apache.flink.util.CollectionUtil;
 
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** IT tests for verifying watermarks behaviour. */
 class WatermarkITCase extends StreamingTestBase {
@@ -104,5 +116,164 @@ class WatermarkITCase extends StreamingTestBase {
                                 3,
                                 LocalDateTime.parse("2024-01-03T00:00"),
                                 LocalDateTime.parse("2024-01-03T00:00")));
+    }
+
+    @Test
+    public void testDisableWatermarkTimeout() throws Exception {
+        testWatermarkTimeoutInterval(false);
+    }
+
+    @Test
+    public void testEnableWatermarkTimeout() throws Exception {
+        testWatermarkTimeoutInterval(true);
+    }
+
+    private synchronized void testWatermarkTimeoutInterval(boolean allowTimeoutWatermark)
+            throws Exception {
+        env().getConfig().setAutoWatermarkInterval(200L);
+        env().setParallelism(1);
+        TestSink.results.clear();
+
+        if (allowTimeoutWatermark) {
+            env().getConfig().setKwaiWatermarkTimeout(3000L);
+        }
+
+        Row row1 = Row.ofKind(RowKind.INSERT, Instant.ofEpochMilli(1000), "USD", 300);
+        Row row2 = Row.ofKind(RowKind.INSERT, Instant.ofEpochMilli(4000), "CHD", 200);
+
+        DataStream<Row> source =
+                env().addSource(
+                                new SourceFunction<Row>() {
+                                    private boolean running = true;
+
+                                    @Override
+                                    public void run(SourceContext<Row> ctx) throws Exception {
+                                        while (running) {
+                                            ctx.collect(row1);
+                                            ctx.collect(row2);
+
+                                            Thread.sleep(99999);
+                                        }
+                                    }
+
+                                    @Override
+                                    public void cancel() {
+                                        running = false;
+                                    }
+                                },
+                                TypeExtractor.getForObject(
+                                        Row.ofKind(
+                                                RowKind.INSERT,
+                                                Instant.ofEpochMilli(0),
+                                                "USD",
+                                                1)));
+        Table table =
+                tEnv().fromDataStream(
+                                source,
+                                Schema.newBuilder()
+                                        .column("f0", DataTypes.TIMESTAMP_LTZ(3))
+                                        .column("f1", DataTypes.STRING().notNull())
+                                        .column("f2", DataTypes.INT().notNull())
+                                        .watermark("f0", "f0 - INTERVAL '1' SECONDS")
+                                        .primaryKey("f1")
+                                        .build())
+                        .as("ts", "product", "amount");
+
+        tEnv().createTemporaryView("source", table);
+
+        String query =
+                "SELECT\n"
+                        + "  CAST(window_start AS STRING) as window_start,\n"
+                        + "  CAST(window_end AS STRING) as window_end,\n"
+                        + "  sum(amount) as pv,\n"
+                        + "  count(1) AS uv,\n"
+                        + "  `product`\n"
+                        + "FROM\n"
+                        + "  TABLE(\n"
+                        + "    CUMULATE(\n"
+                        + "      TABLE source,\n"
+                        + "      DESCRIPTOR(ts),\n"
+                        + "      INTERVAL '1' SECONDS,\n"
+                        + "      INTERVAL '60' MINUTES\n"
+                        + "    )\n"
+                        + "  )\n"
+                        + "GROUP BY\n"
+                        + "  window_start,\n"
+                        + "  window_end,\n"
+                        + "  product;";
+
+        Row expectedRow1 =
+                Row.ofKind(
+                        RowKind.INSERT,
+                        "1970-01-01 08:00:00.000",
+                        "1970-01-01 08:00:02.000",
+                        300,
+                        1L,
+                        "USD");
+        Row expectedRow2 =
+                Row.ofKind(
+                        RowKind.INSERT,
+                        "1970-01-01 08:00:00.000",
+                        "1970-01-01 08:00:03.000",
+                        300,
+                        1L,
+                        "USD");
+        Row expectedRow3 =
+                Row.ofKind(
+                        RowKind.INSERT,
+                        "1970-01-01 08:00:00.000",
+                        "1970-01-01 08:00:04.000",
+                        300,
+                        1L,
+                        "USD");
+        Row expectedRow4 =
+                Row.ofKind(
+                        RowKind.INSERT,
+                        "1970-01-01 08:00:00.000",
+                        "1970-01-01 08:00:05.000",
+                        200,
+                        1L,
+                        "CHD");
+
+        tEnv().toDataStream(tEnv().sqlQuery(query)).addSink(new TestSink());
+        env().executeAsync();
+
+        if (allowTimeoutWatermark) {
+            waitForResults(TestSink.results, 4, 10000);
+            assertThat(TestSink.results.get(0)).isEqualTo(expectedRow1);
+            assertThat(TestSink.results.get(1)).isEqualTo(expectedRow2);
+            assertThat(TestSink.results.get(2)).isEqualTo(expectedRow3);
+            assertThat(TestSink.results.get(3)).isEqualTo(expectedRow4);
+        } else {
+            assertThatThrownBy(() -> waitForResults(TestSink.results, 4, 10000))
+                    .withFailMessage(() -> "Timeout waiting for results to reach expected size: 4")
+                    .isInstanceOf(TimeoutException.class);
+            assertThat(TestSink.results).containsExactly(expectedRow1, expectedRow2);
+        }
+    }
+
+    private void waitForResults(List<Row> results, int expectedSize, long timeoutMillis)
+            throws Exception {
+        long startTime = System.currentTimeMillis();
+        while (System.currentTimeMillis() - startTime < timeoutMillis) {
+            synchronized (results) {
+                if (results.size() >= expectedSize) {
+                    return;
+                }
+            }
+            Thread.sleep(200); // 每 200 毫秒检查一次
+        }
+        throw new TimeoutException(
+                "Timeout waiting for results to reach expected size: " + expectedSize);
+    }
+
+    public static class TestSink implements SinkFunction<Row> {
+
+        private static final List<Row> results = new ArrayList<>();
+
+        @Override
+        public void invoke(Row value, Context context) throws Exception {
+            results.add(value);
+        }
     }
 }

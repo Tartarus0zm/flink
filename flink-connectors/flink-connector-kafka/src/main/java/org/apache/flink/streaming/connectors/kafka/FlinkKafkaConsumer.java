@@ -286,6 +286,7 @@ public class FlinkKafkaConsumer<T> extends FlinkKafkaConsumerBase<T> {
                 watermarkStrategy,
                 runtimeContext.getProcessingTimeService(),
                 runtimeContext.getExecutionConfig().getAutoWatermarkInterval(),
+                runtimeContext.getExecutionConfig().getKwaiWatermarkTimeout(),
                 runtimeContext.getUserCodeClassLoader(),
                 runtimeContext.getTaskNameWithSubtasks(),
                 deserializer,

@@ -74,6 +74,8 @@ public class WatermarkAssignerOperator extends AbstractStreamOperator<RowData>
     /** {@link PausableRelativeClock} that will be paused in case of backpressure. */
     private transient PausableRelativeClock inputActivityClock;
 
+    private transient long kwaiWatermarkTimeout;
+
     /**
      * Create a watermark assigner operator.
      *
@@ -118,6 +120,8 @@ public class WatermarkAssignerOperator extends AbstractStreamOperator<RowData>
                     calculateProcessingTimeTimerInterval(watermarkInterval, idleTimeout);
             getProcessingTimeService().registerTimer(now + timerInterval, this);
         }
+
+        this.kwaiWatermarkTimeout = getExecutionConfig().getKwaiWatermarkTimeout();
 
         FunctionUtils.setFunctionRuntimeContext(watermarkGenerator, getRuntimeContext());
         FunctionUtils.openFunction(watermarkGenerator, new Configuration());
@@ -171,6 +175,19 @@ public class WatermarkAssignerOperator extends AbstractStreamOperator<RowData>
         if (watermarkInterval > 0 && lastWatermarkPeriodicEmitTime + watermarkInterval <= now) {
             lastWatermarkPeriodicEmitTime = now;
             advanceWatermark();
+
+            if (kwaiWatermarkTimeout > 0L) {
+                long tmpWatermark = System.currentTimeMillis() - kwaiWatermarkTimeout;
+                if (currentWatermark > 0 && tmpWatermark > currentWatermark) {
+                    LOG.debug(
+                            "The current time has exceeded watermark({}) {} ms, emit new watermark({}).",
+                            currentWatermark,
+                            kwaiWatermarkTimeout,
+                            tmpWatermark);
+                    currentWatermark = tmpWatermark;
+                    advanceWatermark();
+                }
+            }
         }
 
         if (processedElements != lastIdleCheckProcessedElements) {

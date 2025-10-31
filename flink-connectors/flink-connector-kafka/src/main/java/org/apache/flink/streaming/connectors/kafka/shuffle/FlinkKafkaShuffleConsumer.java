@@ -79,6 +79,7 @@ public class FlinkKafkaShuffleConsumer<T> extends FlinkKafkaConsumer<T> {
                 watermarkStrategy,
                 runtimeContext.getProcessingTimeService(),
                 runtimeContext.getExecutionConfig().getAutoWatermarkInterval(),
+                runtimeContext.getExecutionConfig().getKwaiWatermarkTimeout(),
                 runtimeContext.getUserCodeClassLoader(),
                 runtimeContext.getTaskNameWithSubtasks(),
                 deserializer,

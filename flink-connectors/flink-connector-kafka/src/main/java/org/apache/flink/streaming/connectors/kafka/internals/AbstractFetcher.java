@@ -18,6 +18,7 @@
 package org.apache.flink.streaming.connectors.kafka.internals;
 
 import org.apache.flink.annotation.Internal;
+import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.KafkaConfig;
 import org.apache.flink.api.common.eventtime.WatermarkOutput;
 import org.apache.flink.api.common.eventtime.WatermarkOutputMultiplexer;
@@ -187,6 +188,7 @@ public abstract class AbstractFetcher<T, KPH> {
     private double jobSourceLimitQPS;
     private int allPartitionNum = -1;
 
+    @VisibleForTesting
     protected AbstractFetcher(
             SourceContext<T> sourceContext,
             Map<KafkaTopicPartition, Long> seedPartitionsWithInitialOffsets,
@@ -197,9 +199,33 @@ public abstract class AbstractFetcher<T, KPH> {
             MetricGroup consumerMetricGroup,
             boolean useMetrics)
             throws Exception {
+        this(
+                sourceContext,
+                seedPartitionsWithInitialOffsets,
+                watermarkStrategy,
+                processingTimeProvider,
+                autoWatermarkInterval,
+                -1,
+                userCodeClassLoader,
+                consumerMetricGroup,
+                useMetrics);
+    }
+
+    protected AbstractFetcher(
+            SourceContext<T> sourceContext,
+            Map<KafkaTopicPartition, Long> seedPartitionsWithInitialOffsets,
+            SerializedValue<WatermarkStrategy<T>> watermarkStrategy,
+            ProcessingTimeService processingTimeProvider,
+            long autoWatermarkInterval,
+            long kwaiWatermarkTimeout,
+            ClassLoader userCodeClassLoader,
+            MetricGroup consumerMetricGroup,
+            boolean useMetrics)
+            throws Exception {
         this.sourceContext = checkNotNull(sourceContext);
         this.watermarkOutput = new SourceContextWatermarkOutputAdapter<>(sourceContext);
-        this.watermarkOutputMultiplexer = new WatermarkOutputMultiplexer(watermarkOutput);
+        this.watermarkOutputMultiplexer =
+                new WatermarkOutputMultiplexer(watermarkOutput, kwaiWatermarkTimeout);
         this.checkpointLock = sourceContext.getCheckpointLock();
         this.userCodeClassLoader = checkNotNull(userCodeClassLoader);
 
@@ -271,7 +297,10 @@ public abstract class AbstractFetcher<T, KPH> {
             throws Exception {
         this.sourceContext = checkNotNull(sourceContext);
         this.watermarkOutput = new SourceContextWatermarkOutputAdapter<>(sourceContext);
-        this.watermarkOutputMultiplexer = new WatermarkOutputMultiplexer(watermarkOutput);
+        this.watermarkOutputMultiplexer =
+                new WatermarkOutputMultiplexer(
+                        watermarkOutput,
+                        runtimeContext.getExecutionConfig().getKwaiWatermarkTimeout());
         this.checkpointLock = sourceContext.getCheckpointLock();
         this.userCodeClassLoader = checkNotNull(runtimeContext.getUserCodeClassLoader());
 

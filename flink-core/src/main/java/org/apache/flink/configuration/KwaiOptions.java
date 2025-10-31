@@ -28,7 +28,6 @@ import static org.apache.flink.configuration.ConfigOptions.key;
 /** This class is for kwai define options. */
 public class KwaiOptions {
 
-    // TODO Need extra adaption
     public static final ConfigOption<Long> KWAI_WATERMARK_TIMEOUT =
             key("kwai.watermark.timeout")
                     .longType()

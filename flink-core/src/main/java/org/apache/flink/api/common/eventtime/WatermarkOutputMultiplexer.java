@@ -19,12 +19,17 @@
 package org.apache.flink.api.common.eventtime;
 
 import org.apache.flink.annotation.Internal;
+import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.eventtime.CombinedWatermarkStatus.PartialWatermark;
 import org.apache.flink.util.Preconditions;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.HashMap;
 import java.util.Map;
 
+import static org.apache.flink.configuration.KwaiOptions.KWAI_WATERMARK_TIMEOUT;
 import static org.apache.flink.util.Preconditions.checkState;
 
 /**
@@ -48,6 +53,9 @@ import static org.apache.flink.util.Preconditions.checkState;
  */
 @Internal
 public class WatermarkOutputMultiplexer {
+
+    private static final Logger LOG = LoggerFactory.getLogger(WatermarkOutputMultiplexer.class);
+
     /** A callback for propagating changes to split based watermarks. */
     @FunctionalInterface
     @Internal
@@ -70,14 +78,22 @@ public class WatermarkOutputMultiplexer {
 
     private final CombinedWatermarkStatus combinedWatermarkStatus;
 
+    private final long kwaiWatermarkTimeout;
+
+    @VisibleForTesting
+    public WatermarkOutputMultiplexer(WatermarkOutput underlyingOutput) {
+        this(underlyingOutput, KWAI_WATERMARK_TIMEOUT.defaultValue());
+    }
+
     /**
      * Creates a new {@link WatermarkOutputMultiplexer} that emits combined updates to the given
      * {@link WatermarkOutput}.
      */
-    public WatermarkOutputMultiplexer(WatermarkOutput underlyingOutput) {
+    public WatermarkOutputMultiplexer(WatermarkOutput underlyingOutput, long kwaiWatermarkTimeout) {
         this.underlyingOutput = underlyingOutput;
         this.watermarkPerOutputId = new HashMap<>();
         this.combinedWatermarkStatus = new CombinedWatermarkStatus();
+        this.kwaiWatermarkTimeout = kwaiWatermarkTimeout;
     }
 
     /**
@@ -152,6 +168,12 @@ public class WatermarkOutputMultiplexer {
         if (combinedWatermarkStatus.updateCombinedWatermark()) {
             underlyingOutput.emitWatermark(
                     new Watermark(combinedWatermarkStatus.getCombinedWatermark()));
+        } else if (kwaiWatermarkTimeout > 0) {
+            if (combinedWatermarkStatus.updateCombinedWatermarkByTimeoutWatermark(
+                    kwaiWatermarkTimeout, LOG)) {
+                underlyingOutput.emitWatermark(
+                        new Watermark(combinedWatermarkStatus.getCombinedWatermark()));
+            }
         } else if (combinedWatermarkStatus.isIdle()) {
             underlyingOutput.markIdle();
         }
