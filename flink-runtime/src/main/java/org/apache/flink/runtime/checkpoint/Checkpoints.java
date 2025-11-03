@@ -174,7 +174,8 @@ public class Checkpoints {
 
                 if (executionJobVertex.getMaxParallelism() == operatorState.getMaxParallelism()
                         || executionJobVertex.canRescaleMaxParallelism(
-                                operatorState.getMaxParallelism())) {
+                                operatorState.getMaxParallelism())
+                        || !operatorState.hasKeyedStates()) {
                     operatorStates.put(operatorState.getOperatorID(), operatorState);
                 } else {
                     String msg =

@@ -26,6 +26,8 @@ import org.apache.flink.runtime.executiongraph.ExecutionJobVertex;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobgraph.OperatorID;
 import org.apache.flink.runtime.state.CompletedCheckpointStorageLocation;
+import org.apache.flink.runtime.state.KeyGroupRangeOffsets;
+import org.apache.flink.runtime.state.KeyGroupsStateHandle;
 import org.apache.flink.runtime.state.OperatorStreamStateHandle;
 import org.apache.flink.runtime.state.StreamStateHandle;
 import org.apache.flink.runtime.state.memory.ByteStreamStateHandle;
@@ -43,6 +45,8 @@ import java.util.Random;
 import static org.apache.flink.runtime.checkpoint.StateHandleDummyUtil.createNewInputChannelStateHandle;
 import static org.apache.flink.runtime.checkpoint.StateHandleDummyUtil.createNewResultSubpartitionStateHandle;
 import static org.apache.flink.runtime.checkpoint.StateObjectCollection.singleton;
+import static org.assertj.core.api.Assertions.assertThatNoException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -87,25 +91,46 @@ public class CheckpointMetadataLoadingTest {
     /** Tests that savepoint loading fails when there is a max-parallelism mismatch. */
     @Test
     public void testMaxParallelismMismatch() throws Exception {
+        testMaxParallelismMisMatch(false);
+
+        testMaxParallelismMisMatch(true);
+    }
+
+    private void testMaxParallelismMisMatch(boolean hasKeyedStates) throws Exception {
         final OperatorID operatorId = new OperatorID();
         final int parallelism = 128128;
 
         final CompletedCheckpointStorageLocation testSavepoint =
-                createSavepointWithOperatorSubtaskState(242L, operatorId, parallelism);
+                createSavepointWithOperatorSubtaskState(
+                        242L, operatorId, parallelism, hasKeyedStates);
         final Map<JobVertexID, ExecutionJobVertex> tasks =
                 createTasks(operatorId, parallelism, parallelism + 1);
 
-        try {
-            Checkpoints.loadAndValidateCheckpoint(
-                    new JobID(),
-                    tasks,
-                    testSavepoint,
-                    cl,
-                    false,
-                    CheckpointProperties.forSavepoint(false, SavepointFormatType.CANONICAL));
-            fail("Did not throw expected Exception");
-        } catch (IllegalStateException expected) {
-            assertTrue(expected.getMessage().contains("Max parallelism mismatch"));
+        if (hasKeyedStates) {
+            assertThatThrownBy(
+                            () ->
+                                    Checkpoints.loadAndValidateCheckpoint(
+                                            new JobID(),
+                                            tasks,
+                                            testSavepoint,
+                                            cl,
+                                            false,
+                                            CheckpointProperties.forSavepoint(
+                                                    false, SavepointFormatType.CANONICAL)))
+                    .hasMessageContaining("Max parallelism mismatch")
+                    .isInstanceOf(IllegalStateException.class);
+        } else {
+            assertThatNoException()
+                    .isThrownBy(
+                            () ->
+                                    Checkpoints.loadAndValidateCheckpoint(
+                                            new JobID(),
+                                            tasks,
+                                            testSavepoint,
+                                            cl,
+                                            false,
+                                            CheckpointProperties.forSavepoint(
+                                                    false, SavepointFormatType.CANONICAL)));
         }
     }
 
@@ -213,10 +238,20 @@ public class CheckpointMetadataLoadingTest {
     private static CompletedCheckpointStorageLocation createSavepointWithOperatorSubtaskState(
             final long checkpointId, final OperatorID operatorId, final int parallelism)
             throws IOException {
+        return createSavepointWithOperatorSubtaskState(
+                checkpointId, operatorId, parallelism, false);
+    }
+
+    private static CompletedCheckpointStorageLocation createSavepointWithOperatorSubtaskState(
+            final long checkpointId,
+            final OperatorID operatorId,
+            final int parallelism,
+            boolean hasKeyedState)
+            throws IOException {
 
         final Random rnd = new Random();
 
-        final OperatorSubtaskState subtaskState =
+        OperatorSubtaskState.Builder builder =
                 OperatorSubtaskState.builder()
                         .setManagedOperatorState(
                                 new OperatorStreamStateHandle(
@@ -224,8 +259,16 @@ public class CheckpointMetadataLoadingTest {
                                         new ByteStreamStateHandle("testHandler", new byte[0])))
                         .setInputChannelState(singleton(createNewInputChannelStateHandle(10, rnd)))
                         .setResultSubpartitionState(
-                                singleton(createNewResultSubpartitionStateHandle(10, rnd)))
-                        .build();
+                                singleton(createNewResultSubpartitionStateHandle(10, rnd)));
+        if (hasKeyedState) {
+            builder =
+                    builder.setManagedKeyedState(
+                            new KeyGroupsStateHandle(
+                                    new KeyGroupRangeOffsets(0, 1),
+                                    new ByteStreamStateHandle("testHandler", new byte[0])));
+        }
+
+        final OperatorSubtaskState subtaskState = builder.build();
 
         final OperatorState state = new OperatorState(operatorId, parallelism, parallelism);
         state.putState(0, subtaskState);

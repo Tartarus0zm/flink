@@ -356,6 +356,10 @@ public class OperatorSubtaskState implements CompositeStateHandle {
         return new Builder();
     }
 
+    public boolean hasKeyedState() {
+        return managedKeyedState.hasState() || rawKeyedState.hasState();
+    }
+
     /**
      * The builder for a new {@link OperatorSubtaskState} which can be obtained by {@link
      * #builder()}.

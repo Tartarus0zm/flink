@@ -187,6 +187,11 @@ public class OperatorState implements CompositeStateHandle {
         return operatorSubtaskStates.size() > 0;
     }
 
+    public boolean hasKeyedStates() {
+        return operatorSubtaskStates.values().stream()
+                .anyMatch(OperatorSubtaskState::hasKeyedState);
+    }
+
     @Override
     public long getStateSize() {
         long result = coordinatorState == null ? 0L : coordinatorState.getStateSize();

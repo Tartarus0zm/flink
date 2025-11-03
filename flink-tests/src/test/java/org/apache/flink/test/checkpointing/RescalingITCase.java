@@ -20,12 +20,15 @@ package org.apache.flink.test.checkpointing;
 
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.functions.RichFlatMapFunction;
+import org.apache.flink.api.common.functions.RichMapFunction;
 import org.apache.flink.api.common.restartstrategy.RestartStrategies;
 import org.apache.flink.api.common.state.ListState;
 import org.apache.flink.api.common.state.ListStateDescriptor;
 import org.apache.flink.api.common.state.ValueState;
 import org.apache.flink.api.common.state.ValueStateDescriptor;
 import org.apache.flink.api.common.time.Deadline;
+import org.apache.flink.api.common.typeinfo.TypeHint;
+import org.apache.flink.api.common.typeinfo.TypeInformation;
 import org.apache.flink.api.common.typeutils.base.IntSerializer;
 import org.apache.flink.api.java.functions.KeySelector;
 import org.apache.flink.api.java.tuple.Tuple2;
@@ -47,6 +50,7 @@ import org.apache.flink.runtime.testutils.MiniClusterResourceConfiguration;
 import org.apache.flink.streaming.api.checkpoint.CheckpointedFunction;
 import org.apache.flink.streaming.api.checkpoint.ListCheckpointed;
 import org.apache.flink.streaming.api.datastream.DataStream;
+import org.apache.flink.streaming.api.datastream.DataStreamSource;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
 import org.apache.flink.streaming.api.functions.sink.DiscardingSink;
 import org.apache.flink.streaming.api.functions.sink.SinkFunction;
@@ -90,6 +94,7 @@ import static org.apache.flink.runtime.testutils.CommonTestUtils.waitForAllTaskR
 import static org.apache.flink.test.util.TestUtils.submitJobAndWaitForResult;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 /** Test savepoint rescaling. */
 @RunWith(Parameterized.class)
@@ -630,7 +635,86 @@ public class RescalingITCase extends TestLogger {
         }
     }
 
+    @Test
+    public void testRescalingCauseJobVertexMaxParallelismChanged() {
+        final int maxParallelism = numSlots;
+        final int parallelism = numSlots;
+
+        Duration timeout = Duration.ofMinutes(10);
+        Deadline deadline = Deadline.now().plus(timeout);
+
+        ClusterClient<?> client = cluster.getClusterClient();
+
+        try {
+
+            JobGraph jobGraph = createJobGraphForChangedChain(parallelism, maxParallelism, true);
+            // make sure the job does not finish before we take the savepoint
+            StateSourceBase.canFinishLatch = new CountDownLatch(1);
+
+            final JobID jobID = jobGraph.getJobID();
+
+            client.submitJob(jobGraph).get();
+
+            // wait until the operator is started
+            waitForAllTaskRunning(cluster.getMiniCluster(), jobGraph.getJobID(), false);
+            // wait until the operator handles some data
+            StateSourceBase.workStartedLatch.await();
+
+            CompletableFuture<String> savepointPathFuture =
+                    FutureUtils.retryWithDelay(
+                            () ->
+                                    client.triggerSavepoint(
+                                            jobID, null, SavepointFormatType.CANONICAL),
+                            new FixedRetryStrategy(
+                                    (int) deadline.timeLeft().getSeconds() / 10,
+                                    Duration.ofSeconds(10)),
+                            (throwable) -> true,
+                            new ScheduledExecutorServiceAdapter(EXECUTOR_RESOURCE.getExecutor()));
+
+            final String savepointPath =
+                    savepointPathFuture.get(deadline.timeLeft().toMillis(), TimeUnit.MILLISECONDS);
+
+            // we took a savepoint, the job can finish now
+            StateSourceBase.canFinishLatch.countDown();
+            client.cancel(jobID).get();
+            while (!getRunningJobs(client).isEmpty()) {
+                Thread.sleep(50);
+            }
+
+            JobGraph scaledJobGraph =
+                    createJobGraphForChangedChain(parallelism, maxParallelism, false);
+
+            scaledJobGraph.setSavepointRestoreSettings(
+                    SavepointRestoreSettings.forPath(savepointPath));
+
+            submitJobAndWaitForResult(client, scaledJobGraph, getClass().getClassLoader());
+        } catch (Exception e) {
+            fail();
+        }
+    }
+
     // ------------------------------------------------------------------------------------------------------------------
+
+    private static JobGraph createJobGraphForChangedChain(
+            int parallelism, int maxParallelism, boolean chained) {
+        StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
+        env.setRestartStrategy(RestartStrategies.noRestart());
+
+        StateSourceBase.workStartedLatch = new CountDownLatch(parallelism);
+
+        DataStreamSource<Integer> source = env.addSource(new StateSourceBase());
+        source.setParallelism(parallelism).setMaxParallelism(maxParallelism);
+
+        DataStream<Integer> map =
+                source.map(new Mapper()).uid("map").setParallelism(1).setMaxParallelism(1);
+        map.print()
+                .name("print-sink")
+                .uid("sink")
+                .setParallelism(chained ? 1 : parallelism)
+                .setMaxParallelism(maxParallelism);
+
+        return env.getStreamGraph().getJobGraph();
+    }
 
     private static JobGraph createJobGraphWithOperatorState(
             int parallelism, int maxParallelism, OperatorCheckpointMethod checkpointMethod) {
@@ -1052,6 +1136,40 @@ public class RescalingITCase extends TestLogger {
                     counter += v;
                 }
                 checkCorrectRestore[getRuntimeContext().getIndexOfThisSubtask()] = counter;
+            }
+        }
+    }
+
+    private static final class Mapper extends RichMapFunction<Integer, Integer>
+            implements CheckpointedFunction {
+
+        private transient ListState<Integer> checkpointedState;
+
+        private List<Integer> bufferedElements = new ArrayList<>();
+
+        @Override
+        public Integer map(Integer value) {
+            bufferedElements.add(value);
+            return value;
+        }
+
+        @Override
+        public void snapshotState(FunctionSnapshotContext context) throws Exception {
+            checkpointedState.update(bufferedElements);
+        }
+
+        @Override
+        public void initializeState(FunctionInitializationContext context) throws Exception {
+            ListStateDescriptor<Integer> descriptor =
+                    new ListStateDescriptor<>(
+                            "buffered-elements", TypeInformation.of(new TypeHint<Integer>() {}));
+
+            checkpointedState = context.getOperatorStateStore().getListState(descriptor);
+
+            if (context.isRestored()) {
+                for (Integer element : checkpointedState.get()) {
+                    bufferedElements.add(element);
+                }
             }
         }
     }

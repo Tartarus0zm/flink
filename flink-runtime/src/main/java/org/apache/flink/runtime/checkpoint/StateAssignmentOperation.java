@@ -786,6 +786,12 @@ public class StateAssignmentOperation {
             OperatorState operatorState, ExecutionJobVertex executionJobVertex) {
         // ----------------------------------------max parallelism
         // preconditions-------------------------------------
+        if (!operatorState.hasKeyedStates()) {
+            LOG.debug(
+                    "The state for task {} does not contain any keyed state, there is no need to check and rescale the maximum parallelism.",
+                    executionJobVertex.getJobVertexId());
+            return;
+        }
 
         if (operatorState.getMaxParallelism() < executionJobVertex.getParallelism()) {
             throw new IllegalStateException(
