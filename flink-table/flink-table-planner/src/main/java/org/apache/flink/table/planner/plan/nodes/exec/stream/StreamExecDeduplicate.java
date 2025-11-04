@@ -59,6 +59,9 @@ import org.apache.flink.shaded.jackson2.com.fasterxml.jackson.annotation.JsonCre
 import org.apache.flink.shaded.jackson2.com.fasterxml.jackson.annotation.JsonInclude;
 import org.apache.flink.shaded.jackson2.com.fasterxml.jackson.annotation.JsonProperty;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import javax.annotation.Nullable;
 
 import java.util.Collections;
@@ -88,6 +91,8 @@ import static org.apache.flink.util.Preconditions.checkNotNull;
         minStateVersion = FlinkVersion.v1_15)
 public class StreamExecDeduplicate extends ExecNodeBase<RowData>
         implements StreamExecNode<RowData>, SingleTransformationTranslator<RowData> {
+
+    public static final Logger LOG = LoggerFactory.getLogger(StreamExecDeduplicate.class);
 
     public static final String DEDUPLICATE_TRANSFORMATION = "deduplicate";
 
@@ -176,6 +181,15 @@ public class StreamExecDeduplicate extends ExecNodeBase<RowData>
 
         long stateRetentionTime =
                 StateMetadata.getStateTtlForOneInputOperator(config, stateMetadataList);
+        long deduplicateStateRetentionTime =
+                config.get(ExecutionConfigOptions.DEDUPLICATE_IDLE_STATE_RETENTION).toMillis();
+        if (deduplicateStateRetentionTime > 0) {
+            LOG.warn(
+                    "we will use deduplicate state retention time {} to replace idle state retention time {}.",
+                    deduplicateStateRetentionTime,
+                    stateRetentionTime);
+            stateRetentionTime = deduplicateStateRetentionTime;
+        }
         if (isRowtime) {
             operator =
                     new RowtimeDeduplicateOperatorTranslator(

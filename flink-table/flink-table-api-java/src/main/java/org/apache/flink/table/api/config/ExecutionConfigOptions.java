@@ -21,7 +21,6 @@ package org.apache.flink.table.api.config;
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.annotation.PublicEvolving;
 import org.apache.flink.annotation.docs.Documentation;
-import org.apache.flink.configuration.ConfigConstants;
 import org.apache.flink.configuration.ConfigOption;
 import org.apache.flink.configuration.ConfigOptions;
 import org.apache.flink.configuration.DescribedEnum;
@@ -32,6 +31,7 @@ import org.apache.flink.configuration.description.InlineElement;
 
 import java.time.Duration;
 
+import static org.apache.flink.configuration.ConfigConstants.KWAI_TABLE_CONF_PREFIX;
 import static org.apache.flink.configuration.ConfigOptions.key;
 import static org.apache.flink.configuration.description.TextElement.code;
 import static org.apache.flink.configuration.description.TextElement.text;
@@ -55,6 +55,20 @@ public class ExecutionConfigOptions {
                     .defaultValue(Duration.ofMillis(0))
                     .withDescription(
                             "Specifies a minimum time interval for how long idle state "
+                                    + "(i.e. state which was not updated), will be retained. State will never be "
+                                    + "cleared until it was idle for less than the minimum time, and will be cleared "
+                                    + "at some time after it was idle. Default is never clean-up the state. "
+                                    + "NOTE: Cleaning up state requires additional overhead for bookkeeping. "
+                                    + "Default value is 0, which means that it will never clean up state.");
+
+    @Documentation.TableOption(execMode = Documentation.ExecMode.STREAMING)
+    public static final ConfigOption<Duration> DEDUPLICATE_IDLE_STATE_RETENTION =
+            key(KWAI_TABLE_CONF_PREFIX + "table.exec.deduplicate.state.ttl")
+                    .durationType()
+                    .defaultValue(Duration.ofMillis(0))
+                    .withDescription(
+                            "Note: This option is only for deduplicate operator state ttl."
+                                    + "Specifies a minimum time interval for how long idle state "
                                     + "(i.e. state which was not updated), will be retained. State will never be "
                                     + "cleared until it was idle for less than the minimum time, and will be cleared "
                                     + "at some time after it was idle. Default is never clean-up the state. "
@@ -576,8 +590,7 @@ public class ExecutionConfigOptions {
 
     @Documentation.TableOption(execMode = Documentation.ExecMode.STREAMING)
     public static final ConfigOption<Boolean> TABLE_EXEC_SQL_CODEGEN_SUBEXPRESSION_ELIMINATION =
-            key(ConfigConstants.KWAI_TABLE_CONF_PREFIX
-                            + "table.exec.sql.codegen.subexpression.elimination")
+            key(KWAI_TABLE_CONF_PREFIX + "table.exec.sql.codegen.subexpression.elimination")
                     .defaultValue(false)
                     .withDescription("Whether to eliminate common subexpressions of a `Calc`.");
 
