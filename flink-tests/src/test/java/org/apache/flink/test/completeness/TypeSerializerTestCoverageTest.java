@@ -74,6 +74,7 @@ import org.apache.flink.streaming.api.operators.InternalTimersSnapshotReaderWrit
 import org.apache.flink.streaming.api.operators.co.IntervalJoinOperator;
 import org.apache.flink.streaming.api.windowing.windows.GlobalWindow;
 import org.apache.flink.streaming.api.windowing.windows.TimeWindow;
+import org.apache.flink.streaming.connectors.kafka.FlinkKafkaProducer;
 import org.apache.flink.streaming.runtime.streamrecord.StreamElementSerializer;
 import org.apache.flink.table.dataview.ListViewSerializer;
 import org.apache.flink.table.dataview.MapViewSerializer;
@@ -195,7 +196,10 @@ public class TypeSerializerTestCoverageTest extends TestLogger {
                         RowDataSerializer.class.getName(),
                         DecimalDataSerializer.class.getName(),
                         SharedBufferNode.SharedBufferNodeSerializer.class.getName(),
-                        NFA.NFASerializer.class.getName());
+                        NFA.NFASerializer.class.getName(),
+                        FlinkKafkaProducer.TransactionStateSerializer.class.getName(),
+                        FlinkKafkaProducer.NextTransactionalIdHintSerializer.class.getName(),
+                        FlinkKafkaProducer.ContextStateSerializer.class.getName());
 
         //  type serializer whitelist for TypeSerializerUpgradeTestBase test coverage
         final List<String> typeSerializerUpgradeTestBaseWhitelist =
@@ -258,7 +262,10 @@ public class TypeSerializerTestCoverageTest extends TestLogger {
                         RowDataSerializer.class.getName(),
                         DecimalDataSerializer.class.getName(),
                         SharedBufferNode.SharedBufferNodeSerializer.class.getName(),
-                        NFA.NFASerializer.class.getName());
+                        NFA.NFASerializer.class.getName(),
+                        FlinkKafkaProducer.TransactionStateSerializer.class.getName(),
+                        FlinkKafkaProducer.NextTransactionalIdHintSerializer.class.getName(),
+                        FlinkKafkaProducer.ContextStateSerializer.class.getName());
 
         // check if a test exists for each type serializer
         for (Class<? extends TypeSerializer> typeSerializer : typeSerializers) {

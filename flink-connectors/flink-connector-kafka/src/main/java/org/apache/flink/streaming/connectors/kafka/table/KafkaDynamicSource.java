@@ -24,6 +24,7 @@ import org.apache.flink.api.common.eventtime.WatermarkStrategy;
 import org.apache.flink.api.common.serialization.DeserializationSchema;
 import org.apache.flink.api.common.typeinfo.TypeInformation;
 import org.apache.flink.api.connector.source.Boundedness;
+import org.apache.flink.configuration.KwaiOptions;
 import org.apache.flink.connector.kafka.source.KafkaSource;
 import org.apache.flink.connector.kafka.source.KafkaSourceBuilder;
 import org.apache.flink.connector.kafka.source.enumerator.initializer.NoStoppingOffsetsInitializer;
@@ -183,6 +184,8 @@ public class KafkaDynamicSource
 
     protected final boolean isEncrypted;
 
+    private final boolean disableChaining;
+
     @VisibleForTesting
     public KafkaDynamicSource(
             DataType physicalDataType,
@@ -221,7 +224,8 @@ public class KafkaDynamicSource
                 upsertMode,
                 tableIdentifier,
                 KafkaConnectorOptions.SOURCE_TYPE.defaultValue(),
-                KafkaConnectorOptions.KWAI_TOPIC_ENCRYPTED.defaultValue());
+                KafkaConnectorOptions.KWAI_TOPIC_ENCRYPTED.defaultValue(),
+                KwaiOptions.KWAI_KAFKA_SOURCE_OPERATOR_DISABLE_CHAINING.defaultValue());
     }
 
     public KafkaDynamicSource(
@@ -243,7 +247,8 @@ public class KafkaDynamicSource
             boolean upsertMode,
             String tableIdentifier,
             KafkaConnectorOptions.ScanSourceType scanSourceType,
-            boolean isEncrypted) {
+            boolean isEncrypted,
+            boolean disableChaining) {
         // Format attributes
         this.physicalDataType =
                 Preconditions.checkNotNull(
@@ -285,6 +290,7 @@ public class KafkaDynamicSource
         this.tableIdentifier = tableIdentifier;
         this.scanSourceType = scanSourceType;
         this.isEncrypted = isEncrypted;
+        this.disableChaining = disableChaining;
         LOG.info("Topics[{}] is encrypted = {}.", topics, isEncrypted);
     }
 
@@ -384,11 +390,17 @@ public class KafkaDynamicSource
                         upsertMode,
                         tableIdentifier,
                         scanSourceType,
-                        isEncrypted);
+                        isEncrypted,
+                        disableChaining);
         copy.producedDataType = producedDataType;
         copy.metadataKeys = metadataKeys;
         copy.watermarkStrategy = watermarkStrategy;
         return copy;
+    }
+
+    @Override
+    public boolean disableChaining() {
+        return disableChaining;
     }
 
     @Override

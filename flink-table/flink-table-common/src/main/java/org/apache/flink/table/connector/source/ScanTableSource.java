@@ -113,6 +113,19 @@ public interface ScanTableSource extends DynamicTableSource {
     }
 
     /**
+     * Returns whether this operator allows chaining with downstream operators.
+     *
+     * <p>Chaining combines multiple operators into a single task for performance optimization.
+     * However, if the parallelism of an operator in the chain changes, the entire chain may be
+     * restructured, which can lead to state incompatibility after chaining changes.
+     *
+     * @return {@code false} if chaining is allowed, {@code true} otherwise.
+     */
+    default boolean disableChaining() {
+        return false;
+    }
+
+    /**
      * Provides actual runtime implementation for reading the data.
      *
      * <p>There might exist different interfaces for runtime implementation which is why {@link

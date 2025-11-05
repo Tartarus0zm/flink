@@ -28,8 +28,10 @@ import org.apache.flink.configuration.ReadableConfig;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
 import org.apache.flink.streaming.api.functions.source.ParallelSourceFunction;
 import org.apache.flink.streaming.api.functions.source.SourceFunction;
+import org.apache.flink.streaming.api.operators.ChainingStrategy;
 import org.apache.flink.streaming.api.operators.StreamSource;
 import org.apache.flink.streaming.api.transformations.LegacySourceTransformation;
+import org.apache.flink.streaming.api.transformations.PhysicalTransformation;
 import org.apache.flink.table.api.config.TableConfigOptions;
 import org.apache.flink.table.connector.ProviderContext;
 import org.apache.flink.table.connector.source.DataStreamScanProvider;
@@ -108,6 +110,7 @@ public abstract class CommonExecTableSourceScan extends ExecNodeBase<RowData>
                 tableSource.getScanRuntimeProvider(ScanRuntimeProviderContext.INSTANCE);
         Optional<Integer> sourceParallelismOptional =
                 env.getConfiguration().getOptional(TableConfigOptions.SOURCE_PARALLELISM);
+        boolean disableChaining = tableSource.disableChaining();
 
         if (provider instanceof SourceFunctionProvider) {
             final SourceFunctionProvider sourceFunctionProvider = (SourceFunctionProvider) provider;
@@ -119,6 +122,10 @@ public abstract class CommonExecTableSourceScan extends ExecNodeBase<RowData>
                             sourceFunctionProvider.isBounded(),
                             meta.getName(),
                             outputTypeInfo);
+            if (transformation instanceof PhysicalTransformation && disableChaining) {
+                ((PhysicalTransformation) transformation)
+                        .setChainingStrategy(ChainingStrategy.NEVER);
+            }
             sourceParallelismOptional.ifPresent(transformation::setParallelism);
             return meta.fill(transformation);
         } else if (provider instanceof InputFormatProvider) {
@@ -128,6 +135,10 @@ public abstract class CommonExecTableSourceScan extends ExecNodeBase<RowData>
                     createInputFormatTransformation(
                             env, inputFormat, outputTypeInfo, meta.getName());
             sourceParallelismOptional.ifPresent(transformation::setParallelism);
+            if (transformation instanceof PhysicalTransformation && disableChaining) {
+                ((PhysicalTransformation) transformation)
+                        .setChainingStrategy(ChainingStrategy.NEVER);
+            }
             return meta.fill(transformation);
         } else if (provider instanceof SourceProvider) {
             final Source<RowData, ?, ?> source = ((SourceProvider) provider).createSource();
@@ -140,6 +151,10 @@ public abstract class CommonExecTableSourceScan extends ExecNodeBase<RowData>
                                     outputTypeInfo)
                             .getTransformation();
             sourceParallelismOptional.ifPresent(transformation::setParallelism);
+            if (transformation instanceof PhysicalTransformation && disableChaining) {
+                ((PhysicalTransformation) transformation)
+                        .setChainingStrategy(ChainingStrategy.NEVER);
+            }
             return meta.fill(transformation);
         } else if (provider instanceof DataStreamScanProvider) {
             Transformation<RowData> transformation =
@@ -149,6 +164,10 @@ public abstract class CommonExecTableSourceScan extends ExecNodeBase<RowData>
             meta.fill(transformation);
             transformation.setOutputType(outputTypeInfo);
             sourceParallelismOptional.ifPresent(transformation::setParallelism);
+            if (transformation instanceof PhysicalTransformation && disableChaining) {
+                ((PhysicalTransformation) transformation)
+                        .setChainingStrategy(ChainingStrategy.NEVER);
+            }
             return transformation;
         } else if (provider instanceof TransformationScanProvider) {
             final Transformation<RowData> transformation =
@@ -157,6 +176,10 @@ public abstract class CommonExecTableSourceScan extends ExecNodeBase<RowData>
             meta.fill(transformation);
             transformation.setOutputType(outputTypeInfo);
             sourceParallelismOptional.ifPresent(transformation::setParallelism);
+            if (transformation instanceof PhysicalTransformation && disableChaining) {
+                ((PhysicalTransformation) transformation)
+                        .setChainingStrategy(ChainingStrategy.NEVER);
+            }
             return transformation;
         } else {
             throw new UnsupportedOperationException(

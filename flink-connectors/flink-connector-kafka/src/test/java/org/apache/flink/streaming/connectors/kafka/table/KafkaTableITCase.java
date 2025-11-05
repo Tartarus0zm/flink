@@ -21,9 +21,11 @@ package org.apache.flink.streaming.connectors.kafka.table;
 import org.apache.flink.api.common.restartstrategy.RestartStrategies;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.CoreOptions;
+import org.apache.flink.configuration.KwaiOptions;
 import org.apache.flink.core.execution.JobClient;
 import org.apache.flink.core.execution.SavepointFormatType;
 import org.apache.flink.core.testutils.FlinkAssertions;
+import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.jobgraph.SavepointConfigOptions;
 import org.apache.flink.streaming.api.datastream.DataStream;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
@@ -198,6 +200,17 @@ public class KafkaTableITCase extends KafkaTableTestBase {
 
     @Test
     public void testKafkaSourceSinkWithBoundedSpecificOffsets() throws Exception {
+        testKafkaSourceSinkWithBoundedSpecificOffsetsInternal(false);
+    }
+
+    @Test
+    public void testKafkaSourceSinkWithBoundedSpecificOffsetsWithDisableChaining()
+            throws Exception {
+        testKafkaSourceSinkWithBoundedSpecificOffsetsInternal(true);
+    }
+
+    public void testKafkaSourceSinkWithBoundedSpecificOffsetsInternal(boolean disableChaining)
+            throws Exception {
         // we always use a different topic name for each parameterized topic,
         // in order to make sure the topic can be created.
         final String topic = "bounded_" + format + "_" + UUID.randomUUID();
@@ -216,6 +229,9 @@ public class KafkaTableITCase extends KafkaTableTestBase {
                                 + ") WITH (\n"
                                 + "  'connector' = '%s',\n"
                                 + "  'topic' = '%s',\n"
+                                + "  '"
+                                + KwaiOptions.KWAI_KAFKA_SOURCE_OPERATOR_DISABLE_CHAINING.key()
+                                + "' = '%s',\n"
                                 + "  'properties.bootstrap.servers' = '%s',\n"
                                 + "  'properties.group.id' = '%s',\n"
                                 + "  'scan.startup.mode' = 'earliest-offset',\n"
@@ -225,6 +241,7 @@ public class KafkaTableITCase extends KafkaTableTestBase {
                                 + ")\n",
                         KafkaDynamicTableFactory.IDENTIFIER,
                         topic,
+                        disableChaining,
                         bootstraps,
                         groupId,
                         formatOptions());
@@ -236,7 +253,16 @@ public class KafkaTableITCase extends KafkaTableTestBase {
                         Row.of(1, 1102, "behavior 1"),
                         Row.of(2, 1103, "behavior 2"),
                         Row.of(3, 1104, "behavior 3"));
-        tEnv.fromValues(values).insertInto("kafka").execute().await();
+        tEnv.fromValues(values).insertInto("kafka");
+
+        StreamGraph streamGraph = env.getStreamGraph();
+        JobGraph jobGraph = streamGraph.getJobGraph();
+        if (disableChaining) {
+            assertThat(jobGraph.getVertices()).hasSize(3);
+        } else {
+            assertThat(jobGraph.getVertices()).hasSize(2);
+        }
+        env.execute(streamGraph);
 
         // ---------- Consume stream from Kafka -------------------
 

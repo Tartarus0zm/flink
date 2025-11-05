@@ -23,6 +23,7 @@ import org.apache.flink.api.common.serialization.SerializationSchema;
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.configuration.ConfigOption;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.KwaiOptions;
 import org.apache.flink.configuration.ReadableConfig;
 import org.apache.flink.streaming.connectors.kafka.config.StartupMode;
 import org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOptionsUtil.BoundedOptions;
@@ -170,7 +171,8 @@ public class UpsertKafkaDynamicTableFactory
                 true,
                 context.getObjectIdentifier().asSummaryString(),
                 tableOptions.get(SOURCE_TYPE),
-                tableOptions.get(KWAI_TOPIC_ENCRYPTED));
+                tableOptions.get(KWAI_TOPIC_ENCRYPTED),
+                tableOptions.get(KwaiOptions.KWAI_KAFKA_SOURCE_OPERATOR_DISABLE_CHAINING));
     }
 
     @Override

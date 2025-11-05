@@ -46,6 +46,12 @@ public class KwaiOptions {
                     .defaultValue(true)
                     .withDescription("Whether to enable Kafka Source parallelism optimization.");
 
+    public static final ConfigOption<Boolean> KWAI_KAFKA_SOURCE_OPERATOR_DISABLE_CHAINING =
+            key("kwai.kafka.source.operator-chaining.disabled")
+                    .booleanType()
+                    .defaultValue(false)
+                    .withDescription("Whether to disable Kafka Source operator chaining.");
+
     public static final ConfigOption<Map<String, String>> KWAI_QINGTENG_DOMAIN_URL_MAP =
             ConfigOptions.key("kwai.qingteng.domain.url.map")
                     .mapType()

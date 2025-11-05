@@ -24,6 +24,7 @@ import org.apache.flink.api.common.serialization.SerializationSchema;
 import org.apache.flink.configuration.ConfigOption;
 import org.apache.flink.configuration.ConfigOptions;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.KwaiOptions;
 import org.apache.flink.configuration.ReadableConfig;
 import org.apache.flink.connector.base.DeliveryGuarantee;
 import org.apache.flink.connector.kafka.source.KafkaSourceOptions;
@@ -166,6 +167,7 @@ public class KafkaDynamicTableFactory
         options.add(SOURCE_TYPE);
         options.add(SINK_TYPE);
         options.add(PROPS_BOOTSTRAP_SERVERS);
+        options.add(KwaiOptions.KWAI_KAFKA_SOURCE_OPERATOR_DISABLE_CHAINING);
         return options;
     }
 
@@ -247,7 +249,8 @@ public class KafkaDynamicTableFactory
                 boundedOptions.boundedTimestampMillis,
                 context.getObjectIdentifier().asSummaryString(),
                 tableOptions.get(SOURCE_TYPE),
-                tableOptions.get(KWAI_TOPIC_ENCRYPTED));
+                tableOptions.get(KWAI_TOPIC_ENCRYPTED),
+                tableOptions.get(KwaiOptions.KWAI_KAFKA_SOURCE_OPERATOR_DISABLE_CHAINING));
     }
 
     @Override
@@ -441,7 +444,8 @@ public class KafkaDynamicTableFactory
             long endTimestampMillis,
             String tableIdentifier,
             KafkaConnectorOptions.ScanSourceType scanSourceType,
-            boolean isEncrypted) {
+            boolean isEncrypted,
+            boolean disableChaining) {
         return new KafkaDynamicSource(
                 physicalDataType,
                 keyDecodingFormat,
@@ -461,7 +465,8 @@ public class KafkaDynamicTableFactory
                 false,
                 tableIdentifier,
                 scanSourceType,
-                isEncrypted);
+                isEncrypted,
+                disableChaining);
     }
 
     protected KafkaDynamicSink createKafkaTableSink(
