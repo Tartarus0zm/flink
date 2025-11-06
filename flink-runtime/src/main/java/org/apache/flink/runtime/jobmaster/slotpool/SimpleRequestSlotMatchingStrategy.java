@@ -18,13 +18,14 @@
 
 package org.apache.flink.runtime.jobmaster.slotpool;
 
-import org.apache.flink.runtime.jobmaster.SlotRequestId;
+import org.apache.flink.runtime.clusterframework.types.AllocationID;
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
 
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Iterator;
 import java.util.LinkedList;
-import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -34,11 +35,11 @@ import java.util.Set;
 public enum SimpleRequestSlotMatchingStrategy implements RequestSlotMatchingStrategy {
     INSTANCE;
 
-    private static final List<Set<SlotRequestId>> slotArrangements = new ArrayList<>();
-
     @Override
     public Collection<RequestSlotMatch> matchRequestsAndSlots(
-            Collection<? extends PhysicalSlot> slots, Collection<PendingRequest> pendingRequests) {
+            Collection<? extends PhysicalSlot> slots,
+            Collection<PendingRequest> pendingRequests,
+            Map<ResourceID, Set<AllocationID>> slotsPerTaskExecutor) {
         final Collection<RequestSlotMatch> resultingMatches = new ArrayList<>();
 
         // if pendingRequests has a special order, then let's preserve it
@@ -58,16 +59,6 @@ public enum SimpleRequestSlotMatchingStrategy implements RequestSlotMatchingStra
         }
 
         return resultingMatches;
-    }
-
-    @Override
-    public void notifySlotArrangementAdvice(List<Set<SlotRequestId>> slotArrangement) {
-        slotArrangements.addAll(slotArrangement);
-    }
-
-    @Override
-    public void notifyDeleteSlotArrangementAdvice(Set<SlotRequestId> slotArrangement) {
-        slotArrangements.remove(slotArrangement);
     }
 
     @Override

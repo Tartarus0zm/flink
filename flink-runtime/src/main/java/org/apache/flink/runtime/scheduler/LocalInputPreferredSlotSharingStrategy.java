@@ -28,11 +28,7 @@ import org.apache.flink.runtime.scheduler.adapter.DefaultExecutionTopology;
 import org.apache.flink.runtime.scheduler.strategy.ConsumedPartitionGroup;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 import org.apache.flink.runtime.scheduler.strategy.SchedulingExecutionVertex;
-import org.apache.flink.runtime.scheduler.strategy.SchedulingPipelinedRegion;
 import org.apache.flink.runtime.scheduler.strategy.SchedulingTopology;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -58,83 +54,25 @@ import static org.apache.flink.util.Preconditions.checkState;
 class LocalInputPreferredSlotSharingStrategy
         implements SlotSharingStrategy, SchedulingTopologyListener {
 
-    private static final Logger log =
-            LoggerFactory.getLogger(LocalInputPreferredSlotSharingStrategy.class);
     private final Map<ExecutionVertexID, ExecutionSlotSharingGroup> executionSlotSharingGroupMap;
 
     private final Set<SlotSharingGroup> logicalSlotSharingGroups;
 
     private final Set<CoLocationGroup> coLocationGroups;
 
-    private List<Set<ExecutionSlotSharingGroup>> essgGroupByTM;
-
-    private final int numSlotsPerTaskManager;
-
     @VisibleForTesting
     LocalInputPreferredSlotSharingStrategy(
             final SchedulingTopology topology,
             final Set<SlotSharingGroup> logicalSlotSharingGroups,
             final Set<CoLocationGroup> coLocationGroups) {
-        this(topology, logicalSlotSharingGroups, coLocationGroups, 1);
-    }
-
-    LocalInputPreferredSlotSharingStrategy(
-            final SchedulingTopology topology,
-            final Set<SlotSharingGroup> logicalSlotSharingGroups,
-            final Set<CoLocationGroup> coLocationGroups,
-            final int numSlotsPerTaskManager) {
-
         this.logicalSlotSharingGroups = checkNotNull(logicalSlotSharingGroups);
         this.coLocationGroups = checkNotNull(coLocationGroups);
-        this.numSlotsPerTaskManager = numSlotsPerTaskManager;
 
         this.executionSlotSharingGroupMap =
                 new ExecutionSlotSharingGroupBuilder(
-                                topology,
-                                logicalSlotSharingGroups,
-                                coLocationGroups,
-                                numSlotsPerTaskManager)
+                                topology, logicalSlotSharingGroups, coLocationGroups)
                         .build();
-        this.essgGroupByTM = initEssgGroupByTM(topology);
         topology.registerSchedulingTopologyListener(this);
-    }
-
-    private List<Set<ExecutionSlotSharingGroup>> initEssgGroupByTM(
-            final SchedulingTopology topology) {
-        List<Set<ExecutionSlotSharingGroup>> essgGroupByTM = new ArrayList<>();
-        Set<ExecutionSlotSharingGroup> visitedExecutionSlotSharingGroups = new HashSet<>();
-        int index = 0;
-        for (SchedulingPipelinedRegion pipelinedRegion : topology.getAllPipelinedRegions()) {
-            log.debug("PipelinedRegion: {}", index++);
-            Set<ExecutionSlotSharingGroup> pipelineExecutionSlotSharingGroups = new HashSet<>();
-            for (SchedulingExecutionVertex schedulingExecutionVertex :
-                    pipelinedRegion.getVertices()) {
-                ExecutionSlotSharingGroup executionSlotSharingGroup =
-                        executionSlotSharingGroupMap.get(schedulingExecutionVertex.getId());
-                log.debug("ExecutionSlotSharingGroup: {}", executionSlotSharingGroup);
-                if (visitedExecutionSlotSharingGroups.contains(executionSlotSharingGroup)) {
-                    // Skip visited ExecutionSlotSharingGroup.
-                    continue;
-                }
-
-                visitedExecutionSlotSharingGroups.add(executionSlotSharingGroup);
-                pipelineExecutionSlotSharingGroups.add(executionSlotSharingGroup);
-            }
-
-            log.debug("PipelineExecutionSlotSharingGroups: {}", pipelineExecutionSlotSharingGroups);
-
-            if (pipelineExecutionSlotSharingGroups.size() != numSlotsPerTaskManager) {
-                log.warn(
-                        "Cancel advise essg deployment for the number of pipeline ExecutionSlotSharingGroups "
-                                + "is not equal to the number of slots per task manager. {}",
-                        pipelineExecutionSlotSharingGroups);
-                essgGroupByTM.clear();
-                break;
-            }
-            essgGroupByTM.add(pipelineExecutionSlotSharingGroups);
-        }
-
-        return essgGroupByTM;
     }
 
     @Override
@@ -149,8 +87,9 @@ class LocalInputPreferredSlotSharingStrategy
     }
 
     @Override
-    public List<Set<ExecutionSlotSharingGroup>> getExecutionSlotSharingGroupsByTaskManager() {
-        return Collections.unmodifiableList(essgGroupByTM);
+    public Map<ExecutionSlotSharingGroup, LogicalTaskManagerDeployment>
+            getExecutionSlotSharingGroupsByTaskManager() {
+        return Collections.emptyMap();
     }
 
     @Override
@@ -159,10 +98,7 @@ class LocalInputPreferredSlotSharingStrategy
 
         final Map<ExecutionVertexID, ExecutionSlotSharingGroup> newMap =
                 new LocalInputPreferredSlotSharingStrategy.ExecutionSlotSharingGroupBuilder(
-                                schedulingTopology,
-                                logicalSlotSharingGroups,
-                                coLocationGroups,
-                                numSlotsPerTaskManager)
+                                schedulingTopology, logicalSlotSharingGroups, coLocationGroups)
                         .build();
 
         for (ExecutionVertexID vertexId : newMap.keySet()) {
@@ -177,9 +113,6 @@ class LocalInputPreferredSlotSharingStrategy
                         "Existing ExecutionSlotSharingGroups are changed after topology update");
             }
         }
-
-        essgGroupByTM = initEssgGroupByTM(schedulingTopology);
-        log.info("EssgGroupByTM reset because topology updated {}", essgGroupByTM);
     }
 
     static class Factory implements SlotSharingStrategy.Factory {
@@ -191,7 +124,7 @@ class LocalInputPreferredSlotSharingStrategy
                 final int numSlotsPerTaskManager) {
 
             return new LocalInputPreferredSlotSharingStrategy(
-                    topology, logicalSlotSharingGroups, coLocationGroups, numSlotsPerTaskManager);
+                    topology, logicalSlotSharingGroups, coLocationGroups);
         }
     }
 
@@ -246,16 +179,12 @@ class LocalInputPreferredSlotSharingStrategy
         private final Map<ConsumedPartitionGroup, LinkedHashSet<ExecutionSlotSharingGroup>>
                 candidateGroupsForConsumedPartitionGroup;
 
-        private final int numSlotsPerTaskManager;
-
         private ExecutionSlotSharingGroupBuilder(
                 final SchedulingTopology topology,
                 final Set<SlotSharingGroup> logicalSlotSharingGroups,
-                final Set<CoLocationGroup> coLocationGroups,
-                final int numSlotsPerTaskManager) {
+                final Set<CoLocationGroup> coLocationGroups) {
 
             this.topology = checkNotNull(topology);
-            this.numSlotsPerTaskManager = numSlotsPerTaskManager;
 
             this.slotSharingGroupMap = new HashMap<>();
             for (SlotSharingGroup slotSharingGroup : logicalSlotSharingGroups) {

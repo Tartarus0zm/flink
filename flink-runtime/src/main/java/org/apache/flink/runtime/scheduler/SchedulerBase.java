@@ -209,6 +209,8 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
     private CompletedCheckpointStore completedCheckpointStore;
     private AtomicInteger runningTasksCounter = null;
 
+    protected final Configuration jobMasterConfiguration;
+
     public SchedulerBase(
             final Logger log,
             final JobGraph jobGraph,
@@ -293,6 +295,7 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
 
         this.alwaysRestartTaskManager =
                 jobMasterConfiguration.get(GREYSCALE_UPDATE_FORCE_RESTART_WORKER);
+        this.jobMasterConfiguration = jobMasterConfiguration;
     }
 
     private void shutDownCheckpointServices(JobStatus jobStatus) {

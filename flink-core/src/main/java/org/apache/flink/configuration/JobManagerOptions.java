@@ -483,11 +483,20 @@ public class JobManagerOptions {
                                             text("'task-balance': kwai task balance scheduling."))
                                     .build());
 
+    /** Whether preferred scheduling small region in local affinity schedule strategy. */
+    public static final ConfigOption<Boolean> LOCAL_PREFERRED_STRATEGY_SMALL_REGION_PREFERRED =
+            key("jobmanager.default-scheduler.local-preferred.small-region-preferred")
+                    .booleanType()
+                    .defaultValue(false)
+                    .withDescription(
+                            "Whether to prefer small region for local affinity scheduling.");
+
     /** The scheduling strategy type is used to schedule tasks. */
     public enum ScheduleStrategy {
         DEFAULT("default"),
         LEGACY("legacy"),
-        TASK_BALANCE("task-balance");
+        TASK_BALANCE("task-balance"),
+        LOCAL_PREFER_TASK_BALANCE("local-prefer-balance");
 
         private final String config;
 

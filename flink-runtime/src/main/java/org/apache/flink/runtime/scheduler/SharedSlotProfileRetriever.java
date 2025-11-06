@@ -32,13 +32,11 @@ interface SharedSlotProfileRetriever {
      *
      * @param executionSlotSharingGroup executions sharing the slot.
      * @param physicalSlotResourceProfile {@link ResourceProfile} of the slot.
-     * @param slotAdvice
      * @return {@link SlotProfile} to allocate for the {@code executionSlotSharingGroup}.
      */
     SlotProfile getSlotProfile(
             ExecutionSlotSharingGroup executionSlotSharingGroup,
-            ResourceProfile physicalSlotResourceProfile,
-            boolean slotAdvice);
+            ResourceProfile physicalSlotResourceProfile);
 
     @FunctionalInterface
     interface SharedSlotProfileRetrieverFactory {

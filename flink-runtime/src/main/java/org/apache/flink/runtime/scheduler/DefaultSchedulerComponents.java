@@ -139,6 +139,15 @@ public class DefaultSchedulerComponents {
                                 new TaskBalanceSlotSharingStrategy.Factory());
                 break;
             case DEFAULT:
+            case LOCAL_PREFER_TASK_BALANCE:
+                allocatorFactory =
+                        new SlotSharingExecutionSlotAllocatorFactory(
+                                physicalSlotProvider,
+                                jobType == JobType.STREAMING,
+                                bulkChecker,
+                                slotRequestTimeout,
+                                new LocalPreferTaskBalanceSlotSharingStrategy.Factory());
+                break;
             case LEGACY:
             default:
                 allocatorFactory =

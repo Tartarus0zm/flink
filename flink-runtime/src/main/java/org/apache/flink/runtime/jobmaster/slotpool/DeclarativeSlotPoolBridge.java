@@ -47,7 +47,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -233,69 +232,126 @@ public class DeclarativeSlotPoolBridge extends DeclarativeSlotPoolService implem
     }
 
     @Override
-    protected void onReleaseTaskManager(ResourceCounter previouslyFulfilledRequirement) {
+    protected void onReleaseTaskManager(
+            ResourceCounter previouslyFulfilledRequirement, ResourceID resourceID) {
         getDeclarativeSlotPool().decreaseResourceRequirementsBy(previouslyFulfilledRequirement);
+        requestSlotMatchingStrategy.notifyTaskManagerReleased(resourceID);
     }
 
     @VisibleForTesting
     void newSlotsAreAvailable(Collection<? extends PhysicalSlot> newSlots) {
+        log.debug("Received new available slots: {}", newSlots);
+
         Set<PendingRequest> pendingRequestsToMatch = new LinkedHashSet<>(pendingRequests.values());
-        HashSet<? extends PhysicalSlot> newFreeSlots = new HashSet<>(newSlots);
+        Set<PhysicalSlot> availableSlots =
+                getDeclarativeSlotPool().getFreeSlotInfoTracker().getFreeSlotsInformation().stream()
+                        .filter(slotInfo -> slotInfo instanceof PhysicalSlot)
+                        .map(slotInfo -> (PhysicalSlot) slotInfo)
+                        .collect(Collectors.toSet());
         final Collection<RequestSlotMatchingStrategy.RequestSlotMatch> requestSlotMatches =
                 requestSlotMatchingStrategy.matchRequestsAndSlots(
-                        newFreeSlots, pendingRequestsToMatch);
+                        availableSlots,
+                        pendingRequestsToMatch,
+                        new HashMap<>(getDeclarativeSlotPool().getSlotsPerTaskExecutor()));
 
-        processMatchedSlots(requestSlotMatches);
+        processMatchedSlots(requestSlotMatches, availableSlots, pendingRequestsToMatch);
 
-        // Delete already matched slots.
-        for (RequestSlotMatchingStrategy.RequestSlotMatch match : requestSlotMatches) {
-            newFreeSlots.remove(match.getSlot());
-            pendingRequestsToMatch.remove(match.getPendingRequest());
-        }
+        scheduleRetryMatchSlotsWithDeleay(availableSlots, pendingRequestsToMatch);
+    }
 
-        if (!newFreeSlots.isEmpty() && !pendingRequestsToMatch.isEmpty()) {
+    private void scheduleRetryMatchSlotsWithDeleay(
+            Set<PhysicalSlot> availableSlots, Set<PendingRequest> pendingRequestsToMatch) {
+        if (!availableSlots.isEmpty()
+                && requestSlotMatchingStrategy
+                        instanceof PreArrangementRequestSlotMatchingStrategy) {
             Preconditions.checkNotNull(
                     componentMainThreadExecutor,
                     "The component main thread executor cannot be null when enable slot advice.");
+
             log.debug(
                     "New free slots available {}, but not matching requests {}. Will try to match them in {} ms.",
-                    newFreeSlots,
+                    availableSlots,
                     pendingRequestsToMatch,
                     slotMatchTimeout);
             componentMainThreadExecutor.schedule(
                     () -> {
-                        pendingRequestsToMatch.removeIf(
-                                pendingRequest ->
-                                        !pendingRequests.containsKey(
-                                                pendingRequest.getSlotRequestId()));
-                        newFreeSlots.removeIf(
-                                slot ->
-                                        !getDeclarativeSlotPool()
-                                                .containsFreeSlot(slot.getAllocationId()));
+                        retryMatchSlotsAfterTimeout(availableSlots);
 
-                        if (newFreeSlots.isEmpty() || pendingRequestsToMatch.isEmpty()) {
-                            return;
+                        if (!availableSlots.isEmpty()) {
+                            // Until availableSlots is empty to avoid pending request is empty
+                            scheduleRetryMatchSlotsWithDeleay(
+                                    availableSlots, pendingRequestsToMatch);
                         }
-
-                        log.info(
-                                "Retry match free slots {} pending requests {} after timeout {} by SimpleRequestSlotMatchingStrategy",
-                                newFreeSlots,
-                                pendingRequestsToMatch,
-                                slotMatchTimeout);
-                        Collection<RequestSlotMatchingStrategy.RequestSlotMatch>
-                                requestSlotMatchesAfterTimeout =
-                                        SimpleRequestSlotMatchingStrategy.INSTANCE
-                                                .matchRequestsAndSlots(
-                                                        newFreeSlots, pendingRequestsToMatch);
-                        processMatchedSlots(requestSlotMatchesAfterTimeout);
                     },
                     slotMatchTimeout.toMillis(),
                     TimeUnit.MILLISECONDS);
         }
     }
 
+    private void retryMatchSlotsAfterTimeout(Set<PhysicalSlot> availableSlots) {
+        assertRunningInMainThread();
+        Set<PendingRequest> pendingRequestsToMatchAfterTimeout =
+                new LinkedHashSet<>(pendingRequests.values());
+        availableSlots.removeIf(
+                slot -> !getDeclarativeSlotPool().containsFreeSlot(slot.getAllocationId()));
+
+        if (availableSlots.isEmpty()) {
+            return;
+        }
+
+        log.info(
+                "{} Retry match free slots {} pending requests {} after timeout {}",
+                requestSlotMatchingStrategy,
+                availableSlots,
+                pendingRequestsToMatchAfterTimeout,
+                slotMatchTimeout);
+
+        // Avoid slots offered but no slot requests
+        Collection<RequestSlotMatchingStrategy.RequestSlotMatch> requestSlotMatchesAfterTimeout =
+                requestSlotMatchingStrategy.matchRequestsAndSlots(
+                        availableSlots,
+                        pendingRequestsToMatchAfterTimeout,
+                        new HashMap<>(getDeclarativeSlotPool().getSlotsPerTaskExecutor()));
+
+        log.info(
+                "{} RequestSlotMatch {} after timeout",
+                requestSlotMatchingStrategy,
+                requestSlotMatchesAfterTimeout);
+        processMatchedSlots(
+                requestSlotMatchesAfterTimeout, availableSlots, pendingRequestsToMatchAfterTimeout);
+
+        // Fallback strategy
+        if (!availableSlots.isEmpty() && !pendingRequestsToMatchAfterTimeout.isEmpty()) {
+            log.info(
+                    "Fallback strategy {} try match free slots {} pending requests {} after timeout",
+                    PreferredAllocationRequestSlotMatchingStrategy.INSTANCE,
+                    availableSlots,
+                    pendingRequestsToMatchAfterTimeout);
+            Collection<RequestSlotMatchingStrategy.RequestSlotMatch>
+                    fallbackRequestSlotMatchesAfterTimeout =
+                            PreferredAllocationRequestSlotMatchingStrategy.INSTANCE
+                                    .matchRequestsAndSlots(
+                                            availableSlots,
+                                            pendingRequestsToMatchAfterTimeout,
+                                            new HashMap<>(
+                                                    getDeclarativeSlotPool()
+                                                            .getSlotsPerTaskExecutor()));
+
+            log.info(
+                    "Fallback strategy {} RequestSlotMatch {} after timeout",
+                    requestSlotMatchingStrategy,
+                    requestSlotMatchesAfterTimeout);
+            processMatchedSlots(
+                    fallbackRequestSlotMatchesAfterTimeout,
+                    availableSlots,
+                    pendingRequestsToMatchAfterTimeout);
+        }
+    }
+
     private void processMatchedSlots(
-            Collection<RequestSlotMatchingStrategy.RequestSlotMatch> requestSlotMatches) {
+            Collection<RequestSlotMatchingStrategy.RequestSlotMatch> requestSlotMatches,
+            Set<PhysicalSlot> availableSlots,
+            Set<PendingRequest> pendingRequestsToMatch) {
         for (RequestSlotMatchingStrategy.RequestSlotMatch match : requestSlotMatches) {
             final PendingRequest pendingRequest = match.getPendingRequest();
             final PhysicalSlot slot = match.getSlot();
@@ -321,6 +377,12 @@ public class DeclarativeSlotPoolBridge extends DeclarativeSlotPoolService implem
 
             Preconditions.checkState(
                     pendingRequest.fulfill(slot), "Pending requests must be fulfillable.");
+        }
+
+        // Delete already matched slots.
+        for (RequestSlotMatchingStrategy.RequestSlotMatch match : requestSlotMatches) {
+            availableSlots.remove(match.getSlot());
+            pendingRequestsToMatch.remove(match.getPendingRequest());
         }
     }
 

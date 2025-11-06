@@ -32,6 +32,7 @@ import org.apache.flink.runtime.util.ResourceCounter;
 import javax.annotation.Nullable;
 
 import java.util.Collection;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -146,6 +147,13 @@ public interface DeclarativeSlotPool {
      * @return collection of slot information
      */
     Collection<? extends SlotInfo> getAllSlotsInformation();
+
+    /**
+     * Returns the allocated slots per taskexecutor.
+     *
+     * @return map of per taskexecutor slots
+     */
+    Map<ResourceID, Set<AllocationID>> getSlotsPerTaskExecutor();
 
     /**
      * Checks whether the slot pool contains a slot with the given {@link AllocationID} and if it is

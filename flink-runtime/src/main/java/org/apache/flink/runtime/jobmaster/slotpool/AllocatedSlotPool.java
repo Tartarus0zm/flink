@@ -138,9 +138,7 @@ public interface AllocatedSlotPool {
      *
      * @return the key-value represented taskManagers and allocated slots set.
      */
-    default Map<ResourceID, Set<AllocationID>> getSlotsPerTaskExecutor() {
-        throw new UnsupportedOperationException();
-    }
+    Map<ResourceID, Set<AllocationID>> getSlotsPerTaskExecutor();
 
     /** Information about a free slot. */
     interface FreeSlotInfo {

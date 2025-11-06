@@ -60,7 +60,6 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -103,11 +102,6 @@ class SlotSharingExecutionSlotAllocator implements ExecutionSlotAllocator {
 
     private final Function<ExecutionVertexID, ResourceProfile> resourceProfileRetriever;
 
-    private final RequestSlotMatchingStrategy requestSlotMatchingStrategy;
-
-    // Indicates whether enable slot advice.
-    private Boolean slotAdvice;
-
     private final ComponentMainThreadExecutor mainThreadExecutor;
 
     SlotSharingExecutionSlotAllocator(
@@ -129,10 +123,15 @@ class SlotSharingExecutionSlotAllocator implements ExecutionSlotAllocator {
         this.resourceProfileRetriever = checkNotNull(resourceProfileRetriever);
         this.mainThreadExecutor = checkNotNull(mainThreadExecutor);
         this.sharedSlots = new IdentityHashMap<>();
-        this.requestSlotMatchingStrategy = requestSlotMatchingStrategy;
 
         this.slotProvider.disableBatchSlotRequestTimeoutCheck();
-        this.slotAdvice = null;
+        Map<ExecutionSlotSharingGroup, LogicalTaskManagerDeployment>
+                executionSlotSharingGroupsByTaskManager =
+                        slotSharingStrategy.getExecutionSlotSharingGroupsByTaskManager();
+        if (!CollectionUtil.isNullOrEmpty(executionSlotSharingGroupsByTaskManager)) {
+            requestSlotMatchingStrategy.notifySlotArrangementAdvice(
+                    executionSlotSharingGroupsByTaskManager);
+        }
     }
 
     @Override
@@ -164,47 +163,6 @@ class SlotSharingExecutionSlotAllocator implements ExecutionSlotAllocator {
                                                 vertexIdToExecutionId.get(
                                                         vertexAssignment.getExecutionVertexId()),
                                                 vertexAssignment.getLogicalSlotFuture())));
-    }
-
-    /**
-     * Get the advice of slot arrangement in perspective of TaskManager.
-     *
-     * @return a list of slot set which indicate the containing slot should be deployed in the same
-     *     TaskManager
-     */
-    public List<Set<SlotRequestId>> getSlotArrangementAdvice(
-            Map<ExecutionSlotSharingGroup, SlotRequestId> requestToGroup) {
-        List<Set<ExecutionSlotSharingGroup>> essgsByTM =
-                slotSharingStrategy.getExecutionSlotSharingGroupsByTaskManager();
-        if (CollectionUtil.isNullOrEmpty(essgsByTM)
-                || requestToGroup.size() != essgsByTM.get(0).size()) {
-            LOG.debug(
-                    "The execution slot sharing groups size {} is empty or num slot per taskmanager {}"
-                            + " not equal to the number of slots requested {}, requestToGroup {}",
-                    essgsByTM.size(),
-                    essgsByTM.get(0).size(),
-                    requestToGroup.size(),
-                    requestToGroup);
-            return new ArrayList<>();
-        }
-
-        // Now same as requestToGroup.values()
-        List<Set<SlotRequestId>> slotArrangementAdvice =
-                essgsByTM.stream()
-                        .map(
-                                groupSet ->
-                                        groupSet.stream()
-                                                .filter(requestToGroup::containsKey)
-                                                .map(requestToGroup::get)
-                                                .filter(Objects::nonNull)
-                                                .collect(Collectors.toSet()))
-                        .filter(set -> !set.isEmpty())
-                        .collect(Collectors.toList());
-        LOG.debug(
-                "Slot arrangement advice: {}, scheduling groups: {}",
-                slotArrangementAdvice,
-                requestToGroup.values());
-        return slotArrangementAdvice;
     }
 
     /**
@@ -435,7 +393,7 @@ class SlotSharingExecutionSlotAllocator implements ExecutionSlotAllocator {
                 slotRequestIds.add(physicalSlotRequestId);
                 SlotProfile slotProfile =
                         sharedSlotProfileRetriever.getSlotProfile(
-                                new ExecutionSlotSharingGroup(), resource, false);
+                                new ExecutionSlotSharingGroup(), resource);
                 physicalSlotRequests.add(
                         new PhysicalSlotRequest(
                                 physicalSlotRequestId,
@@ -669,40 +627,26 @@ class SlotSharingExecutionSlotAllocator implements ExecutionSlotAllocator {
 
         List<PhysicalSlotRequest> slotRequests = new ArrayList<>();
         Map<ExecutionSlotSharingGroup, SharedSlot> allocatedSlots = new HashMap<>();
-        Map<ExecutionSlotSharingGroup, SlotRequestId> groupToSlotRequest = new HashMap<>();
 
         Map<SlotRequestId, ExecutionSlotSharingGroup> requestToGroup = new HashMap<>();
         Map<SlotRequestId, ResourceProfile> requestToPhysicalResources = new HashMap<>();
 
-        if (slotAdvice == null) {
-            slotAdvice =
-                    !slotSharingStrategy.getExecutionSlotSharingGroupsByTaskManager().isEmpty();
-        }
-
         for (ExecutionSlotSharingGroup group : executionSlotSharingGroups) {
-            SlotRequestId physicalSlotRequestId = new SlotRequestId();
+            SlotRequestId physicalSlotRequestId = new SlotRequestId(group);
             ResourceProfile physicalSlotResourceProfile = getPhysicalSlotResourceProfile(group);
             SlotProfile slotProfile =
-                    sharedSlotProfileRetriever.getSlotProfile(
-                            group, physicalSlotResourceProfile, slotAdvice);
+                    sharedSlotProfileRetriever.getSlotProfile(group, physicalSlotResourceProfile);
             PhysicalSlotRequest request =
                     new PhysicalSlotRequest(
                             physicalSlotRequestId, slotProfile, slotWillBeOccupiedIndefinitely);
             slotRequests.add(request);
-            groupToSlotRequest.put(group, physicalSlotRequestId);
             requestToGroup.put(physicalSlotRequestId, group);
             requestToPhysicalResources.put(physicalSlotRequestId, physicalSlotResourceProfile);
         }
 
-        if (slotAdvice) {
-            // Notify slot arrangement advice before allocate slots.
-            requestSlotMatchingStrategy.notifySlotArrangementAdvice(
-                    getSlotArrangementAdvice(groupToSlotRequest));
-        }
         Map<SlotRequestId, CompletableFuture<PhysicalSlotRequest.Result>> allocateResult =
                 slotProvider.allocatePhysicalSlots(slotRequests);
 
-        Set<SlotRequestId> completedSlotRequests = new HashSet<>();
         allocateResult.forEach(
                 (slotRequestId, resultCompletableFuture) -> {
                     ExecutionSlotSharingGroup group = requestToGroup.get(slotRequestId);
@@ -720,18 +664,7 @@ class SlotSharingExecutionSlotAllocator implements ExecutionSlotAllocator {
                     allocatedSlots.put(group, slot);
                     Preconditions.checkState(!sharedSlots.containsKey(group));
                     sharedSlots.put(group, slot);
-                    if (physicalSlotFuture.isDone()) {
-                        completedSlotRequests.add(slotRequestId);
-                    }
                 });
-        // Remove the slot request matched by free slot.
-        if (!completedSlotRequests.isEmpty()) {
-            LOG.info(
-                    "Slot requests {} are allocated by free slots with SlotSelectionStrategy, groups {}.",
-                    completedSlotRequests,
-                    requestToGroup);
-            requestSlotMatchingStrategy.notifyDeleteSlotArrangementAdvice(completedSlotRequests);
-        }
 
         return allocatedSlots;
     }

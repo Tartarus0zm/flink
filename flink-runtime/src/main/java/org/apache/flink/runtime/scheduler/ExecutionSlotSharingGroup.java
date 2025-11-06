@@ -19,11 +19,13 @@
 package org.apache.flink.runtime.scheduler;
 
 import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
+import org.apache.flink.runtime.instance.InstanceID;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 import org.apache.flink.util.Preconditions;
 
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 
 /** Represents execution vertices that will run the same shared slot. */
@@ -33,8 +35,13 @@ public class ExecutionSlotSharingGroup {
 
     private ResourceProfile resourceProfile = ResourceProfile.UNKNOWN;
 
-    ExecutionSlotSharingGroup() {
+    private int index;
+
+    private final InstanceID instanceID;
+
+    public ExecutionSlotSharingGroup() {
         this.executionVertexIds = new HashSet<>();
+        this.instanceID = new InstanceID();
     }
 
     void addVertex(final ExecutionVertexID executionVertexId) {
@@ -45,6 +52,10 @@ public class ExecutionSlotSharingGroup {
         this.resourceProfile = Preconditions.checkNotNull(resourceProfile);
     }
 
+    void setIndex(int index) {
+        this.index = index;
+    }
+
     ResourceProfile getResourceProfile() {
         return resourceProfile;
     }
@@ -53,10 +64,30 @@ public class ExecutionSlotSharingGroup {
         return Collections.unmodifiableSet(executionVertexIds);
     }
 
+    int getIndex() {
+        return index;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (o == null || getClass() != o.getClass()) {
+            return false;
+        }
+        ExecutionSlotSharingGroup that = (ExecutionSlotSharingGroup) o;
+        return Objects.equals(instanceID, that.instanceID);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hashCode(instanceID);
+    }
+
     @Override
     public String toString() {
         return "ExecutionSlotSharingGroup{"
-                + "executionVertexIds="
+                + "index="
+                + index
+                + ", executionVertexIds="
                 + executionVertexIds
                 + ", resourceProfile="
                 + resourceProfile

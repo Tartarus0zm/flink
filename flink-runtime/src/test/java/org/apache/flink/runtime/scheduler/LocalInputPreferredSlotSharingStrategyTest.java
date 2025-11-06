@@ -31,7 +31,6 @@ import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobmanager.scheduler.CoLocationGroup;
 import org.apache.flink.runtime.jobmanager.scheduler.CoLocationGroupImpl;
 import org.apache.flink.runtime.jobmanager.scheduler.SlotSharingGroup;
-import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 import org.apache.flink.runtime.scheduler.strategy.SchedulingTopology;
 import org.apache.flink.runtime.scheduler.strategy.TestingSchedulingExecutionVertex;
 import org.apache.flink.runtime.scheduler.strategy.TestingSchedulingTopology;
@@ -51,7 +50,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.stream.Collectors;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
@@ -150,144 +148,6 @@ public class LocalInputPreferredSlotSharingStrategyTest extends TestLogger {
         assertThat(
                 strategy.getExecutionSlotSharingGroup(ev23.getId()).getExecutionVertexIds(),
                 containsInAnyOrder(ev12.getId(), ev23.getId()));
-    }
-
-    @Test
-    public void testInputLocalityIsRespectedWithRescaleEdge_1SourceNSink() {
-        final TestingSchedulingTopology topology = new TestingSchedulingTopology();
-
-        final TestingSchedulingExecutionVertex ev11 =
-                topology.newExecutionVertex(JOB_VERTEX_ID_1, 0);
-        final TestingSchedulingExecutionVertex ev12 =
-                topology.newExecutionVertex(JOB_VERTEX_ID_1, 1);
-
-        final TestingSchedulingExecutionVertex ev21 =
-                topology.newExecutionVertex(JOB_VERTEX_ID_2, 0);
-        final TestingSchedulingExecutionVertex ev22 =
-                topology.newExecutionVertex(JOB_VERTEX_ID_2, 1);
-        final TestingSchedulingExecutionVertex ev23 =
-                topology.newExecutionVertex(JOB_VERTEX_ID_2, 2);
-        final TestingSchedulingExecutionVertex ev24 =
-                topology.newExecutionVertex(JOB_VERTEX_ID_2, 3);
-        final TestingSchedulingExecutionVertex ev25 =
-                topology.newExecutionVertex(JOB_VERTEX_ID_2, 4);
-        final TestingSchedulingExecutionVertex ev26 =
-                topology.newExecutionVertex(JOB_VERTEX_ID_2, 5);
-
-        topology.connect(ev11, ev21);
-        topology.connect(ev11, ev22);
-        topology.connect(ev11, ev23);
-        topology.connect(ev12, ev24);
-        topology.connect(ev12, ev25);
-        topology.connect(ev12, ev26);
-
-        final SlotSharingStrategy strategy =
-                new LocalInputPreferredSlotSharingStrategy(
-                        topology, slotSharingGroups, Collections.emptySet(), 3);
-
-        List<Set<ExecutionSlotSharingGroup>> executionSlotSharingGroupsByTaskManager =
-                strategy.getExecutionSlotSharingGroupsByTaskManager();
-
-        assertThat(executionSlotSharingGroupsByTaskManager, hasSize(2));
-        assertThat(executionSlotSharingGroupsByTaskManager.get(0), hasSize(3));
-        assertThat(executionSlotSharingGroupsByTaskManager.get(1), hasSize(3));
-
-        Set<ExecutionVertexID> tm1Vertices =
-                executionSlotSharingGroupsByTaskManager.get(0).stream()
-                        .flatMap(group -> group.getExecutionVertexIds().stream())
-                        .collect(Collectors.toSet());
-        assertThat(tm1Vertices, hasSize(4));
-
-        Set<ExecutionVertexID> tm2Vertices =
-                executionSlotSharingGroupsByTaskManager.get(1).stream()
-                        .flatMap(group -> group.getExecutionVertexIds().stream())
-                        .collect(Collectors.toSet());
-        assertThat(tm2Vertices, hasSize(4));
-
-        if (tm1Vertices.contains(ev11.getId())) {
-            assertThat(
-                    tm1Vertices,
-                    containsInAnyOrder(ev11.getId(), ev21.getId(), ev22.getId(), ev23.getId()));
-            assertThat(
-                    tm2Vertices,
-                    containsInAnyOrder(ev12.getId(), ev24.getId(), ev25.getId(), ev26.getId()));
-        } else {
-            assertThat(
-                    tm2Vertices,
-                    containsInAnyOrder(ev11.getId(), ev21.getId(), ev22.getId(), ev23.getId()));
-            assertThat(
-                    tm1Vertices,
-                    containsInAnyOrder(ev12.getId(), ev24.getId(), ev25.getId(), ev26.getId()));
-        }
-    }
-
-    @Test
-    public void testInputLocalityIsRespectedWithRescaleEdge_NSource1Sink() {
-        final TestingSchedulingTopology topology = new TestingSchedulingTopology();
-
-        final TestingSchedulingExecutionVertex ev11 =
-                topology.newExecutionVertex(JOB_VERTEX_ID_1, 0);
-        final TestingSchedulingExecutionVertex ev12 =
-                topology.newExecutionVertex(JOB_VERTEX_ID_1, 1);
-        final TestingSchedulingExecutionVertex ev13 =
-                topology.newExecutionVertex(JOB_VERTEX_ID_1, 2);
-        final TestingSchedulingExecutionVertex ev14 =
-                topology.newExecutionVertex(JOB_VERTEX_ID_1, 3);
-        final TestingSchedulingExecutionVertex ev15 =
-                topology.newExecutionVertex(JOB_VERTEX_ID_1, 4);
-        final TestingSchedulingExecutionVertex ev16 =
-                topology.newExecutionVertex(JOB_VERTEX_ID_1, 5);
-
-        final TestingSchedulingExecutionVertex ev21 =
-                topology.newExecutionVertex(JOB_VERTEX_ID_2, 0);
-        final TestingSchedulingExecutionVertex ev22 =
-                topology.newExecutionVertex(JOB_VERTEX_ID_2, 1);
-
-        topology.connect(ev11, ev21);
-        topology.connect(ev12, ev21);
-        topology.connect(ev13, ev21);
-        topology.connect(ev14, ev22);
-        topology.connect(ev15, ev22);
-        topology.connect(ev16, ev22);
-
-        final SlotSharingStrategy strategy =
-                new LocalInputPreferredSlotSharingStrategy(
-                        topology, slotSharingGroups, Collections.emptySet(), 3);
-
-        List<Set<ExecutionSlotSharingGroup>> executionSlotSharingGroupsByTaskManager =
-                strategy.getExecutionSlotSharingGroupsByTaskManager();
-
-        assertThat(executionSlotSharingGroupsByTaskManager, hasSize(2));
-        assertThat(executionSlotSharingGroupsByTaskManager.get(0), hasSize(3));
-        assertThat(executionSlotSharingGroupsByTaskManager.get(1), hasSize(3));
-
-        Set<ExecutionVertexID> tm1Vertices =
-                executionSlotSharingGroupsByTaskManager.get(0).stream()
-                        .flatMap(group -> group.getExecutionVertexIds().stream())
-                        .collect(Collectors.toSet());
-        assertThat(tm1Vertices, hasSize(4));
-
-        Set<ExecutionVertexID> tm2Vertices =
-                executionSlotSharingGroupsByTaskManager.get(1).stream()
-                        .flatMap(group -> group.getExecutionVertexIds().stream())
-                        .collect(Collectors.toSet());
-        assertThat(tm2Vertices, hasSize(4));
-
-        if (tm1Vertices.contains(ev11.getId())) {
-            assertThat(
-                    tm1Vertices,
-                    containsInAnyOrder(ev11.getId(), ev12.getId(), ev13.getId(), ev21.getId()));
-            assertThat(
-                    tm2Vertices,
-                    containsInAnyOrder(ev14.getId(), ev15.getId(), ev16.getId(), ev22.getId()));
-        } else {
-            assertThat(
-                    tm2Vertices,
-                    containsInAnyOrder(ev11.getId(), ev12.getId(), ev13.getId(), ev21.getId()));
-            assertThat(
-                    tm1Vertices,
-                    containsInAnyOrder(ev14.getId(), ev15.getId(), ev16.getId(), ev22.getId()));
-        }
     }
 
     @Test

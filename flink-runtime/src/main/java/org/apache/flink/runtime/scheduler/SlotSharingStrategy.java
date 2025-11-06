@@ -23,7 +23,7 @@ import org.apache.flink.runtime.jobmanager.scheduler.SlotSharingGroup;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 import org.apache.flink.runtime.scheduler.strategy.SchedulingTopology;
 
-import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** Strategy which determines {@link ExecutionSlotSharingGroup} for each execution vertex. */
@@ -33,7 +33,8 @@ interface SlotSharingStrategy {
 
     Set<ExecutionSlotSharingGroup> getExecutionSlotSharingGroups();
 
-    List<Set<ExecutionSlotSharingGroup>> getExecutionSlotSharingGroupsByTaskManager();
+    Map<ExecutionSlotSharingGroup, LogicalTaskManagerDeployment>
+            getExecutionSlotSharingGroupsByTaskManager();
 
     @FunctionalInterface
     interface Factory {

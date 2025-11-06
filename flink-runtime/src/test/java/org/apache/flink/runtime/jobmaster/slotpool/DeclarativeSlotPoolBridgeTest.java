@@ -92,7 +92,16 @@ public class DeclarativeSlotPoolBridgeTest extends TestLogger {
         final PhysicalSlot allocatedSlot = createAllocatedSlot(expectedAllocationId);
 
         final TestingDeclarativeSlotPoolFactory declarativeSlotPoolFactory =
-                new TestingDeclarativeSlotPoolFactory(TestingDeclarativeSlotPool.builder());
+                new TestingDeclarativeSlotPoolFactory(
+                        TestingDeclarativeSlotPool.builder()
+                                .setGetFreeSlotInfoTrackerSupplier(
+                                        () ->
+                                                TestingFreeSlotInfoTracker.newBuilder()
+                                                        .setGetFreeSlotsInformationSupplier(
+                                                                () ->
+                                                                        Collections.singletonList(
+                                                                                allocatedSlot))
+                                                        .build()));
         try (DeclarativeSlotPoolBridge declarativeSlotPoolBridge =
                 createDeclarativeSlotPoolBridge(
                         declarativeSlotPoolFactory, requestSlotMatchingStrategy)) {
@@ -103,7 +112,6 @@ public class DeclarativeSlotPoolBridgeTest extends TestLogger {
                     declarativeSlotPoolBridge.requestNewAllocatedSlot(
                             slotRequestId, ResourceProfile.UNKNOWN, null);
 
-            requestSlotMatchingStrategy.notifySlotAdvice(false);
             declarativeSlotPoolBridge.newSlotsAreAvailable(Collections.singleton(allocatedSlot));
 
             slotAllocationFuture.join();

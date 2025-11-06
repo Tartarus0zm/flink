@@ -18,10 +18,13 @@
 
 package org.apache.flink.runtime.jobmaster.slotpool;
 
-import org.apache.flink.runtime.jobmaster.SlotRequestId;
+import org.apache.flink.runtime.clusterframework.types.AllocationID;
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
+import org.apache.flink.runtime.scheduler.ExecutionSlotSharingGroup;
+import org.apache.flink.runtime.scheduler.LogicalTaskManagerDeployment;
 
 import java.util.Collection;
-import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** Strategy to match slot requests to slots. */
@@ -32,16 +35,18 @@ public interface RequestSlotMatchingStrategy {
      *
      * @param slots slots to match
      * @param pendingRequests slot requests to match
+     * @param slotsPerTaskExecutor
      * @return resulting matches of this operation
      */
     Collection<RequestSlotMatch> matchRequestsAndSlots(
-            Collection<? extends PhysicalSlot> slots, Collection<PendingRequest> pendingRequests);
+            Collection<? extends PhysicalSlot> slots,
+            Collection<PendingRequest> pendingRequests,
+            Map<ResourceID, Set<AllocationID>> slotsPerTaskExecutor);
 
-    void notifySlotArrangementAdvice(List<Set<SlotRequestId>> slotArrangement);
+    default void notifySlotArrangementAdvice(
+            Map<ExecutionSlotSharingGroup, LogicalTaskManagerDeployment> slotArrangement) {}
 
-    void notifyDeleteSlotArrangementAdvice(Set<SlotRequestId> slotArrangement);
-
-    default void notifySlotAdvice(boolean slotAdvice) {}
+    default void notifyTaskManagerReleased(ResourceID resourceID) {}
 
     /** Result class representing matches. */
     final class RequestSlotMatch {
@@ -63,6 +68,16 @@ public interface RequestSlotMatchingStrategy {
 
         static RequestSlotMatch createFor(PendingRequest pendingRequest, PhysicalSlot newSlot) {
             return new RequestSlotMatch(pendingRequest, newSlot);
+        }
+
+        @Override
+        public String toString() {
+            return "RequestSlotMatch{"
+                    + "pendingRequest="
+                    + pendingRequest
+                    + ", matchedSlot="
+                    + matchedSlot
+                    + '}';
         }
     }
 }

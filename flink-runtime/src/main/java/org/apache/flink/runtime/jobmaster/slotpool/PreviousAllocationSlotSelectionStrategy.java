@@ -66,19 +66,11 @@ public class PreviousAllocationSlotSelectionStrategy implements SlotSelectionStr
             }
         }
 
-        if (slotProfile.isSlotAdvice()) {
-            LOG.info(
-                    "Slot advice is enabled but no previous allocation found for profile {}.",
-                    slotProfile);
-        }
-
         // Second, select based on location preference, excluding blacklisted allocations
-        return slotProfile.isSlotAdvice()
-                ? Optional.empty()
-                : fallbackSlotSelectionStrategy.selectBestSlotForProfile(
-                        freeSlotInfoTracker.createNewFreeSlotInfoTrackerWithoutBlockedSlots(
-                                slotProfile.getReservedAllocations()),
-                        slotProfile);
+        return fallbackSlotSelectionStrategy.selectBestSlotForProfile(
+                freeSlotInfoTracker.createNewFreeSlotInfoTrackerWithoutBlockedSlots(
+                        slotProfile.getReservedAllocations()),
+                slotProfile);
     }
 
     public static PreviousAllocationSlotSelectionStrategy create() {

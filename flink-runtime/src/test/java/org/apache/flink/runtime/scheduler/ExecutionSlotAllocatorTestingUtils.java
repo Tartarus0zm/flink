@@ -340,8 +340,9 @@ public class ExecutionSlotAllocatorTestingUtils extends TestLogger {
         }
 
         @Override
-        public List<Set<ExecutionSlotSharingGroup>> getExecutionSlotSharingGroupsByTaskManager() {
-            return Collections.singletonList(new HashSet<>(executionSlotSharingGroups.values()));
+        public Map<ExecutionSlotSharingGroup, LogicalTaskManagerDeployment>
+                getExecutionSlotSharingGroupsByTaskManager() {
+            return Collections.emptyMap();
         }
 
         protected static TestingSlotSharingStrategy createWithGroupsAndResources(
@@ -375,7 +376,7 @@ public class ExecutionSlotAllocatorTestingUtils extends TestLogger {
         @Override
         public SharedSlotProfileRetriever createFromBulk(Set<ExecutionVertexID> bulk) {
             askedBulks.add(bulk);
-            return (group, resourceProfile, slotAdvice) -> {
+            return (group, resourceProfile) -> {
                 askedGroups.add(group);
                 return SlotProfileTestingUtils.noLocality(resourceProfile);
             };

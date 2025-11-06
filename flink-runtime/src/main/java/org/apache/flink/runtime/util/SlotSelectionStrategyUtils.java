@@ -22,8 +22,10 @@ package org.apache.flink.runtime.util;
 import org.apache.flink.configuration.CheckpointingOptions;
 import org.apache.flink.configuration.ClusterOptions;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.runtime.jobgraph.JobType;
 import org.apache.flink.runtime.jobmaster.slotpool.LocationPreferenceSlotSelectionStrategy;
+import org.apache.flink.runtime.jobmaster.slotpool.PreArrangementSlotSelectionStrategy;
 import org.apache.flink.runtime.jobmaster.slotpool.PreviousAllocationSlotSelectionStrategy;
 import org.apache.flink.runtime.jobmaster.slotpool.SlotSelectionStrategy;
 
@@ -37,6 +39,14 @@ public class SlotSelectionStrategyUtils {
 
     public static SlotSelectionStrategy selectSlotSelectionStrategy(
             final JobType jobType, final Configuration configuration) {
+        String schedulerStrategy =
+                configuration.get(JobManagerOptions.DEFAULT_SCHEDULER_SCHEDULING_STRATEGY);
+        if (JobManagerOptions.ScheduleStrategy.LOCAL_PREFER_TASK_BALANCE
+                .getConfig()
+                .equals(schedulerStrategy)) {
+            return new PreArrangementSlotSelectionStrategy();
+        }
+
         final boolean evenlySpreadOutSlots =
                 configuration.getBoolean(ClusterOptions.EVENLY_SPREAD_OUT_SLOTS_STRATEGY);
 

@@ -21,6 +21,7 @@ package org.apache.flink.runtime.jobmaster;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlot;
 import org.apache.flink.runtime.jobmaster.slotpool.PhysicalSlotProvider;
 import org.apache.flink.runtime.jobmaster.slotpool.SlotPool;
+import org.apache.flink.runtime.scheduler.ExecutionSlotSharingGroup;
 import org.apache.flink.util.AbstractID;
 
 /**
@@ -40,11 +41,21 @@ public final class SlotRequestId extends AbstractID {
     //  restarted, the slot will not be released
     private boolean taskRestarting = false;
 
+    // The slot sharing group of the slot request.
+    private final ExecutionSlotSharingGroup executionSlotSharingGroup;
+
     public SlotRequestId(long lowerPart, long upperPart) {
         super(lowerPart, upperPart);
+        this.executionSlotSharingGroup = null;
     }
 
-    public SlotRequestId() {}
+    public SlotRequestId() {
+        this(null);
+    }
+
+    public SlotRequestId(ExecutionSlotSharingGroup executionSlotSharingGroup) {
+        this.executionSlotSharingGroup = executionSlotSharingGroup;
+    }
 
     public boolean isTaskRestarting() {
         return taskRestarting;
@@ -54,12 +65,18 @@ public final class SlotRequestId extends AbstractID {
         this.taskRestarting = taskRestarting;
     }
 
+    public ExecutionSlotSharingGroup getExecutionSlotSharingGroup() {
+        return executionSlotSharingGroup;
+    }
+
     @Override
     public String toString() {
         return "SlotRequestId {ID: "
                 + super.toString()
                 + ", taskRestarting: "
                 + taskRestarting
+                + ", executionSlotSharingGroup: "
+                + executionSlotSharingGroup
                 + '}';
     }
 }

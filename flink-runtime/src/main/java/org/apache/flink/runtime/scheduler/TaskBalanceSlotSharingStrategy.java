@@ -62,7 +62,8 @@ public class TaskBalanceSlotSharingStrategy
     private final Map<ExecutionVertexID, ExecutionSlotSharingGroup> executionSlotSharingGroupMap;
     private final Set<SlotSharingGroup> logicalSlotSharingGroups;
     private final Set<CoLocationGroup> coLocationGroups;
-    private final List<Set<ExecutionSlotSharingGroup>> essgGroupByTM = new ArrayList<>();
+    private final Map<ExecutionSlotSharingGroup, LogicalTaskManagerDeployment>
+            essgLogicalTaskManagerDeploymentMap;
     private final int numSlotsPerTaskManager;
 
     @VisibleForTesting
@@ -88,6 +89,7 @@ public class TaskBalanceSlotSharingStrategy
                                 numSlotsPerTaskManager)
                         .build();
         this.numSlotsPerTaskManager = numSlotsPerTaskManager;
+        this.essgLogicalTaskManagerDeploymentMap = new HashMap<>();
     }
 
     @Override
@@ -102,8 +104,9 @@ public class TaskBalanceSlotSharingStrategy
     }
 
     @Override
-    public List<Set<ExecutionSlotSharingGroup>> getExecutionSlotSharingGroupsByTaskManager() {
-        return Collections.unmodifiableList(essgGroupByTM);
+    public Map<ExecutionSlotSharingGroup, LogicalTaskManagerDeployment>
+            getExecutionSlotSharingGroupsByTaskManager() {
+        return Collections.unmodifiableMap(essgLogicalTaskManagerDeploymentMap);
     }
 
     @Override

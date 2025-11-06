@@ -20,7 +20,6 @@ package org.apache.flink.runtime.clusterframework.types;
 
 import org.apache.flink.runtime.jobmaster.SlotContext;
 import org.apache.flink.runtime.jobmaster.slotpool.PreviousAllocationSlotSelectionStrategy;
-import org.apache.flink.runtime.scheduler.ExecutionSlotSharingGroup;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
 
 import java.util.Collection;
@@ -52,22 +51,18 @@ public class SlotProfile {
     /** This contains all reserved allocation ids from the whole execution graph. */
     private final Set<AllocationID> reservedAllocations;
 
-    private final ExecutionSlotSharingGroup executionSlotSharingGroup;
-
     private SlotProfile(
             final ResourceProfile taskResourceProfile,
             final ResourceProfile physicalSlotResourceProfile,
             final Collection<TaskManagerLocation> preferredLocations,
             final Collection<AllocationID> preferredAllocations,
-            final Set<AllocationID> reservedAllocations,
-            ExecutionSlotSharingGroup executionSlotSharingGroup) {
+            final Set<AllocationID> reservedAllocations) {
 
         this.taskResourceProfile = checkNotNull(taskResourceProfile);
         this.physicalSlotResourceProfile = checkNotNull(physicalSlotResourceProfile);
         this.preferredLocations = checkNotNull(preferredLocations);
         this.preferredAllocations = checkNotNull(preferredAllocations);
         this.reservedAllocations = checkNotNull(reservedAllocations);
-        this.executionSlotSharingGroup = executionSlotSharingGroup;
     }
 
     /** Returns the desired resource profile for the task slot. */
@@ -101,14 +96,6 @@ public class SlotProfile {
         return reservedAllocations;
     }
 
-    public ExecutionSlotSharingGroup getExecutionSlotSharingGroup() {
-        return executionSlotSharingGroup;
-    }
-
-    public boolean isSlotAdvice() {
-        return executionSlotSharingGroup != null;
-    }
-
     /**
      * Returns a slot profile for the given resource profile, prior allocations and all prior
      * allocation ids from the whole execution graph.
@@ -128,43 +115,12 @@ public class SlotProfile {
             final Collection<AllocationID> priorAllocations,
             final Set<AllocationID> reservedAllocations) {
 
-        return priorAllocation(
-                taskResourceProfile,
-                physicalSlotResourceProfile,
-                preferredLocations,
-                priorAllocations,
-                reservedAllocations,
-                null);
-    }
-
-    /**
-     * Returns a slot profile for the given resource profile, prior allocations and all prior
-     * allocation ids from the whole execution graph.
-     *
-     * @param taskResourceProfile specifying the required resources for the task slot
-     * @param physicalSlotResourceProfile specifying the required resources for the physical slot to
-     *     host this task slot
-     * @param preferredLocations specifying the preferred locations
-     * @param priorAllocations specifying the prior allocations
-     * @param reservedAllocations specifying all reserved allocations
-     * @param executionSlotSharingGroup specifying the slot sharing group
-     * @return Slot profile with all the given information
-     */
-    public static SlotProfile priorAllocation(
-            final ResourceProfile taskResourceProfile,
-            final ResourceProfile physicalSlotResourceProfile,
-            final Collection<TaskManagerLocation> preferredLocations,
-            final Collection<AllocationID> priorAllocations,
-            final Set<AllocationID> reservedAllocations,
-            final ExecutionSlotSharingGroup executionSlotSharingGroup) {
-
         return new SlotProfile(
                 taskResourceProfile,
                 physicalSlotResourceProfile,
                 preferredLocations,
                 priorAllocations,
-                reservedAllocations,
-                executionSlotSharingGroup);
+                reservedAllocations);
     }
 
     @Override
@@ -180,8 +136,6 @@ public class SlotProfile {
                 + preferredAllocations
                 + ", reservedAllocations="
                 + reservedAllocations
-                + ", executionSlotSharingGroup="
-                + executionSlotSharingGroup
                 + '}';
     }
 }

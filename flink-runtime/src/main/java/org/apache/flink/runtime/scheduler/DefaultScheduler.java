@@ -153,8 +153,6 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 
     final RequestSlotMatchingStrategy requestSlotMatchingStrategy;
 
-    private final int numSlotsPerTaskManager;
-
     protected DefaultScheduler(
             final Logger log,
             final JobGraph jobGraph,
@@ -249,7 +247,6 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
                         taskFailureCtx,
                         globalFailureCtx);
 
-        this.numSlotsPerTaskManager = jobMasterConfiguration.get(TaskManagerOptions.NUM_TASK_SLOTS);
         this.requestSlotMatchingStrategy = Preconditions.checkNotNull(requestSlotMatchingStrategy);
         this.schedulingStrategy =
                 schedulingStrategyFactory.createInstance(this, getSchedulingTopology());
@@ -1023,12 +1020,17 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 
         @Override
         public int getNumSlotsPerTaskManager() {
-            return numSlotsPerTaskManager;
+            return jobMasterConfiguration.get(TaskManagerOptions.NUM_TASK_SLOTS);
         }
 
         @Override
         public RequestSlotMatchingStrategy getRequestSlotMatchingStrategy() {
             return requestSlotMatchingStrategy;
+        }
+
+        @Override
+        public Configuration getJobConfiguration() {
+            return jobMasterConfiguration;
         }
 
         @Override

@@ -274,7 +274,7 @@ public class DeclarativeSlotPoolService implements SlotPoolService {
         final ResourceCounter previouslyFulfilledRequirement =
                 declarativeSlotPool.releaseSlots(taskManagerId, cause);
 
-        onReleaseTaskManager(previouslyFulfilledRequirement);
+        onReleaseTaskManager(previouslyFulfilledRequirement, taskManagerId);
     }
 
     /**
@@ -282,8 +282,10 @@ public class DeclarativeSlotPoolService implements SlotPoolService {
      *
      * @param previouslyFulfilledRequirement previouslyFulfilledRequirement by the released
      *     TaskManager
+     * @param resourceID the released TaskManager ID
      */
-    protected void onReleaseTaskManager(ResourceCounter previouslyFulfilledRequirement) {}
+    protected void onReleaseTaskManager(
+            ResourceCounter previouslyFulfilledRequirement, ResourceID resourceID) {}
 
     @Override
     public void connectToResourceManager(ResourceManagerGateway resourceManagerGateway) {

@@ -612,6 +612,11 @@ public class DefaultDeclarativeSlotPool implements DeclarativeSlotPool {
     }
 
     @Override
+    public Map<ResourceID, Set<AllocationID>> getSlotsPerTaskExecutor() {
+        return slotPool.getSlotsPerTaskExecutor();
+    }
+
+    @Override
     public boolean containsFreeSlot(AllocationID allocationId) {
         return slotPool.containsFreeSlot(allocationId);
     }

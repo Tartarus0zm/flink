@@ -26,6 +26,7 @@ import org.apache.flink.configuration.CheckpointingOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.configuration.SchedulerExecutionMode;
+import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.core.failure.FailureEnricher;
 import org.apache.flink.runtime.blob.BlobWriter;
 import org.apache.flink.runtime.blocklist.BlocklistOperations;
@@ -38,6 +39,7 @@ import org.apache.flink.runtime.jobgraph.JobType;
 import org.apache.flink.runtime.jobmaster.slotpool.DeclarativeSlotPoolBridgeServiceFactory;
 import org.apache.flink.runtime.jobmaster.slotpool.DeclarativeSlotPoolFactory;
 import org.apache.flink.runtime.jobmaster.slotpool.DeclarativeSlotPoolServiceFactory;
+import org.apache.flink.runtime.jobmaster.slotpool.PreArrangementRequestSlotMatchingStrategy;
 import org.apache.flink.runtime.jobmaster.slotpool.PreferredAllocationRequestSlotMatchingStrategy;
 import org.apache.flink.runtime.jobmaster.slotpool.RequestSlotMatchingStrategy;
 import org.apache.flink.runtime.jobmaster.slotpool.SimpleRequestSlotMatchingStrategy;
@@ -269,9 +271,19 @@ public final class DefaultSlotPoolServiceSchedulerFactory
     @VisibleForTesting
     static RequestSlotMatchingStrategy getRequestSlotMatchingStrategy(
             Configuration configuration, JobType jobType) {
+        String schedulerStrategy =
+                configuration.get(JobManagerOptions.DEFAULT_SCHEDULER_SCHEDULING_STRATEGY);
+        if (JobManagerOptions.ScheduleStrategy.LOCAL_PREFER_TASK_BALANCE
+                        .getConfig()
+                        .equals(schedulerStrategy)
+                && jobType == JobType.STREAMING) {
+            int numSlotsPerTaskManager = configuration.get(TaskManagerOptions.NUM_TASK_SLOTS);
+            LOG.info("Using local prefer task balance slot matching strategy.");
+            return new PreArrangementRequestSlotMatchingStrategy(numSlotsPerTaskManager);
+        }
+
         final boolean isLocalRecoveryEnabled =
                 configuration.get(CheckpointingOptions.LOCAL_RECOVERY);
-
         if (isLocalRecoveryEnabled) {
             if (jobType == JobType.STREAMING) {
                 return PreferredAllocationRequestSlotMatchingStrategy.INSTANCE;
