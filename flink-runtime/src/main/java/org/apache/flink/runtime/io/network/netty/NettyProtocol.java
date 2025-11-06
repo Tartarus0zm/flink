@@ -25,6 +25,8 @@ import org.apache.flink.runtime.io.network.partition.ResultPartitionProvider;
 
 import org.apache.flink.shaded.netty4.io.netty.channel.ChannelHandler;
 
+import java.time.Duration;
+
 /** Defines the server and client channel handlers, i.e. the protocol, used by netty. */
 public class NettyProtocol {
 
@@ -34,20 +36,23 @@ public class NettyProtocol {
     private final ResultPartitionProvider partitionProvider;
     private final TaskEventPublisher taskEventPublisher;
     private final boolean approximateLocalRecovery;
+    private final Duration inactivityChannelTimeout;
 
     @VisibleForTesting
     NettyProtocol(
             ResultPartitionProvider partitionProvider, TaskEventPublisher taskEventPublisher) {
-        this(partitionProvider, taskEventPublisher, false);
+        this(partitionProvider, taskEventPublisher, false, Duration.ZERO);
     }
 
     NettyProtocol(
             ResultPartitionProvider partitionProvider,
             TaskEventPublisher taskEventPublisher,
-            boolean approximateLocalRecovery) {
+            boolean approximateLocalRecovery,
+            Duration inactivityChannelTimeout) {
         this.partitionProvider = partitionProvider;
         this.taskEventPublisher = taskEventPublisher;
         this.approximateLocalRecovery = approximateLocalRecovery;
+        this.inactivityChannelTimeout = inactivityChannelTimeout;
     }
 
     /**
@@ -131,7 +136,8 @@ public class NettyProtocol {
      */
     public ChannelHandler[] getClientChannelHandlers() {
         NetworkClientHandler networkClientHandler =
-                new CreditBasedPartitionRequestClientHandler(approximateLocalRecovery);
+                new CreditBasedPartitionRequestClientHandler(
+                        approximateLocalRecovery, inactivityChannelTimeout);
 
         return new ChannelHandler[] {
             messageEncoder,

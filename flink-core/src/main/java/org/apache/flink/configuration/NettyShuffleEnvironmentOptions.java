@@ -22,6 +22,8 @@ import org.apache.flink.annotation.Experimental;
 import org.apache.flink.annotation.PublicEvolving;
 import org.apache.flink.annotation.docs.Documentation;
 
+import java.time.Duration;
+
 import static org.apache.flink.configuration.ConfigOptions.key;
 
 /** The set of configuration options relating to network stack. */
@@ -618,6 +620,21 @@ public class NettyShuffleEnvironmentOptions {
                     .withDeprecatedKeys("taskmanager.net.request-backoff.max")
                     .withDescription(
                             "Maximum backoff in milliseconds for partition requests of input channels.");
+
+    /**
+     * Timeout duration for inactive input channels in the network. If an input channel remains
+     * inactive for this duration, it will be set error when {@link
+     * CheckpointingOptions#APPROXIMATE_LOCAL_RECOVERY} is true.
+     */
+    @Documentation.Section(Documentation.Sections.ALL_TASK_MANAGER_NETWORK)
+    public static final ConfigOption<Duration> NETWORK_INACTIVE_CHANEL_TIMEOUT =
+            key("taskmanager.network.inactive-input-channel.timeout")
+                    .durationType()
+                    .defaultValue(Duration.ofMinutes(3))
+                    .withDescription(
+                            "Timeout duration for inactive input channels in the network. "
+                                    + "If an input channel remains inactive for this duration, "
+                                    + "it will be set error when CheckpointingOptions#APPROXIMATE_LOCAL_RECOVERY is true.");
 
     // ------------------------------------------------------------------------
 

@@ -40,10 +40,14 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.net.SocketAddress;
+import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
@@ -84,13 +88,20 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
 
     private final boolean approximateLocalRecovery;
 
+    private final ScheduledExecutorService scheduledExecutorService =
+            Executors.newSingleThreadScheduledExecutor();
+
+    private final Duration inactiveChannelTimeout;
+
     @VisibleForTesting
     public CreditBasedPartitionRequestClientHandler() {
-        this(false);
+        this(false, Duration.ZERO);
     }
 
-    public CreditBasedPartitionRequestClientHandler(boolean approximateLocalRecovery) {
+    public CreditBasedPartitionRequestClientHandler(
+            boolean approximateLocalRecovery, Duration inactiveChannelTimeout) {
         this.approximateLocalRecovery = approximateLocalRecovery;
+        this.inactiveChannelTimeout = inactiveChannelTimeout;
     }
 
     // ------------------------------------------------------------------------
@@ -268,6 +279,24 @@ class CreditBasedPartitionRequestClientHandler extends ChannelInboundHandlerAdap
                     "Found {} inactive input channels for remoteAddr {} when approximate local recovery.",
                     inactiveInputChannelList.size(),
                     remoteAddr);
+            if (!inactiveChannelTimeout.equals(Duration.ZERO)) {
+                scheduledExecutorService.schedule(
+                        () -> {
+                            List<RemoteInputChannel> remainInactiveChannelList =
+                                    inputChannels.values().stream()
+                                            .filter(inactiveInputChannelList::contains)
+                                            .collect(Collectors.toList());
+                            if (!remainInactiveChannelList.isEmpty()) {
+                                LOG.warn(
+                                        "Found {} inactive input channels timeout for remoteAddr {} when approximate local recovery.",
+                                        remainInactiveChannelList.size(),
+                                        remoteAddr);
+                                notifyAllChannelsOfErrorAndClose(new UnrecoverableException(cause));
+                            }
+                        },
+                        inactiveChannelTimeout.toMillis(),
+                        TimeUnit.MILLISECONDS);
+            }
         } else {
             notifyAllChannelsOfErrorAndClose(new UnrecoverableException(cause));
         }

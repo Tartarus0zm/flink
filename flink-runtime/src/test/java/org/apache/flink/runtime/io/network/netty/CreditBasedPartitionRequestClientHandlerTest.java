@@ -64,6 +64,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.time.Duration;
 
 import static org.apache.flink.runtime.io.network.netty.PartitionRequestQueueTest.blockChannel;
 import static org.apache.flink.runtime.io.network.partition.InputChannelTestUtils.createRemoteInputChannel;
@@ -719,7 +720,7 @@ class CreditBasedPartitionRequestClientHandlerTest {
     @Test
     public void testDoNotCloseChannelsUnderApproximateLocalRecovery() throws Exception {
         final CreditBasedPartitionRequestClientHandler handler =
-                new CreditBasedPartitionRequestClientHandler(true);
+                new CreditBasedPartitionRequestClientHandler(true, Duration.ZERO);
         NetworkBufferPool networkBufferPool = new NetworkBufferPool(1, 1024);
         SingleInputGate inputGate = createSingleInputGate(1, networkBufferPool);
         RemoteInputChannel inputChannel = new InputChannelBuilder().buildRemoteChannel(inputGate);
@@ -735,6 +736,40 @@ class CreditBasedPartitionRequestClientHandlerTest {
 
             // should not close any input channel
             assertThat(handler.getInputChannel(inputChannel.getInputChannelId())).isNotNull();
+        } finally {
+            // Release all the buffer resources
+            inputGate.close();
+
+            networkBufferPool.destroyAllBufferPools();
+            networkBufferPool.destroy();
+        }
+    }
+
+    /**
+     * Test that channels won't be on error by handler when there is a {@link TransportException}
+     * and approximate local recovery is enabled.
+     */
+    @Test
+    public void testCloseTimeoutChannelsUnderApproximateLocalRecovery() throws Exception {
+        Duration timeout = Duration.ofSeconds(5);
+        final CreditBasedPartitionRequestClientHandler handler =
+                new CreditBasedPartitionRequestClientHandler(true, timeout);
+        NetworkBufferPool networkBufferPool = new NetworkBufferPool(1, 1024);
+        SingleInputGate inputGate = createSingleInputGate(1, networkBufferPool);
+        RemoteInputChannel inputChannel = new InputChannelBuilder().buildRemoteChannel(inputGate);
+        handler.addInputChannel(inputChannel);
+        assertThat(handler.getInputChannel(inputChannel.getInputChannelId())).isNotNull();
+
+        try {
+            handler.checkAndNotifyAllChannelsOfErrorAndClose(
+                    new RemoteTransportException(
+                            "Expected Exception",
+                            inputChannel.getConnectionId().getAddress(),
+                            inputChannel.getConnectionId()));
+
+            Thread.sleep(timeout.toMillis() + 1000L);
+            // should not close any input channel
+            assertThat(handler.getInputChannel(inputChannel.getInputChannelId())).isNull();
         } finally {
             // Release all the buffer resources
             inputGate.close();

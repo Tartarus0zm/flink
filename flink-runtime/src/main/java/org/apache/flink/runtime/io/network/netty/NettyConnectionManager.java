@@ -20,6 +20,7 @@ package org.apache.flink.runtime.io.network.netty;
 
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.configuration.CheckpointingOptions;
+import org.apache.flink.configuration.NettyShuffleEnvironmentOptions;
 import org.apache.flink.runtime.io.network.ConnectionID;
 import org.apache.flink.runtime.io.network.ConnectionManager;
 import org.apache.flink.runtime.io.network.PartitionRequestClient;
@@ -84,7 +85,12 @@ public class NettyConnectionManager implements ConnectionManager {
                         checkNotNull(taskEventPublisher),
                         nettyConfig
                                 .getConfig()
-                                .get(CheckpointingOptions.APPROXIMATE_LOCAL_RECOVERY));
+                                .get(CheckpointingOptions.APPROXIMATE_LOCAL_RECOVERY),
+                        nettyConfig
+                                .getConfig()
+                                .get(
+                                        NettyShuffleEnvironmentOptions
+                                                .NETWORK_INACTIVE_CHANEL_TIMEOUT));
     }
 
     @Override
