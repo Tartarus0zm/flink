@@ -142,7 +142,7 @@ public class SourceTransformationTranslator<OUT, SplitT extends SourceSplit, Enu
                                     + "current source parallelism > topic partitions",
                             parallelism,
                             kafkaTopicPartitions);
-                    parallelism = kafkaTopicPartitions;
+                    return kafkaTopicPartitions;
                 } else {
                     LOG.info(
                             "Don't need to optimize source parallelism because "
