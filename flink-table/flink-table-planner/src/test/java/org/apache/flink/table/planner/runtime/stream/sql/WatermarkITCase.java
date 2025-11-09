@@ -22,6 +22,7 @@ import org.apache.flink.api.java.typeutils.TypeExtractor;
 import org.apache.flink.configuration.CoreOptions;
 import org.apache.flink.streaming.api.functions.sink.SinkFunction;
 import org.apache.flink.streaming.api.functions.source.SourceFunction;
+import org.apache.flink.streaming.api.graph.StreamGraph;
 import org.apache.flink.streaming.api.scala.DataStream;
 import org.apache.flink.table.api.DataTypes;
 import org.apache.flink.table.api.Schema;
@@ -34,6 +35,8 @@ import org.apache.flink.types.RowKind;
 import org.apache.flink.util.CollectionUtil;
 
 import org.junit.jupiter.api.Test;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -48,6 +51,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** IT tests for verifying watermarks behaviour. */
 class WatermarkITCase extends StreamingTestBase {
+
+    private static final Logger LOG = LoggerFactory.getLogger(WatermarkITCase.class);
 
     @Test
     void testWatermarkNotMovingBack() {
@@ -120,22 +125,24 @@ class WatermarkITCase extends StreamingTestBase {
 
     @Test
     public void testDisableWatermarkTimeout() throws Exception {
-        testWatermarkTimeoutInterval(false);
+        testWatermarkTimeoutInternal(false);
     }
 
     @Test
     public void testEnableWatermarkTimeout() throws Exception {
-        testWatermarkTimeoutInterval(true);
+        testWatermarkTimeoutInternal(true);
     }
 
-    private synchronized void testWatermarkTimeoutInterval(boolean allowTimeoutWatermark)
-            throws Exception {
+    private void testWatermarkTimeoutInternal(boolean allowTimeoutWatermark) throws Exception {
         env().getConfig().setAutoWatermarkInterval(200L);
         env().setParallelism(1);
         TestSink.results.clear();
+        TestSink2.results.clear();
 
         if (allowTimeoutWatermark) {
             env().getConfig().setKwaiWatermarkTimeout(3000L);
+        } else {
+            env().getConfig().setKwaiWatermarkTimeout(-1L);
         }
 
         Row row1 = Row.ofKind(RowKind.INSERT, Instant.ofEpochMilli(1000), "USD", 300);
@@ -235,7 +242,19 @@ class WatermarkITCase extends StreamingTestBase {
                         1L,
                         "CHD");
 
-        tEnv().toDataStream(tEnv().sqlQuery(query)).addSink(new TestSink());
+        SinkFunction sink;
+        if (allowTimeoutWatermark) {
+            sink = new TestSink();
+        } else {
+            sink = new TestSink2();
+        }
+        tEnv().toDataStream(tEnv().sqlQuery(query)).addSink(sink);
+        StreamGraph streamGraph = env().getStreamGraph(false);
+        if (allowTimeoutWatermark) {
+            assertThat(streamGraph.getExecutionConfig().getKwaiWatermarkTimeout()).isEqualTo(3000L);
+        } else {
+            assertThat(streamGraph.getExecutionConfig().getKwaiWatermarkTimeout()).isEqualTo(-1L);
+        }
         env().executeAsync();
 
         if (allowTimeoutWatermark) {
@@ -245,10 +264,10 @@ class WatermarkITCase extends StreamingTestBase {
             assertThat(TestSink.results.get(2)).isEqualTo(expectedRow3);
             assertThat(TestSink.results.get(3)).isEqualTo(expectedRow4);
         } else {
-            assertThatThrownBy(() -> waitForResults(TestSink.results, 4, 10000))
+            assertThatThrownBy(() -> waitForResults(TestSink2.results, 4, 10000))
                     .withFailMessage(() -> "Timeout waiting for results to reach expected size: 4")
                     .isInstanceOf(TimeoutException.class);
-            assertThat(TestSink.results).containsExactly(expectedRow1, expectedRow2);
+            assertThat(TestSink2.results).containsExactly(expectedRow1, expectedRow2);
         }
     }
 
@@ -268,6 +287,16 @@ class WatermarkITCase extends StreamingTestBase {
     }
 
     public static class TestSink implements SinkFunction<Row> {
+
+        private static final List<Row> results = new ArrayList<>();
+
+        @Override
+        public void invoke(Row value, Context context) throws Exception {
+            results.add(value);
+        }
+    }
+
+    public static class TestSink2 implements SinkFunction<Row> {
 
         private static final List<Row> results = new ArrayList<>();
 
