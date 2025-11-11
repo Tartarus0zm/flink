@@ -51,4 +51,9 @@ final class WatermarkStrategyWithIdleness<T> implements WatermarkStrategy<T> {
     public WatermarkAlignmentParams getAlignmentParameters() {
         return baseStrategy.getAlignmentParameters();
     }
+
+    @Override
+    public boolean isIdleness() {
+        return true;
+    }
 }

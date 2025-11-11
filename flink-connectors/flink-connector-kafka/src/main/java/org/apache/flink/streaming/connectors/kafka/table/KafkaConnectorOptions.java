@@ -215,8 +215,20 @@ public class KafkaConnectorOptions {
 
     /** The type of table scan source. */
     public enum ScanSourceType {
-        KAFKA,
-        LEGACY_HIGH_LEVEL
+        KAFKA(false),
+        LEGACY_HIGH_LEVEL(false),
+        LEGACY_TWO_CLUSTER(true);
+
+        // Indicates whether there are multiple properties.
+        private final boolean multiProperties;
+
+        ScanSourceType(boolean multiProperties) {
+            this.multiProperties = multiProperties;
+        }
+
+        public boolean isMultiProperties() {
+            return multiProperties;
+        }
     }
 
     // --------------------------------------------------------------------------------------------

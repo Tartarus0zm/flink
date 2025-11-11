@@ -153,6 +153,15 @@ public interface WatermarkStrategy<T>
     }
 
     /**
+     * Indicates whether the idleness is enabled.
+     *
+     * @return true represent idleness enabled.
+     */
+    default boolean isIdleness() {
+        return false;
+    }
+
+    /**
      * Creates a new {@link WatermarkStrategy} that configures the maximum watermark drift from
      * other sources/tasks/partitions in the same watermark group. The group may contain completely
      * independent sources (e.g. File and Kafka).

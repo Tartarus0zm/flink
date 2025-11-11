@@ -33,7 +33,9 @@ import org.apache.flink.connector.kafka.source.reader.deserializer.KafkaRecordDe
 import org.apache.flink.streaming.api.datastream.DataStream;
 import org.apache.flink.streaming.api.datastream.DataStreamSource;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
+import org.apache.flink.streaming.api.functions.source.SourceFunction;
 import org.apache.flink.streaming.connectors.kafka.FlinkHighLevelKafkaConsumer;
+import org.apache.flink.streaming.connectors.kafka.FlinkKafkaTwoClustersConsumer010;
 import org.apache.flink.streaming.connectors.kafka.KafkaDeserializationSchema;
 import org.apache.flink.streaming.connectors.kafka.config.BoundedMode;
 import org.apache.flink.streaming.connectors.kafka.config.StartupMode;
@@ -41,12 +43,14 @@ import org.apache.flink.streaming.connectors.kafka.internals.KafkaDeserializatio
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartition;
 import org.apache.flink.streaming.connectors.kafka.table.DynamicKafkaDeserializationSchema.MetadataConverter;
 import org.apache.flink.table.api.DataTypes;
+import org.apache.flink.table.api.config.TableConfigOptions;
 import org.apache.flink.table.connector.ChangelogMode;
 import org.apache.flink.table.connector.Projection;
 import org.apache.flink.table.connector.ProviderContext;
 import org.apache.flink.table.connector.format.DecodingFormat;
 import org.apache.flink.table.connector.source.DataStreamScanProvider;
 import org.apache.flink.table.connector.source.DynamicTableSource;
+import org.apache.flink.table.connector.source.MultipleDataStreamScanProvider;
 import org.apache.flink.table.connector.source.ScanTableSource;
 import org.apache.flink.table.connector.source.SourceFunctionProvider;
 import org.apache.flink.table.connector.source.abilities.SupportsReadingMetadata;
@@ -73,12 +77,15 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -141,7 +148,7 @@ public class KafkaDynamicSource
     protected final Pattern topicPattern;
 
     /** Properties for the Kafka consumer. */
-    protected final Properties properties;
+    protected final List<Properties> propertiesList;
 
     /**
      * The startup mode for the contained consumer (default is {@link StartupMode#GROUP_OFFSETS}).
@@ -214,7 +221,7 @@ public class KafkaDynamicSource
                 keyPrefix,
                 topics,
                 topicPattern,
-                properties,
+                Collections.singletonList(properties),
                 startupMode,
                 specificStartupOffsets,
                 startupTimestampMillis,
@@ -237,7 +244,7 @@ public class KafkaDynamicSource
             @Nullable String keyPrefix,
             @Nullable List<String> topics,
             @Nullable Pattern topicPattern,
-            Properties properties,
+            List<Properties> propertiesList,
             StartupMode startupMode,
             Map<KafkaTopicPartition, Long> specificStartupOffsets,
             long startupTimestampMillis,
@@ -273,7 +280,9 @@ public class KafkaDynamicSource
                 "Either Topic or Topic Pattern must be set for source.");
         this.topics = topics;
         this.topicPattern = topicPattern;
-        this.properties = Preconditions.checkNotNull(properties, "Properties must not be null.");
+        this.propertiesList =
+                Preconditions.checkNotNull(propertiesList, "Properties must not be null.");
+        Preconditions.checkNotNull(propertiesList.get(0), "The first properties must not be null.");
         this.startupMode =
                 Preconditions.checkNotNull(startupMode, "Startup mode must not be null.");
         this.specificStartupOffsets =
@@ -305,6 +314,9 @@ public class KafkaDynamicSource
         switch (scanSourceType) {
             case LEGACY_HIGH_LEVEL:
                 provider = getLegacyHighLevelConsumerScanProvider(context);
+                break;
+            case LEGACY_TWO_CLUSTER:
+                provider = getLegacyTwoClusterConsumerScanProvider(context);
                 break;
             case KAFKA:
             default:
@@ -380,7 +392,7 @@ public class KafkaDynamicSource
                         keyPrefix,
                         topics,
                         topicPattern,
-                        properties,
+                        propertiesList,
                         startupMode,
                         specificStartupOffsets,
                         startupTimestampMillis,
@@ -427,7 +439,7 @@ public class KafkaDynamicSource
                 && Objects.equals(keyPrefix, that.keyPrefix)
                 && Objects.equals(topics, that.topics)
                 && Objects.equals(String.valueOf(topicPattern), String.valueOf(that.topicPattern))
-                && Objects.equals(properties, that.properties)
+                && Objects.equals(propertiesList, that.propertiesList)
                 && startupMode == that.startupMode
                 && Objects.equals(specificStartupOffsets, that.specificStartupOffsets)
                 && startupTimestampMillis == that.startupTimestampMillis
@@ -452,7 +464,7 @@ public class KafkaDynamicSource
                 keyPrefix,
                 topics,
                 topicPattern,
-                properties,
+                propertiesList,
                 startupMode,
                 specificStartupOffsets,
                 startupTimestampMillis,
@@ -472,6 +484,38 @@ public class KafkaDynamicSource
 
         return SourceFunctionProvider.of(
                 createLegacyHighLevelKafkaConsumer(valueDeserialization), false);
+    }
+
+    private ScanRuntimeProvider getLegacyTwoClusterConsumerScanProvider(ScanContext context) {
+        final DeserializationSchema<RowData> valueDeserialization =
+                createDeserialization(context, valueDecodingFormat, valueProjection, null);
+
+        FlinkKafkaTwoClustersConsumer010<RowData> legacyTwoClusterKafkaConsumer =
+                createLegacyTwoClusterKafkaConsumer(valueDeserialization);
+        return new MultipleDataStreamScanProvider() {
+            @Override
+            public DataStream<RowData> produceDataStream(
+                    ProviderContext providerContext, StreamExecutionEnvironment execEnv) {
+                Optional<Integer> optionalParallelism =
+                        execEnv.getConfiguration()
+                                .getOptional(TableConfigOptions.SOURCE_PARALLELISM);
+                optionalParallelism.ifPresent(legacyTwoClusterKafkaConsumer::setParallelism);
+                Set<String> uidSet = new HashSet<>();
+                for (SourceFunction<RowData> sourceFunction :
+                        legacyTwoClusterKafkaConsumer.getSourceFunctions()) {
+                    providerContext.generateUid(sourceFunction.getName()).ifPresent(uidSet::add);
+                }
+                if (uidSet.size() == legacyTwoClusterKafkaConsumer.getSourceFunctions().size()) {
+                    legacyTwoClusterKafkaConsumer.setUids(new ArrayList<>(uidSet));
+                }
+                return execEnv.addSource(legacyTwoClusterKafkaConsumer);
+            }
+
+            @Override
+            public boolean isBounded() {
+                return false;
+            }
+        };
     }
 
     private DataStreamScanProvider getDataStreamScanProvider(ScanContext context) {
@@ -534,9 +578,11 @@ public class KafkaDynamicSource
                 break;
             case GROUP_OFFSETS:
                 String offsetResetConfig =
-                        properties.getProperty(
-                                ConsumerConfig.AUTO_OFFSET_RESET_CONFIG,
-                                OffsetResetStrategy.NONE.name());
+                        propertiesList
+                                .get(0)
+                                .getProperty(
+                                        ConsumerConfig.AUTO_OFFSET_RESET_CONFIG,
+                                        OffsetResetStrategy.NONE.name());
                 OffsetResetStrategy offsetResetStrategy = getResetStrategy(offsetResetConfig);
                 kafkaSourceBuilder.setStartingOffsets(
                         OffsetsInitializer.committedOffsets(offsetResetStrategy));
@@ -581,7 +627,7 @@ public class KafkaDynamicSource
         }
 
         kafkaSourceBuilder
-                .setProperties(properties)
+                .setProperties(propertiesList.get(0))
                 .setDeserializer(KafkaRecordDeserializationSchema.of(kafkaDeserializer));
 
         return kafkaSourceBuilder.build();
@@ -596,13 +642,13 @@ public class KafkaDynamicSource
                     new FlinkHighLevelKafkaConsumer<>(
                             topics,
                             new KafkaDeserializationSchemaWrapper<>(valueDeserialization),
-                            properties);
+                            propertiesList.get(0));
         } else {
             highLevelKafkaConsumer =
                     new FlinkHighLevelKafkaConsumer<>(
                             topicPattern,
                             new KafkaDeserializationSchemaWrapper<>(valueDeserialization),
-                            properties);
+                            propertiesList.get(0));
         }
 
         // TODO Support start up mode
@@ -612,6 +658,51 @@ public class KafkaDynamicSource
         }
 
         return highLevelKafkaConsumer;
+    }
+
+    protected FlinkKafkaTwoClustersConsumer010<RowData> createLegacyTwoClusterKafkaConsumer(
+            DeserializationSchema<RowData> valueDeserialization) {
+
+        Preconditions.checkNotNull(topics, "Legacy two cluster consumer must have a topic");
+        Preconditions.checkArgument(
+                propertiesList.size() == 2,
+                "Legacy two cluster consumer requires at least two properties");
+
+        FlinkKafkaTwoClustersConsumer010<RowData> flinkKafkaTwoClustersConsumer010 =
+                new FlinkKafkaTwoClustersConsumer010<>(
+                        topics.get(0),
+                        valueDeserialization,
+                        propertiesList.get(0),
+                        propertiesList.get(1));
+
+        if (isEncrypted) {
+            flinkKafkaTwoClustersConsumer010.enableDataDecryption();
+        }
+
+        switch (startupMode) {
+            case EARLIEST:
+                flinkKafkaTwoClustersConsumer010.setStartFromEarliest();
+                break;
+            case LATEST:
+                flinkKafkaTwoClustersConsumer010.setStartFromLatest();
+                break;
+            case GROUP_OFFSETS:
+                flinkKafkaTwoClustersConsumer010.setStartFromGroupOffsets();
+                break;
+            case SPECIFIC_OFFSETS:
+                // Unsupported
+                LOG.warn("Legacy two cluster consumer not supported SPECIFIC_OFFSETS yet.");
+                break;
+            case TIMESTAMP:
+                flinkKafkaTwoClustersConsumer010.setStartFromTimestamp(startupTimestampMillis);
+                break;
+        }
+
+        if (watermarkStrategy != null) {
+            flinkKafkaTwoClustersConsumer010.assignWatermarkStrategy(watermarkStrategy);
+        }
+
+        return flinkKafkaTwoClustersConsumer010;
     }
 
     private OffsetResetStrategy getResetStrategy(String offsetResetConfig) {

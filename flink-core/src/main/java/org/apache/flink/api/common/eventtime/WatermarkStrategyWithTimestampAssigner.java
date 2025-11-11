@@ -50,4 +50,9 @@ final class WatermarkStrategyWithTimestampAssigner<T> implements WatermarkStrate
     public WatermarkAlignmentParams getAlignmentParameters() {
         return baseStrategy.getAlignmentParameters();
     }
+
+    @Override
+    public boolean isIdleness() {
+        return baseStrategy.isIdleness();
+    }
 }

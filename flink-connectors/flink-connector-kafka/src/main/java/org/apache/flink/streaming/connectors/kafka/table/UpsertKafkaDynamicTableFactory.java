@@ -50,7 +50,6 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Properties;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -146,11 +145,11 @@ public class UpsertKafkaDynamicTableFactory
         Tuple2<int[], int[]> keyValueProjections =
                 createKeyValueProjections(context.getCatalogTable());
         String keyPrefix = tableOptions.getOptional(KEY_FIELDS_PREFIX).orElse(null);
-        Properties properties = getKafkaProperties(context.getCatalogTable().getOptions());
         // always use earliest to keep data integrity
         StartupMode earliest = StartupMode.EARLIEST;
 
         final BoundedOptions boundedOptions = getBoundedOptions(tableOptions);
+        KafkaConnectorOptions.ScanSourceType scanSourceType = tableOptions.get(SOURCE_TYPE);
 
         return new KafkaDynamicSource(
                 context.getPhysicalRowDataType(),
@@ -161,7 +160,10 @@ public class UpsertKafkaDynamicTableFactory
                 keyPrefix,
                 getSourceTopics(tableOptions),
                 getSourceTopicPattern(tableOptions),
-                properties,
+                scanSourceType.isMultiProperties()
+                        ? getKafkaPropertiesList(context.getCatalogTable().getOptions())
+                        : Collections.singletonList(
+                                getKafkaProperties(context.getCatalogTable().getOptions())),
                 earliest,
                 Collections.emptyMap(),
                 0,
@@ -170,7 +172,7 @@ public class UpsertKafkaDynamicTableFactory
                 boundedOptions.boundedTimestampMillis,
                 true,
                 context.getObjectIdentifier().asSummaryString(),
-                tableOptions.get(SOURCE_TYPE),
+                scanSourceType,
                 tableOptions.get(KWAI_TOPIC_ENCRYPTED),
                 tableOptions.get(KwaiOptions.KWAI_KAFKA_SOURCE_OPERATOR_DISABLE_CHAINING));
     }

@@ -459,6 +459,7 @@ under the License.
 									<include>net.sourceforge.argparse4j:*</include>
 									<include>org.checkerframework:*</include>
 									<include>com.google.errorprone:*</include>
+									<include>kuaishou.dataarch.kafka:infra-framework-perf-shaded-for-kafka:*</include>
 								</includes>
 							</artifactSet>
 							<filters>

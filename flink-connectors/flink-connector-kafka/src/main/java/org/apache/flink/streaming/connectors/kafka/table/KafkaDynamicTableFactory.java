@@ -214,15 +214,6 @@ public class KafkaDynamicTableFactory
 
         final BoundedOptions boundedOptions = getBoundedOptions(tableOptions);
 
-        final Properties properties = getKafkaProperties(context.getCatalogTable().getOptions());
-
-        // add topic-partition discovery
-        final Duration partitionDiscoveryInterval =
-                tableOptions.get(SCAN_TOPIC_PARTITION_DISCOVERY);
-        properties.setProperty(
-                KafkaSourceOptions.PARTITION_DISCOVERY_INTERVAL_MS.key(),
-                Long.toString(partitionDiscoveryInterval.toMillis()));
-
         final DataType physicalDataType = context.getPhysicalRowDataType();
 
         final int[] keyProjection = createKeyFormatProjection(tableOptions, physicalDataType);
@@ -230,6 +221,20 @@ public class KafkaDynamicTableFactory
         final int[] valueProjection = createValueFormatProjection(tableOptions, physicalDataType);
 
         final String keyPrefix = tableOptions.getOptional(KEY_FIELDS_PREFIX).orElse(null);
+
+        KafkaConnectorOptions.ScanSourceType scanSourceType = tableOptions.get(SOURCE_TYPE);
+        List<Properties> properties =
+                validateAndGetKafkaPropertiesList(
+                        context.getCatalogTable().getOptions(), scanSourceType.isMultiProperties());
+        properties.forEach(
+                prop -> {
+                    // add topic-partition discovery
+                    final Duration partitionDiscoveryInterval =
+                            tableOptions.get(SCAN_TOPIC_PARTITION_DISCOVERY);
+                    prop.setProperty(
+                            KafkaSourceOptions.PARTITION_DISCOVERY_INTERVAL_MS.key(),
+                            Long.toString(partitionDiscoveryInterval.toMillis()));
+                });
 
         return createKafkaTableSource(
                 physicalDataType,
@@ -248,7 +253,7 @@ public class KafkaDynamicTableFactory
                 boundedOptions.specificOffsets,
                 boundedOptions.boundedTimestampMillis,
                 context.getObjectIdentifier().asSummaryString(),
-                tableOptions.get(SOURCE_TYPE),
+                scanSourceType,
                 tableOptions.get(KWAI_TOPIC_ENCRYPTED),
                 tableOptions.get(KwaiOptions.KWAI_KAFKA_SOURCE_OPERATOR_DISABLE_CHAINING));
     }
@@ -435,7 +440,7 @@ public class KafkaDynamicTableFactory
             @Nullable String keyPrefix,
             @Nullable List<String> topics,
             @Nullable Pattern topicPattern,
-            Properties properties,
+            List<Properties> properties,
             StartupMode startupMode,
             Map<KafkaTopicPartition, Long> specificStartupOffsets,
             long startupTimestampMillis,

@@ -63,4 +63,9 @@ final class WatermarksWithWatermarkAlignment<T> implements WatermarkStrategy<T> 
         return new WatermarkAlignmentParams(
                 maxAllowedWatermarkDrift.toMillis(), watermarkGroup, updateInterval.toMillis());
     }
+
+    @Override
+    public boolean isIdleness() {
+        return strategy.isIdleness();
+    }
 }

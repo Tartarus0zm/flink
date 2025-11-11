@@ -36,6 +36,7 @@ import org.apache.flink.table.api.config.TableConfigOptions;
 import org.apache.flink.table.connector.ProviderContext;
 import org.apache.flink.table.connector.source.DataStreamScanProvider;
 import org.apache.flink.table.connector.source.InputFormatProvider;
+import org.apache.flink.table.connector.source.MultipleDataStreamScanProvider;
 import org.apache.flink.table.connector.source.ScanTableSource;
 import org.apache.flink.table.connector.source.SourceFunctionProvider;
 import org.apache.flink.table.connector.source.SourceProvider;
@@ -163,6 +164,21 @@ public abstract class CommonExecTableSourceScan extends ExecNodeBase<RowData>
                             .getTransformation();
             meta.fill(transformation);
             transformation.setOutputType(outputTypeInfo);
+            sourceParallelismOptional.ifPresent(transformation::setParallelism);
+            if (transformation instanceof PhysicalTransformation && disableChaining) {
+                ((PhysicalTransformation) transformation)
+                        .setChainingStrategy(ChainingStrategy.NEVER);
+            }
+            return transformation;
+        } else if (provider instanceof MultipleDataStreamScanProvider) {
+            // The difference between this provider and DataStreamScanProvider is that this provider
+            // consists of multiple data streams for which getOutputType has been called, so the
+            // setOutputType method cannot be called here.
+            Transformation<RowData> transformation =
+                    ((MultipleDataStreamScanProvider) provider)
+                            .produceDataStream(createProviderContext(config), env)
+                            .getTransformation();
+            meta.fill(transformation);
             sourceParallelismOptional.ifPresent(transformation::setParallelism);
             if (transformation instanceof PhysicalTransformation && disableChaining) {
                 ((PhysicalTransformation) transformation)

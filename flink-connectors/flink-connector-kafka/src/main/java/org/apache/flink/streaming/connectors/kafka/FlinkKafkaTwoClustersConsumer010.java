@@ -117,6 +117,17 @@ public class FlinkKafkaTwoClustersConsumer010<T> extends MultipleSourceFunctions
         return this;
     }
 
+    public FlinkKafkaTwoClustersConsumer010<T> assignWatermarkStrategy(
+            WatermarkStrategy<T> watermarkStrategy) {
+        if (!watermarkStrategy.isIdleness()) {
+            watermarkStrategy.withIdleness(DEFAULT_PARTITION_IDLE_TIMEOUT);
+        }
+
+        kafkaConsumer0.assignTimestampsAndWatermarks(watermarkStrategy);
+        kafkaConsumer1.assignTimestampsAndWatermarks(watermarkStrategy);
+        return this;
+    }
+
     // Be careful that the earliest position may be different for two clusters's topics.
     public FlinkKafkaTwoClustersConsumer010<T> setStartFromEarliest() {
         kafkaConsumer0.setStartFromEarliest();
