@@ -86,7 +86,11 @@ class TimestampOffsetsInitializer implements OffsetsInitializer {
         for (TopicPartition tp : partitions) {
             // offset may not have been resolved
             if (topicPartitionOffsetAndTimestampMap.containsKey(tp)) {
-                initialOffsets.put(tp, topicPartitionOffsetAndTimestampMap.get(tp).offset());
+                initialOffsets.put(
+                        tp,
+                        topicPartitionOffsetAndTimestampMap.get(tp) == null
+                                ? endOffsets.get(tp)
+                                : topicPartitionOffsetAndTimestampMap.get(tp).offset());
             } else {
                 initialOffsets.put(tp, endOffsets.get(tp));
             }
