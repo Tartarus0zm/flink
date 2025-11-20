@@ -279,7 +279,7 @@ public class TaskManagerInfo implements ResponseBody, Serializable {
                         ? "&namespace="
                                 + Optional.ofNullable(System.getenv(ENV_NAME_KUBERNETES_NAMESPACE))
                                         .orElse(ENV_KUBERNETES_NAMESPACE_DEFAULT)
-                        : "";
+                        : "/" + System.getenv(ConfigConstants.ENV_HADOOP_USER_NAME);
         return "https://themis-log.corp.kuaishou.com/job/log?url=http://"
                 + getHostByFlinkAddress()
                 + logPath
