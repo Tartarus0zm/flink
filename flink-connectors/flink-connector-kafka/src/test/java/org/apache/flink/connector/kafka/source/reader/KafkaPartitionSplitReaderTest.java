@@ -436,7 +436,9 @@ public class KafkaPartitionSplitReaderTest {
                 props,
                 new TestingReaderContext(new Configuration(), sourceReaderMetricGroup),
                 kafkaSourceReaderMetrics,
-                rackId);
+                rackId,
+                false,
+                null);
     }
 
     private Map<String, KafkaPartitionSplit> assignSplits(

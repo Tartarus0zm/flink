@@ -32,7 +32,6 @@ import org.apache.flink.api.connector.source.SplitEnumeratorContext;
 import org.apache.flink.api.connector.source.SplitsAssignment;
 import org.apache.flink.api.java.typeutils.ResultTypeQueryable;
 import org.apache.flink.configuration.Configuration;
-import org.apache.flink.configuration.GlobalConfiguration;
 import org.apache.flink.configuration.KwaiKafkaOptions;
 import org.apache.flink.connector.base.source.reader.RecordsWithSplitIds;
 import org.apache.flink.connector.base.source.reader.synchronization.FutureCompletingBlockingQueue;
@@ -57,6 +56,7 @@ import org.apache.flink.util.KwaiConstants;
 import org.apache.flink.util.UserCodeClassLoader;
 import org.apache.flink.util.function.SerializableSupplier;
 
+import com.kuaishou.keycenter.security.KeyExchangeEncryptor;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 
@@ -114,6 +114,8 @@ public class KafkaSource<OUT>
 
     private final Configuration flinkConfig;
 
+    private final boolean enableDataDecryption;
+
     KafkaSource(
             KafkaSubscriber subscriber,
             OffsetsInitializer startingOffsetsInitializer,
@@ -121,7 +123,9 @@ public class KafkaSource<OUT>
             Boundedness boundedness,
             KafkaRecordDeserializationSchema<OUT> deserializationSchema,
             Properties props,
-            SerializableSupplier<String> rackIdSupplier) {
+            SerializableSupplier<String> rackIdSupplier,
+            boolean enableDataDecryption,
+            Configuration configuration) {
         this.subscriber = subscriber;
         this.startingOffsetsInitializer = startingOffsetsInitializer;
         this.stoppingOffsetsInitializer = stoppingOffsetsInitializer;
@@ -129,7 +133,8 @@ public class KafkaSource<OUT>
         this.deserializationSchema = deserializationSchema;
         this.props = props;
         this.rackIdSupplier = rackIdSupplier;
-        this.flinkConfig = GlobalConfiguration.loadConfiguration();
+        this.flinkConfig = configuration;
+        this.enableDataDecryption = enableDataDecryption;
         // if partition discovery interval not set in props, we will find from flink config
         if (!this.props.containsKey(KafkaSourceOptions.PARTITION_DISCOVERY_INTERVAL_MS.key())) {
             this.props.setProperty(
@@ -183,15 +188,27 @@ public class KafkaSource<OUT>
         final KafkaSourceReaderMetrics kafkaSourceReaderMetrics =
                 new KafkaSourceReaderMetrics(readerContext.metricGroup());
 
+        final Map<String, KeyExchangeEncryptor> topicEncryptors;
+        if (enableDataDecryption) {
+            try {
+                topicEncryptors = KwaiKafkaUtils.getTopicEncryptor(props, getTopics(), flinkConfig);
+            } catch (Exception e) {
+                throw new RuntimeException(
+                        "Get topic encryptor failed when enable data decryption", e);
+            }
+        } else {
+            topicEncryptors = null;
+        }
+
         Supplier<KafkaPartitionSplitReader> splitReaderSupplier =
                 () ->
                         new KafkaPartitionSplitReader(
                                 props,
                                 readerContext,
                                 kafkaSourceReaderMetrics,
-                                Optional.ofNullable(rackIdSupplier)
-                                        .map(Supplier::get)
-                                        .orElse(null));
+                                Optional.ofNullable(rackIdSupplier).map(Supplier::get).orElse(null),
+                                enableDataDecryption,
+                                topicEncryptors);
         KafkaRecordEmitter<OUT> recordEmitter = new KafkaRecordEmitter<>(deserializationSchema);
 
         KwaiKafkaUtils.adjustConsumerAutoCommitConfig(

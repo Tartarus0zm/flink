@@ -36,6 +36,8 @@ import org.apache.flink.util.Preconditions;
 
 import org.apache.flink.shaded.guava31.com.google.common.util.concurrent.RateLimiter;
 
+import com.kuaishou.keycenter.security.CoderException;
+import com.kuaishou.keycenter.security.KeyExchangeEncryptor;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
@@ -94,20 +96,26 @@ public class KafkaPartitionSplitReader
 
     private double limitRate;
 
+    private final boolean enableDataDecryption;
+
+    private final Map<String, KeyExchangeEncryptor> topicEncryptors;
+
     private static final double MIN_PER_SECOND = 1e-6;
 
     public KafkaPartitionSplitReader(
             Properties props,
             SourceReaderContext context,
             KafkaSourceReaderMetrics kafkaSourceReaderMetrics) {
-        this(props, context, kafkaSourceReaderMetrics, null);
+        this(props, context, kafkaSourceReaderMetrics, null, false, null);
     }
 
     public KafkaPartitionSplitReader(
             Properties props,
             SourceReaderContext context,
             KafkaSourceReaderMetrics kafkaSourceReaderMetrics,
-            String rackIdSupplier) {
+            String rackIdSupplier,
+            boolean enableDataDecryption,
+            Map<String, KeyExchangeEncryptor> topicEncryptors) {
         this.subtaskId = context.getIndexOfSubtask();
         this.kafkaSourceReaderMetrics = kafkaSourceReaderMetrics;
         KwaiKafkaUtils.initKafkaAuthProperties(props);
@@ -123,6 +131,8 @@ public class KafkaPartitionSplitReader
         this.consumer = new KafkaConsumer<>(consumerProps);
         this.stoppingOffsets = new HashMap<>();
         this.groupId = consumerProps.getProperty(ConsumerConfig.GROUP_ID_CONFIG);
+        this.enableDataDecryption = enableDataDecryption;
+        this.topicEncryptors = topicEncryptors;
 
         // Metric registration
         maybeRegisterKafkaConsumerMetrics(props, kafkaSourceReaderMetrics, consumer);
@@ -152,7 +162,9 @@ public class KafkaPartitionSplitReader
                             kafkaSourceReaderMetrics,
                             samplingLossRate,
                             rateLimiter,
-                            limitRate);
+                            limitRate,
+                            enableDataDecryption,
+                            topicEncryptors);
             markEmptySplitsAsFinished(recordsBySplits);
             return recordsBySplits;
         }
@@ -162,7 +174,9 @@ public class KafkaPartitionSplitReader
                         kafkaSourceReaderMetrics,
                         samplingLossRate,
                         rateLimiter,
-                        limitRate);
+                        limitRate,
+                        enableDataDecryption,
+                        topicEncryptors);
         List<TopicPartition> finishedPartitions = new ArrayList<>();
         for (TopicPartition tp : consumerRecords.partitions()) {
             long stoppingOffset = getStoppingOffset(tp);
@@ -643,19 +657,25 @@ public class KafkaPartitionSplitReader
         private final double samplingLossRate;
         private RateLimiter rateLimiter;
         private double limitRate;
+        private final boolean enableDataDecryption;
+        private final Map<String, KeyExchangeEncryptor> topicEncryptors;
 
         private KafkaPartitionSplitRecords(
                 ConsumerRecords<byte[], byte[]> consumerRecords,
                 KafkaSourceReaderMetrics metrics,
                 double samplingLossRate,
                 RateLimiter rateLimiter,
-                double limitRate) {
+                double limitRate,
+                boolean enableDataDecryption,
+                Map<String, KeyExchangeEncryptor> topicEncryptors) {
             this.consumerRecords = consumerRecords;
             this.splitIterator = consumerRecords.partitions().iterator();
             this.metrics = metrics;
             this.samplingLossRate = samplingLossRate;
             this.rateLimiter = rateLimiter;
             this.limitRate = limitRate;
+            this.enableDataDecryption = enableDataDecryption;
+            this.topicEncryptors = topicEncryptors;
         }
 
         private void setPartitionStoppingOffset(
@@ -708,6 +728,30 @@ public class KafkaPartitionSplitReader
 
                     if (rateLimiter != null) {
                         rateLimiter.acquire();
+                    }
+                    if (enableDataDecryption) {
+                        KeyExchangeEncryptor encryptor =
+                                topicEncryptors.get(currentTopicPartition.topic());
+                        Preconditions.checkNotNull(
+                                encryptor,
+                                "Data encryptor should not be null for topic %s when enable data decryption.",
+                                currentTopicPartition.topic());
+                        try {
+                            return new ConsumerRecord<>(
+                                    record.topic(),
+                                    record.partition(),
+                                    record.offset(),
+                                    record.timestamp(),
+                                    record.timestampType(),
+                                    record.checksum(),
+                                    record.serializedKeySize(),
+                                    record.serializedValueSize(),
+                                    record.key(),
+                                    encryptor.decrypt(record.value()),
+                                    record.headers());
+                        } catch (CoderException e) {
+                            throw new FlinkRuntimeException("Data decryption failed, " + record, e);
+                        }
                     }
                     return record;
                 }

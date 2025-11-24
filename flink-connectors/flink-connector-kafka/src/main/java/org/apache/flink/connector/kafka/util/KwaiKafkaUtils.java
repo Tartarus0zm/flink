@@ -418,7 +418,7 @@ public class KwaiKafkaUtils {
                             + "Please go to check whether has a correct QingTeng Token.");
         }
 
-        String groupId = System.getenv(FlinkKafkaConsumerBase.ENV_KUAISHOU_FLINK_APP_GROUP);
+        String groupId = System.getenv(KwaiConstants.GROUPID);
         if (groupId == null || groupId.isEmpty()) {
             throw new RuntimeException("Don't have Flink App owner's groupId.");
         }

@@ -168,6 +168,7 @@ public class KafkaDynamicTableFactory
         options.add(SINK_TYPE);
         options.add(PROPS_BOOTSTRAP_SERVERS);
         options.add(KwaiOptions.KWAI_KAFKA_SOURCE_OPERATOR_DISABLE_CHAINING);
+        options.add(KWAI_TOPIC_ENCRYPTED);
         return options;
     }
 

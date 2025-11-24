@@ -630,6 +630,10 @@ public class KafkaDynamicSource
                 .setProperties(propertiesList.get(0))
                 .setDeserializer(KafkaRecordDeserializationSchema.of(kafkaDeserializer));
 
+        if (isEncrypted) {
+            kafkaSourceBuilder.enableDataDecryption();
+        }
+
         return kafkaSourceBuilder.build();
     }
 

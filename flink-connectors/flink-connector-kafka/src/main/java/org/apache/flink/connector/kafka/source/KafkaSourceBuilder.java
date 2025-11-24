@@ -21,6 +21,7 @@ package org.apache.flink.connector.kafka.source;
 import org.apache.flink.annotation.PublicEvolving;
 import org.apache.flink.api.common.serialization.DeserializationSchema;
 import org.apache.flink.api.connector.source.Boundedness;
+import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.GlobalConfiguration;
 import org.apache.flink.configuration.KwaiKafkaOptions;
 import org.apache.flink.connector.kafka.source.enumerator.initializer.NoStoppingOffsetsInitializer;
@@ -30,6 +31,7 @@ import org.apache.flink.connector.kafka.source.enumerator.subscriber.KafkaSubscr
 import org.apache.flink.connector.kafka.source.reader.deserializer.KafkaRecordDeserializationSchema;
 import org.apache.flink.connector.kafka.util.KafkaConstants;
 import org.apache.flink.connector.kafka.util.KwaiKafkaUtils;
+import org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOptions;
 import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.function.SerializableSupplier;
 
@@ -111,6 +113,8 @@ public class KafkaSourceBuilder<OUT> {
     protected Properties props;
     // Client rackId supplier
     private SerializableSupplier<String> rackIdSupplier;
+    private boolean enableDataDecryption;
+    private final Configuration configuration;
 
     KafkaSourceBuilder() {
         this.subscriber = null;
@@ -121,6 +125,13 @@ public class KafkaSourceBuilder<OUT> {
         this.deserializationSchema = null;
         this.props = new Properties();
         this.rackIdSupplier = null;
+        this.enableDataDecryption = false;
+        this.configuration = GlobalConfiguration.loadConfiguration();
+    }
+
+    public KafkaSourceBuilder<OUT> enableDataDecryption() {
+        this.enableDataDecryption = true;
+        return this;
     }
 
     /**
@@ -447,7 +458,10 @@ public class KafkaSourceBuilder<OUT> {
                 boundedness,
                 deserializationSchema,
                 props,
-                rackIdSupplier);
+                rackIdSupplier,
+                enableDataDecryption
+                        || configuration.getBoolean(KafkaConnectorOptions.KWAI_TOPIC_ENCRYPTED),
+                configuration);
     }
 
     // ------------- private helpers  --------------
@@ -531,8 +545,7 @@ public class KafkaSourceBuilder<OUT> {
         checkNotNull(deserializationSchema, "Deserialization schema is required but not provided.");
 
         // Check consumer group ID prefix
-        if (GlobalConfiguration.loadConfiguration()
-                .getBoolean(KwaiKafkaOptions.CHECK_GROUP_ID_PREFIX)) {
+        if (configuration.getBoolean(KwaiKafkaOptions.CHECK_GROUP_ID_PREFIX)) {
             Preconditions.checkArgument(
                     KwaiKafkaUtils.checkPrefix(
                             props.getProperty(ConsumerConfig.GROUP_ID_CONFIG),
