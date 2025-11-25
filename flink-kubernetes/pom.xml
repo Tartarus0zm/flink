@@ -70,6 +70,10 @@ under the License.
 					<groupId>org.slf4j</groupId>
 					<artifactId>slf4j-reload4j</artifactId>
 				</exclusion>
+				<exclusion>
+					<groupId>com.google.code.gson</groupId>
+					<artifactId>gson</artifactId>
+				</exclusion>
 			</exclusions>
 		</dependency>
 
@@ -91,6 +95,12 @@ under the License.
 			<groupId>com.kuaishou.dataarch</groupId>
 			<artifactId>kwai-kubernetes-client</artifactId>
 			<version>${kwai-kubernetes.client.version}</version>
+			<exclusions>
+				<exclusion>
+					<groupId>com.google.code.gson</groupId>
+					<artifactId>gson</artifactId>
+				</exclusion>
+			</exclusions>
 		</dependency>
 
 		<dependency>

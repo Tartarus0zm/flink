@@ -21,7 +21,7 @@ package org.apache.flink.runtime.client;
 import org.apache.flink.configuration.CacheAgentOptions;
 import org.apache.flink.configuration.ConfigConstants;
 
-import com.google.gson.Gson;
+import org.apache.flink.shaded.gson.com.google.gson.Gson;
 
 import java.util.HashMap;
 import java.util.Map;

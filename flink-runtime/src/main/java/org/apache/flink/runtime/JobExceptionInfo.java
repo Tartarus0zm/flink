@@ -20,7 +20,7 @@ package org.apache.flink.runtime;
 
 import org.apache.flink.util.KwaiConstants;
 
-import com.google.gson.annotations.SerializedName;
+import org.apache.flink.shaded.gson.com.google.gson.annotations.SerializedName;
 
 import java.io.Serializable;
 import java.util.Map;

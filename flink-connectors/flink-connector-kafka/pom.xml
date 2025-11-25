@@ -103,7 +103,7 @@ under the License.
 		<dependency>
 			<groupId>kuaishou</groupId>
 			<artifactId>infra-keycenter-security</artifactId>
-			<version>1.1.63</version>
+			<version>${keycenter.version}</version>
 		</dependency>
 
         <!-- Tests -->
@@ -460,6 +460,19 @@ under the License.
 									<include>org.checkerframework:*</include>
 									<include>com.google.errorprone:*</include>
 									<include>kuaishou.dataarch.kafka:infra-framework-perf-shaded-for-kafka:*</include>
+									<!-- keycenter dependency -->
+									<include>kuaishou:infra-keycenter-security:*</include>
+									<include>kuaishou:infra-keycenter-proto:*</include>
+									<include>com.google.protobuf:*</include>
+									<include>com.google.guava:*</include>
+									<include>io.grpc:*</include>
+									<include>com.google.api.grpc:proto-google-common-protos:*</include>
+									<include>com.fasterxml.jackson.core:*</include>
+									<include>commons-codec:commons-codec:*</include>
+									<include>org.apache.httpcomponents:httpcore:*</include>
+									<include>com.github.phantomthief:more-lambdas:*</include>
+									<include>org.codehaus.mojo:animal-sniffer-annotations:*</include>
+									<!-- keycenter dependency end -->
 								</includes>
 							</artifactSet>
 							<filters>
@@ -477,10 +490,67 @@ under the License.
 								</filter>
 							</filters>
 							<relocations>
+								<!-- shaded kafka -->
 								<relocation>
 									<pattern>org.apache.kafka</pattern>
 									<shadedPattern>org.apache.flink.kafka.shaded.org.apache.kafka</shadedPattern>
 								</relocation>
+								<relocation>
+									<pattern>org.checkerframework</pattern>
+									<shadedPattern>org.apache.flink.kafka.shaded.org.checkerframework</shadedPattern>
+								</relocation>
+								<relocation>
+									<pattern>net.sourceforge.argparse4j</pattern>
+									<shadedPattern>org.apache.flink.kafka.shaded.net.sourceforge.argparse4j</shadedPattern>
+								</relocation>
+								<relocation>
+									<pattern>org.apache.commons.logging</pattern>
+									<shadedPattern>org.apache.flink.kafka.shaded.org.apache.commons.logging</shadedPattern>
+								</relocation>
+								<relocation>
+									<pattern>org.apache.commons.cli</pattern>
+									<shadedPattern>org.apache.flink.kafka.shaded.org.apache.commons.cli</shadedPattern>
+								</relocation>
+								<relocation>
+									<pattern>com.github.benmanes.caffeine</pattern>
+									<shadedPattern>org.apache.flink.kafka.shaded.com.github.benmanes.caffeine</shadedPattern>
+								</relocation>
+								<!-- shaded kafka end -->
+
+								<!-- shaded keycenter -->
+								<relocation>
+									<pattern>com.kuaishou.keycenter</pattern>
+									<shadedPattern>org.apache.flink.kafka.shaded.com.kuaishou.keycenter</shadedPattern>
+								</relocation>
+								<relocation>
+									<pattern>io.grpc</pattern>
+									<shadedPattern>org.apache.flink.kafka.shaded.io.grpc</shadedPattern>
+								</relocation>
+								<relocation>
+									<pattern>com.google</pattern>
+									<shadedPattern>org.apache.flink.kafka.shaded.com.google</shadedPattern>
+								</relocation>
+								<relocation>
+									<pattern>org.apache.http</pattern>
+									<shadedPattern>org.apache.flink.kafka.shaded.org.apache.http</shadedPattern>
+								</relocation>
+								<relocation>
+									<pattern>com.fasterxml.jackson</pattern>
+									<shadedPattern>org.apache.flink.kafka.shaded.com.fasterxml.jackson</shadedPattern>
+								</relocation>
+								<relocation>
+									<pattern>com.github.phantomthief</pattern>
+									<shadedPattern>org.apache.flink.kafka.shaded.com.github.phantomthief</shadedPattern>
+								</relocation>
+								<relocation>
+									<pattern>org.apache.commons.codec</pattern>
+									<shadedPattern>org.apache.flink.kafka.shaded.org.apache.commons.codec</shadedPattern>
+								</relocation>
+								<relocation>
+									<pattern>org.codehaus.mojo</pattern>
+									<shadedPattern>org.apache.flink.kafka.shaded.org.codehaus.mojo</shadedPattern>
+								</relocation>
+								<!-- shaded keycenter end -->
 							</relocations>
 						</configuration>
 					</execution>

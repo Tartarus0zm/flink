@@ -29,7 +29,8 @@ import org.apache.flink.util.KwaiConstants;
 import org.apache.flink.util.KwaiJsonUtils;
 import org.apache.flink.util.PropertiesUtil;
 
-import com.google.gson.JsonObject;
+import org.apache.flink.shaded.gson.com.google.gson.JsonObject;
+
 import com.kuaishou.keycenter.KeyCenter;
 import com.kuaishou.keycenter.security.KeyExchangeEncryptor;
 import org.apache.commons.lang3.StringUtils;

@@ -115,6 +115,7 @@ under the License.
 		<module>flink-kubernetes</module>
 		<module>flink-external-resources</module>
 		<module>tools/ci/flink-ci-tools</module>
+		<module>kwai-flink-shaded</module>
 	</modules>
 
 	<properties>
@@ -174,6 +175,7 @@ under the License.
 		<testcontainers.version>1.18.3</testcontainers.version>
 		<lz4.version>1.8.0</lz4.version>
 		<commons.io.version>2.15.1</commons.io.version>
+		<keycenter.version>1.1.63</keycenter.version>
 		<japicmp.skip>false</japicmp.skip>
 		<flink.convergence.phase>validate</flink.convergence.phase>
 		<!--

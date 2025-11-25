@@ -44,8 +44,9 @@ import org.apache.flink.util.concurrent.FutureUtils;
 import org.apache.flink.yarn.configuration.YarnConfigOptions;
 import org.apache.flink.yarn.configuration.YarnResourceManagerDriverConfiguration;
 
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
+import org.apache.flink.shaded.gson.com.google.gson.JsonObject;
+import org.apache.flink.shaded.gson.com.google.gson.JsonParser;
+
 import org.apache.hadoop.yarn.api.protocolrecords.RegisterApplicationMasterResponse;
 import org.apache.hadoop.yarn.api.records.Container;
 import org.apache.hadoop.yarn.api.records.ContainerId;
