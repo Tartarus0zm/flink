@@ -764,7 +764,87 @@ object TestData {
     row("2020-10-10 00:00:34", 1, 3d, 3f, new JBigDecimal("3.33"), "Comment#3", "b")
   )
 
+  val latenessWindowDataWithTimestamp: Seq[Row] = List(
+    row("2020-10-10 00:00:01", 1, 1d, 1f, new JBigDecimal("1.11"), "Hi", "a"),
+    row("2020-10-10 00:00:05", 2, 1d, 1f, new JBigDecimal("1.21"), "Hi", "a"),
+    row("2020-10-10 00:00:15", 4, 1d, 1f, new JBigDecimal("1.41"), "Hi", "a"),
+    row("2020-10-10 00:00:18", 4, 4d, 4f, new JBigDecimal("4.44"), "Hi", "a"),
+    row("2020-10-10 00:00:04", 5, 5d, null, new JBigDecimal("5.55"), "Hi", "a"), // lateness event
+    row("2020-10-10 00:00:32", 7, 7d, 7f, new JBigDecimal("7.77"), null, null),
+    row("2020-10-10 00:00:10", 5, 5d, null, new JBigDecimal("5.55"), "Hi", "a"), // late event, drop
+    row("2020-10-10 00:00:34", 1, 3d, 3f, new JBigDecimal("3.33"), "Comment#3", "b")
+  )
+
   val shanghaiZone = ZoneId.of("Asia/Shanghai")
+
+  val latenessWindowDataWithLtzInShanghai: Seq[Row] = List(
+    row(
+      toEpochMills("2020-10-10T00:00:01", shanghaiZone),
+      1,
+      1d,
+      1f,
+      new JBigDecimal("1.11"),
+      "Hi",
+      "a"),
+    row(
+      toEpochMills("2020-10-10T00:00:05", shanghaiZone),
+      2,
+      1d,
+      1f,
+      new JBigDecimal("1.21"),
+      "Hi",
+      "a"),
+    row(
+      toEpochMills("2020-10-10T00:00:15", shanghaiZone),
+      4,
+      1d,
+      1f,
+      new JBigDecimal("1.41"),
+      "Hi",
+      "a"),
+    row(
+      toEpochMills("2020-10-10T00:00:18", shanghaiZone),
+      4,
+      4d,
+      4f,
+      new JBigDecimal("4.44"),
+      "Hi",
+      "a"),
+    row(
+      toEpochMills("2020-10-10T00:00:04", shanghaiZone),
+      5,
+      5d,
+      null,
+      new JBigDecimal("5.55"),
+      "Hi",
+      "a"
+    ), // lateness event
+    row(
+      toEpochMills("2020-10-10T00:00:32", shanghaiZone),
+      7,
+      7d,
+      7f,
+      new JBigDecimal("7.77"),
+      null,
+      null),
+    row(
+      toEpochMills("2020-10-10T00:00:10", shanghaiZone),
+      5,
+      5d,
+      null,
+      new JBigDecimal("5.55"),
+      "Hi",
+      "a"
+    ), // late event, drop
+    row(
+      toEpochMills("2020-10-10T00:00:34", shanghaiZone),
+      1,
+      3d,
+      3f,
+      new JBigDecimal("3.33"),
+      "Comment#3",
+      "b")
+  )
 
   val windowDataWithLtzInShanghai: Seq[Row] = List(
     row(

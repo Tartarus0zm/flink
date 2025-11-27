@@ -170,7 +170,8 @@ public final class WindowRankProcessor implements SlicingWindowProcessor<Long> {
     }
 
     @Override
-    public void clearWindow(Long windowEnd) throws Exception {
+    public void clearWindow(Long windowEnd, long triggerTime) throws Exception {
+        // triggerTime is used for tumble/cumulate window allow lateness, ignore it
         windowState.clear(windowEnd);
     }
 
@@ -187,7 +188,8 @@ public final class WindowRankProcessor implements SlicingWindowProcessor<Long> {
     }
 
     @Override
-    public void fireWindow(Long windowEnd) throws Exception {
+    public void fireWindow(Long windowEnd, long triggerTime) throws Exception {
+        // triggerTime is used for tumble/cumulate window allow lateness, ignore it
         TopNBuffer buffer = new TopNBuffer(sortKeyComparator, ArrayList::new);
         // step 1: load state data into TopNBuffer
         Iterator<Map.Entry<RowData, List<RowData>>> stateIterator = windowState.iterator(windowEnd);

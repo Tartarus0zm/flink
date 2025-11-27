@@ -56,7 +56,8 @@ public abstract class SliceAssignerTestBase {
     }
 
     protected static List<Long> expiredSlices(SliceAssigner assigner, long sliceEnd) {
-        return Lists.newArrayList(assigner.expiredSlices(sliceEnd));
+        // timer is used for tumble window allow lateness, ignore it. so we set it to -1.
+        return Lists.newArrayList(assigner.expiredSlices(sliceEnd, -1L));
     }
 
     protected static Long mergeResultSlice(SliceSharedAssigner assigner, long sliceEnd)

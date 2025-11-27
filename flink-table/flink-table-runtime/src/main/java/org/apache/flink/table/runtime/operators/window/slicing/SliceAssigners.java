@@ -60,7 +60,7 @@ public final class SliceAssigners {
      */
     public static TumblingSliceAssigner tumbling(
             int rowtimeIndex, ZoneId shiftTimeZone, Duration size) {
-        return new TumblingSliceAssigner(rowtimeIndex, shiftTimeZone, size.toMillis(), 0);
+        return new TumblingSliceAssigner(rowtimeIndex, shiftTimeZone, size.toMillis(), 0, 0);
     }
 
     /**
@@ -94,7 +94,7 @@ public final class SliceAssigners {
     public static CumulativeSliceAssigner cumulative(
             int rowtimeIndex, ZoneId shiftTimeZone, Duration maxSize, Duration step) {
         return new CumulativeSliceAssigner(
-                rowtimeIndex, shiftTimeZone, maxSize.toMillis(), step.toMillis(), 0);
+                rowtimeIndex, shiftTimeZone, maxSize.toMillis(), step.toMillis(), 0, 0);
     }
 
     /**
@@ -137,15 +137,22 @@ public final class SliceAssigners {
 
         /** Creates a new {@link TumblingSliceAssigner} with a new specified offset. */
         public TumblingSliceAssigner withOffset(Duration offset) {
-            return new TumblingSliceAssigner(rowtimeIndex, shiftTimeZone, size, offset.toMillis());
+            return new TumblingSliceAssigner(
+                    rowtimeIndex, shiftTimeZone, size, offset.toMillis(), 0);
+        }
+
+        public TumblingSliceAssigner withLateness(Duration lateness) {
+            return new TumblingSliceAssigner(
+                    rowtimeIndex, shiftTimeZone, size, offset, lateness.toMillis());
         }
 
         private final long size;
         private final long offset;
+        private final long lateness;
         private final ReusableListIterable reuseExpiredList = new ReusableListIterable();
 
         private TumblingSliceAssigner(
-                int rowtimeIndex, ZoneId shiftTimeZone, long size, long offset) {
+                int rowtimeIndex, ZoneId shiftTimeZone, long size, long offset, long lateness) {
             super(rowtimeIndex, shiftTimeZone);
             checkArgument(
                     size > 0,
@@ -155,10 +162,23 @@ public final class SliceAssigners {
             checkArgument(
                     Math.abs(offset) < size,
                     String.format(
-                            "Tumbling Window parameters must satisfy abs(offset) < size, bot got size %dms and offset %dms.",
+                            "Tumbling Window parameters must satisfy abs(offset) < size, but got size %dms and offset %dms.",
                             size, offset));
             this.size = size;
             this.offset = offset;
+            checkArgument(
+                    lateness >= 0,
+                    String.format(
+                            "Tumbling Window parameters must satisfy lateness >= 0, but got lateness %dms.",
+                            lateness));
+            if (lateness > 0) {
+                checkArgument(
+                        lateness != size && (lateness % size) != 0,
+                        String.format(
+                                "Tumbling Window parameters must satisfy lateness != size and mod(lateness, size) != 0, but got size %dms and lateness %dms.",
+                                size, lateness));
+            }
+            this.lateness = lateness;
         }
 
         @Override
@@ -172,14 +192,37 @@ public final class SliceAssigners {
             return sliceEnd;
         }
 
+        @Override
+        public long getLastEndWithLateness(long sliceEnd) {
+            return sliceEnd + lateness;
+        }
+
         public long getWindowStart(long windowEnd) {
             return windowEnd - size;
         }
 
         @Override
-        public Iterable<Long> expiredSlices(long windowEnd) {
-            reuseExpiredList.reset(windowEnd);
-            return reuseExpiredList;
+        public Iterable<Long> expiredSlices(long windowEnd, long triggerTime) {
+            if (allowLateness()) {
+                // test will use windowEnd = 0 and triggerTime = -1
+                if (getLastEndWithLateness(windowEnd) == (triggerTime + 1)) {
+                    // lateness finished, clear the expired window
+                    reuseExpiredList.reset(windowEnd);
+                } else {
+                    // clear the expired window need wait lateness
+                    reuseExpiredList.clear();
+                }
+                return reuseExpiredList;
+            } else {
+                // clear the expired window
+                reuseExpiredList.reset(windowEnd);
+                return reuseExpiredList;
+            }
+        }
+
+        @Override
+        public boolean allowLateness() {
+            return lateness > 0;
         }
 
         @Override
@@ -245,7 +288,8 @@ public final class SliceAssigners {
         }
 
         @Override
-        public Iterable<Long> expiredSlices(long windowEnd) {
+        public Iterable<Long> expiredSlices(long windowEnd, long triggerTime) {
+            // triggerTime is used for tumble/cumulate window allow lateness, ignore it
             // we need to cleanup the first slice of the window
             long windowStart = getWindowStart(windowEnd);
             long firstSliceEnd = windowStart + sliceSize;
@@ -285,17 +329,28 @@ public final class SliceAssigners {
         /** Creates a new {@link CumulativeSliceAssigner} with a new specified offset. */
         public CumulativeSliceAssigner withOffset(Duration offset) {
             return new CumulativeSliceAssigner(
-                    rowtimeIndex, shiftTimeZone, maxSize, step, offset.toMillis());
+                    rowtimeIndex, shiftTimeZone, maxSize, step, offset.toMillis(), 0L);
+        }
+
+        public CumulativeSliceAssigner withLateness(Duration lateness) {
+            return new CumulativeSliceAssigner(
+                    rowtimeIndex, shiftTimeZone, maxSize, step, offset, lateness.toMillis());
         }
 
         private final long maxSize;
         private final long step;
         private final long offset;
+        private final long lateness;
         private final ReusableListIterable reuseToBeMergedList = new ReusableListIterable();
         private final ReusableListIterable reuseExpiredList = new ReusableListIterable();
 
         protected CumulativeSliceAssigner(
-                int rowtimeIndex, ZoneId shiftTimeZone, long maxSize, long step, long offset) {
+                int rowtimeIndex,
+                ZoneId shiftTimeZone,
+                long maxSize,
+                long step,
+                long offset,
+                long lateness) {
             super(rowtimeIndex, shiftTimeZone);
             if (maxSize <= 0 || step <= 0) {
                 throw new IllegalArgumentException(
@@ -313,6 +368,19 @@ public final class SliceAssigners {
             this.maxSize = maxSize;
             this.step = step;
             this.offset = offset;
+            checkArgument(
+                    lateness >= 0,
+                    String.format(
+                            "Cumulative Window parameters must satisfy lateness >= 0, but got lateness %dms.",
+                            lateness));
+            if (lateness > 0) {
+                checkArgument(
+                        lateness != maxSize && lateness != step && (lateness % step) != 0,
+                        String.format(
+                                "Cumulative Window parameters must satisfy lateness != maxSize and lateness != step and mod(lateness, step) != 0, but got maxSize %dms, step %dms and lateness %dms.",
+                                maxSize, step, lateness));
+            }
+            this.lateness = lateness;
         }
 
         @Override
@@ -333,22 +401,51 @@ public final class SliceAssigners {
         }
 
         @Override
-        public Iterable<Long> expiredSlices(long windowEnd) {
+        public long getLastEndWithLateness(long sliceEnd) {
+            return getLastWindowEnd(sliceEnd) + lateness;
+        }
+
+        @Override
+        public boolean allowLateness() {
+            return lateness > 0;
+        }
+
+        @Override
+        public Iterable<Long> expiredSlices(long windowEnd, long triggerTime) {
+            // triggerTime is used for tumble/cumulate window allow lateness
             long windowStart = getWindowStart(windowEnd);
             long firstSliceEnd = windowStart + step;
             long lastSliceEnd = windowStart + maxSize;
-            if (windowEnd == firstSliceEnd) {
-                // we share state in the first slice, skip cleanup for the first slice
-                reuseExpiredList.clear();
-            } else if (windowEnd == lastSliceEnd) {
-                // when this is the last slice,
-                // we need to cleanup the shared state (i.e. first slice) and the current slice
-                reuseExpiredList.reset(windowEnd, firstSliceEnd);
+            if (allowLateness()) {
+                if (getLastEndWithLateness(windowEnd) == triggerTime + 1) {
+                    // lateness finished, clear the expired window
+                    reuseExpiredList.reset(windowEnd, firstSliceEnd);
+                } else if (windowEnd == firstSliceEnd) {
+                    // we share state in the first slice, skip cleanup for the first slice
+                    reuseExpiredList.clear();
+                } else if (windowEnd == lastSliceEnd) {
+                    // when this is the last slice, but lateness is enabled, so skip cleanup for the
+                    // shared state
+                    reuseExpiredList.clear();
+                } else {
+                    // clean up current slice
+                    reuseExpiredList.reset(windowEnd);
+                }
+                return reuseExpiredList;
             } else {
-                // clean up current slice
-                reuseExpiredList.reset(windowEnd);
+                if (windowEnd == firstSliceEnd) {
+                    // we share state in the first slice, skip cleanup for the first slice
+                    reuseExpiredList.clear();
+                } else if (windowEnd == lastSliceEnd) {
+                    // when this is the last slice,
+                    // we need to cleanup the shared state (i.e. first slice) and the current slice
+                    reuseExpiredList.reset(windowEnd, firstSliceEnd);
+                } else {
+                    // clean up current slice
+                    reuseExpiredList.reset(windowEnd);
+                }
+                return reuseExpiredList;
             }
-            return reuseExpiredList;
         }
 
         @Override
@@ -419,7 +516,8 @@ public final class SliceAssigners {
         }
 
         @Override
-        public Iterable<Long> expiredSlices(long windowEnd) {
+        public Iterable<Long> expiredSlices(long windowEnd, long triggerTime) {
+            // triggerTime is used for tumble/cumulate window allow lateness, ignore it
             reuseExpiredList.reset(windowEnd);
             return reuseExpiredList;
         }
@@ -464,6 +562,16 @@ public final class SliceAssigners {
         public long getLastWindowEnd(long sliceEnd) {
             return innerAssigner.getLastWindowEnd(sliceEnd);
         }
+
+        @Override
+        public boolean allowLateness() {
+            return innerAssigner.allowLateness();
+        }
+
+        @Override
+        public long getLastEndWithLateness(long sliceEnd) {
+            return innerAssigner.getLastEndWithLateness(sliceEnd);
+        }
     }
 
     /**
@@ -485,6 +593,21 @@ public final class SliceAssigners {
             // because SlicedUnsharedSliceAssigner is slice unshared, an attached unshared slice
             // can't be shared with other windows and the last window should be itself.
             return sliceEnd;
+        }
+
+        @Override
+        public boolean allowLateness() {
+            return innerAssigner.allowLateness();
+        }
+
+        @Override
+        public long getLastEndWithLateness(long sliceEnd) {
+            return innerAssigner.getLastEndWithLateness(sliceEnd);
+        }
+
+        @Override
+        public Iterable<Long> expiredSlices(long windowEnd, long triggerTime) {
+            return innerAssigner.expiredSlices(windowEnd, triggerTime);
         }
     }
 
@@ -517,8 +640,8 @@ public final class SliceAssigners {
         }
 
         @Override
-        public Iterable<Long> expiredSlices(long windowEnd) {
-            return innerAssigner.expiredSlices(windowEnd);
+        public Iterable<Long> expiredSlices(long windowEnd, long triggerTime) {
+            return innerAssigner.expiredSlices(windowEnd, triggerTime);
         }
 
         @Override

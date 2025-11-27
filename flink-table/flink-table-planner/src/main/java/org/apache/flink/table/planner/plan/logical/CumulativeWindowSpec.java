@@ -41,6 +41,7 @@ public class CumulativeWindowSpec implements WindowSpec {
     public static final String FIELD_NAME_MAX_SIZE = "maxSize";
     public static final String FIELD_NAME_STEP = "step";
     public static final String FIELD_NAME_OFFSET = "offset";
+    public static final String FIELD_NAME_LATENESS = "lateness";
 
     @JsonProperty(FIELD_NAME_MAX_SIZE)
     private final Duration maxSize;
@@ -53,14 +54,21 @@ public class CumulativeWindowSpec implements WindowSpec {
     @Nullable
     private final Duration offset;
 
+    @JsonProperty(FIELD_NAME_LATENESS)
+    @JsonInclude(value = JsonInclude.Include.NON_NULL)
+    @Nullable
+    private final Duration lateness;
+
     @JsonCreator
     public CumulativeWindowSpec(
             @JsonProperty(FIELD_NAME_MAX_SIZE) Duration maxSize,
             @JsonProperty(FIELD_NAME_STEP) Duration step,
-            @JsonProperty(FIELD_NAME_OFFSET) @Nullable Duration offset) {
+            @JsonProperty(FIELD_NAME_OFFSET) @Nullable Duration offset,
+            @JsonProperty(FIELD_NAME_LATENESS) @Nullable Duration lateness) {
         this.maxSize = checkNotNull(maxSize);
         this.step = checkNotNull(step);
         this.offset = offset;
+        this.lateness = lateness;
     }
 
     @Override
@@ -89,12 +97,22 @@ public class CumulativeWindowSpec implements WindowSpec {
                     "CUMULATE(%s, max_size=[%s], step=[%s])",
                     windowing, formatWithHighestUnit(maxSize), formatWithHighestUnit(step));
         } else {
-            return String.format(
-                    "CUMULATE(%s, max_size=[%s], step=[%s], offset=[%s])",
-                    windowing,
-                    formatWithHighestUnit(maxSize),
-                    formatWithHighestUnit(step),
-                    formatWithHighestUnit(offset));
+            if (lateness == null) {
+                return String.format(
+                        "CUMULATE(%s, max_size=[%s], step=[%s], offset=[%s])",
+                        windowing,
+                        formatWithHighestUnit(maxSize),
+                        formatWithHighestUnit(step),
+                        formatWithHighestUnit(offset));
+            } else {
+                return String.format(
+                        "CUMULATE(%s, max_size=[%s], step=[%s], offset=[%s], lateness=[%s])",
+                        windowing,
+                        formatWithHighestUnit(maxSize),
+                        formatWithHighestUnit(step),
+                        formatWithHighestUnit(offset),
+                        formatWithHighestUnit(lateness));
+            }
         }
     }
 
@@ -110,6 +128,10 @@ public class CumulativeWindowSpec implements WindowSpec {
         return offset;
     }
 
+    public Duration getLateness() {
+        return lateness;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) {
@@ -121,12 +143,13 @@ public class CumulativeWindowSpec implements WindowSpec {
         CumulativeWindowSpec that = (CumulativeWindowSpec) o;
         return maxSize.equals(that.maxSize)
                 && step.equals(that.step)
-                && Objects.equals(offset, that.offset);
+                && Objects.equals(offset, that.offset)
+                && Objects.equals(lateness, that.lateness);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(CumulativeWindowSpec.class, maxSize, step, offset);
+        return Objects.hash(CumulativeWindowSpec.class, maxSize, step, offset, lateness);
     }
 
     @Override
@@ -144,11 +167,20 @@ public class CumulativeWindowSpec implements WindowSpec {
                     "CUMULATE(max_size=[%s], step=[%s])",
                     formatWithHighestUnit(maxSize), formatWithHighestUnit(step));
         } else {
-            return String.format(
-                    "CUMULATE(max_size=[%s], step=[%s], offset=[%s])",
-                    formatWithHighestUnit(maxSize),
-                    formatWithHighestUnit(step),
-                    formatWithHighestUnit(offset));
+            if (lateness == null) {
+                return String.format(
+                        "CUMULATE(max_size=[%s], step=[%s], offset=[%s])",
+                        formatWithHighestUnit(maxSize),
+                        formatWithHighestUnit(step),
+                        formatWithHighestUnit(offset));
+            } else {
+                return String.format(
+                        "CUMULATE(max_size=[%s], step=[%s], offset=[%s], lateness=[%s])",
+                        formatWithHighestUnit(maxSize),
+                        formatWithHighestUnit(step),
+                        formatWithHighestUnit(offset),
+                        formatWithHighestUnit(lateness));
+            }
         }
     }
 

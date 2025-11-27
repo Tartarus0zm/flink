@@ -54,7 +54,7 @@ class WindowTableFunctionTest extends TableTestBase {
     expectedException.expect(classOf[ValidationException])
     expectedException.expectMessage(
       "The window function TUMBLE(TABLE table_name, DESCRIPTOR(timecol), datetime interval"
-        + "[, datetime interval]) requires the timecol to be TIMESTAMP or TIMESTAMP_LTZ, "
+        + "[, datetime interval, datetime interval]) requires the timecol to be TIMESTAMP or TIMESTAMP_LTZ, "
         + "but is BIGINT.")
     util.verifyExplain(sql)
   }

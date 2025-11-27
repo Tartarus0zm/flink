@@ -123,7 +123,8 @@ public final class RowTimeWindowDeduplicateProcessor implements SlicingWindowPro
     }
 
     @Override
-    public void clearWindow(Long windowEnd) throws Exception {
+    public void clearWindow(Long windowEnd, long triggerTime) throws Exception {
+        // triggerTime is used for tumble/cumulate window allow lateness, ignore it
         windowState.clear(windowEnd);
     }
 
@@ -140,7 +141,8 @@ public final class RowTimeWindowDeduplicateProcessor implements SlicingWindowPro
     }
 
     @Override
-    public void fireWindow(Long windowEnd) throws Exception {
+    public void fireWindow(Long windowEnd, long triggerTime) throws Exception {
+        // triggerTime is used for tumble/cumulate window allow lateness, ignore it
         RowData data = windowState.value(windowEnd);
         if (data != null) {
             ctx.output(data);

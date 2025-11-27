@@ -20,6 +20,7 @@ package org.apache.flink.table.runtime.operators.aggregate.window;
 
 import org.apache.flink.table.data.RowData;
 import org.apache.flink.table.runtime.generated.GeneratedNamespaceAggsHandleFunction;
+import org.apache.flink.table.runtime.generated.GeneratedRecordEqualiser;
 import org.apache.flink.table.runtime.operators.aggregate.window.buffers.RecordsWindowBuffer;
 import org.apache.flink.table.runtime.operators.aggregate.window.buffers.WindowBuffer;
 import org.apache.flink.table.runtime.operators.aggregate.window.combines.AggCombiner;
@@ -64,9 +65,11 @@ public class SlicingWindowAggOperatorBuilder {
     private AbstractRowDataSerializer<RowData> inputSerializer;
     private PagedTypeSerializer<RowData> keySerializer;
     private AbstractRowDataSerializer<RowData> accSerializer;
+    private AbstractRowDataSerializer<RowData> previousValueSerializer;
     private GeneratedNamespaceAggsHandleFunction<Long> generatedAggregateFunction;
     private GeneratedNamespaceAggsHandleFunction<Long> localGeneratedAggregateFunction;
     private GeneratedNamespaceAggsHandleFunction<Long> globalGeneratedAggregateFunction;
+    private GeneratedRecordEqualiser recordEqualiser;
     private int indexOfCountStart = -1;
     private ZoneId shiftTimeZone;
 
@@ -97,6 +100,14 @@ public class SlicingWindowAggOperatorBuilder {
             AbstractRowDataSerializer<RowData> accSerializer) {
         this.generatedAggregateFunction = generatedAggregateFunction;
         this.accSerializer = accSerializer;
+        return this;
+    }
+
+    public SlicingWindowAggOperatorBuilder previousValueSerializerAndEqualiser(
+            AbstractRowDataSerializer<RowData> previousValueSerializer,
+            GeneratedRecordEqualiser recordEqualiser) {
+        this.previousValueSerializer = previousValueSerializer;
+        this.recordEqualiser = recordEqualiser;
         return this;
     }
 
@@ -153,6 +164,8 @@ public class SlicingWindowAggOperatorBuilder {
                             bufferFactory,
                             (SliceSharedAssigner) assigner,
                             accSerializer,
+                            previousValueSerializer,
+                            recordEqualiser,
                             indexOfCountStart,
                             shiftTimeZone);
         } else if (assigner instanceof SliceUnsharedAssigner) {
@@ -162,6 +175,8 @@ public class SlicingWindowAggOperatorBuilder {
                             bufferFactory,
                             (SliceUnsharedAssigner) assigner,
                             accSerializer,
+                            previousValueSerializer,
+                            recordEqualiser,
                             shiftTimeZone);
         } else {
             throw new IllegalArgumentException(

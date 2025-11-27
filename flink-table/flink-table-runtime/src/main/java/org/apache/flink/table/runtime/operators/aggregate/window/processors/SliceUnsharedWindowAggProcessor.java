@@ -21,8 +21,11 @@ package org.apache.flink.table.runtime.operators.aggregate.window.processors;
 import org.apache.flink.api.common.typeutils.TypeSerializer;
 import org.apache.flink.table.data.RowData;
 import org.apache.flink.table.runtime.generated.GeneratedNamespaceAggsHandleFunction;
+import org.apache.flink.table.runtime.generated.GeneratedRecordEqualiser;
 import org.apache.flink.table.runtime.operators.aggregate.window.buffers.WindowBuffer;
 import org.apache.flink.table.runtime.operators.window.slicing.SliceUnsharedAssigner;
+import org.apache.flink.table.runtime.util.TimeWindowUtil;
+import org.apache.flink.types.RowKind;
 
 import java.time.ZoneId;
 
@@ -38,18 +41,44 @@ public final class SliceUnsharedWindowAggProcessor extends AbstractWindowAggProc
             WindowBuffer.Factory windowBufferFactory,
             SliceUnsharedAssigner sliceAssigner,
             TypeSerializer<RowData> accSerializer,
+            TypeSerializer<RowData> previousValueSerializer,
+            GeneratedRecordEqualiser recordEqualiser,
             ZoneId shiftTimeZone) {
-        super(genAggsHandler, windowBufferFactory, sliceAssigner, accSerializer, shiftTimeZone);
+        super(
+                genAggsHandler,
+                windowBufferFactory,
+                sliceAssigner,
+                accSerializer,
+                previousValueSerializer,
+                recordEqualiser,
+                shiftTimeZone);
     }
 
     @Override
-    public void fireWindow(Long windowEnd) throws Exception {
+    public void fireWindow(Long windowEnd, long triggerTime) throws Exception {
         RowData acc = windowState.value(windowEnd);
         if (acc == null) {
             acc = aggregator.createAccumulators();
         }
         aggregator.setAccumulators(windowEnd, acc);
         RowData aggResult = aggregator.getValue(windowEnd);
+        if (isEventTime && sendRetraction) {
+            // register window timer with lateness to clean state
+            long lastTimeWithLateness = sliceAssigner.getLastEndWithLateness(windowEnd);
+            if (TimeWindowUtil.toEpochMillsForTimer(lastTimeWithLateness, shiftTimeZone)
+                    != (triggerTime + 1)) {
+                windowTimerService.registerEventTimeWindowTimerWithLateness(
+                        windowEnd, lastTimeWithLateness);
+                previousWindowState.update(windowEnd, aggResult);
+            } else {
+                RowData previousState = previousWindowState.value(windowEnd);
+                if (!equaliser.equals(aggResult, previousState)) {
+                    collect(previousState, RowKind.UPDATE_BEFORE);
+                    collect(aggResult, RowKind.UPDATE_AFTER);
+                }
+                return;
+            }
+        }
         collect(aggResult);
     }
 

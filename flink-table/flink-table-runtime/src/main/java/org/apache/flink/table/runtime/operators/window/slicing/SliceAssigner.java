@@ -57,8 +57,10 @@ public interface SliceAssigner extends Serializable {
      * slices are both identified by the end timestamp.
      *
      * @param windowEnd the end timestamp of window emitted.
+     * @param triggerTime the trigger time of the window. When {@link SliceAssigner#allowLateness()}
+     *     is true, it is used to determine whether to clear the Window's state.
      */
-    Iterable<Long> expiredSlices(long windowEnd);
+    Iterable<Long> expiredSlices(long windowEnd, long triggerTime);
 
     /**
      * Returns the interval of slice ends, i.e. the step size to advance of the slice end when a new
@@ -71,4 +73,17 @@ public interface SliceAssigner extends Serializable {
      * based on processing time.
      */
     boolean isEventTime();
+
+    /** Returns {@code true} if the assigner allows lateness, {@code false} otherwise. */
+    default boolean allowLateness() {
+        return false;
+    }
+
+    /**
+     * if allowLateness() is true, this method will be called to get the last window end with
+     * lateness.
+     */
+    default long getLastEndWithLateness(long sliceEnd) {
+        return -1L;
+    }
 }

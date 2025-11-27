@@ -27,7 +27,9 @@ import org.apache.flink.table.data.RowData;
 import org.apache.flink.table.data.utils.JoinedRowData;
 import org.apache.flink.table.runtime.dataview.PerWindowStateDataViewStore;
 import org.apache.flink.table.runtime.generated.GeneratedNamespaceAggsHandleFunction;
+import org.apache.flink.table.runtime.generated.GeneratedRecordEqualiser;
 import org.apache.flink.table.runtime.generated.NamespaceAggsHandleFunction;
+import org.apache.flink.table.runtime.generated.RecordEqualiser;
 import org.apache.flink.table.runtime.operators.aggregate.window.buffers.WindowBuffer;
 import org.apache.flink.table.runtime.operators.window.slicing.ClockService;
 import org.apache.flink.table.runtime.operators.window.slicing.SliceAssigner;
@@ -36,6 +38,7 @@ import org.apache.flink.table.runtime.operators.window.slicing.SlicingWindowProc
 import org.apache.flink.table.runtime.operators.window.slicing.WindowTimerService;
 import org.apache.flink.table.runtime.operators.window.slicing.WindowTimerServiceImpl;
 import org.apache.flink.table.runtime.operators.window.state.WindowValueState;
+import org.apache.flink.types.RowKind;
 
 import java.time.ZoneId;
 import java.util.TimeZone;
@@ -58,6 +61,8 @@ public abstract class AbstractWindowAggProcessor implements SlicingWindowProcess
     /** The shift timezone is using DayLightSaving time or not. */
     protected final boolean useDayLightSaving;
 
+    protected final boolean sendRetraction;
+
     // ----------------------------------------------------------------------------------------
 
     protected transient long currentProgress;
@@ -78,6 +83,13 @@ public abstract class AbstractWindowAggProcessor implements SlicingWindowProcess
     /** state schema: [key, window_end, accumulator]. */
     protected transient WindowValueState<Long> windowState;
 
+    protected final TypeSerializer<RowData> previousValueSerializer;
+    /** state schema: [key, window_end, accumulator]. */
+    protected transient WindowValueState<Long> previousWindowState;
+
+    protected RecordEqualiser equaliser;
+    private GeneratedRecordEqualiser generatedEqualiser;
+
     protected transient JoinedRowData reuseOutput;
 
     public AbstractWindowAggProcessor(
@@ -85,12 +97,17 @@ public abstract class AbstractWindowAggProcessor implements SlicingWindowProcess
             WindowBuffer.Factory bufferFactory,
             SliceAssigner sliceAssigner,
             TypeSerializer<RowData> accSerializer,
+            TypeSerializer<RowData> previousValueSerializer,
+            GeneratedRecordEqualiser generatedEqualiser,
             ZoneId shiftTimeZone) {
         this.genAggsHandler = genAggsHandler;
         this.windowBufferFactory = bufferFactory;
         this.sliceAssigner = sliceAssigner;
         this.accSerializer = accSerializer;
+        this.previousValueSerializer = previousValueSerializer;
+        this.generatedEqualiser = generatedEqualiser;
         this.isEventTime = sliceAssigner.isEventTime();
+        this.sendRetraction = sliceAssigner.allowLateness();
         this.windowInterval = sliceAssigner.getSliceEndInterval();
         this.shiftTimeZone = shiftTimeZone;
         this.useDayLightSaving = TimeZone.getTimeZone(shiftTimeZone).useDaylightTime();
@@ -107,6 +124,22 @@ public abstract class AbstractWindowAggProcessor implements SlicingWindowProcess
                                 new ValueStateDescriptor<>("window-aggs", accSerializer));
         this.windowState =
                 new WindowValueState<>((InternalValueState<RowData, Long, RowData>) state);
+
+        if (sendRetraction) {
+            ValueState<RowData> previousState =
+                    ctx.getKeyedStateBackend()
+                            .getOrCreateKeyedState(
+                                    namespaceSerializer,
+                                    new ValueStateDescriptor<>(
+                                            "previous-window-value", previousValueSerializer));
+            this.previousWindowState =
+                    new WindowValueState<>(
+                            (InternalValueState<RowData, Long, RowData>) previousState);
+            this.equaliser =
+                    generatedEqualiser.newInstance(
+                            ctx.getRuntimeContext().getUserCodeClassLoader());
+        }
+
         this.clockService = ClockService.of(ctx.getTimerService());
         this.windowTimerService = new WindowTimerServiceImpl(ctx.getTimerService(), shiftTimeZone);
         this.aggregator =
@@ -152,6 +185,15 @@ public abstract class AbstractWindowAggProcessor implements SlicingWindowProcess
             long lastWindowEnd = sliceAssigner.getLastWindowEnd(sliceEnd);
             if (isWindowFired(lastWindowEnd, currentProgress, shiftTimeZone)) {
                 // the last window has been triggered, so the element can be dropped now
+                if (sliceAssigner.allowLateness()) {
+                    long lastTimeWithLateness = sliceAssigner.getLastEndWithLateness(sliceEnd);
+                    if (!isWindowFired(lastTimeWithLateness, currentProgress, shiftTimeZone)) {
+                        windowBuffer.addElement(key, sliceStateMergeTarget(sliceEnd), element);
+                        windowTimerService.registerEventTimeWindowTimerWithLateness(
+                                lastWindowEnd, lastTimeWithLateness);
+                        return false;
+                    }
+                }
                 return true;
             } else {
                 windowBuffer.addElement(key, sliceStateMergeTarget(sliceEnd), element);
@@ -204,10 +246,13 @@ public abstract class AbstractWindowAggProcessor implements SlicingWindowProcess
     }
 
     @Override
-    public void clearWindow(Long windowEnd) throws Exception {
-        Iterable<Long> expires = sliceAssigner.expiredSlices(windowEnd);
+    public void clearWindow(Long windowEnd, long triggerTime) throws Exception {
+        Iterable<Long> expires = sliceAssigner.expiredSlices(windowEnd, triggerTime);
         for (Long slice : expires) {
             windowState.clear(slice);
+            if (sendRetraction) {
+                previousWindowState.clear(slice);
+            }
             aggregator.cleanup(slice);
         }
     }
@@ -228,6 +273,11 @@ public abstract class AbstractWindowAggProcessor implements SlicingWindowProcess
     }
 
     protected void collect(RowData aggResult) {
+        collect(aggResult, RowKind.INSERT);
+    }
+
+    protected void collect(RowData aggResult, RowKind kind) {
+        reuseOutput.setRowKind(kind);
         reuseOutput.replace(ctx.getKeyedStateBackend().getCurrentKey(), aggResult);
         ctx.output(reuseOutput);
     }

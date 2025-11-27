@@ -42,7 +42,10 @@ public class SqlTumbleTableFunction extends SqlWindowTableFunction {
     /** Operand type checker for TUMBLE. */
     private static class OperandMetadataImpl extends AbstractOperandMetadata {
         OperandMetadataImpl() {
-            super(ImmutableList.of(PARAM_DATA, PARAM_TIMECOL, PARAM_SIZE, PARAM_OFFSET), 3);
+            super(
+                    ImmutableList.of(
+                            PARAM_DATA, PARAM_TIMECOL, PARAM_SIZE, PARAM_OFFSET, "LATENESS"),
+                    3);
         }
 
         @Override
@@ -64,7 +67,7 @@ public class SqlTumbleTableFunction extends SqlWindowTableFunction {
         public String getAllowedSignatures(SqlOperator op, String opName) {
             return opName
                     + "(TABLE table_name, DESCRIPTOR(timecol), datetime interval"
-                    + "[, datetime interval])";
+                    + "[, datetime interval, datetime interval])";
         }
     }
 }

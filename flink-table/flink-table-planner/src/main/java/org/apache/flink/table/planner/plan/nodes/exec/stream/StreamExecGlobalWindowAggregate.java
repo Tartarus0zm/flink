@@ -26,6 +26,7 @@ import org.apache.flink.streaming.api.operators.SimpleOperatorFactory;
 import org.apache.flink.streaming.api.transformations.OneInputTransformation;
 import org.apache.flink.table.data.RowData;
 import org.apache.flink.table.planner.codegen.CodeGeneratorContext;
+import org.apache.flink.table.planner.codegen.EqualiserCodeGenerator;
 import org.apache.flink.table.planner.codegen.agg.AggsHandlerCodeGenerator;
 import org.apache.flink.table.planner.delegation.PlannerBase;
 import org.apache.flink.table.planner.plan.logical.WindowingStrategy;
@@ -42,6 +43,7 @@ import org.apache.flink.table.planner.plan.utils.KeySelectorUtil;
 import org.apache.flink.table.planner.utils.JavaScalaConversionUtil;
 import org.apache.flink.table.planner.utils.TableConfigUtils;
 import org.apache.flink.table.runtime.generated.GeneratedNamespaceAggsHandleFunction;
+import org.apache.flink.table.runtime.generated.GeneratedRecordEqualiser;
 import org.apache.flink.table.runtime.groupwindow.NamedWindowProperty;
 import org.apache.flink.table.runtime.groupwindow.WindowProperty;
 import org.apache.flink.table.runtime.keyselector.RowDataKeySelector;
@@ -60,6 +62,7 @@ import org.apache.flink.shaded.jackson2.com.fasterxml.jackson.annotation.JsonPro
 
 import org.apache.calcite.rel.core.AggregateCall;
 import org.apache.calcite.tools.RelBuilder;
+import org.apache.commons.lang3.ArrayUtils;
 
 import java.time.ZoneId;
 import java.util.Arrays;
@@ -228,6 +231,21 @@ public class StreamExecGlobalWindowAggregate extends StreamExecWindowAggregateBa
                         InternalTypeInfo.of(inputRowType));
         final LogicalType[] accTypes = convertToLogicalTypes(globalAggInfoList.getAccTypes());
 
+        final LogicalType[] aggResultTypes =
+                convertToLogicalTypes(globalAggInfoList.getActualValueTypes());
+        final LogicalType[] windowPropertyTypes =
+                Arrays.stream(namedWindowProperties)
+                        .map(p -> p.getProperty().getResultType())
+                        .toArray(LogicalType[]::new);
+
+        final LogicalType[] outputWithoutGroupKeyTypes =
+                ArrayUtils.addAll(aggResultTypes, windowPropertyTypes);
+        final EqualiserCodeGenerator generator =
+                new EqualiserCodeGenerator(
+                        outputWithoutGroupKeyTypes, planner.getFlinkContext().getClassLoader());
+        final GeneratedRecordEqualiser recordEqualiser =
+                generator.generateRecordEqualiser("WindowValueEqualiser");
+
         final OneInputStreamOperator<RowData, RowData> windowOperator =
                 SlicingWindowAggOperatorBuilder.builder()
                         .inputSerializer(new RowDataSerializer(inputRowType))
@@ -242,6 +260,8 @@ public class StreamExecGlobalWindowAggregate extends StreamExecWindowAggregateBa
                                 globalAggsHandler,
                                 stateAggsHandler,
                                 new RowDataSerializer(accTypes))
+                        .previousValueSerializerAndEqualiser(
+                                new RowDataSerializer(outputWithoutGroupKeyTypes), recordEqualiser)
                         .build();
 
         final OneInputTransformation<RowData, RowData> transform =

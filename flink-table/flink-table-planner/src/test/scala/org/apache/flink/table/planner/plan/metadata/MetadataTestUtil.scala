@@ -285,7 +285,7 @@ object MetadataTestUtil {
       ImmutableBitSet.of(0),
       ImmutableBitSet.of(1),
       ImmutableBitSet.of(2),
-      new TumblingWindowSpec(Duration.ofMinutes(10L), null),
+      new TumblingWindowSpec(Duration.ofMinutes(10L), null, null),
       fieldTypes.apply(2))
 
     val colStatsMap = Map[String, ColumnStats](

@@ -45,7 +45,12 @@ public class SqlCumulateTableFunction extends SqlWindowTableFunction {
         OperandMetadataImpl() {
             super(
                     ImmutableList.of(
-                            PARAM_DATA, PARAM_TIMECOL, PARAM_STEP, PARAM_SIZE, PARAM_OFFSET),
+                            PARAM_DATA,
+                            PARAM_TIMECOL,
+                            PARAM_STEP,
+                            PARAM_SIZE,
+                            PARAM_OFFSET,
+                            "LATENESS"),
                     4);
         }
 
@@ -66,7 +71,7 @@ public class SqlCumulateTableFunction extends SqlWindowTableFunction {
         public String getAllowedSignatures(SqlOperator op, String opName) {
             return opName
                     + "(TABLE table_name, DESCRIPTOR(timecol), "
-                    + "datetime interval, datetime interval[, datetime interval])";
+                    + "datetime interval, datetime interval[, datetime interval, datetime interval])";
         }
     }
 }

@@ -54,4 +54,10 @@ public interface WindowTimerService<W> {
      * you pass here will be provided when the timer fires.
      */
     void registerEventTimeWindowTimer(W window);
+
+    /**
+     * Use the specified time to register windows timer. Use for Cumulate/Tumble window to clean
+     * expired window state.
+     */
+    void registerEventTimeWindowTimerWithLateness(W window, long time);
 }

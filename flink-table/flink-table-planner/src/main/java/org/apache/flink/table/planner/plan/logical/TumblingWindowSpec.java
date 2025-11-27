@@ -36,6 +36,7 @@ import static org.apache.flink.util.TimeUtils.formatWithHighestUnit;
 public class TumblingWindowSpec implements WindowSpec {
     public static final String FIELD_NAME_SIZE = "size";
     public static final String FIELD_NAME_OFFSET = "offset";
+    public static final String FIELD_NAME_LATENESS = "lateness";
 
     @JsonProperty(FIELD_NAME_SIZE)
     private final Duration size;
@@ -45,12 +46,19 @@ public class TumblingWindowSpec implements WindowSpec {
     @Nullable
     private final Duration offset;
 
+    @JsonProperty(FIELD_NAME_LATENESS)
+    @JsonInclude(value = JsonInclude.Include.NON_NULL)
+    @Nullable
+    private final Duration lateness;
+
     @JsonCreator
     public TumblingWindowSpec(
             @JsonProperty(FIELD_NAME_SIZE) Duration size,
-            @JsonProperty(FIELD_NAME_OFFSET) @Nullable Duration offset) {
+            @JsonProperty(FIELD_NAME_OFFSET) @Nullable Duration offset,
+            @JsonProperty(FIELD_NAME_LATENESS) @Nullable Duration lateness) {
         this.size = checkNotNull(size);
         this.offset = offset;
+        this.lateness = lateness;
     }
 
     @Override
@@ -58,9 +66,18 @@ public class TumblingWindowSpec implements WindowSpec {
         if (offset == null) {
             return String.format("TUMBLE(%s, size=[%s])", windowing, formatWithHighestUnit(size));
         } else {
-            return String.format(
-                    "TUMBLE(%s, size=[%s], offset=[%s])",
-                    windowing, formatWithHighestUnit(size), formatWithHighestUnit(offset));
+            if (lateness == null) {
+                return String.format(
+                        "TUMBLE(%s, size=[%s], offset=[%s])",
+                        windowing, formatWithHighestUnit(size), formatWithHighestUnit(offset));
+            } else {
+                return String.format(
+                        "TUMBLE(%s, size=[%s], offset=[%s], lateness=[%s])",
+                        windowing,
+                        formatWithHighestUnit(size),
+                        formatWithHighestUnit(offset),
+                        formatWithHighestUnit(lateness));
+            }
         }
     }
 
@@ -72,6 +89,10 @@ public class TumblingWindowSpec implements WindowSpec {
         return offset;
     }
 
+    public Duration getLateness() {
+        return lateness;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) {
@@ -81,12 +102,14 @@ public class TumblingWindowSpec implements WindowSpec {
             return false;
         }
         TumblingWindowSpec that = (TumblingWindowSpec) o;
-        return size.equals(that.size) && Objects.equals(offset, that.offset);
+        return size.equals(that.size)
+                && Objects.equals(offset, that.offset)
+                && Objects.equals(lateness, that.lateness);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(TumblingWindowSpec.class, size, offset);
+        return Objects.hash(TumblingWindowSpec.class, size, offset, lateness);
     }
 
     @Override
@@ -94,9 +117,17 @@ public class TumblingWindowSpec implements WindowSpec {
         if (offset == null) {
             return String.format("TUMBLE(size=[%s])", formatWithHighestUnit(size));
         } else {
-            return String.format(
-                    "TUMBLE(size=[%s], offset=[%s])",
-                    formatWithHighestUnit(size), formatWithHighestUnit(offset));
+            if (lateness == null) {
+                return String.format(
+                        "TUMBLE(size=[%s], offset=[%s])",
+                        formatWithHighestUnit(size), formatWithHighestUnit(offset));
+            } else {
+                return String.format(
+                        "TUMBLE(size=[%s], offset=[%s], lateness=[%s])",
+                        formatWithHighestUnit(size),
+                        formatWithHighestUnit(offset),
+                        formatWithHighestUnit(lateness));
+            }
         }
     }
 }

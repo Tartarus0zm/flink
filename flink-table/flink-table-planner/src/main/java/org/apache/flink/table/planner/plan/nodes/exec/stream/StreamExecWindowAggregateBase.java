@@ -31,11 +31,13 @@ import org.apache.flink.table.planner.plan.logical.WindowingStrategy;
 import org.apache.flink.table.planner.plan.nodes.exec.ExecNode;
 import org.apache.flink.table.planner.plan.nodes.exec.ExecNodeContext;
 import org.apache.flink.table.planner.plan.nodes.exec.InputProperty;
+import org.apache.flink.table.runtime.groupwindow.NamedWindowProperty;
 import org.apache.flink.table.runtime.operators.window.slicing.SliceAssigner;
 import org.apache.flink.table.runtime.operators.window.slicing.SliceAssigners;
 import org.apache.flink.table.runtime.types.LogicalTypeDataTypeConverter;
 import org.apache.flink.table.types.DataType;
 import org.apache.flink.table.types.logical.LogicalType;
+import org.apache.flink.table.types.logical.RowType;
 
 import java.time.Duration;
 import java.time.ZoneId;
@@ -109,6 +111,14 @@ public abstract class StreamExecWindowAggregateBase extends StreamExecAggregateB
             Duration offset = ((TumblingWindowSpec) windowSpec).getOffset();
             if (offset != null) {
                 assigner = assigner.withOffset(offset);
+                Duration lateness = ((TumblingWindowSpec) windowSpec).getLateness();
+                if (lateness != null) {
+                    if (timeAttributeIndex < 0) {
+                        throw new TableException(
+                                "Tumble table function allow lateness only support row-time");
+                    }
+                    assigner = assigner.withLateness(lateness);
+                }
             }
             return assigner;
         } else if (windowSpec instanceof HoppingWindowSpec) {
@@ -143,6 +153,14 @@ public abstract class StreamExecWindowAggregateBase extends StreamExecAggregateB
             Duration offset = ((CumulativeWindowSpec) windowSpec).getOffset();
             if (offset != null) {
                 assigner = assigner.withOffset(offset);
+                Duration lateness = ((CumulativeWindowSpec) windowSpec).getLateness();
+                if (lateness != null) {
+                    if (timeAttributeIndex < 0) {
+                        throw new TableException(
+                                "Cumulative table function allow lateness only support row-time");
+                    }
+                    assigner = assigner.withLateness(lateness);
+                }
             }
             return assigner;
         } else {
@@ -154,5 +172,20 @@ public abstract class StreamExecWindowAggregateBase extends StreamExecAggregateB
         return Arrays.stream(dataTypes)
                 .map(LogicalTypeDataTypeConverter::fromDataTypeToLogicalType)
                 .toArray(LogicalType[]::new);
+    }
+
+    protected LogicalType[] outputTypesWithoutGrouping(
+            LogicalType[] actualValueTypes, NamedWindowProperty[] namedWindowProperties) {
+        LogicalType[] outputTypes =
+                new LogicalType[actualValueTypes.length + namedWindowProperties.length];
+        System.arraycopy(actualValueTypes, 0, outputTypes, 0, actualValueTypes.length);
+        RowType rowType = (RowType) getOutputType();
+        System.arraycopy(
+                rowType.getChildren().toArray(new LogicalType[0]),
+                rowType.getFieldCount() - namedWindowProperties.length,
+                outputTypes,
+                actualValueTypes.length,
+                namedWindowProperties.length);
+        return outputTypes;
     }
 }

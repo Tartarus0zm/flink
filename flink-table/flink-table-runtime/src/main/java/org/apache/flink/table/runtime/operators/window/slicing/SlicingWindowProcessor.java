@@ -73,8 +73,9 @@ public interface SlicingWindowProcessor<W> extends Serializable {
      * <p>Note: the key context has been set.
      *
      * @param window the window to emit
+     * @param triggerTime the trigger time of the window
      */
-    void fireWindow(W window) throws Exception;
+    void fireWindow(W window, long triggerTime) throws Exception;
 
     /**
      * Clear state and resources associated with the given window namespace.
@@ -82,8 +83,9 @@ public interface SlicingWindowProcessor<W> extends Serializable {
      * <p>Note: the key context has been set.
      *
      * @param window the window to clear
+     * @param triggerTime the trigger time of the window
      */
-    void clearWindow(W window) throws Exception;
+    void clearWindow(W window, long triggerTime) throws Exception;
 
     /**
      * The tear-down method of the function. It is called after the last call to the main working

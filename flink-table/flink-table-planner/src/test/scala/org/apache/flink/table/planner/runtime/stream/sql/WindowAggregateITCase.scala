@@ -164,6 +164,32 @@ class WindowAggregateITCase(
          | 'failing-source' = 'true'
          |)
          |""".stripMargin)
+
+    val latenessTimestampDataId =
+      TestValuesTableFactory.registerData(TestData.latenessWindowDataWithTimestamp)
+    val latenessTimestampLtzDataId = TestValuesTableFactory
+      .registerData(TestData.latenessWindowDataWithLtzInShanghai)
+    tEnv.executeSql(
+      s"""
+         |CREATE TABLE LATENESS_TABLE (
+         | `ts` ${if (useTimestampLtz) "BIGINT" else "STRING"},
+         | `int` INT,
+         | `double` DOUBLE,
+         | `float` FLOAT,
+         | `bigdec` DECIMAL(10, 2),
+         | `string` STRING,
+         | `name` STRING,
+         | `rowtime` AS
+         | ${if (useTimestampLtz) "TO_TIMESTAMP_LTZ(`ts`, 3)" else "TO_TIMESTAMP(`ts`)"},
+         | WATERMARK for `rowtime` AS `rowtime` - INTERVAL '1' SECOND
+         |) WITH (
+         | 'connector' = 'values',
+         | 'data-id' = '${if (useTimestampLtz) latenessTimestampLtzDataId
+        else latenessTimestampDataId}',
+         | 'failing-source' = 'true'
+         |)
+         |""".stripMargin)
+
     tEnv.createFunction("concat_distinct_agg", classOf[ConcatDistinctAggFunction])
 
     tEnv.getConfig.setLocalTimeZone(SHANGHAI_ZONE)
@@ -205,6 +231,42 @@ class WindowAggregateITCase(
   }
 
   @Test
+  def testEventTimeTumbleWindowWithLateness(): Unit = {
+    val sql =
+      """
+        |SELECT
+        |  `name`,
+        |  window_start,
+        |  window_end,
+        |  COUNT(*),
+        |  SUM(`bigdec`),
+        |  MAX(`double`),
+        |  MIN(`float`),
+        |  COUNT(DISTINCT `string`),
+        |  concat_distinct_agg(`string`)
+        |FROM TABLE(
+        |   TUMBLE(TABLE T1, DESCRIPTOR(rowtime), INTERVAL '5' SECOND, INTERVAL '0' SECOND, INTERVAL '4' SECOND))
+        |GROUP BY `name`, window_start, window_end
+      """.stripMargin
+
+    val sink = new TestingRetractSink()
+    tEnv.sqlQuery(sql).toRetractStream[Row].addSink(sink)
+    env.execute()
+
+    val expected = Seq(
+      "(true,a,2020-10-10T00:00,2020-10-10T00:00:05,4,11.10,5.0,1.0,2,Hi|Comment#1)",
+      "(false,a,2020-10-10T00:00,2020-10-10T00:00:05,4,11.10,5.0,1.0,2,Hi|Comment#1)",
+      "(true,a,2020-10-10T00:00,2020-10-10T00:00:05,5,16.65,5.0,1.0,2,Hi|Comment#1)",
+      "(true,a,2020-10-10T00:00:05,2020-10-10T00:00:10,1,3.33,null,3.0,1,Comment#2)",
+      "(true,b,2020-10-10T00:00:05,2020-10-10T00:00:10,2,6.66,6.0,3.0,2,Hello|Hi)",
+      "(true,b,2020-10-10T00:00:15,2020-10-10T00:00:20,1,4.44,4.0,4.0,1,Hi)",
+      "(true,b,2020-10-10T00:00:30,2020-10-10T00:00:35,1,3.33,3.0,3.0,1,Comment#3)",
+      "(true,null,2020-10-10T00:00:30,2020-10-10T00:00:35,1,7.77,7.0,7.0,0,null)"
+    )
+    assertEquals(expected.sorted.mkString("\n"), sink.getRawResults.sorted.mkString("\n"))
+  }
+
+  @Test
   def testEventTimeTumbleWindowWithOffset(): Unit = {
     val sql =
       """
@@ -220,6 +282,37 @@ class WindowAggregateITCase(
         |  concat_distinct_agg(`string`)
         |FROM TABLE(
         |   TUMBLE(TABLE T1, DESCRIPTOR(rowtime), INTERVAL '1' DAY, INTERVAL '8' HOUR))
+        |GROUP BY `name`, window_start, window_end
+      """.stripMargin
+
+    val sink = new TestingAppendSink
+    tEnv.sqlQuery(sql).toAppendStream[Row].addSink(sink)
+    env.execute()
+
+    val expected = Seq(
+      "a,2020-10-09T08:00,2020-10-10T08:00,6,19.98,5.0,1.0,3,Hi|Comment#1|Comment#2",
+      "b,2020-10-09T08:00,2020-10-10T08:00,4,14.43,6.0,3.0,3,Hello|Hi|Comment#3",
+      "null,2020-10-09T08:00,2020-10-10T08:00,1,7.77,7.0,7.0,0,null"
+    )
+    assertEquals(expected.sorted.mkString("\n"), sink.getAppendResults.sorted.mkString("\n"))
+  }
+
+  @Test
+  def testEventTimeTumbleWindowWithOffsetAndLateness(): Unit = {
+    val sql =
+      """
+        |SELECT
+        |  `name`,
+        |  window_start,
+        |  window_end,
+        |  COUNT(*),
+        |  SUM(`bigdec`),
+        |  MAX(`double`),
+        |  MIN(`float`),
+        |  COUNT(DISTINCT `string`),
+        |  concat_distinct_agg(`string`)
+        |FROM TABLE(
+        |   TUMBLE(TABLE T1, DESCRIPTOR(rowtime), INTERVAL '1' DAY, INTERVAL '8' HOUR, INTERVAL '1' HOUR))
         |GROUP BY `name`, window_start, window_end
       """.stripMargin
 
@@ -732,6 +825,54 @@ class WindowAggregateITCase(
       "null,2020-10-10T00:00:30,2020-10-10T00:00:45,1,7.77,7.0,7.0,0,null"
     )
     assertEquals(expected.sorted.mkString("\n"), sink.getAppendResults.sorted.mkString("\n"))
+  }
+
+  @Test
+  def testEventTimeCumulateWindowWithLateness(): Unit = {
+    val sql =
+      """
+        |SELECT
+        |  `name`,
+        |  window_start,
+        |  window_end,
+        |  COUNT(*),
+        |  SUM(`bigdec`),
+        |  MAX(`double`),
+        |  MIN(`float`),
+        |  COUNT(DISTINCT `string`),
+        |  concat_distinct_agg(`string`)
+        |FROM TABLE(
+        |   CUMULATE(
+        |     TABLE LATENESS_TABLE,
+        |     DESCRIPTOR(rowtime),
+        |     INTERVAL '5' SECOND,
+        |     INTERVAL '15' SECOND,
+        |     INTERVAL '0' SECOND,
+        |     INTERVAL '7' SECOND))
+        |GROUP BY `name`, window_start, window_end
+      """.stripMargin
+
+    val sink = new TestingRetractSink()
+    tEnv.sqlQuery(sql).toRetractStream[Row].addSink(sink)
+    env.execute()
+
+    val expected = Seq(
+      "(true,a,2020-10-10T00:00,2020-10-10T00:00:05,1,1.11,1.0,1.0,1,Hi)",
+      "(true,a,2020-10-10T00:00,2020-10-10T00:00:10,2,2.32,1.0,1.0,1,Hi)",
+      "(true,a,2020-10-10T00:00,2020-10-10T00:00:15,2,2.32,1.0,1.0,1,Hi)",
+      "(false,a,2020-10-10T00:00,2020-10-10T00:00:15,2,2.32,1.0,1.0,1,Hi)",
+      "(true,a,2020-10-10T00:00,2020-10-10T00:00:15,3,7.87,5.0,1.0,1,Hi)",
+      "(true,a,2020-10-10T00:00:15,2020-10-10T00:00:20,2,5.85,4.0,1.0,1,Hi)",
+      "(true,a,2020-10-10T00:00:15,2020-10-10T00:00:25,2,5.85,4.0,1.0,1,Hi)",
+      "(true,a,2020-10-10T00:00:15,2020-10-10T00:00:30,2,5.85,4.0,1.0,1,Hi)",
+      "(true,b,2020-10-10T00:00:30,2020-10-10T00:00:35,1,3.33,3.0,3.0,1,Comment#3)",
+      "(true,b,2020-10-10T00:00:30,2020-10-10T00:00:40,1,3.33,3.0,3.0,1,Comment#3)",
+      "(true,b,2020-10-10T00:00:30,2020-10-10T00:00:45,1,3.33,3.0,3.0,1,Comment#3)",
+      "(true,null,2020-10-10T00:00:30,2020-10-10T00:00:35,1,7.77,7.0,7.0,0,null)",
+      "(true,null,2020-10-10T00:00:30,2020-10-10T00:00:40,1,7.77,7.0,7.0,0,null)",
+      "(true,null,2020-10-10T00:00:30,2020-10-10T00:00:45,1,7.77,7.0,7.0,0,null)"
+    )
+    assertEquals(expected.sorted.mkString("\n"), sink.getRawResults.sorted.mkString("\n"))
   }
 
   @Test

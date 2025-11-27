@@ -61,4 +61,10 @@ public class WindowTimerServiceImpl implements WindowTimerService<Long> {
         internalTimerService.registerEventTimeTimer(
                 window, TimeWindowUtil.toEpochMillsForTimer(window - 1, shiftTimeZone));
     }
+
+    @Override
+    public void registerEventTimeWindowTimerWithLateness(Long window, long time) {
+        internalTimerService.registerEventTimeTimer(
+                window, TimeWindowUtil.toEpochMillsForTimer(time - 1, shiftTimeZone));
+    }
 }

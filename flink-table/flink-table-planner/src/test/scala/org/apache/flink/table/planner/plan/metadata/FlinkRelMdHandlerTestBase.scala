@@ -3152,13 +3152,13 @@ class FlinkRelMdHandlerTestBase {
     .minus(false)
     .build()
 
-  protected lazy val tumbleWindowSpec = new TumblingWindowSpec(Duration.ofMinutes(10L), null)
+  protected lazy val tumbleWindowSpec = new TumblingWindowSpec(Duration.ofMinutes(10L), null, null)
 
   protected lazy val hopWindowSpec =
     new HoppingWindowSpec(Duration.ofHours(1L), Duration.ofMinutes(10L), null)
 
   protected lazy val cumulateWindowSpec =
-    new CumulativeWindowSpec(Duration.ofHours(1L), Duration.ofMinutes(10L), null)
+    new CumulativeWindowSpec(Duration.ofHours(1L), Duration.ofMinutes(10L), null, null)
 
   // equivalent SQL is
   // SELECT * FROM

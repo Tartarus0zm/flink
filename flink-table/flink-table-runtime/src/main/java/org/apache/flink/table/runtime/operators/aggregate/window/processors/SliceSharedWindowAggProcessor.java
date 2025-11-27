@@ -21,10 +21,13 @@ package org.apache.flink.table.runtime.operators.aggregate.window.processors;
 import org.apache.flink.api.common.typeutils.TypeSerializer;
 import org.apache.flink.table.data.RowData;
 import org.apache.flink.table.runtime.generated.GeneratedNamespaceAggsHandleFunction;
+import org.apache.flink.table.runtime.generated.GeneratedRecordEqualiser;
 import org.apache.flink.table.runtime.operators.aggregate.window.buffers.WindowBuffer;
 import org.apache.flink.table.runtime.operators.window.slicing.SliceAssigner;
 import org.apache.flink.table.runtime.operators.window.slicing.SliceAssigners;
 import org.apache.flink.table.runtime.operators.window.slicing.SliceSharedAssigner;
+import org.apache.flink.table.runtime.util.TimeWindowUtil;
+import org.apache.flink.types.RowKind;
 
 import javax.annotation.Nullable;
 
@@ -52,25 +55,28 @@ public final class SliceSharedWindowAggProcessor extends AbstractWindowAggProces
             WindowBuffer.Factory bufferFactory,
             SliceSharedAssigner sliceAssigner,
             TypeSerializer<RowData> accSerializer,
+            TypeSerializer<RowData> previousValueSerializer,
+            GeneratedRecordEqualiser equaliser,
             int indexOfCountStar,
             ZoneId shiftTimeZone) {
-        super(genAggsHandler, bufferFactory, sliceAssigner, accSerializer, shiftTimeZone);
+        super(
+                genAggsHandler,
+                bufferFactory,
+                sliceAssigner,
+                accSerializer,
+                previousValueSerializer,
+                equaliser,
+                shiftTimeZone);
         this.sliceSharedAssigner = sliceAssigner;
         this.mergeTargetHelper = new SliceMergeTargetHelper();
         this.emptySupplier = new WindowIsEmptySupplier(indexOfCountStar, sliceAssigner);
     }
 
     @Override
-    public void fireWindow(Long windowEnd) throws Exception {
+    public void fireWindow(Long windowEnd, long triggerTime) throws Exception {
         sliceSharedAssigner.mergeSlices(windowEnd, this);
         // we have set accumulator in the merge() method
         RowData aggResult = aggregator.getValue(windowEnd);
-        if (!isWindowEmpty()) {
-            // for hopping windows, the triggered window may be an empty window
-            // (see register next window below), for such window, we shouldn't emit it
-            collect(aggResult);
-        }
-
         // we should register next window timer here,
         // because slices are shared, maybe no elements arrived for the next slices
         Optional<Long> nextWindowEndOptional =
@@ -82,6 +88,28 @@ public final class SliceSharedWindowAggProcessor extends AbstractWindowAggProces
             } else {
                 windowTimerService.registerProcessingTimeWindowTimer(nextWindowEnd);
             }
+        } else if (isEventTime && sendRetraction) {
+            // register window timer with lateness to clean state
+            long lastTimeWithLateness = sliceSharedAssigner.getLastEndWithLateness(windowEnd);
+            if (TimeWindowUtil.toEpochMillsForTimer(lastTimeWithLateness, shiftTimeZone)
+                    != (triggerTime + 1)) {
+                windowTimerService.registerEventTimeWindowTimerWithLateness(
+                        windowEnd, lastTimeWithLateness);
+                previousWindowState.update(windowEnd, aggResult);
+            } else {
+                RowData previousState = previousWindowState.value(windowEnd);
+                if (!equaliser.equals(aggResult, previousState)) {
+                    collect(previousState, RowKind.UPDATE_BEFORE);
+                    collect(aggResult, RowKind.UPDATE_AFTER);
+                }
+                return;
+            }
+        }
+
+        if (!isWindowEmpty()) {
+            // for hopping windows, the triggered window may be an empty window
+            // (see register next window below), for such window, we shouldn't emit it
+            collect(aggResult);
         }
     }
 
