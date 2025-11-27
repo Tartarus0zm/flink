@@ -84,12 +84,6 @@ under the License.
 			<destName>flink-table-runtime-${project.version}.jar</destName>
 			<fileMode>0644</fileMode>
 		</file>
-		<file>
-			<source>../flink-table/flink-table-planner/target/flink-table-planner_${scala.binary.version}-${project.version}.jar</source>
-			<outputDirectory>lib/</outputDirectory>
-			<destName>flink-table-planner_${scala.binary.version}.jar</destName>
-			<fileMode>0644</fileMode>
-		</file>
 
 		<!-- CEP (required for SQL MATCH_RECOGNIZE) -->
 		<file>

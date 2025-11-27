@@ -24,6 +24,7 @@ import org.apache.flink.configuration.description.Description;
 import org.apache.flink.configuration.description.TextElement;
 
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -376,13 +377,14 @@ public class PipelineOptions {
     public static final ConfigOption<List<String>> APPLICATION_CLASSPATH_INTERNAL_ARTIFACTS =
             ConfigOptions.key("pipeline.application-classpath.internal-artifacts")
                     .stringType()
-                    .asList(',')
+                    .asList()
                     .noDefaultValue()
                     .withDescription(
                             "The flink artifacts relative path that needs to be added to the classpath for application mode.");
 
     public static final List<String> DEFAULT_APPLICATION_CLASSPATH_INTERNAL_OPT_ARTIFACTS =
-            Collections.singletonList("opt/connectors/flink-connector-kafka.jar");
+            Arrays.asList(
+                    "opt/connectors/flink-connector-kafka.jar", "opt/flink-table-planner.jar");
 
     /**
      * Whether to add user artifacts {@link TaskManagerOptions#BLOB_JARS} to the classpath for

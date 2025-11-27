@@ -45,6 +45,12 @@
 			<fileMode>0644</fileMode>
 		</file>
 		<file>
+			<source>../flink-table/flink-table-planner/target/flink-table-planner_${scala.binary.version}-${project.version}.jar</source>
+			<outputDirectory>opt/</outputDirectory>
+			<destName>flink-table-planner.jar</destName>
+			<fileMode>0644</fileMode>
+		</file>
+		<file>
 			<source>../flink-table/flink-sql-client/target/flink-sql-client-${project.version}.jar</source>
 			<outputDirectory>opt/</outputDirectory>
 			<destName>flink-sql-client.jar</destName>
