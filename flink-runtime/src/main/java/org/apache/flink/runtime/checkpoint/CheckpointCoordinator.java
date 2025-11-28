@@ -788,6 +788,7 @@ public class CheckpointCoordinator {
                                                     checkpointInfo.f0,
                                                     request.isPeriodic,
                                                     checkpointInfo.f1,
+                                                    checkpointTimeout,
                                                     request.getOnCompletionFuture(),
                                                     masterTriggerCompletionPromise),
                                     timer);
@@ -1019,6 +1020,7 @@ public class CheckpointCoordinator {
             CheckpointPlan checkpointPlan,
             boolean isPeriodic,
             long checkpointID,
+            long checkpointTimeout,
             CompletableFuture<CompletedCheckpoint> onCompletionPromise,
             CompletableFuture<Void> masterTriggerCompletionPromise) {
 
