@@ -30,6 +30,7 @@ import org.apache.flink.connector.kafka.source.reader.KafkaSourceReader;
 import org.apache.flink.connector.kafka.source.split.KafkaPartitionSplit;
 import org.apache.flink.connector.kafka.source.split.KafkaPartitionSplitWithStatusSerializer;
 import org.apache.flink.connector.kafka.testutils.KafkaSourceTestEnv;
+import org.apache.flink.connector.kafka.util.KwaiKafkaUtils;
 import org.apache.flink.mock.Whitebox;
 import org.apache.flink.runtime.clusterframework.types.AllocationID;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
@@ -746,7 +747,7 @@ public class KafkaEnumeratorTest {
                 new Properties(
                         KafkaSourceTestEnv.getConsumerProperties(
                                 StringDeserializer.class, StringDeserializer.class));
-        KafkaSourceEnumerator.deepCopyProperties(overrideProperties, props);
+        KwaiKafkaUtils.deepCopyProperties(overrideProperties, props);
 
         return new KafkaSourceEnumerator(
                 subscriber,

@@ -686,6 +686,17 @@ public abstract class AbstractFetcher<T, KPH> {
         return subscribedPartitionStates;
     }
 
+    /**
+     * Remove a {@link KafkaTopicPartitionState} from subscribed partition states.
+     *
+     * @param partition the partition to remove
+     * @return whether removed
+     */
+    protected final boolean removeKafkaSubscribedPartition(KafkaTopicPartition partition) {
+        return subscribedPartitionStates.removeIf(
+                partitionState -> partitionState.getKafkaTopicPartition().equals(partition));
+    }
+
     // ------------------------------------------------------------------------
     //  Core fetcher work methods
     // ------------------------------------------------------------------------

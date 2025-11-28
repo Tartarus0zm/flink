@@ -21,6 +21,7 @@ import org.apache.flink.api.common.ExecutionConfig;
 import org.apache.flink.api.common.eventtime.WatermarkStrategy;
 import org.apache.flink.api.common.serialization.DeserializationSchema;
 import org.apache.flink.api.java.ClosureCleaner;
+import org.apache.flink.connector.kafka.source.enumerator.initializer.OffsetsInitializer;
 import org.apache.flink.streaming.api.functions.AssignerWithPeriodicWatermarks;
 import org.apache.flink.streaming.api.functions.source.MultipleSourceFunctions;
 import org.apache.flink.streaming.api.functions.source.SourceFunction;
@@ -190,6 +191,12 @@ public class FlinkKafkaTwoClustersConsumer010<T> extends MultipleSourceFunctions
             KafkaSourceSampleFunction<T> kafkaSourceSampleFunction) {
         kafkaConsumer0.setKafkaSourceSampleFunction(kafkaSourceSampleFunction);
         kafkaConsumer1.setKafkaSourceSampleFunction(kafkaSourceSampleFunction);
+        return this;
+    }
+
+    public FlinkKafkaTwoClustersConsumer010<T> setBounded(OffsetsInitializer offsetsInitializer) {
+        kafkaConsumer0.setBounded(offsetsInitializer);
+        kafkaConsumer1.setBounded(offsetsInitializer);
         return this;
     }
 }

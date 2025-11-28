@@ -31,6 +31,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -263,8 +264,23 @@ public final class GlobalConfiguration {
      *
      * @return configuration from local flink-conf.yaml
      */
-    @Deprecated
     public static Configuration getConfiguration() {
-        return loadConfiguration();
+        Configuration configuration = loadConfiguration();
+        return configuration.keySet().isEmpty()
+                ? loadConfigurationByEnv(configuration)
+                : configuration;
+    }
+
+    public static Configuration loadConfigurationByEnv(
+            @Nullable final Configuration dynamicProperties) {
+        final Configuration config = new Configuration();
+        Map<String, String> envs = System.getenv();
+        envs.forEach(config::setString);
+
+        if (dynamicProperties != null) {
+            config.addAll(dynamicProperties);
+        }
+
+        return config;
     }
 }

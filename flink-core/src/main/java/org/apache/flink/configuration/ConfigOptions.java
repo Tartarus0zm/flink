@@ -231,8 +231,8 @@ public class ConfigOptions {
          * @param delimiter The character used to separate elements in the list string
          *     representation.
          * @return A {@link ListConfigOptionBuilder} instance configured with the given delimiter.
-         * @see ListConfigOptionBuilder
-         *     <p><b>Important note:</b> When using a custom delimiter, you must not use {@link
+         * @see ListConfigOptionBuilder <b>Important note:</b> When using a custom delimiter, you
+         *     must not use {@link
          *     org.apache.flink.configuration.ConfigurationUtils#convertToString} to convert the
          *     configuration, as this will cause parsing errors (e.g., when calling {@link
          *     Configuration#toMap()}). This method does not use the actual delimiter defined in the

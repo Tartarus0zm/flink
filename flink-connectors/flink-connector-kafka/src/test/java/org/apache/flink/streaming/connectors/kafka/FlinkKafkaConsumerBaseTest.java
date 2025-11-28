@@ -1327,20 +1327,8 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
                 OffsetCommitMode offsetCommitMode,
                 MetricGroup consumerMetricGroup,
                 boolean useMetrics,
-                KafkaSourceSampleFunction<T> kafkaSourceSampleFunction)
-                throws Exception {
-            return testFetcherSupplier.get();
-        }
-
-        @Override
-        protected AbstractFetcher<T, ?> createFetcher(
-                SourceContext<T> sourceContext,
-                Map<KafkaTopicPartition, Long> subscribedPartitionsToStartOffsets,
-                SerializedValue<WatermarkStrategy<T>> watermarkStrategy,
-                StreamingRuntimeContext runtimeContext,
-                OffsetCommitMode offsetCommitMode,
-                MetricGroup kafkaMetricGroup,
-                boolean useMetrics)
+                KafkaSourceSampleFunction<T> kafkaSourceSampleFunction,
+                Map<KafkaTopicPartition, Long> partitionsStoppingOffsets)
                 throws Exception {
             return testFetcherSupplier.get();
         }
@@ -1413,7 +1401,8 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
                 OffsetCommitMode offsetCommitMode,
                 MetricGroup consumerMetricGroup,
                 boolean useMetrics,
-                KafkaSourceSampleFunction<T> kafkaSourceSampleFunction)
+                KafkaSourceSampleFunction<T> kafkaSourceSampleFunction,
+                Map<KafkaTopicPartition, Long> partitionsStoppingOffsets)
                 throws Exception {
             return new TestingFetcher<T, String>(
                     sourceContext,
@@ -1423,27 +1412,6 @@ public class FlinkKafkaConsumerBaseTest extends TestLogger {
                     0L,
                     getClass().getClassLoader(),
                     consumerMetricGroup,
-                    useMetrics);
-        }
-
-        @Override
-        protected AbstractFetcher<T, ?> createFetcher(
-                SourceContext<T> sourceContext,
-                Map<KafkaTopicPartition, Long> subscribedPartitionsToStartOffsets,
-                SerializedValue<WatermarkStrategy<T>> watermarkStrategy,
-                StreamingRuntimeContext runtimeContext,
-                OffsetCommitMode offsetCommitMode,
-                MetricGroup kafkaMetricGroup,
-                boolean useMetrics)
-                throws Exception {
-            return new TestingFetcher<T, String>(
-                    sourceContext,
-                    subscribedPartitionsToStartOffsets,
-                    watermarkStrategy,
-                    runtimeContext.getProcessingTimeService(),
-                    0L,
-                    getClass().getClassLoader(),
-                    kafkaMetricGroup,
                     useMetrics);
         }
 

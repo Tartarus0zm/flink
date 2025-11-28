@@ -694,11 +694,26 @@ public class KafkaDynamicSource
                 flinkKafkaTwoClustersConsumer010.setStartFromGroupOffsets();
                 break;
             case SPECIFIC_OFFSETS:
-                // Unsupported
-                LOG.warn("Legacy two cluster consumer not supported SPECIFIC_OFFSETS yet.");
-                break;
+                throw new UnsupportedOperationException(
+                        "Legacy two cluster consumer not supported startup SPECIFIC_OFFSETS yet.");
             case TIMESTAMP:
                 flinkKafkaTwoClustersConsumer010.setStartFromTimestamp(startupTimestampMillis);
+                break;
+        }
+
+        switch (boundedMode) {
+            case LATEST:
+                flinkKafkaTwoClustersConsumer010.setBounded(OffsetsInitializer.latest());
+                break;
+            case GROUP_OFFSETS:
+                flinkKafkaTwoClustersConsumer010.setBounded(OffsetsInitializer.committedOffsets());
+                break;
+            case SPECIFIC_OFFSETS:
+                throw new UnsupportedOperationException(
+                        "Legacy two cluster consumer not supported bounded SPECIFIC_OFFSETS yet.");
+            case TIMESTAMP:
+                flinkKafkaTwoClustersConsumer010.setBounded(
+                        OffsetsInitializer.timestamp(boundedTimestampMillis));
                 break;
         }
 

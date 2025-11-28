@@ -44,7 +44,6 @@ import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.consumer.OffsetAndTimestamp;
 import org.apache.kafka.common.TopicPartition;
-import org.apache.kafka.common.serialization.ByteArrayDeserializer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -176,7 +175,7 @@ public class KafkaSourceEnumerator
      */
     @Override
     public void start() {
-        this.consumer = getKafkaConsumer();
+        this.consumer = KwaiKafkaUtils.getKafkaConsumer(properties);
         if (partitionDiscoveryIntervalMs > 0) {
             LOG.info(
                     "Starting the KafkaSourceEnumerator for consumer group {} "
@@ -446,7 +445,8 @@ public class KafkaSourceEnumerator
         Set<TopicPartition> newPartitions =
                 Collections.unmodifiableSet(partitionChange.getNewPartitions());
 
-        OffsetsInitializer.PartitionOffsetsRetriever offsetsRetriever = getOffsetsRetriever();
+        OffsetsInitializer.PartitionOffsetsRetriever offsetsRetriever =
+                KwaiKafkaUtils.getOffsetsRetriever(properties);
         // initial partitions use OffsetsInitializer specified by the user while new partitions use
         // EARLIEST
         Map<TopicPartition, Long> startingOffsets = new HashMap<>();
@@ -566,7 +566,8 @@ public class KafkaSourceEnumerator
         // only split reassign need adjust start offset
         if (startingOffsetInitializer.isDynamicStartOffset()
                 && splitsBackReaders.contains(reader)) {
-            OffsetsInitializer.PartitionOffsetsRetriever offsetsRetriever = getOffsetsRetriever();
+            OffsetsInitializer.PartitionOffsetsRetriever offsetsRetriever =
+                    KwaiKafkaUtils.getOffsetsRetriever(properties);
             Set<TopicPartition> tmpUnassignedInitialPartitions =
                     pendingAssignmentForReader.stream()
                             .map(KafkaPartitionSplit::getTopicPartition)
@@ -625,27 +626,6 @@ public class KafkaSourceEnumerator
         return new PartitionChange(fetchedPartitions, removedPartitions);
     }
 
-    private KafkaConsumer<byte[], byte[]> getKafkaConsumer() {
-        Properties dynamicConsumerProperties = new Properties();
-        deepCopyProperties(properties, dynamicConsumerProperties);
-        String clientIdPrefix =
-                dynamicConsumerProperties.getProperty(KafkaSourceOptions.CLIENT_ID_PREFIX.key());
-        dynamicConsumerProperties.setProperty(
-                ConsumerConfig.CLIENT_ID_CONFIG, clientIdPrefix + "-enumerator-consumer");
-        dynamicConsumerProperties.setProperty(
-                ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG,
-                ByteArrayDeserializer.class.getCanonicalName());
-        dynamicConsumerProperties.setProperty(
-                ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG,
-                ByteArrayDeserializer.class.getCanonicalName());
-        return new KafkaConsumer<byte[], byte[]>(dynamicConsumerProperties);
-    }
-
-    private OffsetsInitializer.PartitionOffsetsRetriever getOffsetsRetriever() {
-        String groupId = properties.getProperty(ConsumerConfig.GROUP_ID_CONFIG);
-        return new PartitionOffsetsRetrieverImpl(getKafkaConsumer(), groupId);
-    }
-
     /**
      * Returns the index of the target subtask that a specific Kafka partition should be assigned
      * to.
@@ -672,13 +652,6 @@ public class KafkaSourceEnumerator
         // starting from 0, and therefore can be used directly as the offset clockwise from the
         // start index
         return (startIndex + tp.partition()) % numReaders;
-    }
-
-    @VisibleForTesting
-    static void deepCopyProperties(Properties from, Properties to) {
-        for (String key : from.stringPropertyNames()) {
-            to.setProperty(key, from.getProperty(key));
-        }
     }
 
     @VisibleForTesting

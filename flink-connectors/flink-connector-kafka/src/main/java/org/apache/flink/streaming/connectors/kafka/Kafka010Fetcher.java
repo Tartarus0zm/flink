@@ -79,6 +79,7 @@ public class Kafka010Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 
     /** The schema to convert between Kafka's byte messages, and Flink's objects. */
     protected final KafkaDeserializationSchema<T> deserializer;
+
     /** The handover of data and exceptions between the consumer thread and the task thread. */
     protected final Handover handover;
 
@@ -92,6 +93,7 @@ public class Kafka010Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
     private final KafkaConsumerThread010 consumerThread010;
     protected final Set<Integer> lossIndexSet = new HashSet<>();
     protected KafkaSourceSampleFunction<T> kafkaSourceSampleFunction;
+    private final Map<KafkaTopicPartition, Long> partitionsStoppingOffsets;
 
     /** Flag to mark the main work loop as alive. */
     protected volatile boolean running = true;
@@ -110,42 +112,8 @@ public class Kafka010Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
             FlinkConnectorRateLimiter rateLimiter,
             @Nullable KafkaSourceMetricConfig<T> kafkaSourceMetricConfig,
             KafkaSourceSampleFunction<T> kafkaSourceSampleFunction,
-            String topic)
-            throws Exception {
-        this(
-                sourceContext,
-                assignedPartitionsWithInitialOffsets,
-                watermarkStrategy,
-                runtimeContext,
-                deserializer,
-                kafkaProperties,
-                pollTimeout,
-                subtaskMetricGroup,
-                consumerMetricGroup,
-                useMetrics,
-                rateLimiter,
-                kafkaSourceSampleFunction,
-                topic);
-
-        Preconditions.checkNotNull(subtaskMetricGroup);
-
-        registerKafkaSourceMetric(subtaskMetricGroup, kafkaSourceMetricConfig);
-    }
-
-    public Kafka010Fetcher(
-            SourceFunction.SourceContext<T> sourceContext,
-            Map<KafkaTopicPartition, Long> assignedPartitionsWithInitialOffsets,
-            SerializedValue<WatermarkStrategy<T>> watermarkStrategy,
-            StreamingRuntimeContext runtimeContext,
-            KafkaDeserializationSchema<T> deserializer,
-            Properties kafkaProperties,
-            long pollTimeout,
-            MetricGroup subtaskMetricGroup,
-            MetricGroup consumerMetricGroup,
-            boolean useMetrics,
-            FlinkConnectorRateLimiter rateLimiter,
-            KafkaSourceSampleFunction<T> kafkaSourceSampleFunction,
-            String topic)
+            String topic,
+            Map<KafkaTopicPartition, Long> partitionsStoppingOffsets)
             throws Exception {
         super(
                 sourceContext,
@@ -158,6 +126,8 @@ public class Kafka010Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
         this.deserializer = deserializer;
         this.handover = new Handover();
         setBrokerList(kafkaProperties.getProperty("bootstrap.servers"));
+        this.partitionsStoppingOffsets = partitionsStoppingOffsets;
+
         this.consumerThread010 =
                 new KafkaConsumerThread010(
                         LOG,
@@ -176,6 +146,10 @@ public class Kafka010Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
         if (kafkaSourceSampleFunction != null) {
             LOG.info("kafkaSourceSampleFunction is {}", kafkaSourceSampleFunction);
         }
+
+        Preconditions.checkNotNull(subtaskMetricGroup);
+
+        registerKafkaSourceMetric(subtaskMetricGroup, kafkaSourceMetricConfig);
     }
 
     protected void emitRecord(
@@ -322,6 +296,7 @@ public class Kafka010Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
                 }
 
                 // get the records for each topic partition
+                Set<KafkaTopicPartition> removedPartitions = new HashSet<>();
                 for (KafkaTopicPartitionState<T, TopicPartition> partition :
                         subscribedPartitionStates()) {
 
@@ -331,6 +306,20 @@ public class Kafka010Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
                     initLossIndexSet(partitionRecords.size());
                     int index = 0;
                     for (ConsumerRecord<byte[], byte[]> record : partitionRecords) {
+                        if (partitionsStoppingOffsets.get(partition.getKafkaTopicPartition())
+                                        != null
+                                && record.offset()
+                                        >= partitionsStoppingOffsets.get(
+                                                partition.getKafkaTopicPartition())) {
+                            removedPartitions.add(partition.getKafkaTopicPartition());
+                            LOG.info(
+                                    "Finished read the partition {} at the current offset {}",
+                                    partitionsStoppingOffsets.get(
+                                            partition.getKafkaTopicPartition()),
+                                    record.offset());
+                            break;
+                        }
+
                         if (samplingLossRate > 0 && lossIndexSet.contains(index++)) {
                             continue;
                         }
@@ -363,6 +352,12 @@ public class Kafka010Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
                                     "trigger consumer thread seek to end, set the fetcher's flag to false.");
                         }
                     }
+                }
+                removedPartitions.forEach(this::removeKafkaSubscribedPartition);
+                if (subscribedPartitionStates().isEmpty()) {
+                    LOG.info(
+                            "All subscribed partitions are finished read record or no subscribed partitions found.");
+                    break;
                 }
             }
         } finally {

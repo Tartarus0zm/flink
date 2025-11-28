@@ -245,7 +245,8 @@ public class FlinkKafkaConsumer<T> extends FlinkKafkaConsumerBase<T> {
             OffsetCommitMode offsetCommitMode,
             MetricGroup consumerMetricGroup,
             boolean useMetrics,
-            KafkaSourceSampleFunction<T> kafkaSourceSampleFunction)
+            KafkaSourceSampleFunction<T> kafkaSourceSampleFunction,
+            Map<KafkaTopicPartition, Long> partitionsStoppingOffsets)
             throws Exception {
 
         // make sure that auto commit is disabled when our offset commit mode is ON_CHECKPOINTS;
@@ -257,38 +258,6 @@ public class FlinkKafkaConsumer<T> extends FlinkKafkaConsumerBase<T> {
                 assignedPartitionsWithInitialOffsets,
                 watermarkStrategy,
                 runtimeContext,
-                deserializer,
-                properties,
-                pollTimeout,
-                runtimeContext.getMetricGroup(),
-                consumerMetricGroup,
-                useMetrics);
-    }
-
-    @Override
-    protected AbstractFetcher<T, ?> createFetcher(
-            SourceContext<T> sourceContext,
-            Map<KafkaTopicPartition, Long> assignedPartitionsWithInitialOffsets,
-            SerializedValue<WatermarkStrategy<T>> watermarkStrategy,
-            StreamingRuntimeContext runtimeContext,
-            OffsetCommitMode offsetCommitMode,
-            MetricGroup consumerMetricGroup,
-            boolean useMetrics)
-            throws Exception {
-
-        // make sure that auto commit is disabled when our offset commit mode is ON_CHECKPOINTS;
-        // this overwrites whatever setting the user configured in the properties
-        adjustAutoCommitConfig(properties, offsetCommitMode);
-
-        return new KafkaFetcher<>(
-                sourceContext,
-                assignedPartitionsWithInitialOffsets,
-                watermarkStrategy,
-                runtimeContext.getProcessingTimeService(),
-                runtimeContext.getExecutionConfig().getAutoWatermarkInterval(),
-                runtimeContext.getExecutionConfig().getKwaiWatermarkTimeout(),
-                runtimeContext.getUserCodeClassLoader(),
-                runtimeContext.getTaskNameWithSubtasks(),
                 deserializer,
                 properties,
                 pollTimeout,

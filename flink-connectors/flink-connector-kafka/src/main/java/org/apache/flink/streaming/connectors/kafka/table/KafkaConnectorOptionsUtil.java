@@ -77,7 +77,7 @@ import static org.apache.flink.table.factories.FactoryUtil.FORMAT;
 
 /** Utilities for {@link KafkaConnectorOptions}. */
 @Internal
-class KafkaConnectorOptionsUtil {
+public class KafkaConnectorOptionsUtil {
 
     private static final ConfigOption<String> SCHEMA_REGISTRY_SUBJECT =
             ConfigOptions.key("schema-registry.subject").stringType().noDefaultValue();
@@ -707,6 +707,18 @@ class KafkaConnectorOptionsUtil {
         public BoundedMode boundedMode;
         public Map<KafkaTopicPartition, Long> specificOffsets;
         public long boundedTimestampMillis;
+
+        @Override
+        public String toString() {
+            return "BoundedOptions{"
+                    + "boundedMode="
+                    + boundedMode
+                    + ", specificOffsets="
+                    + specificOffsets
+                    + ", boundedTimestampMillis="
+                    + boundedTimestampMillis
+                    + '}';
+        }
     }
 
     private KafkaConnectorOptionsUtil() {}

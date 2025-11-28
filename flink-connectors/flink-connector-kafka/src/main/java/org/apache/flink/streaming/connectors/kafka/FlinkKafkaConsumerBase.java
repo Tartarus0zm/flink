@@ -29,6 +29,7 @@ import org.apache.flink.api.common.typeinfo.TypeInformation;
 import org.apache.flink.api.common.typeutils.TypeSerializer;
 import org.apache.flink.api.common.typeutils.base.LongSerializer;
 import org.apache.flink.api.common.typeutils.base.StringSerializer;
+import org.apache.flink.api.connector.source.Boundedness;
 import org.apache.flink.api.java.ClosureCleaner;
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.api.java.tuple.Tuple3;
@@ -38,6 +39,8 @@ import org.apache.flink.api.java.typeutils.runtime.kryo.KryoSerializer;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.GlobalConfiguration;
 import org.apache.flink.configuration.KwaiKafkaOptions;
+import org.apache.flink.connector.kafka.source.enumerator.initializer.NoStoppingOffsetsInitializer;
+import org.apache.flink.connector.kafka.source.enumerator.initializer.OffsetsInitializer;
 import org.apache.flink.connector.kafka.util.KwaiKafkaUtils;
 import org.apache.flink.metrics.Counter;
 import org.apache.flink.metrics.MetricGroup;
@@ -64,6 +67,8 @@ import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartition
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartitionState;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartitionStateSentinel;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicsDescriptor;
+import org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOptions;
+import org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOptionsUtil;
 import org.apache.flink.streaming.runtime.operators.util.AssignerWithPeriodicWatermarksAdapter;
 import org.apache.flink.streaming.runtime.operators.util.AssignerWithPunctuatedWatermarksAdapter;
 import org.apache.flink.util.ExceptionUtils;
@@ -73,11 +78,13 @@ import org.apache.flink.util.SerializedValue;
 import org.apache.commons.collections.map.LinkedMap;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.utils.AppInfoParser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.time.Duration;
+import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -94,6 +101,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import static org.apache.flink.configuration.KwaiKafkaOptions.CHECK_STATE_COMPATIBILITY;
 import static org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants.COMMITS_FAILED_METRICS_COUNTER;
@@ -181,6 +189,17 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
      * reading from.
      */
     private Map<KafkaTopicPartition, Long> subscribedPartitionsToStartOffsets;
+
+    private Boundedness boundedness = Boundedness.CONTINUOUS_UNBOUNDED;
+
+    // Users can specify the stopping offset initializer.
+    private OffsetsInitializer stoppingOffsetsInitializer = new NoStoppingOffsetsInitializer();
+
+    /**
+     * The set of topic partitions that the source to stop, with their stopping offsets to stop
+     * reading.
+     */
+    private Map<KafkaTopicPartition, Long> partitionsStoppingOffsets = new HashMap<>();
 
     /**
      * Optional watermark strategy that will be run per Kafka partition, to exploit per-partition
@@ -360,7 +379,7 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
             Properties props) {
         updateConfig(props);
 
-        conf = GlobalConfiguration.loadConfiguration();
+        conf = GlobalConfiguration.getConfiguration();
         topics = KwaiKafkaUtils.updateConfig(conf, props, topics);
 
         this.topicsDescriptor = new KafkaTopicsDescriptor(topics, topicPattern);
@@ -670,6 +689,41 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
         return this;
     }
 
+    /**
+     * By default the KafkaSource is set to run as {@link Boundedness#CONTINUOUS_UNBOUNDED} and thus
+     * never stops until the Flink job fails or is canceled. To let the KafkaSource run as {@link
+     * Boundedness#BOUNDED} and stop at some point, one can set an {@link OffsetsInitializer} to
+     * specify the stopping offsets for each partition. When all the partitions have reached their
+     * stopping offsets, the KafkaSource will then exit.
+     *
+     * <p>The following {@link OffsetsInitializer} are commonly used and provided out of the box.
+     * Users can also implement their own {@link OffsetsInitializer} for custom behaviors.
+     *
+     * <ul>
+     *   <li>{@link OffsetsInitializer#latest()} - stop at the latest offsets of the partitions when
+     *       the KafkaSource starts to run.
+     *   <li>{@link OffsetsInitializer#committedOffsets()} - stops at the committed offsets of the
+     *       consumer group.
+     *   <li>{@link OffsetsInitializer#offsets(Map)} - stops at the specified offsets for each
+     *       partition.
+     *   <li>{@link OffsetsInitializer#timestamp(long)} - stops at the specified timestamp for each
+     *       partition. The guarantee of setting the stopping timestamp is that no Kafka records
+     *       whose {@link org.apache.kafka.clients.consumer.ConsumerRecord#timestamp()} is greater
+     *       than the given stopping timestamp will be consumed. However, it is possible that some
+     *       records whose timestamp is smaller than the specified stopping timestamp are not
+     *       consumed.
+     * </ul>
+     *
+     * @param stoppingOffsetsInitializer the {@link OffsetsInitializer} to specify the stopping
+     *     offsets.
+     * @return this FlinkKafkaConsumerBase.
+     */
+    public FlinkKafkaConsumerBase<T> setBounded(OffsetsInitializer stoppingOffsetsInitializer) {
+        this.boundedness = Boundedness.BOUNDED;
+        this.stoppingOffsetsInitializer = stoppingOffsetsInitializer;
+        return this;
+    }
+
     public FlinkKafkaConsumerBase<T> enableDataDecryption() {
         this.enableDataDecryption = true;
         return this;
@@ -961,14 +1015,14 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
                                 "Consumer subtask {} will start reading the following {} partitions from the earliest offsets: {}",
                                 getRuntimeContext().getIndexOfThisSubtask(),
                                 subscribedPartitionsToStartOffsets.size(),
-                                subscribedPartitionsToStartOffsets.keySet());
+                                subscribedPartitionsToStartOffsets);
                         break;
                     case LATEST:
                         LOG.info(
                                 "Consumer subtask {} will start reading the following {} partitions from the latest offsets: {}",
                                 getRuntimeContext().getIndexOfThisSubtask(),
                                 subscribedPartitionsToStartOffsets.size(),
-                                subscribedPartitionsToStartOffsets.keySet());
+                                subscribedPartitionsToStartOffsets);
                         break;
                     case TIMESTAMP:
                         LOG.info(
@@ -976,7 +1030,7 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
                                 getRuntimeContext().getIndexOfThisSubtask(),
                                 subscribedPartitionsToStartOffsets.size(),
                                 currentStartupOffsetsTimestamp,
-                                subscribedPartitionsToStartOffsets.keySet());
+                                subscribedPartitionsToStartOffsets);
                         break;
                     case SPECIFIC_OFFSETS:
                         LOG.info(
@@ -984,7 +1038,7 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
                                 getRuntimeContext().getIndexOfThisSubtask(),
                                 subscribedPartitionsToStartOffsets.size(),
                                 specificStartupOffsets,
-                                subscribedPartitionsToStartOffsets.keySet());
+                                subscribedPartitionsToStartOffsets);
 
                         List<KafkaTopicPartition> partitionsDefaultedToGroupOffsets =
                                 new ArrayList<>(subscribedPartitionsToStartOffsets.size());
@@ -1010,13 +1064,76 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
                                 "Consumer subtask {} will start reading the following {} partitions from the committed group offsets in Kafka: {}",
                                 getRuntimeContext().getIndexOfThisSubtask(),
                                 subscribedPartitionsToStartOffsets.size(),
-                                subscribedPartitionsToStartOffsets.keySet());
+                                subscribedPartitionsToStartOffsets);
                 }
             } else {
                 LOG.info(
                         "Consumer subtask {} initially has no partitions to read from.",
                         getRuntimeContext().getIndexOfThisSubtask());
             }
+        }
+
+        if (boundedness == Boundedness.CONTINUOUS_UNBOUNDED
+                && conf.containsKey(KafkaConnectorOptions.SCAN_BOUNDED_MODE.key())) {
+            KafkaConnectorOptionsUtil.BoundedOptions boundedOptions =
+                    KafkaConnectorOptionsUtil.getBoundedOptions(conf);
+            switch (boundedOptions.boundedMode) {
+                case LATEST:
+                    setBounded(OffsetsInitializer.latest());
+                    break;
+                case GROUP_OFFSETS:
+                    setBounded(OffsetsInitializer.committedOffsets());
+                    break;
+                case SPECIFIC_OFFSETS:
+                    Map<TopicPartition, Long> kafkaTopicPartitionOffsetMap =
+                            boundedOptions.specificOffsets.entrySet().stream()
+                                    .map(
+                                            entry ->
+                                                    new AbstractMap.SimpleEntry<>(
+                                                            new TopicPartition(
+                                                                    entry.getKey().getTopic(),
+                                                                    entry.getKey().getPartition()),
+                                                            entry.getValue()))
+                                    .collect(
+                                            Collectors.toMap(
+                                                    Map.Entry::getKey, Map.Entry::getValue));
+                    setBounded(OffsetsInitializer.offsets(kafkaTopicPartitionOffsetMap));
+                    break;
+                case TIMESTAMP:
+                    setBounded(OffsetsInitializer.timestamp(boundedOptions.boundedTimestampMillis));
+                    break;
+            }
+
+            LOG.info("Get bounded options {} from configuration.", boundedOptions);
+        }
+
+        if (boundedness == Boundedness.BOUNDED) {
+            Map<TopicPartition, Long> partitionOffsets =
+                    stoppingOffsetsInitializer.getPartitionOffsets(
+                            allPartitions.stream()
+                                    .map(
+                                            partition ->
+                                                    new TopicPartition(
+                                                            partition.getTopic(),
+                                                            partition.getPartition()))
+                                    .collect(Collectors.toList()),
+                            KwaiKafkaUtils.getOffsetsRetriever(properties));
+            partitionsStoppingOffsets =
+                    partitionOffsets.entrySet().stream()
+                            .map(
+                                    entry ->
+                                            new AbstractMap.SimpleEntry<>(
+                                                    new KafkaTopicPartition(
+                                                            entry.getKey().topic(),
+                                                            entry.getKey().partition()),
+                                                    entry.getValue()))
+                            .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+
+            LOG.info(
+                    "Consumer subtask {} will stop reading the following partitions offsets {}: {}",
+                    getRuntimeContext().getIndexOfThisSubtask(),
+                    partitionsStoppingOffsets.size(),
+                    partitionsStoppingOffsets);
         }
     }
 
@@ -1112,7 +1229,8 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
                         offsetCommitMode,
                         getRuntimeContext().getMetricGroup().addGroup(KAFKA_CONSUMER_METRICS_GROUP),
                         useMetrics,
-                        kafkaSourceSampleFunction);
+                        kafkaSourceSampleFunction,
+                        partitionsStoppingOffsets);
         this.kafkaFetcher.updateAllPartitionNum(partitionDiscoverer.getTotalPartitionNum());
 
         if (!running) {
@@ -1675,6 +1793,7 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
      *     handle, with their start offsets.
      * @param watermarkStrategy Optional, a serialized WatermarkStrategy.
      * @param runtimeContext The task's runtime context.
+     * @param partitionsStoppingOffsets
      * @return The instantiated fetcher
      * @throws Exception The method should forward exceptions
      */
@@ -1686,17 +1805,8 @@ public abstract class FlinkKafkaConsumerBase<T> extends RichParallelSourceFuncti
             OffsetCommitMode offsetCommitMode,
             MetricGroup kafkaMetricGroup,
             boolean useMetrics,
-            KafkaSourceSampleFunction<T> kafkaSourceSampleFunction)
-            throws Exception;
-
-    protected abstract AbstractFetcher<T, ?> createFetcher(
-            SourceContext<T> sourceContext,
-            Map<KafkaTopicPartition, Long> subscribedPartitionsToStartOffsets,
-            SerializedValue<WatermarkStrategy<T>> watermarkStrategy,
-            StreamingRuntimeContext runtimeContext,
-            OffsetCommitMode offsetCommitMode,
-            MetricGroup kafkaMetricGroup,
-            boolean useMetrics)
+            KafkaSourceSampleFunction<T> kafkaSourceSampleFunction,
+            Map<KafkaTopicPartition, Long> partitionsStoppingOffsets)
             throws Exception;
 
     /**

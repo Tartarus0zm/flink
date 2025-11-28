@@ -22,6 +22,8 @@ import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.KwaiKafkaOptions;
 import org.apache.flink.configuration.KwaiOptions;
 import org.apache.flink.connector.kafka.source.KafkaSourceOptions;
+import org.apache.flink.connector.kafka.source.enumerator.KafkaSourceEnumerator;
+import org.apache.flink.connector.kafka.source.enumerator.initializer.OffsetsInitializer;
 import org.apache.flink.streaming.connectors.kafka.FlinkKafkaConsumerBase;
 import org.apache.flink.streaming.connectors.kafka.internals.authorization.AuthorizationResult;
 import org.apache.flink.util.HttpUtils;
@@ -35,6 +37,8 @@ import com.kuaishou.keycenter.KeyCenter;
 import com.kuaishou.keycenter.security.KeyExchangeEncryptor;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.KafkaConsumer;
+import org.apache.kafka.common.serialization.ByteArrayDeserializer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -485,6 +489,35 @@ public class KwaiKafkaUtils {
                     "org.apache.flink.streaming.connectors.kafka.KafkaAuthTokenGenerator");
         } catch (Exception e) {
             LOG.warn("KafkaUtils initKafkaAuthProperties got Exception", e);
+        }
+    }
+
+    public static OffsetsInitializer.PartitionOffsetsRetriever getOffsetsRetriever(
+            Properties properties) {
+        String groupId = properties.getProperty(ConsumerConfig.GROUP_ID_CONFIG);
+        return new KafkaSourceEnumerator.PartitionOffsetsRetrieverImpl(
+                getKafkaConsumer(properties), groupId);
+    }
+
+    public static KafkaConsumer<byte[], byte[]> getKafkaConsumer(Properties properties) {
+        Properties dynamicConsumerProperties = new Properties();
+        deepCopyProperties(properties, dynamicConsumerProperties);
+        String clientIdPrefix =
+                dynamicConsumerProperties.getProperty(KafkaSourceOptions.CLIENT_ID_PREFIX.key());
+        dynamicConsumerProperties.setProperty(
+                ConsumerConfig.CLIENT_ID_CONFIG, clientIdPrefix + "-enumerator-consumer");
+        dynamicConsumerProperties.setProperty(
+                ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG,
+                ByteArrayDeserializer.class.getCanonicalName());
+        dynamicConsumerProperties.setProperty(
+                ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG,
+                ByteArrayDeserializer.class.getCanonicalName());
+        return new KafkaConsumer<byte[], byte[]>(dynamicConsumerProperties);
+    }
+
+    public static void deepCopyProperties(Properties from, Properties to) {
+        for (String key : from.stringPropertyNames()) {
+            to.setProperty(key, from.getProperty(key));
         }
     }
 }

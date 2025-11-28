@@ -406,20 +406,8 @@ public class FlinkKafkaConsumerBaseMigrationTest {
                 OffsetCommitMode offsetCommitMode,
                 MetricGroup consumerMetricGroup,
                 boolean useMetrics,
-                KafkaSourceSampleFunction<T> kafkaSourceSampleFunction)
-                throws Exception {
-            return fetcher;
-        }
-
-        @Override
-        protected AbstractFetcher<T, ?> createFetcher(
-                SourceContext<T> sourceContext,
-                Map<KafkaTopicPartition, Long> subscribedPartitionsToStartOffsets,
-                SerializedValue<WatermarkStrategy<T>> watermarkStrategy,
-                StreamingRuntimeContext runtimeContext,
-                OffsetCommitMode offsetCommitMode,
-                MetricGroup kafkaMetricGroup,
-                boolean useMetrics)
+                KafkaSourceSampleFunction<T> kafkaSourceSampleFunction,
+                Map<KafkaTopicPartition, Long> partitionsStoppingOffsets)
                 throws Exception {
             return fetcher;
         }

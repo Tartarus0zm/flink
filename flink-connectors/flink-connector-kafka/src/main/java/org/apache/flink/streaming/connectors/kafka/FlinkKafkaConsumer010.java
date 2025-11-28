@@ -269,7 +269,8 @@ public class FlinkKafkaConsumer010<T> extends FlinkKafkaConsumerBase<T> {
             OffsetCommitMode offsetCommitMode,
             MetricGroup consumerMetricGroup,
             boolean useMetrics,
-            KafkaSourceSampleFunction<T> kafkaSourceSampleFunction)
+            KafkaSourceSampleFunction<T> kafkaSourceSampleFunction,
+            Map<KafkaTopicPartition, Long> partitionsStoppingOffsets)
             throws Exception {
 
         // l3 kafka client one consumer only support consume one topic.
@@ -303,33 +304,8 @@ public class FlinkKafkaConsumer010<T> extends FlinkKafkaConsumerBase<T> {
                 rateLimiter,
                 kafkaSourceMetricConfig,
                 kafkaSourceSampleFunction,
-                this.topicsDescriptor.getFixedTopics().get(0));
-    }
-
-    @Override
-    protected AbstractFetcher<T, ?> createFetcher(
-            SourceContext<T> sourceContext,
-            Map<KafkaTopicPartition, Long> subscribedPartitionsToStartOffsets,
-            SerializedValue<WatermarkStrategy<T>> watermarkStrategy,
-            StreamingRuntimeContext runtimeContext,
-            OffsetCommitMode offsetCommitMode,
-            MetricGroup kafkaMetricGroup,
-            boolean useMetrics)
-            throws Exception {
-        return new Kafka010Fetcher<>(
-                sourceContext,
-                subscribedPartitionsToStartOffsets,
-                watermarkStrategy,
-                runtimeContext,
-                deserializer,
-                properties,
-                pollTimeout,
-                runtimeContext.getMetricGroup(),
-                kafkaMetricGroup,
-                useMetrics,
-                rateLimiter,
-                null,
-                this.topicsDescriptor.getFixedTopics().get(0));
+                this.topicsDescriptor.getFixedTopics().get(0),
+                partitionsStoppingOffsets);
     }
 
     @Override

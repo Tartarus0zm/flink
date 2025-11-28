@@ -84,14 +84,17 @@ class TimestampOffsetsInitializer implements OffsetsInitializer {
                 partitionOffsetsRetriever.offsetsForTimes(startingTimestamps);
 
         for (TopicPartition tp : partitions) {
-            // offset may not have been resolved
-            if (topicPartitionOffsetAndTimestampMap.containsKey(tp)) {
-                initialOffsets.put(
-                        tp,
-                        topicPartitionOffsetAndTimestampMap.get(tp) == null
-                                ? endOffsets.get(tp)
-                                : topicPartitionOffsetAndTimestampMap.get(tp).offset());
+            // There is a special case where kafka will return null when there is no offset's
+            // timestamp greater than or equal to the specific timestamp, such as specific a future
+            // bounded timestamp
+            if (topicPartitionOffsetAndTimestampMap.get(tp) != null) {
+                initialOffsets.put(tp, topicPartitionOffsetAndTimestampMap.get(tp).offset());
             } else {
+                LOG.warn(
+                        "Partition {} specific timestamp {} out of range, falling back to end offset {}",
+                        tp,
+                        currentStartupOffsetsTimestamp,
+                        endOffsets.get(tp));
                 initialOffsets.put(tp, endOffsets.get(tp));
             }
         }
