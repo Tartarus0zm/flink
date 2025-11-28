@@ -174,6 +174,8 @@ public interface ExecutionGraph extends AccessExecutionGraph {
             Map<String, String> configs,
             String userJar);
 
+    boolean isUpgradeFinished();
+
     /**
      * Suspends the current ExecutionGraph.
      *

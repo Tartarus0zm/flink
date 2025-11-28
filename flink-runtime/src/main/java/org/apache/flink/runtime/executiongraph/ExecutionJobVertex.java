@@ -689,6 +689,10 @@ public class ExecutionJobVertex
                         .count();
     }
 
+    public Collection<JobGreyscaleUpgradeInfos.UpgradeInfo> getUpgradeInfos() {
+        return Collections.unmodifiableCollection(upgradeInfos.values());
+    }
+
     /** Factory to create {@link ExecutionJobVertex}. */
     public static class Factory {
         ExecutionJobVertex createExecutionJobVertex(

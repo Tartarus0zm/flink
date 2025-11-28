@@ -30,5 +30,7 @@ public enum JobUpdateRequestRejectionType {
 
     NOTHING_CHANGED,
 
+    JOB_GREY_UPGRADING,
+
     UNEXPECTED
 }

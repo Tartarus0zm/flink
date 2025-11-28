@@ -109,6 +109,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -1144,6 +1145,27 @@ public class DefaultExecutionGraph implements ExecutionGraph, InternalExecutionG
                                                     Function.identity(), ignore -> upgradeInfo)));
                 }));
         return jobGreyscaleUpgradeInfos;
+    }
+
+    @Override
+    public boolean isUpgradeFinished() {
+        List<JobGreyscaleUpgradeInfos.UpgradeInfo> upgradeInfos =
+                verticesInCreationOrder.stream()
+                        .map(ExecutionJobVertex::getUpgradeInfos)
+                        .flatMap(Collection::stream)
+                        .collect(Collectors.toList());
+
+        if (upgradeInfos.isEmpty()) {
+            return true;
+        }
+
+        if (getTotalNumberOfVertices() != upgradeInfos.size()) {
+            // some tasks not set any upgrade info yet
+            return false;
+        }
+
+        // all tasks have the same upgrade info
+        return new HashSet<>(upgradeInfos).size() == 1;
     }
 
     @Override

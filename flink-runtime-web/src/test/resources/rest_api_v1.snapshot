@@ -4075,7 +4075,7 @@
         },
         "rejection-reason" : {
           "type" : "string",
-          "enum" : [ "CONCURRENT_UPDATES", "INVALID_JOB_TYPE", "INVALID_JOB_STATUS", "INVALID_REQUEST", "NOTHING_CHANGED", "UNEXPECTED" ]
+          "enum" : [ "CONCURRENT_UPDATES", "INVALID_JOB_TYPE", "INVALID_JOB_STATUS", "INVALID_REQUEST", "NOTHING_CHANGED", "JOB_GREY_UPGRADING", "UNEXPECTED" ]
         },
         "rejection-cause" : {
           "type" : "string"

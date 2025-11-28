@@ -306,6 +306,16 @@ class JobUpdateManager {
                     msg, JobUpdateRequestRejectionType.INVALID_JOB_STATUS);
         }
 
+        if (!scheduler.getExecutionGraph().isUpgradeFinished()) {
+            final String msg =
+                    String.format(
+                            "Job update %s is rejected because the job %s is still in grey upgrading.",
+                            actions, jobGraph.getJobID());
+            log.warn(msg);
+            throw new JobUpdateRequestRejectionException(
+                    msg, JobUpdateRequestRejectionType.JOB_GREY_UPGRADING);
+        }
+
         // generate a new JobGraph with the job update request
         JobGraph newJobGraph = actions.getReplacementJobGraph();
         if (newJobGraph == null) {

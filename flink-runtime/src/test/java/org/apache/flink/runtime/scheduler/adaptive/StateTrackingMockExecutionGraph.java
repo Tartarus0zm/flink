@@ -148,6 +148,11 @@ class StateTrackingMockExecutionGraph implements ExecutionGraph {
     }
 
     @Override
+    public boolean isUpgradeFinished() {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public void failJob(Throwable cause, long timestamp) {
         transitionToState(JobStatus.FAILING);
     }

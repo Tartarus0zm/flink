@@ -1321,6 +1321,73 @@ public class JobUpdateManagerTest extends TestLogger {
     }
 
     @Test
+    public void testRescalingJobWithJobUpgrading() throws Exception {
+        // build one node JobGraph with 2 tasks
+        JobGraph jobGraph = createSingleVertexJobGraph(2);
+        DefaultScheduler scheduler = createSchedulerAndScheduling(jobGraph);
+        JobUpdateManager jobUpdateManager =
+                createJobUpdateManager(
+                        jobGraph,
+                        scheduler,
+                        TestingPhysicalSlotProvider.createWithLimitedAmountOfPhysicalSlotsForUpdate(
+                                5, gateway, taskManagerLocation));
+        ExecutionGraph eg = scheduler.getExecutionGraph();
+        assertExecutionGraphCorrect(eg, jobGraph);
+
+        JobVertexID jobVertexId = jobGraph.getVerticesAsArray()[0].getID();
+        // set grey upgrade to task1
+        eg.updateJobUpgradeInfo(
+                "v1",
+                Collections.singletonMap(jobVertexId, Collections.singletonList(1)),
+                Collections.emptyMap(),
+                "abc.jar");
+
+        // Trigger job update and wait failed
+        List<JobUpdateAction> actions = new ArrayList<>();
+        actions.add(new JobVertexRescaleAction(jobVertexId, 5));
+        JobUpdateActions jobUpdateActions =
+                new JobUpdateActions(
+                        "requestFrom",
+                        "reason",
+                        jobGraph.getJobID(),
+                        actions,
+                        Collections.emptyList(),
+                        new Configuration());
+        jobUpdateManager
+                .updateJob(jobGraphWriter, jobUpdateActions, false, 0)
+                .handle(
+                        (ignored, throwable) -> {
+                            JobUpdateRequestRejectionException exception =
+                                    (JobUpdateRequestRejectionException)
+                                            ExceptionUtils.stripCompletionException(throwable);
+                            assertEquals(
+                                    exception.getRejectionType(),
+                                    JobUpdateRequestRejectionType.JOB_GREY_UPGRADING);
+                            return null;
+                        })
+                .join();
+
+        assertNull(newJobGraph);
+        assertNull(newScheduler);
+        assertNull(jobGraphWriter.recoverJobGraph(jobGraph.getJobID()));
+        verifyNotInJobUpdate(jobUpdateManager);
+
+        // set grey upgrade to task0
+        eg.updateJobUpgradeInfo(
+                "v1",
+                Collections.singletonMap(jobVertexId, Collections.singletonList(0)),
+                Collections.emptyMap(),
+                "abc.jar");
+
+        CompletableFuture<Integer> updateJobFuture =
+                jobUpdateManager.updateJob(jobGraphWriter, jobUpdateActions, false, 1);
+        int requestId = updateJobFuture.get();
+        CompletableFuture<JobUpdateActionsAndStatus> updateStatus =
+                jobUpdateManager.getJobUpdateActions(requestId);
+        waitUntilJobUpdateInStatus(updateStatus, JobUpdateStatus.COMPLETED);
+    }
+
+    @Test
     public void testRescalingJobWithNoValidParallelismException() throws Exception {
         // build one node JobGraph.
         JobGraph jobGraph = createSingleVertexJobGraph(1);
