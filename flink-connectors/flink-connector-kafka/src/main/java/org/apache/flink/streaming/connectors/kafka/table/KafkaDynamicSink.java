@@ -142,6 +142,8 @@ public class KafkaDynamicSink implements DynamicTableSink, SupportsWritingMetada
     /** Decide which sink to use. */
     protected final KafkaConnectorOptions.SinkTableType sinkTableType;
 
+    protected final boolean logFailuresOnly;
+
     public KafkaDynamicSink(
             DataType consumedDataType,
             DataType physicalDataType,
@@ -158,7 +160,8 @@ public class KafkaDynamicSink implements DynamicTableSink, SupportsWritingMetada
             SinkBufferFlushMode flushMode,
             @Nullable Integer parallelism,
             @Nullable String transactionalIdPrefix,
-            KafkaConnectorOptions.SinkTableType sinkTableType) {
+            KafkaConnectorOptions.SinkTableType sinkTableType,
+            boolean logFailuresOnly) {
         // Format attributes
         this.consumedDataType =
                 checkNotNull(consumedDataType, "Consumed data type must not be null.");
@@ -188,6 +191,7 @@ public class KafkaDynamicSink implements DynamicTableSink, SupportsWritingMetada
         }
         this.parallelism = parallelism;
         this.sinkTableType = sinkTableType;
+        this.logFailuresOnly = logFailuresOnly;
     }
 
     @VisibleForTesting
@@ -223,7 +227,8 @@ public class KafkaDynamicSink implements DynamicTableSink, SupportsWritingMetada
                 flushMode,
                 parallelism,
                 transactionalIdPrefix,
-                KafkaConnectorOptions.SinkTableType.KAFKA);
+                KafkaConnectorOptions.SinkTableType.KAFKA,
+                KafkaConnectorOptions.SINK_RECORD_FAILURE_LOG_ONLY.defaultValue());
     }
 
     @Override
@@ -289,6 +294,7 @@ public class KafkaDynamicSink implements DynamicTableSink, SupportsWritingMetada
                                         hasMetadata(),
                                         getMetadataPositions(physicalChildren),
                                         upsertMode))
+                        .setLogFailuresOnly(logFailuresOnly)
                         .build();
         if (flushMode.isEnabled() && upsertMode) {
             return new DataStreamSinkProvider() {
@@ -326,13 +332,19 @@ public class KafkaDynamicSink implements DynamicTableSink, SupportsWritingMetada
         checkArgument(
                 propertiesList.size() >= 2,
                 "Legacy two cluster producer requires at least two properties");
+        FlinkKafkaTwoClustersProducer010<RowData> legacyKafkaTwoClustersProducer =
+                new FlinkKafkaTwoClustersProducer010<>(
+                        topic,
+                        valueSerialization,
+                        propertiesList.get(0),
+                        propertiesList.get(1),
+                        partitioner);
 
-        return new FlinkKafkaTwoClustersProducer010<>(
-                topic,
-                valueSerialization,
-                propertiesList.get(0),
-                propertiesList.get(1),
-                partitioner);
+        if (logFailuresOnly) {
+            legacyKafkaTwoClustersProducer.setLogFailuresOnly(logFailuresOnly);
+        }
+
+        return legacyKafkaTwoClustersProducer;
     }
 
     @Override
@@ -368,7 +380,8 @@ public class KafkaDynamicSink implements DynamicTableSink, SupportsWritingMetada
                         flushMode,
                         parallelism,
                         transactionalIdPrefix,
-                        sinkTableType);
+                        sinkTableType,
+                        logFailuresOnly);
         copy.metadataKeys = metadataKeys;
         return copy;
     }

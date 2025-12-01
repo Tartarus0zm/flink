@@ -315,6 +315,13 @@ public class KafkaConnectorOptions {
                     .withDescription(
                             "Optional table sink type determine what type of sink to use.");
 
+    public static final ConfigOption<Boolean> SINK_RECORD_FAILURE_LOG_ONLY =
+            ConfigOptions.key("sink.record.failure.log-only")
+                    .booleanType()
+                    .defaultValue(false)
+                    .withDescription(
+                            "Configure whether to skip and log the failure when writing a record fails.");
+
     /** The sink table type. */
     public enum SinkTableType {
         KAFKA(false),

@@ -85,6 +85,7 @@ import static org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOp
 import static org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOptions.SCAN_TOPIC_PARTITION_DISCOVERY;
 import static org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOptions.SINK_PARALLELISM;
 import static org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOptions.SINK_PARTITIONER;
+import static org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOptions.SINK_RECORD_FAILURE_LOG_ONLY;
 import static org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOptions.SINK_TYPE;
 import static org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOptions.SOURCE_TYPE;
 import static org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOptions.TOPIC;
@@ -169,6 +170,7 @@ public class KafkaDynamicTableFactory
         options.add(PROPS_BOOTSTRAP_SERVERS);
         options.add(KwaiOptions.KWAI_KAFKA_SOURCE_OPERATOR_DISABLE_CHAINING);
         options.add(KWAI_TOPIC_ENCRYPTED);
+        options.add(SINK_RECORD_FAILURE_LOG_ONLY);
         return options;
     }
 
@@ -315,7 +317,8 @@ public class KafkaDynamicTableFactory
                 deliveryGuarantee,
                 parallelism,
                 tableOptions.get(TRANSACTIONAL_ID_PREFIX),
-                sinkTableType);
+                sinkTableType,
+                tableOptions.get(SINK_RECORD_FAILURE_LOG_ONLY));
     }
 
     // --------------------------------------------------------------------------------------------
@@ -488,7 +491,8 @@ public class KafkaDynamicTableFactory
             DeliveryGuarantee deliveryGuarantee,
             Integer parallelism,
             @Nullable String transactionalIdPrefix,
-            KafkaConnectorOptions.SinkTableType sinkTableType) {
+            KafkaConnectorOptions.SinkTableType sinkTableType,
+            boolean logFailuresOnly) {
         return new KafkaDynamicSink(
                 physicalDataType,
                 physicalDataType,
@@ -505,6 +509,7 @@ public class KafkaDynamicTableFactory
                 SinkBufferFlushMode.DISABLED,
                 parallelism,
                 transactionalIdPrefix,
-                sinkTableType);
+                sinkTableType,
+                logFailuresOnly);
     }
 }

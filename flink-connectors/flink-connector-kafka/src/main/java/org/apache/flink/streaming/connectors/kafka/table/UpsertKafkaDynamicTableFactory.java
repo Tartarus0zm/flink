@@ -234,7 +234,8 @@ public class UpsertKafkaDynamicTableFactory
                 flushMode,
                 parallelism,
                 tableOptions.get(TRANSACTIONAL_ID_PREFIX),
-                sinkTableType);
+                sinkTableType,
+                KafkaConnectorOptions.SINK_RECORD_FAILURE_LOG_ONLY.defaultValue());
     }
 
     private Tuple2<int[], int[]> createKeyValueProjections(ResolvedCatalogTable catalogTable) {
