@@ -26,7 +26,12 @@ import java.util.Map;
 
 /**
  * An implementation of {@link OffsetsInitializer} to initialize the offsets based on a
- * latest-offset.
+ * latest-offset. The implementation not compatible with now split assignment structure in kafka
+ * enumerator.
+ *
+ * <p>Note: Forbid use it now! This initializer can only be used when partition offsets are obtained
+ * from both split initialization and task failover, or when all split assignment operations are
+ * subsequently centralized in the source coordinator.
  *
  * <p>Package private and should be instantiated via {@link OffsetsInitializer}.
  */

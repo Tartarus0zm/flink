@@ -156,7 +156,8 @@ public interface OffsetsInitializer extends Serializable {
      * @return an {@link OffsetsInitializer} which initializes the offsets to the latest offsets.
      */
     static OffsetsInitializer latest() {
-        return new LatestOffsetsInitializer();
+        return new ReaderHandledOffsetsInitializer(
+                KafkaPartitionSplit.LATEST_OFFSET, OffsetResetStrategy.LATEST);
     }
 
     /**

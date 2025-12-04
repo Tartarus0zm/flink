@@ -307,7 +307,7 @@ public class KafkaEnumeratorTest {
                 getAllAssignSplits(context, PRE_EXISTING_TOPICS);
         assertThat(initialPartitionAssign)
                 .extracting(KafkaPartitionSplit::getStartingOffset)
-                .containsOnly((long) KafkaSourceTestEnv.NUM_RECORDS_PER_PARTITION);
+                .containsOnly((long) KafkaPartitionSplit.LATEST_OFFSET);
         List<KafkaPartitionSplit> newPartitionAssign =
                 getAllAssignSplits(context, Collections.singleton(DYNAMIC_TOPIC_NAME));
         assertThat(newPartitionAssign)
