@@ -54,7 +54,7 @@ public class JobConfigUpdateAction implements JobUpdateAction {
     }
 
     @Override
-    public boolean updateJobGraph(JobGraph jobGraph, ClassLoader userClassLoader) {
+    public boolean updateJobGraph(JobGraph jobGraph, ClassLoader userClassLoader, Context context) {
         configure(jobGraph);
         return isUpdated;
     }

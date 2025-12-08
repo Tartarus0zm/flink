@@ -62,7 +62,10 @@ public class JobVertexRescaleActionTest {
                                         jobVertex.getID(),
                                         Math.abs((jobVertex.getID().hashCode() % 10)) + 1)));
         for (JobVertexRescaleAction action : actionList) {
-            action.updateJobGraph(jobGraph, ClassLoader.getSystemClassLoader());
+            action.updateJobGraph(
+                    jobGraph,
+                    ClassLoader.getSystemClassLoader(),
+                    (sourceJobVertexId, newParallelism, configuration) -> 0);
         }
         vertices.forEach(
                 jobVertex ->

@@ -42,6 +42,7 @@ import org.apache.flink.runtime.jobgraph.JobEdgePartitionerUpdater;
 import org.apache.flink.runtime.jobgraph.JobGraph;
 import org.apache.flink.runtime.jobgraph.JobType;
 import org.apache.flink.runtime.jobgraph.JobVertex;
+import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobgraph.tasks.CheckpointCoordinatorConfiguration;
 import org.apache.flink.runtime.jobmanager.JobGraphWriter;
 import org.apache.flink.runtime.jobmanager.scheduler.SlotSharingGroup;
@@ -63,6 +64,7 @@ import org.apache.flink.runtime.update.JobUpdateRequestType;
 import org.apache.flink.runtime.update.JobUpdateStage;
 import org.apache.flink.runtime.update.JobUpdateStatus;
 import org.apache.flink.runtime.update.TaskManagerReservationInfo;
+import org.apache.flink.runtime.util.KafkaSourceUtils;
 import org.apache.flink.runtime.util.ResourceCounter;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
@@ -90,6 +92,7 @@ import java.util.concurrent.CompletionException;
 import java.util.stream.Collectors;
 
 import static org.apache.flink.configuration.CheckpointingOptions.LOCAL_RECOVERY;
+import static org.apache.flink.util.Preconditions.checkArgument;
 import static org.apache.flink.util.Preconditions.checkNotNull;
 import static org.apache.flink.util.Preconditions.checkState;
 
@@ -360,7 +363,11 @@ class JobUpdateManager {
 
         boolean updated;
         try {
-            updated = actions.updateJob(newJobGraph, context.getUserClassLoader());
+            updated =
+                    actions.updateJob(
+                            newJobGraph,
+                            context.getUserClassLoader(),
+                            this::getParallelismAccordingToKafka);
         } catch (Throwable t) {
             String msg =
                     String.format(
@@ -398,6 +405,27 @@ class JobUpdateManager {
         }
 
         return newJobGraph;
+    }
+
+    private int getParallelismAccordingToKafka(
+            JobVertexID sourceJobVertexId, int newParallelism, Configuration configuration) {
+        ExecutionJobVertex jobVertex =
+                scheduler.getExecutionGraph().getJobVertex(sourceJobVertexId);
+        checkNotNull(jobVertex);
+        checkArgument(jobVertex.getInputs().isEmpty());
+
+        Optional<Integer> optional =
+                jobVertex.getSourceCoordinators().stream()
+                        .map(
+                                sourceCoordinator ->
+                                        KafkaSourceUtils
+                                                .computeSourceParallelismAccordingToKafkaTopicPartitions(
+                                                        sourceCoordinator.getSource(),
+                                                        newParallelism,
+                                                        configuration))
+                        .findFirst();
+
+        return optional.orElse(-1);
     }
 
     private CompletableFuture<Acknowledge> updateJobWithNewJobGraph(

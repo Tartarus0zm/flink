@@ -292,6 +292,10 @@ public class SourceCoordinator<SplitT extends SourceSplit, EnumChkT>
         }
     }
 
+    public Source<?, SplitT, EnumChkT> getSource() {
+        return source;
+    }
+
     @Override
     public void close() throws Exception {
         LOG.info("Closing SourceCoordinator for source {}.", operatorName);

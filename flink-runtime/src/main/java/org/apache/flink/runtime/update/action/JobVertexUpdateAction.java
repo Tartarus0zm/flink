@@ -37,7 +37,8 @@ public abstract class JobVertexUpdateAction implements JobUpdateAction {
     public abstract boolean updateVertex(JobVertex jobVertex) throws Exception;
 
     @Override
-    public boolean updateJobGraph(JobGraph jobGraph, ClassLoader userClassLoader) throws Exception {
+    public boolean updateJobGraph(JobGraph jobGraph, ClassLoader userClassLoader, Context context)
+            throws Exception {
         JobVertex vertex = jobGraph.findVertexByID(jobVertexId);
         if (vertex == null) {
             String msg = String.format("Unknown JobVertexID: %s", jobVertexId);

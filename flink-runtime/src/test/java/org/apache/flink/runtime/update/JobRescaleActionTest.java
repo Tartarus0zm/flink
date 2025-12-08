@@ -60,7 +60,10 @@ public class JobRescaleActionTest {
         Iterable<JobVertex> vertices = jobGraph.getVertices();
         vertices.forEach(jobVertex -> assertEquals(jobVertex.getParallelism(), 1));
         JobRescaleAction jobRescaleAction = new JobRescaleAction(10, new HashSet<>());
-        jobRescaleAction.updateJobGraph(jobGraph, ClassLoader.getSystemClassLoader());
+        jobRescaleAction.updateJobGraph(
+                jobGraph,
+                ClassLoader.getSystemClassLoader(),
+                (sourceJobVertexId, newParallelism, configuration) -> 0);
         vertices.forEach(jobVertex -> assertEquals(jobVertex.getParallelism(), 10));
         assertEquals(
                 jobGraph.getSerializedExecutionConfig()
@@ -79,6 +82,10 @@ public class JobRescaleActionTest {
                         "Fail to rescaling job vertex %s because the requested new parallelism %s is bigger than the max parallelism %s.",
                         vertex.getID(), 30, vertex.getMaxParallelism()),
                 FlinkException.class,
-                () -> action.updateJobGraph(jobGraph, ClassLoader.getSystemClassLoader()));
+                () ->
+                        action.updateJobGraph(
+                                jobGraph,
+                                ClassLoader.getSystemClassLoader(),
+                                (sourceJobVertexId, newParallelism, configuration) -> 0));
     }
 }

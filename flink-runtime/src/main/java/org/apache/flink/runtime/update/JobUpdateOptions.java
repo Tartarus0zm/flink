@@ -158,7 +158,7 @@ public class JobUpdateOptions {
     public static final ConfigOption<Boolean> HOT_UPDATE_FORCE_OVERRIDE_PARALLELISM =
             key("hot-update.force-override-parallelism")
                     .booleanType()
-                    .defaultValue(true)
+                    .defaultValue(false)
                     .withDescription(
                             "Whether to force override the parallelism of the rescaled operators. "
                                     + "If true, it will override the parallelism even if the parallelism is explicitly configured except source.");

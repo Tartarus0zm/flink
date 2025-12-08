@@ -34,7 +34,7 @@ import static org.apache.flink.util.Preconditions.checkState;
 /** Action to rescale a JobGraph. */
 public class JobRescaleAction implements JobUpdateAction {
 
-    private final int newParallelism;
+    private int newParallelism;
 
     // Prevent JobVertexRescaleAction and JobRescaleAction repeatedly rescaling jobVertex to avoid
     // invalid rescale.
@@ -50,7 +50,8 @@ public class JobRescaleAction implements JobUpdateAction {
     private static final Logger log = org.slf4j.LoggerFactory.getLogger(JobRescaleAction.class);
 
     @Override
-    public boolean updateJobGraph(JobGraph jobGraph, ClassLoader userClassLoader) throws Exception {
+    public boolean updateJobGraph(JobGraph jobGraph, ClassLoader userClassLoader, Context context)
+            throws Exception {
         checkNotNull(jobGraph);
         ExecutionConfig executionConfig =
                 jobGraph.getSerializedExecutionConfig().deserializeValue(userClassLoader);
@@ -61,6 +62,14 @@ public class JobRescaleAction implements JobUpdateAction {
             if (!skipJobVertices.contains(vertex.getID().toHexString())) {
                 boolean forceRescale;
                 if (vertex.getInputs().isEmpty()) {
+                    int parallelismAccordingToKafkaTopicPartitions =
+                            context.computeSourceParallelismAccordingToKafkaTopicPartitions(
+                                    vertex.getID(), newParallelism, jobGraph.getJobConfiguration());
+
+                    if (parallelismAccordingToKafkaTopicPartitions > 0) {
+                        newParallelism = parallelismAccordingToKafkaTopicPartitions;
+                    }
+
                     forceRescale =
                             jobGraph.getJobConfiguration()
                                     .get(

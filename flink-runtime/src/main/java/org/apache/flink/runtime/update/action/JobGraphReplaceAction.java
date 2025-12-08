@@ -36,7 +36,8 @@ public class JobGraphReplaceAction implements JobUpdateAction {
     }
 
     @Override
-    public boolean updateJobGraph(JobGraph jobGraph, ClassLoader userClassLoader) throws Exception {
+    public boolean updateJobGraph(JobGraph jobGraph, ClassLoader userClassLoader, Context context)
+            throws Exception {
         return true;
     }
 

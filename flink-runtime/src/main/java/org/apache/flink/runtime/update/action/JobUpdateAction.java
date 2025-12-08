@@ -18,7 +18,9 @@
 
 package org.apache.flink.runtime.update.action;
 
+import org.apache.flink.configuration.Configuration;
 import org.apache.flink.runtime.jobgraph.JobGraph;
+import org.apache.flink.runtime.jobgraph.JobVertexID;
 
 import java.io.Serializable;
 
@@ -31,7 +33,8 @@ public interface JobUpdateAction extends Serializable {
      * @param jobGraph The jobGraph to update
      * @return True, if the job graph is changed by this action, false otherwise.
      */
-    boolean updateJobGraph(JobGraph jobGraph, ClassLoader userClassLoader) throws Exception;
+    boolean updateJobGraph(JobGraph jobGraph, ClassLoader userClassLoader, Context context)
+            throws Exception;
 
     /**
      * Whether to restart job to make update take effect.
@@ -39,4 +42,11 @@ public interface JobUpdateAction extends Serializable {
      * @return True, if should restart the job.
      */
     boolean isJobRestartRequired();
+
+    /** Context for job update. */
+    interface Context {
+        int computeSourceParallelismAccordingToKafkaTopicPartitions(
+                JobVertexID sourceJobVertexId, int newParallelism, Configuration configuration)
+                throws Exception;
+    }
 }

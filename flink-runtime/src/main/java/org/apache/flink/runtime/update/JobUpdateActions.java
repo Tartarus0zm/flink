@@ -100,10 +100,12 @@ public class JobUpdateActions implements Serializable {
         return jobId;
     }
 
-    public boolean updateJob(JobGraph jobGraph, ClassLoader userClassLoader) throws Exception {
+    public boolean updateJob(
+            JobGraph jobGraph, ClassLoader userClassLoader, JobUpdateAction.Context context)
+            throws Exception {
         boolean isUpdated = false;
         for (JobUpdateAction updateAction : updateActions) {
-            if (updateAction.updateJobGraph(jobGraph, userClassLoader)) {
+            if (updateAction.updateJobGraph(jobGraph, userClassLoader, context)) {
                 isUpdated = true;
                 jobRestartRequired |= updateAction.isJobRestartRequired();
             }
