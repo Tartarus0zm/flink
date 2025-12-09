@@ -20,12 +20,14 @@ package org.apache.flink.streaming.api.operators;
 
 import org.apache.flink.metrics.SimpleCounter;
 import org.apache.flink.runtime.metrics.ProcessTimeHistogram;
+import org.apache.flink.runtime.metrics.TimerGauge;
 import org.apache.flink.streaming.api.TimeCharacteristic;
 import org.apache.flink.streaming.api.functions.source.SourceFunction;
 import org.apache.flink.streaming.api.watermark.Watermark;
 import org.apache.flink.streaming.runtime.streamrecord.StreamElement;
 import org.apache.flink.streaming.runtime.streamrecord.StreamRecord;
 import org.apache.flink.streaming.runtime.tasks.TestProcessingTimeService;
+import org.apache.flink.streaming.runtime.tasks.mailbox.GaugePeriodTimer;
 import org.apache.flink.streaming.runtime.watermarkstatus.WatermarkStatus;
 import org.apache.flink.streaming.util.CollectorOutput;
 
@@ -103,7 +105,9 @@ public class StreamSourceContextIdleDetectionTests {
                         idleTimeout,
                         true,
                         false,
-                        new SimpleCounter());
+                        new SimpleCounter(),
+                        new GaugePeriodTimer(new TimerGauge()),
+                        enable -> {});
 
         // -------------------------- begin test scenario --------------------------
 
@@ -206,7 +210,9 @@ public class StreamSourceContextIdleDetectionTests {
                         idleTimeout,
                         true,
                         false,
-                        new SimpleCounter());
+                        new SimpleCounter(),
+                        new GaugePeriodTimer(new TimerGauge()),
+                        enable -> {});
 
         // -------------------------- begin test scenario --------------------------
 

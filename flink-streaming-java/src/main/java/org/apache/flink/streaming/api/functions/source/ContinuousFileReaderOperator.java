@@ -40,6 +40,7 @@ import org.apache.flink.streaming.api.operators.StreamSourceContexts;
 import org.apache.flink.streaming.api.watermark.Watermark;
 import org.apache.flink.streaming.runtime.streamrecord.StreamRecord;
 import org.apache.flink.streaming.runtime.tasks.ProcessingTimeService;
+import org.apache.flink.streaming.runtime.tasks.mailbox.GaugePeriodTimer;
 import org.apache.flink.streaming.runtime.tasks.mailbox.MailboxExecutorImpl;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.Preconditions;
@@ -327,6 +328,14 @@ public class ContinuousFileReaderOperator<OUT, T extends TimestampedInputSplit>
                         .getIOMetricGroup()
                         .getNumDroppedRecordsOnFailure();
 
+        GaugePeriodTimer idleTimeMsPerSecond =
+                new GaugePeriodTimer(
+                        getContainingTask()
+                                .getEnvironment()
+                                .getMetricGroup()
+                                .getIOMetricGroup()
+                                .getIdleTimeMsPerSecond());
+
         this.sourceContext =
                 StreamSourceContexts.getSourceContext(
                         getOperatorConfig().getTimeCharacteristic(),
@@ -338,7 +347,10 @@ public class ContinuousFileReaderOperator<OUT, T extends TimestampedInputSplit>
                         -1,
                         true,
                         ignoreRecordsProcessFailure,
-                        numDroppedRecordsOnFailure);
+                        numDroppedRecordsOnFailure,
+                        idleTimeMsPerSecond,
+                        getContainingTask().getEnvironment().getMetricGroup().getIOMetricGroup()
+                                ::setEnableBusyTime);
 
         this.reusedRecord = serializer.createInstance();
         this.completedSplitsCounter = getMetricGroup().counter("numSplitsProcessed");

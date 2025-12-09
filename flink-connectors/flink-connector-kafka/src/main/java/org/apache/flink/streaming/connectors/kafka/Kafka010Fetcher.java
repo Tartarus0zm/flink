@@ -27,6 +27,7 @@ import org.apache.flink.runtime.metrics.MetricNames;
 import org.apache.flink.runtime.metrics.gauge.IntervalRecordLatency;
 import org.apache.flink.runtime.util.ReservedGlobalAggregateName;
 import org.apache.flink.streaming.api.functions.source.SourceFunction;
+import org.apache.flink.streaming.api.operators.StreamSourceContexts;
 import org.apache.flink.streaming.api.operators.StreamingRuntimeContext;
 import org.apache.flink.streaming.connectors.kafka.internals.AbstractFetcher;
 import org.apache.flink.streaming.connectors.kafka.internals.Handover;
@@ -124,6 +125,14 @@ public class Kafka010Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
                 useMetrics);
 
         this.deserializer = deserializer;
+
+        if (sourceContext instanceof StreamSourceContexts.IdleTimeGaugeContext) {
+            StreamSourceContexts.IdleTimeGaugeContext timeGaugeContext =
+                    (StreamSourceContexts.IdleTimeGaugeContext) sourceContext;
+            timeGaugeContext.enableIdleTimeGauge(true);
+            this.idleTimeGauge = timeGaugeContext.getIdleTimeGauge();
+        }
+
         this.handover = new Handover();
         setBrokerList(kafkaProperties.getProperty("bootstrap.servers"));
         this.partitionsStoppingOffsets = partitionsStoppingOffsets;
@@ -287,9 +296,15 @@ public class Kafka010Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
 
                 // this blocks until we get the next records
                 // it automatically re-throws exceptions encountered in the consumer thread
+                if (idleTimeGauge != null) {
+                    idleTimeGauge.markStart();
+                }
                 final ConsumerRecords<byte[], byte[]> records;
                 try {
                     records = handover.pollNext();
+                    if (idleTimeGauge != null && !records.partitions().isEmpty()) {
+                        idleTimeGauge.markEnd();
+                    }
                 } catch (Handover.ClosedException e) {
                     LOG.info("Fetcher received Handover.ClosedException, exiting fetch loop.");
                     break;
@@ -361,6 +376,14 @@ public class Kafka010Fetcher<T> extends AbstractFetcher<T, TopicPartition> {
                 }
             }
         } finally {
+
+            // Calling markEnd() is safe even if markStart() was never called.
+            // So to avoid reporting incorrect idle metrics after exceptions, end the idle time
+            // gauge here.
+            if (idleTimeGauge != null) {
+                idleTimeGauge.markEnd();
+            }
+
             // this signals the consumer thread that no more work is to be done
             consumerThread010.shutdown();
         }

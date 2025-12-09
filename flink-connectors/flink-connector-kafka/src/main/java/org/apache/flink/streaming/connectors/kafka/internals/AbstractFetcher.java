@@ -37,6 +37,7 @@ import org.apache.flink.streaming.api.operators.StreamingRuntimeContext;
 import org.apache.flink.streaming.connectors.kafka.config.OffsetCommitMode;
 import org.apache.flink.streaming.connectors.kafka.internals.metrics.KafkaConsumerMetricConstants;
 import org.apache.flink.streaming.runtime.tasks.ProcessingTimeService;
+import org.apache.flink.streaming.runtime.tasks.mailbox.GaugePeriodTimer;
 import org.apache.flink.util.SerializedValue;
 
 import org.apache.flink.shaded.guava31.com.google.common.util.concurrent.RateLimiter;
@@ -137,6 +138,7 @@ public abstract class AbstractFetcher<T, KPH> {
 
     protected boolean enableDataDecryption = false;
     protected Map<String, KeyExchangeEncryptor> decryptors;
+    protected GaugePeriodTimer idleTimeGauge;
     private String brokerList;
 
     private volatile InputCounter inputCounter = new InputCounter();

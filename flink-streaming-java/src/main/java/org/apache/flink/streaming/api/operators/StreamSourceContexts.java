@@ -25,6 +25,7 @@ import org.apache.flink.streaming.api.functions.source.SourceFunction;
 import org.apache.flink.streaming.api.watermark.Watermark;
 import org.apache.flink.streaming.runtime.streamrecord.StreamRecord;
 import org.apache.flink.streaming.runtime.tasks.ProcessingTimeService;
+import org.apache.flink.streaming.runtime.tasks.mailbox.GaugePeriodTimer;
 import org.apache.flink.streaming.runtime.watermarkstatus.WatermarkStatus;
 import org.apache.flink.util.FlinkRuntimeException;
 import org.apache.flink.util.Preconditions;
@@ -33,6 +34,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.concurrent.ScheduledFuture;
+import java.util.function.Consumer;
 
 /**
  * Source contexts for various stream time characteristics.
@@ -64,7 +66,9 @@ public class StreamSourceContexts {
             long idleTimeout,
             boolean emitProgressiveWatermarks,
             final boolean ignoreRecordsProcessFailure,
-            final Counter numDroppedRecordsOnFailure) {
+            final Counter numDroppedRecordsOnFailure,
+            final GaugePeriodTimer idleTimeMsPerSecond,
+            final Consumer<Boolean> busyTimeGaugeEnabler) {
 
         final SourceFunction.SourceContext<OUT> ctx;
         switch (timeCharacteristic) {
@@ -109,7 +113,7 @@ public class StreamSourceContexts {
             default:
                 throw new IllegalArgumentException(String.valueOf(timeCharacteristic));
         }
-        return new SwitchingOnClose<>(ctx);
+        return new SwitchingOnClose<>(ctx, idleTimeMsPerSecond, busyTimeGaugeEnabler);
     }
 
     /**
@@ -117,12 +121,20 @@ public class StreamSourceContexts {
      * with a one that throws an exception on any interaction. We do that instead of adding a flag
      * in {@link WatermarkContext} for performance reasons.
      */
-    private static class SwitchingOnClose<T> implements SourceFunction.SourceContext<T> {
+    private static class SwitchingOnClose<T>
+            implements IdleTimeGaugeContext, SourceFunction.SourceContext<T> {
 
         private SourceFunction.SourceContext<T> nestedContext;
+        private final GaugePeriodTimer idleTimeMsPerSecond;
+        private final Consumer<Boolean> busyTimeGaugeEnabler;
 
-        private SwitchingOnClose(SourceFunction.SourceContext<T> nestedContext) {
+        private SwitchingOnClose(
+                SourceFunction.SourceContext<T> nestedContext,
+                final GaugePeriodTimer idleTimeMsPerSecond,
+                final Consumer<Boolean> busyTimeGaugeEnabler) {
             this.nestedContext = nestedContext;
+            this.idleTimeMsPerSecond = idleTimeMsPerSecond;
+            this.busyTimeGaugeEnabler = busyTimeGaugeEnabler;
         }
 
         @Override
@@ -154,6 +166,18 @@ public class StreamSourceContexts {
         public void close() {
             nestedContext.close();
             this.nestedContext = new ClosedContext<>(nestedContext.getCheckpointLock());
+        }
+
+        @Override
+        public GaugePeriodTimer getIdleTimeGauge() {
+            return idleTimeMsPerSecond;
+        }
+
+        @Override
+        public void enableIdleTimeGauge(boolean enable) {
+            // since the busy time is calculated by complementing the idle time, so here we pass the
+            // enabled flag directly to the busy time gauge enabler
+            this.busyTimeGaugeEnabler.accept(enable);
         }
     }
 
@@ -198,6 +222,25 @@ public class StreamSourceContexts {
         private void throwException() {
             throw new FlinkRuntimeException("The Source Context has been closed already.");
         }
+    }
+
+    /**
+     * Context interface that exposes an idle-time gauge and a method to enable it.
+     *
+     * <p>Implementations provide a {@link GaugePeriodTimer} that measures idle time per second. The
+     * {@link #enableIdleTimeGauge(boolean enable)} method should activate or start the gauge when
+     * the source wants idle-time reporting to begin.
+     */
+    public interface IdleTimeGaugeContext {
+        /**
+         * Returns the {@link GaugePeriodTimer} used to record idle time per second.
+         *
+         * @return the idle time gauge timer
+         */
+        GaugePeriodTimer getIdleTimeGauge();
+
+        /** Enable or activate the idle time gauge so that idle time measurements are recorded. */
+        void enableIdleTimeGauge(boolean enable);
     }
 
     /**

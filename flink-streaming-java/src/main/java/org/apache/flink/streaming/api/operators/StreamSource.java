@@ -30,6 +30,7 @@ import org.apache.flink.streaming.api.TimeCharacteristic;
 import org.apache.flink.streaming.api.functions.source.SourceFunction;
 import org.apache.flink.streaming.runtime.streamrecord.StreamRecord;
 import org.apache.flink.streaming.runtime.tasks.OperatorChain;
+import org.apache.flink.streaming.runtime.tasks.mailbox.GaugePeriodTimer;
 
 /**
  * {@link StreamOperator} for streaming sources.
@@ -122,6 +123,14 @@ public class StreamSource<OUT, SRC extends SourceFunction<OUT>>
                         .getIOMetricGroup()
                         .getNumDroppedRecordsOnFailure();
 
+        GaugePeriodTimer idleTimeMsPerSecond =
+                new GaugePeriodTimer(
+                        getContainingTask()
+                                .getEnvironment()
+                                .getMetricGroup()
+                                .getIOMetricGroup()
+                                .getIdleTimeMsPerSecond());
+
         final long watermarkInterval =
                 getRuntimeContext().getExecutionConfig().getAutoWatermarkInterval();
 
@@ -136,7 +145,10 @@ public class StreamSource<OUT, SRC extends SourceFunction<OUT>>
                         -1,
                         emitProgressiveWatermarks,
                         ignoreRecordsProcessFailure,
-                        numDroppedRecordsOnFailure);
+                        numDroppedRecordsOnFailure,
+                        idleTimeMsPerSecond,
+                        getContainingTask().getEnvironment().getMetricGroup().getIOMetricGroup()
+                                ::setEnableBusyTime);
 
         try {
             userFunction.run(ctx);

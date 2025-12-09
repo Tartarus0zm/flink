@@ -21,6 +21,7 @@ import org.apache.flink.annotation.Internal;
 import org.apache.flink.api.common.eventtime.WatermarkStrategy;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.streaming.api.functions.source.SourceFunction;
+import org.apache.flink.streaming.api.operators.StreamSourceContexts;
 import org.apache.flink.streaming.api.operators.StreamingRuntimeContext;
 import org.apache.flink.streaming.connectors.kafka.KafkaDeserializationSchema;
 import org.apache.flink.streaming.runtime.tasks.ProcessingTimeService;
@@ -105,6 +106,13 @@ public class KafkaFetcher<T> extends AbstractFetcher<T, TopicPartition> {
                 useMetrics);
 
         this.deserializer = deserializer;
+
+        if (sourceContext instanceof StreamSourceContexts.IdleTimeGaugeContext) {
+            StreamSourceContexts.IdleTimeGaugeContext timeGaugeContext =
+                    (StreamSourceContexts.IdleTimeGaugeContext) sourceContext;
+            timeGaugeContext.enableIdleTimeGauge(true);
+            this.idleTimeGauge = timeGaugeContext.getIdleTimeGauge();
+        }
         this.handover = new Handover();
 
         this.consumerThread =
@@ -142,6 +150,13 @@ public class KafkaFetcher<T> extends AbstractFetcher<T, TopicPartition> {
                 useMetrics);
 
         this.deserializer = deserializer;
+
+        if (sourceContext instanceof StreamSourceContexts.IdleTimeGaugeContext) {
+            StreamSourceContexts.IdleTimeGaugeContext timeGaugeContext =
+                    (StreamSourceContexts.IdleTimeGaugeContext) sourceContext;
+            timeGaugeContext.enableIdleTimeGauge(true);
+            this.idleTimeGauge = timeGaugeContext.getIdleTimeGauge();
+        }
         this.handover = new Handover();
 
         this.consumerThread =
@@ -169,10 +184,17 @@ public class KafkaFetcher<T> extends AbstractFetcher<T, TopicPartition> {
             consumerThread.start();
 
             while (running) {
+                if (idleTimeGauge != null) {
+                    idleTimeGauge.markStart();
+                }
+
                 // this blocks until we get the next records
                 // it automatically re-throws exceptions encountered in the consumer thread
                 final ConsumerRecords<byte[], byte[]> records = handover.pollNext();
 
+                if (idleTimeGauge != null && !records.partitions().isEmpty()) {
+                    idleTimeGauge.markEnd();
+                }
                 // get the records for each topic partition
                 for (KafkaTopicPartitionState<T, TopicPartition> partition :
                         subscribedPartitionStates()) {
@@ -190,6 +212,14 @@ public class KafkaFetcher<T> extends AbstractFetcher<T, TopicPartition> {
                 ExceptionUtils.rethrowException(ex);
             }
         } finally {
+
+            // Calling markEnd() is safe even if markStart() was never called.
+            // So to avoid reporting incorrect idle metrics after exceptions, end the idle time
+            // gauge here.
+            if (idleTimeGauge != null) {
+                idleTimeGauge.markEnd();
+            }
+
             // this signals the consumer thread that no more work is to be done
             consumerThread.shutdown();
         }

@@ -39,12 +39,14 @@ import org.apache.flink.streaming.api.checkpoint.CheckpointedFunction;
 import org.apache.flink.streaming.api.functions.AssignerWithPeriodicWatermarks;
 import org.apache.flink.streaming.api.functions.AssignerWithPunctuatedWatermarks;
 import org.apache.flink.streaming.api.functions.source.RichParallelSourceFunction;
+import org.apache.flink.streaming.api.operators.StreamSourceContexts;
 import org.apache.flink.streaming.api.operators.StreamingRuntimeContext;
 import org.apache.flink.streaming.connectors.kafka.config.OffsetCommitMode;
 import org.apache.flink.streaming.connectors.kafka.config.StartupMode;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaCommitCallback;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaDeserializationSchemaWrapper;
 import org.apache.flink.streaming.connectors.kafka.internals.KafkaTopicPartition;
+import org.apache.flink.streaming.runtime.tasks.mailbox.GaugePeriodTimer;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.KwaiConstants;
 import org.apache.flink.util.PropertiesUtil;
@@ -62,6 +64,8 @@ import org.apache.kafka.clients.consumer.OffsetCommitCallback;
 import org.apache.kafka.common.TopicPartition;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import javax.annotation.Nullable;
 
 import java.util.Collection;
 import java.util.Collections;
@@ -320,45 +324,76 @@ public class FlinkHighLevelKafkaConsumer<T> extends RichParallelSourceFunction<T
 
         // TODO: Use the producer and consumer model.
         long emitCounter = 0;
-        while (running && commitOffsetSuccess) {
-            // Ensure to be in the same kafka thread, or kafka client will throw exception.
-            if (!commitInProgress) {
-                final Tuple2<Map<TopicPartition, OffsetAndMetadata>, KafkaCommitCallback>
-                        commitOffsetsAndCallback = nextOffsetsToCommit.get();
-                if (commitOffsetsAndCallback != null) {
-                    if (failCommitTimes.get() > 0) {
-                        try {
-                            Thread.sleep(commitOffsetWaitTimeout);
-                        } catch (Throwable ignore) {
+
+        @Nullable GaugePeriodTimer idleTimeGauge = null;
+        if (sourceContext instanceof StreamSourceContexts.IdleTimeGaugeContext) {
+            StreamSourceContexts.IdleTimeGaugeContext idleTimeGaugeContext =
+                    (StreamSourceContexts.IdleTimeGaugeContext) sourceContext;
+            idleTimeGaugeContext.enableIdleTimeGauge(true);
+            idleTimeGauge = idleTimeGaugeContext.getIdleTimeGauge();
+        }
+
+        try {
+            while (running && commitOffsetSuccess) {
+                // Ensure to be in the same kafka thread, or kafka client will throw exception.
+                if (!commitInProgress) {
+                    final Tuple2<Map<TopicPartition, OffsetAndMetadata>, KafkaCommitCallback>
+                            commitOffsetsAndCallback = nextOffsetsToCommit.get();
+                    if (commitOffsetsAndCallback != null) {
+                        if (failCommitTimes.get() > 0) {
+                            try {
+                                Thread.sleep(commitOffsetWaitTimeout);
+                            } catch (Throwable ignore) {
+                            }
+                        }
+                        commitInProgress = true;
+                        // We can consider the sync way which is fast to detect the failure
+                        // but may slow in normal case.
+                        consumer.commitAsync(
+                                commitOffsetsAndCallback.f0,
+                                new CommitCallback(commitOffsetsAndCallback.f1));
+                        LOG.info("Begin to commitAsync kafka's offset.");
+                    }
+                }
+
+                if (idleTimeGauge != null) {
+                    idleTimeGauge.markStart();
+                }
+
+                ConsumerRecords<byte[], byte[]> records = consumer.poll(1000);
+
+                if (idleTimeGauge != null && !records.partitions().isEmpty()) {
+                    idleTimeGauge.markEnd();
+                }
+
+                for (TopicPartition partition : records.partitions()) {
+                    List<ConsumerRecord<byte[], byte[]>> partitionRecords =
+                            records.records(partition);
+                    for (ConsumerRecord<byte[], byte[]> record : partitionRecords) {
+                        synchronized (checkpointLock) {
+                            if (running) {
+                                sourceContext.collect(
+                                        deserializer.deserialize(decryptRecordValue(record)));
+                                subscribedPartitionStates.put(partition, record.offset() + 1);
+                            }
+                        }
+                        if (emitCounter++ % 100 == 0 && record.timestamp() != 0) {
+                            kafkaToFlinkRecordLatency.update(
+                                    System.currentTimeMillis() - record.timestamp());
                         }
                     }
-                    commitInProgress = true;
-                    // We can consider the sync way which is fast to detect the failure
-                    // but may slow in normal case.
-                    consumer.commitAsync(
-                            commitOffsetsAndCallback.f0,
-                            new CommitCallback(commitOffsetsAndCallback.f1));
-                    LOG.info("Begin to commitAsync kafka's offset.");
                 }
+            }
+        } catch (Throwable throwable) {
+            // Calling markEnd() is safe even if markStart() was never called.
+            // So to avoid reporting incorrect idle metrics after exceptions, end the idle time
+            // gauge
+            // here.
+            if (idleTimeGauge != null) {
+                idleTimeGauge.markEnd();
             }
 
-            ConsumerRecords<byte[], byte[]> records = consumer.poll(1000);
-            for (TopicPartition partition : records.partitions()) {
-                List<ConsumerRecord<byte[], byte[]>> partitionRecords = records.records(partition);
-                for (ConsumerRecord<byte[], byte[]> record : partitionRecords) {
-                    synchronized (checkpointLock) {
-                        if (running) {
-                            sourceContext.collect(
-                                    deserializer.deserialize(decryptRecordValue(record)));
-                            subscribedPartitionStates.put(partition, record.offset() + 1);
-                        }
-                    }
-                    if (emitCounter++ % 100 == 0 && record.timestamp() != 0) {
-                        kafkaToFlinkRecordLatency.update(
-                                System.currentTimeMillis() - record.timestamp());
-                    }
-                }
-            }
+            throw new RuntimeException(throwable);
         }
 
         if (!commitOffsetSuccess) {
