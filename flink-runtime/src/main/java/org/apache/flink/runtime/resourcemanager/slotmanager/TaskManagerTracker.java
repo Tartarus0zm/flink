@@ -77,6 +77,13 @@ interface TaskManagerTracker
      */
     void addUnWantedTaskManager(InstanceID instanceId);
 
+    /**
+     * Remove an unwanted task manager if possible.
+     *
+     * @param instanceId identifier of task manager.
+     */
+    void removeUnWantedTaskManagerIfPossible(InstanceID instanceId);
+
     /** Get unwanted task managers. */
     Map<InstanceID, WorkerResourceSpec> getUnWantedTaskManager();
 

@@ -340,6 +340,15 @@ public class DeclarativeSlotManager implements SlotManager {
             reportSlotStatus(taskExecutorConnection.getInstanceID(), initialSlotReport);
             return RegistrationResult.IGNORED;
         } else {
+            if (blockedTaskManagerChecker != null
+                    && blockedTaskManagerChecker.isBlockedTaskManager(
+                            taskExecutorConnection.getResourceID())) {
+                LOG.warn(
+                        "The registering task executor {} is blocked.",
+                        taskExecutorConnection.getResourceID());
+                return RegistrationResult.REJECTED;
+            }
+
             if (!taskExecutorManager.registerTaskManager(
                     taskExecutorConnection,
                     initialSlotReport,

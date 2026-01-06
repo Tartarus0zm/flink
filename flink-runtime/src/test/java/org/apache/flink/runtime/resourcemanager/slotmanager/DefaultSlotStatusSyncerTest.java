@@ -130,6 +130,25 @@ class DefaultSlotStatusSyncerTest {
     }
 
     @Test
+    void testAllocationRemoveUnwantedTaskManager() throws Exception {
+        testSlotAllocation(
+                (slotStatusSyncer, taskManagerTracker, instanceID, allocationId) -> {
+                    assertThat(taskManagerTracker.getUnWantedTaskManager()).hasSize(0);
+                    taskManagerTracker.addUnWantedTaskManager(instanceID);
+                    assertThat(taskManagerTracker.getUnWantedTaskManager()).hasSize(1);
+
+                    slotStatusSyncer.freeSlot(allocationId);
+                    assertThat(taskManagerTracker.getAllocatedOrPendingSlot(allocationId))
+                            .isEmpty();
+
+                    slotStatusSyncer.allocateSlot(
+                            instanceID, new JobID(), "address", ResourceProfile.ANY);
+
+                    assertThat(taskManagerTracker.getUnWantedTaskManager()).hasSize(0);
+                });
+    }
+
+    @Test
     void testFreeSlot() {
         final FineGrainedTaskManagerTracker taskManagerTracker =
                 new FineGrainedTaskManagerTracker();

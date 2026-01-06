@@ -1053,4 +1053,133 @@ class FineGrainedSlotManagerTest extends FineGrainedSlotManagerTestBase {
             }
         };
     }
+
+    @Test
+    void testRemoveUnwantedTaskManagerWhenNotIdle() throws Exception {
+        new Context() {
+            {
+                final JobID jobId = new JobID();
+                final TaskExecutorConnection taskExecutionConnection =
+                        createTaskExecutorConnection();
+                resourceAllocationStrategyBuilder.setTryFulfillRequirementsFunction(
+                        ((jobIDCollectionMap, taskManagerResourceInfoProvider) ->
+                                ResourceAllocationResult.builder()
+                                        .addAllocationOnRegisteredResource(
+                                                jobId,
+                                                taskExecutionConnection.getInstanceID(),
+                                                DEFAULT_TOTAL_RESOURCE_PROFILE)
+                                        .build()));
+                runTest(
+                        () -> {
+                            final CompletableFuture<SlotManager.RegistrationResult>
+                                    registerTaskManagerFuture = new CompletableFuture<>();
+                            runInMainThread(
+                                    () ->
+                                            registerTaskManagerFuture.complete(
+                                                    getSlotManager()
+                                                            .registerTaskManager(
+                                                                    taskExecutionConnection,
+                                                                    new SlotReport(
+                                                                            createAllocatedSlotStatus(
+                                                                                    jobId,
+                                                                                    new AllocationID(),
+                                                                                    DEFAULT_SLOT_RESOURCE_PROFILE)),
+                                                                    DEFAULT_TOTAL_RESOURCE_PROFILE,
+                                                                    DEFAULT_SLOT_RESOURCE_PROFILE)));
+                            assertThat(assertFutureCompleteAndReturn(registerTaskManagerFuture))
+                                    .isEqualTo(SlotManager.RegistrationResult.SUCCESS);
+
+                            assertThat(getTaskManagerTracker().getUnWantedTaskManager()).hasSize(0);
+                            assertThat(getTaskManagerTracker().getPendingTaskManagers()).hasSize(0);
+                            assertThat(getTaskManagerTracker().getRegisteredTaskManagers())
+                                    .hasSize(1);
+
+                            getTaskManagerTracker()
+                                    .addUnWantedTaskManager(
+                                            taskExecutionConnection.getInstanceID());
+                            assertThat(getTaskManagerTracker().getUnWantedTaskManager()).hasSize(1);
+                            assertThat(getTaskManagerTracker().getUnWantedTaskManager().keySet())
+                                    .containsExactly(taskExecutionConnection.getInstanceID());
+
+                            runInMainThreadAndWait(
+                                    () ->
+                                            getSlotManager()
+                                                    .processResourceRequirements(
+                                                            createResourceRequirements(jobId, 2)));
+
+                            // The duplicate registering for waiting declare resource
+                            runInMainThread(
+                                    () ->
+                                            registerTaskManagerFuture.complete(
+                                                    getSlotManager()
+                                                            .registerTaskManager(
+                                                                    taskExecutionConnection,
+                                                                    new SlotReport(
+                                                                            createAllocatedSlotStatus(
+                                                                                    jobId,
+                                                                                    new AllocationID(),
+                                                                                    DEFAULT_SLOT_RESOURCE_PROFILE)),
+                                                                    DEFAULT_TOTAL_RESOURCE_PROFILE,
+                                                                    DEFAULT_SLOT_RESOURCE_PROFILE)));
+
+                            CompletableFuture<Void> completableFuture = new CompletableFuture<>();
+                            runInMainThreadAndWait(
+                                    () -> {
+                                        try {
+                                            assertThat(
+                                                            getTaskManagerTracker()
+                                                                    .getUnWantedTaskManager())
+                                                    .hasSize(0);
+                                            assertThat(
+                                                            getTaskManagerTracker()
+                                                                    .getRegisteredTaskManagers())
+                                                    .hasSize(1);
+                                            completableFuture.complete(null);
+                                        } catch (Exception | Error e) {
+                                            completableFuture.completeExceptionally(e);
+                                        }
+                                    });
+                            assertFutureCompleteAndReturn(completableFuture);
+                        });
+            }
+        };
+    }
+
+    @Test
+    void testRegisterBlockedSlot() throws Exception {
+        new Context() {
+            {
+                final JobID jobId = new JobID();
+                final TaskExecutorConnection taskExecutionConnection =
+                        createTaskExecutorConnection();
+                setBlockedTaskManagerChecker(
+                        resourceID -> resourceID.equals(taskExecutionConnection.getResourceID()));
+                runTest(
+                        () -> {
+                            final CompletableFuture<SlotManager.RegistrationResult>
+                                    registerTaskManagerFuture = new CompletableFuture<>();
+                            runInMainThread(
+                                    () ->
+                                            registerTaskManagerFuture.complete(
+                                                    getSlotManager()
+                                                            .registerTaskManager(
+                                                                    taskExecutionConnection,
+                                                                    new SlotReport(
+                                                                            createAllocatedSlotStatus(
+                                                                                    jobId,
+                                                                                    new AllocationID(),
+                                                                                    DEFAULT_SLOT_RESOURCE_PROFILE)),
+                                                                    DEFAULT_TOTAL_RESOURCE_PROFILE,
+                                                                    DEFAULT_SLOT_RESOURCE_PROFILE)));
+                            assertThat(assertFutureCompleteAndReturn(registerTaskManagerFuture))
+                                    .isEqualTo(SlotManager.RegistrationResult.REJECTED);
+
+                            assertThat(getTaskManagerTracker().getUnWantedTaskManager()).hasSize(0);
+                            assertThat(getTaskManagerTracker().getPendingTaskManagers()).hasSize(0);
+                            assertThat(getTaskManagerTracker().getRegisteredTaskManagers())
+                                    .hasSize(0);
+                        });
+            }
+        };
+    }
 }

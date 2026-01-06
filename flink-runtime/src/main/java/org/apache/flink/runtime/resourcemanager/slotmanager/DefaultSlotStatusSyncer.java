@@ -50,6 +50,7 @@ public class DefaultSlotStatusSyncer implements SlotStatusSyncer {
     private static final Logger LOG = LoggerFactory.getLogger(DefaultSlotStatusSyncer.class);
 
     private final Set<AllocationID> pendingSlotAllocations = new HashSet<>();
+
     /** Timeout for slot requests to the task manager. */
     private final Time taskManagerRequestTimeout;
 
@@ -105,6 +106,9 @@ public class DefaultSlotStatusSyncer implements SlotStatusSyncer {
         Preconditions.checkState(
                 taskManager.isPresent(),
                 "Could not find a registered task manager for instance id " + instanceId + '.');
+
+        taskManagerTracker.removeUnWantedTaskManagerIfPossible(instanceId);
+
         final TaskExecutorGateway gateway =
                 taskManager.get().getTaskExecutorConnection().getTaskExecutorGateway();
         final ResourceID resourceId = taskManager.get().getTaskExecutorConnection().getResourceID();

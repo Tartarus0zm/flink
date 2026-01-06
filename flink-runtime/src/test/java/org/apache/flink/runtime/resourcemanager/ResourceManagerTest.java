@@ -24,6 +24,7 @@ import org.apache.flink.api.common.time.Time;
 import org.apache.flink.core.testutils.OneShotLatch;
 import org.apache.flink.runtime.blocklist.BlockedNode;
 import org.apache.flink.runtime.blocklist.BlockedTaskManager;
+import org.apache.flink.runtime.blocklist.BlocklistContext;
 import org.apache.flink.runtime.blocklist.BlocklistHandler;
 import org.apache.flink.runtime.blocklist.DefaultBlocklistHandler;
 import org.apache.flink.runtime.blocklist.NoOpBlocklistHandler;
@@ -67,6 +68,7 @@ import org.apache.flink.runtime.taskexecutor.TestingTaskExecutorGatewayBuilder;
 import org.apache.flink.runtime.util.TestingFatalErrorHandler;
 import org.apache.flink.testutils.TestingUtils;
 import org.apache.flink.util.FlinkException;
+import org.apache.flink.util.SerializedThrowable;
 import org.apache.flink.util.concurrent.FutureUtils;
 import org.apache.flink.util.concurrent.ManuallyTriggeredScheduledExecutor;
 import org.apache.flink.util.concurrent.ScheduledExecutor;
@@ -205,7 +207,7 @@ class ResourceManagerTest {
         final ResourceManagerGateway resourceManagerGateway =
                 resourceManager.getSelfGateway(ResourceManagerGateway.class);
 
-        registerTaskExecutor(
+        registerTaskExecutorSuccess(
                 resourceManagerGateway, taskManagerId, taskExecutorGateway.getAddress());
 
         CompletableFuture<TaskManagerInfoWithSlots> taskManagerInfoFuture =
@@ -246,7 +248,7 @@ class ResourceManagerTest {
         final ResourceManagerGateway resourceManagerGateway =
                 resourceManager.getSelfGateway(ResourceManagerGateway.class);
 
-        registerTaskExecutor(
+        registerTaskExecutorSuccess(
                 resourceManagerGateway, taskManagerId, taskExecutorGateway.getAddress());
 
         CompletableFuture<TaskExecutorThreadInfoGateway> taskExecutorGatewayFuture =
@@ -258,11 +260,21 @@ class ResourceManagerTest {
         assertThat(taskExecutorGatewayResult).isEqualTo(taskExecutorGateway);
     }
 
-    private void registerTaskExecutor(
+    private void registerTaskExecutorSuccess(
             ResourceManagerGateway resourceManagerGateway,
             ResourceID taskExecutorId,
             String taskExecutorAddress)
             throws Exception {
+        final CompletableFuture<RegistrationResponse> registrationFuture =
+                registerTaskExecutor(resourceManagerGateway, taskExecutorId, taskExecutorAddress);
+
+        assertThat(registrationFuture.get()).isInstanceOf(RegistrationResponse.Success.class);
+    }
+
+    private static CompletableFuture<RegistrationResponse> registerTaskExecutor(
+            ResourceManagerGateway resourceManagerGateway,
+            ResourceID taskExecutorId,
+            String taskExecutorAddress) {
         TaskExecutorRegistration taskExecutorRegistration =
                 new TaskExecutorRegistration(
                         taskExecutorAddress,
@@ -275,11 +287,8 @@ class ResourceManagerTest {
                         ResourceProfile.ZERO,
                         ResourceProfile.ZERO,
                         taskExecutorAddress);
-        final CompletableFuture<RegistrationResponse> registrationFuture =
-                resourceManagerGateway.registerTaskExecutor(
-                        taskExecutorRegistration, TestingUtils.TIMEOUT);
-
-        assertThat(registrationFuture.get()).isInstanceOf(RegistrationResponse.Success.class);
+        return resourceManagerGateway.registerTaskExecutor(
+                taskExecutorRegistration, TestingUtils.TIMEOUT);
     }
 
     @Test
@@ -531,7 +540,7 @@ class ResourceManagerTest {
         runHeartbeatTimeoutTest(
                 builder -> builder.withStopWorkerConsumer(stopWorkerFuture::complete),
                 resourceManagerGateway ->
-                        registerTaskExecutor(
+                        registerTaskExecutorSuccess(
                                 resourceManagerGateway,
                                 taskExecutorId,
                                 taskExecutorGateway.getAddress()),
@@ -576,7 +585,7 @@ class ResourceManagerTest {
         runHeartbeatTargetBecomesUnreachableTest(
                 builder -> builder.withStopWorkerConsumer(stopWorkerFuture::complete),
                 resourceManagerGateway ->
-                        registerTaskExecutor(
+                        registerTaskExecutorSuccess(
                                 resourceManagerGateway,
                                 taskExecutorId,
                                 taskExecutorGateway.getAddress()),
@@ -620,7 +629,8 @@ class ResourceManagerTest {
                         .withSlotManager(createSlotManager(slotManagerType))
                         .buildAndStart();
 
-        registerTaskExecutor(resourceManager, taskExecutorId, taskExecutorGateway.getAddress());
+        registerTaskExecutorSuccess(
+                resourceManager, taskExecutorId, taskExecutorGateway.getAddress());
         resourceManager.disconnectTaskManager(taskExecutorId, new FlinkException("Test exception"));
 
         assertThat(disconnectFuture.get()).isInstanceOf(FlinkException.class);
@@ -839,6 +849,53 @@ class ResourceManagerTest {
                 .isEqualTo(ResourceProfile.fromResources(1, 1024).multiply(8));
         assertThat(overviewBlocked.getFreeResource())
                 .isEqualTo(ResourceProfile.fromResources(1, 1024).multiply(3));
+    }
+
+    @ParameterizedTest
+    @EnumSource(SlotManagerType.class)
+    void testRegisterBlockedTaskManager(SlotManagerType slotManagerType) throws Exception {
+        final ResourceID taskExecutorId = ResourceID.generate();
+        final TaskExecutorGateway taskExecutorGateway =
+                new TestingTaskExecutorGatewayBuilder().createTestingTaskExecutorGateway();
+        rpcService.registerGateway(taskExecutorGateway.getAddress(), taskExecutorGateway);
+
+        resourceManager =
+                new ResourceManagerBuilder()
+                        .withSlotManager(createSlotManager(slotManagerType))
+                        .withBlocklistHandlerFactory(new DefaultBlocklistHandler.Factory())
+                        .buildAndStart();
+
+        BlockedTaskManager blockedTaskManager =
+                new BlockedTaskManager(
+                        taskExecutorGateway.getHostname(),
+                        taskExecutorId,
+                        "Test",
+                        System.currentTimeMillis() + 30 * 1000L,
+                        BlocklistContext.BlockedType.FORBID_ALLOCATE);
+
+        resourceManager.runInMainThread(
+                () -> {
+                    resourceManager.blocklistHandler.addNewBlockedTaskManagers(
+                            Collections.singletonList(blockedTaskManager));
+                    return null;
+                },
+                Time.seconds(30));
+
+        CompletableFuture<RegistrationResponse> registrationResponseFuture =
+                resourceManager.runInMainThread(
+                        () ->
+                                registerTaskExecutor(
+                                                resourceManager,
+                                                taskExecutorId,
+                                                taskExecutorGateway.getAddress())
+                                        .get(),
+                        Time.seconds(30));
+
+        assertThat(registrationResponseFuture.get())
+                .isInstanceOf(RegistrationResponse.Failure.class);
+        SerializedThrowable reason =
+                ((RegistrationResponse.Failure) registrationResponseFuture.get()).getReason();
+        assertThat(reason.getMessage()).contains("be blocked");
     }
 
     private void registerTaskExecutorAndSlot(

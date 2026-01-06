@@ -356,6 +356,15 @@ public class FineGrainedSlotManager implements SlotManager {
             reportSlotStatus(taskExecutorConnection.getInstanceID(), initialSlotReport);
             return RegistrationResult.IGNORED;
         } else {
+            if (blockedTaskManagerChecker != null
+                    && blockedTaskManagerChecker.isBlockedTaskManager(
+                            taskExecutorConnection.getResourceID())) {
+                LOG.warn(
+                        "The registering task executor {} is blocked.",
+                        taskExecutorConnection.getResourceID());
+                return RegistrationResult.REJECTED;
+            }
+
             Optional<PendingTaskManager> matchedPendingTaskManagerOptional =
                     initialSlotReport.hasAllocatedSlot()
                             ? Optional.empty()
@@ -686,27 +695,30 @@ public class FineGrainedSlotManager implements SlotManager {
 
     private void logMissingAndAvailableResource(
             Map<JobID, Collection<ResourceRequirement>> missingResources) {
-        final StringJoiner lines = new StringJoiner(System.lineSeparator());
-        lines.add("Matching resource requirements against available resources.");
-        lines.add("Missing resources:");
+        final StringJoiner missing = new StringJoiner(System.lineSeparator());
+        missing.add("Matching resource requirements against available resources.");
+        missing.add("Missing resources:");
         missingResources.forEach(
                 (jobId, resources) -> {
-                    lines.add("\t Job " + jobId);
-                    resources.forEach(resource -> lines.add(String.format("\t\t%s", resource)));
+                    missing.add("\t Job " + jobId);
+                    resources.forEach(resource -> missing.add(String.format("\t\t%s", resource)));
                 });
-        lines.add("Current resources:");
+        LOG.info(missing.toString());
+
+        StringJoiner current = new StringJoiner(System.lineSeparator());
+        missing.add("Current resources:");
         if (taskManagerTracker.getRegisteredTaskManagers().isEmpty()) {
-            lines.add("\t(none)");
+            current.add("\t(none)");
         } else {
             for (TaskManagerInfo taskManager : taskManagerTracker.getRegisteredTaskManagers()) {
                 final ResourceID resourceId =
                         taskManager.getTaskExecutorConnection().getResourceID();
-                lines.add("\tTaskManager " + resourceId);
-                lines.add("\t\tAvailable: " + taskManager.getAvailableResource());
-                lines.add("\t\tTotal:     " + taskManager.getTotalResource());
+                current.add("\tTaskManager " + resourceId);
+                current.add("\t\tAvailable: " + taskManager.getAvailableResource());
+                current.add("\t\tTotal:     " + taskManager.getTotalResource());
             }
         }
-        LOG.debug(lines.toString());
+        LOG.debug(current.toString());
     }
 
     private void allocateSlotsAccordingTo(Map<JobID, Map<InstanceID, ResourceCounter>> result) {

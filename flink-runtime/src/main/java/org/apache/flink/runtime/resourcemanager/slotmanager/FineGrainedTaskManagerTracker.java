@@ -146,6 +146,16 @@ public class FineGrainedTaskManagerTracker implements TaskManagerTracker {
     }
 
     @Override
+    public void removeUnWantedTaskManagerIfPossible(InstanceID instanceId) {
+        if (unWantedTaskManagers.containsKey(instanceId)) {
+            unWantedTaskManagers.remove(instanceId);
+            LOG.info("Removed unwanted task manager {}.", instanceId);
+        } else {
+            LOG.info("Remove unwanted task manager {} does not exists.", instanceId);
+        }
+    }
+
+    @Override
     public Map<InstanceID, WorkerResourceSpec> getUnWantedTaskManager() {
         return unWantedTaskManagers;
     }
@@ -240,6 +250,9 @@ public class FineGrainedTaskManagerTracker implements TaskManagerTracker {
             ResourceProfile resourceProfile) {
         final FineGrainedTaskManagerRegistration taskManager =
                 Preconditions.checkNotNull(taskManagerRegistrations.get(instanceId));
+
+        removeUnWantedTaskManagerIfPossible(instanceId);
+
         if (slots.containsKey(allocationId)) {
             // Complete allocation of pending slot
             LOG.debug("Complete slot allocation with allocationId {}.", allocationId);

@@ -469,6 +469,17 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
     @Override
     public CompletableFuture<RegistrationResponse> registerTaskExecutor(
             final TaskExecutorRegistration taskExecutorRegistration, final Time timeout) {
+        if (blocklistHandler.isBlockedTaskManager(taskExecutorRegistration.getResourceId())) {
+            log.warn(
+                    "Registering task executor {} is blocked.",
+                    taskExecutorRegistration.getResourceId());
+            CompletableFuture<RegistrationResponse> future = new CompletableFuture<>();
+            future.complete(
+                    new RegistrationResponse.Failure(
+                            new FlinkException(
+                                    "Task executor registration failed for it be blocked.")));
+            return future;
+        }
 
         CompletableFuture<TaskExecutorGateway> taskExecutorGatewayFuture =
                 getRpcService()

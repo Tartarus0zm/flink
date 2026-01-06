@@ -138,6 +138,7 @@ public class FineGrainedTaskManagerRegistration implements TaskManagerInfo {
         FineGrainedTaskManagerSlot slot = Preconditions.checkNotNull(slots.get(allocationId));
         Preconditions.checkState(slot.getState() == SlotState.PENDING);
         slot.completeAllocation();
+        idleSince = Long.MAX_VALUE;
         pendingResource = pendingResource.subtract(slot.getResourceProfile());
         unusedResource = unusedResource.subtract(slot.getResourceProfile());
     }
