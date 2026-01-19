@@ -41,6 +41,7 @@ import org.apache.flink.runtime.operators.coordination.CoordinatorStoreImpl;
 import org.apache.flink.runtime.operators.coordination.MockOperatorCoordinatorContext;
 import org.apache.flink.runtime.operators.coordination.OperatorCoordinator;
 import org.apache.flink.runtime.operators.coordination.OperatorEvent;
+import org.apache.flink.runtime.rest.handler.hotupdate.HotUpdateType;
 import org.apache.flink.runtime.source.event.NoMoreSplitsEvent;
 import org.apache.flink.runtime.source.event.RequestSplitEvent;
 import org.apache.flink.runtime.source.event.SourceEventWrapper;
@@ -414,6 +415,24 @@ class SourceCoordinatorTest extends SourceCoordinatorTestBase {
                     Duration.ofSeconds(5),
                     "Split enumerator was not closed in 5 seconds.");
         }
+    }
+
+    @Test
+    void testUpdateDynamicConf() {
+        String key = "maxSourceWatermarkDiff";
+        String value = "60000";
+
+        assertThat(sourceCoordinator.getWatermarkAlignmentParams())
+                .isEqualTo(WatermarkAlignmentParams.WATERMARK_ALIGNMENT_DISABLED);
+
+        sourceCoordinator.updateDynamicConf(HotUpdateType.getType(key), value);
+        assertThat(sourceCoordinator.getWatermarkAlignmentParams())
+                .isNotEqualTo(WatermarkAlignmentParams.WATERMARK_ALIGNMENT_DISABLED);
+        assertThat(sourceCoordinator.getWatermarkAlignmentParams().getMaxAllowedWatermarkDrift())
+                .isEqualTo(Long.valueOf(value));
+
+        sourceCoordinator.updateDynamicConf(HotUpdateType.getType(key), "0");
+        assertThat(sourceCoordinator.getWatermarkAlignmentParams().isEnabled()).isEqualTo(false);
     }
 
     @Test

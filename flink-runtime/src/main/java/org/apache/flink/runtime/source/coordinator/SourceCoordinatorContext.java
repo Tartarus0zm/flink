@@ -543,6 +543,10 @@ public class SourceCoordinatorContext<SplitT extends SourceSplit>
                 unit);
     }
 
+    ScheduledFuture<?> scheduleTask(Runnable command, long delay, TimeUnit unit) {
+        return coordinatorExecutor.schedule(command, delay, unit);
+    }
+
     CompletableFuture<?> supplyAsync(Supplier<?> task) {
         return CompletableFuture.supplyAsync(task, coordinatorExecutor);
     }

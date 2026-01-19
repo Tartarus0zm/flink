@@ -25,8 +25,12 @@ import java.io.Serializable;
 /** Configuration parameters for watermark alignment. */
 @PublicEvolving
 public final class WatermarkAlignmentParams implements Serializable {
+    private static final long serialVersionUID = 1L;
+
     public static final WatermarkAlignmentParams WATERMARK_ALIGNMENT_DISABLED =
             new WatermarkAlignmentParams(Long.MAX_VALUE, "", 0);
+    public static final String DEFAULT_WATERMARK_ALIGNMENT_GROUP = "all_sources";
+    public static final Long DEFAULT_WATERMARK_ALIGNMENT_INTERVAL = 10_000L;
     private final long maxAllowedWatermarkDrift;
     private final long updateInterval;
     private final String watermarkGroup;
@@ -39,7 +43,7 @@ public final class WatermarkAlignmentParams implements Serializable {
     }
 
     public boolean isEnabled() {
-        return maxAllowedWatermarkDrift < Long.MAX_VALUE;
+        return maxAllowedWatermarkDrift > 0 && maxAllowedWatermarkDrift < Long.MAX_VALUE;
     }
 
     public long getMaxAllowedWatermarkDrift() {
@@ -52,5 +56,18 @@ public final class WatermarkAlignmentParams implements Serializable {
 
     public long getUpdateInterval() {
         return updateInterval;
+    }
+
+    @Override
+    public String toString() {
+        return "WatermarkAlignmentParams{"
+                + "maxAllowedWatermarkDrift="
+                + maxAllowedWatermarkDrift
+                + ", updateInterval="
+                + updateInterval
+                + ", watermarkGroup='"
+                + watermarkGroup
+                + '\''
+                + '}';
     }
 }

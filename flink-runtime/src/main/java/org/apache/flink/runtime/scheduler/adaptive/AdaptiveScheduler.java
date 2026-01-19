@@ -86,6 +86,7 @@ import org.apache.flink.runtime.messages.webmonitor.JobDetails;
 import org.apache.flink.runtime.metrics.groups.JobManagerJobMetricGroup;
 import org.apache.flink.runtime.operators.coordination.CoordinationRequest;
 import org.apache.flink.runtime.operators.coordination.CoordinationResponse;
+import org.apache.flink.runtime.operators.coordination.OperatorCoordinatorHolder;
 import org.apache.flink.runtime.operators.coordination.OperatorEvent;
 import org.apache.flink.runtime.operators.coordination.TaskNotRunningException;
 import org.apache.flink.runtime.query.KvStateLocation;
@@ -805,6 +806,16 @@ public class AdaptiveScheduler
                                                 "Coordinator of operator "
                                                         + operator
                                                         + " does not exist")));
+    }
+
+    @Override
+    public Map<OperatorID, OperatorCoordinatorHolder> getCoordinatorMap() {
+        final StateWithExecutionGraph stateWithExecutionGraph =
+                state.as(StateWithExecutionGraph.class).orElse(null);
+
+        return stateWithExecutionGraph != null
+                ? stateWithExecutionGraph.getOperatorCoordinatorHandler().getCoordinatorMap()
+                : Collections.emptyMap();
     }
 
     @Override

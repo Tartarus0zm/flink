@@ -131,7 +131,7 @@ public class SourceOperator<OUT, SplitT extends SourceSplit> extends AbstractStr
     /** The factory for timestamps and watermark generators. */
     private final WatermarkStrategy<OUT> watermarkStrategy;
 
-    private final WatermarkAlignmentParams watermarkAlignmentParams;
+    private WatermarkAlignmentParams watermarkAlignmentParams;
 
     /** The Flink configuration. */
     private final Configuration configuration;
@@ -509,10 +509,13 @@ public class SourceOperator<OUT, SplitT extends SourceSplit> extends AbstractStr
                     // Only wrap the output when watermark alignment is enabled, as otherwise this
                     // introduces a small performance regression (probably because of an extra
                     // virtual call)
-                    processingTimeService.scheduleWithFixedDelay(
-                            time -> emitLatestWatermark(),
-                            watermarkAlignmentParams.getUpdateInterval(),
-                            watermarkAlignmentParams.getUpdateInterval());
+                    LOG.info(
+                            "Starting watermark alignment with params {}.",
+                            watermarkAlignmentParams);
+                    processingTimeService.registerTimer(
+                            processingTimeService.getCurrentProcessingTime()
+                                    + watermarkAlignmentParams.getUpdateInterval(),
+                            ignore -> scheduleEmitLatestWatermark());
                 }
                 initializeMainOutput(output);
                 return convertToInternalStatus(sourceReader.pollNext(currentMainOutput));
@@ -586,6 +589,18 @@ public class SourceOperator<OUT, SplitT extends SourceSplit> extends AbstractStr
         }
     }
 
+    private void scheduleEmitLatestWatermark() {
+        if (watermarkAlignmentParams.isEnabled()) {
+            emitLatestWatermark();
+            processingTimeService.registerTimer(
+                    processingTimeService.getCurrentProcessingTime()
+                            + watermarkAlignmentParams.getUpdateInterval(),
+                    ignore -> scheduleEmitLatestWatermark());
+        } else {
+            LOG.info("Stopping schedule emit latest watermark task");
+        }
+    }
+
     private void emitLatestWatermark() {
         checkState(currentMainOutput != null);
         if (latestWatermark == Watermark.UNINITIALIZED.getTimestamp()) {
@@ -654,14 +669,37 @@ public class SourceOperator<OUT, SplitT extends SourceSplit> extends AbstractStr
         } else if (event instanceof NoMoreSplitsEvent) {
             sourceReader.notifyNoMoreSplits();
         } else if (event instanceof ConfigUpdateEvent) {
-            if (HotUpdateType.sourceOperatorAware(((ConfigUpdateEvent) event).getKey())) {
-                LOG.info(
-                        "Received source control {} to {}.",
-                        ((ConfigUpdateEvent) event).getKey(),
-                        ((ConfigUpdateEvent) event).getValue());
-                sourceReader.triggerSourceControl(
-                        ((ConfigUpdateEvent) event).getKey(),
-                        ((ConfigUpdateEvent) event).getValue());
+            String key = ((ConfigUpdateEvent) event).getKey();
+            String value = ((ConfigUpdateEvent) event).getValue();
+            if (HotUpdateType.sourceOperatorAware(key)) {
+                LOG.info("Received source control {} to {}.", key, value);
+
+                switch (HotUpdateType.getType(key)) {
+                    case MAX_SOURCE_WATERMARK_DIFF:
+                        boolean alreadyEnabled = watermarkAlignmentParams.isEnabled();
+                        watermarkAlignmentParams =
+                                new WatermarkAlignmentParams(
+                                        Long.parseLong(value),
+                                        WatermarkAlignmentParams.DEFAULT_WATERMARK_ALIGNMENT_GROUP,
+                                        WatermarkAlignmentParams
+                                                .DEFAULT_WATERMARK_ALIGNMENT_INTERVAL);
+                        if (!alreadyEnabled && watermarkAlignmentParams.isEnabled()) {
+                            LOG.info(
+                                    "Starting watermark alignment by dynamic config with params {}.",
+                                    watermarkAlignmentParams);
+                            processingTimeService.registerTimer(
+                                    processingTimeService.getCurrentProcessingTime()
+                                            + watermarkAlignmentParams.getUpdateInterval(),
+                                    ignore -> scheduleEmitLatestWatermark());
+                        }
+                        break;
+                    case MAX_KAFKA_TIMESTAMP_DIFF:
+                        break;
+                    case SOURCE_PROGRESS_RATE:
+                        break;
+                    default:
+                        sourceReader.triggerSourceControl(key, value);
+                }
             }
         } else {
             throw new IllegalStateException("Received unexpected operator event " + event);

@@ -185,7 +185,8 @@ public class DefaultOperatorCoordinatorHandler implements OperatorCoordinatorHan
     }
 
     @VisibleForTesting
-    Map<OperatorID, OperatorCoordinatorHolder> getCoordinatorMap() {
+    @Override
+    public Map<OperatorID, OperatorCoordinatorHolder> getCoordinatorMap() {
         return coordinatorMap;
     }
 

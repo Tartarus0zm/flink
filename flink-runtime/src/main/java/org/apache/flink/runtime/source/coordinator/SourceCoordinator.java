@@ -38,6 +38,7 @@ import org.apache.flink.runtime.jobgraph.OperatorID;
 import org.apache.flink.runtime.operators.coordination.CoordinatorStore;
 import org.apache.flink.runtime.operators.coordination.OperatorCoordinator;
 import org.apache.flink.runtime.operators.coordination.OperatorEvent;
+import org.apache.flink.runtime.rest.handler.hotupdate.HotUpdateType;
 import org.apache.flink.runtime.source.event.ReaderRegistrationEvent;
 import org.apache.flink.runtime.source.event.ReportedWatermarkEvent;
 import org.apache.flink.runtime.source.event.RequestSplitEvent;
@@ -103,7 +104,7 @@ public class SourceCoordinator<SplitT extends SourceSplit, EnumChkT>
 
     private final WatermarkAggregator<Integer> combinedWatermark = new WatermarkAggregator<>();
 
-    private final WatermarkAlignmentParams watermarkAlignmentParams;
+    private WatermarkAlignmentParams watermarkAlignmentParams;
 
     /** The name of the operator this SourceCoordinator is associated with. */
     private final String operatorName;
@@ -168,6 +169,18 @@ public class SourceCoordinator<SplitT extends SourceSplit, EnumChkT>
             throw new IllegalArgumentException(
                     "Watermark alignment is not supported in concurrent execution attempts "
                             + "scenario (e.g. if speculative execution is enabled)");
+        }
+    }
+
+    void scheduleAnnounceCombinedWatermark() {
+        if (watermarkAlignmentParams.isEnabled()) {
+            announceCombinedWatermark();
+            context.scheduleTask(
+                    this::scheduleAnnounceCombinedWatermark,
+                    watermarkAlignmentParams.getUpdateInterval(),
+                    TimeUnit.MILLISECONDS);
+        } else {
+            LOG.info("Stopping schedule the period announceCombinedWatermark task");
         }
     }
 
@@ -284,9 +297,8 @@ public class SourceCoordinator<SplitT extends SourceSplit, EnumChkT>
             LOG.info("Starting schedule the period announceCombinedWatermark task");
             coordinatorStore.putIfAbsent(
                     watermarkAlignmentParams.getWatermarkGroup(), new WatermarkAggregator<>());
-            context.schedulePeriodTask(
-                    this::announceCombinedWatermark,
-                    watermarkAlignmentParams.getUpdateInterval(),
+            context.scheduleTask(
+                    this::scheduleAnnounceCombinedWatermark,
                     watermarkAlignmentParams.getUpdateInterval(),
                     TimeUnit.MILLISECONDS);
         }
@@ -587,6 +599,11 @@ public class SourceCoordinator<SplitT extends SourceSplit, EnumChkT>
         return context.getCoordinatorExecutor();
     }
 
+    @VisibleForTesting
+    public WatermarkAlignmentParams getWatermarkAlignmentParams() {
+        return watermarkAlignmentParams;
+    }
+
     // --------------------- Serde -----------------------
 
     /**
@@ -868,5 +885,39 @@ public class SourceCoordinator<SplitT extends SourceSplit, EnumChkT>
                     ? DEFAULT_WATERMARK
                     : aggregatedWatermarkElement.watermark;
         }
+    }
+
+    public void updateDynamicConf(HotUpdateType hotUpdateType, String value) {
+        switch (hotUpdateType) {
+            case MAX_SOURCE_WATERMARK_DIFF:
+                boolean alreadyEnabled = watermarkAlignmentParams.isEnabled();
+                watermarkAlignmentParams =
+                        new WatermarkAlignmentParams(
+                                Long.parseLong(value),
+                                WatermarkAlignmentParams.DEFAULT_WATERMARK_ALIGNMENT_GROUP,
+                                WatermarkAlignmentParams.DEFAULT_WATERMARK_ALIGNMENT_INTERVAL);
+                coordinatorStore.putIfAbsent(
+                        watermarkAlignmentParams.getWatermarkGroup(), new WatermarkAggregator<>());
+
+                if (!alreadyEnabled && watermarkAlignmentParams.isEnabled()) {
+                    LOG.info(
+                            "Starting schedule the period announceCombinedWatermark task by dynamic configuration.");
+                    context.scheduleTask(
+                            this::scheduleAnnounceCombinedWatermark,
+                            watermarkAlignmentParams.getUpdateInterval(),
+                            TimeUnit.MILLISECONDS);
+                }
+                break;
+            case MAX_KAFKA_TIMESTAMP_DIFF:
+                LOG.info("Updating dynamic configuration for MAX_KAFKA_TIMESTAMP_DIFF");
+                break;
+            case SOURCE_PROGRESS_RATE:
+                LOG.info("Updating dynamic configuration for SOURCE_PROGRESS_RATE");
+                break;
+            default:
+                LOG.warn("Unknown hot-update type {}", hotUpdateType);
+                break;
+        }
+        LOG.info("Dynamic config {}: {}", hotUpdateType, value);
     }
 }

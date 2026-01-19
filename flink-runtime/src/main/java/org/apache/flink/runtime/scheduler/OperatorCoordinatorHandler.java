@@ -83,4 +83,11 @@ public interface OperatorCoordinatorHandler {
             final int parallelism);
 
     Map<OperatorID, Boolean> getCoordinatorRecoverableMap();
+
+    /**
+     * Get coordinator map.
+     *
+     * @return Coordinator map.
+     */
+    Map<OperatorID, OperatorCoordinatorHolder> getCoordinatorMap();
 }

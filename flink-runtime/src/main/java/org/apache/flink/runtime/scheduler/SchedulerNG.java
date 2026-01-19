@@ -51,6 +51,7 @@ import org.apache.flink.runtime.messages.webmonitor.JobDetails;
 import org.apache.flink.runtime.operators.coordination.CoordinationRequest;
 import org.apache.flink.runtime.operators.coordination.CoordinationResponse;
 import org.apache.flink.runtime.operators.coordination.OperatorCoordinator;
+import org.apache.flink.runtime.operators.coordination.OperatorCoordinatorHolder;
 import org.apache.flink.runtime.operators.coordination.OperatorEvent;
 import org.apache.flink.runtime.query.KvStateLocation;
 import org.apache.flink.runtime.query.UnknownKvStateLocation;
@@ -320,4 +321,11 @@ public interface SchedulerNG extends GlobalFailureHandler, AutoCloseableAsync {
      */
     default void delayCheckExecutionStateTerminal(
             ResourceID resourceID, Exception cause, Function<JobID, Boolean> hasLeaderShip) {}
+
+    /**
+     * Get coordinator map.
+     *
+     * @return coordinator map.
+     */
+    Map<OperatorID, OperatorCoordinatorHolder> getCoordinatorMap();
 }

@@ -105,6 +105,9 @@ public class SourceCoordinator {
             case MAX_SOURCE_WATERMARK_DIFF:
             case MAX_KAFKA_TIMESTAMP_DIFF:
                 maxProgressDiff = Long.parseLong(value);
+                if (maxProgressDiff == 0L) {
+                    maxProgressDiff = Long.MAX_VALUE;
+                }
                 checkArgument(maxProgressDiff > 0);
                 break;
             case SOURCE_PROGRESS_RATE:

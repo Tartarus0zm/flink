@@ -88,7 +88,9 @@ import org.apache.flink.runtime.messages.webmonitor.JobDetails;
 import org.apache.flink.runtime.metrics.groups.JobManagerJobMetricGroup;
 import org.apache.flink.runtime.operators.coordination.CoordinationRequest;
 import org.apache.flink.runtime.operators.coordination.CoordinationResponse;
+import org.apache.flink.runtime.operators.coordination.OperatorCoordinatorHolder;
 import org.apache.flink.runtime.operators.coordination.OperatorEvent;
+import org.apache.flink.runtime.operators.coordination.RecreateOnResetOperatorCoordinator;
 import org.apache.flink.runtime.query.KvStateLocation;
 import org.apache.flink.runtime.query.UnknownKvStateLocation;
 import org.apache.flink.runtime.registration.RegisteredRpcConnection;
@@ -590,7 +592,26 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
         log.info("Hot Update config is {} : {}", key, value);
 
         if (HotUpdateType.sourceCoordinatorAware(key)) {
-            // TODO Add new source coordinator
+            for (OperatorCoordinatorHolder operatorCoordinatorHolder :
+                    schedulerNG.getCoordinatorMap().values()) {
+                if (operatorCoordinatorHolder.coordinator()
+                        instanceof RecreateOnResetOperatorCoordinator) {
+                    RecreateOnResetOperatorCoordinator opc =
+                            (RecreateOnResetOperatorCoordinator)
+                                    operatorCoordinatorHolder.coordinator();
+                    try {
+                        if (opc.getInternalCoordinator()
+                                instanceof
+                                org.apache.flink.runtime.source.coordinator.SourceCoordinator) {
+                            ((org.apache.flink.runtime.source.coordinator.SourceCoordinator<?, ?>)
+                                            opc.getInternalCoordinator())
+                                    .updateDynamicConf(HotUpdateType.getType(key), value);
+                        }
+                    } catch (Throwable e) {
+                        log.error("Unexpected error occurred when get sourceCoordinators.", e);
+                    }
+                }
+            }
             legacySourceCoordinator.updateDynamicConf(HotUpdateType.getType(key), value);
         }
 

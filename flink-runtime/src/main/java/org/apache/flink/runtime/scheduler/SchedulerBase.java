@@ -1367,6 +1367,11 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
     }
 
     @Override
+    public Map<OperatorID, OperatorCoordinatorHolder> getCoordinatorMap() {
+        return operatorCoordinatorHandler.getCoordinatorMap();
+    }
+
+    @Override
     public void notifyEndOfData(ExecutionAttemptID executionAttemptID) {
         if (jobGraph.getJobType() == JobType.STREAMING
                 && jobGraph.isCheckpointingEnabled()
