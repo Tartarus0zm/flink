@@ -52,6 +52,18 @@ public class KwaiOptions {
                     .defaultValue(false)
                     .withDescription("Whether to disable Kafka Source operator chaining.");
 
+    public static final ConfigOption<PartitionerType>
+            KWAI_KAFKA_SOURCE_DISABLE_CHAINING_PARTITIONER =
+                    key("kwai.kafka.source.operator-chaining-disabled.partitioner")
+                            .enumType(PartitionerType.class)
+                            .noDefaultValue()
+                            .withDescription(
+                                    "What partitioning strategy is used after source operator disabled chaining\n"
+                                            + "When enabled (using enum value):\n"
+                                            + "  - REBALANCE: Rebalance partitions across all downstream operators\n"
+                                            + "  - RESCALE: Rescale partitions based on current parallelism\n"
+                                            + "No default value means Flink will use its inherent behavior (which may change across versions).");
+
     public static final ConfigOption<Map<String, String>> KWAI_QINGTENG_DOMAIN_URL_MAP =
             ConfigOptions.key("kwai.qingteng.domain.url.map")
                     .mapType()
@@ -346,5 +358,11 @@ public class KwaiOptions {
         HB2,
         SGP,
         HN1
+    }
+
+    /** The partitioner type after disabled source chaining. */
+    public enum PartitionerType {
+        REBALANCE,
+        RESCALE
     }
 }

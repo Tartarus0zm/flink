@@ -171,6 +171,7 @@ public class KafkaDynamicTableFactory
         options.add(KwaiOptions.KWAI_KAFKA_SOURCE_OPERATOR_DISABLE_CHAINING);
         options.add(KWAI_TOPIC_ENCRYPTED);
         options.add(SINK_RECORD_FAILURE_LOG_ONLY);
+        options.add(KwaiOptions.KWAI_KAFKA_SOURCE_DISABLE_CHAINING_PARTITIONER);
         return options;
     }
 

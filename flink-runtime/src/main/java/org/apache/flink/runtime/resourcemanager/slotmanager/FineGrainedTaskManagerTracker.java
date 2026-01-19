@@ -150,8 +150,6 @@ public class FineGrainedTaskManagerTracker implements TaskManagerTracker {
         if (unWantedTaskManagers.containsKey(instanceId)) {
             unWantedTaskManagers.remove(instanceId);
             LOG.info("Removed unwanted task manager {}.", instanceId);
-        } else {
-            LOG.info("Remove unwanted task manager {} does not exists.", instanceId);
         }
     }
 

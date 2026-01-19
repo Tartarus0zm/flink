@@ -24,7 +24,10 @@ import org.apache.flink.api.common.typeinfo.TypeInformation;
 import org.apache.flink.api.connector.source.Boundedness;
 import org.apache.flink.api.connector.source.Source;
 import org.apache.flink.api.dag.Transformation;
+import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.KwaiOptions;
 import org.apache.flink.configuration.ReadableConfig;
+import org.apache.flink.streaming.api.datastream.DataStream;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
 import org.apache.flink.streaming.api.functions.source.ParallelSourceFunction;
 import org.apache.flink.streaming.api.functions.source.SourceFunction;
@@ -60,6 +63,9 @@ import org.apache.flink.table.types.logical.RowType;
 
 import org.apache.flink.shaded.jackson2.com.fasterxml.jackson.annotation.JsonProperty;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.List;
 import java.util.Optional;
 
@@ -72,6 +78,7 @@ public abstract class CommonExecTableSourceScan extends ExecNodeBase<RowData>
     public static final String SOURCE_TRANSFORMATION = "source";
 
     public static final String FIELD_NAME_SCAN_TABLE_SOURCE = "scanTableSource";
+    private static final Logger LOG = LoggerFactory.getLogger(CommonExecTableSourceScan.class);
 
     @JsonProperty(FIELD_NAME_SCAN_TABLE_SOURCE)
     private final DynamicTableSourceSpec tableSourceSpec;
@@ -109,9 +116,18 @@ public abstract class CommonExecTableSourceScan extends ExecNodeBase<RowData>
                         planner.getFlinkContext(), ShortcutUtils.unwrapTypeFactory(planner));
         ScanTableSource.ScanRuntimeProvider provider =
                 tableSource.getScanRuntimeProvider(ScanRuntimeProviderContext.INSTANCE);
-        Optional<Integer> sourceParallelismOptional =
-                env.getConfiguration().getOptional(TableConfigOptions.SOURCE_PARALLELISM);
         boolean disableChaining = tableSource.disableChaining();
+        ReadableConfig optionConfig = new Configuration();
+        try {
+            optionConfig =
+                    Configuration.fromMap(
+                            tableSourceSpec
+                                    .getContextResolvedTable()
+                                    .getResolvedTable()
+                                    .getOptions());
+        } catch (Exception e) {
+            LOG.warn("Failed to read options from the table source.", e);
+        }
 
         if (provider instanceof SourceFunctionProvider) {
             final SourceFunctionProvider sourceFunctionProvider = (SourceFunctionProvider) provider;
@@ -123,24 +139,14 @@ public abstract class CommonExecTableSourceScan extends ExecNodeBase<RowData>
                             sourceFunctionProvider.isBounded(),
                             meta.getName(),
                             outputTypeInfo);
-            if (transformation instanceof PhysicalTransformation && disableChaining) {
-                ((PhysicalTransformation) transformation)
-                        .setChainingStrategy(ChainingStrategy.NEVER);
-            }
-            sourceParallelismOptional.ifPresent(transformation::setParallelism);
-            return meta.fill(transformation);
+            return baseFillTransformation(env, meta, transformation, disableChaining, optionConfig);
         } else if (provider instanceof InputFormatProvider) {
             final InputFormat<RowData, ?> inputFormat =
                     ((InputFormatProvider) provider).createInputFormat();
             final Transformation<RowData> transformation =
                     createInputFormatTransformation(
                             env, inputFormat, outputTypeInfo, meta.getName());
-            sourceParallelismOptional.ifPresent(transformation::setParallelism);
-            if (transformation instanceof PhysicalTransformation && disableChaining) {
-                ((PhysicalTransformation) transformation)
-                        .setChainingStrategy(ChainingStrategy.NEVER);
-            }
-            return meta.fill(transformation);
+            return baseFillTransformation(env, meta, transformation, disableChaining, optionConfig);
         } else if (provider instanceof SourceProvider) {
             final Source<RowData, ?, ?> source = ((SourceProvider) provider).createSource();
             // TODO: Push down watermark strategy to source scan
@@ -151,25 +157,14 @@ public abstract class CommonExecTableSourceScan extends ExecNodeBase<RowData>
                                     meta.getName(),
                                     outputTypeInfo)
                             .getTransformation();
-            sourceParallelismOptional.ifPresent(transformation::setParallelism);
-            if (transformation instanceof PhysicalTransformation && disableChaining) {
-                ((PhysicalTransformation) transformation)
-                        .setChainingStrategy(ChainingStrategy.NEVER);
-            }
-            return meta.fill(transformation);
+            return baseFillTransformation(env, meta, transformation, disableChaining, optionConfig);
         } else if (provider instanceof DataStreamScanProvider) {
             Transformation<RowData> transformation =
                     ((DataStreamScanProvider) provider)
                             .produceDataStream(createProviderContext(config), env)
                             .getTransformation();
-            meta.fill(transformation);
             transformation.setOutputType(outputTypeInfo);
-            sourceParallelismOptional.ifPresent(transformation::setParallelism);
-            if (transformation instanceof PhysicalTransformation && disableChaining) {
-                ((PhysicalTransformation) transformation)
-                        .setChainingStrategy(ChainingStrategy.NEVER);
-            }
-            return transformation;
+            return baseFillTransformation(env, meta, transformation, disableChaining, optionConfig);
         } else if (provider instanceof MultipleDataStreamScanProvider) {
             // The difference between this provider and DataStreamScanProvider is that this provider
             // consists of multiple data streams for which getOutputType has been called, so the
@@ -178,29 +173,50 @@ public abstract class CommonExecTableSourceScan extends ExecNodeBase<RowData>
                     ((MultipleDataStreamScanProvider) provider)
                             .produceDataStream(createProviderContext(config), env)
                             .getTransformation();
-            meta.fill(transformation);
-            sourceParallelismOptional.ifPresent(transformation::setParallelism);
-            if (transformation instanceof PhysicalTransformation && disableChaining) {
-                ((PhysicalTransformation) transformation)
-                        .setChainingStrategy(ChainingStrategy.NEVER);
-            }
-            return transformation;
+            return baseFillTransformation(env, meta, transformation, disableChaining, optionConfig);
         } else if (provider instanceof TransformationScanProvider) {
             final Transformation<RowData> transformation =
                     ((TransformationScanProvider) provider)
                             .createTransformation(createProviderContext(config));
-            meta.fill(transformation);
             transformation.setOutputType(outputTypeInfo);
-            sourceParallelismOptional.ifPresent(transformation::setParallelism);
-            if (transformation instanceof PhysicalTransformation && disableChaining) {
-                ((PhysicalTransformation) transformation)
-                        .setChainingStrategy(ChainingStrategy.NEVER);
-            }
-            return transformation;
+            return baseFillTransformation(env, meta, transformation, disableChaining, optionConfig);
         } else {
             throw new UnsupportedOperationException(
                     provider.getClass().getSimpleName() + " is unsupported now.");
         }
+    }
+
+    private static Transformation<RowData> baseFillTransformation(
+            StreamExecutionEnvironment env,
+            TransformationMetadata meta,
+            Transformation<RowData> transformation,
+            boolean disableChaining,
+            ReadableConfig optionConfig) {
+        Optional<Integer> sourceParallelismOptional =
+                env.getConfiguration().getOptional(TableConfigOptions.SOURCE_PARALLELISM);
+
+        KwaiOptions.PartitionerType partitionerType =
+                optionConfig.get(KwaiOptions.KWAI_KAFKA_SOURCE_DISABLE_CHAINING_PARTITIONER);
+
+        meta.fill(transformation);
+        sourceParallelismOptional.ifPresent(transformation::setParallelism);
+        if (transformation instanceof PhysicalTransformation && disableChaining) {
+            ((PhysicalTransformation) transformation).setChainingStrategy(ChainingStrategy.NEVER);
+        }
+
+        if (partitionerType != null) {
+            switch (partitionerType) {
+                case REBALANCE:
+                    transformation =
+                            new DataStream<>(env, transformation).rebalance().getTransformation();
+                    break;
+                case RESCALE:
+                    transformation =
+                            new DataStream<>(env, transformation).rescale().getTransformation();
+                    break;
+            }
+        }
+        return transformation;
     }
 
     private ProviderContext createProviderContext(ExecNodeConfig config) {
