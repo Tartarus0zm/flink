@@ -434,8 +434,13 @@ public class KafkaConnectorOptionsUtil {
                                     return Optional.empty();
                                     // Default fallback to full class name of the partitioner.
                                 default:
-                                    return Optional.of(
-                                            initializePartitioner(partitioner, classLoader));
+                                    Optional<FlinkKafkaPartitioner<RowData>> customPartitioner =
+                                            Optional.of(
+                                                    initializePartitioner(
+                                                            partitioner, classLoader));
+                                    customPartitioner.ifPresent(
+                                            userPartitioner -> userPartitioner.open(tableOptions));
+                                    return customPartitioner;
                             }
                         });
     }

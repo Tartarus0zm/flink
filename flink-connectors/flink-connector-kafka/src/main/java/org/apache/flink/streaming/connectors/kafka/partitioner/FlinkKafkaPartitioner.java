@@ -18,6 +18,8 @@
 package org.apache.flink.streaming.connectors.kafka.partitioner;
 
 import org.apache.flink.annotation.PublicEvolving;
+import org.apache.flink.configuration.ReadableConfig;
+import org.apache.flink.streaming.connectors.kafka.table.KafkaConnectorOptionsUtil;
 
 import java.io.Serializable;
 
@@ -38,6 +40,17 @@ public abstract class FlinkKafkaPartitioner<T> implements Serializable {
      * @param parallelInstances the total number of parallel instances
      */
     public void open(int parallelInstanceId, int parallelInstances) {
+        // overwrite this method if needed.
+    }
+
+    /**
+     * Initialize sink option config for the partitioner. This is called once on {@link
+     * KafkaConnectorOptionsUtil#getFlinkKafkaPartitioner(ReadableConfig, ClassLoader)}. This method
+     * should be overridden if necessary.
+     *
+     * @param config sink option config.
+     */
+    public void open(ReadableConfig config) {
         // overwrite this method if needed.
     }
 
