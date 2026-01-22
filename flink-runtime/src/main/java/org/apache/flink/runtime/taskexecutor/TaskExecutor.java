@@ -2604,13 +2604,7 @@ public class TaskExecutor extends RpcEndpoint implements TaskExecutorGateway {
         }
 
         // The fatal error handler implementation should make sure that this call is non-blocking
-        if (!RETAIN_TM_ON_DEBUG) {
-            fatalErrorHandler.onFatalError(t);
-        } else {
-            log.warn(
-                    "Fatal error occurred in TaskExecutor {}, but we are in debug mode, just lot it.",
-                    getAddress());
-        }
+        fatalErrorHandler.onFatalError(t);
     }
 
     // ------------------------------------------------------------------------

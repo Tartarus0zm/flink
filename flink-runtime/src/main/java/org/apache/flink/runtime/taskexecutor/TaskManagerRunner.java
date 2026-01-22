@@ -75,6 +75,7 @@ import org.apache.flink.util.AutoCloseableAsync;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.ExecutorUtils;
 import org.apache.flink.util.FlinkException;
+import org.apache.flink.util.KwaiConstants;
 import org.apache.flink.util.Reference;
 import org.apache.flink.util.ShutdownHookUtil;
 import org.apache.flink.util.StringUtils;
@@ -115,6 +116,9 @@ public class TaskManagerRunner implements FatalErrorHandler {
 
     private static final int SUCCESS_EXIT_CODE = 0;
     @VisibleForTesting public static final int FAILURE_EXIT_CODE = 1;
+
+    private static final boolean RETAIN_TM_ON_DEBUG =
+            Boolean.parseBoolean(System.getenv(KwaiConstants.ENV_KWAI_RETAIN_TM_ON_DEBUG));
 
     private final Thread shutdownHook;
 
@@ -429,6 +433,14 @@ public class TaskManagerRunner implements FatalErrorHandler {
     @Override
     public void onFatalError(Throwable exception) {
         TaskManagerExceptionUtils.tryEnrichTaskManagerError(exception);
+        if (RETAIN_TM_ON_DEBUG) {
+            LOG.warn(
+                    "Fatal error occurred in TaskExecutor {}, but we are in debug mode, just lot it.",
+                    resourceId,
+                    exception);
+            return;
+        }
+
         LOG.error(
                 "Fatal error occurred while executing the TaskManager. Shutting it down...",
                 exception);

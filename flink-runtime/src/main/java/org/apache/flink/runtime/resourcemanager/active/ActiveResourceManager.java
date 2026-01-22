@@ -51,6 +51,7 @@ import org.apache.flink.runtime.rpc.FatalErrorHandler;
 import org.apache.flink.runtime.rpc.RpcService;
 import org.apache.flink.runtime.security.token.DelegationTokenManager;
 import org.apache.flink.util.FlinkExpectedException;
+import org.apache.flink.util.KwaiConstants;
 import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.TimeUtils;
 import org.apache.flink.util.concurrent.FutureUtils;
@@ -138,6 +139,9 @@ public class ActiveResourceManager<WorkerType extends ResourceIDRetrievable>
     private boolean delayReleaseResource;
 
     private final Duration delayReleaseResourceTimeout;
+
+    private static final boolean RETAIN_TM_ON_DEBUG =
+            Boolean.parseBoolean(System.getenv(KwaiConstants.ENV_KWAI_RETAIN_TM_ON_DEBUG));
 
     public ActiveResourceManager(
             ResourceManagerDriver<WorkerType> resourceManagerDriver,
@@ -633,6 +637,11 @@ public class ActiveResourceManager<WorkerType extends ResourceIDRetrievable>
     }
 
     private void internalStopWorker(final ResourceID resourceId) {
+        if (RETAIN_TM_ON_DEBUG) {
+            log.warn("Just log stopping worker {} in debug mode.", resourceId);
+            return;
+        }
+
         log.info("Stopping worker {}.", resourceId.getStringWithMetadata());
 
         final WorkerType worker = workerNodeMap.get(resourceId);

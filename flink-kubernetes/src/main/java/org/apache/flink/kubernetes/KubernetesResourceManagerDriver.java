@@ -62,7 +62,6 @@ import org.apache.flink.util.CollectionUtil;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FileUtils;
 import org.apache.flink.util.FlinkException;
-import org.apache.flink.util.KwaiConstants;
 import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.StringUtils;
 import org.apache.flink.util.concurrent.FutureUtils;
@@ -149,9 +148,6 @@ public class KubernetesResourceManagerDriver
     private final TaskExecutorProcessSpec taskExecutorProcessSpec;
 
     @Nullable private ScheduledFuture<?> taskGroupReconcileCheck;
-
-    private static final boolean RETAIN_TM_ON_DEBUG =
-            Boolean.parseBoolean(System.getenv(KwaiConstants.ENV_KWAI_RETAIN_TM_ON_DEBUG));
 
     public KubernetesResourceManagerDriver(
             Configuration flinkConfig,
@@ -873,21 +869,17 @@ public class KubernetesResourceManagerDriver
     }
 
     private void stopPod(String podName) {
-        if (RETAIN_TM_ON_DEBUG) {
-            log.error("Stopping pod {}, but we are in debug mode, just lot it.", podName);
-        } else {
-            flinkKubeClient
-                    .stopPod(podName)
-                    .whenComplete(
-                            (ignore, throwable) -> {
-                                if (throwable != null) {
-                                    log.warn(
-                                            "Could not remove TaskManager pod {}, exception: ",
-                                            podName,
-                                            throwable);
-                                }
-                            });
-        }
+        flinkKubeClient
+                .stopPod(podName)
+                .whenComplete(
+                        (ignore, throwable) -> {
+                            if (throwable != null) {
+                                log.warn(
+                                        "Could not remove TaskManager pod {}, exception: ",
+                                        podName,
+                                        throwable);
+                            }
+                        });
     }
 
     private Optional<KubernetesWatch> watchTaskManagerPods() throws Exception {
