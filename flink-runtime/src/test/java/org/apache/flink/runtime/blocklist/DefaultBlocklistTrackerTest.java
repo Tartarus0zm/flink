@@ -147,11 +147,11 @@ class DefaultBlocklistTrackerTest {
                                 .set(BlocklistOptions.RESOURCE_MIN_MERGE_INTERVAL, Duration.ZERO)
                                 .set(BlocklistOptions.NODE_FORBID_REQUEST_MAX_NUMBER, 5));
         assertThat(blocklistTracker.getNodesNumberByType(BlocklistContext.BlockedType.EVICT))
-                .isEqualTo(5);
+                .isEqualTo(0);
         assertThat(
                         blocklistTracker.getNodesNumberByType(
                                 BlocklistContext.BlockedType.FORBID_REQUEST))
-                .isEqualTo(5);
+                .isEqualTo(0);
         List<BlockedNode> list =
                 Arrays.asList(
                         blockedNode1,
@@ -196,11 +196,11 @@ class DefaultBlocklistTrackerTest {
         assertThat(blocklistTracker.getAllBlockedNodes()).contains(blockedNode1Update);
         assertThat(blocklistTracker.getAllBlockedNodes()).doesNotContain(blockedNode1);
         assertThat(blocklistTracker.getNodesNumberByType(BlocklistContext.BlockedType.EVICT))
-                .isEqualTo(0);
+                .isEqualTo(5);
         assertThat(
                         blocklistTracker.getNodesNumberByType(
                                 BlocklistContext.BlockedType.FORBID_REQUEST))
-                .isEqualTo(0);
+                .isEqualTo(5);
     }
 
     @Test
@@ -483,6 +483,84 @@ class DefaultBlocklistTrackerTest {
     }
 
     @Test
+    void testAddNewBlockedTaskManagers_taskManagerMaxEvictNumber() {
+        BlockedTaskManager blockedTaskManager1 =
+                new BlockedTaskManager("node1", new ResourceID("tm1"), "cause1", 1L);
+        BlockedTaskManager blockedTaskManager2 =
+                new BlockedTaskManager("node1", new ResourceID("tm1"), "cause1", 2L);
+        BlockedTaskManager blockedTaskManager3 =
+                new BlockedTaskManager(
+                        "node1",
+                        new ResourceID("tm2"),
+                        "cause1",
+                        3L,
+                        BlocklistContext.BlockedType.EVICT);
+        BlockedTaskManager blockedTaskManager4 =
+                new BlockedTaskManager(
+                        "node1",
+                        new ResourceID("tm3"),
+                        "cause1",
+                        3L,
+                        BlocklistContext.BlockedType.EVICT);
+
+        // Set taskmanager evict threshold and max number to 2
+        DefaultBlocklistTracker blocklistTracker =
+                new DefaultBlocklistTracker(
+                        new Configuration()
+                                .set(BlocklistOptions.RESOURCE_MIN_MERGE_INTERVAL, Duration.ZERO)
+                                .set(BlocklistOptions.TASKMANAGER_EVICT_THRESHOLD, 2)
+                                .set(BlocklistOptions.TASKMANAGER_EVICT_MAX_NUMBER, 2));
+
+        blocklistTracker.addNewBlockedTaskManagers(Collections.singletonList(blockedTaskManager1));
+        assertThat(blocklistTracker.getAllBlockedTaskManagers()).hasSize(1);
+        assertThat(blocklistTracker.getAllBlockedTaskManagers())
+                .containsExactly(blockedTaskManager1);
+        assertThat(blockedTaskManager1.getBlockedType())
+                .isEqualTo(BlocklistContext.BlockedType.FORBID_ALLOCATE);
+
+        // blocked type of blockedTaskManager2 is EVICT and node1 is PENDING
+        blocklistTracker.addNewBlockedTaskManagers(Collections.singletonList(blockedTaskManager2));
+        assertThat(blocklistTracker.getAllBlockedTaskManagers()).hasSize(1);
+        assertThat(blocklistTracker.getAllBlockedTaskManagers())
+                .containsExactly(blockedTaskManager2);
+        assertThat(blockedTaskManager2.getBlockedType())
+                .isEqualTo(BlocklistContext.BlockedType.EVICT);
+        assertThat(blocklistTracker.getAllBlockedNodes()).hasSize(1);
+        assertThat(blocklistTracker.getAllBlockedNodes().iterator().next().getBlockedType())
+                .isEqualTo(BlocklistContext.BlockedType.PENDING);
+
+        // blocked type of blockedTaskManager3 is EVICT and node1 is FORBID_REQUEST
+        BlockedTaskManagerAdditionResult result =
+                blocklistTracker.addNewBlockedTaskManagers(
+                        Collections.singletonList(blockedTaskManager3));
+        assertThat(result.getEvictedTaskManagers()).hasSize(1);
+        assertThat(result.getEvictedTaskManagers()).containsExactly(blockedTaskManager3);
+        assertThat(blocklistTracker.getAllBlockedTaskManagers()).hasSize(2);
+        assertThat(blocklistTracker.getAllBlockedTaskManagers())
+                .containsExactlyInAnyOrder(blockedTaskManager2, blockedTaskManager3);
+        assertThat(blockedTaskManager3.getBlockedType())
+                .isEqualTo(BlocklistContext.BlockedType.EVICT);
+        assertThat(blocklistTracker.getAllBlockedNodes()).hasSize(1);
+        assertThat(blocklistTracker.getAllBlockedNodes().iterator().next().getBlockedType())
+                .isEqualTo(BlocklistContext.BlockedType.FORBID_REQUEST);
+
+        // blocked type of blockedTaskManager4 is Pending and node1 is EVICT
+        result =
+                blocklistTracker.addNewBlockedTaskManagers(
+                        Collections.singletonList(blockedTaskManager4));
+        assertThat(result.getEvictedTaskManagers()).hasSize(0);
+        assertThat(blocklistTracker.getAllBlockedTaskManagers()).hasSize(3);
+        assertThat(blocklistTracker.getAllBlockedTaskManagers())
+                .containsExactlyInAnyOrder(
+                        blockedTaskManager2, blockedTaskManager3, blockedTaskManager4);
+        assertThat(blockedTaskManager4.getBlockedType())
+                .isEqualTo(BlocklistContext.BlockedType.PENDING);
+        assertThat(blocklistTracker.getAllBlockedNodes()).hasSize(1);
+        assertThat(blocklistTracker.getAllBlockedNodes().iterator().next().getBlockedType())
+                .isEqualTo(BlocklistContext.BlockedType.EVICT);
+    }
+
+    @Test
     void testAddNewBlockedTaskManagers_taskManagerNotUpgrading() {
         BlockedTaskManager blockedTaskManager1 =
                 new BlockedTaskManager(
@@ -491,7 +569,8 @@ class DefaultBlocklistTrackerTest {
                         "cause1",
                         1L,
                         BlocklistContext.BlockedType.FORBID_ALLOCATE,
-                        false);
+                        false,
+                        true);
         BlockedTaskManager blockedTaskManager2 =
                 new BlockedTaskManager(
                         "node1",
@@ -499,7 +578,8 @@ class DefaultBlocklistTrackerTest {
                         "cause1",
                         2L,
                         BlocklistContext.BlockedType.PENDING,
-                        false);
+                        false,
+                        true);
         BlockedTaskManager blockedTaskManager3 =
                 new BlockedTaskManager(
                         "node1",
@@ -507,7 +587,8 @@ class DefaultBlocklistTrackerTest {
                         "cause1",
                         3L,
                         BlocklistContext.BlockedType.PENDING,
-                        false);
+                        false,
+                        true);
 
         // Set taskmanager evict threshold to 3
         DefaultBlocklistTracker blocklistTracker =
@@ -587,5 +668,85 @@ class DefaultBlocklistTrackerTest {
                 .containsExactlyInAnyOrder(blockedTaskManager1, blockedTaskManager2);
         assertThat(blocklistTracker.getAllBlockedTaskManagerResourceIds())
                 .containsExactlyInAnyOrder(blockedTaskManager3.getResourceId());
+    }
+
+    @Test
+    void testAddNewBlockedTaskManagers_evictAware_minMergeInterval() {
+
+        BlockedTaskManager blockedTaskManager1 =
+                new BlockedTaskManager("node1", new ResourceID("tm1"), "cause1", 1L);
+        BlockedTaskManager blockedTaskManager2 =
+                new BlockedTaskManager("node1", new ResourceID("tm1"), "cause1", 2L);
+        BlockedTaskManager blockedTaskManager3 =
+                new BlockedTaskManager(
+                        "node1",
+                        new ResourceID("tm1"),
+                        "cause1",
+                        3L,
+                        BlocklistContext.BlockedType.EVICT);
+
+        BlockedTaskManager blockedTaskManager4 =
+                new BlockedTaskManager(
+                        "node1",
+                        new ResourceID("tm2"),
+                        "cause1",
+                        3L,
+                        BlocklistContext.BlockedType.EVICT,
+                        true,
+                        false);
+
+        BlockedTaskManager blockedTaskManager5 =
+                new BlockedTaskManager(
+                        "node1",
+                        new ResourceID("tm2"),
+                        "cause1",
+                        6L,
+                        BlocklistContext.BlockedType.FORBID_ALLOCATE,
+                        true,
+                        false);
+
+        BlocklistTracker blocklistTracker =
+                new DefaultBlocklistTracker(
+                        new Configuration()
+                                .set(
+                                        BlocklistOptions.RESOURCE_MIN_MERGE_INTERVAL,
+                                        Duration.ofMillis(2L)));
+
+        // Test min merge interval for blocked taskmanagers.
+        blocklistTracker.addNewBlockedTaskManagers(Collections.singletonList(blockedTaskManager1));
+        assertThat(blocklistTracker.getAllBlockedTaskManagers())
+                .containsExactly(blockedTaskManager1);
+
+        blocklistTracker.addNewBlockedTaskManagers(Collections.singletonList(blockedTaskManager2));
+        assertThat(blocklistTracker.getAllBlockedTaskManagers())
+                .containsExactly(blockedTaskManager1);
+
+        // Test evict aware.
+        BlockedTaskManagerAdditionResult result =
+                blocklistTracker.addNewBlockedTaskManagers(
+                        Collections.singletonList(blockedTaskManager3));
+        assertThat(result.getEvictedTaskManagers()).containsExactly(blockedTaskManager3);
+        assertThat(blocklistTracker.getAllBlockedTaskManagers())
+                .containsExactly(blockedTaskManager3);
+        assertThat(blockedTaskManager3.getBlockedType())
+                .isEqualTo(BlocklistContext.BlockedType.EVICT);
+
+        result =
+                blocklistTracker.addNewBlockedTaskManagers(
+                        Collections.singletonList(blockedTaskManager4));
+        assertThat(result.getEvictedTaskManagers()).isEmpty();
+        assertThat(blocklistTracker.getAllBlockedTaskManagers())
+                .containsExactlyInAnyOrder(blockedTaskManager3, blockedTaskManager4);
+        assertThat(blockedTaskManager4.getBlockedType())
+                .isEqualTo(BlocklistContext.BlockedType.PENDING);
+
+        result =
+                blocklistTracker.addNewBlockedTaskManagers(
+                        Collections.singletonList(blockedTaskManager5));
+        assertThat(result.getEvictedTaskManagers()).isEmpty();
+        assertThat(blocklistTracker.getAllBlockedTaskManagers())
+                .containsExactlyInAnyOrder(blockedTaskManager3, blockedTaskManager5);
+        assertThat(blockedTaskManager5.getBlockedType())
+                .isEqualTo(BlocklistContext.BlockedType.FORBID_ALLOCATE);
     }
 }

@@ -1463,7 +1463,9 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
                                     cause.toString(),
                                     System.currentTimeMillis()
                                             + blocklistTimeoutDuration.toMillis(),
-                                    BlocklistContext.BlockedType.PENDING)));
+                                    BlocklistContext.BlockedType.PENDING,
+                                    true,
+                                    false)));
             closeTaskManagerConnection(resourceID, cause)
                     .ifPresent(ResourceManager.this::stopWorkerIfSupported);
         }
@@ -1642,7 +1644,9 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
                                                     entry.getKey(),
                                                     cause,
                                                     endTimestamp,
-                                                    entry.getValue()))
+                                                    entry.getValue(),
+                                                    false,
+                                                    true))
                             .collect(Collectors.toList()));
         }
 

@@ -516,7 +516,9 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
                                     taskManagerLocation.getResourceID(),
                                     cause,
                                     endTimeStamp,
-                                    BlocklistContext.BlockedType.PENDING));
+                                    BlocklistContext.BlockedType.PENDING,
+                                    true,
+                                    true));
 
                     Optional<TransportException> transportException =
                             ExceptionUtils.findThrowable(error, TransportException.class);
@@ -529,7 +531,9 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
                                         connectionID.getResourceID(),
                                         cause,
                                         endTimeStamp,
-                                        BlocklistContext.BlockedType.PENDING));
+                                        BlocklistContext.BlockedType.PENDING,
+                                        true,
+                                        true));
                     }
 
                     blocklistOperations.addNewBlockedTaskManagers(blockedTaskManagers);

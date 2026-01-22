@@ -632,7 +632,9 @@ public class ActiveResourceManager<WorkerType extends ResourceIDRetrievable>
                                     cause,
                                     System.currentTimeMillis()
                                             + blocklistTimeoutDuration.toMillis(),
-                                    BlocklistContext.BlockedType.PENDING)));
+                                    BlocklistContext.BlockedType.PENDING,
+                                    true,
+                                    false)));
         }
     }
 

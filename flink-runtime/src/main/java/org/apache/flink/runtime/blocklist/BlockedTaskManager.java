@@ -41,19 +41,22 @@ public class BlockedTaskManager implements Serializable {
 
     private final boolean shouldUpdateBlocklist;
 
+    private final boolean evictAware;
+
     @VisibleForTesting
     public BlockedTaskManager(
             String nodeId, ResourceID resourceId, String cause, long endTimestamp) {
         this(nodeId, resourceId, cause, endTimestamp, BlocklistContext.BlockedType.FORBID_ALLOCATE);
     }
 
+    @VisibleForTesting
     public BlockedTaskManager(
             String nodeId,
             ResourceID resourceId,
             String cause,
             long endTimestamp,
             BlocklistContext.BlockedType blockedType) {
-        this(nodeId, resourceId, cause, endTimestamp, blockedType, true);
+        this(nodeId, resourceId, cause, endTimestamp, blockedType, true, true);
     }
 
     public BlockedTaskManager(
@@ -62,13 +65,15 @@ public class BlockedTaskManager implements Serializable {
             String cause,
             long endTimestamp,
             BlocklistContext.BlockedType blockedType,
-            boolean shouldUpdateBlocklist) {
+            boolean shouldUpdateBlocklist,
+            boolean evictAware) {
         this.nodeId = nodeId;
         this.resourceId = resourceId;
         this.cause = cause;
         this.endTimestamp = endTimestamp;
-        this.blockedType = blockedType;
         this.shouldUpdateBlocklist = shouldUpdateBlocklist;
+        this.evictAware = evictAware;
+        this.blockedType = blockedType;
     }
 
     public String getNodeId() {
@@ -99,41 +104,57 @@ public class BlockedTaskManager implements Serializable {
         return shouldUpdateBlocklist;
     }
 
+    public boolean isEvictAware() {
+        return evictAware;
+    }
+
     @Override
-    public boolean equals(Object obj) {
-        if (obj == this) {
-            return true;
-        } else if (obj instanceof BlockedTaskManager) {
-            BlockedTaskManager other = (BlockedTaskManager) obj;
-            return nodeId.equals(other.nodeId)
-                    && resourceId.equals(other.resourceId)
-                    && cause.equals(other.cause)
-                    && endTimestamp == other.endTimestamp
-                    && blockedType == other.blockedType;
-        } else {
+    public boolean equals(Object o) {
+        if (o == null || getClass() != o.getClass()) {
             return false;
         }
+        BlockedTaskManager that = (BlockedTaskManager) o;
+        return endTimestamp == that.endTimestamp
+                && shouldUpdateBlocklist == that.shouldUpdateBlocklist
+                && evictAware == that.evictAware
+                && Objects.equals(nodeId, that.nodeId)
+                && Objects.equals(resourceId, that.resourceId)
+                && Objects.equals(cause, that.cause)
+                && blockedType == that.blockedType;
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(nodeId, resourceId, cause, endTimestamp, blockedType);
+        return Objects.hash(
+                nodeId,
+                resourceId,
+                cause,
+                endTimestamp,
+                blockedType,
+                shouldUpdateBlocklist,
+                evictAware);
     }
 
     @Override
     public String toString() {
         return "BlockedTaskManager{"
-                + "nodeId="
+                + "nodeId='"
                 + nodeId
+                + '\''
                 + ", resourceId="
                 + resourceId
-                + ", cause="
+                + ", cause='"
                 + cause
+                + '\''
                 + ", endTimestamp="
                 + endTimestamp
                 + ", blockedType="
                 + blockedType
-                + "}";
+                + ", shouldUpdateBlocklist="
+                + shouldUpdateBlocklist
+                + ", evictAware="
+                + evictAware
+                + '}';
     }
 
     public String toStringWithoutCause() {

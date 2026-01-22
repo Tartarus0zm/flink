@@ -102,4 +102,12 @@ public class BlocklistOptions {
                     .intType()
                     .defaultValue(2)
                     .withDescription("The threshold of evict task on taskmanager.");
+
+    /** The max number of evict taskmanager in blocklist. */
+    @Documentation.Section(Documentation.Sections.EXPERT_SCHEDULING)
+    public static final ConfigOption<Integer> TASKMANAGER_EVICT_MAX_NUMBER =
+            key("blocklist.taskmanager.evict.max-number")
+                    .intType()
+                    .defaultValue(5)
+                    .withDescription("The max number of evict taskmanager in blocklist.");
 }

@@ -2384,7 +2384,9 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
                                     cause.toString(),
                                     System.currentTimeMillis()
                                             + blocklistTimeoutDuration.toMillis(),
-                                    BlocklistContext.BlockedType.PENDING)));
+                                    BlocklistContext.BlockedType.PENDING,
+                                    true,
+                                    false)));
             disconnectTaskManager(resourceID, cause, true);
         }
 
