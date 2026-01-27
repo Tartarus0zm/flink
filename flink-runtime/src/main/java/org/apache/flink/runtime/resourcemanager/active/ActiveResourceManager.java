@@ -371,7 +371,17 @@ public class ActiveResourceManager<WorkerType extends ResourceIDRetrievable>
             int declaredWorkerNumber = resourceDeclaration.getNumNeeded();
 
             final int releaseOrRequestWorkerNumber =
-                    totalWorkerCounter.getNum(workerResourceSpec) - declaredWorkerNumber;
+                    totalWorkerCounter.getNum(workerResourceSpec)
+                            - declaredWorkerNumber
+                            - resourceDeclaration.getUnwantedWorkers().size();
+
+            // release unwanted workers.
+            log.info(
+                    "Release {} unwanted workers.",
+                    resourceDeclaration.getUnwantedWorkers().size());
+            releaseUnWantedResources(
+                    resourceDeclaration.getUnwantedWorkers(),
+                    resourceDeclaration.getUnwantedWorkers().size());
 
             if (releaseOrRequestWorkerNumber > 0) {
                 log.info(
@@ -380,13 +390,7 @@ public class ActiveResourceManager<WorkerType extends ResourceIDRetrievable>
                         totalWorkerCounter.getNum(workerResourceSpec),
                         declaredWorkerNumber);
 
-                // release unwanted workers.
-                int remainingReleasingWorkerNumber =
-                        releaseUnWantedResources(
-                                resourceDeclaration.getUnwantedWorkers(),
-                                releaseOrRequestWorkerNumber);
-
-                if (delayReleaseResource && remainingReleasingWorkerNumber > 0) {
+                if (delayReleaseResource) {
                     log.info(
                             "Delay release resource after {} ms to checkResourceDeclarations again",
                             delayReleaseResourceTimeout.toMillis());
@@ -400,12 +404,9 @@ public class ActiveResourceManager<WorkerType extends ResourceIDRetrievable>
                     return;
                 }
 
-                if (remainingReleasingWorkerNumber > 0) {
-                    // release not allocated workers
-                    remainingReleasingWorkerNumber =
-                            releaseUnallocatedWorkers(
-                                    workerResourceSpec, remainingReleasingWorkerNumber);
-                }
+                // release not allocated workers
+                int remainingReleasingWorkerNumber =
+                        releaseUnallocatedWorkers(workerResourceSpec, releaseOrRequestWorkerNumber);
 
                 if (remainingReleasingWorkerNumber > 0) {
                     // release starting workers
