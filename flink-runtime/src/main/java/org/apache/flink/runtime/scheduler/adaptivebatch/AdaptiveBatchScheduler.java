@@ -21,7 +21,6 @@ package org.apache.flink.runtime.scheduler.adaptivebatch;
 
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.ExecutionConfig;
-import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.BatchExecutionOptions;
@@ -32,12 +31,10 @@ import org.apache.flink.runtime.JobException;
 import org.apache.flink.runtime.blocklist.BlocklistOperations;
 import org.apache.flink.runtime.checkpoint.CheckpointRecoveryFactory;
 import org.apache.flink.runtime.checkpoint.CheckpointsCleaner;
-import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
 import org.apache.flink.runtime.execution.ExecutionState;
 import org.apache.flink.runtime.execution.SuppressRestartsException;
 import org.apache.flink.runtime.executiongraph.Execution;
-import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.executiongraph.ExecutionGraph;
 import org.apache.flink.runtime.executiongraph.ExecutionJobVertex;
 import org.apache.flink.runtime.executiongraph.ExecutionVertex;
@@ -983,13 +980,7 @@ public class AdaptiveBatchScheduler extends DefaultScheduler {
         }
 
         @Override
-        public void onTasksMissing(Set<ExecutionVertexID> tasksMissing) {
-            throw new UnsupportedOperationException("Not implemented yet.");
-        }
-
-        @Override
-        public void onTasksUnknown(
-                JobID jobID, Map<ResourceID, Set<ExecutionAttemptID>> unknownTasks) {
+        public void onTasksReconcileFailed() {
             throw new UnsupportedOperationException("Not implemented yet.");
         }
 

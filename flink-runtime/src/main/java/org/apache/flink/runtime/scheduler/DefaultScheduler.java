@@ -74,7 +74,6 @@ import org.apache.flink.runtime.scheduler.strategy.SchedulingStrategyFactory;
 import org.apache.flink.runtime.scheduler.strategy.SchedulingTopology;
 import org.apache.flink.runtime.shuffle.ShuffleMaster;
 import org.apache.flink.runtime.taskexecutor.TaskExecutionInfo;
-import org.apache.flink.runtime.taskmanager.TaskExecutionState;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
 import org.apache.flink.runtime.update.TaskManagerReservationInfo;
 import org.apache.flink.runtime.util.ResourceCounter;
@@ -1097,53 +1096,11 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
         }
 
         @Override
-        public void onTasksMissing(Set<ExecutionVertexID> tasksMissing) {
-            log.debug(
-                    "Fail missing tasks {} due to timeout occurred during fetching them.",
-                    tasksMissing);
-            getExecutionGraph()
-                    .getVerticesTopologically()
-                    .forEach(
-                            executionJobVertex -> {
-                                tasksMissing.stream()
-                                        .filter(
-                                                task ->
-                                                        task.getJobVertexId()
-                                                                .equals(
-                                                                        executionJobVertex
-                                                                                .getJobVertexId()))
-                                        .forEach(
-                                                task -> {
-                                                    List<Execution> executions =
-                                                            getExecutionGraph()
-                                                                    .getRegisteredExecutions()
-                                                                    .values().stream()
-                                                                    .filter(
-                                                                            e ->
-                                                                                    e.getVertex()
-                                                                                            .getID()
-                                                                                            .equals(
-                                                                                                    task))
-                                                                    .collect(Collectors.toList());
-                                                    for (Execution execution : executions) {
-                                                        updateTaskExecutionState(
-                                                                new TaskExecutionState(
-                                                                        execution.getAttemptId(),
-                                                                        ExecutionState.FAILED,
-                                                                        new FlinkException(
-                                                                                String.format(
-                                                                                        "Execution %s can't be recovered in master recovery, fail it to reschedule.",
-                                                                                        execution
-                                                                                                .getAttemptId()))));
-                                                    }
-                                                });
-                            });
-        }
-
-        @Override
-        public void onTasksUnknown(
-                JobID jobID, Map<ResourceID, Set<ExecutionAttemptID>> unknownTasks) {
-            getShuffleMaster().onTasksUnknown(jobID, unknownTasks);
+        public void onTasksReconcileFailed() {
+            log.info("Task reconciliation failed during JM recovery, triggering global failover.");
+            handleGlobalFailure(
+                    new FlinkException(
+                            "Recover failed from JM failover because tasks cannot be reconciled."));
         }
 
         @Override

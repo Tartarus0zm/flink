@@ -20,7 +20,6 @@ package org.apache.flink.runtime.shuffle;
 
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.configuration.MemorySize;
-import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.jobmaster.LogicalSlot;
@@ -192,17 +191,6 @@ public interface ShuffleMaster<T extends ShuffleDescriptor> extends AutoCloseabl
      */
     default Map<ExecutionVertexID, LogicalSlot> recoverSlots(
             JobID jobId, Collection<TaskExecutionInfo> taskExecutionInfos) {
-        throw new UnsupportedOperationException("Not implemented yet.");
-    }
-
-    /**
-     * Handle unknown tasks on TaskManagers in master failure recovering.
-     *
-     * @param jobId identifier of a job
-     * @param unknownTasks unknown tasks on TaskManagers.
-     */
-    default void onTasksUnknown(
-            JobID jobId, Map<ResourceID, Set<ExecutionAttemptID>> unknownTasks) {
         throw new UnsupportedOperationException("Not implemented yet.");
     }
 }

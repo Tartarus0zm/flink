@@ -461,20 +461,6 @@ public class DefaultJobRecoveryHandler implements JobRecoveryHandler, JobEventRe
                                         }
                                     });
 
-                    // remove tasks with un-recoverable coordinator from toRecover list
-                    tasksToRecover.stream()
-                            .filter(
-                                    task ->
-                                            jobVerticesWithUnRecoverableCoordinators.contains(
-                                                    task.getExecutionAttemptID()
-                                                            .getExecutionVertexId()
-                                                            .getJobVertexId()))
-                            .collect(Collectors.toList())
-                            .forEach(
-                                    task ->
-                                            updateRecoveredTasks(
-                                                    task, tasksUnknown, tasksToRecover));
-
                     // to recover enumerator list
                     List<TaskExecutionInfo> tasksToRecoverCoordinators =
                             new ArrayList<>(tasksToRecover);
@@ -525,14 +511,16 @@ public class DefaultJobRecoveryHandler implements JobRecoveryHandler, JobEventRe
                     }
 
                     // step4: handle missed and unknown executions
-                    if (!reconcileResult.tasksMissing.isEmpty()) {
+                    if (!tasksUnknown.isEmpty()
+                            || !jobVerticesWithUnRecoverableCoordinators.isEmpty()) {
+                        log.info(
+                                "Recover failed from JM failover due to unknown tasks {} or unrecoverable coordinators {}",
+                                tasksUnknown,
+                                jobVerticesWithUnRecoverableCoordinators);
+                        context.onTasksReconcileFailed();
+                    } else if (!reconcileResult.tasksMissing.isEmpty()) {
                         log.info("Start to handle missing tasks {}", reconcileResult.tasksMissing);
-                        context.onTasksMissing(reconcileResult.tasksMissing);
-                    }
-                    if (!tasksUnknown.isEmpty()) {
-                        log.info("Start to handle unknown tasks {}", tasksUnknown);
-                        context.onTasksUnknown(
-                                context.getExecutionGraph().getJobID(), tasksUnknown);
+                        context.onTasksReconcileFailed();
                     }
                 },
                 context.getMainThreadExecutor());

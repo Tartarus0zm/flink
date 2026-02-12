@@ -25,6 +25,7 @@ import org.apache.flink.api.connector.source.ReaderOutput;
 import org.apache.flink.api.connector.source.SourceEvent;
 import org.apache.flink.api.connector.source.SourceReader;
 import org.apache.flink.api.connector.source.SourceReaderContext;
+import org.apache.flink.api.connector.source.SplitsAssignment;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.GlobalConfiguration;
 import org.apache.flink.configuration.KwaiKafkaOptions;
@@ -565,5 +566,15 @@ public class DynamicKafkaSourceReader<T> implements SourceReader<T, DynamicKafka
     @VisibleForTesting
     public boolean isActivelyConsumingSplits() {
         return isActivelyConsumingSplits;
+    }
+
+    @Override
+    public Map<String, SplitsAssignment.SplitAssignmentStatus> getStatedSplits() {
+        final Map<String, SplitsAssignment.SplitAssignmentStatus> statedSplits = new HashMap<>();
+        clusterReaderMap.forEach(
+                (cluster, sourceReader) -> {
+                    statedSplits.putAll(sourceReader.getStatedSplits());
+                });
+        return statedSplits;
     }
 }

@@ -1592,26 +1592,6 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
     }
 
     @Override
-    public void onTasksUnknown(Map<ResourceID, Set<ExecutionAttemptID>> unknownTasks) {
-        unknownTasks.forEach(
-                (taskManagerId, tasks) -> {
-                    log.debug(
-                            "Canceling unknown tasks {} on task executor {} due to unable to recover them correctly.",
-                            tasks,
-                            taskManagerId);
-                    for (ExecutionAttemptID executionAttemptId : tasks) {
-                        TaskManagerRegistration taskManagerRegistration =
-                                registeredTaskManagers.get(taskManagerId);
-                        if (taskManagerRegistration != null) {
-                            taskManagerRegistration
-                                    .getTaskExecutorGateway()
-                                    .cancelTask(executionAttemptId, rpcTimeout);
-                        }
-                    }
-                });
-    }
-
-    @Override
     public Map<OperatorID, Boolean> getCoordinatorRecoverableMap() {
         return schedulerNG.getCoordinatorRecoverableMap();
     }

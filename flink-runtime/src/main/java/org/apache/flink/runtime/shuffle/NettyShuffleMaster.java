@@ -22,8 +22,6 @@ import org.apache.flink.api.common.JobID;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.MemorySize;
 import org.apache.flink.configuration.NettyShuffleEnvironmentOptions;
-import org.apache.flink.runtime.clusterframework.types.ResourceID;
-import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.io.network.partition.hybrid.tiered.shuffle.TieredInternalShuffleMaster;
 import org.apache.flink.runtime.jobmaster.LogicalSlot;
@@ -228,10 +226,5 @@ public class NettyShuffleMaster implements ShuffleMaster<NettyShuffleDescriptor>
     public Map<ExecutionVertexID, LogicalSlot> recoverSlots(
             JobID jobId, Collection<TaskExecutionInfo> taskExecutionInfos) {
         return checkNotNull(jobShuffleContexts.get(jobId)).recoverSlots(taskExecutionInfos);
-    }
-
-    @Override
-    public void onTasksUnknown(JobID jobId, Map<ResourceID, Set<ExecutionAttemptID>> unknownTasks) {
-        checkNotNull(jobShuffleContexts.get(jobId)).onTasksUnknown(unknownTasks);
     }
 }

@@ -19,7 +19,6 @@
 package org.apache.flink.runtime.shuffle;
 
 import org.apache.flink.api.common.JobID;
-import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.jobmaster.LogicalSlot;
@@ -87,11 +86,4 @@ public interface JobShuffleContext {
      */
     Map<ExecutionVertexID, LogicalSlot> recoverSlots(
             Collection<TaskExecutionInfo> taskExecutionInfos);
-
-    /**
-     * Handle unknown tasks on TaskManagers in master failure recovering.
-     *
-     * @param unknownTasks unknown tasks on TaskManagers.
-     */
-    void onTasksUnknown(Map<ResourceID, Set<ExecutionAttemptID>> unknownTasks);
 }

@@ -460,15 +460,6 @@ public interface JobMasterGateway
         throw new UnsupportedOperationException("Not implemented yet.");
     }
 
-    /**
-     * Handle unknown tasks on TaskManagers in master failure recovering.
-     *
-     * @param unknownTasks unknown tasks on TaskManagers.
-     */
-    default void onTasksUnknown(Map<ResourceID, Set<ExecutionAttemptID>> unknownTasks) {
-        throw new UnsupportedOperationException("Not implemented yet.");
-    }
-
     default Map<OperatorID, Boolean> getCoordinatorRecoverableMap() {
         throw new UnsupportedOperationException("Not implemented yet.");
     }

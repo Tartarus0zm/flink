@@ -18,10 +18,7 @@
 
 package org.apache.flink.runtime.scheduler;
 
-import org.apache.flink.api.common.JobID;
-import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.concurrent.ComponentMainThreadExecutor;
-import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.executiongraph.ExecutionGraph;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
@@ -103,19 +100,19 @@ public interface JobRecoveryContext {
             Throwable cause, long timestamp, CompletableFuture<Map<String, String>> failureLabels);
 
     /**
-     * Handle missing tasks when in master failure recovery.
+     * Handle the failure of task reconciliation during master failure recovery.
      *
-     * @param tasksMissing list of missing tasks
-     */
-    void onTasksMissing(Set<ExecutionVertexID> tasksMissing);
-
-    /**
-     * Handle unknown tasks when in master failure recovery.
+     * <p>This method is called when the scheduler cannot safely reconcile task states during JM
+     * failover. This includes cases where:
      *
-     * @param jobID the job identifier of a job.
-     * @param unknownTasks list of unknown tasks grouped by TaskManager
+     * <ul>
+     *   <li>Tasks are missing and cannot be recovered
+     *   <li>Tasks are in unknown state and cannot be reconciled
+     * </ul>
+     *
+     * <p>Both cases should trigger a global failover to ensure job consistency.
      */
-    void onTasksUnknown(JobID jobID, Map<ResourceID, Set<ExecutionAttemptID>> unknownTasks);
+    void onTasksReconcileFailed();
 
     /**
      * Recover regions scheduled in master failure recovering.
