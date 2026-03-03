@@ -339,7 +339,7 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
 
         if (nodeReportTimes >= getReportThresholdOfNode(BlocklistContext.BlockedType.EVICT)) {
             blockedNode.setBlockedType(BlocklistContext.BlockedType.EVICT);
-            blockedNode.setEndTimestamp(System.currentTimeMillis() + timeoutOfEvicted);
+            blockedNode.setEndTimestamp(blockedTaskManager.getEndTimestamp() + timeoutOfEvicted);
         } else if (nodeReportTimes
                 >= getReportThresholdOfNode(BlocklistContext.BlockedType.FORBID_REQUEST)) {
             blockedNode.setBlockedType(BlocklistContext.BlockedType.FORBID_REQUEST);
