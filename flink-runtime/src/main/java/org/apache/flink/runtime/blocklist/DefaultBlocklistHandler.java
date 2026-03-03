@@ -103,13 +103,12 @@ public class DefaultBlocklistHandler implements BlocklistHandler, AutoCloseable 
                         allBlockedNodes);
             } else {
                 log.info(
-                        "Remove {} timeout blocked nodes {}. Total {} blocked nodes currently {}.",
+                        "Remove {} timeout blocked nodes {}. Total {} blocked nodes currently.",
                         removedNodes.size(),
                         removedNodes.stream()
                                 .map(BlockedNode::getNodeId)
                                 .collect(Collectors.toList()),
-                        allBlockedNodes.size(),
-                        blocklistTracker.getAllBlockedNodeIds());
+                        allBlockedNodes.size());
             }
             blocklistContext.unblockResources(removedNodes);
         }
@@ -138,15 +137,13 @@ public class DefaultBlocklistHandler implements BlocklistHandler, AutoCloseable 
                         allBlockedNodes);
             } else {
                 log.info(
-                        "Remove {} timeout blocked taskmanagers {}. Total {} blocked taskmanagers currently {}. Total {} blocked nodes currently {}",
+                        "Remove {} timeout blocked taskmanagers {}. Total {} blocked taskmanagers currently. Total {} blocked nodes currently",
                         removedTimeoutTaskManagers.size(),
                         removedTimeoutTaskManagers.stream()
                                 .map(BlockedTaskManager::getResourceId)
                                 .collect(Collectors.toList()),
                         allBlockedTaskManagers.size(),
-                        blocklistTracker.getAllBlockedTaskManagerResourceIds(),
-                        allBlockedNodes.size(),
-                        blocklistTracker.getAllBlockedNodeIds());
+                        allBlockedNodes.size());
             }
 
             blocklistContext.unblockTaskManagers(removedTimeoutTaskManagers);
@@ -263,14 +260,25 @@ public class DefaultBlocklistHandler implements BlocklistHandler, AutoCloseable 
                                 + " Total {} blocked nodes currently, details: {}.",
                         allAddedTaskManagers.size(),
                         allAddedTaskManagers.stream()
-                                .map(BlockedTaskManager::getResourceId)
+                                .map(BlockedTaskManager::toString)
                                 .collect(Collectors.toList()),
                         allBlockedTaskManagers.size(),
                         allBlockedTaskManagers.stream()
+                                .filter(
+                                        blockedTaskManager ->
+                                                BlocklistContext.BlockedType
+                                                        .isForbidAllocateResource(
+                                                                blockedTaskManager
+                                                                        .getBlockedType()))
                                 .map(BlockedTaskManager::toStringWithoutCause)
                                 .collect(Collectors.toList()),
                         allBlockedNodes.size(),
                         allBlockedNodes.stream()
+                                .filter(
+                                        blockedNode ->
+                                                BlocklistContext.BlockedType
+                                                        .isForbidRequestResource(
+                                                                blockedNode.getBlockedType()))
                                 .map(BlockedNode::toStringWithoutCause)
                                 .collect(Collectors.toList()));
             }
