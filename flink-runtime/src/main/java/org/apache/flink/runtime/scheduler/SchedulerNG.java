@@ -132,8 +132,10 @@ public interface SchedulerNG extends GlobalFailureHandler, AutoCloseableAsync {
      * org.apache.flink.runtime.blocklist.BlocklistContext.BlockedType#EVICT}.
      *
      * @param blockedTaskManagerIds blocked taskmanager ids that need to evict
+     * @return A future that completes when all tasks on the blocked task managers are cancelled
      */
-    void evictTasksOnBlockedTaskManager(Collection<ResourceID> blockedTaskManagerIds);
+    CompletableFuture<?> evictTasksOnBlockedTaskManager(
+            Collection<ResourceID> blockedTaskManagerIds);
 
     /** Operate if all tasks are in running or finished state. */
     default void operateIfAllTasksRunningOrFinished() {

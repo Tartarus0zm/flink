@@ -2490,11 +2490,13 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
                     });
 
             // Evict tasks on blocked resources whose blocked type is EVICT
-            schedulerNG.evictTasksOnBlockedTaskManager(
+            Collection<ResourceID> evictTaskManagers =
                     getBlockedTaskManagerIdsFromBlockedNodes(
                             blockedNodes,
                             blockedNode ->
-                                    BlockedType.isEvictResource(blockedNode.getBlockedType())));
+                                    BlockedType.isEvictResource(blockedNode.getBlockedType()));
+
+            evictAndStopTaskManagers(evictTaskManagers);
         }
 
         private Collection<ResourceID> getBlockedTaskManagerIdsFromBlockedNodes(
@@ -2534,12 +2536,14 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
                         slotPoolService.releaseFreeSlotsOnTaskManager(taskManagerId, cause);
                     });
 
-            schedulerNG.evictTasksOnBlockedTaskManager(
+            Collection<ResourceID> evictTaskManagers =
                     getBlockedTaskManagerIdsFromBlockedTaskManagers(
                             blockedTaskManagers,
                             blockedTaskManager ->
                                     BlockedType.isEvictResource(
-                                            blockedTaskManager.getBlockedType())));
+                                            blockedTaskManager.getBlockedType()));
+
+            evictAndStopTaskManagers(evictTaskManagers);
         }
 
         private Collection<ResourceID> getBlockedTaskManagerIdsFromBlockedTaskManagers(
@@ -2554,5 +2558,59 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
 
         @Override
         public void unblockTaskManagers(Collection<BlockedTaskManager> unblockedTaskManagers) {}
+
+        /**
+         * Evict tasks on the given TaskManagers and stop them after cancellation completes.
+         *
+         * @param evictTaskManagers the TaskManagers to evict and stop
+         */
+        private void evictAndStopTaskManagers(Collection<ResourceID> evictTaskManagers) {
+            if (evictTaskManagers.isEmpty()) {
+                return;
+            }
+
+            // Add null check to prevent NPE if schedulerNG returns null
+            CompletableFuture<?> cancelFuture =
+                    schedulerNG.evictTasksOnBlockedTaskManager(evictTaskManagers);
+            if (cancelFuture == null) {
+                log.warn(
+                        "Scheduler returned null future for evicting tasks on TaskManagers {}",
+                        evictTaskManagers);
+                cancelFuture = CompletableFuture.completedFuture(null);
+            }
+
+            // Wait for cancel completion, then stop TaskManagers
+            cancelFuture.whenCompleteAsync(
+                    (result, throwable) -> {
+                        if (throwable != null) {
+                            log.warn(
+                                    "Cancel tasks failed when evicting TaskManagers {}",
+                                    evictTaskManagers,
+                                    throwable);
+                        }
+                        releaseTaskManagers(evictTaskManagers);
+                    },
+                    getMainThreadExecutor());
+        }
+
+        private void releaseTaskManagers(Collection<ResourceID> taskManagers) {
+            if (taskManagers == null || taskManagers.isEmpty()) {
+                return;
+            }
+
+            log.info("Stopping {} evicted TaskManagers: {}", taskManagers.size(), taskManagers);
+
+            if (establishedResourceManagerConnection != null) {
+                Exception cause =
+                        new FlinkRuntimeException("TaskManagers are evicted from blocklist");
+                establishedResourceManagerConnection
+                        .getResourceManagerGateway()
+                        .releaseTaskManagers(taskManagers, cause);
+            } else {
+                log.warn(
+                        "Cannot find a resourceManagerGateway to release evicted TaskManagers: {}",
+                        taskManagers);
+            }
+        }
     }
 }

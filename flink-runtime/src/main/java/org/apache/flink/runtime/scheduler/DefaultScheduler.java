@@ -595,12 +595,13 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
         }
     }
 
-    protected void restartTasksWithDelay(final FailureHandlingResult failureHandlingResult) {
+    protected CompletableFuture<?> restartTasksWithDelay(
+            final FailureHandlingResult failureHandlingResult) {
         if (!failureHandlingResult.canRestart()) {
             log.warn(
                     "The failure handling result was not restartable.",
                     failureHandlingResult.getError());
-            return;
+            return CompletableFuture.completedFuture(null);
         }
 
         final Set<ExecutionVertexID> verticesToRestart =
@@ -643,6 +644,8 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
                                         getMainThreadExecutor())),
                 failureHandlingResult.getRestartDelayMS(),
                 TimeUnit.MILLISECONDS);
+
+        return cancelFuture;
     }
 
     protected FailureHandlingResultSnapshot createFailureHandlingResultSnapshot(
@@ -744,9 +747,9 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
         return getExecutionVertex(executionVertexId).getCurrentExecutionAttempt();
     }
 
-    public void evictTasksOnBlockedTaskManager(Collection<ResourceID> resourceIds) {
+    public CompletableFuture<?> evictTasksOnBlockedTaskManager(Collection<ResourceID> resourceIds) {
         if (CollectionUtil.isNullOrEmpty(resourceIds)) {
-            return;
+            return CompletableFuture.completedFuture(null);
         }
 
         Set<ExecutionVertexID> executionsToRestart = new HashSet<>();
@@ -768,10 +771,11 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 
         if (CollectionUtil.isNullOrEmpty(executionsToRestart)) {
             log.info("Not found executions to evict on blocked resourceIds {}", resourceIds);
-            return;
+            return CompletableFuture.completedFuture(null);
         }
 
-        restartTasksWithDelay(
+        // restartTasksWithDelay will handle cancel and return the cancel future
+        return restartTasksWithDelay(
                 executionFailureHandler.buildFailureHandlingResultWithTasks(
                         executionsToRestart,
                         new FlinkException(

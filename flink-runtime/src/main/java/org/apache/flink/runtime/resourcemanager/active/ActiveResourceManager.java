@@ -350,6 +350,9 @@ public class ActiveResourceManager<WorkerType extends ResourceIDRetrievable>
     @Override
     public CompletableFuture<Acknowledge> releaseTaskManagers(
             Collection<ResourceID> releaseTaskManagers, Exception cause) {
+        // TEMP check. ensure called in main thread
+        getMainThreadExecutor().assertRunningInMainThread();
+
         checkNotNull(releaseTaskManagers);
         if (releaseTaskManagers.isEmpty()) {
             log.info("No need to release taskManagers on resourceManager.");

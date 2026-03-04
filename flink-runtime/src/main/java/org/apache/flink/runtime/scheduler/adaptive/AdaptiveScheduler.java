@@ -870,7 +870,8 @@ public class AdaptiveScheduler
     }
 
     @Override
-    public void evictTasksOnBlockedTaskManager(Collection<ResourceID> blockedTaskManagerIds) {
+    public CompletableFuture<?> evictTasksOnBlockedTaskManager(
+            Collection<ResourceID> blockedTaskManagerIds) {
         throw new UnsupportedOperationException(
                 "Adaptive scheduler do not support evict tasks on blocked taskmanager");
     }

@@ -632,7 +632,7 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
         executionGraph.setLastRestartingTimestamp();
     }
 
-    protected abstract void restartTasksWithDelay(
+    protected abstract CompletableFuture<?> restartTasksWithDelay(
             final FailureHandlingResult failureHandlingResult);
 
     protected MarkPartitionFinishedStrategy getMarkPartitionFinishedStrategy() {

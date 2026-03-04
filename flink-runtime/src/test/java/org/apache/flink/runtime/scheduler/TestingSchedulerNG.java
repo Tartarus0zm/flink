@@ -86,7 +86,8 @@ public class TestingSchedulerNG implements SchedulerNG {
                             Boolean>,
                     JobGreyscaleUpgradeInfos>
             updateJobUpgradeInfoFunction;
-    private final Function<Collection<ResourceID>, Void> evictTasksOnBlockedTaskManagerFunction;
+    private final Function<Collection<ResourceID>, CompletableFuture<?>>
+            evictTasksOnBlockedTaskManagerFunction;
 
     private TestingSchedulerNG(
             CompletableFuture<JobStatus> jobTerminationFuture,
@@ -108,7 +109,8 @@ public class TestingSchedulerNG implements SchedulerNG {
                                     Boolean>,
                             JobGreyscaleUpgradeInfos>
                     updateJobUpgradeInfoFunction,
-            Function<Collection<ResourceID>, Void> evictTasksOnBlockedTaskManagerFunction) {
+            Function<Collection<ResourceID>, CompletableFuture<?>>
+                    evictTasksOnBlockedTaskManagerFunction) {
         this.jobTerminationFuture = jobTerminationFuture;
         this.startSchedulingRunnable = startSchedulingRunnable;
         this.closeAsyncSupplier = closeAsyncSupplier;
@@ -246,8 +248,9 @@ public class TestingSchedulerNG implements SchedulerNG {
     }
 
     @Override
-    public void evictTasksOnBlockedTaskManager(Collection<ResourceID> blockedTaskManagerIds) {
-        evictTasksOnBlockedTaskManagerFunction.apply(blockedTaskManagerIds);
+    public CompletableFuture<?> evictTasksOnBlockedTaskManager(
+            Collection<ResourceID> blockedTaskManagerIds) {
+        return evictTasksOnBlockedTaskManagerFunction.apply(blockedTaskManagerIds);
     }
 
     @Override
@@ -361,10 +364,11 @@ public class TestingSchedulerNG implements SchedulerNG {
                         ignored -> {
                             throw new UnsupportedOperationException("Not supported.");
                         };
-        private Function<Collection<ResourceID>, Void> evictTasksOnBlockedTaskManagerFunction =
-                ignored -> {
-                    throw new UnsupportedOperationException("Not supported.");
-                };
+        private Function<Collection<ResourceID>, CompletableFuture<?>>
+                evictTasksOnBlockedTaskManagerFunction =
+                        ignored -> {
+                            throw new UnsupportedOperationException("Not supported.");
+                        };
 
         public Builder setJobTerminationFuture(CompletableFuture<JobStatus> jobTerminationFuture) {
             this.jobTerminationFuture = jobTerminationFuture;
@@ -428,7 +432,8 @@ public class TestingSchedulerNG implements SchedulerNG {
         }
 
         public Builder setEvictTasksOnBlockedTaskManagerFunction(
-                Function<Collection<ResourceID>, Void> evictTasksOnBlockedTaskManagerFunction) {
+                Function<Collection<ResourceID>, CompletableFuture<?>>
+                        evictTasksOnBlockedTaskManagerFunction) {
             this.evictTasksOnBlockedTaskManagerFunction = evictTasksOnBlockedTaskManagerFunction;
             return this;
         }
