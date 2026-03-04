@@ -56,6 +56,8 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
 
     private final long timeoutOfEvicted;
 
+    private final long taskManagerEvictAdditionalTimeout;
+
     private final int nodeForbidRequestThreshold;
     private final int nodeEvictThreshold;
 
@@ -78,6 +80,8 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
         this.minMergeInterval =
                 configuration.get(BlocklistOptions.RESOURCE_MIN_MERGE_INTERVAL).toMillis();
         this.timeoutOfEvicted = configuration.get(BlocklistOptions.NODE_EVICT_TIMEOUT).toMillis();
+        this.taskManagerEvictAdditionalTimeout =
+                configuration.get(BlocklistOptions.TASKMANAGER_EVICT_ADDITIONAL_TIMEOUT).toMillis();
         this.nodeForbidRequestThreshold =
                 configuration.get(BlocklistOptions.NODE_FORBID_REQUEST_THRESHOLD);
         this.nodeEvictThreshold = configuration.get(BlocklistOptions.NODE_EVICT_THRESHOLD);
@@ -269,6 +273,9 @@ public class DefaultBlocklistTracker implements BlocklistTracker {
                                 existedTaskManager == null
                                         ? null
                                         : existedTaskManager.getBlockedType())) {
+                    // Extend timeout for evicted task manager
+                    taskManager.setEndTimestamp(
+                            taskManager.getEndTimestamp() + taskManagerEvictAdditionalTimeout);
                     evictedTaskManagers.put(resourceId, taskManager);
                 }
             }

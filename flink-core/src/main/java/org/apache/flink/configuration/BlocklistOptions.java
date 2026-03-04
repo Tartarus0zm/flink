@@ -65,10 +65,19 @@ public class BlocklistOptions {
     /** The timeout to remove node from blocklist. */
     @Documentation.Section(Documentation.Sections.EXPERT_SCHEDULING)
     public static final ConfigOption<Duration> NODE_EVICT_TIMEOUT =
-            key("blocklist.node.evict.timeout")
+            key("blocklist.node.evict.additional-timeout")
                     .durationType()
-                    .defaultValue(Duration.ofMinutes(30))
+                    .defaultValue(Duration.ofMinutes(15))
                     .withDescription("The timeout to remove node from blocklist.");
+
+    /** The additional timeout for evicted task manager to extend its timeout duration. */
+    @Documentation.Section(Documentation.Sections.EXPERT_SCHEDULING)
+    public static final ConfigOption<Duration> TASKMANAGER_EVICT_ADDITIONAL_TIMEOUT =
+            key("blocklist.taskmanager.evict.additional-timeout")
+                    .durationType()
+                    .defaultValue(Duration.ofMinutes(10))
+                    .withDescription(
+                            "The additional timeout for evicted task manager to extend its timeout duration.");
 
     /** The threshold of forbid request new resource on blocked node. */
     @Documentation.Section(Documentation.Sections.EXPERT_SCHEDULING)

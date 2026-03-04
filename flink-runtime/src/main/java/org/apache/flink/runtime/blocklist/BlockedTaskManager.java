@@ -35,7 +35,7 @@ public class BlockedTaskManager implements Serializable {
 
     private final String cause;
 
-    private final long endTimestamp;
+    private long endTimestamp;
 
     private BlocklistContext.BlockedType blockedType;
 
@@ -98,6 +98,10 @@ public class BlockedTaskManager implements Serializable {
 
     public void setBlockedType(BlocklistContext.BlockedType blockedType) {
         this.blockedType = blockedType;
+    }
+
+    public void setEndTimestamp(long endTimestamp) {
+        this.endTimestamp = endTimestamp;
     }
 
     public boolean shouldUpdateBlocklist() {
