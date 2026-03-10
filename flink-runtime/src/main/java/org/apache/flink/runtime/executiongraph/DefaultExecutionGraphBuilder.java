@@ -191,8 +191,6 @@ public class DefaultExecutionGraphBuilder {
                         taskDeploymentDescriptorFactory,
                         jobGreyscaleUpgradeInfos,
                         jobGraph.isApproximateLocalRecoveryEnabled());
-        // init exception sender
-        executionGraph.generateExceptionSender(jobManagerConfig);
         // set the basic properties
 
         try {

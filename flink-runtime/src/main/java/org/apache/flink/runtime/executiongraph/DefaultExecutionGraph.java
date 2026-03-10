@@ -27,12 +27,10 @@ import org.apache.flink.api.common.accumulators.Accumulator;
 import org.apache.flink.api.common.accumulators.AccumulatorHelper;
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.Configuration;
-import org.apache.flink.configuration.KwaiOptions;
 import org.apache.flink.core.execution.JobStatusHook;
 import org.apache.flink.metrics.Counter;
 import org.apache.flink.metrics.SimpleCounter;
 import org.apache.flink.runtime.JobException;
-import org.apache.flink.runtime.JobExceptionInfo;
 import org.apache.flink.runtime.accumulators.AccumulatorSnapshot;
 import org.apache.flink.runtime.accumulators.StringifiedAccumulatorResult;
 import org.apache.flink.runtime.blob.BlobWriter;
@@ -84,15 +82,12 @@ import org.apache.flink.runtime.state.CheckpointStorage;
 import org.apache.flink.runtime.state.StateBackend;
 import org.apache.flink.runtime.state.StateBackendLoader;
 import org.apache.flink.runtime.taskmanager.DispatcherThreadFactory;
-import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
-import org.apache.flink.runtime.util.KafkaJobExceptionSender;
 import org.apache.flink.util.CollectionUtil;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.IterableUtils;
 import org.apache.flink.util.OptionalFailure;
 import org.apache.flink.util.SerializedValue;
-import org.apache.flink.util.StringUtils;
 import org.apache.flink.util.TernaryBoolean;
 import org.apache.flink.util.concurrent.FutureUtils;
 import org.apache.flink.util.concurrent.ScheduledExecutorServiceAdapter;
@@ -308,9 +303,6 @@ public class DefaultExecutionGraph implements ExecutionGraph, InternalExecutionG
 
     private final boolean isApproximateLocalRecoveryEnabled;
 
-    private KafkaJobExceptionSender exceptionSender;
-    private final JobExceptionInfo jobFailureInfo;
-
     /** Job first running timestamp. */
     private long firstRunningTimestamp = -1;
 
@@ -424,32 +416,12 @@ public class DefaultExecutionGraph implements ExecutionGraph, InternalExecutionG
 
         this.jobGreyscaleUpgradeInfos = jobGreyscaleUpgradeInfos;
 
-        this.jobFailureInfo = new JobExceptionInfo(jobInformation.getJobId().toHexString());
-
         LOG.info(
                 "Created execution graph {} for job {}.",
                 executionGraphId,
                 jobInformation.getJobId());
         // Trigger hook onCreated
         notifyJobStatusHooks(state, null);
-    }
-
-    // TODO: Get the bootstraps from rest and use dynamic kafka client for cluster change.
-    public void generateExceptionSender(Configuration flinkConfig) {
-        String bootstrapServers =
-                flinkConfig.getString(KwaiOptions.EXCEPTION_SENDER_BOOTSTRAP_SERVERS);
-        String topic = flinkConfig.getString(KwaiOptions.EXCEPTION_SENDER_TOPIC);
-        if (!StringUtils.isNullOrWhitespaceOnly(bootstrapServers)
-                && !StringUtils.isNullOrWhitespaceOnly(topic)) {
-            this.exceptionSender = new KafkaJobExceptionSender(bootstrapServers, topic);
-        } else {
-            LOG.warn(
-                    "The {} is {} and {} is {}. They should be valid values, or we can not send failures.",
-                    KwaiOptions.EXCEPTION_SENDER_BOOTSTRAP_SERVERS.key(),
-                    bootstrapServers,
-                    KwaiOptions.EXCEPTION_SENDER_TOPIC.key(),
-                    topic);
-        }
     }
 
     @Override
@@ -1799,30 +1771,7 @@ public class DefaultExecutionGraph implements ExecutionGraph, InternalExecutionG
             @Nullable Throwable error) {
         executionStateUpdateListener.onStateUpdate(
                 execution.getAttemptId(), previousState, newExecutionState);
-        if (newExecutionState == ExecutionState.FAILED) {
-            sendJobExceptionInfo(execution, error);
-        }
-    }
-
-    private void sendJobExceptionInfo(Execution execution, Throwable exception) {
-        if (exceptionSender != null) {
-            TaskManagerLocation taskManagerLocation = execution.getAssignedResourceLocation();
-            String tmHost = null;
-            String tmId = null;
-            if (taskManagerLocation != null) {
-                tmHost = taskManagerLocation.getFQDNHostname();
-                tmId = taskManagerLocation.getResourceID().getResourceIdString();
-            }
-            jobFailureInfo.resetJobInfo(
-                    tmHost,
-                    tmId,
-                    execution.getVertex().getTaskNameWithSubtaskIndex(),
-                    ExceptionUtils.stringifyException(exception),
-                    0,
-                    null,
-                    null);
-            exceptionSender.send(jobFailureInfo);
-        }
+        // Exception sending logic has been moved to SchedulerBase.archiveFromFailureHandlingResult
     }
 
     private void assertRunningInJobMasterMainThread() {

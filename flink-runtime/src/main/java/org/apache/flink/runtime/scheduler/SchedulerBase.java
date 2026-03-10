@@ -26,6 +26,7 @@ import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.configuration.BlocklistOptions;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.ExecutionOptions;
+import org.apache.flink.configuration.KwaiOptions;
 import org.apache.flink.configuration.MetricOptions;
 import org.apache.flink.configuration.WebOptions;
 import org.apache.flink.core.execution.CheckpointType;
@@ -33,6 +34,7 @@ import org.apache.flink.core.execution.SavepointFormatType;
 import org.apache.flink.metrics.Gauge;
 import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.queryablestate.KvStateID;
+import org.apache.flink.runtime.JobExceptionInfo;
 import org.apache.flink.runtime.OperatorIDPair;
 import org.apache.flink.runtime.accumulators.AccumulatorSnapshot;
 import org.apache.flink.runtime.blocklist.BlockedTaskManager;
@@ -107,13 +109,16 @@ import org.apache.flink.runtime.scheduler.strategy.SchedulingExecutionVertex;
 import org.apache.flink.runtime.scheduler.strategy.SchedulingTopology;
 import org.apache.flink.runtime.state.KeyGroupRange;
 import org.apache.flink.runtime.state.KeyGroupRangeAssignment;
+import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
 import org.apache.flink.runtime.update.TaskStateListener;
 import org.apache.flink.runtime.util.BoundedFIFOQueue;
 import org.apache.flink.runtime.util.IntArrayList;
+import org.apache.flink.runtime.util.KafkaJobExceptionSender;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.IterableUtils;
 import org.apache.flink.util.Preconditions;
+import org.apache.flink.util.StringUtils;
 import org.apache.flink.util.concurrent.FutureUtils;
 import org.apache.flink.util.function.SupplierWithException;
 
@@ -211,6 +216,9 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
 
     protected final Configuration jobMasterConfiguration;
 
+    private KafkaJobExceptionSender exceptionSender;
+    private JobExceptionInfo jobFailureInfo;
+
     public SchedulerBase(
             final Logger log,
             final JobGraph jobGraph,
@@ -296,6 +304,29 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
         this.alwaysRestartTaskManager =
                 jobMasterConfiguration.get(GREYSCALE_UPDATE_FORCE_RESTART_WORKER);
         this.jobMasterConfiguration = jobMasterConfiguration;
+
+        // Initialize job failure info
+        this.jobFailureInfo = new JobExceptionInfo(jobGraph.getJobID().toHexString());
+
+        // Initialize exception sender
+        initExceptionSender(jobMasterConfiguration);
+    }
+
+    private void initExceptionSender(Configuration config) {
+        String bootstrapServers = config.getString(KwaiOptions.EXCEPTION_SENDER_BOOTSTRAP_SERVERS);
+        String topic = config.getString(KwaiOptions.EXCEPTION_SENDER_TOPIC);
+
+        if (!StringUtils.isNullOrWhitespaceOnly(bootstrapServers)
+                && !StringUtils.isNullOrWhitespaceOnly(topic)) {
+            this.exceptionSender = new KafkaJobExceptionSender(bootstrapServers, topic);
+        } else {
+            log.warn(
+                    "The {} is {} and {} is {}. They should be valid values, or we can not send failures.",
+                    KwaiOptions.EXCEPTION_SENDER_BOOTSTRAP_SERVERS.key(),
+                    bootstrapServers,
+                    KwaiOptions.EXCEPTION_SENDER_TOPIC.key(),
+                    topic);
+        }
     }
 
     private void shutDownCheckpointServices(JobStatus jobStatus) {
@@ -952,13 +983,83 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
                     "Archive local failure causing attempt {} to fail: {}",
                     rootCauseExecution.getAttemptId(),
                     latestRootExceptionEntry.getExceptionAsString());
+
+            // Send exception info to Kafka for local failure
+            sendJobExceptionInfoFromLocalFailure(failureHandlingResult, rootCauseExecution);
         } else {
             archiveGlobalFailure(
                     failureHandlingResult.getRootCause(),
                     failureHandlingResult.getTimestamp(),
                     failureHandlingResult.getFailureLabels(),
                     failureHandlingResult.getConcurrentlyFailedExecution());
+
+            // Send exception info to Kafka for global failure
+            sendJobExceptionInfoFromGlobalFailure(
+                    failureHandlingResult.getRootCause(),
+                    failureHandlingResult.getConcurrentlyFailedExecution());
         }
+    }
+
+    /** Send job exception info to Kafka when a local failure (specific task failure) occurs. */
+    private void sendJobExceptionInfoFromLocalFailure(
+            FailureHandlingResultSnapshot failureHandlingResult, Execution rootCauseExecution) {
+
+        if (exceptionSender == null) {
+            return;
+        }
+
+        TaskManagerLocation location = rootCauseExecution.getAssignedResourceLocation();
+        String tmHost = location != null ? location.getFQDNHostname() : null;
+        String tmId = location != null ? location.getResourceID().getResourceIdString() : null;
+
+        jobFailureInfo.resetJobInfo(
+                tmHost,
+                tmId,
+                rootCauseExecution.getVertex().getTaskNameWithSubtaskIndex(),
+                ExceptionUtils.stringifyException(failureHandlingResult.getRootCause()),
+                0,
+                null,
+                null);
+
+        exceptionSender.send(jobFailureInfo);
+    }
+
+    /**
+     * Send job exception info to Kafka when a global failure occurs. Global failures include:
+     * greyscale upgrade, blocklist eviction, job-level failures.
+     */
+    private void sendJobExceptionInfoFromGlobalFailure(
+            Throwable failure, Collection<Execution> concurrentlyFailedExecutions) {
+
+        if (exceptionSender == null) {
+            return;
+        }
+
+        // Try to get info from the first failed execution if available
+        String tmHost = null;
+        String tmId = null;
+        String failedTask = null;
+
+        if (!concurrentlyFailedExecutions.isEmpty()) {
+            Execution firstExecution = concurrentlyFailedExecutions.iterator().next();
+            TaskManagerLocation location = firstExecution.getAssignedResourceLocation();
+            if (location != null) {
+                tmHost = location.getFQDNHostname();
+                tmId = location.getResourceID().getResourceIdString();
+            }
+            failedTask = firstExecution.getVertex().getTaskNameWithSubtaskIndex();
+        }
+
+        jobFailureInfo.resetJobInfo(
+                tmHost,
+                tmId,
+                failedTask != null ? failedTask : "GlobalFailure",
+                ExceptionUtils.stringifyException(failure),
+                0,
+                null,
+                null);
+
+        exceptionSender.send(jobFailureInfo);
     }
 
     @Override
