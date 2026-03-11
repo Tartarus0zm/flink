@@ -460,6 +460,7 @@ public abstract class FlinkKafkaTwoClustersProducerBase<IN>
             if (e != null) {
                 if (logFailuresOnly) {
                     LOG.error("Error while sending record to Kafka", e);
+                    return;
                 }
                 producer.setAsyncException(e);
                 producer.putResendQueue(producerRecordWrapper);
