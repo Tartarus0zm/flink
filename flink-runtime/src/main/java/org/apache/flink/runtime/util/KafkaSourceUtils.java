@@ -85,6 +85,15 @@ public class KafkaSourceUtils {
             Source<?, ?, ?> source, int parallelism, final ReadableConfig flinkConfig) {
         String sourceClassName = source.getClass().getCanonicalName();
         String sourceName = source.getName();
+        return computeSourceParallelismAccordingToKafkaTopicPartitions(
+                sourceClassName, sourceName, parallelism, flinkConfig);
+    }
+
+    public static int computeSourceParallelismAccordingToKafkaTopicPartitions(
+            String sourceClassName,
+            String sourceName,
+            int parallelism,
+            final ReadableConfig flinkConfig) {
         if (needSourceParallelismNormalization(sourceClassName, flinkConfig)) {
             int kafkaTopicPartitions = getKafkaTopicPartitions(sourceName, flinkConfig);
             if (kafkaTopicPartitions > 0) {
@@ -112,7 +121,10 @@ public class KafkaSourceUtils {
 
     private static boolean needSourceParallelismNormalization(
             String sourceClassName, final ReadableConfig flinkConfig) {
-        return (KwaiConstants.FLINK_KAFKA_SOURCE_FULL_NAME.equals(sourceClassName))
+        return (KwaiConstants.FLINK_KAFKA_SOURCE_FULL_NAME.equals(sourceClassName)
+                        || KwaiConstants.FLINK_AURON_KAFKA_SOURCE_CLASS_NAME.equals(sourceClassName)
+                        || KwaiConstants.FLINK_KAFKA_LEGACY_CONSUMER010_CLASS_NAME.equals(
+                                sourceClassName))
                 && flinkConfig.get(KwaiOptions.KWAI_KAFKA_SOURCE_PARALLELISM_NORMALIZATION_ENABLED);
     }
 }

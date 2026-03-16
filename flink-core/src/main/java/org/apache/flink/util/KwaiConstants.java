@@ -86,6 +86,10 @@ public class KwaiConstants {
 
     public static final String FLINK_KAFKA_SOURCE_FULL_NAME =
             "org.apache.flink.connector.kafka.source.KafkaSource";
+    public static final String FLINK_KAFKA_LEGACY_CONSUMER010_CLASS_NAME =
+            "org.apache.flink.streaming.connectors.kafka.FlinkKafkaConsumer010";
+    public static final String FLINK_AURON_KAFKA_SOURCE_CLASS_NAME =
+            "org.apache.auron.flink.connector.kafka.AuronKafkaSourceFunction";
     public static final String SOURCE_NAME_REGEX =
             ".*" + KWAI_KAFKA_SOURCE_NAME_PREFIX + "\\(.*;.*;.*\\)";
 

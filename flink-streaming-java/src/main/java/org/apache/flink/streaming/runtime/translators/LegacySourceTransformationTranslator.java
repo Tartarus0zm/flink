@@ -20,6 +20,8 @@ package org.apache.flink.streaming.runtime.translators;
 
 import org.apache.flink.annotation.Internal;
 import org.apache.flink.api.common.ExecutionConfig;
+import org.apache.flink.runtime.util.KafkaSourceUtils;
+import org.apache.flink.streaming.api.functions.source.SourceFunction;
 import org.apache.flink.streaming.api.graph.SimpleTransformationTranslator;
 import org.apache.flink.streaming.api.graph.StreamGraph;
 import org.apache.flink.streaming.api.graph.TransformationTranslator;
@@ -44,17 +46,19 @@ public class LegacySourceTransformationTranslator<OUT>
     @Override
     protected Collection<Integer> translateForBatchInternal(
             final LegacySourceTransformation<OUT> transformation, final Context context) {
-        return translateInternal(transformation, context);
+        return translateInternal(transformation, context, false);
     }
 
     @Override
     protected Collection<Integer> translateForStreamingInternal(
             final LegacySourceTransformation<OUT> transformation, final Context context) {
-        return translateInternal(transformation, context);
+        return translateInternal(transformation, context, true);
     }
 
     private Collection<Integer> translateInternal(
-            final LegacySourceTransformation<OUT> transformation, final Context context) {
+            final LegacySourceTransformation<OUT> transformation,
+            final Context context,
+            boolean emitProgressiveWatermarks) {
         checkNotNull(transformation);
         checkNotNull(context);
 
@@ -83,8 +87,26 @@ public class LegacySourceTransformationTranslator<OUT>
                 transformation.getParallelism() != ExecutionConfig.PARALLELISM_DEFAULT
                         ? transformation.getParallelism()
                         : executionConfig.getParallelism();
-        streamGraph.setParallelism(
-                transformationId, parallelism, transformation.isParallelismConfigured());
+        if (emitProgressiveWatermarks) {
+            SourceFunction<OUT> sourceFunction = transformation.getOperator().getUserFunction();
+            String sourceClassName = sourceFunction.getClass().getCanonicalName();
+            String sourceName = sourceFunction.getName();
+            int newParallelism =
+                    KafkaSourceUtils.computeSourceParallelismAccordingToKafkaTopicPartitions(
+                            sourceClassName,
+                            sourceName,
+                            parallelism,
+                            context.getGraphGeneratorConfig());
+            if (newParallelism > 0) {
+                streamGraph.setParallelism(transformationId, newParallelism, false);
+            } else {
+                streamGraph.setParallelism(
+                        transformationId, parallelism, transformation.isParallelismConfigured());
+            }
+        } else {
+            streamGraph.setParallelism(
+                    transformationId, parallelism, transformation.isParallelismConfigured());
+        }
         streamGraph.setMaxParallelism(transformationId, transformation.getMaxParallelism());
 
         streamGraph.setSupportsConcurrentExecutionAttempts(
