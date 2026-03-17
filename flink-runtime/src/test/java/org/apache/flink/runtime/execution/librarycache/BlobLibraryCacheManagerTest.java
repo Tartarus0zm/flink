@@ -21,6 +21,8 @@ package org.apache.flink.runtime.execution.librarycache;
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.configuration.BlobServerOptions;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.CoreOptions;
+import org.apache.flink.core.fs.hadoop.HadoopFsCleanupStrategy;
 import org.apache.flink.core.testutils.OneShotLatch;
 import org.apache.flink.runtime.blob.BlobServer;
 import org.apache.flink.runtime.blob.PermanentBlobCache;
@@ -34,6 +36,8 @@ import org.apache.flink.util.OperatingSystem;
 import org.apache.flink.util.TestLogger;
 import org.apache.flink.util.UserCodeClassLoader;
 
+import org.apache.hadoop.fs.FileSystem;
+import org.junit.Ignore;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
@@ -43,7 +47,9 @@ import org.junit.runners.Parameterized;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.net.InetSocketAddress;
+import java.net.URI;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.util.ArrayList;
@@ -51,6 +57,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import static org.apache.flink.runtime.blob.BlobServerCleanupTest.checkFileCountForJob;
 import static org.apache.flink.runtime.blob.BlobServerCleanupTest.checkFilesExist;
@@ -731,6 +738,7 @@ public class BlobLibraryCacheManagerTest extends TestLogger {
                         new String[0],
                         null,
                         true);
+        private Configuration configuration = new Configuration();
 
         private TestingBlobLibraryCacheManagerBuilder() throws IOException {
             final Configuration blobClientConfig = new Configuration();
@@ -754,9 +762,14 @@ public class BlobLibraryCacheManagerTest extends TestLogger {
             return this;
         }
 
+        public TestingBlobLibraryCacheManagerBuilder setConfiguration(Configuration configuration) {
+            this.configuration = configuration;
+            return this;
+        }
+
         BlobLibraryCacheManager build() {
             return new BlobLibraryCacheManager(
-                    permanentBlobCache, classLoaderFactory, wrapsSystemClassLoader);
+                    permanentBlobCache, classLoaderFactory, wrapsSystemClassLoader, configuration);
         }
     }
 
@@ -777,6 +790,271 @@ public class BlobLibraryCacheManagerTest extends TestLogger {
 
         private boolean isClosed() {
             return isClosed;
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Hadoop FileSystem cache cleanup strategy tests
+    // -----------------------------------------------------------------------
+
+    /** Obtains the live {@code Cache.map} from {@code FileSystem.CACHE} via reflection. */
+    @SuppressWarnings("unchecked")
+    private Map<Object, FileSystem> getHadoopFileSystemCacheMap() throws Exception {
+        Field cacheField = FileSystem.class.getDeclaredField("CACHE");
+        cacheField.setAccessible(true);
+        Object cache = cacheField.get(null);
+        Field mapField = cache.getClass().getDeclaredField("map");
+        mapField.setAccessible(true);
+        Map<Object, FileSystem> map = (Map<Object, FileSystem>) mapField.get(cache);
+        return map == null ? Collections.emptyMap() : map;
+    }
+
+    /**
+     * Removes the given FileSystem instance from the Hadoop FileSystem cache without affecting any
+     * other entries. Should be called in {@code finally} blocks to clean up only what the current
+     * test created.
+     */
+    private void removeFromHadoopFsCache(FileSystem fs) throws Exception {
+        if (fs == null) {
+            return;
+        }
+        Map<Object, FileSystem> cacheMap = getHadoopFileSystemCacheMap();
+        cacheMap.entrySet().removeIf(e -> e.getValue() == fs);
+    }
+
+    /**
+     * Returns {@code true} if the given FileSystem instance is still present in the Hadoop
+     * FileSystem cache.
+     */
+    private boolean isInHadoopFsCache(FileSystem fs) throws Exception {
+        return getHadoopFileSystemCacheMap().containsValue(fs);
+    }
+
+    /**
+     * Creates a Hadoop FileSystem whose {@link org.apache.hadoop.conf.Configuration} has its
+     * ClassLoader set to {@code cl}. Uses a unique URI (based on {@code uniqueKey}) to ensure the
+     * Hadoop Cache gives this instance a distinct key, allowing multiple FS instances with
+     * different ClassLoaders to coexist in the cache during a single test.
+     *
+     * <p>The caller is responsible for removing this entry from the cache via {@link
+     * #removeFromHadoopFsCache} when the test is done.
+     */
+    /**
+     * Creates a Hadoop {@link FileSystem} instance associated with {@code cl} and inserts it into
+     * the Hadoop FileSystem cache under a unique key.
+     *
+     * <p>Hadoop's {@code Cache.Key} is derived from {@code (scheme, authority, ugi)}, so we use the
+     * {@code uniqueKey} as the host part of a {@code file://} URI to guarantee a distinct cache
+     * entry for each call. This allows multiple FS instances with different ClassLoaders to coexist
+     * in the cache within a single test.
+     *
+     * <p>The caller must remove this entry from the cache via {@link #removeFromHadoopFsCache} when
+     * the test is done; this confines cleanup to only the entries the test itself created.
+     */
+    private FileSystem createHadoopFsCacheEntry(ClassLoader cl, String uniqueKey) throws Exception {
+        org.apache.hadoop.conf.Configuration hadoopConf =
+                new org.apache.hadoop.conf.Configuration();
+        hadoopConf.setClassLoader(cl);
+        // Use uniqueKey as the authority (host) of the URI. Hadoop's Cache.Key is based on
+        // (scheme, authority, ugi), so different authority values produce distinct cache entries
+        // even for the same scheme. The file:// FS implementation ignores the host part when
+        // accessing the local filesystem, so this is safe for testing purposes.
+        return FileSystem.get(new URI("file://" + uniqueKey), hadoopConf);
+    }
+
+    /**
+     * NONE strategy: the FileSystem instance created in this test must still be present in the
+     * cache after lease release. The test removes only its own FS entry in the {@code finally}
+     * block.
+     */
+    @Test
+    public void testHadoopFsCleanup_noneStrategyDoesNotCleanup() throws Exception {
+        Configuration config = new Configuration();
+        config.set(CoreOptions.HADOOP_FS_CLEANUP_STRATEGY, HadoopFsCleanupStrategy.NONE);
+
+        BlobLibraryCacheManager mgr =
+                new TestingBlobLibraryCacheManagerBuilder().setConfiguration(config).build();
+
+        LibraryCacheManager.ClassLoaderLease lease =
+                mgr.registerClassLoaderLease(new JobID(), JobGreyscaleUpgradeInfos.DEFAULT_VERSION);
+        ClassLoader cl =
+                lease.getOrResolveClassLoader(Collections.emptyList(), Collections.emptyList())
+                        .asClassLoader();
+
+        FileSystem fs = createHadoopFsCacheEntry(cl, "none-test");
+        try {
+            assertTrue("fs should be in cache before release", isInHadoopFsCache(fs));
+
+            lease.release();
+
+            // NONE strategy must not touch the cache – fs should still be there
+            assertTrue("NONE strategy must not remove fs from Hadoop cache", isInHadoopFsCache(fs));
+        } finally {
+            removeFromHadoopFsCache(fs);
+        }
+    }
+
+    /**
+     * CLOSE_ALL strategy: the FileSystem instance created in this test must be absent from the
+     * cache after lease release. Because CLOSE_ALL calls {@link FileSystem#closeAll()} which clears
+     * the entire static cache, there is no need for a {@code finally} cleanup.
+     */
+    @Ignore(
+            "CLOSE_ALL strategy calls FileSystem.closeAll() which clears the entire static Hadoop FS cache, potentially affecting other parallel tests")
+    @Test
+    public void testHadoopFsCleanup_closeAllStrategyCleanup() throws Exception {
+        // wrapsSystemClassLoader=true skips cleanup by design; only meaningful for user CL
+        org.junit.Assume.assumeFalse(wrapsSystemClassLoader);
+
+        Configuration config = new Configuration();
+        config.set(CoreOptions.HADOOP_FS_CLEANUP_STRATEGY, HadoopFsCleanupStrategy.CLOSE_ALL);
+
+        BlobLibraryCacheManager mgr =
+                new TestingBlobLibraryCacheManagerBuilder().setConfiguration(config).build();
+
+        LibraryCacheManager.ClassLoaderLease lease =
+                mgr.registerClassLoaderLease(new JobID(), JobGreyscaleUpgradeInfos.DEFAULT_VERSION);
+        ClassLoader cl =
+                lease.getOrResolveClassLoader(Collections.emptyList(), Collections.emptyList())
+                        .asClassLoader();
+
+        FileSystem fs = createHadoopFsCacheEntry(cl, "close-all-test");
+        assertTrue("fs should be in cache before release", isInHadoopFsCache(fs));
+
+        // CLOSE_ALL: lease.release() calls FileSystem.closeAll() which removes fs
+        lease.release();
+
+        assertFalse("CLOSE_ALL strategy must remove fs from Hadoop cache", isInHadoopFsCache(fs));
+    }
+
+    /**
+     * SELECTIVE strategy: only the FileSystem cache entry belonging to the released ClassLoader is
+     * removed; the entry belonging to the other job's ClassLoader must be preserved.
+     *
+     * <p>Two jobs (cl1, cl2) each create a distinct FileSystem instance. After releasing job1's
+     * lease the test verifies that fs1 is gone and fs2 is still present. The {@code finally} block
+     * removes only the surviving fs2 (fs1 has already been removed by SELECTIVE cleanup).
+     */
+    @Test
+    public void testHadoopFsCleanup_selectiveStrategyRemovesOnlyMatchingEntries() throws Exception {
+        // wrapsSystemClassLoader=true skips cleanup by design; only meaningful for user CL
+        org.junit.Assume.assumeFalse(wrapsSystemClassLoader);
+
+        Configuration config = new Configuration();
+        config.set(CoreOptions.HADOOP_FS_CLEANUP_STRATEGY, HadoopFsCleanupStrategy.SELECTIVE);
+
+        BlobLibraryCacheManager mgr =
+                new TestingBlobLibraryCacheManagerBuilder().setConfiguration(config).build();
+
+        LibraryCacheManager.ClassLoaderLease lease1 =
+                mgr.registerClassLoaderLease(new JobID(), JobGreyscaleUpgradeInfos.DEFAULT_VERSION);
+        LibraryCacheManager.ClassLoaderLease lease2 =
+                mgr.registerClassLoaderLease(new JobID(), JobGreyscaleUpgradeInfos.DEFAULT_VERSION);
+
+        ClassLoader cl1 =
+                lease1.getOrResolveClassLoader(Collections.emptyList(), Collections.emptyList())
+                        .asClassLoader();
+        ClassLoader cl2 =
+                lease2.getOrResolveClassLoader(Collections.emptyList(), Collections.emptyList())
+                        .asClassLoader();
+
+        // Each job gets its own FS entry; distinct host parts guarantee different Hadoop Cache keys
+        FileSystem fs1 = createHadoopFsCacheEntry(cl1, "selective-job1");
+        FileSystem fs2 = createHadoopFsCacheEntry(cl2, "selective-job2");
+        try {
+            assertTrue("fs1 should be in cache before release", isInHadoopFsCache(fs1));
+            assertTrue("fs2 should be in cache before release", isInHadoopFsCache(fs2));
+
+            // Release job1 – SELECTIVE must remove fs1 (associated with cl1) and keep fs2
+            lease1.release();
+
+            assertFalse(
+                    "SELECTIVE must remove fs1 (job1 ClassLoader) from Hadoop cache",
+                    isInHadoopFsCache(fs1));
+            assertTrue(
+                    "SELECTIVE must keep fs2 (job2 ClassLoader) in Hadoop cache",
+                    isInHadoopFsCache(fs2));
+
+            // Release job2 – SELECTIVE must now remove fs2
+            lease2.release();
+
+            assertFalse(
+                    "SELECTIVE must remove fs2 after job2 lease is released",
+                    isInHadoopFsCache(fs2));
+        } finally {
+            // fs1 already removed by lease1.release(); remove fs2 only if the test failed early
+            removeFromHadoopFsCache(fs1);
+            removeFromHadoopFsCache(fs2);
+        }
+    }
+
+    /**
+     * TM/JM shutdown path ({@code isShuttingDown=true}): the FileSystem instance created by this
+     * test must still be in the cache after {@link BlobLibraryCacheManager#shutdown()}, because
+     * shutdown skips FS cleanup. Uses the SELECTIVE strategy (which would clear the cache if
+     * cleanup ran) to make the assertion meaningful. The {@code finally} block removes only this
+     * test's own FS entry.
+     */
+    @Test
+    public void testHadoopFsCleanup_shutdownSkipsFileSystemCleanup() throws Exception {
+        Configuration config = new Configuration();
+        config.set(CoreOptions.HADOOP_FS_CLEANUP_STRATEGY, HadoopFsCleanupStrategy.SELECTIVE);
+
+        BlobLibraryCacheManager mgr =
+                new TestingBlobLibraryCacheManagerBuilder().setConfiguration(config).build();
+
+        LibraryCacheManager.ClassLoaderLease lease =
+                mgr.registerClassLoaderLease(new JobID(), JobGreyscaleUpgradeInfos.DEFAULT_VERSION);
+        ClassLoader cl =
+                lease.getOrResolveClassLoader(Collections.emptyList(), Collections.emptyList())
+                        .asClassLoader();
+
+        FileSystem fs = createHadoopFsCacheEntry(cl, "shutdown-test");
+        try {
+            assertTrue("fs should be in cache before shutdown", isInHadoopFsCache(fs));
+
+            // shutdown() triggers releaseClassLoader(isShuttingDown=true) → cleanup must be skipped
+            mgr.shutdown();
+
+            assertTrue(
+                    "FileSystem cache must NOT be cleared during TM/JM shutdown (isShuttingDown=true)",
+                    isInHadoopFsCache(fs));
+        } finally {
+            removeFromHadoopFsCache(fs);
+        }
+    }
+
+    /**
+     * SELECTIVE strategy must not remove the FileSystem entry for a system ClassLoader-backed job,
+     * since the system ClassLoader is shared and must never be cleaned up. The {@code finally}
+     * block removes only this test's own FS entry.
+     */
+    @Test
+    public void testHadoopFsCleanup_selectiveStrategySkipsSystemClassLoader() throws Exception {
+        Configuration config = new Configuration();
+        config.set(CoreOptions.HADOOP_FS_CLEANUP_STRATEGY, HadoopFsCleanupStrategy.SELECTIVE);
+
+        // wrapsSystemClassLoader=true + empty libs → ClassLoader resolves to system CL
+        BlobLibraryCacheManager mgr =
+                new TestingBlobLibraryCacheManagerBuilder().setConfiguration(config).build();
+
+        // Simulate a pre-existing FS entry associated with the system ClassLoader
+        FileSystem systemFs =
+                createHadoopFsCacheEntry(ClassLoader.getSystemClassLoader(), "system-cl-test");
+        try {
+            assertTrue("systemFs should be in cache before test", isInHadoopFsCache(systemFs));
+
+            LibraryCacheManager.ClassLoaderLease lease =
+                    mgr.registerClassLoaderLease(
+                            new JobID(), JobGreyscaleUpgradeInfos.DEFAULT_VERSION);
+            lease.getOrResolveClassLoader(Collections.emptyList(), Collections.emptyList());
+            lease.release();
+
+            assertTrue(
+                    "SELECTIVE must not remove system ClassLoader entries",
+                    isInHadoopFsCache(systemFs));
+        } finally {
+            removeFromHadoopFsCache(systemFs);
         }
     }
 }

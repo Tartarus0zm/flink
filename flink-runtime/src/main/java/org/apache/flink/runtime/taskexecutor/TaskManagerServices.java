@@ -376,7 +376,8 @@ public class TaskManagerServices {
                                         .getAlwaysParentFirstLoaderPatterns(),
                                 failOnJvmMetaspaceOomError ? fatalErrorHandler : null,
                                 checkClassLoaderLeak),
-                        false);
+                        false,
+                        taskManagerServicesConfiguration.getConfiguration());
 
         final SlotAllocationSnapshotPersistenceService slotAllocationSnapshotPersistenceService;
 

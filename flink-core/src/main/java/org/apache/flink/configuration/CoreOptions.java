@@ -24,6 +24,7 @@ import org.apache.flink.annotation.docs.ConfigGroup;
 import org.apache.flink.annotation.docs.ConfigGroups;
 import org.apache.flink.annotation.docs.Documentation;
 import org.apache.flink.configuration.description.Description;
+import org.apache.flink.core.fs.hadoop.HadoopFsCleanupStrategy;
 import org.apache.flink.util.ArrayUtils;
 
 import org.apache.flink.shaded.guava31.com.google.common.collect.Iterables;
@@ -32,6 +33,7 @@ import java.util.List;
 
 import static org.apache.flink.configuration.ConfigConstants.KWAI_TABLE_CONF_PREFIX;
 import static org.apache.flink.configuration.ConfigOptions.key;
+import static org.apache.flink.configuration.description.TextElement.text;
 
 /** The set of configuration options for core parameters. */
 @PublicEvolving
@@ -170,6 +172,63 @@ public class CoreOptions {
                                     + "This is usually caused by the classloader being leaked by lingering threads or misbehaving libraries, "
                                     + "which may also result in the classloader being used by other jobs.\n"
                                     + "This check should only be disabled if such a leak prevents further jobs from running.");
+
+    /**
+     * Hadoop FileSystem cleanup strategy when user code ClassLoader is released.
+     *
+     * <p>Controls how Hadoop FileSystem cache should be cleaned up to prevent ClassLoader leak.
+     */
+    @Documentation.Section(Documentation.Sections.EXPERT_CLASS_LOADING)
+    public static final ConfigOption<HadoopFsCleanupStrategy> HADOOP_FS_CLEANUP_STRATEGY =
+            ConfigOptions.key("classloader.hadoop-fs-cleanup.strategy")
+                    .enumType(HadoopFsCleanupStrategy.class)
+                    .defaultValue(HadoopFsCleanupStrategy.NONE)
+                    .withDescription(
+                            Description.builder()
+                                    .text(
+                                            "Strategy for cleaning up Hadoop FileSystem cache when user code ClassLoader is released.")
+                                    .linebreak()
+                                    .text("Valid values:")
+                                    .list(
+                                            text(
+                                                    "none - Do not clean up (may cause ClassLoader leak, for debugging only)"),
+                                            text(
+                                                    "close_all - Call FileSystem.closeAll() to close all instances (suitable for single-job TaskManager)"),
+                                            text(
+                                                    "selective - Only clean up FileSystem instances using the current ClassLoader (suitable for multi-job scenarios)"))
+                                    .build());
+
+    /**
+     * Whether to fail ClassLoader release if Hadoop FileSystem cleanup fails.
+     *
+     * <p>If true, cleanup failure will cause ClassLoader release to fail. If false, only log
+     * warning and continue with ClassLoader release.
+     */
+    @Documentation.Section(Documentation.Sections.EXPERT_CLASS_LOADING)
+    public static final ConfigOption<Boolean> HADOOP_FS_CLEANUP_FAIL_ON_ERROR =
+            ConfigOptions.key("classloader.hadoop-fs-cleanup.fail-on-error")
+                    .booleanType()
+                    .defaultValue(false)
+                    .withDescription(
+                            "Whether to fail ClassLoader release if Hadoop FileSystem cleanup fails. "
+                                    + "If false, only log warning and continue.");
+
+    /**
+     * Timeout in milliseconds for Hadoop FileSystem cleanup operations.
+     *
+     * <p>The cleanup task is executed asynchronously with this timeout to prevent blocking the
+     * ClassLoader release process. If the cleanup exceeds the timeout, the task is cancelled and a
+     * warning is logged.
+     */
+    @Documentation.Section(Documentation.Sections.EXPERT_CLASS_LOADING)
+    public static final ConfigOption<Long> HADOOP_FS_CLEANUP_TIMEOUT_MS =
+            ConfigOptions.key("classloader.hadoop-fs-cleanup.timeout-ms")
+                    .longType()
+                    .defaultValue(30_000L)
+                    .withDescription(
+                            "Timeout in milliseconds for Hadoop FileSystem cleanup operations. "
+                                    + "The cleanup is executed asynchronously with this timeout. "
+                                    + "If cleanup exceeds the timeout, it is cancelled and a warning is logged.");
 
     /**
      * Plugin-specific option of {@link #ALWAYS_PARENT_FIRST_LOADER_PATTERNS}. Plugins use this

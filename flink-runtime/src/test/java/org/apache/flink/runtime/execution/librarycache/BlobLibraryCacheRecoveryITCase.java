@@ -66,6 +66,7 @@ public class BlobLibraryCacheRecoveryITCase extends TestLogger {
     }
 
     @Parameterized.Parameter public boolean wrapsSystemClassLoader;
+
     /**
      * Tests that with {@link HighAvailabilityMode#ZOOKEEPER} distributed JARs are recoverable from
      * any participating BlobLibraryCacheManager.
@@ -104,7 +105,7 @@ public class BlobLibraryCacheRecoveryITCase extends TestLogger {
                 serverAddress[i] = new InetSocketAddress("localhost", server[i].getPort());
                 libServer[i] =
                         new BlobLibraryCacheManager(
-                                server[i], classLoaderFactory, wrapsSystemClassLoader);
+                                server[i], classLoaderFactory, wrapsSystemClassLoader, config);
             }
 
             // Random data
