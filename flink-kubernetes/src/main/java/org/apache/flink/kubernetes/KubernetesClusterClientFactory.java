@@ -29,6 +29,7 @@ import org.apache.flink.kubernetes.configuration.KubernetesConfigOptions;
 import org.apache.flink.kubernetes.configuration.KubernetesDeploymentTarget;
 import org.apache.flink.kubernetes.kubeclient.FlinkKubeClientFactory;
 import org.apache.flink.kubernetes.utils.Constants;
+import org.apache.flink.runtime.client.ClientUtils;
 import org.apache.flink.util.AbstractID;
 import org.apache.flink.util.CollectionUtil;
 import org.apache.flink.util.KubernetesCommonUtils;
@@ -82,6 +83,9 @@ public class KubernetesClusterClientFactory
                     PipelineOptions.APPLICATION_CLASSPATH_INTERNAL_ARTIFACTS,
                     PipelineOptions.DEFAULT_APPLICATION_CLASSPATH_INTERNAL_OPT_ARTIFACTS);
         }
+
+        // Normalize HDFS_JARS paths: add default filesystem scheme to paths without one
+        ClientUtils.normalizeUserHdfsJarsPaths(configuration);
 
         return new KubernetesClusterDescriptor(configuration, FlinkKubeClientFactory.getInstance());
     }

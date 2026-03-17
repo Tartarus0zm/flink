@@ -25,6 +25,7 @@ import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.DeploymentOptions;
 import org.apache.flink.configuration.DeploymentOptionsInternal;
 import org.apache.flink.configuration.PipelineOptions;
+import org.apache.flink.runtime.client.ClientUtils;
 import org.apache.flink.util.CollectionUtil;
 import org.apache.flink.yarn.configuration.YarnConfigOptions;
 import org.apache.flink.yarn.configuration.YarnDeploymentTarget;
@@ -67,6 +68,9 @@ public class YarnClusterClientFactory
                     PipelineOptions.APPLICATION_CLASSPATH_INTERNAL_ARTIFACTS,
                     PipelineOptions.DEFAULT_APPLICATION_CLASSPATH_INTERNAL_OPT_ARTIFACTS);
         }
+
+        // Normalize HDFS_JARS paths: add default filesystem scheme to paths without one
+        ClientUtils.normalizeUserHdfsJarsPaths(configuration);
 
         return getClusterDescriptor(configuration);
     }

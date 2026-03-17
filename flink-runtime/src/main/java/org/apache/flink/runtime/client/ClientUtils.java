@@ -18,6 +18,7 @@
 
 package org.apache.flink.runtime.client;
 
+import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.configuration.ConfigConstants;
@@ -45,6 +46,7 @@ import org.slf4j.LoggerFactory;
 import java.io.File;
 import java.io.IOException;
 import java.net.MalformedURLException;
+import java.net.URI;
 import java.net.URL;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
@@ -259,10 +261,11 @@ public enum ClientUtils {
                                 ? TaskManagerOptions.BLOB_JARS
                                 : TaskManagerOptions.HDFS_JARS);
 
-        if (userArtifacts == null) {
+        if (userArtifacts == null || userArtifacts.isEmpty()) {
             return Collections.emptyList();
         }
-        return userArtifacts;
+
+        return completePathSchemes(userArtifacts);
     }
 
     public static String extractUserJarsFromArtifact(String artifact) {
@@ -522,5 +525,166 @@ public enum ClientUtils {
             resultClasspaths.add(new File(path).toURI().toURL());
         }
         return resultClasspaths;
+    }
+
+    /**
+     * Normalizes paths in the {@link TaskManagerOptions#HDFS_JARS} configuration by ensuring each
+     * path has a filesystem scheme. For paths without a scheme (e.g. {@code /user/hdfs/a.jar}), the
+     * default scheme is obtained from Hadoop's {@code fs.defaultFS} in {@code core-site.xml} and
+     * prepended.
+     *
+     * <p>The normalized paths are written back to the configuration, so all subsequent reads will
+     * get the corrected values. This method is idempotent — paths that already have a scheme are
+     * left unchanged.
+     *
+     * <p>Should be called at ClusterClientFactory / ClusterEntrypoint / TaskManagerRunner entry
+     * points.
+     *
+     * @param configuration Flink configuration (will be modified in place)
+     */
+    public static void normalizeUserHdfsJarsPaths(Configuration configuration) {
+        if (CacheAgentUtils.isEnableKwaiBlobStore(configuration)) {
+            return;
+        }
+
+        List<String> userArtifacts = configuration.get(TaskManagerOptions.HDFS_JARS);
+        if (userArtifacts == null || userArtifacts.isEmpty()) {
+            return;
+        }
+
+        List<String> normalizedArtifacts = completePathSchemes(userArtifacts);
+        if (normalizedArtifacts != userArtifacts) {
+            configuration.set(TaskManagerOptions.HDFS_JARS, normalizedArtifacts);
+            LOG.info(
+                    "Normalized {} paths: {} -> {}",
+                    TaskManagerOptions.HDFS_JARS.key(),
+                    userArtifacts,
+                    normalizedArtifacts);
+        } else if (userArtifacts.stream().anyMatch(ClientUtils::isMissingScheme)) {
+            // Paths need scheme completion but no Hadoop default scheme is available
+            LOG.warn(
+                    "Some paths in '{}' have no scheme (e.g. '/user/hdfs/a.jar'), "
+                            + "but Hadoop fs.defaultFS is not configured or is local filesystem. "
+                            + "Please provide full URI with scheme "
+                            + "like 'viewfs://cluster/user/hdfs/a.jar'.",
+                    TaskManagerOptions.HDFS_JARS.key());
+        }
+    }
+
+    /**
+     * Completes filesystem scheme for paths that are missing one. Returns the original list (same
+     * reference) if no path needs completion or no default scheme is available; returns a new list
+     * with completed paths otherwise.
+     *
+     * <p>The default scheme is obtained once from Hadoop's {@code fs.defaultFS} before iterating
+     * over the paths.
+     */
+    private static List<String> completePathSchemes(List<String> artifacts) {
+        if (!artifacts.stream().anyMatch(ClientUtils::isMissingScheme)) {
+            return artifacts;
+        }
+
+        String defaultSchemePrefix = getHadoopDefaultSchemePrefix();
+        if (defaultSchemePrefix == null) {
+            return artifacts;
+        }
+
+        return artifacts.stream()
+                .map(artifact -> ensureScheme(artifact, defaultSchemePrefix))
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Checks whether an artifact path (possibly with a {@code @checksum} suffix) is missing a
+     * filesystem scheme.
+     */
+    private static boolean isMissingScheme(String artifact) {
+        if (StringUtils.isEmpty(artifact)) {
+            return false;
+        }
+        String path = extractUserJarsFromArtifact(artifact);
+        try {
+            URI uri = new Path(path).toUri();
+            return uri.getScheme() == null;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * Ensures the given artifact path has a filesystem scheme. If the path already has a scheme, it
+     * is returned unchanged. Otherwise, the provided {@code defaultSchemePrefix} is prepended.
+     *
+     * <p>Handles {@code @checksum} suffixes correctly by using {@link
+     * #extractUserJarsFromArtifact(String)} to split the path.
+     *
+     * @param artifact the original path, possibly with an {@code @checksum} suffix
+     * @param defaultSchemePrefix the default scheme prefix, e.g. {@code "viewfs://hadoop-test"}
+     *     (without trailing slash)
+     * @return the path with scheme
+     */
+    @VisibleForTesting
+    static String ensureScheme(String artifact, String defaultSchemePrefix) {
+        if (StringUtils.isEmpty(artifact)) {
+            return artifact;
+        }
+
+        String path = extractUserJarsFromArtifact(artifact);
+        String suffix = artifact.substring(path.length());
+
+        try {
+            URI uri = new Path(path).toUri();
+            if (uri.getScheme() != null) {
+                return artifact;
+            }
+        } catch (Exception e) {
+            LOG.warn("Failed to parse path: {}, skip scheme completion", path, e);
+            return artifact;
+        }
+
+        return defaultSchemePrefix + path + suffix;
+    }
+
+    /**
+     * Gets the default filesystem scheme prefix from Hadoop's {@code core-site.xml}.
+     *
+     * <p>{@code new org.apache.hadoop.conf.Configuration()} auto-loads {@code core-site.xml} from
+     * the classpath. This is pure Hadoop behavior and does not depend on Flink's {@code
+     * FileSystem.initialize()}.
+     *
+     * <p>Note: Flink provides {@code HadoopUtils#getHadoopConfiguration} for loading Hadoop config
+     * with full Flink integration (HADOOP_HOME, HADOOP_CONF_DIR, flink.hadoop.* prefixed keys,
+     * etc.). Here we directly use {@code new Configuration()} which auto-loads {@code
+     * core-site.xml} — this is sufficient because we only need the default filesystem scheme
+     * ({@code fs.defaultFS}) available on the cluster (e.g. YARN NM), no need for the full Flink
+     * Hadoop config integration for now.
+     *
+     * <p>No caching — this method is called infrequently (once per job submission).
+     *
+     * @return the scheme prefix (e.g. {@code "viewfs://hadoop-test"}), or {@code null} if Hadoop is
+     *     not configured or defaults to the local filesystem
+     */
+    @VisibleForTesting
+    static String getHadoopDefaultSchemePrefix() {
+        try {
+            // Here we directly use {@code new Configuration()} which auto-loads {@code
+            // core-site.xml} — this is sufficient because we only need the default filesystem
+            // scheme ({@code fs.defaultFS}) available on the cluster (e.g. YARN NM)
+            org.apache.hadoop.conf.Configuration hadoopConf =
+                    new org.apache.hadoop.conf.Configuration();
+            URI defaultUri = org.apache.hadoop.fs.FileSystem.getDefaultUri(hadoopConf);
+            if (defaultUri != null
+                    && defaultUri.getScheme() != null
+                    && !"file".equals(defaultUri.getScheme())) {
+                String prefix = defaultUri.getScheme() + "://";
+                if (defaultUri.getAuthority() != null) {
+                    prefix += defaultUri.getAuthority();
+                }
+                return prefix;
+            }
+        } catch (Exception e) {
+            LOG.warn("Failed to get Hadoop default filesystem URI", e);
+        }
+        return null;
     }
 }

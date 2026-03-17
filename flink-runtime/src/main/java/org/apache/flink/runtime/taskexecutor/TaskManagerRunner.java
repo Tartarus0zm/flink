@@ -35,6 +35,7 @@ import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.runtime.blob.BlobCacheService;
 import org.apache.flink.runtime.blob.BlobUtils;
 import org.apache.flink.runtime.blob.TaskExecutorBlobService;
+import org.apache.flink.runtime.client.ClientUtils;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.entrypoint.ClusterEntrypointUtils;
 import org.apache.flink.runtime.entrypoint.DeterminismEnvelope;
@@ -532,6 +533,9 @@ public class TaskManagerRunner implements FatalErrorHandler {
         final PluginManager pluginManager =
                 PluginUtils.createPluginManagerFromRootFolder(configuration);
         FileSystem.initialize(configuration, pluginManager);
+
+        // Normalize HDFS_JARS paths: add default filesystem scheme to paths without one
+        ClientUtils.normalizeUserHdfsJarsPaths(configuration);
 
         StateChangelogStorageLoader.initialize(pluginManager);
 

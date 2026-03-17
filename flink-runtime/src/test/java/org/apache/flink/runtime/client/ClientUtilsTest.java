@@ -35,6 +35,7 @@ import org.apache.flink.util.InstantiationUtil;
 import org.apache.flink.util.TestLogger;
 
 import org.junit.AfterClass;
+import org.junit.Assume;
 import org.junit.BeforeClass;
 import org.junit.ClassRule;
 import org.junit.Test;
@@ -256,5 +257,158 @@ public class ClientUtilsTest extends TestLogger {
         config.set(TaskManagerOptions.HDFS_JARS, listJarsAndChecksum);
         List<String> userJars = ClientUtils.extractUserJarsFromConfig(config);
         assertThat(userJars).isEqualTo(listJars);
+    }
+
+    @Test
+    public void testEnsureSchemeWithPathsAlreadyHavingScheme() {
+        String defaultPrefix = "viewfs://hadoop-test";
+
+        // hdfs scheme -> unchanged
+        assertThat(ClientUtils.ensureScheme("hdfs://namenode/user/hdfs/a.jar", defaultPrefix))
+                .isEqualTo("hdfs://namenode/user/hdfs/a.jar");
+
+        // viewfs scheme -> unchanged
+        assertThat(ClientUtils.ensureScheme("viewfs://hadoop-test/user/hdfs/a.jar", defaultPrefix))
+                .isEqualTo("viewfs://hadoop-test/user/hdfs/a.jar");
+
+        // http scheme -> unchanged
+        assertThat(ClientUtils.ensureScheme("http://path/to/a.jar", defaultPrefix))
+                .isEqualTo("http://path/to/a.jar");
+
+        // scheme with checksum -> unchanged
+        assertThat(
+                        ClientUtils.ensureScheme(
+                                "viewfs://hadoop-test/user/hdfs/a.jar@etag-123", defaultPrefix))
+                .isEqualTo("viewfs://hadoop-test/user/hdfs/a.jar@etag-123");
+    }
+
+    @Test
+    public void testEnsureSchemeWithPathsMissingScheme() {
+        String defaultPrefix = "viewfs://hadoop-test";
+
+        // bare path -> prepend scheme
+        assertThat(ClientUtils.ensureScheme("/user/hdfs/a.jar", defaultPrefix))
+                .isEqualTo("viewfs://hadoop-test/user/hdfs/a.jar");
+
+        // bare path with checksum -> prepend scheme, keep checksum
+        assertThat(ClientUtils.ensureScheme("/user/hdfs/a.jar@etag-123", defaultPrefix))
+                .isEqualTo("viewfs://hadoop-test/user/hdfs/a.jar@etag-123");
+    }
+
+    @Test
+    public void testEnsureSchemeWithEmptyOrNull() {
+        String defaultPrefix = "viewfs://hadoop-test";
+
+        assertThat(ClientUtils.ensureScheme("", defaultPrefix)).isEqualTo("");
+        assertThat(ClientUtils.ensureScheme(null, defaultPrefix)).isNull();
+    }
+
+    @Test
+    public void testNormalizeUserHdfsJarsPathsOverwritesConfig() {
+        // getHadoopDefaultSchemePrefix() reads from Hadoop core-site.xml on classpath.
+        // In the test environment, fs.defaultFS may be "file:///", which means
+        // getHadoopDefaultSchemePrefix() returns null and normalization is skipped.
+        // To test the overwrite behavior, we use paths that already have scheme mixed with
+        // bare paths, and verify via ensureScheme directly.
+
+        String defaultPrefix = ClientUtils.getHadoopDefaultSchemePrefix();
+        if (defaultPrefix == null) {
+            // Test environment has no HDFS default scheme, verify no-op behavior
+            final Configuration config = new Configuration();
+            List<String> original = Arrays.asList("/user/hdfs/a.jar", "/user/hdfs/b.jar@etag-abc");
+            config.set(TaskManagerOptions.HDFS_JARS, original);
+
+            ClientUtils.normalizeUserHdfsJarsPaths(config);
+
+            // Config unchanged because no valid default scheme is available
+            assertThat(config.get(TaskManagerOptions.HDFS_JARS)).isEqualTo(original);
+        } else {
+            // Test environment has an HDFS default scheme, verify overwrite
+            final Configuration config = new Configuration();
+            config.set(
+                    TaskManagerOptions.HDFS_JARS,
+                    Arrays.asList(
+                            "/user/hdfs/a.jar",
+                            defaultPrefix + "/user/hdfs/b.jar",
+                            "/user/hdfs/c.jar@etag-abc"));
+
+            ClientUtils.normalizeUserHdfsJarsPaths(config);
+
+            List<String> normalized = config.get(TaskManagerOptions.HDFS_JARS);
+            assertThat(normalized)
+                    .containsExactly(
+                            defaultPrefix + "/user/hdfs/a.jar",
+                            defaultPrefix + "/user/hdfs/b.jar",
+                            defaultPrefix + "/user/hdfs/c.jar@etag-abc");
+        }
+    }
+
+    @Test
+    public void testNormalizeSkipsWhenAllPathsHaveScheme() {
+        final Configuration config = new Configuration();
+        List<String> original =
+                Arrays.asList(
+                        "viewfs://hadoop-test/user/hdfs/a.jar",
+                        "hdfs://namenode/user/hdfs/b.jar",
+                        "viewfs://hadoop-test/c.jar@etag-123");
+        config.set(TaskManagerOptions.HDFS_JARS, original);
+
+        ClientUtils.normalizeUserHdfsJarsPaths(config);
+
+        // All paths already have scheme, config should not be modified
+        assertThat(config.get(TaskManagerOptions.HDFS_JARS)).isEqualTo(original);
+    }
+
+    @Test
+    public void testNormalizeSkipsWhenConfigIsEmpty() {
+        final Configuration config = new Configuration();
+        // HDFS_JARS not set at all
+        ClientUtils.normalizeUserHdfsJarsPaths(config);
+        assertThat(config.get(TaskManagerOptions.HDFS_JARS)).isNull();
+    }
+
+    @Test
+    public void testNormalizeIsIdempotent() {
+        String defaultPrefix = ClientUtils.getHadoopDefaultSchemePrefix();
+        Assume.assumeNotNull(defaultPrefix);
+
+        final Configuration config = new Configuration();
+        config.set(
+                TaskManagerOptions.HDFS_JARS,
+                Arrays.asList("/user/hdfs/a.jar", defaultPrefix + "/user/hdfs/b.jar"));
+
+        ClientUtils.normalizeUserHdfsJarsPaths(config);
+        List<String> firstResult = config.get(TaskManagerOptions.HDFS_JARS);
+
+        ClientUtils.normalizeUserHdfsJarsPaths(config);
+        List<String> secondResult = config.get(TaskManagerOptions.HDFS_JARS);
+
+        assertThat(secondResult).isEqualTo(firstResult);
+    }
+
+    @Test
+    public void testGetUserArtifactsFromConfigWithSchemeFallback() {
+        // getUserArtifactsFromConfig should also apply scheme completion as fallback.
+        // Behavior depends on whether test env has Hadoop default scheme.
+        String defaultPrefix = ClientUtils.getHadoopDefaultSchemePrefix();
+
+        final Configuration config = new Configuration();
+        config.set(
+                TaskManagerOptions.HDFS_JARS,
+                Arrays.asList("viewfs://hadoop-test/user/hdfs/a.jar", "/user/hdfs/b.jar"));
+
+        List<String> result = ClientUtils.getUserArtifactsFromConfig(config);
+
+        if (defaultPrefix != null) {
+            // Fallback should have completed the scheme for /user/hdfs/b.jar
+            assertThat(result)
+                    .containsExactly(
+                            "viewfs://hadoop-test/user/hdfs/a.jar",
+                            defaultPrefix + "/user/hdfs/b.jar");
+        } else {
+            // No Hadoop default, paths returned as-is
+            assertThat(result)
+                    .containsExactly("viewfs://hadoop-test/user/hdfs/a.jar", "/user/hdfs/b.jar");
+        }
     }
 }

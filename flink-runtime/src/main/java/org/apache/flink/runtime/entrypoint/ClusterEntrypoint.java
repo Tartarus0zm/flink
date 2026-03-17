@@ -41,6 +41,7 @@ import org.apache.flink.core.security.FlinkSecurityManager;
 import org.apache.flink.management.jmx.JMXService;
 import org.apache.flink.runtime.blob.BlobServer;
 import org.apache.flink.runtime.blob.BlobUtils;
+import org.apache.flink.runtime.client.ClientUtils;
 import org.apache.flink.runtime.clusterframework.ApplicationStatus;
 import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.dispatcher.ExecutionGraphInfoStore;
@@ -237,6 +238,9 @@ public abstract class ClusterEntrypoint implements AutoCloseableAsync, FatalErro
             PluginManager pluginManager =
                     PluginUtils.createPluginManagerFromRootFolder(configuration);
             configureFileSystems(configuration, pluginManager);
+
+            // Normalize HDFS_JARS paths: add default filesystem scheme to paths without one
+            ClientUtils.normalizeUserHdfsJarsPaths(configuration);
 
             SecurityContext securityContext = installSecurityContext(configuration);
 
