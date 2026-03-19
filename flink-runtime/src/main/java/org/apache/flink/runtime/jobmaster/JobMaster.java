@@ -109,6 +109,7 @@ import org.apache.flink.runtime.rpc.RpcServiceUtils;
 import org.apache.flink.runtime.rpc.RpcTimeout;
 import org.apache.flink.runtime.scheduler.DefaultScheduler;
 import org.apache.flink.runtime.scheduler.ExecutionGraphInfo;
+import org.apache.flink.runtime.scheduler.GreyscaleUpgradeResult;
 import org.apache.flink.runtime.scheduler.SchedulerNG;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
 import org.apache.flink.runtime.shuffle.JobShuffleContext;
@@ -660,8 +661,37 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
                 "Greyscale update only available in approximate local recovery mode.");
         boolean diffWithOrigin = compareUpgradeInfoWithOrigin(userJar, configs);
         log.info("Start greyscale upgrade job {}.", jobGraph.getJobID());
-        return CompletableFuture.completedFuture(
-                schedulerNG.updateJobUpgradeInfo(version, tasks, configs, userJar, diffWithOrigin));
+
+        GreyscaleUpgradeResult result =
+                schedulerNG.updateJobUpgradeInfo(version, tasks, configs, userJar, diffWithOrigin);
+
+        // Release blocked TaskManagers after task cancellation completes,
+        // similar to the evict flow in JobMasterBlocklistContext.evictAndStopTaskManagers.
+        Collection<ResourceID> taskManagersToRelease = result.getTaskManagersToRelease();
+        if (!taskManagersToRelease.isEmpty()) {
+            log.info(
+                    "Will release {} TaskManagers after task cancellation: {}",
+                    taskManagersToRelease.size(),
+                    taskManagersToRelease);
+
+            result.getCancelFuture()
+                    .whenCompleteAsync(
+                            (r, throwable) -> {
+                                if (throwable != null) {
+                                    log.warn(
+                                            "Task cancellation had errors during greyscale upgrade, "
+                                                    + "but will still release TaskManagers: {}",
+                                            taskManagersToRelease,
+                                            throwable);
+                                }
+                                releaseTaskManagers(
+                                        taskManagersToRelease,
+                                        "TaskManagers are released after greyscale upgrade");
+                            },
+                            getMainThreadExecutor());
+        }
+
+        return CompletableFuture.completedFuture(result.getUpgradeInfos());
     }
 
     private boolean compareUpgradeInfoWithOrigin(String userJar, Map<String, String> configs) {
@@ -685,6 +715,38 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
             return !origin.equals(update);
         }
         return false;
+    }
+
+    /**
+     * Release the given TaskManagers via the ResourceManager. This method is shared by the
+     * greyscale upgrade path and the blocklist evict path.
+     *
+     * @param taskManagers the TaskManagers to release
+     * @param causeMessage a human-readable message explaining why the TMs are being released,
+     *     included in the cause exception sent to the ResourceManager
+     */
+    private void releaseTaskManagers(Collection<ResourceID> taskManagers, String causeMessage) {
+        if (taskManagers == null || taskManagers.isEmpty()) {
+            return;
+        }
+
+        log.info(
+                "Releasing {} TaskManagers ({}): {}",
+                taskManagers.size(),
+                causeMessage,
+                taskManagers);
+
+        if (establishedResourceManagerConnection != null) {
+            Exception cause = new FlinkRuntimeException(causeMessage);
+            establishedResourceManagerConnection
+                    .getResourceManagerGateway()
+                    .releaseTaskManagers(taskManagers, cause);
+        } else {
+            log.warn(
+                    "Cannot find resourceManagerGateway to release TaskManagers ({}): {}",
+                    causeMessage,
+                    taskManagers);
+        }
     }
 
     /**
@@ -2588,29 +2650,10 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
                                     evictTaskManagers,
                                     throwable);
                         }
-                        releaseTaskManagers(evictTaskManagers);
+                        releaseTaskManagers(
+                                evictTaskManagers, "TaskManagers are evicted from blocklist");
                     },
                     getMainThreadExecutor());
-        }
-
-        private void releaseTaskManagers(Collection<ResourceID> taskManagers) {
-            if (taskManagers == null || taskManagers.isEmpty()) {
-                return;
-            }
-
-            log.info("Stopping {} evicted TaskManagers: {}", taskManagers.size(), taskManagers);
-
-            if (establishedResourceManagerConnection != null) {
-                Exception cause =
-                        new FlinkRuntimeException("TaskManagers are evicted from blocklist");
-                establishedResourceManagerConnection
-                        .getResourceManagerGateway()
-                        .releaseTaskManagers(taskManagers, cause);
-            } else {
-                log.warn(
-                        "Cannot find a resourceManagerGateway to release evicted TaskManagers: {}",
-                        taskManagers);
-            }
         }
     }
 }

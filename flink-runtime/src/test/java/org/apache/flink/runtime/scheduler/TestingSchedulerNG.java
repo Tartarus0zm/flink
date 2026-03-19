@@ -35,7 +35,6 @@ import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.executiongraph.TaskExecutionStateTransition;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
-import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.JobResourceRequirements;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobgraph.OperatorID;
@@ -84,7 +83,7 @@ public class TestingSchedulerNG implements SchedulerNG {
                             Map<String, String>,
                             String,
                             Boolean>,
-                    JobGreyscaleUpgradeInfos>
+                    GreyscaleUpgradeResult>
             updateJobUpgradeInfoFunction;
     private final Function<Collection<ResourceID>, CompletableFuture<?>>
             evictTasksOnBlockedTaskManagerFunction;
@@ -107,7 +106,7 @@ public class TestingSchedulerNG implements SchedulerNG {
                                     Map<String, String>,
                                     String,
                                     Boolean>,
-                            JobGreyscaleUpgradeInfos>
+                            GreyscaleUpgradeResult>
                     updateJobUpgradeInfoFunction,
             Function<Collection<ResourceID>, CompletableFuture<?>>
                     evictTasksOnBlockedTaskManagerFunction) {
@@ -237,7 +236,7 @@ public class TestingSchedulerNG implements SchedulerNG {
     }
 
     @Override
-    public JobGreyscaleUpgradeInfos updateJobUpgradeInfo(
+    public GreyscaleUpgradeResult updateJobUpgradeInfo(
             String version,
             Map<JobVertexID, List<Integer>> tasks,
             Map<String, String> configs,
@@ -359,7 +358,7 @@ public class TestingSchedulerNG implements SchedulerNG {
                                 Map<String, String>,
                                 String,
                                 Boolean>,
-                        JobGreyscaleUpgradeInfos>
+                        GreyscaleUpgradeResult>
                 updateJobUpgradeInfoFunction =
                         ignored -> {
                             throw new UnsupportedOperationException("Not supported.");
@@ -425,7 +424,7 @@ public class TestingSchedulerNG implements SchedulerNG {
                                         Map<String, String>,
                                         String,
                                         Boolean>,
-                                JobGreyscaleUpgradeInfos>
+                                GreyscaleUpgradeResult>
                         updateJobUpgradeInfoFunction) {
             this.updateJobUpgradeInfoFunction = updateJobUpgradeInfoFunction;
             return this;

@@ -100,6 +100,7 @@ import org.apache.flink.runtime.rpc.TestingRpcService;
 import org.apache.flink.runtime.rpc.exceptions.RecipientUnreachableException;
 import org.apache.flink.runtime.scheduler.DefaultSchedulerFactory;
 import org.apache.flink.runtime.scheduler.ExecutionGraphInfo;
+import org.apache.flink.runtime.scheduler.GreyscaleUpgradeResult;
 import org.apache.flink.runtime.scheduler.SchedulerTestingUtils;
 import org.apache.flink.runtime.scheduler.TestingSchedulerNG;
 import org.apache.flink.runtime.scheduler.TestingSchedulerNGFactory;
@@ -337,7 +338,8 @@ class JobMasterTest {
                                     completableFuture.complete(tuple5);
                                     JobGreyscaleUpgradeInfos info = new JobGreyscaleUpgradeInfos();
                                     info.updateJobInfos(tuple5.f0, tuple5.f1, tuple5.f2, tuple5.f3);
-                                    return info;
+                                    return new GreyscaleUpgradeResult(
+                                            info, null, Collections.emptyList());
                                 })
                         .build();
         try (final JobMaster jobMaster =
@@ -403,7 +405,8 @@ class JobMasterTest {
                                     completableFuture.complete(tuple5);
                                     JobGreyscaleUpgradeInfos info = new JobGreyscaleUpgradeInfos();
                                     info.updateJobInfos(tuple5.f0, tuple5.f1, tuple5.f2, tuple5.f3);
-                                    return info;
+                                    return new GreyscaleUpgradeResult(
+                                            info, null, Collections.emptyList());
                                 })
                         .build();
         try (final JobMaster jobMaster =
@@ -470,7 +473,8 @@ class JobMasterTest {
                                     completableFuture.complete(tuple5);
                                     JobGreyscaleUpgradeInfos info = new JobGreyscaleUpgradeInfos();
                                     info.updateJobInfos(tuple5.f0, tuple5.f1, tuple5.f2, tuple5.f3);
-                                    return info;
+                                    return new GreyscaleUpgradeResult(
+                                            info, null, Collections.emptyList());
                                 })
                         .build();
         try (final JobMaster jobMaster =
@@ -537,7 +541,8 @@ class JobMasterTest {
                                     completableFuture.complete(tuple5);
                                     JobGreyscaleUpgradeInfos info = new JobGreyscaleUpgradeInfos();
                                     info.updateJobInfos(tuple5.f0, tuple5.f1, tuple5.f2, tuple5.f3);
-                                    return info;
+                                    return new GreyscaleUpgradeResult(
+                                            info, null, Collections.emptyList());
                                 })
                         .build();
         try (final JobMaster jobMaster =
@@ -573,6 +578,183 @@ class JobMasterTest {
 
             assertThat(completableFuture).isCompleted();
             assertThat(completableFuture.get().f4).isTrue();
+        }
+    }
+
+    @Test
+    void testGreyscaleUpgradeJob_releaseTMsAfterCancelFutureCompletes() throws Exception {
+        final String version = "123";
+        final String userJar = "a.jar";
+        final Map<String, String> configs = Collections.emptyMap();
+        final JobVertexID jobVertexID = new JobVertexID();
+
+        configuration.set(DeploymentOptions.INTERNAL_TARGET, DeploymentOptions.K8S_PREFIX);
+        configuration.set(CacheAgentOptions.BLOB_ENABLE, true);
+        configuration.set(PipelineOptions.JOB_BLOB_JARS, Collections.singletonList(userJar));
+        configuration.set(CheckpointingOptions.APPROXIMATE_LOCAL_RECOVERY, true);
+
+        final CompletableFuture<Void> cancelFuture = new CompletableFuture<>();
+        final ResourceID blockedTMId = ResourceID.generate();
+
+        final TestingSchedulerNG testingSchedulerNG =
+                TestingSchedulerNG.newBuilder()
+                        .setUpdateJobUpgradeInfoFunction(
+                                tuple5 -> {
+                                    JobGreyscaleUpgradeInfos info = new JobGreyscaleUpgradeInfos();
+                                    info.updateJobInfos(tuple5.f0, tuple5.f1, tuple5.f2, tuple5.f3);
+                                    return new GreyscaleUpgradeResult(
+                                            info,
+                                            cancelFuture,
+                                            Collections.singletonList(blockedTMId));
+                                })
+                        .build();
+
+        // Capture the ResourceIDs released via RM.releaseTaskManagers
+        final CompletableFuture<Collection<ResourceID>> releasedTMsFuture =
+                new CompletableFuture<>();
+        final CompletableFuture<Void> rmRegistrationFuture = new CompletableFuture<>();
+        final TestingResourceManagerGateway testingResourceManagerGateway =
+                new TestingResourceManagerGateway();
+        testingResourceManagerGateway.setRegisterJobManagerFunction(
+                (jmId, resourceId, addr, jobId) -> {
+                    rmRegistrationFuture.complete(null);
+                    return CompletableFuture.completedFuture(
+                            testingResourceManagerGateway.getJobMasterRegistrationSuccess());
+                });
+        testingResourceManagerGateway.setReleaseTaskManagersFunction(
+                (taskManagers, cause) -> {
+                    releasedTMsFuture.complete(taskManagers);
+                    return CompletableFuture.completedFuture(Acknowledge.get());
+                });
+
+        try (final JobMaster jobMaster =
+                new JobMasterBuilder(jobGraph, rpcService)
+                        .withConfiguration(configuration)
+                        .withHighAvailabilityServices(haServices)
+                        .withSlotPoolServiceSchedulerFactory(
+                                DefaultSlotPoolServiceSchedulerFactory.create(
+                                        TestingSlotPoolServiceBuilder.newBuilder(),
+                                        new TestingSchedulerNGFactory(testingSchedulerNG)))
+                        .createJobMaster()) {
+
+            jobMaster.start();
+
+            // Connect JobMaster to the ResourceManager so that releaseTaskManagers can be forwarded
+            rpcService.registerGateway(
+                    testingResourceManagerGateway.getAddress(), testingResourceManagerGateway);
+            notifyResourceManagerLeaderListeners(testingResourceManagerGateway);
+
+            // Wait for RM registration to complete before proceeding
+            rmRegistrationFuture.get(testingTimeout.toMilliseconds(), TimeUnit.MILLISECONDS);
+
+            final JobMasterGateway jobMasterGateway =
+                    jobMaster.getSelfGateway(JobMasterGateway.class);
+
+            CompletableFuture<JobGreyscaleUpgradeInfos> infoFuture =
+                    jobMasterGateway.greyscaleUpgradeJob(
+                            version,
+                            Collections.singletonMap(jobVertexID, Collections.singletonList(0)),
+                            configs,
+                            userJar,
+                            testingTimeout);
+
+            assertThat(infoFuture.get()).isNotNull();
+
+            // cancelFuture not yet completed, release should not have been triggered
+            assertThat(releasedTMsFuture).isNotCompleted();
+
+            // Complete the cancel future to trigger TM release
+            cancelFuture.complete(null);
+
+            // Verify that releaseTaskManagers was called with the expected TM IDs
+            Collection<ResourceID> releasedTMs =
+                    releasedTMsFuture.get(testingTimeout.toMilliseconds(), TimeUnit.MILLISECONDS);
+            assertThat(releasedTMs).containsExactly(blockedTMId);
+        }
+    }
+
+    @Test
+    void testGreyscaleUpgradeJob_noReleaseWhenTMsToReleaseIsEmpty() throws Exception {
+        final String version = "123";
+        final String userJar = "a.jar";
+        final Map<String, String> configs = Collections.emptyMap();
+        final JobVertexID jobVertexID = new JobVertexID();
+
+        configuration.set(DeploymentOptions.INTERNAL_TARGET, DeploymentOptions.K8S_PREFIX);
+        configuration.set(CacheAgentOptions.BLOB_ENABLE, true);
+        configuration.set(PipelineOptions.JOB_BLOB_JARS, Collections.singletonList(userJar));
+        configuration.set(CheckpointingOptions.APPROXIMATE_LOCAL_RECOVERY, true);
+
+        // Simulate the task-only restart scenario: no TMs to release, but cancelFuture is still
+        // returned (as it always is in production from restartTasksWithDelay).
+        final CompletableFuture<Void> cancelFuture = new CompletableFuture<>();
+        final TestingSchedulerNG testingSchedulerNG =
+                TestingSchedulerNG.newBuilder()
+                        .setUpdateJobUpgradeInfoFunction(
+                                tuple5 -> {
+                                    JobGreyscaleUpgradeInfos info = new JobGreyscaleUpgradeInfos();
+                                    info.updateJobInfos(tuple5.f0, tuple5.f1, tuple5.f2, tuple5.f3);
+                                    // Scenario: no config/JAR change -> empty TMs to release
+                                    return new GreyscaleUpgradeResult(
+                                            info, cancelFuture, Collections.emptyList());
+                                })
+                        .build();
+
+        // Track whether releaseTaskManagers is called (it should NOT be)
+        final CompletableFuture<Collection<ResourceID>> releasedTMsFuture =
+                new CompletableFuture<>();
+        final CompletableFuture<Void> rmRegistrationFuture = new CompletableFuture<>();
+        final TestingResourceManagerGateway testingResourceManagerGateway =
+                new TestingResourceManagerGateway();
+        testingResourceManagerGateway.setRegisterJobManagerFunction(
+                (jmId, resourceId, addr, jobId) -> {
+                    rmRegistrationFuture.complete(null);
+                    return CompletableFuture.completedFuture(
+                            testingResourceManagerGateway.getJobMasterRegistrationSuccess());
+                });
+        testingResourceManagerGateway.setReleaseTaskManagersFunction(
+                (taskManagers, cause) -> {
+                    releasedTMsFuture.complete(taskManagers);
+                    return CompletableFuture.completedFuture(Acknowledge.get());
+                });
+
+        try (final JobMaster jobMaster =
+                new JobMasterBuilder(jobGraph, rpcService)
+                        .withConfiguration(configuration)
+                        .withHighAvailabilityServices(haServices)
+                        .withSlotPoolServiceSchedulerFactory(
+                                DefaultSlotPoolServiceSchedulerFactory.create(
+                                        TestingSlotPoolServiceBuilder.newBuilder(),
+                                        new TestingSchedulerNGFactory(testingSchedulerNG)))
+                        .createJobMaster()) {
+
+            jobMaster.start();
+
+            rpcService.registerGateway(
+                    testingResourceManagerGateway.getAddress(), testingResourceManagerGateway);
+            notifyResourceManagerLeaderListeners(testingResourceManagerGateway);
+            rmRegistrationFuture.get(testingTimeout.toMilliseconds(), TimeUnit.MILLISECONDS);
+
+            final JobMasterGateway jobMasterGateway =
+                    jobMaster.getSelfGateway(JobMasterGateway.class);
+
+            CompletableFuture<JobGreyscaleUpgradeInfos> infoFuture =
+                    jobMasterGateway.greyscaleUpgradeJob(
+                            version,
+                            Collections.singletonMap(jobVertexID, Collections.singletonList(0)),
+                            configs,
+                            userJar,
+                            testingTimeout);
+
+            assertThat(infoFuture.get()).isNotNull();
+            assertThat(infoFuture.get().getUpgradeInfosOfVertex(jobVertexID)).isNotEmpty();
+
+            // Complete the cancel future to confirm that even when it completes,
+            // releaseTaskManagers is NOT triggered (because taskManagersToRelease is empty).
+            cancelFuture.complete(null);
+
+            // releaseTaskManagers should never be called when the TM release list is empty
+            assertThat(releasedTMsFuture).isNotCompleted();
         }
     }
 

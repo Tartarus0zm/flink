@@ -706,7 +706,7 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
     // ------------------------------------------------------------------------
 
     @Override
-    public JobGreyscaleUpgradeInfos updateJobUpgradeInfo(
+    public GreyscaleUpgradeResult updateJobUpgradeInfo(
             String version,
             Map<JobVertexID, List<Integer>> tasks,
             Map<String, String> configs,
@@ -750,10 +750,10 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
                 }));
         // All the executions deployed on those taskmanagers should also be restarted.
 
-        List<ResourceID> taskManagerIdsToBlocked =
+        Set<ResourceID> taskManagerIdsToBlocked =
                 taskManagersToBlocked.stream()
                         .map(BlockedTaskManager::getResourceId)
-                        .collect(Collectors.toList());
+                        .collect(Collectors.toSet());
         executionGraph
                 .getAllExecutionVertices()
                 .forEach(
@@ -774,17 +774,18 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
                 executionsToRestart,
                 taskManagersToBlocked);
         blocklistOperations.addNewBlockedTaskManagers(taskManagersToBlocked);
-        restartTasksWithDelay(
-                FailureHandlingResult.restartable(
-                        null,
-                        new FlinkException("Restart the task to greyscale upgrade the job"),
-                        System.currentTimeMillis(),
-                        CompletableFuture.completedFuture(Collections.emptyMap()),
-                        executionsToRestart,
-                        0,
-                        false,
-                        true));
-        return newInfos;
+        CompletableFuture<?> cancelFuture =
+                restartTasksWithDelay(
+                        FailureHandlingResult.restartable(
+                                null,
+                                new FlinkException("Restart the task to greyscale upgrade the job"),
+                                System.currentTimeMillis(),
+                                CompletableFuture.completedFuture(Collections.emptyMap()),
+                                executionsToRestart,
+                                0,
+                                false,
+                                true));
+        return new GreyscaleUpgradeResult(newInfos, cancelFuture, taskManagerIdsToBlocked);
     }
 
     private static boolean diffWithOld(

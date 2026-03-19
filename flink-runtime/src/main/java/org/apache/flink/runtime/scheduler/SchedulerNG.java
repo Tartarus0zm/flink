@@ -37,7 +37,6 @@ import org.apache.flink.runtime.executiongraph.TaskExecutionStateTransition;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionID;
 import org.apache.flink.runtime.jobgraph.IntermediateDataSetID;
 import org.apache.flink.runtime.jobgraph.JobGraph;
-import org.apache.flink.runtime.jobgraph.JobGreyscaleUpgradeInfos;
 import org.apache.flink.runtime.jobgraph.JobResourceRequirements;
 import org.apache.flink.runtime.jobgraph.JobVertexID;
 import org.apache.flink.runtime.jobgraph.OperatorID;
@@ -120,7 +119,7 @@ public interface SchedulerNG extends GlobalFailureHandler, AutoCloseableAsync {
 
     JobDetails requestJobDetails();
 
-    JobGreyscaleUpgradeInfos updateJobUpgradeInfo(
+    GreyscaleUpgradeResult updateJobUpgradeInfo(
             String version,
             Map<JobVertexID, List<Integer>> tasks,
             Map<String, String> configs,

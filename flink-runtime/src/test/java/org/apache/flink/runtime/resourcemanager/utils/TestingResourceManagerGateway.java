@@ -144,6 +144,10 @@ public class TestingResourceManagerGateway implements ResourceManagerGateway {
                     (blockNodeMap, blockedTaskManagerMap, cause, endTimestamp) ->
                             CompletableFuture.completedFuture(Acknowledge.get());
 
+    private volatile BiFunction<Collection<ResourceID>, Exception, CompletableFuture<Acknowledge>>
+            releaseTaskManagersFunction =
+                    (ignored, ignoredCause) -> CompletableFuture.completedFuture(Acknowledge.get());
+
     public TestingResourceManagerGateway() {
         this(
                 ResourceManagerId.generate(),
@@ -271,6 +275,12 @@ public class TestingResourceManagerGateway implements ResourceManagerGateway {
         this.notifyNewBlockedTaskManagersFunction = notifyNewBlockedTaskManagersFunction;
     }
 
+    public void setReleaseTaskManagersFunction(
+            BiFunction<Collection<ResourceID>, Exception, CompletableFuture<Acknowledge>>
+                    releaseTaskManagersFunction) {
+        this.releaseTaskManagersFunction = releaseTaskManagersFunction;
+    }
+
     @Override
     public CompletableFuture<RegistrationResponse> registerJobMaster(
             JobMasterId jobMasterId,
@@ -356,7 +366,7 @@ public class TestingResourceManagerGateway implements ResourceManagerGateway {
     @Override
     public CompletableFuture<Acknowledge> releaseTaskManagers(
             Collection<ResourceID> releaseTaskManagers, Exception cause) {
-        return CompletableFuture.completedFuture(Acknowledge.get());
+        return releaseTaskManagersFunction.apply(releaseTaskManagers, cause);
     }
 
     @Override

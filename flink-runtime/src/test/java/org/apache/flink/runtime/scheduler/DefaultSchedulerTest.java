@@ -792,6 +792,112 @@ public class DefaultSchedulerTest extends TestLogger {
     }
 
     @Test
+    void greyscaleUpgradeResult_noBlockedTMs_whenSameWithOrigin() {
+        final JobGraph jobGraph = singleJobVertexJobGraph(2);
+        final JobVertex onlyJobVertex = getOnlyJobVertex(jobGraph);
+
+        TestBlocklistOperations testBlocklistOperations = new TestBlocklistOperations();
+        final DefaultScheduler scheduler =
+                createSchedulerAndStartScheduling(jobGraph, testBlocklistOperations);
+
+        GreyscaleUpgradeResult result =
+                scheduler.updateJobUpgradeInfo(
+                        "1",
+                        Collections.singletonMap(
+                                onlyJobVertex.getID(), Collections.singletonList(0)),
+                        Collections.emptyMap(),
+                        "abc.jar",
+                        false);
+
+        // Scenario A: no config/JAR diff with origin -> no TMs to release
+        assertThat(result.getUpgradeInfos()).isNotNull();
+        assertThat(result.getCancelFuture()).isNotNull();
+        assertThat(result.getTaskManagersToRelease()).isEmpty();
+    }
+
+    @Test
+    void greyscaleUpgradeResult_hasBlockedTMs_whenDiffWithOrigin() {
+        final JobGraph jobGraph = singleJobVertexJobGraph(2);
+        final JobVertex onlyJobVertex = getOnlyJobVertex(jobGraph);
+
+        final TaskManagerLocation taskManagerLocation = new LocalTaskManagerLocation();
+        final TestingLogicalSlotBuilder logicalSlotBuilder = new TestingLogicalSlotBuilder();
+        logicalSlotBuilder.setTaskManagerLocation(taskManagerLocation);
+
+        executionSlotAllocatorFactory = new TestExecutionSlotAllocatorFactory(logicalSlotBuilder);
+
+        TestBlocklistOperations testBlocklistOperations = new TestBlocklistOperations();
+        final DefaultScheduler scheduler =
+                createSchedulerAndStartScheduling(jobGraph, testBlocklistOperations);
+
+        GreyscaleUpgradeResult result =
+                scheduler.updateJobUpgradeInfo(
+                        "1",
+                        Collections.singletonMap(
+                                onlyJobVertex.getID(), Collections.singletonList(0)),
+                        Collections.emptyMap(),
+                        "abc.jar",
+                        true);
+
+        // Scenario B: diff with origin -> TMs to release should contain the blocked TM
+        assertThat(result.getUpgradeInfos()).isNotNull();
+        assertThat(result.getCancelFuture()).isNotNull();
+        assertThat(result.getTaskManagersToRelease())
+                .containsExactly(taskManagerLocation.getResourceID());
+    }
+
+    @Test
+    void greyscaleUpgradeResult_cancelFutureCompletesAfterTasksCancelled() {
+        final JobGraph jobGraph = singleJobVertexJobGraph(2);
+        final JobVertex onlyJobVertex = getOnlyJobVertex(jobGraph);
+
+        final TaskManagerLocation taskManagerLocation = new LocalTaskManagerLocation();
+        final TestingLogicalSlotBuilder logicalSlotBuilder = new TestingLogicalSlotBuilder();
+        logicalSlotBuilder.setTaskManagerLocation(taskManagerLocation);
+
+        executionSlotAllocatorFactory = new TestExecutionSlotAllocatorFactory(logicalSlotBuilder);
+
+        TestBlocklistOperations testBlocklistOperations = new TestBlocklistOperations();
+        final DefaultScheduler scheduler =
+                createSchedulerAndStartScheduling(jobGraph, testBlocklistOperations);
+
+        GreyscaleUpgradeResult result =
+                scheduler.updateJobUpgradeInfo(
+                        "1",
+                        Collections.singletonMap(
+                                onlyJobVertex.getID(), Collections.singletonList(0)),
+                        Collections.emptyMap(),
+                        "abc.jar",
+                        true);
+
+        // cancelFuture should not be completed yet (tasks are still cancelling)
+        assertThat(result.getCancelFuture()).isNotNull();
+
+        // Complete task cancellations
+        final ExecutionAttemptID attemptId0 =
+                scheduler
+                        .requestJob()
+                        .getArchivedExecutionGraph()
+                        .getJobVertex(onlyJobVertex.getID())
+                        .getTaskVertices()[0]
+                        .getCurrentExecutionAttempt()
+                        .getAttemptId();
+        final ExecutionAttemptID attemptId1 =
+                scheduler
+                        .requestJob()
+                        .getArchivedExecutionGraph()
+                        .getJobVertex(onlyJobVertex.getID())
+                        .getTaskVertices()[1]
+                        .getCurrentExecutionAttempt()
+                        .getAttemptId();
+        scheduler.updateTaskExecutionState(createCanceledTaskExecutionState(attemptId0));
+        scheduler.updateTaskExecutionState(createCanceledTaskExecutionState(attemptId1));
+
+        // After all tasks are cancelled, cancelFuture should complete
+        assertThat(result.getCancelFuture()).isCompleted();
+    }
+
+    @Test
     void restartAfterDeploymentFails() {
         final JobGraph jobGraph = singleNonParallelJobVertexJobGraph();
         final JobVertex onlyJobVertex = getOnlyJobVertex(jobGraph);
