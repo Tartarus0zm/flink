@@ -60,10 +60,14 @@ import io.fabric8.kubernetes.api.model.networking.v1beta1.Ingress;
 import io.fabric8.kubernetes.api.model.networking.v1beta1.IngressBuilder;
 import io.fabric8.kubernetes.client.KubernetesClientException;
 import io.fabric8.kubernetes.client.NamespacedKubernetesClient;
+import io.fabric8.kubernetes.client.dsl.base.PatchContext;
+import io.fabric8.kubernetes.client.dsl.base.PatchType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import vo.io.kwai.batch.v1alpha1.JobSchedulePolicy;
+import vo.io.kwai.batch.v1alpha1.JobSchedulePolicyList;
 import vo.io.kwai.batch.v1alpha1.TaskGroup;
+import vo.io.kwai.batch.v1alpha1.TaskGroupList;
 import vo.io.kwai.batch.v1alpha1.UnitedJob;
 
 import java.io.File;
@@ -566,15 +570,9 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
     }
 
     @Override
-    public CompletableFuture<Void> createTaskGroup(KubernetesTaskGroup taskGroup) {
+    public CompletableFuture<Void> createOrPatchTaskGroup(KubernetesTaskGroup taskGroup) {
         return CompletableFuture.runAsync(
                 () -> {
-                    // Note that we should use the uid of the master Deployment for the
-                    // OwnerReference.
-                    setOwnerReference(
-                            checkNotNull(getOrRequestMasterResource()),
-                            Collections.singletonList(taskGroup.getInternalResource()));
-
                     if (LOG.isDebugEnabled()) {
                         LOG.debug(
                                 "Start to creating or updating taskgroup with spec {}{}",
@@ -586,8 +584,20 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
                     }
 
                     if (taskGroup.isFromServer()) {
-                        internalClient.resource(taskGroup.getInternalResource()).update();
+                        // JSON Merge Patch (RFC 7396): only fields present in the patch body are
+                        // updated; absent fields remain unchanged on the server. The caller is
+                        // responsible for building a minimal patch object that contains only the
+                        // fields intended to be modified (e.g. spec.indexNumbers).
+                        internalClient
+                                .resources(TaskGroup.class, TaskGroupList.class)
+                                .withName(taskGroup.getName())
+                                .patch(
+                                        PatchContext.of(PatchType.JSON_MERGE),
+                                        taskGroup.getInternalResource());
                     } else {
+                        setOwnerReference(
+                                checkNotNull(getOrRequestMasterResource()),
+                                Collections.singletonList(taskGroup.getInternalResource()));
                         internalClient.resource(taskGroup.getInternalResource()).create();
                     }
                 },
@@ -673,11 +683,18 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
     @Override
     public CompletableFuture<Void> updateJobSchedulePolicy(
             KubernetesJobSchedulePolicy kubernetesJobSchedulePolicy) {
+        // JSON Merge Patch (RFC 7396): only fields present in the patch body are updated;
+        // absent fields remain unchanged on the server. The caller is responsible for
+        // building a minimal patch object that contains only the fields intended to be
+        // modified (e.g. spec.excludeNodes).
         return CompletableFuture.runAsync(
                 () ->
                         internalClient
-                                .resource(kubernetesJobSchedulePolicy.getInternalResource())
-                                .update(),
+                                .resources(JobSchedulePolicy.class, JobSchedulePolicyList.class)
+                                .withName(kubernetesJobSchedulePolicy.getName())
+                                .patch(
+                                        PatchContext.of(PatchType.JSON_MERGE),
+                                        kubernetesJobSchedulePolicy.getInternalResource()),
                 kubeClientExecutorService);
     }
 

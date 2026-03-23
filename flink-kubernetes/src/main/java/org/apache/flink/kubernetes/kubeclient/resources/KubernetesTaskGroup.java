@@ -45,7 +45,8 @@ public class KubernetesTaskGroup extends KubernetesResource<TaskGroup> {
     }
 
     public List<String> getIndexNumbers() {
-        return getInternalResource().getSpec().getIndexNumbers();
+        return Optional.ofNullable(getInternalResource().getSpec().getIndexNumbers())
+                .orElseGet(ArrayList::new);
     }
 
     public void setIndexNumbers(List<String> indexNumbers) {

@@ -66,9 +66,13 @@ import org.apache.flink.util.Preconditions;
 import org.apache.flink.util.StringUtils;
 import org.apache.flink.util.concurrent.FutureUtils;
 
+import com.kuaishou.dataarch.kawi.client.JobSchedulePolicyOperation;
+import io.fabric8.kubernetes.api.model.ObjectMetaBuilder;
 import io.fabric8.kubernetes.client.KubernetesClientException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import vo.io.kwai.batch.v1alpha1.TaskGroup;
+import vo.io.kwai.batch.v1alpha1.TaskGroupSpec;
 
 import javax.annotation.Nullable;
 
@@ -80,6 +84,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -288,8 +293,24 @@ public class KubernetesResourceManagerDriver
                 requestResourceFutures.size());
         final List<Long> diffPods = new ArrayList<>(podsToReconcile);
 
+        // For the patch branch (taskGroup already exists on the server), build a minimal patch
+        // object that carries only metadata.name and spec.indexNumbers so we don't accidentally
+        // overwrite other server-side fields such as spec.template.
+        final KubernetesTaskGroup taskGroupToSubmit;
+        if (taskGroup.isFromServer()) {
+            TaskGroup patchResource = new TaskGroup();
+            patchResource.setMetadata(
+                    new ObjectMetaBuilder().withName(taskGroup.getName()).build());
+            TaskGroupSpec patchSpec = new TaskGroupSpec();
+            patchSpec.setIndexNumbers(taskGroup.getIndexNumbers());
+            patchResource.setSpec(patchSpec);
+            taskGroupToSubmit = new KubernetesTaskGroup(patchResource, true);
+        } else {
+            taskGroupToSubmit = taskGroup;
+        }
+
         final CompletableFuture<Void> createTaskGroupFuture =
-                flinkKubeClient.createTaskGroup(taskGroup);
+                flinkKubeClient.createOrPatchTaskGroup(taskGroupToSubmit);
 
         FutureUtils.assertNoException(
                 createTaskGroupFuture.handleAsync(
@@ -607,19 +628,22 @@ public class KubernetesResourceManagerDriver
                 return;
             }
 
-            KubernetesJobSchedulePolicy kubernetesJobSchedulePolicy =
-                    optionalKubernetesJobSchedulePolicy.get();
+            KubernetesJobSchedulePolicy currentPolicy = optionalKubernetesJobSchedulePolicy.get();
+            Set<String> newExcludeNodes = getBlockedNodeRetriever().getAllBlockedNodeIds();
 
-            if (!kubernetesJobSchedulePolicy
-                    .getExcludeNodes()
-                    .equals(getBlockedNodeRetriever().getAllBlockedNodeIds())) {
-                kubernetesJobSchedulePolicy.setExcludeNodes(
-                        getBlockedNodeRetriever().getAllBlockedNodeIds());
+            if (!currentPolicy.getExcludeNodes().equals(newExcludeNodes)) {
+                // Build a minimal patch object with only the fields we intend to update.
+                // The method's responsibility is to patch the resource with whatever is
+                // provided; constructing the right patch shape is the caller's concern.
+                KubernetesJobSchedulePolicy patchPolicy =
+                        new KubernetesJobSchedulePolicy(
+                                JobSchedulePolicyOperation.createJobSchedulePolicy(clusterId));
+                patchPolicy.setExcludeNodes(newExcludeNodes);
                 log.info(
                         "Update exclude nodes for job-schedule-policy {} to {}",
                         clusterId,
-                        kubernetesJobSchedulePolicy.getExcludeNodes());
-                flinkKubeClient.updateJobSchedulePolicy(kubernetesJobSchedulePolicy).get();
+                        newExcludeNodes);
+                flinkKubeClient.updateJobSchedulePolicy(patchPolicy).get();
             }
         } catch (Exception e) {
             log.error("Failed to update exclude nodes for job-schedule-policy {}.", clusterId, e);

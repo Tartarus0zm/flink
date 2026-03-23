@@ -223,7 +223,7 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
     }
 
     @Override
-    public CompletableFuture<Void> createTaskGroup(KubernetesTaskGroup taskGroup) {
+    public CompletableFuture<Void> createOrPatchTaskGroup(KubernetesTaskGroup taskGroup) {
         return null;
     }
 

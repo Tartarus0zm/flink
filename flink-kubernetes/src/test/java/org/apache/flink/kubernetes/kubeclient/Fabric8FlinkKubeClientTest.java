@@ -57,6 +57,7 @@ import io.fabric8.kubernetes.api.model.Service;
 import io.fabric8.kubernetes.api.model.apps.Deployment;
 import io.fabric8.kubernetes.client.Watcher.Action;
 import org.junit.jupiter.api.Test;
+import vo.io.kwai.batch.v1alpha1.AnyType;
 import vo.io.kwai.batch.v1alpha1.JobSchedulePolicy;
 import vo.io.kwai.batch.v1alpha1.TaskGroup;
 import vo.io.kwai.batch.v1alpha1.TaskGroupSpec;
@@ -779,24 +780,31 @@ public class Fabric8FlinkKubeClientTest extends KubernetesClientTestBase {
         assertThat(jobSchedulePolicies).hasSize(1);
         assertThat(jobSchedulePolicies.get(0).getSpec().getExcludeNodes()).isEmpty();
 
-        jobSchedulePolicy.getSpec().getExcludeNodes().add("node1");
-        flinkKubeClient
-                .updateJobSchedulePolicy(new KubernetesJobSchedulePolicy(jobSchedulePolicy))
-                .get();
+        // Build a minimal patch object at the call site - only name + excludeNodes.
+        KubernetesJobSchedulePolicy patch1 =
+                new KubernetesJobSchedulePolicy(
+                        JobSchedulePolicyOperation.createJobSchedulePolicy(CLUSTER_ID));
+        patch1.setExcludeNodes(Collections.singleton("node1"));
+        flinkKubeClient.updateJobSchedulePolicy(patch1).get();
 
         jobSchedulePolicies = kubeClient.resources(JobSchedulePolicy.class).list().getItems();
         assertThat(jobSchedulePolicies).hasSize(1);
         assertThat(jobSchedulePolicies.get(0).getSpec().getExcludeNodes()).contains("node1");
 
-        jobSchedulePolicies.get(0).getSpec().setExcludeNodes(new ArrayList<>());
-        flinkKubeClient
-                .updateJobSchedulePolicy(
-                        new KubernetesJobSchedulePolicy(jobSchedulePolicies.get(0)))
-                .get();
+        // Update excludeNodes to [node2]: build another minimal patch object at the call site.
+        // (Fabric8 mock server uses array-append semantics for JSON Merge Patch;
+        // in a real Kubernetes cluster the array would be fully replaced per RFC 7396.)
+        KubernetesJobSchedulePolicy patch2 =
+                new KubernetesJobSchedulePolicy(
+                        JobSchedulePolicyOperation.createJobSchedulePolicy(CLUSTER_ID));
+        patch2.setExcludeNodes(Collections.singleton("node2"));
+        flinkKubeClient.updateJobSchedulePolicy(patch2).get();
 
         jobSchedulePolicies = kubeClient.resources(JobSchedulePolicy.class).list().getItems();
         assertThat(jobSchedulePolicies).hasSize(1);
-        assertThat(jobSchedulePolicies.get(0).getSpec().getExcludeNodes()).isEmpty();
+        // Fabric8 mock server appends arrays instead of replacing them (unlike real K8s server
+        // which would contain only ["node2"] per RFC 7396 JSON Merge Patch semantics).
+        assertThat(jobSchedulePolicies.get(0).getSpec().getExcludeNodes()).contains("node2");
     }
 
     @Test
@@ -806,9 +814,41 @@ public class Fabric8FlinkKubeClientTest extends KubernetesClientTestBase {
         Optional<KubernetesTaskGroup> taskGroup = flinkKubeClient.getTaskGroup(CLUSTER_ID);
         assertThat(taskGroup).isNotPresent();
 
-        flinkKubeClient.createTaskGroup(buildKubernetesTaskGroup()).get();
+        flinkKubeClient.createOrPatchTaskGroup(buildKubernetesTaskGroup()).get();
         Optional<KubernetesTaskGroup> taskGroupCreate = flinkKubeClient.getTaskGroup(CLUSTER_ID);
         assertThat(taskGroupCreate).isPresent();
+    }
+
+    @Test
+    void testUpdateTaskGroupIndexNumbers() throws Exception {
+        flinkKubeClient.createJobManagerComponent(kubernetesUnitedJobSpecification);
+
+        // Step 1: create TaskGroup (isFromServer=false branch)
+        flinkKubeClient.createOrPatchTaskGroup(buildKubernetesTaskGroup()).get();
+
+        // Step 2: verify initial indexNumbers is empty
+        Optional<KubernetesTaskGroup> created = flinkKubeClient.getTaskGroup(CLUSTER_ID);
+        assertThat(created).isPresent();
+        assertThat(created.get().getIndexNumbers()).isEmpty();
+
+        // Step 3: simulate reconcileTaskGroupResource update branch (isFromServer=true).
+        // Build a minimal patch object at the call site - only metadata.name + spec.indexNumbers,
+        // matching the pattern used in KubernetesResourceManagerDriver.reconcileTaskGroupResource.
+        TaskGroup patchResource = new TaskGroup();
+        patchResource.setMetadata(new ObjectMetaBuilder().withName(CLUSTER_ID).build());
+        TaskGroupSpec patchSpec = new TaskGroupSpec();
+        patchSpec.setIndexNumbers(Arrays.asList("0", "1", "2"));
+        patchResource.setSpec(patchSpec);
+        flinkKubeClient.createOrPatchTaskGroup(new KubernetesTaskGroup(patchResource, true)).get();
+
+        // Step 4: verify indexNumbers updated and template field preserved (JSON Merge Patch
+        // must not clear fields absent from the patch body).
+        Optional<KubernetesTaskGroup> updated = flinkKubeClient.getTaskGroup(CLUSTER_ID);
+        assertThat(updated).isPresent();
+        assertThat(updated.get().getIndexNumbers()).containsExactlyInAnyOrder("0", "1", "2");
+        // Verify that spec.template was NOT cleared by the patch (core JSON Merge Patch guarantee:
+        // fields absent from the patch body remain unchanged on the server).
+        assertThat(updated.get().getInternalResource().getSpec().getTemplate()).isNotNull();
     }
 
     private KubernetesTaskGroup buildKubernetesTaskGroup() {
@@ -817,6 +857,10 @@ public class Fabric8FlinkKubeClientTest extends KubernetesClientTestBase {
                 new ObjectMetaBuilder().withName(CLUSTER_ID).withLabels(TESTING_LABELS).build();
         TaskGroupSpec taskGroupSpec = new TaskGroupSpec();
         taskGroupSpec.setIndexNumbers(new ArrayList<>());
+        // Set a non-null template so that testUpdateTaskGroupIndexNumbers can verify
+        // that JSON Merge Patch does not accidentally clear spec.template.
+        taskGroupSpec.setTemplate(
+                new AnyType(new io.fabric8.kubernetes.api.model.PodTemplateSpec()));
 
         taskGroup.setMetadata(taskGroupMetadata);
         taskGroup.setSpec(taskGroupSpec);

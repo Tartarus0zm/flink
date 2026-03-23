@@ -34,12 +34,15 @@ import java.util.concurrent.CompletableFuture;
 public interface UnitedFlinkKubeClient {
 
     /**
-     * Create a TaskGroup that will create a sets of TaskManagers pod by required.
+     * Create or patch a TaskGroup. If the TaskGroup does not exist on the server (isFromServer=
+     * false), it is created with all fields. If it already exists (isFromServer=true), the caller
+     * must supply a minimal patch object and this method performs a JSON Merge Patch so that only
+     * the supplied fields are updated.
      *
-     * @param taskGroup TaskManager group
-     * @return Return the TaskGroup creation future
+     * @param taskGroup TaskManager group (new or minimal patch object)
+     * @return Return the future of create-or-patch operation
      */
-    CompletableFuture<Void> createTaskGroup(KubernetesTaskGroup taskGroup);
+    CompletableFuture<Void> createOrPatchTaskGroup(KubernetesTaskGroup taskGroup);
 
     /**
      * Get the TaskGroup by its name.
