@@ -257,6 +257,16 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
 
     @Nullable private EstablishedResourceManagerConnection establishedResourceManagerConnection;
 
+    /**
+     * Cached expected worker count to be forwarded to RM upon connection establishment. -1 means no
+     * pending notification.
+     *
+     * <p>Accessed exclusively from the JobMaster main thread (enforced by {@link
+     * #validateRunsInMainThread()} in {@link #notifyRmExpectedWorkerCount}), so no
+     * volatile/synchronization is needed.
+     */
+    private int pendingExpectedWorkerCountForRm = -1;
+
     private HeartbeatManager<TaskExecutorToJobManagerHeartbeatPayload, AllocatedSlotReport>
             taskManagerHeartbeatManager;
 
@@ -508,7 +518,40 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
                             }
                         });
 
+        // Inject callback so Scheduler can notify JobMaster of expected worker count changes.
+        scheduler.setExpectedWorkerCountCallback(this::notifyRmExpectedWorkerCount);
+
         return scheduler;
+    }
+
+    /**
+     * Notifies the ResourceManager of the expected worker count. If no RM connection is established
+     * yet, caches the value so it can be forwarded when the connection is established.
+     *
+     * <p>Must be called from the main thread.
+     */
+    private void notifyRmExpectedWorkerCount(int expectedWorkerCount) {
+        validateRunsInMainThread();
+        this.pendingExpectedWorkerCountForRm = expectedWorkerCount;
+        if (establishedResourceManagerConnection != null) {
+            ResourceManagerGateway resourceManagerGateway =
+                    establishedResourceManagerConnection.getResourceManagerGateway();
+            resourceManagerGateway
+                    .notifyExpectedWorkerCount(
+                            getFencingToken(), jobGraph.getJobID(), expectedWorkerCount, rpcTimeout)
+                    .exceptionally(
+                            e -> {
+                                log.warn(
+                                        "Failed to notify RM of expected worker count {}.",
+                                        expectedWorkerCount,
+                                        e);
+                                return null;
+                            });
+        } else {
+            log.debug(
+                    "RM connection not yet established, caching expected worker count: {}",
+                    expectedWorkerCount);
+        }
     }
 
     private HeartbeatManager<Void, Void> createResourceManagerHeartbeatManager(
@@ -1952,6 +1995,27 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
             slotPoolService.connectToResourceManager(resourceManagerGateway);
             partitionTracker.connectToResourceManager(resourceManagerGateway);
 
+            // Forward the expected worker count that was cached while the RM connection was not
+            // yet established (e.g. scheduler fired the callback before the RM leader was elected).
+            // We use pendingExpectedWorkerCountForRm as a best-effort "at most once on connect"
+            // mechanism; a value of -1 means the scheduler has not yet reported any count.
+            // Note: notifyRmExpectedWorkerCount() always keeps pendingExpectedWorkerCountForRm
+            // up-to-date, so we forward the latest known value here.
+            if (pendingExpectedWorkerCountForRm >= 0) {
+                final int pendingCount = pendingExpectedWorkerCountForRm;
+                resourceManagerGateway
+                        .notifyExpectedWorkerCount(
+                                getFencingToken(), jobGraph.getJobID(), pendingCount, rpcTimeout)
+                        .exceptionally(
+                                e -> {
+                                    log.warn(
+                                            "Failed to forward pending expected worker count {} to RM.",
+                                            pendingCount,
+                                            e);
+                                    return null;
+                                });
+            }
+
             resourceManagerHeartbeatManager.monitorTarget(
                     resourceManagerResourceId,
                     new ResourceManagerHeartbeatReceiver(resourceManagerGateway));
@@ -2257,6 +2321,11 @@ public class JobMaster extends FencedRpcEndpoint<JobMasterId>
         @Override
         public ClassLoader getUserClassLoader() {
             return userCodeLoader;
+        }
+
+        @Override
+        public void notifyExpectedWorkerCount(int expectedWorkerCount) {
+            JobMaster.this.notifyRmExpectedWorkerCount(expectedWorkerCount);
         }
     }
 

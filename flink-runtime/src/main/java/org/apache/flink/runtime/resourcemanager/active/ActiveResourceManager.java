@@ -19,6 +19,7 @@
 package org.apache.flink.runtime.resourcemanager.active;
 
 import org.apache.flink.annotation.VisibleForTesting;
+import org.apache.flink.api.common.JobID;
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.AkkaOptions;
 import org.apache.flink.configuration.BlocklistOptions;
@@ -364,6 +365,13 @@ public class ActiveResourceManager<WorkerType extends ResourceIDRetrievable>
             releaseTaskManagers.forEach(id -> releaseResource(id, cause));
         }
         return CompletableFuture.completedFuture(Acknowledge.get());
+    }
+
+    @Override
+    protected void notifyExpectedWorkerCountInternal(JobID jobId, int expectedWorkerCount) {
+        validateRunsInMainThread();
+        log.info("Job {} expected worker count updated to {}.", jobId, expectedWorkerCount);
+        resourceManagerDriver.onExpectedWorkerCountUpdated(expectedWorkerCount);
     }
 
     // ------------------------------------------------------------------------

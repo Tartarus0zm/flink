@@ -2545,6 +2545,11 @@ public class JobUpdateManagerTest extends TestLogger {
         }
 
         @Override
+        public void notifyExpectedWorkerCount(int expectedWorkerCount) {
+            // no-op in tests; override if verification is needed
+        }
+
+        @Override
         public ClassLoader getUserClassLoader() {
             return getClass().getClassLoader();
         }

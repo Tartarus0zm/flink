@@ -274,6 +274,16 @@ public class ResourceManagerOptions {
                     .defaultValue(Duration.ofSeconds(5))
                     .withDescription("The period of the resource reconciliation with taskgroup.");
 
+    /** Maximum retry count for patching the expected-replicas annotation on a TaskGroup CRD. */
+    public static final ConfigOption<Integer> TASK_GROUP_ANNOTATION_PATCH_MAX_RETRIES =
+            ConfigOptions.key("resourcemanager.taskgroup-annotation-patch.max-retries")
+                    .intType()
+                    .defaultValue(3)
+                    .withDescription(
+                            "Maximum number of retries for patching the expected-replicas annotation"
+                                    + " on a TaskGroup CRD. After exceeding this limit, the patch"
+                                    + " will be retried on the next parallelism change.");
+
     /** Timeout for ResourceManager to recover all the previous attempts workers. */
     public static final ConfigOption<Duration> RESOURCE_MANAGER_PREVIOUS_WORKER_RECOVERY_TIMEOUT =
             ConfigOptions.key("resourcemanager.previous-worker.recovery.timeout")

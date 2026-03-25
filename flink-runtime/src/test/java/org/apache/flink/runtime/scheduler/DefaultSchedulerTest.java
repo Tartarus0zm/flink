@@ -24,6 +24,7 @@ import org.apache.flink.api.common.JobStatus;
 import org.apache.flink.api.common.time.Time;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.MetricOptions;
+import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.configuration.WebOptions;
 import org.apache.flink.core.execution.JobStatusHook;
 import org.apache.flink.core.failure.FailureEnricher;
@@ -3032,6 +3033,67 @@ public class DefaultSchedulerTest extends TestLogger {
         Preconditions.checkState(
                 scheduler.updateTaskExecutionState(
                         new TaskExecutionState(attemptId, ExecutionState.RUNNING)));
+    }
+
+    // -------------------------------------------------------------------------
+    // Tests for expectedWorkerCount callback (Hook B in SchedulerBase.startScheduling)
+    // -------------------------------------------------------------------------
+
+    @Test
+    void calculateExpectedWorkerCount_invokedOnStartScheduling() throws Exception {
+        // parallelism=4, slotsPerTM=2 → ceil(4/2)=2 expected TMs
+        final JobGraph jobGraph = singleJobVertexJobGraph(4);
+        configuration.set(TaskManagerOptions.NUM_TASK_SLOTS, 2);
+
+        final List<Integer> capturedCounts = new ArrayList<>();
+        final DefaultScheduler scheduler =
+                createSchedulerBuilder(
+                                jobGraph, ComponentMainThreadExecutorServiceAdapter.forMainThread())
+                        .build();
+        testExecutionSlotAllocator.setRequiredResources(4);
+        scheduler.setExpectedWorkerCountCallback(capturedCounts::add);
+        ComponentMainThreadExecutorServiceAdapter.forMainThread()
+                .execute(scheduler::startScheduling);
+
+        assertThat(capturedCounts).containsExactly(2);
+    }
+
+    @Test
+    void calculateExpectedWorkerCount_ceilDivision() throws Exception {
+        // parallelism=5, slotsPerTM=2 → ceil(5/2)=3 expected TMs
+        final JobGraph jobGraph = singleJobVertexJobGraph(5);
+        configuration.set(TaskManagerOptions.NUM_TASK_SLOTS, 2);
+
+        final List<Integer> capturedCounts = new ArrayList<>();
+        final DefaultScheduler scheduler =
+                createSchedulerBuilder(
+                                jobGraph, ComponentMainThreadExecutorServiceAdapter.forMainThread())
+                        .build();
+        testExecutionSlotAllocator.setRequiredResources(5);
+        scheduler.setExpectedWorkerCountCallback(capturedCounts::add);
+        ComponentMainThreadExecutorServiceAdapter.forMainThread()
+                .execute(scheduler::startScheduling);
+
+        assertThat(capturedCounts).containsExactly(3);
+    }
+
+    @Test
+    void calculateExpectedWorkerCount_singleSlotPerTM() throws Exception {
+        // parallelism=3, slotsPerTM=1 → ceil(3/1)=3 expected TMs
+        final JobGraph jobGraph = singleJobVertexJobGraph(3);
+        configuration.set(TaskManagerOptions.NUM_TASK_SLOTS, 1);
+
+        final List<Integer> capturedCounts = new ArrayList<>();
+        final DefaultScheduler scheduler =
+                createSchedulerBuilder(
+                                jobGraph, ComponentMainThreadExecutorServiceAdapter.forMainThread())
+                        .build();
+        testExecutionSlotAllocator.setRequiredResources(3);
+        scheduler.setExpectedWorkerCountCallback(capturedCounts::add);
+        ComponentMainThreadExecutorServiceAdapter.forMainThread()
+                .execute(scheduler::startScheduling);
+
+        assertThat(capturedCounts).containsExactly(3);
     }
 
     /** Test class for {@link BlocklistOperations}. */

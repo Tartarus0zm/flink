@@ -80,6 +80,11 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
             getJobSchedulePolicyFunction;
     private final Function<KubernetesJobSchedulePolicy, CompletableFuture<Void>>
             updateJobSchedulePolicyFunction;
+    private final Function<KubernetesTaskGroup, CompletableFuture<Void>>
+            createOrPatchTaskGroupFunction;
+    private final Function<String, Optional<KubernetesTaskGroup>> getTaskGroupFunction;
+    private final Function<Map<String, String>, List<KubernetesTaskGroup>>
+            getTaskGroupsWithLabelsFunction;
 
     private TestingFlinkKubeClient(
             Function<KubernetesPod, CompletableFuture<Void>> createTaskManagerPodFunction,
@@ -105,7 +110,11 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
             Function<String, KubernetesConfigMapSharedWatcher> createConfigMapSharedWatcherFunction,
             Function<String, Optional<KubernetesJobSchedulePolicy>> getJobSchedulePolicyFunction,
             Function<KubernetesJobSchedulePolicy, CompletableFuture<Void>>
-                    updateJobSchedulePolicyFunction) {
+                    updateJobSchedulePolicyFunction,
+            Function<KubernetesTaskGroup, CompletableFuture<Void>> createOrPatchTaskGroupFunction,
+            Function<String, Optional<KubernetesTaskGroup>> getTaskGroupFunction,
+            Function<Map<String, String>, List<KubernetesTaskGroup>>
+                    getTaskGroupsWithLabelsFunction) {
 
         this.createTaskManagerPodFunction = createTaskManagerPodFunction;
         this.stopPodFunction = stopPodFunction;
@@ -125,6 +134,9 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
 
         this.getJobSchedulePolicyFunction = getJobSchedulePolicyFunction;
         this.updateJobSchedulePolicyFunction = updateJobSchedulePolicyFunction;
+        this.createOrPatchTaskGroupFunction = createOrPatchTaskGroupFunction;
+        this.getTaskGroupFunction = getTaskGroupFunction;
+        this.getTaskGroupsWithLabelsFunction = getTaskGroupsWithLabelsFunction;
     }
 
     @Override
@@ -224,12 +236,12 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
 
     @Override
     public CompletableFuture<Void> createOrPatchTaskGroup(KubernetesTaskGroup taskGroup) {
-        return null;
+        return createOrPatchTaskGroupFunction.apply(taskGroup);
     }
 
     @Override
     public Optional<KubernetesTaskGroup> getTaskGroup(String taskGroupName) {
-        return Optional.empty();
+        return getTaskGroupFunction.apply(taskGroupName);
     }
 
     @Override
@@ -249,7 +261,7 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
 
     @Override
     public List<KubernetesTaskGroup> getTaskGroupsWithLabels(Map<String, String> labels) {
-        return null;
+        return getTaskGroupsWithLabelsFunction.apply(labels);
     }
 
     @Override
@@ -319,6 +331,15 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
                         (ignore) -> {
                             throw new UnsupportedOperationException();
                         };
+
+        private Function<KubernetesTaskGroup, CompletableFuture<Void>>
+                createOrPatchTaskGroupFunction = (ignore) -> FutureUtils.completedVoidFuture();
+
+        private Function<String, Optional<KubernetesTaskGroup>> getTaskGroupFunction =
+                (ignore) -> Optional.empty();
+
+        private Function<Map<String, String>, List<KubernetesTaskGroup>>
+                getTaskGroupsWithLabelsFunction = (ignore) -> Collections.emptyList();
 
         private Builder() {}
 
@@ -423,6 +444,26 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
             return this;
         }
 
+        public Builder setCreateOrPatchTaskGroupFunction(
+                Function<KubernetesTaskGroup, CompletableFuture<Void>>
+                        createOrPatchTaskGroupFunction) {
+            this.createOrPatchTaskGroupFunction = createOrPatchTaskGroupFunction;
+            return this;
+        }
+
+        public Builder setGetTaskGroupFunction(
+                Function<String, Optional<KubernetesTaskGroup>> getTaskGroupFunction) {
+            this.getTaskGroupFunction = getTaskGroupFunction;
+            return this;
+        }
+
+        public Builder setGetTaskGroupsWithLabelsFunction(
+                Function<Map<String, String>, List<KubernetesTaskGroup>>
+                        getTaskGroupsWithLabelsFunction) {
+            this.getTaskGroupsWithLabelsFunction = getTaskGroupsWithLabelsFunction;
+            return this;
+        }
+
         public TestingFlinkKubeClient build() {
             return new TestingFlinkKubeClient(
                     createTaskManagerPodFunction,
@@ -438,7 +479,10 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
                     createLeaderElectorFunction,
                     createConfigMapSharedWatcherFunction,
                     getJobSchedulePolicyFunction,
-                    updateJobSchedulePolicyFunction);
+                    updateJobSchedulePolicyFunction,
+                    createOrPatchTaskGroupFunction,
+                    getTaskGroupFunction,
+                    getTaskGroupsWithLabelsFunction);
         }
     }
 

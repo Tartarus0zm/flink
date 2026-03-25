@@ -88,7 +88,12 @@ public interface ExecutionSlotAllocator {
     /**
      * Return the required resources which used for hot-update.
      *
+     * <p>Not all allocator implementations support this operation. Callers that only need this for
+     * optional features (e.g. TaskGroup expected-replicas annotation) should catch {@link
+     * UnsupportedOperationException} and handle it gracefully.
+     *
      * @return the resourceCounter.
+     * @throws UnsupportedOperationException if the allocator does not track required resources
      */
     default ResourceCounter getRequiredResources() {
         throw new UnsupportedOperationException();

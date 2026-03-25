@@ -77,6 +77,7 @@ import org.apache.flink.runtime.taskexecutor.TaskExecutionInfo;
 import org.apache.flink.runtime.taskmanager.TaskManagerLocation;
 import org.apache.flink.runtime.update.TaskManagerReservationInfo;
 import org.apache.flink.runtime.util.ResourceCounter;
+import org.apache.flink.runtime.util.ResourceManagerUtils;
 import org.apache.flink.util.CollectionUtil;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
@@ -897,6 +898,35 @@ public class DefaultScheduler extends SchedulerBase implements SchedulerOperatio
 
     public ResourceCounter getRequiredResources() {
         return executionSlotAllocator.getRequiredResources();
+    }
+
+    /**
+     * Calculates the expected number of TaskManagers for the current job. Only meaningful in
+     * TaskGroup (Kubernetes Application Mode) deployments where the expected-replicas annotation
+     * needs to be injected into the TaskGroup CRD.
+     *
+     * <p>Returns -1 if any exception is encountered (e.g. the underlying {@link
+     * ExecutionSlotAllocator} does not support {@link
+     * ExecutionSlotAllocator#getRequiredResources()} in batch mode), indicating that the
+     * expected-replicas notification should be skipped.
+     *
+     * @return expected TM count (&gt;= 1), or -1 if not supported / not applicable.
+     */
+    @Override
+    protected int calculateExpectedWorkerCount() {
+        try {
+            ResourceCounter required = getRequiredResources();
+            int totalSlots = required.getTotalResourceCount();
+            int numSlotsPerTM = jobMasterConfiguration.get(TaskManagerOptions.NUM_TASK_SLOTS);
+            return ResourceManagerUtils.calculateExpectedTMCount(totalSlots, numSlotsPerTM);
+        } catch (Exception e) {
+            // Not all ExecutionSlotAllocator implementations support getRequiredResources()
+            // (e.g. SimpleExecutionSlotAllocator used in batch mode throws
+            // UnsupportedOperationException). The expected-replicas notification is only needed
+            // in TaskGroup (K8s Application Mode) deployments; return -1 to skip it.
+            log.debug("Failed to calculate expected worker count, skip notification.", e);
+            return -1;
+        }
     }
 
     public CompletableFuture<Collection<SlotRequestId>> preAllocateSlots(

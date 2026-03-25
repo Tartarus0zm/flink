@@ -24,6 +24,7 @@ import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.configuration.MetricOptions;
 import org.apache.flink.configuration.SchedulerExecutionMode;
+import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.core.execution.SavepointFormatType;
 import org.apache.flink.core.failure.FailureEnricher;
 import org.apache.flink.core.failure.TestingFailureEnricher;
@@ -2408,5 +2409,55 @@ public class AdaptiveSchedulerTest {
 
             return scheduler.requestJob().getExceptionHistory();
         }
+    }
+
+    // -----------------------------------------------------------------------
+    // Tests for expectedWorkerCount callback (declareDesiredResources Hook)
+    // -----------------------------------------------------------------------
+
+    @Test
+    void testExpectedWorkerCountCallback_invokedOnStartScheduling() throws Exception {
+        // PARALLELISM=4, NUM_TASK_SLOTS=2  →  ceil(4/2)=2
+        final Configuration config = new Configuration();
+        config.set(TaskManagerOptions.NUM_TASK_SLOTS, 2);
+
+        final List<Integer> capturedCounts = new ArrayList<>();
+
+        final AdaptiveScheduler scheduler =
+                new AdaptiveSchedulerBuilder(
+                                createJobGraph(),
+                                mainThreadExecutor,
+                                EXECUTOR_RESOURCE.getExecutor())
+                        .setJobMasterConfiguration(config)
+                        .build();
+        scheduler.setExpectedWorkerCountCallback(capturedCounts::add);
+
+        scheduler.startScheduling();
+
+        assertThat(capturedCounts).containsExactly(2);
+    }
+
+    @Test
+    void testExpectedWorkerCountCallback_ceilDivision() throws Exception {
+        // Create a job graph with parallelism=5
+        final JobVertex vertex = createNoOpVertex("v1", 5);
+        final JobGraph jobGraph = streamingJobGraph(vertex);
+
+        final Configuration config = new Configuration();
+        config.set(TaskManagerOptions.NUM_TASK_SLOTS, 2);
+
+        final List<Integer> capturedCounts = new ArrayList<>();
+
+        final AdaptiveScheduler scheduler =
+                new AdaptiveSchedulerBuilder(
+                                jobGraph, mainThreadExecutor, EXECUTOR_RESOURCE.getExecutor())
+                        .setJobMasterConfiguration(config)
+                        .build();
+        scheduler.setExpectedWorkerCountCallback(capturedCounts::add);
+
+        scheduler.startScheduling();
+
+        // ceil(5/2) = 3
+        assertThat(capturedCounts).containsExactly(3);
     }
 }

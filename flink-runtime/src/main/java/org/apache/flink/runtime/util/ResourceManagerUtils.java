@@ -22,6 +22,22 @@ package org.apache.flink.runtime.util;
 public class ResourceManagerUtils {
 
     /**
+     * Calculates the expected number of TaskManagers given the total required slot count and the
+     * number of slots per TaskManager. Returns 0 if {@code totalSlots} is 0.
+     *
+     * @param totalSlots total number of required slots
+     * @param numSlotsPerTM number of task slots per TaskManager (must be &gt;= 1)
+     * @return expected TM count (ceiling of totalSlots / numSlotsPerTM)
+     */
+    public static int calculateExpectedTMCount(int totalSlots, int numSlotsPerTM) {
+        if (numSlotsPerTM <= 0) {
+            throw new IllegalArgumentException(
+                    "numSlotsPerTM must be >= 1, but was " + numSlotsPerTM);
+        }
+        return (int) Math.ceil((double) totalSlots / numSlotsPerTM);
+    }
+
+    /**
      * Parse the port from the webInterfaceUrl.
      *
      * @param webInterfaceUrl The web interface url to be parsed

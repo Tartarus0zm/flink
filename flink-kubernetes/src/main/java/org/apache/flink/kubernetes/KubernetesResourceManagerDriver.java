@@ -154,6 +154,29 @@ public class KubernetesResourceManagerDriver
 
     @Nullable private ScheduledFuture<?> taskGroupReconcileCheck;
 
+    /**
+     * The expected worker count notified by the Scheduler. -1 means not yet received. Updated on
+     * parallelism init, Adaptive Rescale, and hot-update.
+     *
+     * <p>NOTE: Only meaningful in single-job (Application Mode) TaskGroup deployments.
+     */
+    private int pendingExpectedWorkerCount = -1;
+
+    /**
+     * The last expected-replicas value that was SUCCESSFULLY written to the K8s TaskGroup. -1 means
+     * never written. Updated only in the K8s write success callback (not optimistically).
+     */
+    private int lastPatchedExpectedReplicas = -1;
+
+    /** Retry count for the current patch-annotation operation. Reset on success or giving up. */
+    private int patchAnnotationRetryCount = 0;
+
+    /**
+     * Maximum retry count for patch-annotation operations, read from configuration {@link
+     * ResourceManagerOptions#TASK_GROUP_ANNOTATION_PATCH_MAX_RETRIES}.
+     */
+    private final int patchAnnotationMaxRetries;
+
     public KubernetesResourceManagerDriver(
             Configuration flinkConfig,
             FlinkKubeClient flinkKubeClient,
@@ -176,6 +199,8 @@ public class KubernetesResourceManagerDriver
                         flinkConfig
                                 .get(ResourceManagerOptions.TASK_GROUP_RECONCILE_PERIOD)
                                 .toMillis());
+        this.patchAnnotationMaxRetries =
+                flinkConfig.get(ResourceManagerOptions.TASK_GROUP_ANNOTATION_PATCH_MAX_RETRIES);
         this.taskExecutorProcessSpec =
                 createDefaultTaskExecutorProcessSpec(configuration.getDefaultWorkerResourceSpec());
         this.running = false;
@@ -348,6 +373,20 @@ public class KubernetesResourceManagerDriver
                                                         taskGroup.getName() + "-" + index);
                                             }
                                         });
+                                // For CREATE (not fromServer): update lastPatchedExpectedReplicas
+                                // if expected-replicas annotation was injected at creation time.
+                                // Use taskGroupToSubmit.isFromServer() rather than
+                                // taskGroup.isFromServer() because taskGroup may have been
+                                // refreshed from the server (isFromServer=true) between the time
+                                // the reconcile was scheduled and when the callback fires.
+                                if (!taskGroupToSubmit.isFromServer()
+                                        && pendingExpectedWorkerCount >= 0) {
+                                    lastPatchedExpectedReplicas = pendingExpectedWorkerCount;
+                                    log.info(
+                                            "TaskGroup {} created with expected-replicas={}.",
+                                            taskGroup.getName(),
+                                            lastPatchedExpectedReplicas);
+                                }
                             }
                             return null;
                         },
@@ -577,8 +616,22 @@ public class KubernetesResourceManagerDriver
                                             new ArrayList<>(),
                                             createKubernetesTaskManagerParameters(
                                                     taskExecutorProcessSpec));
-                            return KubernetesTaskManagerFactory.buildTaskGroup(
-                                    taskManagerPodTemplate, kubernetesTaskGroupParameters);
+                            KubernetesTaskGroup newTaskGroup =
+                                    KubernetesTaskManagerFactory.buildTaskGroup(
+                                            taskManagerPodTemplate, kubernetesTaskGroupParameters);
+                            // Inject expected-replicas annotation at creation time if already
+                            // received. lastPatchedExpectedReplicas will be updated in the CREATE
+                            // success callback of reconcileTaskGroupResource().
+                            if (pendingExpectedWorkerCount >= 0) {
+                                newTaskGroup.putAnnotation(
+                                        Constants.ANNOTATION_EXPECTED_REPLICAS,
+                                        String.valueOf(pendingExpectedWorkerCount));
+                                log.info(
+                                        "TaskGroup {} will be created with expected-replicas={}.",
+                                        taskGroupName,
+                                        pendingExpectedWorkerCount);
+                            }
+                            return newTaskGroup;
                         });
 
         Preconditions.checkState(
@@ -617,6 +670,119 @@ public class KubernetesResourceManagerDriver
                     currentMaxPodId - 1,
                     requestResourceFutures.size());
         }
+    }
+
+    @Override
+    public void onExpectedWorkerCountUpdated(int expectedWorkerCount) {
+        if (pendingExpectedWorkerCount == expectedWorkerCount) {
+            log.debug("Expected worker count unchanged ({}), skip.", expectedWorkerCount);
+            return;
+        }
+        log.info(
+                "Expected worker count updated: {} -> {}.",
+                pendingExpectedWorkerCount,
+                expectedWorkerCount);
+        pendingExpectedWorkerCount = expectedWorkerCount;
+        // Reset retry counter so the new target value gets a fresh attempt budget.
+        // NOTE: In theory, a rapid parallelism oscillation (e.g., A → B → A) can
+        // schedule two updateTaskGroupExpectedReplicas() calls in flight.  The
+        // `lastPatchedExpectedReplicas == pendingExpectedWorkerCount` guard inside
+        // updateTaskGroupExpectedReplicas() short-circuits the second call harmlessly.
+        patchAnnotationRetryCount = 0;
+        updateTaskGroupExpectedReplicas();
+    }
+
+    /**
+     * Patches the TaskGroup expected-replicas annotation independently from
+     * reconcileTaskGroupResource(). Uses JSON Merge Patch with only metadata.name + annotations.
+     *
+     * <p>Called when TaskGroup already exists on server (isFromServer=true) and the expected count
+     * has changed. Supports retry up to {@code patchAnnotationMaxRetries} times (configured via
+     * {@link ResourceManagerOptions#TASK_GROUP_ANNOTATION_PATCH_MAX_RETRIES}).
+     */
+    private void updateTaskGroupExpectedReplicas() {
+        if (!isTaskGroupMode || pendingExpectedWorkerCount < 0) {
+            return;
+        }
+        KubernetesTaskGroup taskGroup = taskGroups.get(taskExecutorProcessSpec);
+        if (taskGroup == null || !taskGroup.isFromServer()) {
+            // TaskGroup not yet on server; annotation will be injected at creation time
+            log.debug(
+                    "TaskGroup not yet on server; expected-replicas will be set at creation time.");
+            return;
+        }
+        if (lastPatchedExpectedReplicas == pendingExpectedWorkerCount) {
+            log.debug("Expected replicas already at {}, skip patch.", lastPatchedExpectedReplicas);
+            return;
+        }
+
+        final int expectedReplicas = pendingExpectedWorkerCount;
+        final String taskGroupName = taskGroup.getName();
+
+        // Build minimal patch object: only metadata.name + metadata.annotations
+        // JSON Merge Patch semantics: other fields (spec.indexNumbers etc.) are untouched
+        TaskGroup patchResource = new TaskGroup();
+        patchResource.setMetadata(new ObjectMetaBuilder().withName(taskGroupName).build());
+        KubernetesTaskGroup annotationPatch = new KubernetesTaskGroup(patchResource, true);
+        annotationPatch.putAnnotation(
+                Constants.ANNOTATION_EXPECTED_REPLICAS, String.valueOf(expectedReplicas));
+
+        // patchAnnotationRetryCount is 0-based on the first attempt and was already incremented
+        // before the log line on retries, so print (patchAnnotationRetryCount + 1) as the
+        // human-friendly "current attempt number" out of (patchAnnotationMaxRetries + 1) total.
+        log.info(
+                "Patching TaskGroup {} expected-replicas: {} -> {} (attempt {}/{}).",
+                taskGroupName,
+                lastPatchedExpectedReplicas,
+                expectedReplicas,
+                patchAnnotationRetryCount + 1,
+                patchAnnotationMaxRetries + 1);
+
+        FutureUtils.assertNoException(
+                flinkKubeClient
+                        .createOrPatchTaskGroup(annotationPatch)
+                        .handleAsync(
+                                (ignore, exception) -> {
+                                    if (exception == null) {
+                                        // Must update in the success callback, not optimistically
+                                        lastPatchedExpectedReplicas = expectedReplicas;
+                                        patchAnnotationRetryCount = 0;
+                                        log.info(
+                                                "TaskGroup {} expected-replicas patched to {}.",
+                                                taskGroupName,
+                                                expectedReplicas);
+                                    } else {
+                                        patchAnnotationRetryCount++;
+                                        if (patchAnnotationRetryCount
+                                                <= patchAnnotationMaxRetries) {
+                                            log.warn(
+                                                    "Failed to patch expected-replicas for TaskGroup {} "
+                                                            + "(attempt {}/{}), retrying in {} ms. Cause: {}",
+                                                    taskGroupName,
+                                                    patchAnnotationRetryCount,
+                                                    patchAnnotationMaxRetries + 1,
+                                                    taskGroupConciliationInterval.toMilliseconds(),
+                                                    exception.getMessage());
+                                            getMainThreadExecutor()
+                                                    .schedule(
+                                                            this::updateTaskGroupExpectedReplicas,
+                                                            taskGroupConciliationInterval
+                                                                    .toMilliseconds(),
+                                                            TimeUnit.MILLISECONDS);
+                                        } else {
+                                            log.warn(
+                                                    "Failed to patch expected-replicas for TaskGroup {} after "
+                                                            + "{} attempts, giving up. Will retry on next parallelism "
+                                                            + "change. Cause: {}",
+                                                    taskGroupName,
+                                                    patchAnnotationMaxRetries + 1,
+                                                    exception.getMessage());
+                                            patchAnnotationRetryCount = 0;
+                                        }
+                                    }
+                                    return null;
+                                },
+                                getMainThreadExecutor()));
     }
 
     private void updateBlockedNodes() {
@@ -740,20 +906,40 @@ public class KubernetesResourceManagerDriver
                 taskGroupsWithLabels.toString());
 
         if (!taskGroupsWithLabels.isEmpty()) {
-            taskGroups.put(taskExecutorProcessSpec, taskGroupsWithLabels.get(0));
-            recoverMaxPodId(taskGroupsWithLabels.get(0).getCreatedIndexNumbers());
+            KubernetesTaskGroup recovered = taskGroupsWithLabels.get(0);
+            taskGroups.put(taskExecutorProcessSpec, recovered);
+            recoverMaxPodId(recovered.getCreatedIndexNumbers());
+
+            // Recover lastPatchedExpectedReplicas from server annotation to avoid unnecessary
+            // patch after RM Failover
+            String annotationValue =
+                    recovered.getAnnotations().get(Constants.ANNOTATION_EXPECTED_REPLICAS);
+            if (annotationValue != null) {
+                try {
+                    lastPatchedExpectedReplicas = Integer.parseInt(annotationValue);
+                    log.info(
+                            "Recovered lastPatchedExpectedReplicas={} from TaskGroup {} annotation.",
+                            lastPatchedExpectedReplicas,
+                            recovered.getName());
+                } catch (NumberFormatException e) {
+                    log.warn(
+                            "Invalid expected-replicas annotation '{}' in TaskGroup {}, ignoring.",
+                            annotationValue,
+                            recovered.getName(),
+                            e);
+                }
+            }
 
             if (log.isDebugEnabled()) {
                 log.debug(
                         "Recovered max pod number {} from previous attempts task-group {}.",
                         currentMaxPodId,
-                        KubernetesUtils.tryToGetPrettyPrintYaml(
-                                taskGroupsWithLabels.get(0).getInternalResource()));
+                        KubernetesUtils.tryToGetPrettyPrintYaml(recovered.getInternalResource()));
             } else {
                 log.info(
                         "Recovered max pod number {} from previous attempts task-group {}.",
                         currentMaxPodId,
-                        taskGroupsWithLabels.get(0));
+                        recovered);
             }
         }
     }

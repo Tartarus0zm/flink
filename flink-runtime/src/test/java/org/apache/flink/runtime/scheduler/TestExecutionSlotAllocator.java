@@ -19,12 +19,14 @@
 
 package org.apache.flink.runtime.scheduler;
 
+import org.apache.flink.runtime.clusterframework.types.ResourceProfile;
 import org.apache.flink.runtime.executiongraph.ExecutionAttemptID;
 import org.apache.flink.runtime.jobmanager.slots.TaskManagerGateway;
 import org.apache.flink.runtime.jobmaster.LogicalSlot;
 import org.apache.flink.runtime.jobmaster.SlotOwner;
 import org.apache.flink.runtime.jobmaster.TestingLogicalSlotBuilder;
 import org.apache.flink.runtime.scheduler.strategy.ExecutionVertexID;
+import org.apache.flink.runtime.util.ResourceCounter;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -50,6 +52,14 @@ public class TestExecutionSlotAllocator implements ExecutionSlotAllocator, SlotO
     private boolean completePendingRequestsWithReturnedSlots = false;
 
     private final List<LogicalSlot> returnedSlots = new ArrayList<>();
+
+    /**
+     * Optional required resources to return from {@link #getRequiredResources()}. If null, the
+     * method throws {@link UnsupportedOperationException} (default behaviour). Set via {@link
+     * #setRequiredResources(int)} to enable expected-worker-count notification in tests that
+     * exercise the TaskGroup annotation injection path.
+     */
+    private ResourceCounter requiredResources = null;
 
     public TestExecutionSlotAllocator() {
         this(new TestingLogicalSlotBuilder());
@@ -201,5 +211,29 @@ public class TestExecutionSlotAllocator implements ExecutionSlotAllocator, SlotO
 
     public Map<ExecutionAttemptID, ExecutionSlotAssignment> getPendingRequests() {
         return Collections.unmodifiableMap(pendingRequests);
+    }
+
+    /**
+     * Sets the number of required slots to be returned by {@link #getRequiredResources()}. Each
+     * slot is represented as {@link ResourceProfile#UNKNOWN}.
+     *
+     * <p>Call this in tests that verify the expected-worker-count notification path (TaskGroup
+     * annotation injection). If not called, {@link #getRequiredResources()} keeps the default
+     * behaviour of throwing {@link UnsupportedOperationException}.
+     *
+     * @param totalSlots total number of required slots (= job parallelism)
+     */
+    public void setRequiredResources(int totalSlots) {
+        this.requiredResources =
+                ResourceCounter.withResources(
+                        Collections.singletonMap(ResourceProfile.UNKNOWN, totalSlots));
+    }
+
+    @Override
+    public ResourceCounter getRequiredResources() {
+        if (requiredResources != null) {
+            return requiredResources;
+        }
+        throw new UnsupportedOperationException();
     }
 }

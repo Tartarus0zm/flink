@@ -28,6 +28,7 @@ import org.apache.flink.kubernetes.kubeclient.FlinkKubeClient.WatchCallbackHandl
 import org.apache.flink.kubernetes.kubeclient.TestingFlinkKubeClient;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesJobSchedulePolicy;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesPod;
+import org.apache.flink.kubernetes.kubeclient.resources.KubernetesTaskGroup;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesTooOldResourceVersionException;
 import org.apache.flink.kubernetes.kubeclient.resources.TestingKubernetesPod;
 import org.apache.flink.kubernetes.utils.Constants;
@@ -41,9 +42,11 @@ import org.apache.flink.runtime.testutils.CommonTestUtils;
 import org.apache.flink.util.concurrent.FutureUtils;
 
 import com.kuaishou.dataarch.kawi.client.JobSchedulePolicyOperation;
+import io.fabric8.kubernetes.api.model.ObjectMetaBuilder;
 import io.fabric8.kubernetes.api.model.ResourceRequirements;
 import io.fabric8.kubernetes.client.KubernetesClientException;
 import org.junit.jupiter.api.Test;
+import vo.io.kwai.batch.v1alpha1.TaskGroup;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -392,6 +395,138 @@ class KubernetesResourceManagerDriverTest
                                                     .get()
                                                     .getExcludeNodes())
                                     .containsExactlyInAnyOrder("node2", "node3");
+                        });
+            }
+        };
+    }
+
+    @Test
+    void testOnExpectedWorkerCountUpdated_patchesAnnotationWhenTaskGroupOnServer()
+            throws Exception {
+        // In UnitedJob (TaskGroup) mode, when the TaskGroup is already on the server
+        // (isFromServer=true - simulated via recoverTaskGroupsFromPreviousAttempts),
+        // calling onExpectedWorkerCountUpdated() should trigger createOrPatchTaskGroup
+        // with the expected-replicas annotation set to the new count.
+        new Context() {
+            {
+                // 1. Enable TaskGroup mode
+                flinkConfig.set(
+                        KubernetesConfigOptions.JOB_MANAGER_COMPONENT_TYPE,
+                        KubernetesConfigOptions.JobManagerComponentType.UnitedJob);
+
+                // 2. Build a pre-existing TaskGroup with isFromServer=true
+                //    (simulates a recovered TaskGroup from a previous attempt)
+                final String taskGroupName = CLUSTER_ID + "-taskgroup";
+                TaskGroup existingTg = new TaskGroup();
+                existingTg.setMetadata(new ObjectMetaBuilder().withName(taskGroupName).build());
+                KubernetesTaskGroup serverTaskGroup = new KubernetesTaskGroup(existingTg, true);
+
+                final CompletableFuture<KubernetesTaskGroup> patchedTaskGroupFuture =
+                        new CompletableFuture<>();
+
+                // 3. Wire up mock functions
+                flinkKubeClientBuilder
+                        .setGetTaskGroupsWithLabelsFunction(
+                                (labels) -> Collections.singletonList(serverTaskGroup))
+                        .setCreateOrPatchTaskGroupFunction(
+                                (tg) -> {
+                                    patchedTaskGroupFuture.complete(tg);
+                                    return FutureUtils.completedVoidFuture();
+                                });
+
+                runTest(
+                        () -> {
+                            // 4. Call onExpectedWorkerCountUpdated inside main thread
+                            runInMainThread(() -> getDriver().onExpectedWorkerCountUpdated(4))
+                                    .get(TIMEOUT_SEC, TimeUnit.SECONDS);
+
+                            // 5. Verify createOrPatchTaskGroup was called with correct annotation
+                            final KubernetesTaskGroup patched =
+                                    patchedTaskGroupFuture.get(TIMEOUT_SEC, TimeUnit.SECONDS);
+                            assertThat(
+                                            patched.getAnnotations()
+                                                    .get(Constants.ANNOTATION_EXPECTED_REPLICAS))
+                                    .isEqualTo("4");
+                        });
+            }
+        };
+    }
+
+    @Test
+    void testOnExpectedWorkerCountUpdated_noPatch_whenNotTaskGroupMode() throws Exception {
+        // In standard Deployment mode (non-TaskGroup), onExpectedWorkerCountUpdated
+        // should NOT trigger createOrPatchTaskGroup.
+        new Context() {
+            {
+                // Default mode is Deployment - no JOB_MANAGER_COMPONENT_TYPE override needed
+                final CompletableFuture<KubernetesTaskGroup> patchedTaskGroupFuture =
+                        new CompletableFuture<>();
+                flinkKubeClientBuilder.setCreateOrPatchTaskGroupFunction(
+                        (tg) -> {
+                            patchedTaskGroupFuture.complete(tg);
+                            return FutureUtils.completedVoidFuture();
+                        });
+
+                runTest(
+                        () -> {
+                            runInMainThread(() -> getDriver().onExpectedWorkerCountUpdated(4))
+                                    .get(TIMEOUT_SEC, TimeUnit.SECONDS);
+
+                            // createOrPatchTaskGroup should NOT have been called
+                            assertThat(patchedTaskGroupFuture).isNotDone();
+                        });
+            }
+        };
+    }
+
+    @Test
+    void testOnExpectedWorkerCountUpdated_noDuplicatePatch_whenCountUnchanged() throws Exception {
+        // In TaskGroup mode with a server-side TaskGroup, calling onExpectedWorkerCountUpdated
+        // with the same count twice should only trigger one patch (idempotency).
+        new Context() {
+            {
+                flinkConfig.set(
+                        KubernetesConfigOptions.JOB_MANAGER_COMPONENT_TYPE,
+                        KubernetesConfigOptions.JobManagerComponentType.UnitedJob);
+
+                final String taskGroupName = CLUSTER_ID + "-taskgroup";
+                TaskGroup existingTg = new TaskGroup();
+                existingTg.setMetadata(new ObjectMetaBuilder().withName(taskGroupName).build());
+                KubernetesTaskGroup serverTaskGroup = new KubernetesTaskGroup(existingTg, true);
+
+                final List<KubernetesTaskGroup> patchedGroups = new ArrayList<>();
+                flinkKubeClientBuilder
+                        .setGetTaskGroupsWithLabelsFunction(
+                                (labels) -> Collections.singletonList(serverTaskGroup))
+                        .setCreateOrPatchTaskGroupFunction(
+                                (tg) -> {
+                                    patchedGroups.add(tg);
+                                    return FutureUtils.completedVoidFuture();
+                                });
+
+                runTest(
+                        () -> {
+                            // First call: should patch
+                            runInMainThread(() -> getDriver().onExpectedWorkerCountUpdated(3))
+                                    .get(TIMEOUT_SEC, TimeUnit.SECONDS);
+
+                            // Wait for the async patch callback to run on main thread
+                            Thread.sleep(100);
+
+                            // Second call with same count: should NOT patch again
+                            runInMainThread(() -> getDriver().onExpectedWorkerCountUpdated(3))
+                                    .get(TIMEOUT_SEC, TimeUnit.SECONDS);
+
+                            Thread.sleep(100);
+
+                            // Only one patch should have been issued
+                            assertThat(patchedGroups).hasSize(1);
+                            assertThat(
+                                            patchedGroups
+                                                    .get(0)
+                                                    .getAnnotations()
+                                                    .get(Constants.ANNOTATION_EXPECTED_REPLICAS))
+                                    .isEqualTo("3");
                         });
             }
         };

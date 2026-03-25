@@ -25,6 +25,7 @@ import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.configuration.MetricOptions;
 import org.apache.flink.configuration.SchedulerExecutionMode;
+import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.configuration.WebOptions;
 import org.apache.flink.core.execution.CheckpointType;
 import org.apache.flink.core.execution.SavepointFormatType;
@@ -118,6 +119,7 @@ import org.apache.flink.runtime.scheduler.metrics.DeploymentStateTimeMetrics;
 import org.apache.flink.runtime.state.KeyGroupRange;
 import org.apache.flink.runtime.util.BoundedFIFOQueue;
 import org.apache.flink.runtime.util.ResourceCounter;
+import org.apache.flink.runtime.util.ResourceManagerUtils;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.Preconditions;
@@ -146,6 +148,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.function.IntConsumer;
 import java.util.stream.Collectors;
 
 /**
@@ -235,6 +238,14 @@ public class AdaptiveScheduler
     private final JobManagerJobMetricGroup jobManagerJobMetricGroup;
 
     private final Duration slotIdleTimeout;
+
+    private final Configuration configuration;
+
+    /**
+     * Callback to notify the JobMaster of the expected worker count when desiredResources changes.
+     * Default is no-op (non-TaskGroup deployments).
+     */
+    private IntConsumer notifyExpectedWorkerCountCallback = ignored -> {};
 
     public AdaptiveScheduler(
             JobGraph jobGraph,
@@ -333,6 +344,7 @@ public class AdaptiveScheduler
         this.jobManagerJobMetricGroup = jobManagerJobMetricGroup;
         this.slotIdleTimeout =
                 Duration.ofMillis(configuration.get(JobManagerOptions.SLOT_IDLE_TIMEOUT));
+        this.configuration = configuration;
     }
 
     private static void assertPreconditions(JobGraph jobGraph) throws RuntimeException {
@@ -959,12 +971,26 @@ public class AdaptiveScheduler
                         previousExecutionGraph));
     }
 
+    /**
+     * Sets the callback to be invoked with the expected worker count when desiredResources changes.
+     * Called by JobMaster after Scheduler creation.
+     */
+    public void setExpectedWorkerCountCallback(IntConsumer callback) {
+        this.notifyExpectedWorkerCountCallback = Preconditions.checkNotNull(callback);
+    }
+
     private void declareDesiredResources() {
         final ResourceCounter newDesiredResources = calculateDesiredResources();
 
         if (!newDesiredResources.equals(this.desiredResources)) {
             this.desiredResources = newDesiredResources;
             declarativeSlotPool.setResourceRequirements(this.desiredResources);
+            // Hook: notify expected TM count when desired resources change
+            int numSlotsPerTM = configuration.get(TaskManagerOptions.NUM_TASK_SLOTS);
+            int expectedTMs =
+                    ResourceManagerUtils.calculateExpectedTMCount(
+                            newDesiredResources.getTotalResourceCount(), numSlotsPerTM);
+            notifyExpectedWorkerCountCallback.accept(expectedTMs);
         }
     }
 

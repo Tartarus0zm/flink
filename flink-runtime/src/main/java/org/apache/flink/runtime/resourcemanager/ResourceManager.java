@@ -946,6 +946,27 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
         return CompletableFuture.completedFuture(Acknowledge.get());
     }
 
+    @Override
+    public CompletableFuture<Acknowledge> notifyExpectedWorkerCount(
+            JobMasterId jobMasterId, JobID jobId, int expectedWorkerCount, Time timeout) {
+        final JobManagerRegistration registration = jobManagerRegistrations.get(jobId);
+        if (registration == null || !Objects.equals(jobMasterId, registration.getJobMasterId())) {
+            return FutureUtils.completedExceptionally(
+                    new ResourceManagerException(
+                            "Job " + jobId + " is not registered or fencing token mismatch."));
+        }
+        notifyExpectedWorkerCountInternal(jobId, expectedWorkerCount);
+        return CompletableFuture.completedFuture(Acknowledge.get());
+    }
+
+    /**
+     * Called when the expected worker count for a job changes. Overridden by {@link
+     * ActiveResourceManager} to forward to the driver.
+     */
+    protected void notifyExpectedWorkerCountInternal(JobID jobId, int expectedWorkerCount) {
+        // default no-op, overridden by ActiveResourceManager
+    }
+
     // ------------------------------------------------------------------------
     //  Internal methods
     // ------------------------------------------------------------------------

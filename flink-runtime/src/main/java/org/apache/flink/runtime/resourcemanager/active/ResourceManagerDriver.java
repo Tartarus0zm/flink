@@ -101,4 +101,17 @@ public interface ResourceManagerDriver<WorkerType extends ResourceIDRetrievable>
      * @param worker Worker node to be released, in the deployment specific type.
      */
     void releaseResource(WorkerType worker);
+
+    /**
+     * Called when the expected worker count changes due to parallelism init, rescale, or
+     * hot-update. Decoupled from requestResource/releaseResource to avoid transient intermediate
+     * states.
+     *
+     * <p>Only K8s TaskGroup mode needs this; other implementations use the default no-op.
+     *
+     * @param expectedWorkerCount the new expected number of workers
+     */
+    default void onExpectedWorkerCountUpdated(int expectedWorkerCount) {
+        // no-op by default
+    }
 }

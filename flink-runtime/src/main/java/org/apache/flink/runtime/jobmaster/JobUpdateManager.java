@@ -24,6 +24,7 @@ import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.JobManagerOptions;
 import org.apache.flink.configuration.MemorySize;
+import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.core.execution.CheckpointType;
 import org.apache.flink.runtime.checkpoint.AbstractCheckpointStats;
 import org.apache.flink.runtime.checkpoint.CheckpointCoordinator;
@@ -66,6 +67,7 @@ import org.apache.flink.runtime.update.JobUpdateStatus;
 import org.apache.flink.runtime.update.TaskManagerReservationInfo;
 import org.apache.flink.runtime.util.KafkaSourceUtils;
 import org.apache.flink.runtime.util.ResourceCounter;
+import org.apache.flink.runtime.util.ResourceManagerUtils;
 import org.apache.flink.util.ExceptionUtils;
 import org.apache.flink.util.FlinkException;
 import org.apache.flink.util.FlinkExpectedException;
@@ -669,6 +671,14 @@ class JobUpdateManager {
                             log.info(
                                     "Pre-allocate resources before updating the job. Extra required resources: {}",
                                     requiredResourceCounter);
+                            // Hook A: notify RM of new expected worker count before pre-allocating
+                            int numSlotsPerTM =
+                                    jobMasterConfiguration.get(TaskManagerOptions.NUM_TASK_SLOTS);
+                            int expectedTMs =
+                                    ResourceManagerUtils.calculateExpectedTMCount(
+                                            newResourceCounter.getTotalResourceCount(),
+                                            numSlotsPerTM);
+                            context.notifyExpectedWorkerCount(expectedTMs);
                             return scheduler.preAllocateSlots(
                                     requiredResourceCounter,
                                     Time.milliseconds(preAllocateResourcesTimeout));

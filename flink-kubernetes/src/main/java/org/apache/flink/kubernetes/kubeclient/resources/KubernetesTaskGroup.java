@@ -20,6 +20,7 @@ package org.apache.flink.kubernetes.kubeclient.resources;
 
 import io.fabric8.kubernetes.api.model.PodTemplateSpec;
 import vo.io.kwai.batch.v1alpha1.TaskGroup;
+import vo.io.kwai.batch.v1alpha1.TaskGroupSpec;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -45,7 +46,8 @@ public class KubernetesTaskGroup extends KubernetesResource<TaskGroup> {
     }
 
     public List<String> getIndexNumbers() {
-        return Optional.ofNullable(getInternalResource().getSpec().getIndexNumbers())
+        return Optional.ofNullable(getInternalResource().getSpec())
+                .map(TaskGroupSpec::getIndexNumbers)
                 .orElseGet(ArrayList::new);
     }
 
@@ -58,17 +60,44 @@ public class KubernetesTaskGroup extends KubernetesResource<TaskGroup> {
     }
 
     public List<String> getCreatedIndexNumbers() {
-        return Optional.ofNullable(
-                        fromServer
-                                ? getInternalResource().getStatus().getCreatedIndexNumbers()
-                                : null)
+        if (!fromServer || getInternalResource().getStatus() == null) {
+            return new ArrayList<>();
+        }
+        return Optional.ofNullable(getInternalResource().getStatus().getCreatedIndexNumbers())
                 .orElseGet(ArrayList::new);
     }
 
     public Map<String, List<String>> getTaskStatus() {
-        return Optional.ofNullable(
-                        fromServer ? getInternalResource().getStatus().getTaskStatus() : null)
+        if (!fromServer || getInternalResource().getStatus() == null) {
+            return new HashMap<>();
+        }
+        return Optional.ofNullable(getInternalResource().getStatus().getTaskStatus())
                 .orElseGet(HashMap::new);
+    }
+
+    /**
+     * Returns the annotations of this TaskGroup. Returns an empty map if no annotations are set.
+     *
+     * <p>When {@code fromServer=true}, returns the actual annotations stored on the K8s server.
+     * When {@code fromServer=false}, returns whatever was set before calling
+     * createOrPatchTaskGroup.
+     */
+    public Map<String, String> getAnnotations() {
+        return Optional.ofNullable(getInternalResource().getMetadata().getAnnotations())
+                .orElseGet(HashMap::new);
+    }
+
+    /**
+     * Puts a single annotation key-value pair. Creates the annotations map if it does not exist.
+     * This is the preferred method for adding a single annotation without overwriting others.
+     */
+    public void putAnnotation(String key, String value) {
+        Map<String, String> annotations = getInternalResource().getMetadata().getAnnotations();
+        if (annotations == null) {
+            annotations = new HashMap<>();
+            getInternalResource().getMetadata().setAnnotations(annotations);
+        }
+        annotations.put(key, value);
     }
 
     public boolean isFromServer() {

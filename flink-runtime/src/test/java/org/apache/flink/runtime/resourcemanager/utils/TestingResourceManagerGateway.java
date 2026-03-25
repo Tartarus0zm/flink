@@ -148,6 +148,11 @@ public class TestingResourceManagerGateway implements ResourceManagerGateway {
             releaseTaskManagersFunction =
                     (ignored, ignoredCause) -> CompletableFuture.completedFuture(Acknowledge.get());
 
+    private volatile QuadFunction<JobMasterId, JobID, Integer, Time, CompletableFuture<Acknowledge>>
+            notifyExpectedWorkerCountFunction =
+                    (jobMasterId, jobId, count, timeout) ->
+                            CompletableFuture.completedFuture(Acknowledge.get());
+
     public TestingResourceManagerGateway() {
         this(
                 ResourceManagerId.generate(),
@@ -279,6 +284,12 @@ public class TestingResourceManagerGateway implements ResourceManagerGateway {
             BiFunction<Collection<ResourceID>, Exception, CompletableFuture<Acknowledge>>
                     releaseTaskManagersFunction) {
         this.releaseTaskManagersFunction = releaseTaskManagersFunction;
+    }
+
+    public void setNotifyExpectedWorkerCountFunction(
+            QuadFunction<JobMasterId, JobID, Integer, Time, CompletableFuture<Acknowledge>>
+                    notifyExpectedWorkerCountFunction) {
+        this.notifyExpectedWorkerCountFunction = notifyExpectedWorkerCountFunction;
     }
 
     @Override
@@ -582,5 +593,12 @@ public class TestingResourceManagerGateway implements ResourceManagerGateway {
     public CompletableFuture<Acknowledge> notifyNewBlockedTaskManagers(
             Collection<BlockedTaskManager> newTaskManagers) {
         return notifyNewBlockedTaskManagersFunction.apply(newTaskManagers);
+    }
+
+    @Override
+    public CompletableFuture<Acknowledge> notifyExpectedWorkerCount(
+            JobMasterId jobMasterId, JobID jobId, int expectedWorkerCount, Time timeout) {
+        return notifyExpectedWorkerCountFunction.apply(
+                jobMasterId, jobId, expectedWorkerCount, timeout);
     }
 }

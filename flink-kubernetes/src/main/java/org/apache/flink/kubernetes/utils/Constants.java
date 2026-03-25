@@ -153,6 +153,15 @@ public class Constants {
     public static final String KIND_INGRESS = "Ingress";
 
     // Annotations
+    /**
+     * Annotation key for the expected number of TaskManager replicas. Updated when job parallelism
+     * is initialized or changed via hot-update.
+     *
+     * <p>NOTE: Only supported in single-job (Application Mode) TaskGroup deployments
+     * (kubernetes.jobmanager.component-type = UnitedJob).
+     */
+    public static final String ANNOTATION_EXPECTED_REPLICAS = "dataarch.kwai.io/expected-replicas";
+
     public static final String JOB_SCHEDULE_POLICY_NAME = "kwai.io/job-schedule-policy-name";
     public static final String ANNOTATION_KEY_UNITED_JOB_FINAL_STATE = "kwai.io/job-force-abort";
     public static final String ANNOTATION_UNITED_JOB_FINAL_STATE_PHASE = "phase";

@@ -73,6 +73,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
+import java.util.function.IntConsumer;
 
 /**
  * Interface for scheduling Flink jobs.
@@ -86,6 +87,14 @@ import java.util.function.Function;
 public interface SchedulerNG extends GlobalFailureHandler, AutoCloseableAsync {
 
     void startScheduling();
+
+    /**
+     * Sets a callback to be invoked with the expected worker count when scheduling starts or
+     * desired resources change. Default is no-op.
+     */
+    default void setExpectedWorkerCountCallback(IntConsumer callback) {
+        // no-op by default; overridden by SchedulerBase and AdaptiveScheduler
+    }
 
     void cancel();
 

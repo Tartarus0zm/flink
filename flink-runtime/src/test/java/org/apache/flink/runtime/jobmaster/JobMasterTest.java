@@ -3121,6 +3121,152 @@ class JobMasterTest {
         public void disposeStorageLocation() throws IOException {}
     }
 
+    // -------------------------------------------------------------------------
+    // Tests for expected-worker-count notification to ResourceManager
+    // -------------------------------------------------------------------------
+
+    /**
+     * Tests that when the scheduler triggers an expectedWorkerCount callback BEFORE the RM
+     * connection is established, the count is cached in {@code pendingExpectedWorkerCountForRm} and
+     * forwarded to the RM once the connection is established.
+     */
+    @Test
+    void testExpectedWorkerCount_cachedBeforeRmConnection_forwardedOnConnect() throws Exception {
+        final CompletableFuture<Integer> capturedExpectedCount = new CompletableFuture<>();
+        final CompletableFuture<Void> rmRegistrationFuture = new CompletableFuture<>();
+
+        final TestingResourceManagerGateway testingResourceManagerGateway =
+                new TestingResourceManagerGateway();
+        testingResourceManagerGateway.setRegisterJobManagerFunction(
+                (jmId, resourceId, addr, jobId) -> {
+                    rmRegistrationFuture.complete(null);
+                    return CompletableFuture.completedFuture(
+                            testingResourceManagerGateway.getJobMasterRegistrationSuccess());
+                });
+        testingResourceManagerGateway.setNotifyExpectedWorkerCountFunction(
+                (jmId, jobId, count, timeout) -> {
+                    capturedExpectedCount.complete(count);
+                    return CompletableFuture.completedFuture(Acknowledge.get());
+                });
+
+        // TestingSchedulerNG whose startSchedulingRunnable triggers the expectedWorkerCount
+        // callback with value 3. startScheduling() is called by JobMaster on its own RPC main
+        // thread, so triggerExpectedWorkerCountCallback(3) -> notifyRmExpectedWorkerCount(3) runs
+        // on the correct thread and satisfies validateRunsInMainThread().
+        // NOTE: The lambda captures the scheduler reference, but at build() time the scheduler
+        // object is not yet created. We use a holder to break the circular reference.
+        final TestingSchedulerNG[] schedulerHolder = new TestingSchedulerNG[1];
+        schedulerHolder[0] =
+                TestingSchedulerNG.newBuilder()
+                        .setStartSchedulingRunnable(
+                                () -> schedulerHolder[0].triggerExpectedWorkerCountCallback(3))
+                        .build();
+        final TestingSchedulerNG testingSchedulerNG = schedulerHolder[0];
+
+        try (final JobMaster jobMaster =
+                new JobMasterBuilder(jobGraph, rpcService)
+                        .withConfiguration(configuration)
+                        .withHighAvailabilityServices(haServices)
+                        .withSlotPoolServiceSchedulerFactory(
+                                DefaultSlotPoolServiceSchedulerFactory.create(
+                                        TestingSlotPoolServiceBuilder.newBuilder(),
+                                        new TestingSchedulerNGFactory(testingSchedulerNG)))
+                        .createJobMaster()) {
+
+            // jobMaster.start() calls scheduler.startScheduling() on JM's main thread,
+            // which runs triggerExpectedWorkerCountCallback(3) -> notifyRmExpectedWorkerCount(3).
+            jobMaster.start();
+
+            // Verify count is not yet forwarded (RM not connected yet)
+            assertThat(capturedExpectedCount).isNotDone();
+
+            // Now establish RM connection
+            rpcService.registerGateway(
+                    testingResourceManagerGateway.getAddress(), testingResourceManagerGateway);
+            notifyResourceManagerLeaderListeners(testingResourceManagerGateway);
+
+            // Wait for registration
+            rmRegistrationFuture.get(testingTimeout.toMilliseconds(), TimeUnit.MILLISECONDS);
+
+            // After RM connects, cached count should be forwarded
+            assertThat(
+                            capturedExpectedCount.get(
+                                    testingTimeout.toMilliseconds(), TimeUnit.MILLISECONDS))
+                    .isEqualTo(3);
+        }
+    }
+
+    /**
+     * Tests that when the scheduler triggers an expectedWorkerCount callback AFTER the RM
+     * connection is established, the count is forwarded immediately.
+     */
+    @Test
+    void testExpectedWorkerCount_forwardedImmediately_whenRmConnected() throws Exception {
+        final CompletableFuture<Integer> capturedExpectedCount = new CompletableFuture<>();
+        final CompletableFuture<Void> rmRegistrationFuture = new CompletableFuture<>();
+
+        final TestingResourceManagerGateway testingResourceManagerGateway =
+                new TestingResourceManagerGateway();
+        testingResourceManagerGateway.setRegisterJobManagerFunction(
+                (jmId, resourceId, addr, jobId) -> {
+                    rmRegistrationFuture.complete(null);
+                    return CompletableFuture.completedFuture(
+                            testingResourceManagerGateway.getJobMasterRegistrationSuccess());
+                });
+        testingResourceManagerGateway.setNotifyExpectedWorkerCountFunction(
+                (jmId, jobId, count, timeout) -> {
+                    capturedExpectedCount.complete(count);
+                    return CompletableFuture.completedFuture(Acknowledge.get());
+                });
+
+        // Use a holder to allow the startSchedulingRunnable lambda to reference the scheduler
+        // after build(). startScheduling() is called by JobMaster on its own RPC main thread, so
+        // the callback chain triggerExpectedWorkerCountCallback(5) ->
+        // notifyRmExpectedWorkerCount(5) runs on the JM main thread, satisfying
+        // validateRunsInMainThread(). Because the RM is already connected at that point, the count
+        // is forwarded to the RM immediately.
+        final TestingSchedulerNG[] holder2 = new TestingSchedulerNG[1];
+        holder2[0] =
+                TestingSchedulerNG.newBuilder()
+                        .setStartSchedulingRunnable(
+                                () -> holder2[0].triggerExpectedWorkerCountCallback(5))
+                        .build();
+        final TestingSchedulerNG testingSchedulerNG = holder2[0];
+
+        try (final JobMaster jobMaster =
+                new JobMasterBuilder(jobGraph, rpcService)
+                        .withConfiguration(configuration)
+                        .withHighAvailabilityServices(haServices)
+                        .withSlotPoolServiceSchedulerFactory(
+                                DefaultSlotPoolServiceSchedulerFactory.create(
+                                        TestingSlotPoolServiceBuilder.newBuilder(),
+                                        new TestingSchedulerNGFactory(testingSchedulerNG)))
+                        .createJobMaster()) {
+
+            // Establish RM connection BEFORE starting the job master, so that when
+            // startScheduling()
+            // triggers triggerExpectedWorkerCountCallback(5) the RM is already connected and the
+            // count is forwarded immediately.
+            rpcService.registerGateway(
+                    testingResourceManagerGateway.getAddress(), testingResourceManagerGateway);
+            notifyResourceManagerLeaderListeners(testingResourceManagerGateway);
+
+            // Now start - this calls scheduler.startScheduling() on the JM main thread,
+            // which triggers triggerExpectedWorkerCountCallback(5) ->
+            // notifyRmExpectedWorkerCount(5).
+            jobMaster.start();
+
+            // Wait for RM registration to complete
+            rmRegistrationFuture.get(testingTimeout.toMilliseconds(), TimeUnit.MILLISECONDS);
+
+            // Count should be forwarded immediately to RM (since RM was already connected)
+            assertThat(
+                            capturedExpectedCount.get(
+                                    testingTimeout.toMilliseconds(), TimeUnit.MILLISECONDS))
+                    .isEqualTo(5);
+        }
+    }
+
     private static void registerSlotsRequiredForJobExecution(
             JobMasterGateway jobMasterGateway, JobID jobId, int numSlots)
             throws ExecutionException, InterruptedException {

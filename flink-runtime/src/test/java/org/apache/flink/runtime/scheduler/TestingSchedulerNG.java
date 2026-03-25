@@ -62,6 +62,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.IntConsumer;
 import java.util.function.Supplier;
 
 /** Testing implementation of the {@link SchedulerNG}. */
@@ -87,6 +88,9 @@ public class TestingSchedulerNG implements SchedulerNG {
             updateJobUpgradeInfoFunction;
     private final Function<Collection<ResourceID>, CompletableFuture<?>>
             evictTasksOnBlockedTaskManagerFunction;
+
+    /** Captured callback set by JobMaster.createScheduler(); used in tests to trigger it. */
+    @Nullable private IntConsumer capturedExpectedWorkerCountCallback;
 
     private TestingSchedulerNG(
             CompletableFuture<JobStatus> jobTerminationFuture,
@@ -125,6 +129,21 @@ public class TestingSchedulerNG implements SchedulerNG {
     @Override
     public void startScheduling() {
         startSchedulingRunnable.run();
+    }
+
+    @Override
+    public void setExpectedWorkerCountCallback(IntConsumer callback) {
+        this.capturedExpectedWorkerCountCallback = callback;
+    }
+
+    /**
+     * Invokes the expectedWorkerCount callback that was registered by JobMaster. Use this in tests
+     * to simulate the Scheduler notifying JobMaster of a new expected-worker-count.
+     */
+    public void triggerExpectedWorkerCountCallback(int count) {
+        if (capturedExpectedWorkerCountCallback != null) {
+            capturedExpectedWorkerCountCallback.accept(count);
+        }
     }
 
     private void failOperation() {

@@ -143,4 +143,12 @@ interface JobUpdateContext {
      * @return user classLoader
      */
     ClassLoader getUserClassLoader();
+
+    /**
+     * Notifies the expected worker count to ResourceManager. Used by JobUpdateManager to inform RM
+     * of parallelism changes during hot-update (scale-up detection in preAllocateResources).
+     *
+     * @param expectedWorkerCount the expected number of workers
+     */
+    void notifyExpectedWorkerCount(int expectedWorkerCount);
 }

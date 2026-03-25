@@ -147,6 +147,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.IntConsumer;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
@@ -218,6 +219,12 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
 
     private KafkaJobExceptionSender exceptionSender;
     private JobExceptionInfo jobFailureInfo;
+
+    /**
+     * Callback to notify the JobMaster of the expected worker count. Injected by JobMaster after
+     * Scheduler creation. Default is no-op (non-TaskGroup deployments).
+     */
+    private IntConsumer notifyExpectedWorkerCountCallback = ignored -> {};
 
     public SchedulerBase(
             final Logger log,
@@ -825,6 +832,24 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
         }
     }
 
+    /**
+     * Sets the callback to be invoked with the expected worker count when scheduling starts or
+     * parallelism changes. Called by JobMaster after Scheduler creation.
+     */
+    public void setExpectedWorkerCountCallback(IntConsumer callback) {
+        this.notifyExpectedWorkerCountCallback = checkNotNull(callback);
+    }
+
+    /**
+     * Calculates the expected number of TaskManagers for this job. Override in subclasses that have
+     * access to the required resource information (e.g., DefaultScheduler).
+     *
+     * @return expected TM count, or -1 if not supported/available.
+     */
+    protected int calculateExpectedWorkerCount() {
+        return -1;
+    }
+
     @Override
     public final void startScheduling() {
         mainThreadExecutor.assertRunningInMainThread();
@@ -839,6 +864,15 @@ public abstract class SchedulerBase implements SchedulerNG, CheckpointScheduling
                 jobStatusMetricsSettings,
                 executionGraph);
         operatorCoordinatorHandler.startAllOperatorCoordinators();
+        // Hook B: notify expected worker count before starting scheduling.
+        // Only fired by DefaultScheduler (calculateExpectedWorkerCount() returns the slot-based
+        // TM count). AdaptiveScheduler overrides setExpectedWorkerCountCallback() and fires the
+        // notification via declareDesiredResources() instead; it does NOT extend SchedulerBase,
+        // so this code path is never reached by AdaptiveScheduler.
+        int expectedWorkerCount = calculateExpectedWorkerCount();
+        if (expectedWorkerCount > 0) {
+            notifyExpectedWorkerCountCallback.accept(expectedWorkerCount);
+        }
         startSchedulingInternal();
     }
 

@@ -302,4 +302,23 @@ public interface ResourceManagerGateway
      */
     CompletableFuture<Acknowledge> releaseTaskManagers(
             Collection<ResourceID> releaseTaskManagers, Exception cause);
+
+    /**
+     * Notifies the ResourceManager of the expected number of workers for a job. Called when
+     * parallelism is initialized or changed (rescale/hot-update). Intentionally decoupled from the
+     * resource allocation flow.
+     *
+     * <p>NOTE: Only meaningful in single-job (Application Mode) TaskGroup deployments.
+     *
+     * @param jobMasterId the fencing token of the JobMaster
+     * @param jobId the job ID
+     * @param expectedWorkerCount the expected number of workers
+     * @param timeout RPC timeout
+     * @return Future acknowledgment
+     */
+    CompletableFuture<Acknowledge> notifyExpectedWorkerCount(
+            JobMasterId jobMasterId,
+            JobID jobId,
+            int expectedWorkerCount,
+            @RpcTimeout Time timeout);
 }
