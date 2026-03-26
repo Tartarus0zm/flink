@@ -21,6 +21,7 @@ package org.apache.flink.runtime.resourcemanager.active;
 import org.apache.flink.runtime.blocklist.BlockedNodeRetriever;
 import org.apache.flink.runtime.clusterframework.ApplicationStatus;
 import org.apache.flink.runtime.clusterframework.TaskExecutorProcessSpec;
+import org.apache.flink.runtime.clusterframework.types.ResourceID;
 import org.apache.flink.runtime.clusterframework.types.ResourceIDRetrievable;
 import org.apache.flink.util.concurrent.ScheduledExecutor;
 
@@ -113,5 +114,24 @@ public interface ResourceManagerDriver<WorkerType extends ResourceIDRetrievable>
      */
     default void onExpectedWorkerCountUpdated(int expectedWorkerCount) {
         // no-op by default
+    }
+
+    /**
+     * Try to inline-complete a pending resource request for the given resourceId.
+     *
+     * <p>This handles the race condition where a TaskExecutor registers before the pod scheduled
+     * event (or equivalent) arrives. If a pending request exists for the given resourceId, the
+     * driver should construct a worker node, complete the pending future, and return {@code true}.
+     *
+     * <p>Because {@code CompletableFuture.handle()} (non-async) runs synchronously on the thread
+     * calling {@code complete()}, the handle callback registered in {@code requestNewWorker} will
+     * populate {@code workerNodeMap} before this method returns.
+     *
+     * @param resourceId the ResourceID of the registering TaskExecutor
+     * @param nodeId the nodeId reported by the TaskExecutor
+     * @return true if a pending request was found and completed, false otherwise
+     */
+    default boolean tryCompletePendingRequest(ResourceID resourceId, String nodeId) {
+        return false;
     }
 }

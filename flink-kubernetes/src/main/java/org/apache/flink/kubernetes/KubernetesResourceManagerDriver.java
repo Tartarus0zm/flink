@@ -673,6 +673,22 @@ public class KubernetesResourceManagerDriver
     }
 
     @Override
+    public boolean tryCompletePendingRequest(ResourceID resourceId, String nodeId) {
+        final CompletableFuture<KubernetesWorkerNode> future =
+                requestResourceFutures.remove(resourceId.toString());
+        if (future == null) {
+            return false;
+        }
+        log.info(
+                "Inline-completing pending resource request for {} (nodeId={}) "
+                        + "during TaskExecutor registration.",
+                resourceId.getStringWithMetadata(),
+                nodeId);
+        future.complete(new KubernetesWorkerNode(resourceId, nodeId));
+        return true;
+    }
+
+    @Override
     public void onExpectedWorkerCountUpdated(int expectedWorkerCount) {
         if (pendingExpectedWorkerCount == expectedWorkerCount) {
             log.debug("Expected worker count unchanged ({}), skip.", expectedWorkerCount);

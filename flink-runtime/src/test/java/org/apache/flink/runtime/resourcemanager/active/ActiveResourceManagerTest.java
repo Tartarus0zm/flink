@@ -1148,6 +1148,167 @@ public class ActiveResourceManagerTest extends TestLogger {
         };
     }
 
+    /**
+     * Tests the race condition fix: when a TaskExecutor registers before the pod scheduled event
+     * arrives (i.e., the requestResource future is still pending), the RM should inline-complete
+     * the pending future and accept the registration instead of rejecting it.
+     */
+    @Test
+    public void testRegisterTaskExecutorBeforePodScheduled() throws Exception {
+        new Context() {
+            {
+                final ResourceID tmResourceId = ResourceID.generate();
+                // Use an uncompleted future to simulate the pod scheduled event not yet arriving.
+                final CompletableFuture<TestingWorkerNode> pendingFuture =
+                        new CompletableFuture<>();
+
+                driverBuilder.setRequestResourceFunction(taskExecutorProcessSpec -> pendingFuture);
+
+                // When tryCompletePendingRequest is called, complete the pending future
+                // just like the real KubernetesResourceManagerDriver does.
+                driverBuilder.setTryCompletePendingRequestFunction(
+                        (resourceId, nodeId) -> {
+                            if (pendingFuture.isDone()) {
+                                return false;
+                            }
+                            pendingFuture.complete(new TestingWorkerNode(resourceId, nodeId));
+                            return true;
+                        });
+
+                runTest(
+                        () -> {
+                            // Step 1: Request a new worker — future stays pending
+                            runInMainThread(
+                                            () ->
+                                                    getResourceManager()
+                                                            .requestNewWorker(WORKER_RESOURCE_SPEC))
+                                    .get(TIMEOUT_SEC, TimeUnit.SECONDS);
+
+                            // Step 2: TM registers BEFORE the pod scheduled event
+                            // This should succeed via inline-completion.
+                            CompletableFuture<RegistrationResponse> registerFuture =
+                                    registerTaskExecutor(tmResourceId);
+                            RegistrationResponse response =
+                                    registerFuture.get(TIMEOUT_SEC, TimeUnit.SECONDS);
+                            assertThat(response, instanceOf(RegistrationResponse.Success.class));
+
+                            // Verify the future was completed by the inline path
+                            assertTrue(pendingFuture.isDone());
+                        });
+            }
+        };
+    }
+
+    /**
+     * Tests that when no pending resource request exists for an unknown TaskExecutor, the
+     * registration is still rejected (normal rejection path is preserved).
+     */
+    @Test
+    public void testRegisterUnknownTaskExecutorStillRejected() throws Exception {
+        new Context() {
+            {
+                final ResourceID unknownTmResourceId = ResourceID.generate();
+
+                // Default driver: tryCompletePendingRequest returns false.
+                // No requestNewWorker call, so no pending future.
+
+                runTest(
+                        () -> {
+                            CompletableFuture<RegistrationResponse> registerFuture =
+                                    registerTaskExecutor(unknownTmResourceId);
+                            RegistrationResponse response =
+                                    registerFuture.get(TIMEOUT_SEC, TimeUnit.SECONDS);
+                            assertThat(response, instanceOf(RegistrationResponse.Rejection.class));
+                        });
+            }
+        };
+    }
+
+    /**
+     * Tests normal flow regression: when onPodScheduled completes the future before the TM
+     * registers, the registration still succeeds (via the existing workerNodeMap path).
+     */
+    @Test
+    public void testRegisterTaskExecutorAfterPodScheduled() throws Exception {
+        new Context() {
+            {
+                final ResourceID tmResourceId = ResourceID.generate();
+
+                // Return an already-completed future (simulates onPodScheduled already fired).
+                driverBuilder.setRequestResourceFunction(
+                        taskExecutorProcessSpec ->
+                                CompletableFuture.completedFuture(
+                                        new TestingWorkerNode(tmResourceId)));
+
+                runTest(
+                        () -> {
+                            // Request worker — future completes immediately
+                            runInMainThread(
+                                            () ->
+                                                    getResourceManager()
+                                                            .requestNewWorker(WORKER_RESOURCE_SPEC))
+                                    .get(TIMEOUT_SEC, TimeUnit.SECONDS);
+
+                            // TM registers after pod scheduled — normal path
+                            CompletableFuture<RegistrationResponse> registerFuture =
+                                    registerTaskExecutor(tmResourceId);
+                            assertThat(
+                                    registerFuture.get(TIMEOUT_SEC, TimeUnit.SECONDS),
+                                    instanceOf(RegistrationResponse.Success.class));
+                        });
+            }
+        };
+    }
+
+    /**
+     * Tests that when the requestResource future has been cancelled (e.g., RM no longer needs the
+     * worker), a subsequent TM registration is correctly rejected because future.complete() is a
+     * no-op on a cancelled future and workerNodeMap is not populated.
+     */
+    @Test
+    public void testRegisterTaskExecutorWithCancelledFutureIsRejected() throws Exception {
+        new Context() {
+            {
+                final ResourceID tmResourceId = ResourceID.generate();
+                final CompletableFuture<TestingWorkerNode> pendingFuture =
+                        new CompletableFuture<>();
+
+                driverBuilder.setRequestResourceFunction(taskExecutorProcessSpec -> pendingFuture);
+
+                driverBuilder.setTryCompletePendingRequestFunction(
+                        (resourceId, nodeId) -> {
+                            // Future already cancelled — complete() returns false,
+                            // handle callback already ran with CancellationException.
+                            pendingFuture.complete(new TestingWorkerNode(resourceId, nodeId));
+                            return true;
+                        });
+
+                runTest(
+                        () -> {
+                            // Step 1: Request a new worker
+                            runInMainThread(
+                                            () ->
+                                                    getResourceManager()
+                                                            .requestNewWorker(WORKER_RESOURCE_SPEC))
+                                    .get(TIMEOUT_SEC, TimeUnit.SECONDS);
+
+                            // Step 2: Cancel the future (simulates RM no longer needing worker)
+                            runInMainThread(() -> pendingFuture.cancel(false))
+                                    .get(TIMEOUT_SEC, TimeUnit.SECONDS);
+
+                            // Step 3: TM registers — should be rejected because the
+                            // cancelled future's handle callback ran with CancellationException,
+                            // not with a worker, so workerNodeMap was not populated.
+                            CompletableFuture<RegistrationResponse> registerFuture =
+                                    registerTaskExecutor(tmResourceId);
+                            RegistrationResponse response =
+                                    registerFuture.get(TIMEOUT_SEC, TimeUnit.SECONDS);
+                            assertThat(response, instanceOf(RegistrationResponse.Rejection.class));
+                        });
+            }
+        };
+    }
+
     private static class Context {
 
         final Configuration flinkConfig = new Configuration();

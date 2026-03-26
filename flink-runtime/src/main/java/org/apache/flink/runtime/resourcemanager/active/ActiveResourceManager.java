@@ -246,6 +246,29 @@ public class ActiveResourceManager<WorkerType extends ResourceIDRetrievable>
         return Optional.ofNullable(workerNodeMap.get(resourceID));
     }
 
+    @Override
+    protected void tryInlineCompletePendingWorker(ResourceID resourceID, String nodeId) {
+        if (workerNodeMap.containsKey(resourceID)) {
+            return;
+        }
+        // tryCompletePendingRequest calls future.complete(worker), which synchronously
+        // triggers the handle callback in requestNewWorker (because
+        // CompletableFuture.handle() without Async runs on the completing thread).
+        // That callback populates workerNodeMap, so the subsequent
+        // getWorkerNodeIfAcceptRegistration() in registerTaskExecutorInternal will succeed.
+        //
+        // IMPORTANT: This relies on requestNewWorker using .handle() (non-async).
+        // If it is ever changed to .handleAsync(), this mechanism will silently break.
+        boolean completed = resourceManagerDriver.tryCompletePendingRequest(resourceID, nodeId);
+        if (completed && !workerNodeMap.containsKey(resourceID)) {
+            log.warn(
+                    "tryCompletePendingRequest returned true for {} but workerNodeMap was not "
+                            + "populated. This indicates the future handle callback did not run "
+                            + "synchronously — check if requestNewWorker uses handleAsync.",
+                    resourceID.getStringWithMetadata());
+        }
+    }
+
     @VisibleForTesting
     public void declareResourceNeeded(Collection<ResourceDeclaration> resourceDeclarations) {
         this.resourceDeclarations = Collections.unmodifiableCollection(resourceDeclarations);

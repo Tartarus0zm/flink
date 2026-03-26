@@ -1066,8 +1066,19 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
                                     taskExecutorResourceId.getStringWithMetadata())));
         }
 
-        final Optional<WorkerType> newWorkerOptional =
+        Optional<WorkerType> newWorkerOptional =
                 getWorkerNodeIfAcceptRegistration(taskExecutorResourceId);
+
+        // If worker not yet known, try to inline-complete a pending resource request.
+        // This handles the race condition where a TaskExecutor registers before the
+        // pod scheduled event (or equivalent) arrives and populates workerNodeMap.
+        if (!newWorkerOptional.isPresent()) {
+            tryInlineCompletePendingWorker(
+                    taskExecutorResourceId, taskExecutorRegistration.getNodeId());
+            // Re-check after inline completion — the synchronous future.complete()
+            // triggers the handle callback which populates workerNodeMap.
+            newWorkerOptional = getWorkerNodeIfAcceptRegistration(taskExecutorResourceId);
+        }
 
         String taskExecutorAddress = taskExecutorRegistration.getTaskExecutorAddress();
         if (!newWorkerOptional.isPresent()) {
@@ -1349,6 +1360,19 @@ public abstract class ResourceManager<WorkerType extends ResourceIDRetrievable>
      */
     protected abstract Optional<WorkerType> getWorkerNodeIfAcceptRegistration(
             ResourceID resourceID);
+
+    /**
+     * Try to inline-complete a pending resource request for the given worker. This is a hook for
+     * active resource managers to handle the race condition where a TaskExecutor registers before
+     * the framework event (e.g., K8s pod scheduled) populates workerNodeMap. The default
+     * implementation is a no-op.
+     *
+     * @param resourceID The resource id of the registering TaskExecutor.
+     * @param nodeId The node id reported by the TaskExecutor.
+     */
+    protected void tryInlineCompletePendingWorker(ResourceID resourceID, String nodeId) {
+        // no-op for non-active resource managers (e.g., StandaloneResourceManager)
+    }
 
     /**
      * Stops the given worker if supported.

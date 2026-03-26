@@ -32,6 +32,7 @@ import javax.annotation.Nullable;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -50,6 +51,7 @@ public class TestingResourceManagerDriver implements ResourceManagerDriver<Testi
     private final Function<TaskExecutorProcessSpec, CompletableFuture<TestingWorkerNode>>
             requestResourceFunction;
     private final Consumer<TestingWorkerNode> releaseResourceConsumer;
+    private final BiFunction<ResourceID, String, Boolean> tryCompletePendingRequestFunction;
 
     private TestingResourceManagerDriver(
             final TriFunctionWithException<
@@ -63,12 +65,15 @@ public class TestingResourceManagerDriver implements ResourceManagerDriver<Testi
                     deregisterApplicationConsumer,
             final Function<TaskExecutorProcessSpec, CompletableFuture<TestingWorkerNode>>
                     requestResourceFunction,
-            final Consumer<TestingWorkerNode> releaseResourceConsumer) {
+            final Consumer<TestingWorkerNode> releaseResourceConsumer,
+            final BiFunction<ResourceID, String, Boolean> tryCompletePendingRequestFunction) {
         this.initializeFunction = Preconditions.checkNotNull(initializeFunction);
         this.deregisterApplicationConsumer =
                 Preconditions.checkNotNull(deregisterApplicationConsumer);
         this.requestResourceFunction = Preconditions.checkNotNull(requestResourceFunction);
         this.releaseResourceConsumer = Preconditions.checkNotNull(releaseResourceConsumer);
+        this.tryCompletePendingRequestFunction =
+                Preconditions.checkNotNull(tryCompletePendingRequestFunction);
     }
 
     @Override
@@ -103,6 +108,11 @@ public class TestingResourceManagerDriver implements ResourceManagerDriver<Testi
         releaseResourceConsumer.accept(worker);
     }
 
+    @Override
+    public boolean tryCompletePendingRequest(ResourceID resourceId, String nodeId) {
+        return tryCompletePendingRequestFunction.apply(resourceId, nodeId);
+    }
+
     public static class Builder {
         private TriFunctionWithException<
                         ResourceEventHandler<TestingWorkerNode>,
@@ -122,6 +132,9 @@ public class TestingResourceManagerDriver implements ResourceManagerDriver<Testi
                                         new TestingWorkerNode(ResourceID.generate()));
 
         private Consumer<TestingWorkerNode> releaseResourceConsumer = (ignore) -> {};
+
+        private BiFunction<ResourceID, String, Boolean> tryCompletePendingRequestFunction =
+                (ignore1, ignore2) -> false;
 
         public Builder setInitializeFunction(
                 TriFunctionWithException<
@@ -156,12 +169,20 @@ public class TestingResourceManagerDriver implements ResourceManagerDriver<Testi
             return this;
         }
 
+        public Builder setTryCompletePendingRequestFunction(
+                BiFunction<ResourceID, String, Boolean> tryCompletePendingRequestFunction) {
+            this.tryCompletePendingRequestFunction =
+                    Preconditions.checkNotNull(tryCompletePendingRequestFunction);
+            return this;
+        }
+
         public TestingResourceManagerDriver build() {
             return new TestingResourceManagerDriver(
                     initializeFunction,
                     deregisterApplicationConsumer,
                     requestResourceFunction,
-                    releaseResourceConsumer);
+                    releaseResourceConsumer,
+                    tryCompletePendingRequestFunction);
         }
     }
 }
