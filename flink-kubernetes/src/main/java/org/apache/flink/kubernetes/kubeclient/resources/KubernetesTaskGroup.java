@@ -110,12 +110,6 @@ public class KubernetesTaskGroup extends KubernetesResource<TaskGroup> {
                 + getName()
                 + System.lineSeparator()
                 + "    indexNumber: "
-                + getIndexNumbers()
-                + System.lineSeparator()
-                + "    CreatedIndexNumbers: "
-                + getCreatedIndexNumbers()
-                + System.lineSeparator()
-                + "    TaskStatus: "
-                + getTaskStatus();
+                + getIndexNumbers();
     }
 }
