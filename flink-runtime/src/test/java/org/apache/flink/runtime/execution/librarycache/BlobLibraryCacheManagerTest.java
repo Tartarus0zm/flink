@@ -831,15 +831,6 @@ public class BlobLibraryCacheManagerTest extends TestLogger {
     }
 
     /**
-     * Creates a Hadoop FileSystem whose {@link org.apache.hadoop.conf.Configuration} has its
-     * ClassLoader set to {@code cl}. Uses a unique URI (based on {@code uniqueKey}) to ensure the
-     * Hadoop Cache gives this instance a distinct key, allowing multiple FS instances with
-     * different ClassLoaders to coexist in the cache during a single test.
-     *
-     * <p>The caller is responsible for removing this entry from the cache via {@link
-     * #removeFromHadoopFsCache} when the test is done.
-     */
-    /**
      * Creates a Hadoop {@link FileSystem} instance associated with {@code cl} and inserts it into
      * the Hadoop FileSystem cache under a unique key.
      *
