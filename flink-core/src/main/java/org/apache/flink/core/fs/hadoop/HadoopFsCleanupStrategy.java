@@ -20,6 +20,8 @@ package org.apache.flink.core.fs.hadoop;
 
 import org.apache.flink.annotation.Internal;
 
+import java.util.Locale;
+
 /**
  * Strategy for cleaning up Hadoop FileSystem cache when user code ClassLoader is released.
  *
@@ -71,8 +73,10 @@ public enum HadoopFsCleanupStrategy {
      */
     SELECTIVE;
 
+    private final String alias = name().toLowerCase(Locale.ROOT);
+
     @Override
     public String toString() {
-        return name().toLowerCase();
+        return alias;
     }
 }
