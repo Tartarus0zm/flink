@@ -29,6 +29,7 @@ import org.apache.flink.kubernetes.kubeclient.resources.KubernetesException;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesJobSchedulePolicy;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesLeaderElector;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesPod;
+import org.apache.flink.kubernetes.kubeclient.resources.KubernetesPodSharedInformer;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesPodsWatcher;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesService;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesTaskGroup;
@@ -351,6 +352,12 @@ public class Fabric8FlinkKubeClient implements FlinkKubeClient {
                                         .isPresent(),
                         kubeClientExecutorService)
                 .get();
+    }
+
+    @Override
+    public KubernetesPodSharedInformer watchPodsWithInformer(
+            Map<String, String> labels, WatchCallbackHandler<KubernetesPod> podCallbackHandler) {
+        return new KubernetesPodSharedInformer(this.internalClient, labels, podCallbackHandler);
     }
 
     @Override

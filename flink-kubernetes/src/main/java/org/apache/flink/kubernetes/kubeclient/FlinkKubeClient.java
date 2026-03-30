@@ -23,6 +23,7 @@ import org.apache.flink.kubernetes.kubeclient.resources.KubernetesConfigMap;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesJobSchedulePolicy;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesLeaderElector;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesPod;
+import org.apache.flink.kubernetes.kubeclient.resources.KubernetesPodSharedInformer;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesService;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesWatch;
 import org.apache.flink.kubernetes.kubeclient.united.UnitedFlinkKubeClient;
@@ -113,6 +114,17 @@ public interface FlinkKubeClient extends UnitedFlinkKubeClient, AutoCloseable {
     KubernetesWatch watchPodsAndDoCallback(
             Map<String, String> labels, WatchCallbackHandler<KubernetesPod> podCallbackHandler)
             throws Exception;
+
+    /**
+     * Watch the pods selected by labels using a SharedIndexInformer. The informer handles
+     * reconnection automatically (including HTTP 410 GONE and network interruptions).
+     *
+     * @param labels labels to filter the pods to watch
+     * @param podCallbackHandler podCallbackHandler which reacts to pod events
+     * @return Return a pod informer. It needs to be closed after use.
+     */
+    KubernetesPodSharedInformer watchPodsWithInformer(
+            Map<String, String> labels, WatchCallbackHandler<KubernetesPod> podCallbackHandler);
 
     /**
      * Create a leader elector service based on Kubernetes api.

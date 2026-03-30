@@ -24,6 +24,7 @@ import org.apache.flink.kubernetes.kubeclient.resources.KubernetesConfigMap;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesJobSchedulePolicy;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesLeaderElector;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesPod;
+import org.apache.flink.kubernetes.kubeclient.resources.KubernetesPodSharedInformer;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesService;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesTaskGroup;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesWatch;
@@ -58,6 +59,11 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
     private final BiFunction<
                     Map<String, String>, WatchCallbackHandler<KubernetesPod>, KubernetesWatch>
             watchPodsAndDoCallbackFunction;
+    private final BiFunction<
+                    Map<String, String>,
+                    WatchCallbackHandler<KubernetesPod>,
+                    KubernetesPodSharedInformer>
+            watchPodsWithInformerFunction;
     private final Function<KubernetesConfigMap, CompletableFuture<Void>> createConfigMapFunction;
     private final Function<String, Optional<KubernetesConfigMap>> getConfigMapFunction;
     private final BiFunction<
@@ -93,6 +99,11 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
             Function<Map<String, String>, List<KubernetesPod>> getPodsWithLabelsFunction,
             BiFunction<Map<String, String>, WatchCallbackHandler<KubernetesPod>, KubernetesWatch>
                     watchPodsAndDoCallbackFunction,
+            BiFunction<
+                            Map<String, String>,
+                            WatchCallbackHandler<KubernetesPod>,
+                            KubernetesPodSharedInformer>
+                    watchPodsWithInformerFunction,
             Function<KubernetesConfigMap, CompletableFuture<Void>> createConfigMapFunction,
             Function<String, Optional<KubernetesConfigMap>> getConfigMapFunction,
             BiFunction<
@@ -121,6 +132,7 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
         this.stopAndCleanupClusterConsumer = stopAndCleanupClusterConsumer;
         this.getPodsWithLabelsFunction = getPodsWithLabelsFunction;
         this.watchPodsAndDoCallbackFunction = watchPodsAndDoCallbackFunction;
+        this.watchPodsWithInformerFunction = watchPodsWithInformerFunction;
 
         this.createConfigMapFunction = createConfigMapFunction;
         this.getConfigMapFunction = getConfigMapFunction;
@@ -177,6 +189,12 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
     public KubernetesWatch watchPodsAndDoCallback(
             Map<String, String> labels, WatchCallbackHandler<KubernetesPod> podCallbackHandler) {
         return watchPodsAndDoCallbackFunction.apply(labels, podCallbackHandler);
+    }
+
+    @Override
+    public KubernetesPodSharedInformer watchPodsWithInformer(
+            Map<String, String> labels, WatchCallbackHandler<KubernetesPod> podCallbackHandler) {
+        return watchPodsWithInformerFunction.apply(labels, podCallbackHandler);
     }
 
     @Override
@@ -296,6 +314,12 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
         private BiFunction<
                         Map<String, String>, WatchCallbackHandler<KubernetesPod>, KubernetesWatch>
                 watchPodsAndDoCallbackFunction = (ignore1, ignore2) -> new MockKubernetesWatch();
+        private BiFunction<
+                        Map<String, String>,
+                        WatchCallbackHandler<KubernetesPod>,
+                        KubernetesPodSharedInformer>
+                watchPodsWithInformerFunction =
+                        (ignore1, ignore2) -> new MockKubernetesPodSharedInformer();
 
         private Function<KubernetesConfigMap, CompletableFuture<Void>> createConfigMapFunction =
                 (ignore) -> FutureUtils.completedVoidFuture();
@@ -377,6 +401,17 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
                         watchPodsAndDoCallbackFunction) {
             this.watchPodsAndDoCallbackFunction =
                     Preconditions.checkNotNull(watchPodsAndDoCallbackFunction);
+            return this;
+        }
+
+        public Builder setWatchPodsWithInformerFunction(
+                BiFunction<
+                                Map<String, String>,
+                                WatchCallbackHandler<KubernetesPod>,
+                                KubernetesPodSharedInformer>
+                        watchPodsWithInformerFunction) {
+            this.watchPodsWithInformerFunction =
+                    Preconditions.checkNotNull(watchPodsWithInformerFunction);
             return this;
         }
 
@@ -471,6 +506,7 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
                     stopAndCleanupClusterConsumer,
                     getPodsWithLabelsFunction,
                     watchPodsAndDoCallbackFunction,
+                    watchPodsWithInformerFunction,
                     createConfigMapFunction,
                     getConfigMapFunction,
                     checkAndUpdateConfigMapFunction,
@@ -492,6 +528,25 @@ public class TestingFlinkKubeClient implements FlinkKubeClient {
 
         public MockKubernetesWatch() {
             super(null);
+            this.isClosed = false;
+        }
+
+        @Override
+        public void close() {
+            this.isClosed = true;
+        }
+
+        public boolean isClosed() {
+            return isClosed;
+        }
+    }
+
+    /** Testing implementation of {@link KubernetesPodSharedInformer}. */
+    public static class MockKubernetesPodSharedInformer extends KubernetesPodSharedInformer {
+        private boolean isClosed;
+
+        public MockKubernetesPodSharedInformer() {
+            super();
             this.isClosed = false;
         }
 

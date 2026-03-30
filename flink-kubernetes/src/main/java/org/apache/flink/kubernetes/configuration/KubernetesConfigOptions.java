@@ -715,6 +715,32 @@ public class KubernetesConfigOptions {
         Never
     }
 
+    /** The pod watcher implementation type. */
+    public enum PodWatcherType {
+        /** SharedIndexInformer-based watching with automatic reconnection and local cache. */
+        INFORMER,
+        /** Raw Watch API. Legacy mode for fallback. */
+        WATCH;
+
+        private final String lowerCaseName = name().toLowerCase(Locale.ROOT);
+
+        @Override
+        public String toString() {
+            return lowerCaseName;
+        }
+    }
+
+    public static final ConfigOption<PodWatcherType> POD_WATCHER_TYPE =
+            key("kubernetes.pod-watcher.type")
+                    .enumType(PodWatcherType.class)
+                    .defaultValue(PodWatcherType.INFORMER)
+                    .withDescription(
+                            "The implementation type for watching TaskManager pods. "
+                                    + "'INFORMER' uses SharedIndexInformer with automatic reconnection, "
+                                    + "local caching, and list-watch synchronization. "
+                                    + "'WATCH' uses the legacy raw Watch API as a fallback. "
+                                    + "Default is 'INFORMER'.");
+
     static {
         final ConfigOption<String> defaultPodTemplate =
                 key(KUBERNETES_POD_TEMPLATE_FILE_KEY + ".default")

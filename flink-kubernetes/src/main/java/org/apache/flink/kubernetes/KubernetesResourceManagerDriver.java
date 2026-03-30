@@ -39,6 +39,7 @@ import org.apache.flink.kubernetes.kubeclient.parameters.KubernetesTaskGroupPara
 import org.apache.flink.kubernetes.kubeclient.parameters.KubernetesTaskManagerParameters;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesJobSchedulePolicy;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesPod;
+import org.apache.flink.kubernetes.kubeclient.resources.KubernetesPodSharedInformer;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesTaskGroup;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesTooOldResourceVersionException;
 import org.apache.flink.kubernetes.kubeclient.resources.KubernetesWatch;
@@ -130,7 +131,11 @@ public class KubernetesResourceManagerDriver
     /** Current max pod index. When creating a new pod, it should increase one. */
     private long currentMaxPodId = 0;
 
-    private Optional<KubernetesWatch> podsWatchOpt;
+    private Optional<KubernetesWatch> podsWatchOpt = Optional.empty();
+
+    @Nullable private KubernetesPodSharedInformer podInformer;
+
+    private final KubernetesConfigOptions.PodWatcherType podWatcherType;
 
     private volatile boolean running;
 
@@ -201,6 +206,7 @@ public class KubernetesResourceManagerDriver
                                 .toMillis());
         this.patchAnnotationMaxRetries =
                 flinkConfig.get(ResourceManagerOptions.TASK_GROUP_ANNOTATION_PATCH_MAX_RETRIES);
+        this.podWatcherType = flinkConfig.get(KubernetesConfigOptions.POD_WATCHER_TYPE);
         this.taskExecutorProcessSpec =
                 createDefaultTaskExecutorProcessSpec(configuration.getDefaultWorkerResourceSpec());
         this.running = false;
@@ -218,7 +224,17 @@ public class KubernetesResourceManagerDriver
 
     @Override
     protected void initializeInternal() throws Exception {
-        podsWatchOpt = watchTaskManagerPods();
+        final Map<String, String> labels = KubernetesUtils.getTaskManagerSelectors(clusterId);
+        final PodCallbackHandlerImpl callbackHandler = new PodCallbackHandlerImpl();
+
+        if (podWatcherType == KubernetesConfigOptions.PodWatcherType.INFORMER) {
+            log.info("Using SharedIndexInformer for pod watching.");
+            podInformer = flinkKubeClient.watchPodsWithInformer(labels, callbackHandler);
+        } else {
+            log.info("Using legacy Watch API for pod watching.");
+            podsWatchOpt =
+                    Optional.of(flinkKubeClient.watchPodsAndDoCallback(labels, callbackHandler));
+        }
         final File podTemplateFile = KubernetesUtils.getTaskManagerPodTemplateFileInPod();
         if (podTemplateFile.exists()) {
             taskManagerPodTemplate =
@@ -443,6 +459,9 @@ public class KubernetesResourceManagerDriver
 
         try {
             podsWatchOpt.ifPresent(KubernetesWatch::close);
+            if (podInformer != null) {
+                podInformer.close();
+            }
         } catch (Exception e) {
             exception = e;
         }
@@ -1143,22 +1162,30 @@ public class KubernetesResourceManagerDriver
 
         @Override
         public void handleError(Throwable throwable) {
-            if (throwable instanceof KubernetesTooOldResourceVersionException) {
-                getMainThreadExecutor()
-                        .execute(
-                                () -> {
-                                    if (running) {
-                                        podsWatchOpt.ifPresent(KubernetesWatch::close);
-                                        log.info("Creating a new watch on TaskManager pods.");
-                                        try {
-                                            podsWatchOpt = watchTaskManagerPods();
-                                        } catch (Exception e) {
-                                            getResourceEventHandler().onError(e);
-                                        }
-                                    }
-                                });
-            } else {
+            if (podWatcherType == KubernetesConfigOptions.PodWatcherType.INFORMER) {
+                // Informer handles reconnection internally. This path should not be
+                // triggered from KubernetesPodSharedInformer during normal operation.
+                log.error("Unexpected error from pod informer.", throwable);
                 getResourceEventHandler().onError(throwable);
+            } else {
+                // Legacy Watch mode: handle HTTP 410 GONE by recreating the watch.
+                if (throwable instanceof KubernetesTooOldResourceVersionException) {
+                    getMainThreadExecutor()
+                            .execute(
+                                    () -> {
+                                        if (running) {
+                                            podsWatchOpt.ifPresent(KubernetesWatch::close);
+                                            log.info("Creating a new watch on TaskManager pods.");
+                                            try {
+                                                podsWatchOpt = watchTaskManagerPods();
+                                            } catch (Exception e) {
+                                                getResourceEventHandler().onError(e);
+                                            }
+                                        }
+                                    });
+                } else {
+                    getResourceEventHandler().onError(throwable);
+                }
             }
         }
     }

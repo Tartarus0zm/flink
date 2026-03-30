@@ -362,6 +362,117 @@ class KubernetesResourceManagerDriverTest
     }
 
     @Test
+    void testInformerModeInitializationAndTermination() throws Exception {
+        new Context() {
+            {
+                runTest(
+                        () -> {
+                            assertThat(getPodCallbackHandler()).isNotNull();
+                            assertThat(getPodInformers()).hasSize(1);
+                            assertThat(getPodInformers().get(0).isClosed()).isFalse();
+                        });
+            }
+
+            @Override
+            protected void prepareRunTest() {
+                super.prepareRunTest();
+                flinkConfig.set(
+                        KubernetesConfigOptions.POD_WATCHER_TYPE,
+                        KubernetesConfigOptions.PodWatcherType.INFORMER);
+            }
+        };
+    }
+
+    @Test
+    void testInformerModeRequestResourceAndPodScheduled() throws Exception {
+        new Context() {
+            {
+                final CompletableFuture<KubernetesPod> createPodFuture = new CompletableFuture<>();
+                final CompletableFuture<KubernetesWorkerNode> requestResourceFuture =
+                        new CompletableFuture<>();
+
+                flinkKubeClientBuilder.setCreateTaskManagerPodFunction(
+                        (pod) -> {
+                            createPodFuture.complete(pod);
+                            return FutureUtils.completedVoidFuture();
+                        });
+
+                runTest(
+                        () -> {
+                            runInMainThread(
+                                    () ->
+                                            getDriver()
+                                                    .requestResource(TASK_EXECUTOR_PROCESS_SPEC)
+                                                    .thenAccept(requestResourceFuture::complete));
+                            final KubernetesPod pod =
+                                    new TestingKubernetesPod(
+                                            createPodFuture
+                                                    .get(TIMEOUT_SEC, TimeUnit.SECONDS)
+                                                    .getName(),
+                                            true,
+                                            false);
+
+                            final CompletableFuture<Void> validationFuture =
+                                    requestResourceFuture.thenAccept(
+                                            (workerNode) -> {
+                                                assertThat(workerNode.getResourceID())
+                                                        .asString()
+                                                        .isEqualTo(pod.getName());
+                                            });
+
+                            getPodCallbackHandler().onAdded(Collections.singletonList(pod));
+
+                            validationFuture.get(TIMEOUT_SEC, TimeUnit.SECONDS);
+                        });
+            }
+
+            @Override
+            protected void prepareRunTest() {
+                super.prepareRunTest();
+                flinkConfig.set(
+                        KubernetesConfigOptions.POD_WATCHER_TYPE,
+                        KubernetesConfigOptions.PodWatcherType.INFORMER);
+            }
+        };
+    }
+
+    @Test
+    void testInformerModePodTerminated() throws Exception {
+        new Context() {
+            {
+                final CompletableFuture<ResourceID> terminatedWorkerFuture =
+                        new CompletableFuture<>();
+                resourceEventHandlerBuilder.setOnWorkerTerminatedConsumer(
+                        (resourceId, diagnostics) -> terminatedWorkerFuture.complete(resourceId));
+
+                runTest(
+                        () -> {
+                            final String podName = CLUSTER_ID + "-taskmanager-1-1";
+                            getPodCallbackHandler()
+                                    .onModified(
+                                            Collections.singletonList(
+                                                    new TestingKubernetesPod(
+                                                            podName, false, true)));
+
+                            assertThat(terminatedWorkerFuture.get(TIMEOUT_SEC, TimeUnit.SECONDS))
+                                    .asString()
+                                    .isEqualTo(podName);
+                            assertThat(getStopPodFuture().get(TIMEOUT_SEC, TimeUnit.SECONDS))
+                                    .isEqualTo(podName);
+                        });
+            }
+
+            @Override
+            protected void prepareRunTest() {
+                super.prepareRunTest();
+                flinkConfig.set(
+                        KubernetesConfigOptions.POD_WATCHER_TYPE,
+                        KubernetesConfigOptions.PodWatcherType.INFORMER);
+            }
+        };
+    }
+
+    @Test
     void testUpdateBlocklist() throws Exception {
         new Context() {
             {
@@ -548,6 +659,8 @@ class KubernetesResourceManagerDriverTest
 
         private final List<TestingFlinkKubeClient.MockKubernetesWatch> podsWatches =
                 new ArrayList<>();
+        private final List<TestingFlinkKubeClient.MockKubernetesPodSharedInformer> podInformers =
+                new ArrayList<>();
         private final CompletableFuture<String> stopAndCleanupClusterFuture =
                 new CompletableFuture<>();
         private final CompletableFuture<KubernetesPod> createTaskManagerPodFuture =
@@ -573,6 +686,23 @@ class KubernetesResourceManagerDriverTest
                                             };
                                     podsWatches.add(watch);
                                     return watch;
+                                })
+                        .setWatchPodsWithInformerFunction(
+                                (ignore, handler) -> {
+                                    setWatchPodsAndDoCallbackFuture.complete(handler);
+                                    final TestingFlinkKubeClient.MockKubernetesPodSharedInformer
+                                            informer =
+                                                    new TestingFlinkKubeClient
+                                                            .MockKubernetesPodSharedInformer() {
+                                                        @Override
+                                                        public void close() {
+                                                            super.close();
+                                                            closeKubernetesWatchFuture.complete(
+                                                                    null);
+                                                        }
+                                                    };
+                                    podInformers.add(informer);
+                                    return informer;
                                 })
                         .setStopAndCleanupClusterConsumer(stopAndCleanupClusterFuture::complete)
                         .setCreateTaskManagerPodFunction(
@@ -615,6 +745,14 @@ class KubernetesResourceManagerDriverTest
             return podsWatches;
         }
 
+        List<TestingFlinkKubeClient.MockKubernetesPodSharedInformer> getPodInformers() {
+            return podInformers;
+        }
+
+        CompletableFuture<String> getStopPodFuture() {
+            return stopPodFuture;
+        }
+
         CompletableFuture<WatchCallbackHandler<KubernetesPod>>
                 getSetWatchPodsAndDoCallbackFuture() {
             return setWatchPodsAndDoCallbackFuture;
@@ -626,6 +764,10 @@ class KubernetesResourceManagerDriverTest
             flinkConfig.setString(
                     TaskManagerOptions.RPC_PORT, String.valueOf(Constants.TASK_MANAGER_RPC_PORT));
             flinkConfig.set(TaskManagerOptions.TOTAL_PROCESS_MEMORY, MemorySize.ofMebiBytes(4096));
+            // Default to WATCH mode for existing tests; INFORMER tests override this.
+            flinkConfig.set(
+                    KubernetesConfigOptions.POD_WATCHER_TYPE,
+                    KubernetesConfigOptions.PodWatcherType.WATCH);
 
             flinkKubeClient = flinkKubeClientBuilder.build();
         }
