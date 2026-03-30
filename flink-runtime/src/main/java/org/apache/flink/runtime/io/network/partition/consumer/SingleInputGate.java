@@ -734,10 +734,11 @@ public class SingleInputGate extends IndexedInputGate {
             Preconditions.checkState(
                     !requestedPartitionsFlag,
                     "Should not request partition for recovered channel.");
-        } else {
+        } else if (!cachedInputChannels.containsKey(current.getChannelIndex())) {
             LOG.info(
-                    "For {}, new partitionId is {}, ConnectionID is {}, local is {}.",
+                    "For {} current {}, new partitionId is {}, ConnectionID is {}, local is {}.",
                     owningTaskName,
+                    current,
                     partitionID,
                     connectionID,
                     isLocal);
@@ -763,6 +764,15 @@ public class SingleInputGate extends IndexedInputGate {
             cachedInputChannels.put(
                     newChannel.getChannelIndex(), Tuple2.of(subpartitionInfo, newChannel));
             current.setChannelUnavailable();
+        } else {
+            // A channel with the same channelIndex is already cached (e.g. from a previous update
+            // in the same approximate local recovery round). Ignore this repeated update to avoid
+            // unnecessary channel replacements.
+            LOG.info(
+                    "Ignoring repeated channel update for {} channelIndex={}, existing cached channel={}.",
+                    owningTaskName,
+                    current.getChannelIndex(),
+                    cachedInputChannels.get(current.getChannelIndex()).f1);
         }
     }
 

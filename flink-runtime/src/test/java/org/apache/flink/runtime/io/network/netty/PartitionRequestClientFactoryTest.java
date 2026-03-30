@@ -258,6 +258,34 @@ public class PartitionRequestClientFactoryTest extends TestLogger {
     }
 
     @TestTemplate
+    void testConnectionTimeout() throws Exception {
+        NettyTestUtil.NettyServerAndClient nettyServerAndClient = createNettyServerAndClient();
+        try {
+            AwaitingNettyClient nettyClient =
+                    new AwaitingNettyClient(nettyServerAndClient.client());
+
+            // Create a factory with short timeout (100ms) for faster test execution
+            PartitionRequestClientFactory factory =
+                    new PartitionRequestClientFactory(
+                            nettyClient, 0, 1, connectionReuseEnabled, 100L);
+
+            // Set flag to return NeverCompletingChannelFuture to simulate timeout
+            nettyClient.awaitForInterrupts = true;
+
+            ConnectionID connectionId = nettyServerAndClient.getConnectionID(RESOURCE_ID, 0);
+
+            // Should throw RemoteTransportException with timeout message
+            assertThatThrownBy(() -> factory.createPartitionRequestClient(connectionId))
+                    .isInstanceOf(RemoteTransportException.class)
+                    .hasMessageContaining("Timeout")
+                    .hasMessageContaining("100ms")
+                    .hasMessageContaining("waiting for connection");
+        } finally {
+            shutdown(nettyServerAndClient);
+        }
+    }
+
+    @TestTemplate
     void testNettyClientConnectRetryFailure() throws Exception {
         NettyTestUtil.NettyServerAndClient serverAndClient = createNettyServerAndClient();
         UnstableNettyClient unstableNettyClient =

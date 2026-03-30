@@ -104,8 +104,53 @@ class NeverCompletingChannelFuture implements ChannelFuture {
     }
 
     @Override
-    public boolean await(long l, TimeUnit timeUnit) {
-        throw new UnsupportedOperationException();
+    public boolean await(long timeout, TimeUnit unit) throws InterruptedException {
+        // Based on io.netty.util.concurrent.DefaultPromise#await(long, TimeUnit)
+        // This method simulates a never-completing future with proper timeout handling
+
+        if (timeout <= 0) {
+            return isDone();
+        }
+
+        if (Thread.interrupted()) {
+            throw new InterruptedException();
+        }
+
+        long timeoutNanos = unit.toNanos(timeout);
+        long startTime = System.nanoTime();
+        long waitTime = timeoutNanos;
+
+        synchronized (this) {
+            if (isDone()) {
+                return true;
+            }
+
+            if (waitTime <= 0) {
+                return isDone();
+            }
+
+            // This future never completes, so we just wait for the timeout
+            // or until interrupted
+            for (; ; ) {
+                try {
+                    // Convert nanos to millis, similar to DefaultPromise
+                    wait(waitTime / 1000000, (int) (waitTime % 1000000));
+                } catch (InterruptedException e) {
+                    throw e;
+                }
+
+                // Check if we're done (never true for this implementation)
+                if (isDone()) {
+                    return true;
+                }
+
+                // Calculate remaining wait time
+                waitTime = timeoutNanos - (System.nanoTime() - startTime);
+                if (waitTime <= 0) {
+                    return isDone();
+                }
+            }
+        }
     }
 
     @Override
@@ -130,17 +175,17 @@ class NeverCompletingChannelFuture implements ChannelFuture {
 
     @Override
     public boolean cancel(boolean b) {
-        throw new UnsupportedOperationException();
+        return false; // Cannot be cancelled
     }
 
     @Override
     public boolean isCancelled() {
-        throw new UnsupportedOperationException();
+        return false;
     }
 
     @Override
     public boolean isDone() {
-        throw new UnsupportedOperationException();
+        return false; // Never completes
     }
 
     @Override

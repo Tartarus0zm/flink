@@ -1292,6 +1292,92 @@ public class SingleInputGateTest extends InputGateTestBase {
         }
     }
 
+    /**
+     * Tests that buildNewInputChannel ignores repeated updates with the same channelIndex. After
+     * the first update creates and caches a new channel, subsequent updates with the same
+     * channelIndex should be ignored to avoid unnecessary channel replacements.
+     */
+    @Test
+    void testIgnoreRepeatedUpdateWithSameChannelIndex() throws Exception {
+        final NettyShuffleEnvironment network = createNettyShuffleEnvironment();
+        final SingleInputGate inputGate =
+                createInputGate(network, 1, ResultPartitionType.PIPELINED_APPROXIMATE);
+
+        try (Closer closer = Closer.create()) {
+            closer.register(network::close);
+            closer.register(inputGate::close);
+
+            RemoteInputChannel remote =
+                    InputChannelBuilder.newBuilder()
+                            .setupFromNettyShuffleEnvironment(network)
+                            .setConnectionManager(new TestingConnectionManager())
+                            .buildRemoteChannel(inputGate);
+            inputGate.setInputChannels(remote);
+            inputGate.setup();
+
+            ResourceID location = ResourceID.generate();
+
+            // First update: create a new channel and cache it
+            NettyShuffleDescriptor nettyShuffleDescriptor1 =
+                    NettyShuffleDescriptorBuilder.newBuilder()
+                            .setId(
+                                    new ResultPartitionID(
+                                            remote.getPartitionId().getPartitionId(),
+                                            ExecutionAttemptID.randomId()))
+                            .setProducerLocation(location)
+                            .buildRemote();
+
+            assertThat(inputGate.getCachedInputChannels().size()).isEqualTo(0);
+
+            inputGate.updateInputChannel(
+                    location,
+                    nettyShuffleDescriptor1,
+                    new TestingResultPartitionManager(new NoOpResultSubpartitionView()),
+                    new TestingConnectionManager());
+
+            // Verify first update created a cached channel
+            assertThat(inputGate.getCachedInputChannels().size()).isEqualTo(1);
+            assertThat(remote.isChannelAvailable()).isFalse();
+            InputChannel firstNewChannel = inputGate.getCachedInputChannels().get(0).f1;
+            assertThat(firstNewChannel.getChannelIndex()).isEqualTo(0);
+            assertThat(firstNewChannel.getPartitionId())
+                    .isEqualTo(nettyShuffleDescriptor1.getResultPartitionID());
+
+            // Second update: attempt to update with a different execution attempt
+            // This should be IGNORED because cachedInputChannels already contains
+            // a channel with the same channelIndex
+            NettyShuffleDescriptor nettyShuffleDescriptor2 =
+                    NettyShuffleDescriptorBuilder.newBuilder()
+                            .setId(
+                                    new ResultPartitionID(
+                                            remote.getPartitionId().getPartitionId(),
+                                            ExecutionAttemptID.randomId()))
+                            .setProducerLocation(location)
+                            .buildRemote();
+
+            inputGate.updateInputChannel(
+                    location,
+                    nettyShuffleDescriptor2,
+                    new TestingResultPartitionManager(new NoOpResultSubpartitionView()),
+                    new TestingConnectionManager());
+
+            // After second update, the cached channel should remain unchanged
+            // (not replaced with a new one)
+            assertThat(inputGate.getCachedInputChannels().size()).isEqualTo(1);
+            InputChannel cachedChannel = inputGate.getCachedInputChannels().get(0).f1;
+
+            // Verify the cached channel is still the first one (not replaced)
+            assertThat(cachedChannel).isSameAs(firstNewChannel);
+            assertThat(cachedChannel.getPartitionId())
+                    .isEqualTo(nettyShuffleDescriptor1.getResultPartitionID());
+            assertThat(cachedChannel.getPartitionId())
+                    .isNotEqualTo(nettyShuffleDescriptor2.getResultPartitionID());
+
+            // The original channel should still be unavailable
+            assertThat(remote.isChannelAvailable()).isFalse();
+        }
+    }
+
     // ---------------------------------------------------------------------------------------------
 
     private static void verifyBuffersInBufferPool(boolean isPipeline, int subpartitionRandSize)

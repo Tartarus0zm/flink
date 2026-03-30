@@ -18,6 +18,8 @@
 
 package org.apache.flink.runtime.io.network.netty;
 
+import org.apache.flink.annotation.VisibleForTesting;
+import org.apache.flink.configuration.NettyShuffleEnvironmentOptions;
 import org.apache.flink.runtime.io.network.ConnectionID;
 import org.apache.flink.runtime.io.network.NetworkClientHandler;
 import org.apache.flink.runtime.io.network.PartitionRequestClient;
@@ -26,6 +28,7 @@ import org.apache.flink.runtime.io.network.partition.consumer.RemoteInputChannel
 import org.apache.flink.util.ExceptionUtils;
 
 import org.apache.flink.shaded.netty4.io.netty.channel.Channel;
+import org.apache.flink.shaded.netty4.io.netty.channel.ChannelFuture;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,6 +38,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Factory for {@link NettyPartitionRequestClient} instances.
@@ -56,19 +60,47 @@ class PartitionRequestClientFactory {
 
     private final boolean connectionReuseEnabled;
 
+    private final long connectTimeoutMillis;
+
+    @VisibleForTesting
     PartitionRequestClientFactory(NettyClient nettyClient, boolean connectionReuseEnabled) {
-        this(nettyClient, 0, 1, connectionReuseEnabled);
+        this(
+                nettyClient,
+                0,
+                1,
+                connectionReuseEnabled,
+                TimeUnit.SECONDS.toMillis(
+                        NettyShuffleEnvironmentOptions.CLIENT_CONNECT_TIMEOUT_SECONDS
+                                .defaultValue()));
+    }
+
+    @VisibleForTesting
+    PartitionRequestClientFactory(
+            NettyClient nettyClient,
+            int retryNumber,
+            int maxNumberOfConnections,
+            boolean connectionReuseEnabled) {
+        this(
+                nettyClient,
+                retryNumber,
+                maxNumberOfConnections,
+                connectionReuseEnabled,
+                TimeUnit.SECONDS.toMillis(
+                        NettyShuffleEnvironmentOptions.CLIENT_CONNECT_TIMEOUT_SECONDS
+                                .defaultValue()));
     }
 
     PartitionRequestClientFactory(
             NettyClient nettyClient,
             int retryNumber,
             int maxNumberOfConnections,
-            boolean connectionReuseEnabled) {
+            boolean connectionReuseEnabled,
+            long connectTimeoutMillis) {
         this.nettyClient = nettyClient;
         this.retryNumber = retryNumber;
         this.maxNumberOfConnections = maxNumberOfConnections;
         this.connectionReuseEnabled = connectionReuseEnabled;
+        this.connectTimeoutMillis = connectTimeoutMillis;
     }
 
     /**
@@ -150,29 +182,115 @@ class PartitionRequestClientFactory {
         }
     }
 
+    /**
+     * Creates a RemoteTransportException for connection failures.
+     *
+     * @param connectionId the connection ID
+     * @param message additional message describing the failure context
+     * @param cause the underlying cause, or null if timeout
+     * @return a RemoteTransportException with detailed connection information
+     */
+    private RemoteTransportException createConnectionException(
+            ConnectionID connectionId, String message, Throwable cause) {
+        String fullMessage =
+                message
+                        + " remote task manager '"
+                        + connectionId.getAddress()
+                        + " [ "
+                        + connectionId.getResourceID().getStringWithMetadata()
+                        + " ] "
+                        + "'. This might indicate that the remote task manager has been lost.";
+        return new RemoteTransportException(
+                fullMessage, connectionId.getAddress(), connectionId, cause);
+    }
+
+    /**
+     * Cleanup resources associated with a ChannelFuture.
+     *
+     * <p>This method attempts to cancel the future and close any associated channel. It handles
+     * UnsupportedOperationException for ChannelFuture implementations that don't support
+     * cancellation.
+     *
+     * @param channelFuture the ChannelFuture to cleanup, or null to skip cleanup
+     */
+    private void cleanupChannelFuture(ChannelFuture channelFuture) {
+        if (channelFuture == null) {
+            return;
+        }
+
+        // Attempt to mark the future as cancelled. Note: for most Netty ChannelFuture
+        // implementations (e.g. DefaultPromise), cancel() only changes the future's state but
+        // cannot truly abort an in-progress IO operation. The channel.close() call below is the
+        // actual resource cleanup.
+        try {
+            channelFuture.cancel(true);
+        } catch (UnsupportedOperationException e) {
+            LOG.debug("ChannelFuture does not support cancellation", e);
+        }
+
+        // If channel was created, close it to release socket resources
+        try {
+            Channel channel = channelFuture.channel();
+            if (channel != null && channel.isOpen()) {
+                channel.close();
+            }
+        } catch (Exception e) {
+            LOG.debug("Failed to close channel", e);
+        }
+    }
+
     private NettyPartitionRequestClient connect(ConnectionID connectionId)
             throws RemoteTransportException, InterruptedException {
+        // Note on two-level timeout control:
+        //   1. Netty bootstrap's CONNECT_TIMEOUT_MILLIS (set via NettyClient) guards the OS-level
+        //      TCP connect() syscall — it fires when the network handshake itself times out.
+        //   2. The await(connectTimeoutMillis, ...) below guards the application-level wait for
+        //      the ChannelFuture to complete, which additionally covers Netty EventLoop thread
+        //      starvation scenarios where TCP connect succeeds but the EventLoop cannot process
+        //      the registration event in time.
+        //   Both use the same configured value (taskmanager.network.netty.client.connectTimeoutSec,
+        //   stored here as connectTimeoutMillis in ms).
+        ChannelFuture channelFuture = null;
         try {
-            // It's important to use `sync` here because it waits for this future until it is
-            // done, and rethrows the cause of the failure if this future failed. `await` only
-            // waits for this future to be completed, without throwing the error.
-            Channel channel = nettyClient.connect(connectionId.getAddress()).sync().channel();
+            channelFuture = nettyClient.connect(connectionId.getAddress());
+
+            // Wait for the connection to be established with timeout (application-level guard)
+            boolean success = channelFuture.await(connectTimeoutMillis, TimeUnit.MILLISECONDS);
+
+            if (!success) {
+                // Timeout occurred - cleanup resources before throwing exception
+                LOG.debug(
+                        "Connection to {} timed out after {}ms. isDone={}, isCancelled={}",
+                        connectionId.getAddress(),
+                        connectTimeoutMillis,
+                        channelFuture.isDone(),
+                        channelFuture.isCancelled());
+
+                cleanupChannelFuture(channelFuture);
+
+                throw createConnectionException(
+                        connectionId,
+                        "Timeout (" + connectTimeoutMillis + "ms) waiting for connection to",
+                        null);
+            }
+
+            // Check if the connection failed
+            if (!channelFuture.isSuccess()) {
+                throw createConnectionException(
+                        connectionId, "Connecting to", channelFuture.cause());
+            }
+
+            Channel channel = channelFuture.channel();
             NetworkClientHandler clientHandler = channel.pipeline().get(NetworkClientHandler.class);
             return new NettyPartitionRequestClient(channel, clientHandler, connectionId, this);
         } catch (InterruptedException e) {
+            // Cleanup on interrupt
+            cleanupChannelFuture(channelFuture);
+            throw e;
+        } catch (RemoteTransportException e) {
             throw e;
         } catch (Exception e) {
-            throw new RemoteTransportException(
-                    "Connecting to remote task manager '"
-                            + connectionId.getAddress()
-                            + " [ "
-                            + connectionId.getResourceID().getStringWithMetadata()
-                            + " ] "
-                            + "' has failed. This might indicate that the remote task "
-                            + "manager has been lost.",
-                    connectionId.getAddress(),
-                    connectionId,
-                    e);
+            throw createConnectionException(connectionId, "Connecting to", e);
         }
     }
 

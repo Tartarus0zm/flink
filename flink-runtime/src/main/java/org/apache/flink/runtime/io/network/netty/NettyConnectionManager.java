@@ -28,6 +28,7 @@ import org.apache.flink.runtime.io.network.TaskEventPublisher;
 import org.apache.flink.runtime.io.network.partition.ResultPartitionProvider;
 
 import java.io.IOException;
+import java.util.concurrent.TimeUnit;
 
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
@@ -77,7 +78,8 @@ public class NettyConnectionManager implements ConnectionManager {
                         client,
                         nettyConfig.getNetworkRetries(),
                         maxNumberOfConnections,
-                        connectionReuseEnabled);
+                        connectionReuseEnabled,
+                        TimeUnit.SECONDS.toMillis(nettyConfig.getClientConnectTimeoutSeconds()));
 
         this.nettyProtocol =
                 new NettyProtocol(
