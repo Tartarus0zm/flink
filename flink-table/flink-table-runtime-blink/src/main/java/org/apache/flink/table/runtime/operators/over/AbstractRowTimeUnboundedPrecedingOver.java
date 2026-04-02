@@ -25,6 +25,9 @@ import org.apache.flink.api.common.state.ValueStateDescriptor;
 import org.apache.flink.api.common.typeinfo.Types;
 import org.apache.flink.api.java.typeutils.ListTypeInfo;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.metrics.Counter;
+import org.apache.flink.metrics.MetricGroup;
+import org.apache.flink.runtime.metrics.RecordLatency;
 import org.apache.flink.streaming.api.functions.KeyedProcessFunction;
 import org.apache.flink.table.dataformat.BaseRow;
 import org.apache.flink.table.dataformat.JoinedRow;
@@ -53,6 +56,9 @@ public abstract class AbstractRowTimeUnboundedPrecedingOver<K> extends KeyedProc
 
 	private static final Logger LOG = LoggerFactory.getLogger(AbstractRowTimeUnboundedPrecedingOver.class);
 
+	private static final String LATE_ELEMENTS_DROPPED_METRIC_NAME = "numLateRecordsDropped";
+	private static final String LATE_ELEMENTS_DROPPED_DELAY_TIME = "windowDroppedDelayTime";
+
 	private final GeneratedAggsHandleFunction genAggsHandler;
 	private final LogicalType[] accTypes;
 	private final LogicalType[] inputFieldTypes;
@@ -67,6 +73,9 @@ public abstract class AbstractRowTimeUnboundedPrecedingOver<K> extends KeyedProc
 	private transient LinkedList<Long> sortedTimestamps;
 
 	protected transient AggsHandleFunction function;
+
+	private transient Counter numLateRecordsDropped;
+	private transient RecordLatency droppedDelayTime;
 
 	public AbstractRowTimeUnboundedPrecedingOver(
 			long minRetentionTime,
@@ -107,6 +116,11 @@ public abstract class AbstractRowTimeUnboundedPrecedingOver<K> extends KeyedProc
 		inputState = getRuntimeContext().getMapState(inputStateDesc);
 
 		initCleanupTimeState("RowTimeUnboundedOverCleanupTime");
+
+		// metrics for late records
+		MetricGroup metrics = getRuntimeContext().getMetricGroup();
+		this.numLateRecordsDropped = metrics.counter(LATE_ELEMENTS_DROPPED_METRIC_NAME);
+		this.droppedDelayTime = metrics.gauge(LATE_ELEMENTS_DROPPED_DELAY_TIME, new RecordLatency(128));
 	}
 
 	/**
@@ -145,6 +159,10 @@ public abstract class AbstractRowTimeUnboundedPrecedingOver<K> extends KeyedProc
 			}
 			rowList.add(input);
 			inputState.put(timestamp, rowList);
+		} else {
+			// late record dropped, report metrics
+			numLateRecordsDropped.inc();
+			droppedDelayTime.update(curWatermark - timestamp);
 		}
 	}
 
