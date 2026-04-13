@@ -29,6 +29,7 @@ import org.apache.flink.table.planner.codegen.CodeGeneratorContext;
 import org.apache.flink.table.planner.codegen.EqualiserCodeGenerator;
 import org.apache.flink.table.planner.codegen.agg.AggsHandlerCodeGenerator;
 import org.apache.flink.table.planner.delegation.PlannerBase;
+import org.apache.flink.table.planner.plan.logical.HopEmitWindowSpec;
 import org.apache.flink.table.planner.plan.logical.WindowingStrategy;
 import org.apache.flink.table.planner.plan.nodes.exec.ExecEdge;
 import org.apache.flink.table.planner.plan.nodes.exec.ExecNode;
@@ -206,7 +207,22 @@ public class StreamExecWindowAggregate extends StreamExecWindowAggregateBase {
         final GeneratedRecordEqualiser recordEqualiser =
                 generator.generateRecordEqualiser("WindowValueEqualiser");
 
-        final OneInputStreamOperator<RowData, RowData> windowOperator =
+        // HOP_EMIT: generate equaliser for agg-only fields (no window properties)
+        final boolean isHopEmit = windowing.getWindow() instanceof HopEmitWindowSpec;
+        final GeneratedRecordEqualiser hopEmitEqualiser;
+        final RowDataSerializer hopEmitPreviousValueSerializer;
+        if (isHopEmit) {
+            final EqualiserCodeGenerator hopEmitGenerator =
+                    new EqualiserCodeGenerator(
+                            aggResultTypes, planner.getFlinkContext().getClassLoader());
+            hopEmitEqualiser = hopEmitGenerator.generateRecordEqualiser("HopEmitAggValueEqualiser");
+            hopEmitPreviousValueSerializer = new RowDataSerializer(aggResultTypes);
+        } else {
+            hopEmitEqualiser = null;
+            hopEmitPreviousValueSerializer = null;
+        }
+
+        SlicingWindowAggOperatorBuilder windowOperatorBuilder =
                 SlicingWindowAggOperatorBuilder.builder()
                         .inputSerializer(new RowDataSerializer(inputRowType))
                         .shiftTimeZone(shiftTimeZone)
@@ -217,8 +233,13 @@ public class StreamExecWindowAggregate extends StreamExecWindowAggregateBase {
                         .countStarIndex(aggInfoList.getIndexOfCountStar())
                         .aggregate(generatedAggsHandler, new RowDataSerializer(accTypes))
                         .previousValueSerializerAndEqualiser(
-                                new RowDataSerializer(outputWithoutGroupKeyTypes), recordEqualiser)
-                        .build();
+                                new RowDataSerializer(outputWithoutGroupKeyTypes), recordEqualiser);
+        if (isHopEmit) {
+            windowOperatorBuilder.enableHopEmit(
+                    hopEmitPreviousValueSerializer, hopEmitEqualiser, aggResultTypes);
+        }
+        final OneInputStreamOperator<RowData, RowData> windowOperator =
+                windowOperatorBuilder.build();
 
         final OneInputTransformation<RowData, RowData> transform =
                 ExecNodeUtil.createOneInputTransformation(

@@ -42,12 +42,12 @@ import static org.apache.flink.util.Preconditions.checkArgument;
  * An window aggregate processor implementation which works for {@link SliceSharedAssigner}, e.g.
  * hopping windows and cumulative windows.
  */
-public final class SliceSharedWindowAggProcessor extends AbstractWindowAggProcessor
+public class SliceSharedWindowAggProcessor extends AbstractWindowAggProcessor
         implements SliceSharedAssigner.MergeCallback {
     private static final long serialVersionUID = 1L;
 
-    private final SliceSharedAssigner sliceSharedAssigner;
-    private final WindowIsEmptySupplier emptySupplier;
+    protected final SliceSharedAssigner sliceSharedAssigner;
+    protected final WindowIsEmptySupplier emptySupplier;
     private final SliceMergeTargetHelper mergeTargetHelper;
 
     public SliceSharedWindowAggProcessor(
@@ -169,12 +169,13 @@ public final class SliceSharedWindowAggProcessor extends AbstractWindowAggProces
 
     // ------------------------------------------------------------------------------------------
 
-    private final class WindowIsEmptySupplier implements Supplier<Boolean>, Serializable {
+    /** Supplier that checks if the current window is empty based on COUNT(*) aggregation. */
+    protected final class WindowIsEmptySupplier implements Supplier<Boolean>, Serializable {
         private static final long serialVersionUID = 1L;
 
         private final int indexOfCountStar;
 
-        private WindowIsEmptySupplier(int indexOfCountStar, SliceAssigner assigner) {
+        protected WindowIsEmptySupplier(int indexOfCountStar, SliceAssigner assigner) {
             if (assigner instanceof SliceAssigners.HoppingSliceAssigner) {
                 checkArgument(
                         indexOfCountStar >= 0,

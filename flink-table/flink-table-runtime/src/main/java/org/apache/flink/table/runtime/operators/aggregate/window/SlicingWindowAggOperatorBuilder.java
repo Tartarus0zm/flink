@@ -25,6 +25,7 @@ import org.apache.flink.table.runtime.operators.aggregate.window.buffers.Records
 import org.apache.flink.table.runtime.operators.aggregate.window.buffers.WindowBuffer;
 import org.apache.flink.table.runtime.operators.aggregate.window.combines.AggCombiner;
 import org.apache.flink.table.runtime.operators.aggregate.window.combines.GlobalAggCombiner;
+import org.apache.flink.table.runtime.operators.aggregate.window.processors.HopEmitSliceSharedWindowAggProcessor;
 import org.apache.flink.table.runtime.operators.aggregate.window.processors.SliceSharedWindowAggProcessor;
 import org.apache.flink.table.runtime.operators.aggregate.window.processors.SliceUnsharedWindowAggProcessor;
 import org.apache.flink.table.runtime.operators.window.combines.RecordsCombiner;
@@ -36,6 +37,7 @@ import org.apache.flink.table.runtime.operators.window.slicing.SlicingWindowOper
 import org.apache.flink.table.runtime.operators.window.slicing.SlicingWindowProcessor;
 import org.apache.flink.table.runtime.typeutils.AbstractRowDataSerializer;
 import org.apache.flink.table.runtime.typeutils.PagedTypeSerializer;
+import org.apache.flink.table.types.logical.LogicalType;
 
 import java.time.ZoneId;
 import java.util.function.Supplier;
@@ -72,6 +74,10 @@ public class SlicingWindowAggOperatorBuilder {
     private GeneratedRecordEqualiser recordEqualiser;
     private int indexOfCountStart = -1;
     private ZoneId shiftTimeZone;
+    private boolean hopEmit = false;
+    private GeneratedRecordEqualiser hopEmitEqualiser;
+    private AbstractRowDataSerializer<RowData> hopEmitPreviousValueSerializer;
+    private LogicalType[] hopEmitAggResultTypes;
 
     public SlicingWindowAggOperatorBuilder inputSerializer(
             AbstractRowDataSerializer<RowData> inputSerializer) {
@@ -135,6 +141,17 @@ public class SlicingWindowAggOperatorBuilder {
         return this;
     }
 
+    public SlicingWindowAggOperatorBuilder enableHopEmit(
+            AbstractRowDataSerializer<RowData> hopEmitPreviousValueSerializer,
+            GeneratedRecordEqualiser hopEmitEqualiser,
+            LogicalType[] hopEmitAggResultTypes) {
+        this.hopEmit = true;
+        this.hopEmitPreviousValueSerializer = hopEmitPreviousValueSerializer;
+        this.hopEmitEqualiser = hopEmitEqualiser;
+        this.hopEmitAggResultTypes = hopEmitAggResultTypes;
+        return this;
+    }
+
     public SlicingWindowOperator<RowData, ?> build() {
         checkNotNull(assigner);
         checkNotNull(inputSerializer);
@@ -158,16 +175,32 @@ public class SlicingWindowAggOperatorBuilder {
 
         final SlicingWindowProcessor<Long> windowProcessor;
         if (assigner instanceof SliceSharedAssigner) {
-            windowProcessor =
-                    new SliceSharedWindowAggProcessor(
-                            generatedAggregateFunction,
-                            bufferFactory,
-                            (SliceSharedAssigner) assigner,
-                            accSerializer,
-                            previousValueSerializer,
-                            recordEqualiser,
-                            indexOfCountStart,
-                            shiftTimeZone);
+            if (hopEmit) {
+                windowProcessor =
+                        new HopEmitSliceSharedWindowAggProcessor(
+                                generatedAggregateFunction,
+                                bufferFactory,
+                                (SliceSharedAssigner) assigner,
+                                accSerializer,
+                                previousValueSerializer,
+                                recordEqualiser,
+                                indexOfCountStart,
+                                shiftTimeZone,
+                                hopEmitPreviousValueSerializer,
+                                hopEmitEqualiser,
+                                hopEmitAggResultTypes);
+            } else {
+                windowProcessor =
+                        new SliceSharedWindowAggProcessor(
+                                generatedAggregateFunction,
+                                bufferFactory,
+                                (SliceSharedAssigner) assigner,
+                                accSerializer,
+                                previousValueSerializer,
+                                recordEqualiser,
+                                indexOfCountStart,
+                                shiftTimeZone);
+            }
         } else if (assigner instanceof SliceUnsharedAssigner) {
             windowProcessor =
                     new SliceUnsharedWindowAggProcessor(

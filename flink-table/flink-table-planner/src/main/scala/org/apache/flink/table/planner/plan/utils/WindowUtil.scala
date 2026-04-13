@@ -23,6 +23,7 @@ import org.apache.flink.table.planner.calcite.FlinkTypeFactory
 import org.apache.flink.table.planner.functions.sql.{FlinkSqlOperatorTable, SqlWindowTableFunction}
 import org.apache.flink.table.planner.plan.`trait`.RelWindowProperties
 import org.apache.flink.table.planner.plan.logical._
+import org.apache.flink.table.planner.plan.logical.HopEmitWindowSpec
 import org.apache.flink.table.planner.plan.metadata.FlinkRelMetadataQuery
 import org.apache.flink.table.planner.plan.nodes.logical.{FlinkLogicalAggregate, FlinkLogicalJoin, FlinkLogicalRank, FlinkLogicalTableFunctionScan}
 import org.apache.flink.table.planner.plan.utils.AggregateUtil.inferAggAccumulatorNames
@@ -230,6 +231,16 @@ object WindowUtil {
         val slide = getOperandAsLong(windowCall.operands(1))
         val size = getOperandAsLong(windowCall.operands(2))
         new HoppingWindowSpec(Duration.ofMillis(size), Duration.ofMillis(slide), offset)
+
+      case FlinkSqlOperatorTable.HOP_EMIT =>
+        val offset = if (windowCall.operands.size() == 4) {
+          Duration.ofMillis(getOperandAsLong(windowCall.operands(3)))
+        } else {
+          null
+        }
+        val slide = getOperandAsLong(windowCall.operands(1))
+        val size = getOperandAsLong(windowCall.operands(2))
+        new HopEmitWindowSpec(Duration.ofMillis(size), Duration.ofMillis(slide), offset)
 
       case FlinkSqlOperatorTable.CUMULATE =>
         val offset = if (windowCall.operands.size() >= 4) {

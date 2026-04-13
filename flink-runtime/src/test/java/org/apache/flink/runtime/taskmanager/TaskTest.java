@@ -26,6 +26,7 @@ import org.apache.flink.runtime.checkpoint.CheckpointFailureReason;
 import org.apache.flink.runtime.checkpoint.CheckpointMetaData;
 import org.apache.flink.runtime.checkpoint.CheckpointOptions;
 import org.apache.flink.runtime.checkpoint.CheckpointType;
+import org.apache.flink.runtime.client.ClientUtils;
 import org.apache.flink.runtime.deployment.InputGateDeploymentDescriptor;
 import org.apache.flink.runtime.deployment.ResultPartitionDeploymentDescriptor;
 import org.apache.flink.runtime.deployment.TaskDeploymentDescriptorFactory.ShuffleDescriptorAndIndex;
@@ -82,7 +83,6 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.apache.flink.runtime.taskexecutor.UserJarSubmissionUtils.createUserJarFile;
 import static org.apache.flink.runtime.testutils.CommonTestUtils.waitUntilCondition;
 import static org.hamcrest.CoreMatchers.containsString;
 import static org.hamcrest.CoreMatchers.instanceOf;
@@ -142,32 +142,45 @@ public class TaskTest extends TestLogger {
 
     @Test
     public void testSupportUserArtifacts() throws Exception {
-        final File file = createUserJarFile("a.jar");
-        Configuration config = new Configuration();
-        config.set(TaskManagerOptions.HDFS_JARS, Collections.singletonList(file.getAbsolutePath()));
-        List<URL> urls = new ArrayList<>();
-        final Task task =
-                createTaskBuilder()
-                        .setInvokable(TestInvokableCorrect.class)
-                        .setTaskManagerConfig(config)
-                        .setClassLoaderHandle(
-                                TestingClassLoaderLease.newBuilder()
-                                        .setGetOrResolveClassLoaderFunction(
-                                                (permanentBlobKeys, files) -> {
-                                                    urls.addAll(files);
-                                                    return TestingUserCodeClassLoader.newBuilder()
-                                                            .setClassLoader(
-                                                                    ClassLoader
-                                                                            .getSystemClassLoader())
-                                                            .build();
-                                                })
-                                        .build())
-                        .build(Executors.directExecutor());
-        task.run();
-        assertEquals(urls.size(), 1);
-        assertEquals(urls.get(0), file.toURI().toURL());
-        if (file.exists()) {
-            Assertions.assertThat(file.delete()).isTrue();
+        // Use a unique file name to avoid race conditions with other concurrent tests
+        // (e.g. testUpgradeUserJar, testUpgradeArtifact in TaskExecutorSubmissionTest)
+        // that also operate in the shared USER_JARS_DIR directory.
+        final String uniqueFileName = "test-artifact-" + java.util.UUID.randomUUID() + ".jar";
+        final File file = new File(ClientUtils.USER_JARS_DIR, uniqueFileName);
+        file.getParentFile().mkdirs();
+        file.createNewFile();
+
+        try {
+            Configuration config = new Configuration();
+            config.set(
+                    TaskManagerOptions.HDFS_JARS,
+                    Collections.singletonList(file.getAbsolutePath()));
+            List<URL> urls = new ArrayList<>();
+            final Task task =
+                    createTaskBuilder()
+                            .setInvokable(TestInvokableCorrect.class)
+                            .setTaskManagerConfig(config)
+                            .setClassLoaderHandle(
+                                    TestingClassLoaderLease.newBuilder()
+                                            .setGetOrResolveClassLoaderFunction(
+                                                    (permanentBlobKeys, files) -> {
+                                                        urls.addAll(files);
+                                                        return TestingUserCodeClassLoader
+                                                                .newBuilder()
+                                                                .setClassLoader(
+                                                                        ClassLoader
+                                                                                .getSystemClassLoader())
+                                                                .build();
+                                                    })
+                                            .build())
+                            .build(Executors.directExecutor());
+            task.run();
+            assertEquals(1, urls.size());
+            assertEquals(urls.get(0), file.toURI().toURL());
+        } finally {
+            if (file.exists()) {
+                Assertions.assertThat(file.delete()).isTrue();
+            }
         }
     }
 

@@ -28,7 +28,9 @@ import org.apache.flink.table.data.RowData;
 import org.apache.flink.table.data.utils.JoinedRowData;
 import org.apache.flink.table.runtime.dataview.StateDataViewStore;
 import org.apache.flink.table.runtime.generated.GeneratedNamespaceAggsHandleFunction;
+import org.apache.flink.table.runtime.generated.GeneratedRecordEqualiser;
 import org.apache.flink.table.runtime.generated.NamespaceAggsHandleFunction;
+import org.apache.flink.table.runtime.generated.RecordEqualiser;
 import org.apache.flink.table.runtime.keyselector.RowDataKeySelector;
 import org.apache.flink.table.runtime.operators.window.slicing.SliceAssigner;
 import org.apache.flink.table.runtime.operators.window.slicing.SliceAssigners;
@@ -37,6 +39,7 @@ import org.apache.flink.table.runtime.typeutils.PagedTypeSerializer;
 import org.apache.flink.table.runtime.typeutils.RowDataSerializer;
 import org.apache.flink.table.runtime.util.GenericRowRecordSortComparator;
 import org.apache.flink.table.runtime.util.RowDataHarnessAssertor;
+import org.apache.flink.table.runtime.util.RowDataRecordEqualiser;
 import org.apache.flink.table.types.logical.BigIntType;
 import org.apache.flink.table.types.logical.IntType;
 import org.apache.flink.table.types.logical.LogicalType;
@@ -217,6 +220,269 @@ public class SlicingWindowAggOperatorTest {
                 "Output was not correct.", expectedOutput, testHarness.getOutput());
 
         assertThat(operator.getNumLateRecordsDropped().getCount()).isEqualTo(1);
+
+        testHarness.close();
+    }
+
+    @Test
+    public void testEventTimeHopEmitWindows() throws Exception {
+        // slide=1s, size=3s — same as testEventTimeHoppingWindows
+        final SliceAssigner assigner =
+                SliceAssigners.hopping(
+                        2, shiftTimeZone, Duration.ofSeconds(3), Duration.ofSeconds(1));
+        final SumAndCountAggsFunction aggsFunction = new SumAndCountAggsFunction(assigner);
+
+        // Agg result serializer for [sum(BIGINT), count(BIGINT)]
+        final RowDataSerializer aggResultSer =
+                new RowDataSerializer(new BigIntType(), new BigIntType());
+
+        SlicingWindowOperator<RowData, ?> operator =
+                SlicingWindowAggOperatorBuilder.builder()
+                        .inputSerializer(INPUT_ROW_SER)
+                        .shiftTimeZone(shiftTimeZone)
+                        .keySerializer(KEY_SER)
+                        .assigner(assigner)
+                        .countStarIndex(1)
+                        .aggregate(wrapGenerated(aggsFunction), ACC_SER)
+                        .enableHopEmit(
+                                aggResultSer,
+                                wrapGeneratedEqualiser(new RowDataRecordEqualiser()),
+                                new LogicalType[] {new BigIntType(), new BigIntType()})
+                        .build();
+
+        OneInputStreamOperatorTestHarness<RowData, RowData> testHarness =
+                createTestHarness(operator);
+        testHarness.setup(OUT_SERIALIZER);
+        testHarness.open();
+
+        ConcurrentLinkedQueue<Object> expectedOutput = new ConcurrentLinkedQueue<>();
+
+        // Insert data for key1 at t=0~999ms, key2 at t=1000~1999ms
+        testHarness.processElement(insertRecord("key1", 1, fromEpochMillis(20L)));
+        testHarness.processElement(insertRecord("key1", 1, fromEpochMillis(0L)));
+        testHarness.processElement(insertRecord("key1", 1, fromEpochMillis(999L)));
+
+        testHarness.processElement(insertRecord("key2", 1, fromEpochMillis(1998L)));
+        testHarness.processElement(insertRecord("key2", 1, fromEpochMillis(1999L)));
+        testHarness.processElement(insertRecord("key2", 1, fromEpochMillis(1000L)));
+
+        // Watermark 999 => fires window [-2000, 1000) for key1
+        testHarness.processWatermark(new Watermark(999));
+        expectedOutput.add(insertRecord("key1", 3L, 3L, localMills(-2000L), localMills(1000L)));
+        expectedOutput.add(new Watermark(999));
+        ASSERTER.assertOutputEqualsSorted(
+                "Output was not correct.", expectedOutput, testHarness.getOutput());
+
+        // Watermark 1999 => fires window [-1000, 2000)
+        // key1: sum=3, count=3 — SAME as previous emission => deduplicated (no emit)
+        // key2: sum=3, count=3 — first emission for key2 => emit
+        testHarness.processWatermark(new Watermark(1999));
+        expectedOutput.add(insertRecord("key2", 3L, 3L, localMills(-1000L), localMills(2000L)));
+        expectedOutput.add(new Watermark(1999));
+        ASSERTER.assertOutputEqualsSorted(
+                "Output was not correct.", expectedOutput, testHarness.getOutput());
+
+        // Watermark 2999 => fires window [0, 3000)
+        // key1: sum=3, count=3 — same as previous => deduplicated
+        // key2: sum=3, count=3 — same as previous => deduplicated
+        testHarness.processWatermark(new Watermark(2999));
+        expectedOutput.add(new Watermark(2999));
+        ASSERTER.assertOutputEqualsSorted(
+                "Output was not correct.", expectedOutput, testHarness.getOutput());
+
+        // Add new data for key2 to change its agg result
+        testHarness.processElement(insertRecord("key2", 2, fromEpochMillis(3500L)));
+
+        // Watermark 3999 => fires window [1000, 4000)
+        // key1: no data in this range, window empty — no emit (no idle timeout yet)
+        // key2: sum=5 (3+2), count=4 (3+1) — different from previous => emit
+        testHarness.processWatermark(new Watermark(3999));
+        expectedOutput.add(insertRecord("key2", 5L, 4L, localMills(1000L), localMills(4000L)));
+        expectedOutput.add(new Watermark(3999));
+        ASSERTER.assertOutputEqualsSorted(
+                "Output was not correct.", expectedOutput, testHarness.getOutput());
+
+        testHarness.close();
+    }
+
+    @Test
+    public void testEventTimeHopEmitWindowsDeduplication() throws Exception {
+        // slide=1s, size=2s — two consecutive windows overlap by 1 slice
+        final SliceAssigner assigner =
+                SliceAssigners.hopping(
+                        2, shiftTimeZone, Duration.ofSeconds(2), Duration.ofSeconds(1));
+        final SumAndCountAggsFunction aggsFunction = new SumAndCountAggsFunction(assigner);
+
+        final RowDataSerializer aggResultSer =
+                new RowDataSerializer(new BigIntType(), new BigIntType());
+
+        SlicingWindowOperator<RowData, ?> operator =
+                SlicingWindowAggOperatorBuilder.builder()
+                        .inputSerializer(INPUT_ROW_SER)
+                        .shiftTimeZone(shiftTimeZone)
+                        .keySerializer(KEY_SER)
+                        .assigner(assigner)
+                        .countStarIndex(1)
+                        .aggregate(wrapGenerated(aggsFunction), ACC_SER)
+                        .enableHopEmit(
+                                aggResultSer,
+                                wrapGeneratedEqualiser(new RowDataRecordEqualiser()),
+                                new LogicalType[] {new BigIntType(), new BigIntType()})
+                        .build();
+
+        OneInputStreamOperatorTestHarness<RowData, RowData> testHarness =
+                createTestHarness(operator);
+        testHarness.setup(OUT_SERIALIZER);
+        testHarness.open();
+
+        ConcurrentLinkedQueue<Object> expectedOutput = new ConcurrentLinkedQueue<>();
+
+        // Insert the SAME value=1 for key1 in slice [0, 1000) and [1000, 2000)
+        // This makes consecutive windows produce identical agg results:
+        //   window [-1000, 1000): sum=1, count=1 (from slice [0,1000))
+        //   window [0, 2000): sum=2, count=2 (from slices [0,1000) + [1000,2000))
+        //   window [1000, 3000): sum=1, count=1 (from slice [1000,2000))
+        // Actually with size=2s, slide=1s: 2 slices per window.
+
+        // Put 1 record in slice [0, 1000)
+        testHarness.processElement(insertRecord("key1", 1, fromEpochMillis(500L)));
+        // Put 1 record in slice [1000, 2000) with same value
+        testHarness.processElement(insertRecord("key1", 1, fromEpochMillis(1500L)));
+
+        // Watermark 999 => fires window [-1000, 1000)
+        // key1: sum=1, count=1 — first emission, should emit
+        testHarness.processWatermark(new Watermark(999));
+        expectedOutput.add(insertRecord("key1", 1L, 1L, localMills(-1000L), localMills(1000L)));
+        expectedOutput.add(new Watermark(999));
+        ASSERTER.assertOutputEqualsSorted(
+                "Output was not correct.", expectedOutput, testHarness.getOutput());
+
+        // Watermark 1999 => fires window [0, 2000)
+        // key1: sum=2, count=2 — different from previous (1,1) => should emit
+        testHarness.processWatermark(new Watermark(1999));
+        expectedOutput.add(insertRecord("key1", 2L, 2L, localMills(0L), localMills(2000L)));
+        expectedOutput.add(new Watermark(1999));
+        ASSERTER.assertOutputEqualsSorted(
+                "Output was not correct.", expectedOutput, testHarness.getOutput());
+
+        // Watermark 2999 => fires window [1000, 3000)
+        // key1: sum=1, count=1 — different from previous (2,2) => should emit
+        testHarness.processWatermark(new Watermark(2999));
+        expectedOutput.add(insertRecord("key1", 1L, 1L, localMills(1000L), localMills(3000L)));
+        expectedOutput.add(new Watermark(2999));
+        ASSERTER.assertOutputEqualsSorted(
+                "Output was not correct.", expectedOutput, testHarness.getOutput());
+
+        // Watermark 3999 => fires window [2000, 4000)
+        // key1: window is empty (no data in [2000, 3000) or [3000, 4000))
+        // Not yet idle timeout (latestInputTime=2000, triggerTime=3999, windowSize=2000,
+        // gap=1999 < 2000), so no emit, but register next timer
+        testHarness.processWatermark(new Watermark(3999));
+        expectedOutput.add(new Watermark(3999));
+        ASSERTER.assertOutputEqualsSorted(
+                "Output was not correct.", expectedOutput, testHarness.getOutput());
+
+        // Watermark 4999 => fires window [3000, 5000)
+        // key1: empty, latestInputTime=2000, triggerTime=4999, gap=2999 >= 2000 => idle timeout
+        // Should emit empty result: sum=null (default accumulator), count=0
+        testHarness.processWatermark(new Watermark(4999));
+        expectedOutput.add(insertRecord("key1", null, 0L, localMills(3000L), localMills(5000L)));
+        expectedOutput.add(new Watermark(4999));
+        ASSERTER.assertOutputEqualsSorted(
+                "Output was not correct.", expectedOutput, testHarness.getOutput());
+
+        // Watermark 5999 => no more timers registered after idle timeout cleanup
+        testHarness.processWatermark(new Watermark(5999));
+        expectedOutput.add(new Watermark(5999));
+        ASSERTER.assertOutputEqualsSorted(
+                "Output was not correct.", expectedOutput, testHarness.getOutput());
+
+        testHarness.close();
+    }
+
+    @Test
+    public void testEventTimeHopEmitWindowsIdleTimeout() throws Exception {
+        // slide=1s, size=3s
+        final SliceAssigner assigner =
+                SliceAssigners.hopping(
+                        2, shiftTimeZone, Duration.ofSeconds(3), Duration.ofSeconds(1));
+        final SumAndCountAggsFunction aggsFunction = new SumAndCountAggsFunction(assigner);
+
+        final RowDataSerializer aggResultSer =
+                new RowDataSerializer(new BigIntType(), new BigIntType());
+
+        SlicingWindowOperator<RowData, ?> operator =
+                SlicingWindowAggOperatorBuilder.builder()
+                        .inputSerializer(INPUT_ROW_SER)
+                        .shiftTimeZone(shiftTimeZone)
+                        .keySerializer(KEY_SER)
+                        .assigner(assigner)
+                        .countStarIndex(1)
+                        .aggregate(wrapGenerated(aggsFunction), ACC_SER)
+                        .enableHopEmit(
+                                aggResultSer,
+                                wrapGeneratedEqualiser(new RowDataRecordEqualiser()),
+                                new LogicalType[] {new BigIntType(), new BigIntType()})
+                        .build();
+
+        OneInputStreamOperatorTestHarness<RowData, RowData> testHarness =
+                createTestHarness(operator);
+        testHarness.setup(OUT_SERIALIZER);
+        testHarness.open();
+
+        ConcurrentLinkedQueue<Object> expectedOutput = new ConcurrentLinkedQueue<>();
+
+        // Insert data for key1 only at early timestamps (t=500ms, in slice [0, 1000))
+        testHarness.processElement(insertRecord("key1", 5, fromEpochMillis(500L)));
+
+        // Watermark 999 => fires window [-2000, 1000)
+        // key1: sum=5, count=1 — first emission
+        testHarness.processWatermark(new Watermark(999));
+        expectedOutput.add(insertRecord("key1", 5L, 1L, localMills(-2000L), localMills(1000L)));
+        expectedOutput.add(new Watermark(999));
+        ASSERTER.assertOutputEqualsSorted(
+                "Output was not correct.", expectedOutput, testHarness.getOutput());
+
+        // Watermark 1999 => fires window [-1000, 2000)
+        // key1: sum=5, count=1 — same as previous => deduplicated, no emit
+        testHarness.processWatermark(new Watermark(1999));
+        expectedOutput.add(new Watermark(1999));
+        ASSERTER.assertOutputEqualsSorted(
+                "Output was not correct.", expectedOutput, testHarness.getOutput());
+
+        // Watermark 2999 => fires window [0, 3000)
+        // key1: sum=5, count=1 — same as previous => deduplicated, no emit
+        testHarness.processWatermark(new Watermark(2999));
+        expectedOutput.add(new Watermark(2999));
+        ASSERTER.assertOutputEqualsSorted(
+                "Output was not correct.", expectedOutput, testHarness.getOutput());
+
+        // Watermark 3999 => fires window [1000, 4000)
+        // key1: window empty (no data in slices [1000,2000), [2000,3000), [3000,4000))
+        // latestInputTime=1000, triggerTime=3999, windowSize=3000, gap=2999 < 3000
+        // Not yet idle timeout — register next timer
+        testHarness.processWatermark(new Watermark(3999));
+        expectedOutput.add(new Watermark(3999));
+        ASSERTER.assertOutputEqualsSorted(
+                "Output was not correct.", expectedOutput, testHarness.getOutput());
+
+        // Watermark 4999 => fires window [2000, 5000)
+        // key1: empty, latestInputTime=1000, triggerTime=4999, gap=3999 >= 3000 => idle timeout
+        // Emit empty result: sum=null, count=0
+        testHarness.processWatermark(new Watermark(4999));
+        expectedOutput.add(insertRecord("key1", null, 0L, localMills(2000L), localMills(5000L)));
+        expectedOutput.add(new Watermark(4999));
+        ASSERTER.assertOutputEqualsSorted(
+                "Output was not correct.", expectedOutput, testHarness.getOutput());
+
+        // After idle timeout, states are cleared and no more timers registered.
+        // Watermark 5999 and 6999 should produce no output for key1.
+        testHarness.processWatermark(new Watermark(5999));
+        testHarness.processWatermark(new Watermark(6999));
+        expectedOutput.add(new Watermark(5999));
+        expectedOutput.add(new Watermark(6999));
+        ASSERTER.assertOutputEqualsSorted(
+                "Output was not correct.", expectedOutput, testHarness.getOutput());
 
         testHarness.close();
     }
@@ -943,6 +1209,17 @@ public class SlicingWindowAggOperatorTest {
             @Override
             public NamespaceAggsHandleFunction<Long> newInstance(ClassLoader classLoader) {
                 return aggsFunction;
+            }
+        };
+    }
+
+    private static GeneratedRecordEqualiser wrapGeneratedEqualiser(RecordEqualiser equaliser) {
+        return new GeneratedRecordEqualiser("N/A", "", new Object[0]) {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public RecordEqualiser newInstance(ClassLoader classLoader) {
+                return equaliser;
             }
         };
     }

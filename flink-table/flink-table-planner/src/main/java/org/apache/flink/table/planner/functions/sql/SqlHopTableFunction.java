@@ -37,7 +37,11 @@ import org.apache.calcite.sql.SqlOperator;
  */
 public class SqlHopTableFunction extends SqlWindowTableFunction {
     public SqlHopTableFunction() {
-        super(SqlKind.HOP.name(), new OperandMetadataImpl());
+        this(SqlKind.HOP.name());
+    }
+
+    protected SqlHopTableFunction(String name) {
+        super(name, new OperandMetadataImpl());
     }
 
     /** Operand type checker for HOP. */
