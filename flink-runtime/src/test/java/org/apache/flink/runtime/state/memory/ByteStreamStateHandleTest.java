@@ -124,6 +124,32 @@ public class ByteStreamStateHandleTest {
 		}
 	}
 
+	@Test
+	public void testReadWithLenZeroAtEof() throws IOException {
+		// FLINK-29347: read(byte[], off, 0) should return 0 even at EOF,
+		// per java.io.InputStream contract: "If len is zero, then no bytes are read and 0 is returned"
+		final byte[] data = {1, 2, 3};
+		final ByteStreamStateHandle handle = new ByteStreamStateHandle("name", data);
+
+		FSDataInputStream in = handle.openInputStream();
+		// consume all data
+		in.seek(data.length);
+		// len=0 at EOF should return 0, not -1
+		assertEquals(0, in.read(new byte[10], 0, 0));
+	}
+
+	@Test
+	public void testReadWithLenZeroWithDataRemaining() throws IOException {
+		final byte[] data = {1, 2, 3};
+		final ByteStreamStateHandle handle = new ByteStreamStateHandle("name", data);
+
+		FSDataInputStream in = handle.openInputStream();
+		// len=0 should return 0 when data remains
+		assertEquals(0, in.read(new byte[10], 0, 0));
+		// subsequent normal read should still work
+		assertEquals(data[0], in.read());
+	}
+
 	@SuppressWarnings("ResultOfMethodCallIgnored")
 	@Test
 	public void testBulkReadINdexOutOfBounds() throws IOException {

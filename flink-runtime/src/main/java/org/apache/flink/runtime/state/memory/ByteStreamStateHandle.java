@@ -142,7 +142,7 @@ public class ByteStreamStateHandle implements StreamStateHandle {
 				return bytesToCopy;
 			}
 			else {
-				return -1;
+				return len == 0 ? 0 : -1;
 			}
 		}
 	}

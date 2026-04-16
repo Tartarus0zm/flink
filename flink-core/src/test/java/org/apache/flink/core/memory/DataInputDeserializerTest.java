@@ -29,6 +29,26 @@ import java.io.IOException;
 public class DataInputDeserializerTest {
 
 	@Test
+	public void testReadWithLenZeroOnEmptyBuffer() throws Exception {
+		// FLINK-31708: read(byte[], int, 0) should return 0 even when no data is left,
+		// per java.io.InputStream contract: "If len is zero, then no bytes are read and 0 is returned"
+		DataInputDeserializer dis = new DataInputDeserializer(new byte[0], 0, 0);
+		byte[] buf = new byte[10];
+		Assert.assertEquals(0, dis.read(buf, 0, 0));
+	}
+
+	@Test
+	public void testReadWithLenZeroOnNonEmptyBuffer() throws Exception {
+		byte[] data = new byte[] {1, 2, 3};
+		DataInputDeserializer dis = new DataInputDeserializer(data, 0, data.length);
+		byte[] buf = new byte[10];
+		// len=0 should return 0 regardless of remaining data
+		Assert.assertEquals(0, dis.read(buf, 0, 0));
+		// normal read should still work after len=0 read
+		Assert.assertEquals(3, dis.available());
+	}
+
+	@Test
 	public void testAvailable() throws Exception {
 		byte[] bytes;
 		DataInputDeserializer dis;
